@@ -1,0 +1,2675 @@
+﻿using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Text;
+using System.Threading.Tasks;
+using System.Threading;
+using System;
+using Azure.Core;
+using Xunit;
+using eve.Functions;
+using eve.Data;
+using eve.Providers;
+using eve.Deploy;
+using eve.Purge;
+
+namespace eve.Tests;
+
+// fnGenerate in evefunctionapp, and the hosting pieces every model function shares, executed with no network.
+// Anthropic, Data Explorer, Key Vault and the identity are fakes injected through the transport and the credential.
+public sealed class GenerateFunctionTests
+{
+    private const string KustoUri = "https://evedataexplorer.westus3.kusto.windows.net";
+
+    // ---- the prompt: context is taken, never assembled ----
+
+    // The model is sent the instruction, interpretation, context and prompt in that order, so the prompt comes last where the model answers it.
+    [Fact]
+    public void All_four_sections_appear_in_order()
+    {
+        // Distinct markers, so the order is asserted on argument text rather than on instruction prose.
+        string text = GenerateModelCall.BuildInput("PPP-PROMPT", "III-INTERP", "CCC-CONTEXT");
+
+        Assert.StartsWith(GenerateModelCall.Instruction, text);
+        Assert.True(text.IndexOf("III-INTERP", StringComparison.Ordinal) < text.IndexOf("CCC-CONTEXT", StringComparison.Ordinal));
+        Assert.True(text.IndexOf("CCC-CONTEXT", StringComparison.Ordinal) < text.IndexOf("PPP-PROMPT", StringComparison.Ordinal));
+    }
+
+    // Omitting the heading keeps "no context was supplied" distinct from "a search ran and found nothing".
+    [Fact]
+    public void An_absent_context_leaves_no_context_heading_at_all()
+    {
+        string text = GenerateModelCall.BuildInput("the prompt", "the interpretation", "");
+
+        Assert.DoesNotContain("Context:", text);
+        Assert.Contains("the interpretation", text);
+    }
+
+    // Thinking off reaches Anthropic as each model's own switch, because the wrong one is a 400; on, or a model with no known switch, sends nothing.
+    [Theory]
+    [InlineData("claude-sonnet-5-5", "off", "between_tools", null)]   // Sonnet 5.5 refuses "disabled"
+    [InlineData("claude-haiku-5-5", "off", "disabled", null)]         // Haiku 5.5 takes the plain switch
+    [InlineData("claude-opus-5-5", "off", null, "low")]               // Opus 5.5 cannot stop thinking, so off is its lowest effort
+    [InlineData("claude-sonnet-5", "off", null, null)]                // a model with no known switch is left at its default
+    [InlineData("claude-sonnet-5-5", "on", null, null)]               // on is the model's own default
+    [InlineData("claude-sonnet-5-5", null, null, null)]               // a caller that says nothing changes nothing
+    public async Task Thinking_off_is_sent_as_the_models_own_switch(string model, string? thinking, string? thinkingType, string? effort)
+    {
+        var script = new FunctionHttpScript().Reply(200, OkBody());
+        var result = await Call(script, Arguments() with { Model = model, Thinking = thinking });
+        var sent = JsonNode.Parse(script.Sent[0].Body)!;
+
+        Assert.Equal(
+            (thinkingType, effort, ModelThinking.Normalize(thinking)),
+            (sent["thinking"]?["type"]?.GetValue<string>(), sent["output_config"]?["effort"]?.GetValue<string>(), result["_meta"]!["thinking"]!.GetValue<string>()));
+    }
+
+    // Context that is only whitespace is left out, so the model is not shown an empty heading.
+    [Fact]
+    public void Whitespace_only_context_counts_as_absent()
+        => Assert.DoesNotContain("Context:", GenerateModelCall.BuildInput("p", "i", "   \n  \t "));
+
+    // No interpretation means no interpretation heading, and the context still goes.
+    [Fact]
+    public void An_absent_interpretation_leaves_no_interpretation_heading()
+    {
+        string text = GenerateModelCall.BuildInput("the prompt", "", "the context");
+
+        Assert.DoesNotContain("Interpretation", text);
+        Assert.Contains("Context:", text);
+    }
+
+    // The prompt heading is always sent, so the model always knows where the person's words are.
+    [Fact]
+    public void The_prompt_section_is_always_present_even_when_empty()
+        => Assert.Contains("User prompt:", GenerateModelCall.BuildInput("", "", ""));
+
+    // The function must not summarise, truncate, re-order or de-duplicate what it was handed.
+    [Fact]
+    public void The_context_is_passed_through_byte_for_byte()
+    {
+        const string context = "line one\nline two\n  indented  \n{\"json\": true}";
+        Assert.Contains(context, GenerateModelCall.BuildInput("p", "", context));
+    }
+
+    // Pinned to the hash past rows carry, so replies compared across time answer the same instruction.
+    [Fact]
+    public void The_instruction_bytes_are_pinned_to_the_hash_past_rows_carry()
+    {
+        var report = GenerateEntryPoints.Fingerprint();
+
+        Assert.True(report["matchesSource"]!.GetValue<bool>());
+        Assert.Equal("6686d542d3d19b4df3e2c17682911137e8715f633c8c56c726dc7277ce56510c", report["sha256"]!.GetValue<string>());
+        Assert.Equal(Sha256(GenerateModelCall.Instruction), report["sha256"]!.GetValue<string>());
+        Assert.Equal(587, report["bytes"]!.GetValue<int>());
+        Assert.Equal("2023-06-01", report["anthropicVersion"]!.GetValue<string>());
+    }
+
+    // ---- the payload ----
+
+    // The payload is one user message with the model and nothing else, so no system prompt or temperature slips in.
+    [Fact]
+    public void One_user_message_and_nothing_else()
+    {
+        var payload = GenerateModelCall.BuildPayload("the text", "claude-sonnet-5");
+
+        Assert.Equal("claude-sonnet-5", payload["model"]!.GetValue<string>());
+        Assert.Equal("""[{"role":"user","content":"the text"}]""", payload["messages"]!.ToJsonString());
+        Assert.False(payload.ContainsKey("system"));
+        Assert.False(payload.ContainsKey("temperature"));
+    }
+
+    // A Threaded turn: each earlier turn goes first, its prompt rebuilt as it was sent, then its answer, then this turn's message.
+    [Fact]
+    public void A_thread_goes_first_as_user_and_assistant_messages_rebuilt_as_sent()
+    {
+        var thread = new[] { new eve.Providers.ConversationTurn("my dog is Monk", "Noted, Monk.") };
+
+        var messages = GenerateModelCall.BuildPayload("the text", "m", thread: thread)["messages"]!.AsArray();
+
+        Assert.Equal(3, messages.Count);
+        Assert.Equal("user", messages[0]!["role"]!.GetValue<string>());
+        Assert.Equal(GenerateModelCall.BuildInput("my dog is Monk"), messages[0]!["content"]!.GetValue<string>());
+        Assert.Equal("assistant", messages[1]!["role"]!.GetValue<string>());
+        Assert.Equal("Noted, Monk.", messages[1]!["content"]!.GetValue<string>());
+        Assert.Equal("""{"role":"user","content":"the text"}""", messages[2]!.ToJsonString());
+    }
+
+    // A thread turn with nothing in it is left out, since Anthropic refuses empty content.
+    [Theory]
+    [InlineData("", "an answer")] // a turn with no prompt
+    [InlineData("a prompt", "")] // a turn with no answer
+    public void A_thread_turn_with_empty_content_is_left_out(string prompt, string response)
+    {
+        var thread = new[] { new eve.Providers.ConversationTurn(prompt, response) };
+
+        Assert.Single(GenerateModelCall.BuildPayload("t", "m", thread: thread)["messages"]!.AsArray());
+    }
+
+    // Only a threaded call asks for caching, since only a thread repeats its earlier turns.
+    [Theory]
+    [InlineData(true, true)] // Threaded: the next turn reads this one from the cache
+    [InlineData(false, false)] // Unthreaded: nothing would read a cache back, so none is written
+    public void Only_a_threaded_call_asks_for_caching(bool threaded, bool cached)
+        => Assert.Equal(cached, GenerateModelCall.BuildPayload("t", "m", threaded: threaded).ContainsKey("cache_control"));
+
+    // Only the word Threaded turns threading on, so anything else is Unthreaded.
+    [Theory]
+    [InlineData("Threaded", "Threaded")] // said Threaded
+    [InlineData("", "Unthreaded")] // said nothing
+    [InlineData("anything else", "Unthreaded")] // a word fnGenerate does not know
+    public void Only_the_word_threaded_is_threaded_on_the_wire(string sent, string read)
+        => Assert.Equal(read, GenerateArguments.ThreadModeFromWire(JsonValue.Create(sent)));
+
+    // A thread arrives as prompt and response pairs, and a call with none has an empty thread.
+    [Fact]
+    public void The_wire_thread_is_read_as_prompt_and_response_pairs_and_counted_in_the_meta()
+    {
+        var wire = JsonNode.Parse("""
+            {"prompt":"P","model":"m","thread":[{"prompt":"a","response":"b"},{"prompt":"c","response":"d"}]}
+            """)!.AsObject();
+
+        var arguments = GenerateArguments.FromWire(wire);
+
+        Assert.Equal(new[] { ("a", "b"), ("c", "d") }, arguments.Thread!.Select(turn => (turn.Prompt, turn.Response)));
+        Assert.Empty(GenerateArguments.FromWire(JsonNode.Parse("""{"prompt":"P","model":"m"}""")!.AsObject()).Thread!);
+    }
+
+    // max_tokens has a default and a caller can set it.
+    [Theory]
+    [InlineData(0, 4096)] // no ceiling stated: zero or below
+    [InlineData(64, 64)] // a stated ceiling is kept
+    public void Max_tokens_defaults_and_is_overridable(int requested, int sent)
+        => Assert.Equal(sent, GenerateModelCall.BuildPayload("t", "m", requested)["max_tokens"]!.GetValue<int>());
+
+    // A call with no model fails before sending, as an invalid request, rather than paying for a 400.
+    [Theory]
+    [InlineData("")] // an empty model id
+    [InlineData("   ")] // a whitespace model id
+    [InlineData(null)] // no model id at all
+    public void A_missing_model_is_a_typed_failure_not_a_four_hundred(string? model)
+    {
+        var failure = Assert.Throws<GenerateFailure>(() => GenerateModelCall.BuildPayload("t", model));
+        Assert.Equal(GenerateModelCall.InvalidRequest, failure.Kind);
+    }
+
+    // ---- the reply ----
+
+    // The answer's text is found by its type, so a reply that leads with another block still reads.
+    [Theory]
+    [InlineData("""{"content":[{"type":"thinking","thinking":"let me work"},{"type":"text","text":"the answer"}]}""", "the answer")] // a leading block of another type is not the answer
+    [InlineData("""{"content":[{"type":"text","text":"first "},{"type":"text","text":"second"}]}""", "first second")] // every text block is joined
+    [InlineData("""{"content":[{"type":"thinking","thinking":"..."}]}""", "")] // a reply with no text block is empty, not a failed turn
+    [InlineData("""{}""", "")] // no content array
+    [InlineData("""{"content":"not an array"}""", "")] // content that is not an array
+    [InlineData("""{"content":["not an object"]}""", "")] // a block that is not an object
+    [InlineData("""{"content":[{"text":"no type field"}]}""", "")] // a block with no type
+    [InlineData("""{"content":[{"type":"text","text":null}]}""", "")] // a text block whose text is null
+    public void The_text_is_found_by_type_and_never_by_position(string reply, string expected)
+        => Assert.Equal(expected, GenerateModelCall.ExtractText(JsonNode.Parse(reply)));
+
+    // Reading input_tokens alone undercounts every cached prompt.
+    [Fact]
+    public void Input_is_the_sum_of_uncached_written_and_read()
+    {
+        var usage = GenerateModelCall.NormalizeUsage(JsonNode.Parse(
+            """{"usage":{"input_tokens":2,"cache_creation_input_tokens":9000,"cache_read_input_tokens":832,"output_tokens":40}}"""));
+
+        Assert.Equal(9834, usage["inputTokens"]!.GetValue<long>());
+        Assert.Equal(9000, usage["cacheWriteInputTokens"]!.GetValue<long>());
+        Assert.Equal(832, usage["cacheReadInputTokens"]!.GetValue<long>());
+        Assert.Equal(40, usage["outputTokens"]!.GetValue<long>());
+    }
+
+    // Cache reads count inside input, not on top of it, so a cached call is not counted twice.
+    [Fact]
+    public void The_cache_numbers_are_a_breakdown_of_input_not_an_addition_to_it()
+    {
+        var usage = GenerateModelCall.NormalizeUsage(JsonNode.Parse(
+            """{"usage":{"input_tokens":0,"cache_read_input_tokens":500,"output_tokens":1}}"""));
+
+        Assert.Equal(500, usage["inputTokens"]!.GetValue<long>());
+    }
+
+    // A reply with no usage is unmeasured, never free.
+    [Fact]
+    public void A_reply_with_no_usage_block_is_unmeasured_rather_than_free()
+    {
+        var usage = GenerateModelCall.NormalizeUsage(JsonNode.Parse("{}"));
+
+        Assert.False(usage["measured"]!.GetValue<bool>());
+        Assert.Equal(0, usage["inputTokens"]!.GetValue<int>());
+    }
+
+    // A usage block of zeros is still measured, so a real zero is not taken for missing.
+    [Fact]
+    public void A_usage_block_is_measured_even_when_the_numbers_are_zero()
+        => Assert.True(GenerateModelCall.NormalizeUsage(JsonNode.Parse("""{"usage":{"input_tokens":0,"output_tokens":0}}"""))["measured"]!.GetValue<bool>());
+
+    // A count that is not a whole number reads as zero, so one bad field cannot spoil the total.
+    [Theory]
+    [InlineData("null")] // a null count
+    [InlineData("\"20\"")] // a count sent as a string
+    [InlineData("20.0")] // a count sent as a float
+    [InlineData("true")] // a boolean, which is not a count
+    public void A_count_that_is_not_an_integer_does_not_poison_the_sum(string count)
+    {
+        var usage = GenerateModelCall.NormalizeUsage(JsonNode.Parse("{\"usage\":{\"input_tokens\":" + count + ",\"output_tokens\":" + count + "}}"));
+
+        Assert.Equal(0, usage["inputTokens"]!.GetValue<long>());
+        Assert.Equal(0, usage["outputTokens"]!.GetValue<long>());
+    }
+
+    // ---- the call ----
+
+    // A good reply returns its answer, usage and stop reason.
+    [Fact]
+    public async Task It_returns_a_response_and_the_usage_block()
+    {
+        var result = await Call(new FunctionHttpScript().Reply(200, OkBody("Greg Amberg.")));
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Equal("Greg Amberg.", result["response"]!.GetValue<string>());
+        Assert.Equal(100, result["usage"]!["inputTokens"]!.GetValue<long>());
+        Assert.Equal(20, result["usage"]!["outputTokens"]!.GetValue<long>());
+        Assert.Equal("end_turn", result["stopReason"]!.GetValue<string>());
+    }
+
+    // rawUsage keeps a usage field recoverable before the normaliser has been taught it.
+    [Fact]
+    public async Task The_usage_block_is_also_returned_exactly_as_the_api_sent_it()
+    {
+        const string sent = """{"input_tokens":1,"output_tokens":2,"some_future_field":3}""";
+
+        var result = await Call(new FunctionHttpScript().Reply(200, OkBody(usageJson: sent)));
+
+        Assert.Equal(sent, result["rawUsage"]!.ToJsonString());
+    }
+
+    // The call goes to Anthropic's messages endpoint with the key and version headers it requires.
+    [Fact]
+    public async Task It_posts_to_the_messages_endpoint_with_both_required_headers()
+    {
+        var script = new FunctionHttpScript().Reply(200, OkBody());
+
+        await Call(script, apiKey: "sk-ant-secret");
+
+        var sent = Assert.Single(script.Sent);
+        Assert.Equal("POST", sent.Method);
+        Assert.Equal("https://api.anthropic.com/v1/messages", sent.Url);
+        Assert.Equal("sk-ant-secret", sent.Headers[GenerateModelCall.ApiKeyHeader]);
+        Assert.Equal("2023-06-01", sent.Headers[GenerateModelCall.VersionHeader]);
+    }
+
+    // An alias resolves to a dated snapshot server-side, and the ledger has to price what ran.
+    [Fact]
+    public async Task The_model_reported_by_the_api_is_preferred_over_the_one_requested()
+    {
+        var result = await Call(new FunctionHttpScript().Reply(200, OkBody(model: "claude-sonnet-5-20250930")));
+
+        Assert.Equal("claude-sonnet-5-20250930", result["model"]!.GetValue<string>());
+        Assert.Equal("claude-sonnet-5", result["_meta"]!["requestModel"]!.GetValue<string>());
+    }
+
+    // The meta records the size and hash of what was sent and never the key.
+    [Fact]
+    public async Task The_meta_records_what_was_sent_without_recording_the_key()
+    {
+        var result = await Call(new FunctionHttpScript().Reply(200, OkBody()), apiKey: "sk-ant-secret");
+
+        Assert.True(result["_meta"]!["sentBytesLength"]!.GetValue<int>() > 0);
+        Assert.Equal(64, result["_meta"]!["sentBytesSha256"]!.GetValue<string>().Length);
+        Assert.DoesNotContain("sk-ant-secret", result.ToJsonString());
+    }
+
+    // The context's size is recorded, so a prompt's cost can be split by its parts.
+    [Fact]
+    public async Task The_context_size_is_recorded_so_a_prompt_can_be_costed_by_its_parts()
+    {
+        var result = await Call(new FunctionHttpScript().Reply(200, OkBody()), Arguments() with { Context = "0123456789" });
+
+        Assert.Equal(10, result["_meta"]!["contextBytesLength"]!.GetValue<int>());
+    }
+
+    // ---- typed failure ----
+
+    // Running out of credit is read from the message on a plain 400, so the person is told to pay rather than shown an error.
+    [Fact]
+    public async Task Out_of_credit_is_recognised_from_the_message_on_a_generic_four_hundred()
+    {
+        var failure = await Assert.ThrowsAsync<GenerateFailure>(() => Call(new FunctionHttpScript().Reply(400, ErrorBody(
+            "invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing."))));
+
+        Assert.Equal(GenerateModelCall.OutOfCredit, failure.Kind);
+    }
+
+    // Hitting the spend limit is out of credit too.
+    [Fact]
+    public async Task A_spend_limit_is_out_of_credit_too()
+    {
+        var failure = await Assert.ThrowsAsync<GenerateFailure>(() => Call(new FunctionHttpScript().Reply(429, ErrorBody(
+            null, "You have exceeded your organization's spend limit."))));
+
+        Assert.Equal(GenerateModelCall.OutOfCredit, failure.Kind);
+    }
+
+    // A billing error is out of credit whatever status it comes with.
+    [Theory]
+    [InlineData(403)] // billing_error under a permission status
+    [InlineData(400)] // billing_error under a generic bad request
+    public void A_billing_error_type_is_out_of_credit_whatever_status_it_arrives_under(int status)
+        => Assert.Equal(GenerateModelCall.OutOfCredit, GenerateModelCall.Classify(status, "billing_error", ""));
+
+    // A retry against an empty balance burns the timeout and says the same thing, and against a spend limit it costs money.
+    [Fact]
+    public async Task Out_of_credit_sends_exactly_once()
+    {
+        var script = new FunctionHttpScript().Reply(400, ErrorBody("invalid_request_error", "Your credit balance is too low"));
+
+        await Assert.ThrowsAsync<GenerateFailure>(() => Call(script));
+
+        Assert.Single(script.Sent);
+    }
+
+    // No failure is sent again, so a model call is never paid for twice.
+    [Theory]
+    [InlineData(529, "overloaded_error", "overloaded")] // a kind marked retryable; the call still sends once
+    public async Task Nothing_sends_twice_for_any_failure_kind(int status, string errorType, string message)
+    {
+        var script = new FunctionHttpScript().Reply(status, ErrorBody(errorType, message));
+
+        await Assert.ThrowsAsync<GenerateFailure>(() => Call(script));
+
+        Assert.Single(script.Sent);
+    }
+
+    // With no error type the status decides the kind, so every failure has one.
+    [Theory]
+    [InlineData(401, "authentication")] // unauthorised
+    [InlineData(403, "permission")] // forbidden
+    [InlineData(404, "not_found")] // not found
+    [InlineData(402, "out_of_credit")] // payment required
+    [InlineData(413, "request_too_large")] // payload too large
+    [InlineData(429, "rate_limited")] // too many requests
+    [InlineData(400, "invalid_request")] // a generic bad request
+    [InlineData(529, "overloaded")] // Anthropic's overloaded status
+    [InlineData(503, "server")] // any other 5xx
+    [InlineData(null, "transport")] // no status at all
+    public void The_kinds_map_from_status_when_no_type_is_given(int? status, string kind)
+        => Assert.Equal(kind, GenerateModelCall.Classify(status, null, status == 400 ? "messages: required" : ""));
+
+    // A missing key fails before anything is sent.
+    [Fact]
+    public async Task A_missing_key_fails_before_anything_is_sent()
+    {
+        var script = new FunctionHttpScript();
+
+        var failure = await Assert.ThrowsAsync<GenerateFailure>(() => Call(script, apiKey: ""));
+
+        Assert.Equal(GenerateModelCall.Authentication, failure.Kind);
+        Assert.Empty(script.Sent);
+    }
+
+    // A failure carries Anthropic's status, type and message as given, and whether a retry could help.
+    [Fact]
+    public async Task The_failure_carries_the_status_type_and_message_verbatim()
+    {
+        var failure = await Assert.ThrowsAsync<GenerateFailure>(() =>
+            Call(new FunctionHttpScript().Reply(401, ErrorBody("authentication_error", "invalid x-api-key"))));
+
+        var shape = failure.ToJson();
+        Assert.Equal(401, shape["status"]!.GetValue<int>());
+        Assert.Equal("authentication_error", shape["type"]!.GetValue<string>());
+        Assert.Equal("invalid x-api-key", shape["message"]!.GetValue<string>());
+        Assert.False(shape["retryable"]!.GetValue<bool>());
+    }
+
+    // A gateway page is the only evidence of what answered, so it is kept rather than discarded.
+    [Fact]
+    public async Task A_non_json_error_body_is_still_a_typed_failure()
+    {
+        var failure = await Assert.ThrowsAsync<GenerateFailure>(() =>
+            Call(new FunctionHttpScript().Reply(502, "<html>bad gateway</html>")));
+
+        Assert.Equal(GenerateModelCall.Server, failure.Kind);
+        Assert.Contains("bad gateway", failure.FailureMessage);
+        Assert.Null(failure.ErrorType);
+    }
+
+    // A message that is an object is carried as Python wrote it, so its records match the Python years.
+    [Fact]
+    public async Task A_message_that_is_not_a_string_is_carried_as_python_json()
+    {
+        var failure = await Assert.ThrowsAsync<GenerateFailure>(() =>
+            Call(new FunctionHttpScript().Reply(400, """{"error":{"type":"invalid_request_error","message":{"field":"model"}}}""")));
+
+        Assert.Equal("""{"field": "model"}""", failure.FailureMessage);
+    }
+
+    // A connection that never answers is a transport failure a later turn may retry.
+    [Fact]
+    public async Task A_connection_that_never_answers_is_a_retryable_transport_failure()
+    {
+        var result = await GenerateModelCall.GenerateResultAsync(
+            Arguments(), "k", new HttpClient(new FunctionHttpScript().Throw(new HttpRequestException("connection refused"))), CancellationToken.None);
+
+        Assert.Equal(GenerateModelCall.Transport, result["failure"]!["kind"]!.GetValue<string>());
+        Assert.True(result["failure"]!["retryable"]!.GetValue<bool>());
+        Assert.Equal("HttpRequestException: connection refused", result["failure"]!["message"]!.GetValue<string>());
+    }
+
+    // ---- the flattened result: failure as a value, not a raise ----
+
+    // A failure comes back as ok false with its kind, never as an exception, so the caller always gets an answer.
+    [Fact]
+    public async Task A_failure_arrives_as_ok_false_rather_than_an_exception()
+    {
+        var result = await Flattened(new FunctionHttpScript().Reply(400, ErrorBody("invalid_request_error", "Your credit balance is too low")));
+
+        Assert.False(result["ok"]!.GetValue<bool>());
+        Assert.Equal(GenerateModelCall.OutOfCredit, result["failure"]!["kind"]!.GetValue<string>());
+        Assert.False(result["failure"]!["retryable"]!.GetValue<bool>());
+        Assert.Null(result["response"]);
+        Assert.Null(result["usage"]);
+        Assert.False(result.ContainsKey("model"));
+    }
+
+    // A failure still reports what was sent, so it can be costed and checked.
+    [Fact]
+    public async Task A_failure_still_reports_what_was_sent()
+    {
+        var result = await Flattened(new FunctionHttpScript().Reply(429, ErrorBody("rate_limit_error", "slow down")), context: "ctx");
+
+        Assert.Equal(3, result["_meta"]!["contextBytesLength"]!.GetValue<int>());
+        Assert.Equal("m", result["_meta"]!["requestModel"]!.GetValue<string>());
+    }
+
+    // A failure before the request was built reports empty meta, since nothing was sent.
+    [Fact]
+    public async Task A_failure_before_the_request_was_built_reports_empty_meta()
+    {
+        var result = await Flattened(new FunctionHttpScript(), apiKey: "");
+
+        Assert.Equal("{}", result["_meta"]!.ToJsonString());
+    }
+
+    // A success comes through unchanged and carries no failure.
+    [Fact]
+    public async Task A_success_is_unchanged_by_the_flattening()
+    {
+        var result = await Flattened(new FunctionHttpScript().Reply(200, OkBody("hello")));
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Equal("hello", result["response"]!.GetValue<string>());
+        Assert.False(result.ContainsKey("failure"));
+    }
+
+    // ---- a caller-supplied instruction: fnGenerate carries it and has no opinion about it ----
+
+    // With no instruction given, Eve's own is sent.
+    [Fact]
+    public async Task No_instruction_means_eves_own()
+        => Assert.StartsWith(GenerateModelCall.Instruction, await SentText(Arguments()));
+
+    // The caller's instruction is the first thing the model reads, because a prefixed pair would send two that could disagree.
+    [Fact]
+    public async Task A_supplied_instruction_replaces_eves_rather_than_preceding_it()
+    {
+        string text = await SentText(Arguments() with { Instruction = "Reply with a single JSON object and nothing else." });
+
+        Assert.StartsWith("Reply with a single JSON object and nothing else.", text);
+        Assert.DoesNotContain(GenerateModelCall.Instruction, text);
+    }
+
+    // A caller's instruction is sent as given, so the judge's instruction is exactly the judge's.
+    [Fact]
+    public async Task A_supplied_instruction_is_not_wrapped_annotated_or_labelled()
+        => Assert.Equal("Do the thing.", (await SentText(Arguments() with { Instruction = "Do the thing." })).Split("\n\n")[0]);
+
+    // The sections after a caller's instruction are the same as after Eve's.
+    [Fact]
+    public async Task The_sections_after_a_supplied_instruction_are_unchanged()
+    {
+        string text = await SentText(Arguments() with { Instruction = "Do the thing." });
+
+        Assert.Contains("Interpretation of the prompt:\nQuestion: Best Friend", text);
+        Assert.Contains("Context:\nGreg Amberg is Alex's best friend.", text);
+        Assert.EndsWith("User prompt:\nWho is my best friend?", text);
+    }
+
+    // An instruction of whitespace is the same as none.
+    [Fact]
+    public async Task A_whitespace_instruction_is_the_same_as_none()
+        => Assert.StartsWith(GenerateModelCall.Instruction, await SentText(Arguments() with { Instruction = "   \n  " }));
+
+    // The meta says Eve's instruction was used and its hash, so a turn's instruction can be checked.
+    [Fact]
+    public async Task The_meta_reports_that_eves_instruction_was_used()
+    {
+        var result = await Call(new FunctionHttpScript().Reply(200, OkBody()));
+
+        Assert.Equal("process", result["_meta"]!["instructionSource"]!.GetValue<string>());
+        Assert.Equal(GenerateModelCall.InstructionSha256, result["_meta"]!["instructionSha256"]!.GetValue<string>());
+    }
+
+    // The meta hashes a caller's instruction when one was given.
+    [Fact]
+    public async Task The_meta_hashes_the_callers_bytes_when_the_caller_supplied_them()
+    {
+        var result = await Call(new FunctionHttpScript().Reply(200, OkBody()), Arguments() with { Instruction = "Do the thing." });
+
+        Assert.Equal("caller", result["_meta"]!["instructionSource"]!.GetValue<string>());
+        Assert.Equal(Sha256("Do the thing."), result["_meta"]!["instructionSha256"]!.GetValue<string>());
+    }
+
+    // ---- the ledger row: the door writes it, and nobody else ----
+
+    // Pinned field for field, so every Costs row reads the same whichever build wrote it.
+    [Fact]
+    public void The_cost_record_carries_the_call_as_the_costs_row_holds_it()
+    {
+        Assert.Equal(
+            new eve.Data.CostCapture(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), "abc123", "submit", "relay", "claude-haiku-4-5-20251001", 273, 1, 2, 125, true, "turn-1"),
+            CostRecord());
+    }
+
+    // Without the turn, a Costs row cannot be joined back to the turn that caused it.
+    [Theory]
+    [InlineData("turn-77")] // a turn other than the fixture's default
+    public void The_turn_the_call_was_made_for_reaches_the_row(string turnId)
+        => Assert.Equal(turnId, CostRecord(turnId: turnId).TurnId);
+
+    // An unmeasured call is recorded as unmeasured, never as free.
+    [Fact]
+    public void An_unmeasured_call_is_recorded_as_unmeasured_rather_than_free()
+    {
+        var row = CostRecord(usage: new JsonObject { ["measured"] = false });
+
+        Assert.Equal((0L, 0L, 0L, 0L, false), (row.InputTokens, row.CacheWriteTokens, row.CacheReadTokens, row.OutputTokens, row.Measured));
+    }
+
+    // A timestamp that is not ISO is refused, so text cannot break out of the command it is written into.
+    [Theory]
+    [InlineData("2026-10-02 12:00:00")] // a space instead of the T
+    [InlineData("2026-10-02T12:00:00Z\"), \"x")] // a quote that would start a second value
+    public void A_timestamp_that_is_not_iso_is_refused_rather_than_written(string timestamp)
+        => Assert.Throws<ArgumentException>(() => GenerateModelCall.UtcLiteral(timestamp));
+
+    // A timestamp has six fractional digits, as Python wrote them, so old and new rows sort together.
+    [Fact]
+    public void The_timestamp_carries_six_fractional_digits_as_python_wrote_it()
+        => Assert.Equal("2026-10-02T12:00:00.123456Z",
+            GenerateModelCall.UtcText(new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc).AddTicks(1_234_567)));
+
+    // A successful call is always recorded, with whatever usage it had.
+    [Fact]
+    public void A_successful_call_is_always_recorded()
+    {
+        Assert.Equal("""{"measured":true}""", GenerateModelCall.UsageToRecord(Result(ok: true, """{"measured":true}"""))!.ToJsonString());
+        Assert.Equal("{}", GenerateModelCall.UsageToRecord(Result(ok: true, null))!.ToJsonString());
+    }
+
+    // A refusal usually arrives before anything was counted, and four zeros marked unmeasured is not the record of a charge.
+    [Theory]
+    [InlineData(null, null)] // no usage at all
+    [InlineData("""{"measured":false}""", null)] // usage that was not measured
+    [InlineData("""{"measured":true,"inputTokens":12}""", """{"measured":true,"inputTokens":12}""")] // tokens that came back
+    public void A_refusal_is_recorded_only_when_the_tokens_came_back(string? usage, string? recorded)
+        => Assert.Equal(recorded, GenerateModelCall.UsageToRecord(Result(ok: false, usage))?.ToJsonString());
+
+    // ---- the entry points: the key, the ledger write, the knock and the diagnosis ----
+
+    // A successful call sends one cost record to the hub and writes nothing to Data Explorer itself.
+    [Fact]
+    public async Task A_successful_call_sends_one_cost_record_and_writes_nothing_to_data_explorer()
+    {
+        var host = Host(anthropic: new FunctionHttpScript().Reply(200, OkBody(model: "claude-sonnet-5-20250930")));
+
+        var result = await host.EntryPoints.GenerateAsync(Arguments(), CancellationToken.None);
+
+        var record = Assert.Single(host.Records);
+        Assert.Equal(("cost", "claude-sonnet-5-20250930"), (record["RecordKind"]!.GetValue<string>(), record["Model"]!.GetValue<string>()));
+        Assert.Empty(host.Kusto.Sent);
+        Assert.Equal("""{"written":true}""", result["cost"]!.ToJsonString());
+    }
+
+    // ---- the streamed answer ----
+
+    private static string Sse(params string[] events) => string.Join("\n", events.Select(data => "event: x\ndata: " + data + "\n")) + "\n";
+
+    private const string StreamStart = """{"type":"message_start","message":{"model":"claude-sonnet-5-20250930","usage":{"input_tokens":20,"cache_read_input_tokens":5,"output_tokens":1}}}""";
+    private const string StreamStop = """{"type":"message_stop"}""";
+
+    private static string Delta(string text) => "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"" + text + "\"}}";
+
+    // A streamed answer hands on each piece as it arrives and ends as the whole answer would: the text, cumulative usage, the model,
+    // why it stopped and one Costs row. A refusal and an error event are failures as values, with nothing or only what was written heard.
+    [Theory]
+    [InlineData("answered", true, "Rex |is your dog.", "end_turn", 15, true)]         // every piece heard, then the whole answer and its cost
+    [InlineData("refused", false, "", null, 0, false)]                                     // a 529 before any event: overloaded, nothing heard, nothing charged
+    [InlineData("error mid-stream", false, "Rex ", null, 0, false)]                   // an error event after a piece: the piece was heard, the answer failed
+    [InlineData("unknown event", true, "Rex |is your dog.", "end_turn", 15, true)]   // an event type the reader does not know is passed over
+    public async Task A_streamed_answer_reads_as_the_whole_answer_would(string equivalenceClass, bool ok, string heard, string? stopReason, int outputTokens, bool charged)
+    {
+        var anthropic = equivalenceClass switch
+        {
+            "refused" => new FunctionHttpScript().Reply(529, """{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"""),
+            "error mid-stream" => new FunctionHttpScript().Reply(200, Sse(StreamStart, Delta("Rex "), """{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}""")),
+            "unknown event" => new FunctionHttpScript().Reply(200, Sse(StreamStart, """{"type":"brand_new_event"}""", Delta("Rex "), Delta("is your dog."),
+                """{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":15}}""", StreamStop)),
+            _ => new FunctionHttpScript().Reply(200, Sse(StreamStart, """{"type":"ping"}""", Delta("Rex "), Delta("is your dog."),
+                """{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":15}}""", StreamStop))
+        };
+        var host = Host(anthropic: anthropic);
+        var pieces = new List<string>();
+
+        var result = await host.EntryPoints.GenerateStreamAsync(Arguments(), (piece, _) => { pieces.Add(piece); return Task.CompletedTask; }, CancellationToken.None);
+
+        Assert.Equal((ok, heard), (JsonKinds.IsTruthy(result["ok"]), string.Join("|", pieces)));
+        Assert.Contains("\"stream\":true", anthropic.Sent[0].Body);
+        if (ok)
+        {
+            Assert.Equal(("Rex is your dog.", stopReason, (long)outputTokens, 25L), ((string)result["response"]!, (string?)result["stopReason"], (long)result["usage"]!["outputTokens"]!, (long)result["usage"]!["inputTokens"]!));
+            Assert.Equal("claude-sonnet-5-20250930", (string)result["model"]!);
+        }
+        else
+        {
+            Assert.Equal(GenerateModelCall.Overloaded, (string)result["failure"]!["kind"]!);
+        }
+
+        Assert.Equal(charged, host.Records.Count == 1);
+    }
+
+    // The meta says whether the key was cached and carries the caller, channel and turn.
+    [Fact]
+    public async Task The_meta_carries_the_key_telemetry_and_the_three_labels()
+    {
+        var host = Host(anthropic: new FunctionHttpScript().Reply(200, OkBody()));
+
+        var meta = (await host.EntryPoints.GenerateAsync(Arguments(), CancellationToken.None))["_meta"]!;
+
+        Assert.False(meta["secretCached"]!.GetValue<bool>());
+        Assert.False(meta["secretReread"]!.GetValue<bool>());
+        Assert.Equal("submit", meta["caller"]!.GetValue<string>());
+        Assert.Equal("windows", meta["channel"]!.GetValue<string>());
+        Assert.Equal("turn-1", meta["turnId"]!.GetValue<string>());
+    }
+
+    // A retried send can deliver a row twice, so a refused send is reported once and never repeated.
+    [Fact]
+    public async Task A_refused_cost_record_is_reported_and_never_retried()
+    {
+        var host = Host(anthropic: new FunctionHttpScript().Reply(200, OkBody("still answered")), sendFailure: new InvalidOperationException("busy"));
+
+        var result = await host.EntryPoints.GenerateAsync(Arguments(), CancellationToken.None);
+
+        Assert.Equal(1, host.SendAttempts());
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Equal("still answered", result["response"]!.GetValue<string>());
+        Assert.False(result["cost"]!["written"]!.GetValue<bool>());
+        Assert.Equal("InvalidOperationException: busy", result["cost"]!["error"]!.GetValue<string>());
+    }
+
+    // A refusal with no usage writes no cost row and says why.
+    [Fact]
+    public async Task A_refusal_with_no_measured_usage_writes_no_row()
+    {
+        var host = Host(anthropic: new FunctionHttpScript().Reply(400, ErrorBody("invalid_request_error", "Your credit balance is too low")));
+
+        var result = await host.EntryPoints.GenerateAsync(Arguments(), CancellationToken.None);
+
+        Assert.Empty(host.Records);
+        Assert.False(result["cost"]!["written"]!.GetValue<bool>());
+        Assert.Equal(GenerateEntryPoints.NoChargeToRecord, result["cost"]!["error"]!.GetValue<string>());
+    }
+
+    // A rotated key recovers once without a redeploy: the vault is read again and the call is made again.
+    [Fact]
+    public async Task A_cached_key_that_is_refused_is_read_again_and_the_call_made_once_more()
+    {
+        var host = Host(anthropic: new FunctionHttpScript()
+            .Reply(401, ErrorBody("authentication_error", "invalid x-api-key"))
+            .Reply(200, OkBody("after the rotation")));
+        await host.Keys.GetAsync(forceReread: false, CancellationToken.None);
+
+        var result = await host.EntryPoints.GenerateAsync(Arguments(), CancellationToken.None);
+
+        Assert.Equal(2, host.Anthropic.Sent.Count);
+        Assert.Equal(2, host.VaultReads);
+        Assert.Equal("after the rotation", result["response"]!.GetValue<string>());
+        Assert.True(result["_meta"]!["secretReread"]!.GetValue<bool>());
+    }
+
+    // Freshly read and still refused, so reading it again proves nothing.
+    [Fact]
+    public async Task A_freshly_read_key_that_is_refused_is_not_read_again()
+    {
+        var host = Host(anthropic: new FunctionHttpScript().Reply(401, ErrorBody("authentication_error", "invalid x-api-key")));
+
+        var result = await host.EntryPoints.GenerateAsync(Arguments(), CancellationToken.None);
+
+        Assert.Single(host.Anthropic.Sent);
+        Assert.Equal(1, host.VaultReads);
+        Assert.Equal(GenerateModelCall.Authentication, result["failure"]!["kind"]!.GetValue<string>());
+    }
+
+    // The parameters are read by the names every client sends.
+    [Fact]
+    public async Task The_wire_parameters_are_read_by_the_names_the_clients_send()
+    {
+        var host = Host(anthropic: new FunctionHttpScript().Reply(200, OkBody()));
+        var wire = JsonNode.Parse("""
+            {"prompt":"P","interpretation":"I","promptContext":"C","model":"claude-opus-5","maxTokens":77,
+             "instruction":"","caller":"raw","channel":"relay","turnId":"t-9"}
+            """)!.AsObject();
+
+        await host.EntryPoints.GenerateAsync(GenerateArguments.FromWire(wire), CancellationToken.None);
+
+        var payload = JsonNode.Parse(host.Anthropic.Sent[0].Body)!;
+        Assert.Equal("claude-opus-5", payload["model"]!.GetValue<string>());
+        Assert.Equal(77, payload["max_tokens"]!.GetValue<int>());
+        Assert.EndsWith("Interpretation of the prompt:\nI\n\nContext:\nC\n\nUser prompt:\nP", payload["messages"]![0]!["content"]!.GetValue<string>());
+        Assert.Equal(("raw", "relay"), (host.Records[0]["Caller"]!.GetValue<string>(), host.Records[0]["Channel"]!.GetValue<string>()));
+    }
+
+    // ---- Prepare: the one function both channels call, which starts the cluster and then warms ----
+
+    private static PrepareEntryPoints Prepare(string clusterState, List<string> calls, bool warmingFails = false, bool startFails = false)
+        => new(
+            "evedataexplorer",
+            _ =>
+            {
+                calls.Add("read");
+                return Task.FromResult(clusterState);
+            },
+            _ =>
+            {
+                calls.Add("start");
+                return startFails ? Task.FromException(new InvalidOperationException("ARM answered 403 Forbidden")) : Task.CompletedTask;
+            },
+            new List<(string Name, Func<CancellationToken, Task> Work)>
+            {
+                ("warm one", _ =>
+                {
+                    calls.Add("warm one");
+                    return warmingFails ? Task.FromException(new InvalidOperationException("no key")) : Task.CompletedTask;
+                }),
+                ("warm two", _ =>
+                {
+                    calls.Add("warm two");
+                    return Task.CompletedTask;
+                }),
+            });
+
+    private static PrepareReport Read(JsonObject output) => PrepareReport.Read(output)!;
+
+    // Prepare asks a stopped cluster to start and says it is not ready yet.
+    [Fact]
+    public async Task Prepare_asks_a_stopped_cluster_to_start_and_is_not_ready()
+    {
+        var calls = new List<string>();
+
+        var report = Read(await Prepare("Stopped", calls).PrepareConversationAsync(CancellationToken.None));
+
+        Assert.Equal(new[] { "read", "start" }, calls);
+        Assert.False(report.Ready);
+        var step = Assert.Single(report.Steps);
+        Assert.Equal((PrepareStepReport.Blocking, PrepareStepReport.Starting), (step.Kind, step.State));
+        Assert.Equal("Stopped", report.ClusterState);
+    }
+
+    // Prepare does not ask a starting cluster to start again and warms nothing yet.
+    [Fact]
+    public async Task Prepare_does_not_ask_a_starting_cluster_again_and_warms_nothing()
+    {
+        var calls = new List<string>();
+
+        var report = Read(await Prepare("Starting", calls).PrepareConversationAsync(CancellationToken.None));
+
+        Assert.Equal(new[] { "read" }, calls);
+        Assert.False(report.Ready);
+        Assert.Equal(PrepareStepReport.Starting, Assert.Single(report.Steps).State);
+    }
+
+    // Once the cluster runs, Prepare warms every step once.
+    [Fact]
+    public async Task Prepare_warms_every_step_once_the_cluster_is_running()
+    {
+        var calls = new List<string>();
+
+        var report = Read(await Prepare("Running", calls).PrepareConversationAsync(CancellationToken.None));
+
+        Assert.Equal(new[] { "read", "warm one", "warm two" }, calls);
+        Assert.True(report.Ready);
+        Assert.Equal(
+            new[] { PrepareStepReport.Blocking, PrepareStepReport.Warming, PrepareStepReport.Warming },
+            report.Steps.Select(step => step.Kind));
+    }
+
+    // A step that fails to warm is reported and does not block the conversation.
+    [Fact]
+    public async Task A_warming_failure_is_reported_and_does_not_block()
+    {
+        var calls = new List<string>();
+
+        var report = Read(await Prepare("Running", calls, warmingFails: true).PrepareConversationAsync(CancellationToken.None));
+
+        Assert.True(report.Ready);
+        Assert.Contains("warm two", calls);
+        var failed = Assert.Single(report.Steps, step => step.State == PrepareStepReport.Failed);
+        Assert.Equal(("warm one", "no key"), (failed.Name, failed.Detail));
+    }
+
+    // A refused start fails Prepare and says what to do in the portal.
+    [Fact]
+    public async Task A_refused_start_fails_the_blocking_step_and_says_what_to_do()
+    {
+        var report = Read(await Prepare("Stopped", [], startFails: true).PrepareConversationAsync(CancellationToken.None));
+
+        Assert.True(report.BlockingFailed);
+        var detail = Assert.Single(report.Steps).Detail;
+        Assert.Contains("403", detail);
+        Assert.Contains("Azure portal", detail);
+    }
+
+    // Whether to start the cluster follows the state Azure reports.
+    [Theory]
+    [InlineData("Running", false, "ready", "a running cluster is ready")]
+    [InlineData("Stopped", true, "starting", "a stopped cluster is asked to start")]
+    [InlineData("Stopping", false, "starting", "a stopping cluster is asked once it has stopped")]
+    [InlineData("Starting", false, "starting", "a starting cluster is on its way")]
+    [InlineData("Updating", false, "starting", "an updating cluster comes back on its own")]
+    [InlineData("Deleted", false, "failed", "a deleted cluster will never be running")]
+    [InlineData("", false, "failed", "a state ARM did not report")]
+    public void The_cluster_decision_follows_the_state_ARM_reports(string armState, bool requestStart, string state, string equivalenceClass)
+    {
+        var decision = PrepareClusterDecision.For("evedataexplorer", armState);
+
+        Assert.True((requestStart, state) == (decision.RequestStart, decision.State), equivalenceClass);
+    }
+
+    // The cluster's state is read from its properties.
+    [Theory]
+    [InlineData("""{"properties":{"state":"Stopped"}}""", "Stopped", "ARM names the state")]
+    [InlineData("""{"properties":{}}""", "unknown", "ARM names no state")]
+    public void The_cluster_state_is_read_from_its_properties(string body, string expected, string equivalenceClass)
+        => Assert.True(expected == PrepareEntryPoints.ReadClusterState(body), equivalenceClass);
+
+    // The cluster's name is the last part of its id.
+    [Fact]
+    public void The_cluster_name_is_the_last_segment_of_its_id()
+        => Assert.Equal(
+            "evedataexplorer",
+            PrepareEntryPoints.ClusterNameOf("/subscriptions/s/resourceGroups/g/providers/Microsoft.Kusto/clusters/evedataexplorer"));
+
+    // What the popup says when the cluster's state cannot be read: a sentence a person can act on, never ARM's raw answer.
+    [Theory]
+    [InlineData(403, "The function app is not allowed to read evedataexplorer yet. Run Deploy All; the Role Assignment for the Function App on Data Explorer grants it.", "the function app holds no role on the cluster")]
+    [InlineData(404, "evedataexplorer was not found. Run Deploy All; the Azure Data Explorer row creates it.", "the cluster does not exist")]
+    [InlineData(500, "evedataexplorer could not be read; Azure answered 500. The function app's log has the details.", "any other refusal names its status")]
+    [InlineData(null, "evedataexplorer could not be read. The function app's log has the details.", "no answer came back, as when no token could be had")]
+    public void A_cluster_that_cannot_be_read_is_said_plainly(int? armStatus, string expected, string equivalenceClass)
+        => Assert.True(expected == PrepareClusterDecision.ReadFailed("evedataexplorer", armStatus), equivalenceClass);
+
+    // The refusal reaches the sentence by its status, and ARM's own words stay in the evidence the function logs.
+    [Fact]
+    public async Task A_refused_read_reports_the_sentence_and_keeps_ARMs_answer_as_evidence()
+    {
+        var prepare = new PrepareEntryPoints(
+            "evedataexplorer",
+            _ => Task.FromException<string>(new HttpRequestException("ARM answered 403 Forbidden to GET clusters/evedataexplorer", null, HttpStatusCode.Forbidden)),
+            _ => Task.CompletedTask,
+            new List<(string Name, Func<CancellationToken, Task> Work)>());
+
+        var step = Assert.Single(Read(await prepare.PrepareConversationAsync(CancellationToken.None)).Steps);
+
+        Assert.Equal(PrepareClusterDecision.ReadFailed("evedataexplorer", 403), step.Detail);
+        Assert.Contains("ARM answered 403 Forbidden", step.Evidence);
+        Assert.DoesNotContain("ARM answered", step.Detail);
+    }
+
+    // Diagnose reports the key's length and last four characters and never the key.
+    [Fact]
+    public async Task Diagnose_key_reports_the_keys_length_and_last_four_characters_never_the_key()
+    {
+        var host = Host(key: "sk-ant-secret-value-wxyz");
+
+        var report = await host.EntryPoints.DiagnoseKeyAsync(CancellationToken.None);
+
+        Assert.True(report["secretRead"]!.GetValue<bool>());
+        Assert.Equal(24, report["secretLength"]!.GetValue<int>());
+        Assert.Equal("wxyz", report["secretSuffix"]!.GetValue<string>());
+        Assert.True(report["kustoToken"]!.GetValue<bool>());
+        Assert.DoesNotContain("sk-ant-secret-value", report.ToJsonString());
+    }
+
+    // Diagnose reports each failed hop in its own words, so the broken one is plain.
+    [Fact]
+    public async Task Diagnose_key_reports_each_failed_hop_in_its_own_words()
+    {
+        var host = Host(vaultFailure: new InvalidOperationException("Forbidden by policy"), credential: new ScopeEchoCredential(failing: true));
+
+        var report = await host.EntryPoints.DiagnoseKeyAsync(CancellationToken.None);
+
+        Assert.False(report["secretRead"]!.GetValue<bool>());
+        Assert.Equal("InvalidOperationException: Forbidden by policy", report["secretError"]!.GetValue<string>());
+        Assert.StartsWith("InvalidOperationException: ", report["kustoToken"]!.GetValue<string>());
+    }
+
+    // ---- the shared hosting pieces ----
+
+    private const string Invoke = "Functions.Invoke";
+
+    // Only a token carrying the invoke role is let in.
+    [Theory]
+    [InlineData("roles", "Functions.Invoke", "Functions.Invoke", true)] // a person or managed identity assigned the role
+    [InlineData("http://schemas.microsoft.com/ws/2008/06/identity/claims/role", "Functions.Invoke", "Functions.Invoke", true)] // the long role claim type Easy Auth may report
+    [InlineData("roles", "functions.invoke", "Functions.Invoke", false)] // app role values are case-sensitive, so another case is another role
+    [InlineData("roles", "Other.Role", "Functions.Invoke", false)] // a role on the token that is not the invoke role
+    [InlineData("scp", "Functions.Invoke", "Functions.Invoke", false)] // a delegated scope is not an app role, whatever its name
+    [InlineData("roles", "Functions.Invoke", "", false)] // a caller role that is not set
+    public void The_caller_check_allows_only_the_invoke_role(string claimType, string claimValue, string required, bool expected)
+    {
+        var result = CheckCaller.Run(Principal((claimType, claimValue)), required);
+
+        Assert.Equal(expected, result.Allowed);
+        Assert.False(string.IsNullOrWhiteSpace(result.Reason));
+    }
+
+    // A request whose caller cannot be named is refused.
+    [Theory]
+    [InlineData(null)] // no header, an anonymous request Easy Auth let through
+    [InlineData("")] // an empty header
+    [InlineData("not base64 at all!")] // a header that is not base64
+    [InlineData("bnVsbA==")] // base64 of JSON null
+    public void A_request_whose_caller_cannot_be_named_is_refused(string? header)
+        => Assert.False(CheckCaller.Run(header, Invoke).Allowed);
+
+    // The refusal names who was refused, so the Logs line says which person or identity needs the role.
+    [Fact]
+    public void A_refusal_names_the_caller()
+    {
+        var result = CheckCaller.Run(Principal(("name", "Alex Doe"), ("roles", "Other.Role")), Invoke);
+
+        Assert.False(result.Allowed);
+        Assert.Equal("Alex Doe", result.Caller);
+        Assert.Contains("Alex Doe", result.Reason, StringComparison.Ordinal);
+    }
+
+    // Easy Auth names the role claim type it used in role_typ, and the check reads roles under that name too.
+    [Fact]
+    public void The_role_claim_type_easy_auth_names_is_read()
+    {
+        var principal = new JsonObject
+        {
+            ["auth_typ"] = "aad",
+            ["role_typ"] = "custom_roles",
+            ["claims"] = new JsonArray(new JsonObject { ["typ"] = "custom_roles", ["val"] = Invoke })
+        };
+
+        Assert.True(CheckCaller.Run(Convert.ToBase64String(Encoding.UTF8.GetBytes(principal.ToJsonString())), Invoke).Allowed);
+    }
+
+    // An allowed call answers in the invoke envelope, so every client reads every function the same way.
+    [Fact]
+    public async Task An_allowed_invoke_answers_in_the_invoke_envelope()
+    {
+        JsonObject? received = null;
+
+        var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke)), Invoke, """{"prompt":"p"}""",
+            (body, _) => { received = body; return Task.FromResult(new JsonObject { ["ok"] = true }); }, CancellationToken.None);
+
+        Assert.Equal(200, answer.StatusCode);
+        Assert.Equal("""{"status":"Succeeded","output":{"ok":true},"errors":[]}""", answer.Envelope.ToJsonString());
+        Assert.Equal("p", received!["prompt"]!.GetValue<string>());
+    }
+
+    // A refused caller gets a 401 envelope and the function never runs.
+    [Fact]
+    public async Task A_refused_caller_gets_a_401_failed_envelope_and_the_work_never_runs()
+    {
+        bool ran = false;
+
+        var answer = await AnswerInvoke.RunAsync(Principal(("azp", "stranger")), Invoke, "{}",
+            (_, _) => { ran = true; return Task.FromResult(new JsonObject()); }, CancellationToken.None);
+
+        Assert.False(ran);
+        Assert.Equal(401, answer.StatusCode);
+        Assert.Equal("Failed", answer.Envelope["status"]!.GetValue<string>());
+        Assert.Null(answer.Envelope["output"]);
+        Assert.Equal("Unauthorized", answer.Envelope["errors"]![0]!["errorCode"]!.GetValue<string>());
+    }
+
+    // A function's failure reaches Logs as one line naming the function, the exception's type and its message; a refusal names its reason.
+    [Theory]
+    [InlineData(true, "evaluate-run-step failed: InvalidOperationException: Azure Data Explorer refused the write")] // a failure carries the exception
+    [InlineData(false, "evaluate-run-step refused a caller: no Functions.Invoke role")] // a refusal carries its reason
+    public void A_function_failure_is_one_logs_line(bool failed, string line)
+        => Assert.Equal(line, failed
+            ? eve.Functions.FunctionFailureLine.For("evaluate-run-step", "failed", new System.InvalidOperationException("Azure Data Explorer refused the write"))
+            : eve.Functions.FunctionFailureLine.For("evaluate-run-step", "refused a caller", null, "no Functions.Invoke role"));
+
+    // An unhandled exception is a 500 envelope naming its type, so the caller sees why.
+    [Fact]
+    public async Task An_unhandled_exception_is_a_500_failed_envelope_naming_its_type()
+    {
+        var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke)), Invoke, "{}",
+            (_, _) => throw new InvalidOperationException("the vault refused"), CancellationToken.None);
+
+        Assert.Equal(500, answer.StatusCode);
+        Assert.Equal(
+            """{"status":"Failed","output":null,"errors":[{"errorCode":"InternalError","message":"InvalidOperationException: the vault refused","properties":{"error_type":"InvalidOperationException","error_message":"the vault refused"}}]}""",
+            answer.Envelope.ToJsonString());
+    }
+
+    // ---- who is asking: whose memory a call reads and writes ----
+
+    private const string RichOid = "11110005-0000-4000-8000-000000000005";
+
+    // A person's token carries a scope, a managed identity's never does; only a person is named by the object id.
+    [Theory]
+    [InlineData("scp", RichOid, "a person, by the short scope claim")]
+    [InlineData("http://schemas.microsoft.com/identity/claims/scope", RichOid, "a person, by the long scope claim Easy Auth may report")]
+    [InlineData("azp", null, "a managed identity, which carries no scope")]
+    public void The_caller_check_names_a_person_and_only_a_person(string claimType, string? expected, string equivalenceClass)
+    {
+        var result = CheckCaller.Run(Principal(("roles", Invoke), ("oid", RichOid), (claimType, "user_impersonation")), Invoke);
+
+        Assert.True(result.Allowed);
+        Assert.True(result.PersonId == expected, equivalenceClass);
+    }
+
+    // Who is asking decides whose memory, and only the gateway's person is held to their own.
+    [Theory]
+    [InlineData(true, null, null, RichOid, true, "a person calling directly, Alex's group until an admin role exists")]
+    [InlineData(true, "someone-else", "claude", RichOid, true, "a person sending the gateway's headers, which are ignored")]
+    [InlineData(false, "4c2b6e1a", "claude", "4c2b6e1a", false, "the gateway, forwarding the person it signed in")]
+    [InlineData(false, null, "claude", null, false, "the gateway forwarding no one, who may touch no memory")]
+    [InlineData(false, null, null, null, true, "the trial pipeline's identity, which names its trial users")]
+    public void Who_is_asking_comes_from_the_token(bool person, string? forwardedUser, string? forwardedChannel, string? user, bool mayNameAnyone, string equivalenceClass)
+    {
+        var caller = new CallerCheckResult(true, "allowed", "caller", person ? RichOid : null);
+
+        Assert.True(NameAskingUser.Run(caller, forwardedUser, forwardedChannel) == new AskingUser(user, mayNameAnyone), equivalenceClass);
+    }
+
+    // The gateway's person is held to their own memory whatever the body names; anyone else names whom they like, and a person naming no one is themselves.
+    [Theory]
+    [InlineData("""{"userId":"rich","exceptUserId":"rich","userIdStartsWith":"trial-","everyone":true}""", "4c2b6e1a", false, """{"userId":"4c2b6e1a"}""", "the gateway: every other user taken away")]
+    [InlineData("""{"prompt":"p"}""", "4c2b6e1a", false, """{"prompt":"p","userId":"4c2b6e1a"}""", "the gateway: no user named, its own filled in")]
+    [InlineData("""{"userId":"trial-7"}""", RichOid, true, """{"userId":"trial-7"}""", "a person naming a user keeps it")]
+    [InlineData("""{"everyone":true}""", RichOid, true, """{"everyone":true}""", "a person naming everyone keeps it")]
+    [InlineData("""{"prompt":"p"}""", RichOid, true, """{"prompt":"p","userId":"11110005-0000-4000-8000-000000000005"}""", "a person naming no one is themselves")]
+    [InlineData("""{"prompt":"p"}""", null, true, """{"prompt":"p"}""", "the trial pipeline naming no one is left as sent")]
+    public void The_body_is_scoped_to_who_is_asking(string body, string? user, bool mayNameAnyone, string expected, string equivalenceClass)
+        => Assert.True(NameAskingUser.ScopeBody(JsonNode.Parse(body)!.AsObject(), new AskingUser(user, mayNameAnyone)).ToJsonString() == expected, equivalenceClass);
+
+    // A call through the gateway reaches the function as the person it names and no one else.
+    [Fact]
+    public async Task A_gateway_call_reaches_the_work_as_its_person_alone()
+    {
+        JsonObject? received = null;
+
+        var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", """{"userId":"rich","everyone":true}""",
+            (body, _) => { received = body; return Task.FromResult(new JsonObject()); }, CancellationToken.None);
+
+        Assert.Equal(200, answer.StatusCode);
+        Assert.Equal("""{"userId":"4c2b6e1a"}""", received!.ToJsonString());
+    }
+
+    // A gateway call that names no person is refused, so no turn is written to nobody's memory.
+    [Fact]
+    public async Task A_gateway_call_that_names_no_person_is_refused_and_the_work_never_runs()
+    {
+        bool ran = false;
+
+        var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "", "claude", "{}",
+            (_, _) => { ran = true; return Task.FromResult(new JsonObject()); }, CancellationToken.None);
+
+        Assert.False(ran);
+        Assert.Equal(401, answer.StatusCode);
+    }
+
+    // A request with no parameters reaches the function as an empty object.
+    [Theory]
+    [InlineData(null)] // a fingerprint check with no body
+    [InlineData("")] // an empty body
+    [InlineData("{}")] // a knock's empty object
+    public async Task A_request_with_no_parameters_reaches_the_work_as_an_empty_object(string? body)
+    {
+        JsonObject? received = null;
+
+        await AnswerInvoke.RunAsync(Principal(("roles", Invoke)), Invoke, body,
+            (input, _) => { received = input; return Task.FromResult(new JsonObject()); }, CancellationToken.None);
+
+        Assert.Empty(received!);
+    }
+
+    // Settings are trimmed and an unset one is null, so a stray space or slash does not break a URL.
+    [Fact]
+    public void Settings_are_read_trimmed_and_an_unset_one_is_null()
+    {
+        var values = new Dictionary<string, string?>
+        {
+            [FunctionSettings.KustoQueryUriSetting] = " https://evedataexplorer.westus3.kusto.windows.net/ ",
+            [FunctionSettings.KustoDatabaseSetting] = "evedatabase",
+            [FunctionSettings.KeyVaultUriSetting] = "",
+        };
+
+        var settings = FunctionSettings.Read(name => values.TryGetValue(name, out var value) ? value : null);
+
+        Assert.Equal(KustoUri, settings.KustoQueryUri);
+        Assert.Equal("evedatabase", settings.KustoDatabase);
+        Assert.Null(settings.KeyVaultUri);
+        Assert.Null(settings.EventHubName);
+    }
+
+    // A required setting that is unset names itself, so the fix is plain.
+    [Fact]
+    public void A_required_setting_that_is_unset_names_itself()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => FunctionSettings.Required(null, FunctionSettings.KeyVaultUriSetting));
+        Assert.Contains("EVE_KEY_VAULT_URI", error.Message);
+    }
+
+    // The function app's Kusto client sends a refused query once and hands back the refusal, so retrying is the caller's choice.
+    [Fact]
+    public async Task The_kusto_client_sends_a_refused_query_exactly_once()
+    {
+        var script = new FunctionHttpScript().Reply(503, "Service Unavailable");
+        var kusto = new NonRetryingKustoClient(new HttpClient(script), new ScopeEchoCredential(), KustoUri, "evedatabase");
+
+        var reply = await kusto.QueryV1Async("Heuristics", TimeSpan.FromSeconds(5), CancellationToken.None);
+
+        Assert.Single(script.Sent);
+        Assert.Equal(KustoUri + "/v1/rest/query", script.Sent[0].Url);
+        Assert.Equal(503, reply.Status);
+        Assert.Equal("Service Unavailable", reply.Body!["error"]!["message"]!.GetValue<string>());
+    }
+
+    // The key is read once per worker and again only when forced, so the vault is not read every call.
+    [Fact]
+    public async Task The_key_is_read_once_per_worker_until_a_reread_is_forced()
+    {
+        int reads = 0;
+        var keys = new AnthropicKeyCache(_ => Task.FromResult($"key-{++reads}"));
+
+        var first = await keys.GetAsync(forceReread: false, CancellationToken.None);
+        var second = await keys.GetAsync(forceReread: false, CancellationToken.None);
+        var forced = await keys.GetAsync(forceReread: true, CancellationToken.None);
+
+        Assert.Equal(("key-1", false), (first.Key, first.SecretCached));
+        Assert.Equal(("key-1", true), (second.Key, second.SecretCached));
+        Assert.Equal(("key-2", false, true), (forced.Key, forced.SecretCached, forced.SecretReread));
+    }
+
+    // A key rotated while the old one still works is never refused, so only its age makes a warm worker read the vault again.
+    [Fact]
+    public async Task A_cached_key_older_than_its_max_age_is_read_again()
+    {
+        int reads = 0;
+        var now = new DateTime(2026, 10, 25, 12, 0, 0, DateTimeKind.Utc);
+        var keys = new AnthropicKeyCache(_ => Task.FromResult($"key-{++reads}"), () => now, TimeSpan.FromMinutes(15));
+
+        var first = await keys.GetAsync(forceReread: false, CancellationToken.None);
+        now = now.AddMinutes(14);
+        var young = await keys.GetAsync(forceReread: false, CancellationToken.None);
+        now = now.AddMinutes(1);
+        var old = await keys.GetAsync(forceReread: false, CancellationToken.None);
+
+        Assert.Equal(("key-1", false), (first.Key, first.SecretCached));
+        Assert.Equal(("key-1", true), (young.Key, young.SecretCached));
+        Assert.Equal(("key-2", false, false), (old.Key, old.SecretCached, old.SecretReread));
+    }
+
+    // The text json.dumps writes, because failure messages already recorded in that form must keep reading the same.
+    [Fact]
+    public void Python_json_text_matches_json_dumps()
+        => Assert.Equal("""{"error": {"message": "x \u00e9"}, "n": [1, 2]}""",
+            PythonJsonText.Dumps(JsonNode.Parse("""{"error":{"message":"x é"},"n":[1,2]}""")));
+
+    // ---- helpers ----
+
+    internal static string Sha256(string text)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
+
+    internal static string Principal(params (string Type, string Value)[] claims)
+    {
+        var principal = new JsonObject
+        {
+            ["auth_typ"] = "aad",
+            ["claims"] = new JsonArray(claims.Select(claim => (JsonNode?)new JsonObject { ["typ"] = claim.Type, ["val"] = claim.Value }).ToArray()),
+        };
+        return Convert.ToBase64String(Encoding.UTF8.GetBytes(principal.ToJsonString()));
+    }
+
+    private static GenerateArguments Arguments() => new(
+        Prompt: "Who is my best friend?",
+        Interpretation: "Question: Best Friend",
+        Context: "Greg Amberg is Alex's best friend.",
+        Model: "claude-sonnet-5",
+        MaxTokens: 0,
+        Instruction: "",
+        Caller: "submit",
+        Channel: "windows",
+        TurnId: "turn-1");
+
+    private static Task<JsonObject> Call(FunctionHttpScript script, GenerateArguments? arguments = null, string apiKey = "sk-ant-test")
+        => GenerateModelCall.GenerateWithKeyAsync(arguments ?? Arguments(), apiKey, new HttpClient(script), CancellationToken.None);
+
+    private static Task<JsonObject> Flattened(FunctionHttpScript script, string context = "", string apiKey = "k")
+        => GenerateModelCall.GenerateResultAsync(
+            new GenerateArguments("p", "", context, "m", 0, "", "", "", ""), apiKey, new HttpClient(script), CancellationToken.None);
+
+    private static async Task<string> SentText(GenerateArguments arguments)
+    {
+        var script = new FunctionHttpScript().Reply(200, OkBody());
+        await Call(script, arguments);
+        return JsonNode.Parse(script.Sent[0].Body)!["messages"]![0]!["content"]!.GetValue<string>();
+    }
+
+    private static string OkBody(string text = "an answer", string? usageJson = null, string model = "claude-sonnet-5")
+        => new JsonObject
+        {
+            ["id"] = "msg_1",
+            ["type"] = "message",
+            ["role"] = "assistant",
+            ["model"] = model,
+            ["stop_reason"] = "end_turn",
+            ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
+            ["usage"] = JsonNode.Parse(usageJson ?? """{"input_tokens":100,"output_tokens":20}"""),
+        }.ToJsonString();
+
+    private static string ErrorBody(string? errorType, string message)
+        => new JsonObject
+        {
+            ["type"] = "error",
+            ["error"] = new JsonObject { ["type"] = errorType, ["message"] = message },
+        }.ToJsonString();
+
+    private static eve.Data.CostCapture CostRecord(string caller = "submit", string turnId = "turn-1", JsonObject? usage = null)
+        => GenerateModelCall.BuildCostRecord(
+            "2026-10-02T12:00:00.000000Z", "abc123", caller, "relay", "claude-haiku-4-5-20251001",
+            usage ?? new JsonObject
+            {
+                ["inputTokens"] = 273,
+                ["cacheWriteInputTokens"] = 1,
+                ["cacheReadInputTokens"] = 2,
+                ["outputTokens"] = 125,
+                ["measured"] = true,
+            },
+            turnId);
+
+    private static JsonObject Result(bool ok, string? usage)
+        => new() { ["ok"] = ok, ["usage"] = usage is null ? null : JsonNode.Parse(usage) };
+
+    private sealed record GenerateHost(
+        GenerateEntryPoints EntryPoints, FunctionHttpScript Anthropic, FunctionHttpScript Kusto, AnthropicKeyCache Keys, Func<int> ReadCount,
+        List<JsonNode> Records, Func<int> SendAttempts)
+    {
+        public int VaultReads => ReadCount();
+    }
+
+    private static GenerateHost Host(
+        FunctionHttpScript? anthropic = null,
+        FunctionHttpScript? kusto = null,
+        ScopeEchoCredential? credential = null,
+        string key = "sk-ant-test",
+        Exception? vaultFailure = null,
+        Exception? sendFailure = null)
+    {
+        anthropic ??= new FunctionHttpScript();
+        kusto ??= new FunctionHttpScript().Reply(200, "{}");
+        int reads = 0;
+        int sends = 0;
+        var records = new List<JsonNode>();
+
+        var keys = new AnthropicKeyCache(_ =>
+        {
+            reads++;
+            return vaultFailure is null ? Task.FromResult(key) : Task.FromException<string>(vaultFailure);
+        });
+
+        var settings = new FunctionSettings(KustoUri, "evedatabase", "https://evevault.vault.azure.net/", "eve-anthropic-key",
+            "eveeventhub.servicebus.windows.net", "records", "Functions.Invoke");
+
+        var entryPoints = new GenerateEntryPoints(
+            keys,
+            new HttpClient(anthropic),
+            new NonRetryingKustoClient(new HttpClient(kusto), credential ?? new ScopeEchoCredential(), KustoUri, "evedatabase"),
+            settings,
+            (batch, _) =>
+            {
+                sends++;
+                if (sendFailure is not null)
+                    return Task.FromException(sendFailure);
+                records.AddRange(batch.Select(bytes => JsonNode.Parse(bytes)!));
+                return Task.CompletedTask;
+            },
+            utcNow: () => new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc),
+            newCallId: () => "abc123");
+
+        return new GenerateHost(entryPoints, anthropic, kusto, keys, () => reads, records, () => sends);
+    }
+}
+
+// A scripted transport for the function cores: every request is recorded, and each one takes the next scripted answer.
+internal sealed class FunctionHttpScript : HttpMessageHandler
+{
+    private readonly Queue<Func<HttpResponseMessage>> _answers = new();
+
+    public List<FunctionHttpRequest> Sent { get; } = [];
+
+    public FunctionHttpScript Reply(int status, string body)
+    {
+        _answers.Enqueue(() => new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent(body, Encoding.UTF8) });
+        return this;
+    }
+
+    public FunctionHttpScript Throw(Exception exception)
+    {
+        _answers.Enqueue(() => throw exception);
+        return this;
+    }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        string body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+        var headers = request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value), StringComparer.OrdinalIgnoreCase);
+
+        Sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
+
+        if (_answers.Count == 0)
+            throw new InvalidOperationException("The code sent more requests than the test scripted.");
+
+        return _answers.Dequeue()();
+    }
+}
+
+internal sealed record FunctionHttpRequest(string Method, string Url, IReadOnlyDictionary<string, string> Headers, string Body);
+
+// The managed identity, answering "token-for-<scope>" so a test can see which audience each request presented.
+internal sealed class ScopeEchoCredential : TokenCredential
+{
+    private readonly bool _failing;
+
+    public ScopeEchoCredential(bool failing = false) => _failing = failing;
+
+    public List<string> Scopes { get; } = [];
+
+    public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken)
+    {
+        string scope = string.Join(" ", requestContext.Scopes);
+        Scopes.Add(scope);
+
+        if (_failing)
+            throw new InvalidOperationException("ManagedIdentityCredential authentication unavailable.");
+
+        return new AccessToken("token-for-" + scope, DateTimeOffset.UtcNow.AddHours(1));
+    }
+
+    public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken)
+        => new(GetToken(requestContext, cancellationToken));
+}
+
+// evaluate-run-step against an in-memory trial: each call does one step, writes its rows, and says when to call again.
+public sealed class RunStepTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 10, 21, 13, 16, 0, TimeSpan.Zero);
+
+    private sealed class FakeRun
+    {
+        public List<TrialRow> Trials { get; } = new();
+        public List<TrialStepRow> Steps { get; } = new();
+        public HashSet<string> Recorded { get; } = new(StringComparer.Ordinal);
+        public List<TurnArguments> Turns { get; } = new();
+        public List<string> Purged { get; } = new();
+        public Dictionary<string, BenchmarkQuestion> Benchmark { get; } = new(StringComparer.Ordinal);
+        public List<TurnRecord> Loaded { get; } = new();
+        public List<Judgment> Judgments { get; } = new();
+        public List<(JudgeRequest Request, string Model, string TurnId)> Judged { get; } = new();
+        public List<RunRow> Runs { get; } = new();
+        public List<(string Prompt, string Model, string RunId)> Noted { get; } = new();
+
+        // What the judge's one model call answers with; a test replaces it to make the reply unreadable or the call fail.
+        public JudgeReply JudgeAnswer { get; set; } = new(true,
+            "{\"verdict\": \"yes\", \"strict\": \"yes\", \"accuracy\": {\"score\": 3, \"reason\": \"gives Rex\"}, \"depth\": {\"score\": 3, \"reason\": \"all of it\"}, \"groundedness\": {\"score\": 3, \"reason\": \"nothing invented\"}, \"concision\": {\"score\": 2, \"reason\": \"one extra clause\"}}",
+            "claude-sonnet-5-5", "{\"inputTokens\":400,\"outputTokens\":90}", 0.0017m, string.Empty);
+
+        public DateTimeOffset Now { get; set; } = Start;
+        private int _ids;
+
+        public TrialEntryPoints EntryPoints(decimal turnCost = 0.0031m) => new(
+            new TrialStore(
+                (trialId, _) => Task.FromResult<IReadOnlyList<TrialRow>>(Trials.Where(row => row.TrialId == trialId).ToArray()),
+                (trialId, _) => Task.FromResult<IReadOnlyList<TrialStepRow>>(Steps.Where(row => row.TrialId == trialId).ToArray()),
+                (first, _) => Task.FromResult<IReadOnlyList<TrialRow>>(Trials.Where(row => row.ParentTrialId == first && row.RunNumber > 1).ToArray()),
+                (turnId, _) => Task.FromResult(Recorded.Contains(turnId)),
+                (row, _) => { Trials.Add(row); return Task.CompletedTask; },
+                (row, _) => { Steps.Add(row); return Task.CompletedTask; },
+                _ => Task.FromResult(TrialQueue.Entries(Trials)),
+                _ => Task.FromResult(LastTestTurnSincePurge()),
+                (flavor, questionId, _) => Task.FromResult(Benchmark.TryGetValue(questionId, out var question) ? question : null),
+                (judgment, _) => { Judgments.Add(judgment); return Task.CompletedTask; },
+                ReadRunTrialsAsync: (runId, _) => Task.FromResult<IReadOnlyList<TrialRow>>(Trials.GroupBy(row => row.TrialId).Select(group => group.OrderBy(row => row.RecordedAt).Last()).Where(row => row.RunId == runId).ToArray()),
+                AppendRunAsync: (run, _) => { Runs.Add(run); return Task.CompletedTask; }),
+            (arguments, _) =>
+            {
+                Turns.Add(arguments);
+                return Task.FromResult(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["ok"] = true,
+                    ["response"] = "Your dog's name is Rex.",
+                    ["packedPrompt"] = arguments.Prompt + "\n\nmemory",
+                    ["model"] = "claude-sonnet-5-5",
+                    ["memoryType"] = arguments.MemoryType,
+                    ["tokens"] = new System.Text.Json.Nodes.JsonObject { ["input"] = 120, ["cacheWrite"] = 0, ["cacheRead"] = 0, ["output"] = 9 },
+                    ["costUsd"] = turnCost,
+                    ["stages"] = new System.Text.Json.Nodes.JsonObject { ["submit"] = new System.Text.Json.Nodes.JsonObject { ["outcome"] = "answered" } },
+                    ["errors"] = new System.Text.Json.Nodes.JsonArray()
+                });
+            },
+            "source 1a2b",
+            () => Now,
+            () => $"id-{++_ids}",
+            (command, _) =>
+            {
+                Purged.Add(command);
+                if (command.StartsWith(".delete table Nodes", StringComparison.Ordinal) && ViewBusyFor > 0)
+                {
+                    ViewBusyFor--;
+                    throw new InvalidOperationException("Azure Data Explorer refused it (400): An extents operation cannot be completed since it conflicts with materialized view 'mvNodes'.");
+                }
+                return Task.CompletedTask;
+            },
+            (record, _) =>
+            {
+                Loaded.Add(record);
+                return Task.FromResult(eve.Providers.TranscribeOutcome.Sent(record.TurnId, record.Prompt.Length, record.Response.Length, 100));
+            },
+            (text, _) => Task.FromResult<IReadOnlyList<double>?>([0.1, 0.2]),
+            (request, model, turnId, _) =>
+            {
+                Judged.Add((request, model, turnId));
+                return Task.FromResult(JudgeAnswer);
+            },
+            (query, _) =>
+            {
+                PurgeQueries.Add(query);
+                return Task.FromResult<IReadOnlyList<string>>(query == eve.Purge.PurgeRecordedData.OrphanedNodesQuery ? [] : TrialTurnIds);
+            },
+            (prompt, model, runId, _) =>
+            {
+                Noted.Add((prompt, model, runId));
+                return Task.FromResult(new JudgeReply(true, "Pass 2 named the date; pass 1 did not.", "claude-opus-5-5", "{}", 0.0021m, string.Empty));
+            });
+
+        // What the trial's own users said, as a purge reads them; the view's orphaned nouns are none.
+        public IReadOnlyList<string> TrialTurnIds { get; set; } = ["turn-a"];
+        public List<string> PurgeQueries { get; } = new();
+
+        // How many times NodeFirstAndLastSeen is still behind when Nodes is emptied.
+        public int ViewBusyFor { get; set; }
+
+        // As many trials running as the queue lets play at once, each its own run.
+        public void FillQueue()
+        {
+            for (int index = 0; index < TrialQueue.MostAtOnce; index++)
+                Trials.Add(TrialRequests.QueuedRun(Evaluation(Say), $"tr-full-{index}", $"cg-full-{index}", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start.AddSeconds(index)) with { Status = TrialStatuses.Running });
+        }
+
+        public void Queue(Evaluation evaluation, string trialId = "tr-1")
+            => Trials.Add(TrialRequests.Queued(evaluation, trialId, "claude-sonnet-5-5", "Alex", "1.2026.1021.816", "America/Chicago", Start) with { Source = "WORKSTATION", JudgeModel = JudgeModel });
+
+        // The Judge seat as the trial was queued with it; empty is a trial queued before the seat existed.
+        public string JudgeModel { get; set; } = "claude-opus-5-5";
+
+        public async Task<System.Text.Json.Nodes.JsonObject> AdvanceAsync(string trialId = "tr-1", decimal turnCost = 0.0031m)
+            => await EntryPoints(turnCost).RunStepAsync(new System.Text.Json.Nodes.JsonObject { ["trialId"] = trialId }, CancellationToken.None);
+
+        public async Task<System.Text.Json.Nodes.JsonObject> StartAsync(string trialId = "tr-1")
+            => await EntryPoints().StartTrialAsync(new System.Text.Json.Nodes.JsonObject { ["trialId"] = trialId }, CancellationToken.None);
+
+        public IReadOnlyList<TrialStepRow> Latest(string trialId = "tr-1") => TrialStepAttempts.Latest(Steps.Where(row => row.TrialId == trialId));
+
+        // What LastTrialTurnSincePurgeQuery asks of TrialSteps, asked of the list.
+        private string? LastTestTurnSincePurge()
+        {
+            var lastPurge = Steps.Where(row => row.Kind == "purge" && row.Status == TrialStepStatuses.Succeeded).Select(row => row.EndedAt).Max();
+            return Steps
+                .Where(row => row.Kind is "prompt" or "question" && row.Status == TrialStepStatuses.Succeeded && row.TurnId.Length > 0)
+                .Where(row => lastPurge is null || row.EndedAt > lastPurge)
+                .OrderByDescending(row => row.EndedAt)
+                .FirstOrDefault()?.TurnId;
+        }
+    }
+
+    private static Evaluation Evaluation(params EvaluationStep[] steps) => new()
+    {
+        Id = "tc-dog-name-session-break",
+        Version = 1,
+        Name = "Dog's name across a session break",
+        Model = "Sonnet",
+        MemoryType = MemoryParameter.Persistent,
+        Steps = steps
+    };
+
+    private static readonly EvaluationStep Say = new() { Kind = EvaluationStepKind.Prompt, Text = "My dog's name is Rex." };
+
+    // One LongMemEval question whose single session holds the given number of exchanges.
+    private static BenchmarkQuestion BenchmarkQuestion(string id, int exchanges)
+        => new(
+            new LongMemEvalQuestion("oracle", id, "temporal-reasoning", false, "How many days ago did I adopt Rex?", "10 days", "2023/05/30 (Tue) 10:00",
+                ["s1"], ["2023/05/20 (Sat) 09:00"], [$"{id}-k1"], ["s1"], exchanges * 2),
+            new Dictionary<string, IReadOnlyList<LongMemEvalTurn>>
+            {
+                [$"{id}-k1"] = Enumerable.Range(0, exchanges * 2)
+                    .Select(index => new LongMemEvalTurn(index, index % 2 == 0 ? "user" : "assistant", index == 0 ? "I adopted a dog named Rex." : $"turn {index}", index == 0))
+                    .ToArray()
+            });
+
+    private static Evaluation Benchmark(MemoryParameter memory, string? thread = null) => new()
+    {
+        Id = "tc-lme",
+        Version = 1,
+        Name = "LongMemEval Oracle: 1 random question",
+        Category = EvaluationCategory.Benchmark,
+        Model = "Sonnet",
+        MemoryType = memory,
+        Thread = thread,
+        Benchmark = new EvaluationBenchmark { Name = "LongMemEval", Flavor = "oracle", Revision = "r", QuestionIds = ["q1"] }
+    };
+
+    // Persistent loads the question's history into Transcripts a slice per call, as the question's own user at the benchmark's dates,
+    // waits until the last loaded turn is recorded, then asks the question as of its date, in UTC, as that user.
+    // A trial's turn follows the last one it answered in the same conversation; a conversation's first, or one with only failures, follows none.
+    [Theory]
+    [InlineData("c1", "t2")] // the latest succeeded turn in the conversation
+    [InlineData("c2", "")]   // a conversation with nothing succeeded yet
+    public void ATrialTurnRecordsTheTurnItFollows(string conversationId, string expected)
+    {
+        TrialStepRow Turn(int step, string conversation, string turnId, string status)
+            => new() { StepNumber = step, Kind = EvaluationStepKinds.Spell(EvaluationStepKind.Prompt), ConversationId = conversation, TurnId = turnId, Status = status };
+        var rows = new[]
+        {
+            Turn(1, "c1", "t1", TrialStepStatuses.Succeeded),
+            Turn(2, "c1", "t2", TrialStepStatuses.Succeeded),
+            Turn(3, "c2", "u1", TrialStepStatuses.Failed),
+        };
+
+        Assert.Equal(expected, TrialEntryPoints.PreviousTurnId(rows, conversationId));
+    }
+
+    // A persistent trial loads the history in slices under the question's user, then asks the question.
+    [Fact]
+    public async Task APersistentTrialLoadsTheHistoryThenAsksTheQuestionAsOfItsDate()
+    {
+        var trial = new FakeRun();
+        trial.Benchmark["q1"] = BenchmarkQuestion("q1", TrialEntryPoints.HistoryExchangesPerCall + 5);
+        trial.Queue(Benchmark(MemoryParameter.Persistent));
+
+        await trial.AdvanceAsync();
+        Assert.Equal((TrialStepStatuses.Started, TrialEntryPoints.HistoryExchangesPerCall), (trial.Latest()[0].Status, trial.Loaded.Count));
+
+        await trial.AdvanceAsync();
+        var load = trial.Latest()[0];
+        Assert.Equal((TrialStepStatuses.Succeeded, TrialEntryPoints.HistoryExchangesPerCall + 5, trial.Loaded[^1].TurnId), (load.Status, trial.Loaded.Count, load.TurnId));
+        Assert.All(trial.Loaded, record => Assert.Equal(("tr-1-q1", "automated"), (record.UserId, record.Channel)));
+        Assert.Equal(("2023-05-20T09:00:00.0000000+00:00", "I adopted a dog named Rex.", "turn 1"), (trial.Loaded[0].Timestamp, trial.Loaded[0].Prompt, trial.Loaded[0].Response));
+
+        trial.Recorded.Add(load.TurnId);
+        await trial.AdvanceAsync();
+        await trial.AdvanceAsync();
+
+        var asked = Assert.Single(trial.Turns);
+        Assert.Equal(("How many days ago did I adopt Rex?", "tr-1-q1", LongMemEvalHistory.TimeZone, new DateTimeOffset(2023, 5, 30, 10, 0, 0, TimeSpan.Zero)),
+            (asked.Prompt, asked.UserId, asked.TimeZone, asked.AsOf));
+        Assert.Empty(asked.Thread);
+        Assert.Equal("10 days", trial.Latest()[2].ExpectedAnswer);
+    }
+
+    // Ephemeral reads no memory, so nothing is loaded; a Threaded trial carries the whole history in the thread, each session opened with its date.
+    [Theory]
+    [InlineData(null, 0, "Ephemeral Unthreaded, the no-memory control")]
+    [InlineData("Threaded", 3, "Ephemeral Threaded, the full-history baseline")]
+    public async Task AnEphemeralTrialLoadsNothingAndAThreadedOneSendsTheHistory(string? thread, int threadTurns, string equivalenceClass)
+    {
+        var trial = new FakeRun();
+        trial.Benchmark["q1"] = BenchmarkQuestion("q1", 3);
+        trial.Queue(Benchmark(MemoryParameter.None, thread));
+
+        for (int call = 0; call < 3; call++)
+            await trial.AdvanceAsync();
+
+        var asked = Assert.Single(trial.Turns);
+        Assert.True(trial.Loaded.Count == 0 && asked.Thread.Count == threadTurns, equivalenceClass);
+        if (threadTurns > 0)
+            Assert.StartsWith("Session Date: 2023/05/20 (Sat) 09:00", asked.Thread[0].Prompt, StringComparison.Ordinal);
+    }
+
+    // The run's last trial to finish writes the run's finished row, and with two passes the note on why they differ, on the run's Judge model; an earlier trial writes nothing.
+    [Fact]
+    public async Task TheRunsLastTrialWritesTheRunWithItsNote()
+    {
+        var trial = new FakeRun();
+        trial.Benchmark["q1"] = BenchmarkQuestion("q1", 3);
+        trial.Queue(Benchmark(MemoryParameter.None), "tr-1");
+        trial.Queue(Benchmark(MemoryParameter.None), "tr-2");
+        for (int index = 0; index < trial.Trials.Count; index++)
+            trial.Trials[index] = trial.Trials[index] with { RunId = "run-1", RunNumber = index + 1 };
+
+        for (int call = 0; call < 5; call++)
+            await trial.AdvanceAsync("tr-1");
+        Assert.Empty(trial.Runs);
+
+        for (int call = 0; call < 5; call++)
+            await trial.AdvanceAsync("tr-2");
+
+        var run = Assert.Single(trial.Runs);
+        Assert.Equal(("run-1", 2, TrialStatuses.Succeeded, "Pass 2 named the date; pass 1 did not.", (decimal?)0.0021m), (run.RunId, run.Passes, run.Status, run.Note, run.NoteCostUsd));
+        var (prompt, model, runId) = Assert.Single(trial.Noted);
+        Assert.Equal(("claude-opus-5-5", "run-1"), (model, runId));
+        Assert.Contains("pass 2", prompt, StringComparison.Ordinal);
+    }
+
+    // A run is its rows: queued from the trials Play writes, finished once every trial has, and a run of one pass wants no note.
+    [Fact]
+    public void ARunIsQueuedFromItsTrialsAndFinishedFromThem()
+    {
+        TrialRow Trial(string id, int pass, string status) => new() { TrialId = id, RunId = "run-1", EvaluationId = "ev-1", EvaluationVersion = 2, RunNumber = pass, Status = status, StartedAt = Start, StartedBy = "Alex", Model = "claude-sonnet-5-5", JudgeModel = "claude-opus-5-5" };
+        var trials = new[] { Trial("tr-1", 1, TrialStatuses.Queued), Trial("tr-2", 2, TrialStatuses.Queued) };
+
+        var queued = RunsTable.Queued(trials, Start);
+        Assert.Equal(("run-1", "ev-1", 2, 2, TrialStatuses.Queued, "claude-opus-5-5"), (queued.RunId, queued.EvaluationId, queued.EvaluationVersion, queued.Passes, queued.Status, queued.JudgeModel));
+        Assert.False(RunsTable.AllFinished(trials));
+        Assert.True(RunNote.Wanted(trials));
+        Assert.False(RunNote.Wanted([trials[0]]));
+
+        var done = trials.Select(trial => trial with { Status = TrialStatuses.Succeeded }).ToArray();
+        Assert.True(RunsTable.AllFinished(done));
+        Assert.Equal((TrialStatuses.Succeeded, Start.AddMinutes(3)), (RunsTable.Finished(done, string.Empty, null, Start.AddMinutes(3)).Status, RunsTable.Finished(done, string.Empty, null, Start.AddMinutes(3)).EndedAt!.Value));
+        Assert.StartsWith(".set-or-append Runs <|", RunsTable.AppendCommand(queued), StringComparison.Ordinal);
+    }
+
+    // After the question, the Judge step grades its answer once, shown the question, its type, the expected answer, the response and the question's history;
+    // the verdict and scores land in Judgments and the step's Stages, and the judge's cost stays out of CostUsd so no answer's cost or cap counts it.
+    [Fact]
+    public async Task TheJudgeStepGradesTheAnswerBlindAndKeepsItsCostApart()
+    {
+        var trial = new FakeRun();
+        trial.Benchmark["q1"] = BenchmarkQuestion("q1", 3);
+        trial.Queue(Benchmark(MemoryParameter.None));
+
+        for (int call = 0; call < 4; call++)
+            await trial.AdvanceAsync();
+
+        var (request, model, turnId) = Assert.Single(trial.Judged);
+        Assert.Equal(new JudgeRequest("q1", "temporal-reasoning", false, "How many days ago did I adopt Rex?", "10 days", "Your dog's name is Rex."), request with { History = string.Empty });
+        Assert.StartsWith("Session Date: 2023/05/20 (Sat) 09:00\nUser: I adopted a dog named Rex.\nAssistant: turn 1", request.History, StringComparison.Ordinal);
+        Assert.Equal(("claude-opus-5-5", trial.Latest()[2].TurnId), (model, turnId));
+
+        var judge = trial.Latest()[3];
+        Assert.Equal(("judge", TrialStepStatuses.Succeeded, (decimal?)null), (judge.Kind, judge.Status, judge.CostUsd));
+        var judgment = Assert.Single(trial.Judgments);
+        Assert.Equal((true, 3, 0.0017m, "claude-sonnet-5-5", ResponseJudge.RubricVersion), (judgment.Scores!.Verdict, judgment.QuestionStepNumber, judgment.CostUsd!.Value, judgment.JudgeModel, judgment.RubricVersion));
+        Assert.Equal([3, 3, 3, 2], judgment.Scores.Scores.Select(score => score.Score));
+        Assert.Equal(0.0017m, ResponseJudge.FromStages(judge)!.CostUsd);
+
+        await trial.AdvanceAsync();
+        Assert.Equal(TrialStatuses.Succeeded, trial.Trials[^1].Status);
+    }
+
+    // A judgment that cannot be made is skipped with why, and the trial still succeeds.
+    [Theory]
+    [InlineData(true, "not JSON at all", "claude-opus-5-5", "the judge's reply held no JSON object")] // the model answered but not in the shape asked for
+    [InlineData(false, "", "claude-opus-5-5", "the judge's model call failed: overloaded")] // the model call itself failed
+    [InlineData(true, "", "", ResponseJudge.NoJudgeModel)] // a trial queued before the Judge seat existed is never judged on a model nobody chose
+    public async Task AJudgmentThatCannotBeMadeIsSkippedAndTheTrialStillSucceeds(bool ok, string reply, string judgeModel, string error)
+    {
+        var trial = new FakeRun { JudgeModel = judgeModel, JudgeAnswer = new JudgeReply(ok, reply, "claude-sonnet-5-5", string.Empty, null, ok ? string.Empty : "the judge's model call failed: overloaded") };
+        trial.Benchmark["q1"] = BenchmarkQuestion("q1", 3);
+        trial.Queue(Benchmark(MemoryParameter.None));
+
+        for (int call = 0; call < 5; call++)
+            await trial.AdvanceAsync();
+
+        var judge = trial.Latest()[3];
+        Assert.Equal((TrialStepStatuses.Skipped, error), (judge.Status, judge.Error));
+        Assert.Null(Assert.Single(trial.Judgments).Scores);
+        Assert.Equal(TrialStatuses.Succeeded, trial.Trials[^1].Status);
+    }
+
+    // A question the loaded set does not hold fails its step and says where the set is imported.
+    [Fact]
+    public async Task AQuestionTheSetDoesNotHoldFailsItsStep()
+    {
+        var trial = new FakeRun();
+        trial.Queue(Benchmark(MemoryParameter.Persistent));
+
+        await trial.AdvanceAsync();
+
+        var load = trial.Latest()[0];
+        Assert.Equal(TrialStepStatuses.Failed, load.Status);
+        Assert.Contains("import the set on its page under Data", load.Error, StringComparison.Ordinal);
+    }
+
+    // Each advance does the next step by its kind.
+    [Theory]
+    [InlineData("prompt", TrialStepStatuses.Succeeded, 0)] // a prompt is one run_turn, recorded started and then succeeded
+    [InlineData("newConversation", TrialStepStatuses.Succeeded, 0)] // a new conversation mints an id and moves straight on
+    [InlineData("newSession", TrialStepStatuses.Succeeded, 0)] // a new session mints a session and a conversation
+    [InlineData("wait", TrialStepStatuses.Started, 60)] // a 90-minute wait is started and the pipeline waits one 60-minute slice
+    [InlineData("switchToDesktop", TrialStepStatuses.Succeeded, 0)] // desktop is the one channel a test may switch to
+    public async Task AnAdvanceDoesTheNextStepByItsKind(string kind, string status, int waitMinutes)
+    {
+        var step = kind switch
+        {
+            "prompt" => Say,
+            "newConversation" => new EvaluationStep { Kind = EvaluationStepKind.NewConversation },
+            "newSession" => new EvaluationStep { Kind = EvaluationStepKind.NewSession },
+            "wait" => new EvaluationStep { Kind = EvaluationStepKind.Wait, Minutes = 90 },
+            "switchToDesktop" => new EvaluationStep { Kind = EvaluationStepKind.SwitchChannel, Channel = EvaluationChannel.Desktop },
+            _ => new EvaluationStep { Kind = EvaluationStepKind.SwitchChannel, Channel = EvaluationChannel.Telephone }
+        };
+
+        var trial = new FakeRun();
+        trial.Queue(Evaluation(Say, step));
+        trial.Steps.Add(new TrialStepRow { TrialId = "tr-1", StepNumber = 1, Attempt = 1, Kind = "prompt", Status = "succeeded", ConversationId = "c1", SessionId = "s1", TurnId = "turn-1", RecordedAt = Start });
+        if (kind == "prompt")
+            trial.Steps.Clear();
+
+        var answer = await trial.AdvanceAsync();
+        var row = trial.Latest().Last();
+
+        Assert.Equal((false, status, waitMinutes), ((bool)answer["done"]!, row.Status, (int)answer["waitMinutes"]!));
+        Assert.Equal(kind == "prompt" ? 1 : 2, row.StepNumber);
+    }
+
+    // A turn runs on channel automated as its trial's own user, and carries which trial, evaluation and step it belongs to and the computer that started the trial.
+    [Fact]
+    public async Task ATestTurnIsSaidByEveOnChannelTest()
+    {
+        var trial = new FakeRun();
+        trial.Queue(Evaluation(Say));
+
+        await trial.AdvanceAsync();
+
+        var turn = Assert.Single(trial.Turns);
+        Assert.Equal((CostChannels.Automated, "tr-1", "eve", "claude-sonnet-5-5", "persistent", "America/Chicago", "WORKSTATION"),
+            (turn.Channel, turn.UserId, turn.UserDisplayName, turn.Model, turn.MemoryType, turn.TimeZone, turn.Source));
+        Assert.Equal(new TrialOrigin("tr-1", "tc-dog-name-session-break", 1, 1, 1, turn.SessionId), turn.Test);
+        Assert.Equal(new[] { "started", "succeeded" }, trial.Steps.Select(row => row.Status).ToArray());
+    }
+
+    // New conversation keeps the session and mints a conversation; new session mints both; the next turn runs in what was minted.
+    [Theory]
+    [InlineData(EvaluationStepKind.NewConversation, true)] // the same session, a new conversation
+    [InlineData(EvaluationStepKind.NewSession, false)] // a new session, and a new conversation with it
+    public async Task ABreakMintsTheIdsTheNextTurnRunsIn(EvaluationStepKind kind, bool sameSession)
+    {
+        var trial = new FakeRun();
+        trial.Queue(Evaluation(Say, new EvaluationStep { Kind = kind }, Say));
+
+        await trial.AdvanceAsync();
+        await trial.AdvanceAsync();
+        await trial.AdvanceAsync();
+
+        var latest = trial.Latest();
+        Assert.NotEqual(latest[0].ConversationId, latest[1].ConversationId);
+        Assert.Equal(sameSession, latest[0].SessionId == latest[1].SessionId);
+        Assert.Equal((latest[1].ConversationId, latest[1].SessionId), (trial.Turns[1].ConversationId, trial.Turns[1].SessionId));
+    }
+
+    // Wait until recorded checks again soon at first and once a minute after, for the last turn, and fails cleanly when it never lands.
+    [Fact]
+    public async Task WaitUntilRecordedPollsThenTimesOutCleanly()
+    {
+        var trial = new FakeRun();
+        trial.Queue(Evaluation(Say, new EvaluationStep { Kind = EvaluationStepKind.WaitUntilRecorded }, Say));
+        await trial.AdvanceAsync();
+
+        var first = await trial.AdvanceAsync();
+        trial.Now = Start.AddMinutes(5);
+        var second = await trial.AdvanceAsync();
+        trial.Now = Start.AddMinutes(TrialEntryPoints.RecordedWaitMinutes + 1);
+        await trial.AdvanceAsync();
+        var last = await trial.AdvanceAsync();
+
+        Assert.Equal((0, 1), ((int)first["waitMinutes"]!, (int)second["waitMinutes"]!));
+        var wait = trial.Latest()[1];
+        Assert.Equal(TrialStepStatuses.Failed, wait.Status);
+        Assert.Contains($"was not in Transcripts within {TrialEntryPoints.RecordedWaitMinutes} minute(s)", wait.Error);
+        Assert.Equal((true, TrialStatuses.Failed), ((bool)last["done"]!, trial.Trials.Last().Status));
+        Assert.Single(trial.Turns);
+    }
+
+    // The turn lands, so the wait succeeds and the next step runs.
+    [Fact]
+    public async Task WaitUntilRecordedEndsWhenTheTurnLands()
+    {
+        var trial = new FakeRun();
+        trial.Queue(Evaluation(Say, new EvaluationStep { Kind = EvaluationStepKind.WaitUntilRecorded }));
+        await trial.AdvanceAsync();
+        trial.Recorded.Add(trial.Turns[0].TurnId);
+
+        await trial.AdvanceAsync();
+
+        var wait = trial.Latest()[1];
+        Assert.Equal((TrialStepStatuses.Succeeded, trial.Turns[0].TurnId), (wait.Status, wait.TurnId));
+    }
+
+    // Ephemeral recalls nothing, so its wait succeeds at once without the turn landing, and the Persistent trial still waits.
+    [Theory]
+    [InlineData(MemoryParameter.None, "succeeded")]        // Ephemeral: nothing to wait for
+    [InlineData(MemoryParameter.Persistent, "started")]    // Persistent: still waiting for the turn to land
+    public async Task OnlyAnArmThatRecallsWaitsForTheTurnToBeRecorded(MemoryParameter memoryType, string status)
+    {
+        var trial = new FakeRun();
+        trial.Queue(Evaluation(Say, new EvaluationStep { Kind = EvaluationStepKind.WaitUntilRecorded }) with { MemoryType = memoryType });
+        await trial.AdvanceAsync();
+
+        await trial.AdvanceAsync();
+
+        Assert.Equal(status, trial.Latest()[1].Status);
+    }
+
+    // Play queues every trial of a run together, so each plays in its own pipeline and a finished trial hands on nothing.
+    [Fact]
+    public async Task AFinishedTrialHandsOnNothing()
+    {
+        var trial = new FakeRun();
+        int ids = 1;
+        var first = TrialRequests.QueuedRun(Evaluation(Say), "tr-1", "cg-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start);
+        trial.Trials.AddRange(TrialRequests.EveryTrial(first, () => $"tr-{++ids}", Start));
+        int queued = trial.Trials.Count;
+
+        JsonObject answer = new();
+        for (int call = 0; call < 20 && !(bool)(answer["done"] ?? false); call++)
+            answer = await trial.AdvanceAsync("tr-1");
+
+        Assert.Equal("tr-1", (string)answer["trialId"]!);
+        Assert.Equal(queued, trial.Trials.Select(row => row.TrialId).Distinct().Count());
+        Assert.Equal(TrialStatuses.Queued, trial.Trials.Last(row => row.TrialId == "tr-2").Status);
+    }
+
+    // ---- evaluate-start-trial: waits its turn and stamps the build, and plays nothing ----
+
+    // A free queued trial is marked Running with its build and answers ready, and no step is played.
+    [Fact]
+    public async Task StartingAFreeTrialStampsItRunningAndPlaysNothing()
+    {
+        var trial = new FakeRun();
+        trial.Queue(Evaluation(Say));
+
+        var answer = await trial.StartAsync();
+        var row = trial.Trials.Last();
+
+        Assert.Equal((true, false, 0), ((bool)answer["ready"]!, (bool)answer["done"]!, (int)answer["waitMinutes"]!));
+        Assert.Equal(TrialStatuses.Running, row.Status);
+        Assert.StartsWith("source 1a2b", row.FunctionBuild);
+        Assert.Empty(trial.Steps);
+        Assert.Empty(trial.Turns);
+    }
+
+    // A trial with the queue full answers not ready with the minutes to wait, and says what it waits for.
+    [Fact]
+    public async Task StartingATrialWithTheQueueFullAnswersWait()
+    {
+        var trial = new FakeRun();
+        trial.FillQueue();
+        trial.Trials.Add(TrialRequests.QueuedRun(Evaluation(Say), "tr-late", "cg-late", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start.AddMinutes(1)));
+
+        var answer = await trial.StartAsync("tr-late");
+
+        Assert.Equal((false, false), ((bool)answer["ready"]!, (bool)answer["done"]!));
+        Assert.True((int)answer["waitMinutes"]! > 0);
+        Assert.StartsWith("waiting for cg-", (string)answer["detail"]!);
+    }
+
+    // A trial nothing names, or one already finished, answers done, so the pipeline's start loop ends and its advance loop ends at once.
+    [Theory]
+    [InlineData("missing")] // no Trials row names it, as the deploy's proving run sends
+    [InlineData("finished")] // it has already succeeded
+    public async Task StartingATrialThatCannotPlayAnswersDone(string equivalenceClass)
+    {
+        var trial = new FakeRun();
+        if (equivalenceClass == "finished")
+            trial.Trials.Add(TrialRequests.Queued(Evaluation(Say), "tr-1", "claude-sonnet-5-5", "Alex", "build", "UTC", Start) with { Status = TrialStatuses.Succeeded });
+
+        var answer = await trial.StartAsync("tr-1");
+
+        Assert.Equal((false, true), ((bool)answer["ready"]!, (bool)answer["done"]!));
+    }
+
+    // A trial started first is advanced as before: evaluate-run-step plays its first step without stamping it again.
+    [Fact]
+    public async Task AStartedTrialAdvancesWithoutStartingAgain()
+    {
+        var trial = new FakeRun();
+        trial.Queue(Evaluation(Say));
+        await trial.StartAsync();
+        int rows = trial.Trials.Count;
+
+        await trial.AdvanceAsync();
+
+        Assert.Equal(rows, trial.Trials.Count);
+        Assert.Single(trial.Turns);
+    }
+
+    // Run pressed twice plays the second run beside the first, because the queue has room for both.
+    [Fact]
+    public async Task ASecondRunPlaysBesideTheFirst()
+    {
+        var trial = new FakeRun();
+        trial.Trials.Add(TrialRequests.QueuedRun(Evaluation(Say), "tr-1", "cg-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start));
+        trial.Trials.Add(TrialRequests.QueuedRun(Evaluation(Say), "tr-2", "cg-2", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start.AddSeconds(39)));
+        trial.Now = Start.AddMinutes(1);
+
+        await trial.AdvanceAsync("tr-1");
+        await trial.AdvanceAsync("tr-2");
+
+        Assert.All(new[] { "tr-1", "tr-2" }, id => Assert.Equal(TrialStatuses.Running, trial.Trials.Last(row => row.TrialId == id).Status));
+        Assert.Equal(2, trial.Turns.Count);
+    }
+
+    // A waiting trial records why it waits once, not on every poll.
+    [Fact]
+    public async Task AWaitingRunRecordsItsReasonOnce()
+    {
+        var trial = new FakeRun();
+        trial.FillQueue();
+        trial.Trials.Add(TrialRequests.QueuedRun(Evaluation(Say), "tr-late", "cg-late", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start.AddMinutes(1)));
+        trial.Now = Start.AddMinutes(2);
+
+        await trial.AdvanceAsync("tr-late");
+        await trial.AdvanceAsync("tr-late");
+        await trial.AdvanceAsync("tr-late");
+
+        Assert.Equal(2, trial.Trials.Count(row => row.TrialId == "tr-late"));
+    }
+
+    // A cap stops the whole run, because the cap is a spending limit: the run's trials still waiting are stopped too, so they spend nothing.
+    [Fact]
+    public async Task ACapStopsTheRunsWaitingTrials()
+    {
+        var trial = new FakeRun();
+        int ids = 1;
+        var first = TrialRequests.QueuedRun(Evaluation(Say, Say) with { CostCapUsd = 0.001m }, "tr-1", "cg-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start);
+        trial.Trials.AddRange(TrialRequests.EveryTrial(first, () => $"tr-{++ids}", Start));
+
+        await trial.AdvanceAsync("tr-1");
+        await trial.AdvanceAsync("tr-1");
+
+        Assert.Equal(TrialStatuses.StoppedCap, trial.Trials.Last(row => row.TrialId == "tr-1").Status);
+        Assert.Equal(TrialStatuses.StoppedCap, trial.Trials.Last(row => row.TrialId == "tr-2").Status);
+        Assert.Single(trial.Turns);
+    }
+
+    // A Purge step empties Transcripts and Graph for the trial's own users alone, every user whose id begins with the trial id, and keeps each command whole in its row.
+    [Fact]
+    public async Task APurgeStepEmptiesTranscriptsAndGraphForTheTrialsOwnUsers()
+    {
+        var trial = new FakeRun();
+        trial.Queue(Evaluation(new EvaluationStep { Kind = EvaluationStepKind.Purge }, Say));
+
+        await trial.AdvanceAsync();
+        var row = trial.Latest()[0];
+
+        var expected = eve.Purge.PurgeRecordedData.UserCommands(TrialEntryPoints.PurgeStepGroups, trial.TrialTurnIds).Select(command => command.Command).ToArray();
+        Assert.Equal(expected, trial.Purged);
+        Assert.Equal(eve.Purge.PurgeRecordedData.UsersStartingWithTurnsQuery("tr-1"), trial.PurgeQueries[0]);
+        Assert.DoesNotContain(trial.Purged, command => command.StartsWith(".clear", StringComparison.Ordinal));
+        Assert.DoesNotContain(trial.Purged, command => command.Contains($" {EveTables.Logs} ") || command.Contains($" {EveTables.Costs} "));
+        Assert.Equal((TrialStepStatuses.Succeeded, "purge"), (row.Status, row.Kind));
+        Assert.Equal(expected, System.Text.Json.Nodes.JsonNode.Parse(row.StagesJson)!["commands"]!.AsArray().Select(command => (string)command!["command"]!).ToArray());
+        Assert.Empty(trial.Turns);
+    }
+
+    // A Purge step waits for the last turn any test answered to reach Transcripts before it empties anything, so the trial before cannot leak into this one;
+    // a turn that never lands is waited for only to the bound, and the purge then runs and says so.
+    [Theory]
+    [InlineData("recorded before the purge", true, 0)]   // the arm before has landed: purge at once
+    [InlineData("lands a minute later", false, 1)]      // still in the Event Hub: wait one poll, then purge
+    [InlineData("never lands", false, 11)]              // past the ten-minute bound: purge anyway, noting it was not recorded
+    public async Task APurgeWaitsForTheArmBeforeToBeRecorded(string equivalenceClass, bool recordedFirst, int minutesLater)
+    {
+        var trial = new FakeRun();
+        trial.Steps.Add(new TrialStepRow { TrialId = "tr-0", StepNumber = 4, Attempt = 1, Kind = "question", Status = TrialStepStatuses.Succeeded, TurnId = "turn-ephemeral", StartedAt = Start.AddSeconds(-20), EndedAt = Start.AddSeconds(-5), RecordedAt = Start.AddSeconds(-5) });
+        if (recordedFirst)
+            trial.Recorded.Add("turn-ephemeral");
+        trial.Queue(Evaluation(new EvaluationStep { Kind = EvaluationStepKind.Purge }, Say));
+
+        var first = await trial.AdvanceAsync();
+        if (!recordedFirst)
+        {
+            Assert.Empty(trial.Purged);
+            Assert.Equal((TrialStepStatuses.Started, 1), (trial.Latest()[0].Status, (int)first["waitMinutes"]!));
+            trial.Now = Start.AddMinutes(minutesLater);
+            if (minutesLater < TrialEntryPoints.RecordedWaitMinutes)
+                trial.Recorded.Add("turn-ephemeral");
+            await trial.AdvanceAsync();
+        }
+
+        var purge = trial.Latest()[0];
+        var stages = System.Text.Json.Nodes.JsonNode.Parse(purge.StagesJson)!;
+        Assert.True(TrialStepStatuses.Succeeded == purge.Status, equivalenceClass);
+        Assert.NotEmpty(trial.Purged);
+        Assert.Equal(("turn-ephemeral", minutesLater <= TrialEntryPoints.RecordedWaitMinutes), ((string)stages["waitedFor"]!, (bool)stages["turnRecorded"]!));
+    }
+
+    // NodeFirstAndLastSeen refusing to let Nodes go until it has caught up is a wait, not a failure: the step polls and purges again, to the same ten-minute bound.
+    [Theory]
+    [InlineData("caught up after one poll", 1, TrialStepStatuses.Succeeded)] // refused once, then emptied on the next poll
+    [InlineData("never catches up", 99, TrialStepStatuses.Failed)]          // still refused at the bound: the step fails and says why
+    public async Task APurgeWaitsForTheViewToCatchUp(string equivalenceClass, int busyFor, string status)
+    {
+        var trial = new FakeRun { ViewBusyFor = busyFor };
+        trial.Queue(Evaluation(new EvaluationStep { Kind = EvaluationStepKind.Purge }, Say));
+
+        var first = await trial.AdvanceAsync();
+        Assert.Equal((TrialStepStatuses.Started, 1), (trial.Latest()[0].Status, (int)first["waitMinutes"]!));
+
+        for (int minute = 1; minute <= TrialEntryPoints.RecordedWaitMinutes + 1 && trial.Latest()[0].Status == TrialStepStatuses.Started; minute++)
+        {
+            trial.Now = Start.AddMinutes(minute);
+            await trial.AdvanceAsync();
+        }
+
+        Assert.True(status == trial.Latest()[0].Status, equivalenceClass);
+    }
+
+    // A telephone switch fails the step with a sentence saying why, and the trial ends failed on the next call.
+    [Fact]
+    public async Task ATelephoneSwitchIsRefusedInWords()
+    {
+        var trial = new FakeRun();
+        trial.Queue(Evaluation(new EvaluationStep { Kind = EvaluationStepKind.SwitchChannel, Channel = EvaluationChannel.Telephone }));
+
+        await trial.AdvanceAsync();
+        var last = await trial.AdvanceAsync();
+
+        Assert.Equal(TrialEntryPoints.TelephoneRefused, trial.Latest()[0].Error);
+        Assert.Equal((true, TrialStatuses.Failed), ((bool)last["done"]!, (string)last["status"]!));
+    }
+
+    // A cost or time cap stops the trial.
+    [Theory]
+    [InlineData("cost")] // the first turn spent more than the cap, so the second never runs
+    [InlineData("time")] // the time cap passed between calls, so the second never runs
+    public async Task ACapStopsTheRun(string cap)
+    {
+        var trial = new FakeRun();
+        trial.Queue(Evaluation(Say, Say) with { CostCapUsd = cap == "cost" ? 0.001m : null, TimeCapMinutes = cap == "time" ? 30 : null });
+
+        await trial.AdvanceAsync();
+        trial.Now = Start.AddMinutes(31);
+        var last = await trial.AdvanceAsync();
+
+        Assert.Equal((true, TrialStatuses.StoppedCap), ((bool)last["done"]!, trial.Trials.Last().Status));
+        Assert.Single(trial.Turns);
+    }
+
+    // The first call records which Eve the trial plays against, on a running row that carries everything the queued row did.
+    [Fact]
+    public async Task TheFirstAdvanceRecordsWhichEveTheRunPlays()
+    {
+        var trial = new FakeRun();
+        trial.Queue(Evaluation(Say));
+
+        await trial.AdvanceAsync();
+
+        var running = trial.Trials.Single(row => row.Status == TrialStatuses.Running);
+        Assert.Equal(("source 1a2b", GenerateModelCall.InstructionSha256, "1.2026.1021.816", "claude-sonnet-5-5"),
+            (running.FunctionBuild, running.InstructionSha256, running.EveBuild, running.Model));
+    }
+
+    // An evaluation with two runs queues its second run with the first at Play; each plays to the end on its own, the second under the first.
+    [Fact]
+    public async Task ARepeatRunIsQueuedWithTheFirstAndPlaysUnderIt()
+    {
+        var trial = new FakeRun();
+        trial.Queue(Evaluation(Say) with { Runs = 2 });
+        var every = TrialRequests.EveryTrial(trial.Trials[0], () => "tr-2", Start);
+        trial.Trials.Add(every[1]);
+
+        await trial.AdvanceAsync("tr-1");
+        var first = await trial.AdvanceAsync("tr-1");
+        await trial.AdvanceAsync("tr-2");
+        var second = await trial.AdvanceAsync("tr-2");
+
+        var repeat = trial.Trials.Last(row => row.TrialId == "tr-2");
+        Assert.Equal((true, "tr-1", true), ((bool)first["done"]!, (string)first["trialId"]!, (bool)second["done"]!));
+        Assert.Equal(("tr-1", 2, TrialStatuses.Succeeded), (repeat.ParentTrialId, repeat.RunNumber, repeat.Status));
+        Assert.Equal(2, trial.Turns.Count);
+    }
+
+    // A threaded test turn is sent its own answered turns in the same conversation, in step order, each with the packed prompt it was sent.
+    [Fact]
+    public void A_threaded_test_turn_is_sent_its_answered_turns_in_the_same_conversation()
+    {
+        TrialStepRow Row(int step, string kind, string status, string conversation, string packed)
+            => new() { TrialId = "tr-1", StepNumber = step, Kind = kind, Status = status, ConversationId = conversation, PackedPrompt = packed, Response = "answer " + step };
+
+        var rows = new[]
+        {
+            Row(3, "question", TrialStepStatuses.Succeeded, "c-1", "packed 3"),
+            Row(1, "prompt", TrialStepStatuses.Succeeded, "c-1", "packed 1"),
+            Row(2, "prompt", TrialStepStatuses.Failed, "c-1", "packed 2"),
+            Row(4, "prompt", TrialStepStatuses.Succeeded, "c-2", "packed 4"),
+            Row(5, "wait", TrialStepStatuses.Succeeded, "c-1", "")
+        };
+
+        var thread = TrialEntryPoints.EarlierTurns(rows, "c-1");
+
+        Assert.Equal(new[] { ("packed 1", "answer 1"), ("packed 3", "answer 3") }, thread.Select(turn => (turn.Prompt, turn.Response)));
+    }
+
+    // A question's finished row copies what it expected to hear and records that it was not scored, and a follow-up that it was not asked.
+    [Fact]
+    public void AProbesFinishedRowCarriesTheExpectedAnswerUnscored()
+    {
+        var question = new EvaluationStep { Kind = EvaluationStepKind.Question, Text = "What's my dog's name?", ExpectedAnswer = "Rex", Scoring = QuestionScoring.Contains, MustContain = ["Rex"], FollowUp = "What is he called?", FollowUpMaxTries = 1 };
+        var started = new TrialStepRow { TrialId = "tr-1", StepNumber = 4, Attempt = 1, Kind = "question", Status = "started", ExpectedAnswer = "Rex", Model = "claude-sonnet-5-5", StartedAt = Start };
+        var result = new System.Text.Json.Nodes.JsonObject { ["ok"] = true, ["response"] = "He is Rex.", ["model"] = "claude-sonnet-5-5", ["costUsd"] = 0.0031m, ["stages"] = new System.Text.Json.Nodes.JsonObject() };
+
+        var row = TrialEntryPoints.TurnRow(started, question, result, string.Empty, Start.AddSeconds(4));
+        var stages = System.Text.Json.Nodes.JsonNode.Parse(row.StagesJson)!;
+
+        Assert.Equal(("Rex", "He is Rex.", TrialStepStatuses.Succeeded, 0.0031m), (row.ExpectedAnswer, row.Response, row.Status, row.CostUsd));
+        Assert.Equal(("contains", false, false), ((string)stages["scoring"]!["rule"]!, (bool)stages["scoring"]!["scored"]!, (bool)stages["followUp"]!["evaluated"]!));
+    }
+
+    // Slices of a long wait: never less than a minute, so the loop cannot spin, and never more than one slice.
+    [Theory]
+    [InlineData(0.0, 1)] // already due: the shortest wait
+    [InlineData(2.5, 3)] // part of a minute rounds up
+    [InlineData(600.0, TrialEntryPoints.MaxWaitSliceMinutes)] // ten hours is waited a slice at a time
+    public void AWaitIsSlicedForThePipeline(double minutes, int slice)
+        => Assert.Equal(slice, TrialEntryPoints.Slice(TimeSpan.FromMinutes(minutes)));
+
+    // A Wait under a minute asks for the pipeline's shortest pause, a second, and is checked again; from a minute it waits in whole minutes.
+    [Theory]
+    [InlineData(5.0, 0)] // a pause of seconds: checked again after a second
+    [InlineData(59.0, 0)] // just under a minute: still seconds
+    [InlineData(90.0, 2)] // a minute and a half: whole minutes, rounded up
+    public void AWaitUnderAMinuteIsCheckedAgainSoon(double seconds, int slice)
+        => Assert.Equal(slice, TrialEntryPoints.WaitSlice(TimeSpan.FromSeconds(seconds)));
+
+    // Wait until recorded checks again soon for its first minute, when a turn usually lands, and once a minute after.
+    [Theory]
+    [InlineData(0.0, 0)] // the first check: again after the shortest pause
+    [InlineData(45.0, 0)] // still inside the first minute
+    [InlineData(60.0, TrialEntryPoints.PollMinutes)] // a minute on: once a minute
+    public void WaitUntilRecordedChecksSoonAtFirst(double seconds, int poll)
+        => Assert.Equal(poll, TrialEntryPoints.RecordedPoll(TimeSpan.FromSeconds(seconds)));
+}
+
+// run_turn end to end through InvokeInProcess: the desktop's clients and TurnRunner against fake Enrich, fnGenerate and Transcribe entry points.
+public sealed class RunTurnTests
+{
+    private sealed class FakeStages
+    {
+        public List<System.Text.Json.Nodes.JsonObject> Processed { get; } = new();
+        public List<System.Text.Json.Nodes.JsonObject> Recorded { get; } = new();
+        public int Enriched { get; private set; }
+        public List<TurnConfigurationCapture> Configurations { get; } = new();
+        public List<string> Instructions { get; } = new();
+        public bool GenerateRefuses { get; init; }
+        public bool InstructionsRefused { get; init; }
+
+        public TurnEntryPoints EntryPoints(Func<long>? clock = null)
+        {
+            var handler = new InvokeInProcess(new Dictionary<string, Func<System.Text.Json.Nodes.JsonObject, CancellationToken, Task<System.Text.Json.Nodes.JsonObject>>>
+            {
+                [InvokeInProcess.Key("enrich_prompt")] = (body, _) =>
+                {
+                    Enriched++;
+                    return Task.FromResult(new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["ok"] = true,
+                        ["prompt"] = (string)body["prompt"]!,
+                        ["parts"] = new System.Text.Json.Nodes.JsonObject { ["searchCues"] = new System.Text.Json.Nodes.JsonArray("dog") },
+                        ["lookup"] = new System.Text.Json.Nodes.JsonObject { ["terms"] = new System.Text.Json.Nodes.JsonArray("dog"), ["query"] = "Nodes" },
+                        ["turns"] = new System.Text.Json.Nodes.JsonArray(),
+                        ["enrichedPrompt"] = (string)body["prompt"]! + "\n\nYou said: My dog's name is Rex.",
+                        ["steps"] = new System.Text.Json.Nodes.JsonArray(),
+                        ["totalMs"] = 20
+                    });
+                },
+                [InvokeInProcess.Key("fnGenerate")] = (body, _) =>
+                {
+                    Processed.Add(body);
+                    if (GenerateRefuses)
+                        return Task.FromResult(new System.Text.Json.Nodes.JsonObject
+                        {
+                            ["ok"] = false,
+                            ["failure"] = new System.Text.Json.Nodes.JsonObject { ["kind"] = "rate_limited", ["status"] = 429, ["errorType"] = "rate_limit_error", ["message"] = "slow down", ["isOutOfCredit"] = false }
+                        });
+
+                    return Task.FromResult(new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["ok"] = true,
+                        ["response"] = "Your dog's name is Rex.",
+                        ["model"] = "claude-sonnet-5-5",
+                        ["stopReason"] = "end_turn",
+                        ["usage"] = new System.Text.Json.Nodes.JsonObject { ["inputTokens"] = 100, ["outputTokens"] = 8 }
+                    });
+                },
+                [InvokeInProcess.Key(eve.Providers.TranscribeClient.SendFunctionName)] = (body, _) =>
+                {
+                    var turn = System.Text.Json.Nodes.JsonNode.Parse((string)body["turn"]!)!.AsObject();
+                    Recorded.Add(turn);
+                    return Task.FromResult(new System.Text.Json.Nodes.JsonObject { ["ok"] = true, ["turnId"] = (string)turn["TurnId"]!, ["bytes"] = 512 });
+                }
+            });
+
+            Task<string> NoToken(CancellationToken _) => Task.FromResult("in-process");
+            var rates = new CostRateTable([new CostRate("claude-sonnet-5-5", new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), 2.0m, 2.5m, 0.1m, 10.0m)]);
+
+            return new TurnEntryPoints(
+                (_, _, _, _) => Task.FromResult(PromptAnalysis.Empty),
+                eve.Providers.EnrichClient.Create(eve.Providers.EnrichClient.BuildFunctionAppInvokeUri(InvokeInProcess.Host), NoToken, handler),
+                new eve.Providers.GenerateClient(eve.Providers.GenerateClient.BuildFunctionAppInvokeUri(InvokeInProcess.Host), NoToken, handler),
+                eve.Providers.TranscribeClient.Create(eve.Providers.TranscribeClient.BuildFunctionAppInvokeUri(InvokeInProcess.Host, eve.Providers.TranscribeClient.SendFunctionName), NoToken, handler),
+                (_, _, _, _, _) => Task.FromResult(new RecallResult(
+                    [new RecalledTurn(new DateTimeOffset(2026, 10, 21, 13, 16, 0, TimeSpan.Zero), "c0", "e0", "turn-0", "User", "My dog's name is Rex.", "eve", "a dog's name", 8)],
+                    new RecallEvidence(["dog"], "Transcripts", 1, []))),
+                (row, _) => { Configurations.Add(row); return Task.CompletedTask; },
+                _ => Task.FromResult(rates),
+                "claude-sonnet-5-5",
+                "source 1a2b",
+                clock: clock,
+                queryRows: (_, _) => InstructionsRefused
+                    ? throw new InvalidOperationException("Azure Data Explorer refused the Instructions read")
+                    : Task.FromResult<IReadOnlyList<System.Text.Json.Nodes.JsonObject>>(Instructions.Select(text => new System.Text.Json.Nodes.JsonObject { ["Text"] = text }).ToArray()));
+        }
+    }
+
+    private static TurnArguments Probe(string memoryType) => new(
+        "What's my dog's name?", CostChannels.Automated, "c1", "s1", "turn-1", "claude-sonnet-5-5", memoryType, "America/Chicago",
+        AutomatedPersona.UserIdFor("tr-1"), AutomatedPersona.UserDisplayName, new TrialOrigin("tr-1", "tc-dog-name-session-break", 1, 4, 1, "s1"));
+
+    // run_turn answers by its memory type's arm, enriched or not, so each memory type is tested as it is meant to run.
+    [Theory]
+    [InlineData(TurnMemoryTypes.None, CostCallers.Raw, 0, "What's my dog's name?")] // the raw arm: no Enrich, the person's words alone
+    [InlineData(TurnMemoryTypes.Transcript, CostCallers.Transcript, 1, "Memory 1:")] // the transcript arm: Enrich's cues seed transcript recall, injected under the prompt
+    [InlineData(TurnMemoryTypes.Persistent, CostCallers.Submit, 1, "You said: My dog's name is Rex.")] // the full system: Enrich's packed prompt
+    public async Task RunTurnAnswersAsTheMemoryTypesArm(string memoryType, string caller, int enriched, string sent)
+    {
+        var stages = new FakeStages();
+
+        var result = await stages.EntryPoints().RunTurnAsync(Probe(memoryType), CancellationToken.None);
+
+        var process = Assert.Single(stages.Processed);
+        Assert.Equal((caller, enriched), ((string)process["caller"]!, stages.Enriched));
+        Assert.Contains(sent, (string)process["prompt"]!);
+        Assert.Equal((true, "Your dog's name is Rex.", "claude-sonnet-5-5"), ((bool)result["ok"]!, (string)result["response"]!, (string)result["model"]!));
+        Assert.Single(stages.Configurations);
+    }
+
+    // A turn asked as of a date is told that date the way LongMemEval's reader prompt is, whichever memory answers it, and is recorded at it.
+    [Theory]
+    [InlineData(TurnMemoryTypes.None, "Ephemeral, which has no enrichment to carry the date")]
+    [InlineData(TurnMemoryTypes.Persistent, "Persistent, whose packed prompt carries it")]
+    public async Task ATurnAskedAsOfADateIsToldItAndRecordedAtIt(string memoryType, string equivalenceClass)
+    {
+        var stages = new FakeStages();
+        var asOf = new DateTimeOffset(2023, 5, 30, 10, 0, 0, TimeSpan.Zero);
+
+        await stages.EntryPoints().RunTurnAsync(Probe(memoryType) with { AsOf = asOf }, CancellationToken.None);
+
+        Assert.True(((string)Assert.Single(stages.Processed)["prompt"]!).StartsWith("Current Date: 2023/05/30 (Tue) 10:00\n\n", StringComparison.Ordinal), equivalenceClass);
+        Assert.Equal("2023-05-30T10:00:00.0000000+00:00", (string)Assert.Single(stages.Recorded)["Timestamp"]!);
+    }
+
+    // A turn's clock starts at zero however long the function app has been up, so its headline is the turn's own time.
+    [Fact]
+    public async Task ATurnsClockStartsWhenTheTurnDoes()
+    {
+        long now = 424_000;
+        var stages = new FakeStages();
+
+        await stages.EntryPoints(() => now += 10).RunTurnAsync(Probe(TurnMemoryTypes.None), CancellationToken.None);
+
+        long headline = (long)Assert.Single(stages.Recorded)["Timings"]!["PromptToAnswerMs"]!;
+        Assert.InRange(headline, 0, 1_000);
+    }
+
+    // A trial answered without Enrich's packed prompt is still given every instruction in force, so the trials differ by memory and nothing else.
+    [Theory]
+    [InlineData(TurnMemoryTypes.None)]       // Ephemeral: the person's words, then the instructions
+    [InlineData(TurnMemoryTypes.Transcript)] // the transcript arm: its recalled turns, then the instructions
+    public async Task EveryArmCarriesTheInstructions(string memoryType)
+    {
+        var stages = new FakeStages();
+        stages.Instructions.Add("Do not close with a question.");
+
+        await stages.EntryPoints().RunTurnAsync(Probe(memoryType), CancellationToken.None);
+
+        Assert.Contains("\n\nInstructions: Do not close with a question.", (string)Assert.Single(stages.Processed)["prompt"]!);
+    }
+
+    // A failed Instructions read answers the turn with the person's words alone and says why, rather than failing the turn.
+    [Fact]
+    public async Task ARefusedInstructionsReadIsAStageFailureNotATurnFailure()
+    {
+        var stages = new FakeStages { InstructionsRefused = true };
+
+        var result = await stages.EntryPoints().RunTurnAsync(Probe(TurnMemoryTypes.None), CancellationToken.None);
+
+        Assert.Equal("What's my dog's name?", (string)Assert.Single(stages.Processed)["prompt"]!);
+        Assert.Equal("failed", (string)result["stages"]!["instructions"]!["outcome"]!);
+    }
+
+    // The record run_turn sends is the channel's record: channel automated, the trial's own user, naming the trial, evaluation and step, and the source it was given.
+    [Fact]
+    public async Task RunTurnRecordsTheTurnAsTheTestPersona()
+    {
+        var stages = new FakeStages();
+
+        var result = await stages.EntryPoints().RunTurnAsync(Probe(TurnMemoryTypes.Persistent) with { Source = "WORKSTATION" }, CancellationToken.None);
+
+        var turn = Assert.Single(stages.Recorded);
+        Assert.Equal((CostChannels.Automated, "tr-1", "eve", "turn-1", "c1", "WORKSTATION"),
+            ((string)turn["Channel"]!, (string)turn["UserId"]!, (string)turn["UserDisplayName"]!, (string)turn["TurnId"]!, (string)turn["ConversationId"]!, (string)turn["Source"]!));
+        Assert.Equal(("tr-1", 4), ((string)turn["Test"]!["TrialId"]!, (int)turn["Test"]!["StepNumber"]!));
+        Assert.Equal("recorded", (string)result["stages"]!["transcribe"]!["outcome"]!);
+    }
+
+    // A turn Submit did not answer sends no record, so its error never reaches recall or the graph as Eve's words.
+    [Fact]
+    public async Task RunTurnDoesNotRecordATurnSubmitDidNotAnswer()
+    {
+        var stages = new FakeStages { GenerateRefuses = true };
+
+        var result = await stages.EntryPoints().RunTurnAsync(Probe(TurnMemoryTypes.None), CancellationToken.None);
+
+        Assert.Empty(stages.Recorded);
+        Assert.Equal("skipped", (string)result["stages"]!["transcribe"]!["outcome"]!);
+        Assert.DoesNotContain(result["errors"]!.AsArray(), error => ((string)error!).StartsWith("Transcribe", StringComparison.Ordinal));
+    }
+
+    // The turn is priced from the Rates table at the time it was asked: 100 in at $2 and 8 out at $10 per million.
+    [Fact]
+    public async Task RunTurnPricesTheAnswerFromTheRatesTable()
+    {
+        var result = await new FakeStages().EntryPoints().RunTurnAsync(Probe(TurnMemoryTypes.None), CancellationToken.None);
+
+        Assert.Equal(0.00028m, (decimal)result["costUsd"]!);
+        Assert.Equal((100, 8), ((int)result["tokens"]!["input"]!, (int)result["tokens"]!["output"]!));
+    }
+
+    // A turn no one can cite is refused before any stage trials.
+    [Fact]
+    public async Task RunTurnRefusesATurnWithNoTurnId()
+    {
+        var stages = new FakeStages();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => stages.EntryPoints().RunTurnAsync(Probe(TurnMemoryTypes.None) with { TurnId = "" }, CancellationToken.None));
+
+        Assert.Empty(stages.Processed);
+    }
+}
+
+// fnGenerate refuses a call with no caller before spending and files every call under its caller; deploy naming and grants follow.
+// See eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries.
+public sealed class GenerateRoundTests
+{
+    private const string InvokeUri = "https://evefunctionapp.azurewebsites.net/api/functions/fnGenerate/invoke";
+
+    private static GenerateClient Client()
+        => new(InvokeUri, _ => Task.FromResult("token"), new RefusingHandler());
+
+    private sealed class RefusingHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            throw new InvalidOperationException("A call was made that should have been refused before the network.");
+        }
+    }
+
+    // A default caller files the spend under the wrong name, which only shows when asking which stage costs what.
+    [Theory]
+    [InlineData(null)] // no caller at all
+    [InlineData("")] // an empty caller
+    [InlineData("   ")] // a whitespace-only caller
+    public async Task AnAbsentCallerIsRefusedBeforeAnythingIsSpent(string? caller)
+    {
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => Client().GenerateAsync("p", "", "", "claude-haiku-5-5", caller!));
+    }
+
+    // EVERY LEDGER ROW RECORDS ITS CALLER, and the result carries the same one, so the in-turn
+    // ledger and the Costs row cannot disagree about who spent this.
+    [Fact]
+    public async Task ASuccessfulCallRecordsTheCallerItWasMadeUnder()
+    {
+        var ledger = new TokenLedger();
+
+        var result = await Scripted(Ok()).GenerateAsync("p", "", "", "claude-haiku-5-5", CostCallers.Submit, ledger: ledger);
+
+        Assert.Equal(CostCallers.Submit, result.Caller);
+        Assert.Equal(CostCallers.Submit, result.ToLedgerEntry(DateTimeOffset.UnixEpoch, CostChannels.Windows).Caller);
+        Assert.Contains(ledger.Entries, entry => entry.CallLabel == CostCallers.Submit);
+    }
+
+    // A REFUSED CALL IS STILL FILED UNDER ITS CALLER. A 429 arrives after the input was read, so
+    // the spend is real; a row that lost its caller would move that spend into "unknown".
+    [Fact]
+    public async Task ARefusedCallStillRecordsTheCallerItWasMadeUnder()
+    {
+        var ledger = new TokenLedger();
+
+        var result = await Scripted(Refused()).GenerateAsync("p", "", "", "claude-haiku-5-5", CostCallers.Enrich, ledger: ledger);
+
+        Assert.False(result.Ok);
+        Assert.Equal(CostCallers.Enrich, result.Caller);
+        Assert.Contains(ledger.Entries, entry => entry.CallLabel == CostCallers.Enrich);
+    }
+
+    private static GenerateClient Scripted(string body)
+        => new(InvokeUri, _ => Task.FromResult("token"), new ScriptedHandler(body));
+
+    private sealed class ScriptedHandler(string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            });
+    }
+
+    private const string Usage =
+        """{"measured":true,"inputTokens":100,"outputTokens":20,"cacheReadInputTokens":0,"cacheWriteInputTokens":0}""";
+
+    private const string Meta = """{"wallClockMs":5,"sentBytesLength":10,"sentBytesSha256":"abc"}""";
+
+    private static string Ok()
+        => "{\"status\":\"Succeeded\",\"output\":{\"ok\":true,\"response\":\"an answer\","
+           + "\"model\":\"claude-haiku-5-5\",\"stopReason\":\"end_turn\",\"usage\":" + Usage
+           + ",\"_meta\":" + Meta + "}}";
+
+    private static string Refused()
+        => "{\"status\":\"Succeeded\",\"output\":{\"ok\":false,\"failure\":{\"kind\":\"rate_limited\","
+           + "\"status\":429,\"errorType\":\"rate_limit_error\",\"message\":\"slow down\",\"isOutOfCredit\":false},"
+           + "\"usage\":" + Usage + ",\"_meta\":" + Meta + "}}";
+
+    private sealed class RoleHandler : HttpMessageHandler
+    {
+        public List<string> Methods { get; } = [];
+
+        public bool Held { get; init; }
+
+        public string GrantScope { get; init; } = GrantScopeValue;
+
+        public string RoleId { get; init; } = KeyVaultSecretsUserRoleId;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            string path = request.RequestUri!.AbsolutePath;
+
+            if (path.Contains("roleDefinitions", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(Json("""
+                    {"value":[{"id":"/subscriptions/s/providers/Microsoft.Authorization/roleDefinitions/role-id"}]}
+                    """));
+            }
+
+            Methods.Add(request.Method.Method);
+
+            if (request.Method == HttpMethod.Get)
+            {
+                // The scope and role id must be the ones the grant asks about, or the fixture would read as not held.
+                string held =
+                    "{\"value\":[{\"properties\":{\"scope\":\"" + GrantScope +
+                    "\",\"roleDefinitionId\":\"/subscriptions/s/providers/Microsoft.Authorization/roleDefinitions/" + RoleId + "\"}}]}";
+
+                return Task.FromResult(Json(Held ? held : "{\"value\":[]}"));
+            }
+
+            return Task.FromResult(Json("""{"id":"assignment"}""", HttpStatusCode.Created));
+        }
+
+        private static HttpResponseMessage Json(string body, HttpStatusCode status = HttpStatusCode.OK)
+            => new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+    }
+
+    private sealed class CollectingLog : IDeployStepLog
+    {
+        public List<string> Lines { get; } = [];
+
+        public void Step(string message) => Lines.Add(message);
+
+        public void Detail(string message) => Lines.Add(message);
+
+        public void Success(string message) => Lines.Add(message);
+
+        public void Error(string message) => Lines.Add(message);
+    }
+
+    private const string GrantScopeValue = "/subscriptions/s/resourceGroups/eve/providers/Microsoft.KeyVault/vaults/evevault";
+
+    // Declared in deploy-manifest.json with resolveByName false, so resolving it costs no call
+    // and the only requests the fixture sees are the ones this test is about.
+    private const string KeyVaultSecretsUserRoleId = "4633458b-17de-408a-b874-0445c86b69e6";
+
+    private static AccessGrant Grant()
+        => new("Key Vault Secrets User", GrantScopeValue, "because the step needs it");
+
+    // A grant already held is not rewritten, because a deterministic assignment name makes a repeated put answer 201 Created as if it were new.
+    [Fact]
+    public async Task AGrantThatIsAlreadyHeldIsNotWrittenAgain()
+    {
+        var handler = new RoleHandler { Held = true };
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://management.azure.com") };
+
+        var applied = await DeployAccess.ApplyAsync(http, "s", "principal", [Grant()], new CollectingLog(), "ServicePrincipal", CancellationToken.None);
+
+        Assert.DoesNotContain("PUT", handler.Methods);
+        Assert.Equal(1, applied.AlreadyHeld);
+        Assert.Equal(0, applied.Granted);
+        Assert.False(applied.NeedsPropagation);
+        Assert.True(applied.Ok);
+    }
+
+    // A grant that is not held is still made: the read is an optimisation, not a way to skip work that has to happen.
+    [Fact]
+    public async Task AGrantThatIsAbsentIsStillWritten()
+    {
+        var handler = new RoleHandler { Held = false };
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://management.azure.com") };
+
+        var applied = await DeployAccess.ApplyAsync(http, "s", "principal", [Grant()], new CollectingLog(), "ServicePrincipal", CancellationToken.None);
+
+        Assert.Contains("PUT", handler.Methods);
+        Assert.Equal(1, applied.Granted);
+        Assert.Equal(0, applied.AlreadyHeld);
+        Assert.True(applied.NeedsPropagation);
+    }
+
+    // The read comes first, in that order. A read after the write would answer "held" every time
+    // and prove nothing.
+    [Fact]
+    public async Task TheReadHappensBeforeTheWrite()
+    {
+        var handler = new RoleHandler { Held = false };
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://management.azure.com") };
+
+        await DeployAccess.ApplyAsync(http, "s", "principal", [Grant()], new CollectingLog(), "ServicePrincipal", CancellationToken.None);
+
+        Assert.Equal(["GET", "PUT"], handler.Methods);
+    }
+
+    // The log says which it was, because "granted" on a trial that changed nothing reads as a change.
+    [Fact]
+    public async Task TheLogSaysAlreadyGrantedRatherThanGranted()
+    {
+        var log = new CollectingLog();
+        using var http = new HttpClient(new RoleHandler { Held = true }) { BaseAddress = new Uri("https://management.azure.com") };
+
+        await DeployAccess.ApplyAsync(http, "s", "principal", [Grant()], log, "ServicePrincipal", CancellationToken.None);
+
+        Assert.Contains(log.Lines, line => line.Contains("already granted", StringComparison.OrdinalIgnoreCase));
+    }
+}
+
+// Eve's no-answer tag: taken off the answer, said as answered false, and never streamed to a reader.
+public sealed class NoAnswerTagTests
+{
+    // The answer is read without the no-answer tag, and the tag says whether it answered.
+    [Theory]
+    [InlineData("I don't know your favorite band.\n[no answer]", "I don't know your favorite band.", false, "the tag on its own line at the end")]
+    [InlineData("I don't know.\n[No Answer]\n", "I don't know.", false, "the tag in another case, with white space after")]
+    [InlineData("Your favorite band is the Beatles.", "Your favorite band is the Beatles.", true, "an answer with no tag")]
+    [InlineData("A [no answer] tag mid-sentence is words.", "A [no answer] tag mid-sentence is words.", true, "the tag not at the end")]
+    public void The_answer_is_read_without_its_tag(string text, string expected, bool answered, string equivalenceClass)
+        => Assert.True((expected, answered) == GenerateModelCall.ReadAnswer(text), equivalenceClass);
+
+    // A streamed answer never shows the tag, however it is split.
+    [Theory]
+    [InlineData("I don't know.|\n[no |answer]", "I don't know.\n", "the tag split across pieces is never passed on")]
+    [InlineData("See [1] and |the rest.", "See [1] and the rest.", "a bracket that is not the tag is passed on once it is not")]
+    [InlineData("Rex |is your dog.", "Rex is your dog.", "pieces with no bracket pass on as they come")]
+    public void The_stream_never_shows_the_tag(string pieces, string expected, string equivalenceClass)
+    {
+        var withhold = new WithholdNoAnswerTag();
+        string shown = string.Concat(pieces.Split('|').Select(withhold.Pass)) + withhold.Flush();
+
+        Assert.True(expected == shown, equivalenceClass);
+    }
+
+    // The instruction asks for the tag that is taken off, so the two cannot drift apart.
+    [Fact]
+    public void The_instruction_asks_for_the_tag_it_takes_off()
+        => Assert.Contains(GenerateModelCall.NoAnswerTag, GenerateModelCall.Instruction, StringComparison.Ordinal);
+}
+
+// The one door every function's HTTP edge goes through, tried with a callee that does nothing of its own.
+public sealed class AnswerInvokeDoorTests
+{
+    // A callee that throws is answered failed with its reason, never a bare 500.
+    [Fact]
+    public async Task A_callee_that_throws_answers_failed_and_says_why()
+    {
+        var answer = await AnswerInvoke.RunAsync(GenerateFunctionTests.Principal(("roles", FunctionAppRoutes.InvokeRole)), FunctionAppRoutes.InvokeRole, "{}",
+            (_, _) => throw new InvalidOperationException("this function needs a prompt"), CancellationToken.None);
+
+        Assert.Equal(500, answer.StatusCode);
+        Assert.Contains("needs a prompt", answer.Envelope["errors"]![0]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    // Every function holds the same door, so a gateway without the invoke role is refused, not answered.
+    [Fact]
+    public async Task A_caller_without_the_invoke_role_is_refused()
+    {
+        var answer = await AnswerInvoke.RunAsync(GenerateFunctionTests.Principal(("roles", "Other.Role")), FunctionAppRoutes.InvokeRole, "{\"prompt\":\"hi\"}",
+            (_, _) => Task.FromResult(new JsonObject()), CancellationToken.None);
+
+        Assert.Equal(401, answer.StatusCode);
+    }
+}

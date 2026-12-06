@@ -1,0 +1,1179 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace eve.Functions;
+
+// The Enrich stage: embed the prompt for its own turn, read recall's pieces from small Data Explorer functions, rank in C# with RankTurns, and
+// write the packed prompt with the instructions in force. eve-documentation/DECISIONS.md#decision-orchestration-lives-in-the-function-app
+public static class EnrichPrompt
+{
+    // How many of RankTurns' closest turns the record keeps, the packed ones first, so a page can show what was not chosen; RankTurns' own picks
+    // and defaults (PackFunction, RecallSimilarity, RecallPackedTurns, RecallEveWeight) are the only ones.
+    public const int MaxSimilarTurns = 5;
+    public const int MaxSimilarCandidates = 25;
+
+    // A declared label rather than the hash of any text; Deploy compares the running one against it.
+    public const string FingerprintSha256 = "e8ef17ac1e6bc22832e9d2d79007bf0adda5ef39749d2368efbb917ad361b7f3";
+
+    public const string StepEmbed = "embed prompt";
+    public const string StepQuery = "recall turns";
+    public const string StepSimilar = "recall similar turns";
+    public const string StepEnrich = "pack prompt";
+    // The reads enrich_prompt makes before ranking, each its own step so each says when it ran and how long it took.
+    public const string StepParse = "parse prompt";
+    public const string StepEmbedWords = "embed words";
+    public const string StepPlaces = "find places";
+    public const string StepQueryTranscripts = "query transcripts";
+    public const string StepQueryChunks = "query chunks";
+    public const string StepSaid = "read turns";
+    public const string StepSettings = "read settings";
+    public const string StepInstructions = "read instructions";
+    public static readonly IReadOnlyList<string> Steps = [StepEmbed, StepQuery, StepSimilar, StepEnrich, StepParse, StepEmbedWords, StepQueryTranscripts, StepPlaces, StepSaid, StepSettings, StepInstructions];
+
+    // Without a user there is no memory to read, and reading everyone's would leak one user's turns into another's prompt.
+    public const string NoUserMessage = "No user was named, so there is no memory to recall.";
+
+    public const string LogTypeEnrich = "enrich";
+    public const string LevelInfo = "INFO";
+    public const string LevelWarn = "WARN";
+
+    // The Windows ids whose IANA name in ICU's table is a link this host's tz database may not carry; .NET resolves every other id itself.
+    private static readonly IReadOnlyDictionary<string, string> WindowsZonesWithRetiredNames =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["US Eastern Standard Time"] = "America/Indiana/Indianapolis",
+            ["Argentina Standard Time"] = "America/Argentina/Buenos_Aires",
+            ["Greenland Standard Time"] = "America/Nuuk",
+            ["FLE Standard Time"] = "Europe/Kyiv",
+            ["India Standard Time"] = "Asia/Kolkata",
+            ["Nepal Standard Time"] = "Asia/Kathmandu",
+            ["Myanmar Standard Time"] = "Asia/Yangon",
+        };
+
+    private static readonly Regex IsoDateStart = new(@"^\d{4}-\d{2}-\d{2}", RegexOptions.CultureInvariant);
+
+    // A prompt embed_text could not embed fails Enrich, naming embed_text's reason when it gave one.
+    public static List<double> ReadEmbedding(TextEmbedding? embedding)
+    {
+        if (embedding?.Vector is { Count: > 0 } vector)
+            return vector;
+
+        if (embedding?.Refusal is { Length: > 0 } refusal)
+            throw new EnrichFailure(StepEmbed, "embed_text could not embed the prompt: " + refusal, refusal);
+
+        throw new EnrichFailure(StepEmbed, "embed_text returned no vector for the prompt.");
+    }
+
+    // round(float(value), 4), or null for a value that is absent or not a number.
+    public static double? Similarity(JsonNode? value)
+    {
+        if (value is null || !JsonKinds.TryReadPythonFloat(value, out double number))
+            return null;
+
+        return Math.Round(number, 4, MidpointRounding.ToEven);
+    }
+
+    // A copy of the turn carrying the score that put it in the prompt and the match that score measures, in plain words.
+    private static JsonObject Explained(JsonObject turn, double threshold)
+    {
+        var copy = (JsonObject)turn.DeepClone();
+        var culture = CultureInfo.InvariantCulture;
+
+        if (Similarity(copy["similarity"]) is double similarity)
+        {
+            string Side(string key) => Similarity(copy[key]) is double value ? value.ToString("0.000", culture) : "none";
+            copy["packScore"] = similarity.ToString("0.000", culture);
+            string noun = JsonKinds.PythonText(copy["noun"]).Trim();
+            string to = noun.Length > 0 ? $"the prompt's noun {noun}" : "the prompt";
+            copy["packReason"] = $"its meaning is {similarity.ToString("0.000", culture)} similar to {to}, at or over the threshold {threshold.ToString("0.000", culture)} (prompt {Side("promptSimilarity")}, response {Side("responseSimilarity")})";
+        }
+        else
+        {
+            copy["packScore"] = string.Empty;
+            copy["packReason"] = "it was recalled without a recorded score";
+        }
+
+        return copy;
+    }
+
+    // Analyze's best "when, said" and "when, happens" findings, by score and then by rank; the time it was said is headed just "when".
+    public static List<string> WhenLines(IEnumerable<JsonObject?>? findings)
+    {
+        var lines = new List<string>();
+        var rows = (findings ?? Enumerable.Empty<JsonObject?>()).OfType<JsonObject>().ToList();
+
+        foreach (string question in new[] { "when, said", "when, happens" })
+        {
+            var best = rows
+                // A row that did not run carries its reason in unread and "did not run" as its finding, which is not a time.
+                .Where(row => JsonKinds.PythonText(row["question"]).Trim().ToLowerInvariant() == question
+                              && JsonKinds.PythonText(row["finding"]).Trim().Length > 0
+                              && JsonKinds.PythonText(row["unread"]).Trim().Length == 0)
+                .OrderByDescending(row => JsonKinds.TryReadPythonFloat(row["score"], out double score) ? score : 0)
+                .ThenBy(row => JsonKinds.TryReadPythonFloat(row["rank"], out double rank) ? Math.Truncate(rank) : 0)
+                .FirstOrDefault();
+
+            if (best is not null)
+                lines.Add($"**{(question == "when, said" ? "when" : question)}**: {OneLine(JsonKinds.PythonText(best["finding"]))}");
+        }
+
+        return lines;
+    }
+
+    // The recalled turn's time in the speaker's zone, or in UTC said as UTC when no zone is known, never a wrong local time; anything unreadable
+    // keeps the stored text. Minutes alone, since the stored seven-digit seconds are tokens a model pays for and reads nothing in.
+    public static string FormatRecalledDatetime(string? value, string? timeZone = "")
+    {
+        string text = (value ?? string.Empty).Trim();
+        string zoneId = (timeZone ?? string.Empty).Trim();
+        if (text.Length == 0
+            || !IsoDateStart.IsMatch(text)
+            || !DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var moment))
+            return text;
+        string utc = moment.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC";
+        if (zoneId.Length == 0)
+            return utc;
+
+        try
+        {
+
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(
+                WindowsZonesWithRetiredNames.TryGetValue(zoneId, out string? iana) ? iana : zoneId);
+
+            return TimeZoneInfo.ConvertTime(moment, zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        }
+        catch (Exception)
+        {
+            return utc;
+        }
+    }
+
+    // pack_prompt, private, no route and no tool. Markdown: the prompt, then each instruction and when-line on a line of its own, then the recalled turns as one table, a row per side;
+    // a benchmark whose speakers are named says them in Who. eve-documentation/DECISIONS.md#decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table
+    public static string PackPrompt(
+        string prompt, IEnumerable<JsonObject>? turns, IEnumerable<JsonObject?>? findings = null, string? timeZone = "", IEnumerable<string>? instructions = null,
+        eve.Data.SpeakerNames? speakers = null, IReadOnlyList<eve.Data.RecalledChunk>? chunks = null)
+    {
+        string user = speakers?.User is { Length: > 0 } named ? OneLine(named) : "you";
+        string assistant = speakers?.Assistant is { Length: > 0 } answering ? OneLine(answering) : "eve";
+        var blocks = new List<string> { prompt };
+
+        var heads = InstructionParts(instructions).Concat(WhenLines(findings)).ToList();
+        if (heads.Count > 0)
+            blocks.Add(string.Join("\n", heads));
+        if (chunks is { Count: > 0 })
+            blocks.Add(eve.Data.ChunkRecall.Block(chunks));
+
+        var rows = new List<string>();
+        foreach (var turn in turns ?? Enumerable.Empty<JsonObject>())
+        {
+            string when = FormatRecalledDatetime(JsonKinds.FirstText(turn["dateTime"], turn["timestamp"]), timeZone);
+            rows.Add(eve.Data.PackedTable.Row(when, user, JsonKinds.PythonText(turn["prompt"])));
+            rows.Add(eve.Data.PackedTable.Row(when, assistant, JsonKinds.PythonText(turn["response"])));
+        }
+        if (rows.Count > 0)
+            blocks.Add(string.Join("\n", new[] { eve.Data.PackedTable.Header, eve.Data.PackedTable.Rule }.Concat(rows)));
+
+        return string.Join("\n\n", blocks);
+    }
+
+    // The instructions in force on one line right after the prompt, so each is read before any memory and the label is sent once:
+    // eve-documentation/DECISIONS.md#decision-instructions-are-packed-into-every-prompt
+    public const string InstructionsLabel = "Instructions: ";
+
+    public static IEnumerable<string> InstructionParts(IEnumerable<string>? instructions)
+    {
+        var said = (instructions ?? []).Select(OneLine).Where(text => text.Length > 0).ToArray();
+        return said.Length == 0 ? [] : [InstructionsLabel + string.Join(" | ", said)];
+    }
+
+    // A prompt that carries no memory still carries the instructions, so an arm answered without Enrich is told the same things.
+    public static string WithInstructions(string prompt, IEnumerable<string>? instructions)
+        => PackPrompt(prompt, null, null, "", instructions);
+
+    // get_instructions, private, no route and no tool: the instructions in force, in the order packed; a failed read packs none and says why.
+    // eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
+    public static Task<(IReadOnlyList<string> Texts, string? Error)> GetInstructionsAsync(QueryRows kusto, CancellationToken cancellationToken)
+        => ReadColumnOrReasonAsync(kusto, eve.Data.InstructionTable.ActiveQuery, "Text", cancellationToken);
+
+    // parse_nouns, private, no route and no tool: a text's nouns, each once, in the order said; a failed read finds none and says why.
+    // eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
+    public static async Task<(IReadOnlyList<string> Nouns, string? Error)> ParseNounsAsync(QueryRows kusto, string text, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return ([], null);
+        var (nouns, error) = await ReadColumnOrReasonAsync(kusto, eve.Data.RecallQueries.ParseNouns(text), "Noun", cancellationToken).ConfigureAwait(false);
+        return (nouns.Distinct(StringComparer.Ordinal).ToArray(), error);
+    }
+
+    // check_cache, private, no route and no tool: each text's cached vector, a text the cache does not hold left out; a failed read finds
+    // none and says why, so the caller embeds them all. eve-documentation/DECISIONS.md#decision-one-embedding-cache-for-every-text
+    public static async Task<(IReadOnlyDictionary<string, List<double>> Vectors, string? Error)> CheckCacheAsync(QueryRows kusto, IReadOnlyList<string> texts, CancellationToken cancellationToken)
+    {
+        var asked = texts.Where(text => !string.IsNullOrWhiteSpace(text)).Distinct(StringComparer.Ordinal).ToArray();
+        if (asked.Length == 0)
+            return (new Dictionary<string, List<double>>(StringComparer.Ordinal), null);
+        try
+        {
+            return (eve.Data.TextCache.ReadVectors(await kusto(eve.Data.TextCache.CheckQuery(asked), cancellationToken).ConfigureAwait(false)), null);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return (new Dictionary<string, List<double>>(StringComparer.Ordinal), ExceptionText.Of(exception));
+        }
+    }
+
+    // append_cache, private, no route and no tool: the new vectors sent to the records hub, where EntityVectors' policy only lands them; a failed
+    // send says why, and the vectors are simply made again next time.
+    public static async Task<string?> AppendCacheAsync(
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task> send, IReadOnlyList<(string Text, IReadOnlyList<double> Vector)> vectors, DateTimeOffset created, CancellationToken cancellationToken)
+    {
+        if (vectors.Count == 0)
+            return null;
+        try
+        {
+            await send(vectors.Select(vector => eve.Data.SendEvent.Encode(new eve.Data.EntityVectorRecord(vector.Text, vector.Vector, created), eve.Data.SendEvent.EntityVectorKind)).ToArray(), cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return ExceptionText.Of(exception);
+        }
+    }
+
+    // parse_locations, private, no route and no tool: each place a text names, as said, with the place GeoNames calls it; a failed read finds
+    // none and says why. eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
+    public static async Task<(IReadOnlyList<(string Name, string Location)> Places, string? Error)> ParseLocationsAsync(QueryRows kusto, string text, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return ([], null);
+        try
+        {
+            var rows = await kusto(eve.Data.RecallQueries.ParseLocations(text), cancellationToken).ConfigureAwait(false);
+            return (rows.Select(row => (Name: JsonKinds.PythonText(row["Name"]).Trim().ToLowerInvariant(), Location: JsonKinds.PythonText(row["Location"]).Trim().ToLowerInvariant()))
+                .Where(place => place.Name.Length > 0)
+                .GroupBy(place => place.Name, StringComparer.Ordinal)
+                .Select(group => (group.Key, group.Select(place => place.Location).Max(StringComparer.Ordinal) ?? string.Empty)).ToArray(), null);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return ([], ExceptionText.Of(exception));
+        }
+    }
+
+    // The one shape get_instructions and parse_nouns share: one column of a read, trimmed and blanks dropped, or none and the reason the read failed.
+    private static async Task<(IReadOnlyList<string> Values, string? Error)> ReadColumnOrReasonAsync(QueryRows kusto, string query, string column, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var rows = await kusto(query, cancellationToken).ConfigureAwait(false);
+            return (rows.Select(row => JsonKinds.PythonText(row[column]).Trim()).Where(value => value.Length > 0).ToArray(), null);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return ([], ExceptionText.Of(exception));
+        }
+    }
+
+    // query_chunks, private, no route and no tool: the person's chunks closest to the prompt's vector; none, and why, when the vector is missing or
+    // the read fails, so the turns are packed instead. eve-documentation/DECISIONS.md#decision-recall-packs-chunks-and-falls-back-to-turns
+    private static async Task<(IReadOnlyList<eve.Data.RecalledChunk> Chunks, string? Error)> QueryChunksAsync(
+        IReadOnlyList<double> promptVector, string userId, string currentTurnId, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
+    {
+        if (promptVector.Count == 0)
+            return ([], "the prompt has no vector");
+        long started = clock.Start(StepQueryChunks);
+        try
+        {
+            var rows = await kusto(eve.Data.ChunkRecall.Query(promptVector, userId, currentTurnId), cancellationToken).ConfigureAwait(false);
+            var chunks = rows.Select(row => new eve.Data.RecalledChunk(
+                    JsonKinds.PythonText(row["TurnId"]).Trim(),
+                    DateTimeOffset.TryParse(JsonKinds.PythonText(row["Created"]), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null,
+                    JsonKinds.PythonText(row["Chunk"]).Trim(),
+                    JsonKinds.TryReadPythonFloat(row["Similarity"], out double similarity) ? similarity : 0,
+                    JsonKinds.PythonText(row["Kind"]).Trim() is { Length: > 0 } kind ? kind : eve.Data.ChunkKinds.Fact))
+                .Where(chunk => chunk.Chunk.Length > 0).ToArray();
+            clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = chunks.Length });
+            return (chunks, null);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = 0, ["error"] = ExceptionText.Of(exception) });
+            return ([], ExceptionText.Of(exception));
+        }
+    }
+
+    // Line breaks and runs of space inside an instruction or a speaker's name become one space, so each stays on its line.
+    public static string OneLine(string? text)
+        => string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    // One query against Data Explorer, returning the PrimaryResult rows or throwing.
+    public delegate Task<IReadOnlyList<JsonObject>> QueryRows(string query, CancellationToken cancellationToken);
+
+    // The prompt's vector through the same cache enrich_prompt uses, check_cache, embed_text on a miss, then append_cache, so the desktop and
+    // Claude embed a prompt once between them; a cache that fails is noted and the turn goes on. eve-documentation/DECISIONS.md#decision-one-embedding-cache-for-every-text
+    private static async Task<List<double>> EmbedAsync(
+        string original, QueryRows kusto, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, EnrichClock clock, CancellationToken cancellationToken)
+    {
+        long started = clock.Start(StepEmbed);
+        var (cached, cacheError) = await CheckCacheAsync(kusto, [original], cancellationToken).ConfigureAwait(false);
+        if (cached.TryGetValue(original, out var hit))
+        {
+            clock.Mark(StepEmbed, started, new JsonObject { ["dimensions"] = hit.Count, ["call"] = CheckCacheCall, ["source"] = "cached" });
+            return hit;
+        }
+
+        List<double> embedding;
+        try
+        {
+            embedding = ReadEmbedding((await embed([original], cancellationToken).ConfigureAwait(false)).FirstOrDefault());
+        }
+        catch (EnrichFailure)
+        {
+            throw;
+        }
+        catch (Exception error) when (!IsCallerCancellation(error, cancellationToken))
+        {
+            throw new EnrichFailure(StepEmbed, "embed_text could not embed the prompt: " + error.Message);
+        }
+
+        if (send is not null)
+        {
+            string? appendError = await AppendCacheAsync(send, [(original, embedding)], DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+            cacheError = cacheError is null ? appendError : appendError is null ? cacheError : cacheError + "; " + appendError;
+        }
+        clock.Mark(StepEmbed, started, new JsonObject { ["dimensions"] = embedding.Count, ["call"] = EmbedPromptCall, ["source"] = "embedded", ["cacheError"] = cacheError });
+        return embedding;
+    }
+
+    // The prompt's nouns and places from parse_nouns and parse_locations, the same functions enrich_prompt calls, read at once; a word both find
+    // is a place, until the winnowing after parsing decides it.
+    private static async Task<List<(string Noun, string Kind, string Location)>> ParsePromptAsync(
+        string original, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
+    {
+        long started = clock.Start(StepParse);
+        var nounsRead = ParseNounsAsync(kusto, original, cancellationToken);
+        var placesRead = ParseLocationsAsync(kusto, original, cancellationToken);
+        var (places, placeError) = await placesRead.ConfigureAwait(false);
+        var (nouns, nounError) = await nounsRead.ConfigureAwait(false);
+        if (nounError is not null)
+            throw new EnrichFailure(StepParse, "parse_nouns failed: " + nounError);
+        if (placeError is not null)
+            throw new EnrichFailure(StepParse, "parse_locations failed: " + placeError);
+
+        var terms = MergeParsed(nouns, places);
+
+        string query = eve.Data.RecallQueries.ParseNouns(original) + "\n\n" + eve.Data.RecallQueries.ParseLocations(original);
+        clock.Mark(StepParse, started, new JsonObject
+        {
+            ["terms"] = new JsonArray(terms.Select(term => (JsonNode?)term.Noun).ToArray()),
+            ["query"] = query.Length > 4000 ? query[..4000] + "…" : query,
+        });
+        return terms;
+    }
+
+    // parse_nouns' nouns and the prompt's places as one list: a word both find is a place, a place no noun named is added after the nouns.
+    public static List<(string Noun, string Kind, string Location)> MergeParsed(IReadOnlyList<string> nouns, IReadOnlyList<(string Name, string Location)> found)
+    {
+        var places = found.Select(place => (Noun: place.Name, place.Location)).Where(place => place.Noun.Length > 0)
+            .GroupBy(place => place.Noun, StringComparer.Ordinal)
+            .Select(group => (Noun: group.Key, Location: group.Select(place => place.Location).Max(StringComparer.Ordinal) ?? string.Empty))
+            .ToList();
+        var placed = places.ToDictionary(place => place.Noun, place => place.Location, StringComparer.Ordinal);
+        var said = new HashSet<string>(nouns, StringComparer.Ordinal);
+        return nouns.Distinct(StringComparer.Ordinal)
+            .Select(noun => placed.TryGetValue(noun, out string? location)
+                ? (noun, eve.Data.TranscriptEntities.LocationKind, location)
+                : (noun, eve.Data.TranscriptEntities.NounKind, string.Empty))
+            .Concat(places.Where(place => !said.Contains(place.Noun)).Select(place => (place.Noun, eve.Data.TranscriptEntities.LocationKind, place.Location)))
+            .ToList();
+    }
+
+    // A recall read that fails is the step's failure, named for what it was reading, so the Test page says which read and why.
+    private static async Task<IReadOnlyList<JsonObject>> AsStepFailureAsync(Func<Task<IReadOnlyList<JsonObject>>> read, string step, string what, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await read().ConfigureAwait(false);
+        }
+        catch (EnrichFailure error)
+        {
+            throw new EnrichFailure(step, $"{what} failed: " + error.FailureMessage, error.Detail);
+        }
+        catch (Exception error) when (!IsCallerCancellation(error, cancellationToken))
+        {
+            throw new EnrichFailure(step, $"{what} failed: " + error.Message);
+        }
+    }
+
+    // What the Test page shows a step called, since an embedding is a call and not a query.
+    public const string EmbedPromptCall = "embed_text(prompt)";
+    // How long a finished pack waits for the prompt's vector before answering without it.
+    public static readonly TimeSpan PromptVectorGrace = TimeSpan.FromMilliseconds(50);
+    public const string CheckCacheCall = "check_cache(prompt)";
+    public const string EmbedWordsCall = "embed_text(nouns)";
+
+    // Each word's vector through the cache every text shares, check_cache for the words it holds and embed_text for the rest, which append_cache
+    // then holds, in the order the parse found them; a word with no vector carries the reason. eve-documentation/DECISIONS.md#decision-one-embedding-cache-for-every-text
+    private static async Task<IReadOnlyList<eve.Data.PromptWord>> EmbedWordsAsync(
+        IReadOnlyList<(string Noun, string Kind)> terms, QueryRows kusto, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send,
+        EnrichClock clock, CancellationToken cancellationToken)
+    {
+        long started = clock.Start(StepEmbedWords);
+        var nouns = terms.Select(term => term.Noun).Distinct(StringComparer.Ordinal).ToArray();
+        var (cached, cacheError) = await CheckCacheAsync(kusto, nouns, cancellationToken).ConfigureAwait(false);
+        var known = cached.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var refused = new Dictionary<string, string>(StringComparer.Ordinal);
+        var fresh = nouns.Where(noun => !known.ContainsKey(noun)).ToArray();
+        try
+        {
+            if (fresh.Length > 0)
+            {
+                var embedded = await embed(fresh, cancellationToken).ConfigureAwait(false);
+                var made = new List<(string Text, IReadOnlyList<double> Vector)>();
+                for (int index = 0; index < fresh.Length; index++)
+                {
+                    if (embedded[index].Vector is { Count: > 0 } vector)
+                    {
+                        known[fresh[index]] = vector;
+                        made.Add((fresh[index], vector));
+                    }
+                    else
+                        refused[fresh[index]] = embedded[index].Refusal;
+                }
+                if (send is not null && await AppendCacheAsync(send, made, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false) is { } appendError)
+                    cacheError = cacheError is null ? appendError : cacheError + "; " + appendError;
+            }
+        }
+        catch (EnrichFailure error)
+        {
+            throw new EnrichFailure(StepEmbedWords, "Embedding the prompt's words failed: " + error.FailureMessage, error.Detail);
+        }
+        catch (Exception error) when (!IsCallerCancellation(error, cancellationToken))
+        {
+            throw new EnrichFailure(StepEmbedWords, "Embedding the prompt's words failed: " + error.Message);
+        }
+
+        var words = terms.Select(term => new eve.Data.PromptWord(term.Noun, term.Kind,
+            known.TryGetValue(term.Noun, out var vector) ? new JsonArray(vector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()) : new JsonArray(),
+            refused.TryGetValue(term.Noun, out var reason) ? reason : string.Empty)).ToList();
+        clock.Mark(StepEmbedWords, started, new JsonObject
+        {
+            ["embedded"] = words.Count(word => word.Embedding is JsonArray { Count: > 0 }),
+            ["cached"] = nouns.Length - fresh.Length,
+            ["call"] = EmbedWordsCall,
+            ["cacheError"] = cacheError,
+        });
+        return words;
+    }
+
+    private static bool IsCallerCancellation(Exception error, CancellationToken cancellationToken)
+        => error is OperationCanceledException && cancellationToken.IsCancellationRequested;
+
+    // RankTurns' rows as Enrich's record: the prompt's nouns, each with the vector embed_text gave it, the turns closest to them, the turns packed in
+    // RankTurns' order with the turns before each just ahead of it, earliest first, and those cut by the cap, each saying why.
+    public sealed record PackRead(
+        List<string> Nouns, List<JsonObject> NounEmbeddings, List<JsonObject> SimilarCandidates,
+        double Threshold, int Cap, double EveWeight, List<JsonObject> Packed, List<JsonObject> Cut, int LeadIns)
+    {
+        // How many turns before each packed one RankTurns walked back, as it read the setting, so the record says what the turn packed with.
+        public int TurnsBefore { get; init; } = eve.Data.RecallPrecedingTurns.Default;
+
+        // The prompt's words parse_locations found as places, each with the place GeoNames matched, so the record says them apart from the nouns.
+        public IReadOnlyList<(string Name, string Location)> Places { get; init; } = [];
+    }
+
+    public static PackRead ReadPack(IEnumerable<JsonObject?>? rows)
+    {
+        var all = (rows ?? []).OfType<JsonObject>().ToList();
+        var first = all.FirstOrDefault();
+        double? Number(JsonObject? row, string name) => row is not null && JsonKinds.TryReadPythonFloat(row[name], out double value) ? value : null;
+        string Text(JsonObject row, string name) => JsonKinds.PythonText(row[name]).Trim();
+        List<string> Words(JsonObject? row, string name)
+            => row?[name] is JsonArray words ? words.Select(word => JsonKinds.PythonText(word).Trim()).Where(word => word.Length > 0).ToList() : [];
+
+        double threshold = Number(first, "Bar") ?? eve.Data.RecallSimilarity.Default;
+        int cap = Math.Max(1, (int)Math.Round(Number(first, "Cap") ?? eve.Data.RecallPackedTurns.Default, MidpointRounding.ToEven));
+        double eveWeight = Number(first, "EveWeight") ?? eve.Data.RecallEveWeight.Default;
+        int turnsBefore = (int)Math.Round(Number(first, "Before") ?? eve.Data.RecallPrecedingTurns.Default, MidpointRounding.ToEven);
+
+        var nounRows = all.Where(row => Text(row, "Outcome") == eve.Data.PackFunction.NounOutcome).ToList();
+        var nounEmbeddings = nounRows.Select(row => new JsonObject
+        {
+            ["noun"] = Text(row, "Noun"),
+            ["embedding"] = row["Embedding"] is JsonArray vector ? vector.DeepClone() : new JsonArray(),
+            ["embeddingError"] = Text(row, "EmbeddingError"),
+        }).ToList();
+        var turnRows = all.Except(nounRows).ToList();
+
+        JsonObject Turn(JsonObject row) => new()
+        {
+            ["turnId"] = Text(row, "TurnId"),
+            ["timestamp"] = Text(row, "Timestamp"),
+            ["dateTime"] = Text(row, "Timestamp"),
+            ["prompt"] = JsonKinds.PythonText(row["Prompt"]),
+            ["response"] = JsonKinds.PythonText(row["Response"]),
+            ["promptSummary"] = JsonKinds.PythonText(row["PromptSummary"]),
+            ["responseSummary"] = JsonKinds.PythonText(row["ResponseSummary"]),
+        };
+        JsonObject MeaningTurn(JsonObject row)
+        {
+            var turn = Turn(row);
+            turn["noun"] = Text(row, "Noun");
+            turn["similarity"] = Similarity(row["Similarity"]);
+            turn["promptSimilarity"] = Similarity(row["PromptSimilarity"]);
+            turn["responseSimilarity"] = Similarity(row["ResponseSimilarity"]);
+            // How RankTurns ranked it, so Run and the prompt bubble can show each word's score, its share and weight, and the Word Sum it ranked by.
+            turn["hits"] = Number(row, "Hits") is double hits ? (int)hits : null;
+            turn["sentenceSimilarity"] = Similarity(row["SentenceSimilarity"]);
+            turn["coverage"] = Similarity(row["Coverage"]);
+            turn["wordSum"] = Similarity(row["WordSum"]);
+            turn["terms"] = new JsonArray((row["Terms"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Select(term => (JsonNode?)new JsonObject
+            {
+                ["word"] = JsonKinds.PythonText(term["Word"]).Trim(),
+                ["similarity"] = Similarity(term["Similarity"]),
+                ["match"] = JsonKinds.PythonText(term["Match"]).Trim(),
+                ["matched"] = JsonKinds.PythonText(term["Matched"]).Trim(),
+                ["lane"] = JsonKinds.PythonText(term["Lane"]).Trim(),
+                ["share"] = Similarity(term["Share"]),
+                ["weight"] = JsonKinds.TryReadPythonFloat(term["Weight"], out double weight) ? (JsonNode?)weight : null,
+            }).ToArray());
+            return turn;
+        }
+
+        // One row per turn chosen, and one per turn before; a turn before can also be chosen in its own right.
+        var chosen = turnRows.Where(row => Text(row, "Precedes").Length == 0).GroupBy(row => Text(row, "TurnId"), StringComparer.Ordinal).Select(group => group.First()).ToList();
+
+        var similarCandidates = chosen.Where(row => Number(row, "MeaningRank") is not null && Similarity(row["Similarity"]) is not null)
+            .OrderBy(row => Number(row, "MeaningRank")).Take(MaxSimilarCandidates)
+            .Select(row =>
+            {
+                var turn = MeaningTurn(row);
+                turn["packed"] = Text(row, "Outcome") == eve.Data.PackOutcome.Packed;
+                return turn;
+            }).ToList();
+
+        var leadIns = turnRows.Where(row => Text(row, "Precedes").Length > 0)
+            .GroupBy(row => Text(row, "Precedes"), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group
+                .GroupBy(row => Text(row, "TurnId"), StringComparer.Ordinal).Select(same => same.First())
+                .OrderByDescending(row => Number(row, "Hop") ?? 0)
+                .Select(row =>
+                {
+                    var turn = Turn(row);
+                    turn["precedes"] = group.Key;
+                    turn["packScore"] = string.Empty;
+                    turn["packReason"] = eve.Data.PrecedingPairs.Reason(group.Key);
+                    return turn;
+                }).ToList(), StringComparer.Ordinal);
+
+        var packed = new List<JsonObject>();
+        var cut = new List<JsonObject>();
+        int before = 0;
+        // A turn is packed once: one recalled in its own right and also the turn before another goes in at its first place.
+        var packedIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in chosen.Where(row => Number(row, "PackOrder") is not null).OrderBy(row => Number(row, "PackOrder")))
+        {
+            var turn = Explained(MeaningTurn(row), threshold);
+            if (Text(row, "Outcome") == eve.Data.PackOutcome.Cut)
+            {
+                turn["packReason"] = turn["packReason"]!.GetValue<string>() + $"; cut, because only the first {cap} recalled turn(s) are packed";
+                cut.Add(turn);
+                continue;
+            }
+            if (leadIns.TryGetValue(Text(row, "TurnId"), out var ahead))
+            {
+                foreach (var leadIn in ahead.Where(leadIn => packedIds.Add(JsonKinds.StringOrNull(leadIn["turnId"]) ?? string.Empty)))
+                {
+                    packed.Add((JsonObject)leadIn.DeepClone());
+                    before++;
+                }
+            }
+            if (packedIds.Add(Text(row, "TurnId")))
+                packed.Add(turn);
+        }
+
+        var nouns = Words(first, "Nouns");
+        return new PackRead(nouns.Count > 0 ? nouns : nounEmbeddings.Select(noun => noun["noun"]!.GetValue<string>()).ToList(),
+            nounEmbeddings, similarCandidates, threshold, cap, eveWeight, packed, cut, before) { TurnsBefore = turnsBefore };
+    }
+
+    // Recall in steps, each a small read of its own, then ranked in C#: the settings, the user's turns, the prompt's words and places at once; the
+    // words embedded and the places' turns found at once; the pile for the embedded words; then fnRank.
+    // eve-documentation/DECISIONS.md#decision-orchestration-lives-in-the-function-app
+    private static async Task<(PackRead Read, string Query)> PackAsync(
+        string original, string currentTurnId, string userId, QueryRows kusto, EmbedTexts embed, EnrichClock clock, CancellationToken cancellationToken, eve.Data.RecallOverrides? overrides,
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null)
+    {
+        async Task<IReadOnlyList<JsonObject>> Read(string step, string query, string what, Func<IReadOnlyList<JsonObject>, JsonObject> detail)
+        {
+            long started = clock.Start(step);
+            var rows = await AsStepFailureAsync(() => kusto(query, cancellationToken), step, what, cancellationToken).ConfigureAwait(false);
+            var marked = detail(rows);
+            marked["query"] = query.Length > 4000 ? query[..4000] + "…" : query;
+            clock.Mark(step, started, marked);
+            return rows;
+        }
+        double? Number(JsonObject row, string name) => JsonKinds.TryReadPythonFloat(row[name], out double value) ? value : null;
+        string Text(JsonObject row, string name) => JsonKinds.PythonText(row[name]).Trim();
+
+        var settingsRead = Read(StepSettings, eve.Data.RecallQueries.Settings(overrides), "Reading the recall settings", rows => new JsonObject { ["rows"] = rows.Count });
+        var saidRead = Read(StepSaid, eve.Data.RecallQueries.Said(userId, currentTurnId), "Reading the user's turns", rows => new JsonObject { ["turns"] = rows.Count });
+        long wordsStarted = clock.Start(StepQuery);
+        var terms = await ParsePromptAsync(original, kusto, clock, cancellationToken).ConfigureAwait(false);
+        var promptPlaces = terms.Where(term => term.Location.Length > 0).Select(term => term.Location).Distinct(StringComparer.Ordinal).ToList();
+
+        var wordsRead = terms.Count == 0 ? Task.FromResult<IReadOnlyList<eve.Data.PromptWord>>([])
+            : EmbedWordsAsync(terms.Select(term => (term.Noun, term.Kind)).ToList(), kusto, embed, send, clock, cancellationToken);
+        var placesRead = promptPlaces.Count == 0 ? Task.FromResult<IReadOnlyList<JsonObject>>([])
+            : Read(StepPlaces, eve.Data.RecallQueries.Places(promptPlaces, userId, currentTurnId), "Finding the turns in the prompt's places",
+                rows => new JsonObject { ["rows"] = rows.Count });
+
+        var settingsRow = (await settingsRead.ConfigureAwait(false)).FirstOrDefault() ?? new JsonObject();
+        var settings = new eve.Data.RankSettings(
+            Number(settingsRow, "Bar") ?? eve.Data.RecallSimilarity.Default,
+            Math.Max(1, (int)Math.Round(Number(settingsRow, "Cap") ?? eve.Data.RecallPackedTurns.Default, MidpointRounding.ToEven)),
+            Number(settingsRow, "EveWeight") ?? eve.Data.RecallEveWeight.Default,
+            (int)Math.Round(Number(settingsRow, "TurnsBefore") ?? eve.Data.RecallPrecedingTurns.Default, MidpointRounding.ToEven),
+            Number(settingsRow, "RarityBar") ?? eve.Data.RecallRankSetting.RarityBar.Default,
+            Number(settingsRow, "PackDeviations") ?? eve.Data.RecallRankSetting.PackDeviations.Default);
+
+        var words = (await wordsRead.ConfigureAwait(false)).ToList();
+        // The prompt's words as the client reads them, from parsing to the last vector, named as the step that once did both.
+        clock.Mark(StepQuery, wordsStarted, new JsonObject
+        {
+            ["terms"] = new JsonArray(terms.Select(term => (JsonNode?)term.Noun).ToArray()),
+            ["embedded"] = words.Count(word => word.Embedding is JsonArray { Count: > 0 }),
+        });
+        string pileQuery = eve.Data.RecallQueries.Pile(words, userId, currentTurnId, settings.EveWeight);
+        var pileRows = words.Any(word => word.Embedding is JsonArray { Count: > 0 })
+            ? await Read(StepQueryTranscripts, pileQuery, "query_transcript", rows => new JsonObject { ["pairs"] = rows.Count }).ConfigureAwait(false)
+            : [];
+
+        var saidRows = await saidRead.ConfigureAwait(false);
+        var placeRows = await placesRead.ConfigureAwait(false);
+        long ranked = clock.Start(StepSimilar);
+        var inputs = new eve.Data.RankInputs(
+            words,
+            terms.Select(term => term.Noun).ToList(),
+            saidRows.Select(row => new eve.Data.SaidTurn(Text(row, "TurnId"),
+                DateTimeOffset.TryParse(Text(row, "Timestamp"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null,
+                Text(row, "Timestamp"), Text(row, "ConversationId"), Text(row, "PreviousTurnId"),
+                JsonKinds.PythonText(row["Prompt"]), JsonKinds.PythonText(row["Response"]),
+                row["Answered"] is JsonValue answered && answered.TryGetValue(out bool value) ? value : null)
+            {
+                PromptSummary = JsonKinds.PythonText(row["PromptSummary"]),
+                ResponseSummary = JsonKinds.PythonText(row["ResponseSummary"]),
+            }).ToList(),
+            pileRows.Select(row => new eve.Data.PileScore(Text(row, "TurnId"), Text(row, "Match"), Text(row, "Noun"), Text(row, "Matched"),
+                Number(row, "Similarity") ?? 0, Number(row, "PromptSimilarity"), Number(row, "ResponseSimilarity"), Text(row, "Lane"))).ToList(),
+            placeRows.Where(row => Text(row, "Lane") == "within").Select(row => (Text(row, "TurnId"), Text(row, "Entity"), Text(row, "Within"))).ToList(),
+            terms.Where(term => term.Location.Length > 0).Select(term => (term.Noun, term.Location)).ToList(),
+            placeRows.Where(row => Text(row, "Lane") == "place").Select(row => (Text(row, "TurnId"), Text(row, "Place"))).ToList(),
+            settings);
+        var read = ReadPack(eve.Data.RankTurns.Rank(inputs)) with { Places = terms.Where(term => term.Location.Length > 0).Select(term => (term.Noun, term.Location)).ToList() };
+        clock.Mark(StepSimilar, ranked, new JsonObject
+        {
+            ["turns"] = new JsonArray(read.SimilarCandidates.Take(MaxSimilarTurns).Select(turn => (JsonNode?)turn.DeepClone()).ToArray()),
+            ["threshold"] = read.Threshold,
+            ["packedCount"] = read.SimilarCandidates.Take(MaxSimilarTurns).Count(turn => JsonKinds.IsTruthy(turn["packed"])),
+            ["packedTurnCap"] = read.Cap,
+            ["eveWeight"] = read.EveWeight,
+        });
+        return (read, pileQuery);
+    }
+
+    // Throws EnrichFailure carrying the steps that ran.
+    public static async Task<JsonObject> EnrichCoreAsync(
+        string? prompt,
+        IReadOnlyList<JsonObject?>? findings,
+        QueryRows? kusto,
+        string? currentTurnId = "",
+        string? timeZone = "",
+        CancellationToken cancellationToken = default,
+        string? userId = "",
+        eve.Data.RecallOverrides? overrides = null,
+        eve.Data.SpeakerNames? speakers = null,
+        Func<JsonObject, CancellationToken, Task>? progress = null,
+        EmbedTexts? embed = null,
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null)
+    {
+        string original = prompt ?? string.Empty;
+        string turnId = currentTurnId ?? string.Empty;
+        string user = userId?.Trim() ?? string.Empty;
+        var clock = new EnrichClock();
+        // Every second, which steps have run, which are running and for how long, so a caller can show what Enrich is doing while it does it.
+        using var reporting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // The first status is sent before the steps start, so a fast Enrich that finishes before the heartbeat's first beat is still heard starting.
+        if (progress is not null)
+        {
+            try
+            {
+                await progress(clock.Snapshot(), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+            }
+        }
+        var heartbeat = progress is null ? Task.CompletedTask : Task.Run(async () =>
+        {
+            try
+            {
+                while (!reporting.Token.IsCancellationRequested)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1), reporting.Token).ConfigureAwait(false);
+                    await progress(clock.Snapshot(), reporting.Token).ConfigureAwait(false);
+                }
+            }
+            catch (Exception)
+            {
+                // A caller that stopped listening loses its status, never the turn.
+            }
+        });
+        try
+        {
+            return await EnrichStepsAsync(original, findings, kusto, embed, timeZone, cancellationToken, user, turnId, overrides, speakers, clock, send).ConfigureAwait(false);
+        }
+        finally
+        {
+            reporting.Cancel();
+            await heartbeat.ConfigureAwait(false);
+            if (progress is not null)
+            {
+                try
+                {
+                    await progress(clock.Snapshot(), cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+    }
+
+    private static async Task<JsonObject> EnrichStepsAsync(
+        string original, IReadOnlyList<JsonObject?>? findings, QueryRows? kusto, EmbedTexts? embed, string? timeZone, CancellationToken cancellationToken, string user, string turnId,
+        eve.Data.RecallOverrides? overrides, eve.Data.SpeakerNames? speakers, EnrichClock clock, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(original))
+                throw new EnrichFailure(StepEmbed, "An empty prompt has nothing to search for.");
+            if (kusto is null)
+                throw new EnrichFailure(StepEmbed, "The Kusto query transport is not configured.");
+            if (embed is null)
+                throw new EnrichFailure(StepEmbed, "embed_text is not configured.");
+            if (user.Length == 0)
+                throw new EnrichFailure(StepQuery, NoUserMessage);
+
+            // get_instructions, the prompt's own vector and recall need nothing from each other, so all three start at once and the call takes as long
+            // as recall; a failed instructions read packs none and says why.
+            long instructionsStarted = clock.Start(StepInstructions);
+            long instructionsEnded = instructionsStarted;
+            var instructionsTask = Task.Run(async () =>
+            {
+                var read = await GetInstructionsAsync(kusto, cancellationToken).ConfigureAwait(false);
+                instructionsEnded = EnrichClock.Now();
+                clock.Mark(StepInstructions, instructionsStarted, new JsonObject { ["instructions"] = read.Texts.Count, ["error"] = read.Error });
+                return read;
+            }, cancellationToken);
+            var embedTask = Task.Run(() => EmbedAsync(original, kusto, embed, send, clock, cancellationToken), cancellationToken);
+            var pack = Task.Run(() => PackAsync(original, turnId, user, kusto, embed, clock, cancellationToken, overrides, send), cancellationToken);
+            // query_chunks needs the prompt's vector, so it waits on it and runs beside the turns' recall; a chunk read that fails packs turns as before.
+            var chunksTask = Task.Run(async () =>
+            {
+                IReadOnlyList<double> vector;
+                try
+                {
+                    vector = await embedTask.ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    return ((IReadOnlyList<eve.Data.RecalledChunk>)[], (string?)ExceptionText.Of(exception));
+                }
+                return await QueryChunksAsync(vector, user, turnId, kusto, clock, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken);
+            var (instructions, instructionError) = await instructionsTask.ConfigureAwait(false);
+
+            try
+            {
+                await pack.ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // A failed pack waits for the vector below, so an embedding failure is still reported first.
+            }
+
+            // Nothing packed reads the prompt's vector, so a pack that succeeds waits for it only a moment; one still coming finishes on its own and is
+            // cached for embed_turn, and the answer shows no vector. eve-documentation/DECISIONS.md#decision-pack-prompt-does-not-wait-on-the-prompt-vector
+            if (pack.IsCompletedSuccessfully && !embedTask.IsCompleted)
+                await Task.WhenAny(embedTask, Task.Delay(PromptVectorGrace, cancellationToken)).ConfigureAwait(false);
+            List<double> embedding;
+            if (pack.IsCompletedSuccessfully && !embedTask.IsCompleted)
+            {
+                _ = embedTask.ContinueWith(late => _ = late.Exception, TaskScheduler.Default);
+                embedding = [];
+            }
+            else
+                embedding = await embedTask.ConfigureAwait(false);
+            var (read, packQuery) = await pack.ConfigureAwait(false);
+            // Chunks are read only when the prompt's vector came in time; one still coming leaves them unread rather than holding the answer for it.
+            var (chunks, chunksError) = embedding.Count > 0 ? await chunksTask.ConfigureAwait(false) : ((IReadOnlyList<eve.Data.RecalledChunk>)[], (string?)"the prompt's vector was not ready");
+
+            long started = clock.Start(StepEnrich);
+            // Chunks close enough to the prompt are packed in place of whole turns; with none, the turns recall ranked are packed as before.
+            var packed = chunks.Count > 0 ? new List<JsonObject>() : read.Packed;
+            var cut = read.Cut;
+            var nouns = read.Nouns;
+            var similarCandidates = read.SimilarCandidates;
+            var similar = similarCandidates.Take(MaxSimilarTurns).Select(turn => (JsonObject)turn.DeepClone()).ToList();
+            double threshold = read.Threshold;
+            int cap = read.Cap;
+            double eveWeight = read.EveWeight;
+            string lookupQuery = packQuery;
+            // The prompt's metadata, Analyze's when-lines, is not packed: the turns carry their own times. eve-documentation/DECISIONS.md#decision-enrich-prompt-is-the-one-enrichment
+            string enriched = PackPrompt(original, packed, null, timeZone, instructions, speakers, chunks);
+            clock.Mark(StepEnrich, started, new JsonObject
+            {
+                ["packedPrompt"] = enriched,
+                ["packedTurnCap"] = cap,
+                ["eveWeight"] = eveWeight,
+                ["packedCount"] = packed.Count,
+                ["chunkCount"] = chunks.Count,
+                ["chunksError"] = chunksError,
+                ["cutCount"] = cut.Count,
+                ["instructionCount"] = instructions.Count,
+                ["instructionError"] = instructionError,
+                ["precedingCount"] = read.LeadIns,
+                ["precedingError"] = null,
+            });
+
+            return new JsonObject
+            {
+                ["ok"] = true,
+                ["prompt"] = original,
+                ["promptEmbedding"] = new JsonArray(embedding.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()),
+                ["lookup"] = new JsonObject
+                {
+                    ["terms"] = new JsonArray(nouns.Select(noun => (JsonNode?)JsonValue.Create(noun)).ToArray()),
+                    ["places"] = new JsonArray(read.Places.Select(place => (JsonNode?)new JsonObject { ["name"] = place.Name, ["location"] = place.Location }).ToArray()),
+                    ["query"] = lookupQuery,
+                },
+                ["nounEmbeddings"] = new JsonArray(read.NounEmbeddings.Select(noun => (JsonNode?)noun.DeepClone()).ToArray()),
+                ["similarTurns"] = new JsonArray(similar.Select(turn => (JsonNode?)turn.DeepClone()).ToArray()),
+                ["similarCandidates"] = new JsonArray(similarCandidates.Select(turn => (JsonNode?)turn.DeepClone()).ToArray()),
+                ["similarityThreshold"] = threshold,
+                ["packedTurnCap"] = cap,
+                ["eveWeight"] = eveWeight,
+                ["turnsBefore"] = read.TurnsBefore,
+                ["packedTurns"] = new JsonArray(packed.Select(turn => (JsonNode?)turn).ToArray()),
+                ["packedChunks"] = new JsonArray(chunks.Select(chunk => (JsonNode?)eve.Data.ChunkRecall.ToJson(chunk)).ToArray()),
+                ["cutTurns"] = new JsonArray(cut.Select(turn => (JsonNode?)turn).ToArray()),
+                ["enrichedPrompt"] = enriched,
+                ["steps"] = clock.Steps(),
+                ["totalMs"] = clock.Total(),
+                ["instructionsStartMs"] = clock.Since(instructionsStarted),
+                ["instructionsMs"] = EnrichClock.Between(instructionsStarted, instructionsEnded),
+            };
+        }
+        catch (EnrichFailure failure)
+        {
+            failure.Steps ??= new JsonArray(clock.Steps().OfType<JsonObject>()
+                .Where(step => step["ms"] is not null)
+                .Select(step => (JsonNode?)step.DeepClone())
+                .ToArray());
+            throw;
+        }
+    }
+
+    // EnrichCoreAsync with a failure as a value, because the invoke envelope buries a raised reason where a caller cannot branch on it.
+    public static async Task<JsonObject> EnrichResultAsync(
+        string? prompt,
+        IReadOnlyList<JsonObject?>? findings,
+        QueryRows? kusto,
+        string? currentTurnId = "",
+        string? timeZone = "",
+        CancellationToken cancellationToken = default,
+        string? userId = "",
+        eve.Data.RecallOverrides? overrides = null,
+        eve.Data.SpeakerNames? speakers = null,
+        Func<JsonObject, CancellationToken, Task>? progress = null,
+        EmbedTexts? embed = null,
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null)
+    {
+        try
+        {
+            return await EnrichCoreAsync(prompt, findings, kusto, currentTurnId, timeZone, cancellationToken, userId, overrides, speakers, progress, embed, send).ConfigureAwait(false);
+        }
+        catch (EnrichFailure failure)
+        {
+            var steps = failure.Steps ?? new JsonArray();
+            return new JsonObject
+            {
+                ["ok"] = false,
+                ["failure"] = failure.ToJson(),
+                ["prompt"] = prompt ?? string.Empty,
+                ["promptEmbedding"] = null,
+                ["lookup"] = null,
+                ["turns"] = new JsonArray(),
+                ["similarTurns"] = new JsonArray(),
+                ["similarityThreshold"] = null,
+                ["packedTurnCap"] = null,
+                ["eveWeight"] = null,
+                ["turnsBefore"] = null,
+                ["packedTurns"] = new JsonArray(),
+                ["cutTurns"] = new JsonArray(),
+                ["enrichedPrompt"] = prompt ?? string.Empty,
+                ["steps"] = steps.DeepClone(),
+                ["totalMs"] = steps.OfType<JsonObject>().Sum(step => JsonKinds.TryReadInteger(step["ms"], out long ms) ? ms : 0),
+            };
+        }
+    }
+
+    public static JsonObject Fingerprint() => new()
+    {
+        ["sha256"] = FingerprintSha256,
+        ["steps"] = new JsonArray(Steps.Select(step => (JsonNode?)JsonValue.Create(step)).ToArray()),
+    };
+
+    // ---- the Logs lines ----
+
+    private static string StepDetail(JsonObject step)
+    {
+        string name = JsonKinds.PythonText(step["name"]);
+
+        if (name == StepEmbed)
+            return $"{PythonValue(step["dimensions"])} dimensions";
+
+        if (name == StepQuery)
+        {
+            var nouns = (step["terms"] as JsonArray ?? new JsonArray()).Select(noun => JsonKinds.PythonText(noun));
+            return "prompt nouns [" + string.Join(", ", nouns) + "]; " + PythonValue(step["embedded"]) + " embedded";
+        }
+
+        if (name == StepSimilar)
+        {
+            var described = (step["turns"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+                .Select(turn => $"{PythonValue(turn["turnId"])} similarity={PythonValue(turn["similarity"])}" +
+                                (JsonKinds.IsTruthy(turn["packed"]) ? " packed" : string.Empty))
+                .ToList();
+            return $"threshold {PythonValue(step["threshold"])}; candidates: " + (described.Count > 0 ? string.Join("; ", described) : "none");
+        }
+
+        if (name == StepEnrich)
+            return (step["packedTurnCap"] is null ? string.Empty
+                    : $"packed {PythonValue(step["packedCount"])} of a cap of {PythonValue(step["packedTurnCap"])}, {PythonValue(step["cutCount"])} cut; ")
+                + "packed prompt:\n" + JsonKinds.PythonText(step["packedPrompt"]);
+
+        return string.Empty;
+    }
+
+    private static string PythonValue(JsonNode? node) => JsonKinds.PythonFormat(node);
+
+    // One INFO line per step, which Logs does not keep, and a WARN for each noun left without a vector, since it matches nothing and the turn goes on.
+    public static List<JsonObject> ToLogLines(JsonObject result)
+    {
+        var lines = new List<JsonObject>();
+        foreach (var step in (result["steps"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+        {
+            bool timed = JsonKinds.TryReadInteger(step["ms"], out long ms);
+            lines.Add(new JsonObject
+            {
+                ["type"] = LogTypeEnrich,
+                ["level"] = LevelInfo,
+                ["message"] = $"Enrich {PythonValue(step["step"])}. {PythonValue(step["name"])} ({(timed ? ms + "ms" : "-")}): {StepDetail(step)}",
+                ["durationMs"] = timed ? ms : 0,
+            });
+        }
+
+        foreach (var word in (result["nounEmbeddings"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Where(word => word["embedding"] is not JsonArray { Count: > 0 }))
+        {
+            string reason = JsonKinds.PythonText(word["embeddingError"]).Trim();
+            lines.Add(new JsonObject
+            {
+                ["type"] = LogTypeEnrich,
+                ["level"] = LevelWarn,
+                ["message"] = $"Enrich: \"{JsonKinds.PythonText(word["noun"])}\" has no vector, so it matched nothing: {(reason.Length > 0 ? reason : "embed_text gave no reason")}",
+            });
+        }
+
+        return lines;
+    }
+
+    public static List<JsonObject> WrittenOnly(IEnumerable<JsonObject?>? lines)
+        => (lines ?? Enumerable.Empty<JsonObject?>())
+            .Where(line => JsonKinds.PythonText(line?["level"]).Trim().ToUpperInvariant() != LevelInfo)
+            .Select(line => line ?? new JsonObject())
+            .ToList();
+
+    // Enrich's lines as Logs rows, sent through the Event Hub as the app's own narration is, typed by fnLogsFromEventHub.
+    public static IReadOnlyList<eve.Data.LogCapture> BuildLogRecords(IReadOnlyList<JsonObject> lines, string? channel, string? turnId, string timestamp, IReadOnlyList<string> logIds)
+    {
+        var at = DateTimeOffset.Parse(UtcLiteral(timestamp), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
+        return lines.Select((line, index) => new eve.Data.LogCapture(
+            index < logIds.Count ? logIds[index] : $"{turnId}-{index}",
+            at,
+            JsonKinds.FirstText(line["type"]) is { Length: > 0 } type ? type : LogTypeEnrich,
+            string.Empty,
+            string.Empty,
+            JsonKinds.FirstText(line["level"]) is { Length: > 0 } level ? level : LevelInfo,
+            string.Empty,
+            string.Empty,
+            JsonKinds.PythonText(line["message"]),
+            JsonKinds.PythonText(line["reason"]),
+            JsonKinds.TryReadPythonFloat(line["durationMs"], out double ms) ? (long)Math.Truncate(ms) : 0,
+            channel ?? string.Empty,
+            turnId ?? string.Empty,
+            eve.Diagnostics.AppLog.CurrentSource)).ToList();
+    }
+
+    // Refused rather than cleaned, so a timestamp is only ever an ISO instant.
+    public static string UtcLiteral(string text)
+    {
+        if (KqlLiteral.NotIsoCharacter.IsMatch(text))
+            throw new EnrichFailure(StepEnrich, $"Refusing to write a timestamp that is not ISO-8601: '{text}'");
+        return text;
+    }
+}
+
+// A failed Enrich step with its user-visible reason.
+public sealed class EnrichFailure : Exception
+{
+    public EnrichFailure(string step, string message, string? detail = null) : base($"{step}: {message}")
+    {
+        Step = step;
+        FailureMessage = message;
+        Detail = detail;
+    }
+
+    public string Step { get; }
+
+    public string FailureMessage { get; }
+
+    public string? Detail { get; }
+
+    // The steps that had run when it failed, captured once both chains have finished.
+    public JsonArray? Steps { get; set; }
+
+    public JsonObject ToJson() => new()
+    {
+        ["step"] = Step,
+        ["message"] = FailureMessage,
+        ["detail"] = Detail,
+    };
+}
+
+// Each step's own duration, since the vector and noun chains overlap; the total is wall time to the last step's end.
+internal sealed class EnrichClock
+{
+    private readonly object _gate = new();
+    private readonly long _began = Now();
+    private long _ended;
+    private readonly Dictionary<string, (long Ms, long StartMs, JsonObject Detail)> _marks = new(StringComparer.Ordinal);
+
+    public EnrichClock() => _ended = _began;
+
+    public static long Now() => Stopwatch.GetTimestamp();
+
+    // When a moment fell on this clock, and how long lay between two moments, in milliseconds.
+    public long Since(long ticks) => Milliseconds(ticks - _began);
+
+    public static long Between(long started, long ended) => Milliseconds(ended - started);
+
+    private static long Milliseconds(long ticks) => (long)(ticks * 1000.0 / Stopwatch.Frequency);
+
+    private readonly Dictionary<string, long> _starts = new(StringComparer.Ordinal);
+
+    // A step begun, so a snapshot can say it is running; returns the moment it began, for its Mark.
+    public long Start(string step)
+    {
+        long now = Now();
+        lock (_gate)
+            _starts[step] = now;
+        return now;
+    }
+
+    // Every step by name, waiting, running for how long, or done with its time, and how long Enrich has run.
+    public JsonObject Snapshot()
+    {
+        long now = Now();
+        lock (_gate)
+        {
+            var steps = new JsonArray();
+            foreach (string name in EnrichPrompt.Steps)
+            {
+                var step = new JsonObject { ["name"] = name };
+                if (_marks.TryGetValue(name, out var mark))
+                {
+                    step["state"] = "done";
+                    step["startMs"] = mark.StartMs;
+                    step["ms"] = mark.Ms;
+                }
+                else if (_starts.TryGetValue(name, out long started))
+                {
+                    step["state"] = "running";
+                    step["startMs"] = Milliseconds(started - _began);
+                    step["ms"] = Milliseconds(now - started);
+                }
+                else
+                {
+                    step["state"] = "waiting";
+                }
+                steps.Add(step);
+            }
+            return new JsonObject { ["status"] = true, ["elapsedMs"] = Milliseconds(now - _began), ["steps"] = steps };
+        }
+    }
+
+    public void Mark(string step, long started, JsonObject detail)
+    {
+        long ended = Now();
+        lock (_gate)
+        {
+            _marks[step] = (Milliseconds(ended - started), Milliseconds(started - _began), detail);
+            _ended = Math.Max(_ended, ended);
+        }
+    }
+
+    public JsonArray Steps()
+    {
+        lock (_gate)
+        {
+            var steps = new JsonArray();
+            for (int index = 0; index < EnrichPrompt.Steps.Count; index++)
+            {
+                string name = EnrichPrompt.Steps[index];
+                bool marked = _marks.TryGetValue(name, out var mark);
+                var step = new JsonObject
+                {
+                    ["step"] = index + 1,
+                    ["name"] = name,
+                    ["ms"] = marked ? (JsonNode?)mark.Ms : null,
+                    ["startMs"] = marked ? (JsonNode?)mark.StartMs : null,
+                };
+                if (marked)
+                {
+                    foreach (var detail in mark.Detail)
+                        step[detail.Key] = JsonKinds.Copy(detail.Value);
+                }
+                steps.Add(step);
+            }
+            return steps;
+        }
+    }
+
+    public long Total()
+    {
+        lock (_gate)
+            return Milliseconds(_ended - _began);
+    }
+}

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<!--
+  The Graph view.
+
+  EVERYTHING IS LOCAL. No script, style, font or texture is fetched over the network. A CDN
+  reference here would render an empty canvas on a machine that happens to be offline, and an empty
+  canvas that means "could not load" is precisely the absence-versus-refusal defect this view was
+  built to avoid. The vendored bundles are large; that is the price of the guarantee.
+
+  TWO COPIES OF THREE.JS, ON PURPOSE. 3d-force-graph bundles its own three.js and does not expose
+  it as a global, so the label sprites below need their own. three.js prints
+  "WARNING: Multiple instances of Three.js being imported" and then works, because its scene graph
+  dispatches on duck-typed flags (isObject3D, isSprite, isMaterial) rather than instanceof, which is
+  exactly the cross-copy case those flags exist for. Load order matters: three.js first, so the
+  graph bundle does not overwrite the global.
+-->
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'" />
+    <title>Graph</title>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            /* The dark surface, which graph.js overwrites when the page is asked for a light one.
+               Here as well as there so there is no flash of the wrong colour before the script runs. */
+            background: #0B1622;
+            font-family: "Segoe UI", system-ui, sans-serif;
+        }
+
+        #graph {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* force-graph draws its own tooltip on hover and sets it with innerHTML. It stays suppressed:
+           the card below is built by hand with textContent for exactly that reason, and two tooltips
+           would also be two answers. */
+        .scene-tooltip {
+            display: none !important;
+        }
+
+        /* The hover card. Positioned by the renderer, hidden unless a node is under the cursor.
+           pointer-events none so it can never sit between the cursor and the node it describes,
+           which would make it flicker as the card chased itself out from under the pointer. */
+        #hover {
+            position: fixed;
+            top: 0;
+            left: 0;
+            display: none;
+            max-width: 320px;
+            padding: 8px 10px;
+            border: 1px solid #2B3F55;
+            border-radius: 6px;
+            background: rgba(11, 22, 34, 0.94);
+            color: #D6E2EE;
+            font-size: 12px;
+            line-height: 16px;
+            pointer-events: none;
+            z-index: 10;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        #hover .name {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: #FFFFFF;
+        }
+
+        #hover .meta {
+            display: block;
+            color: #8FA6BC;
+        }
+
+        #hover .attr {
+            display: block;
+            margin-top: 2px;
+        }
+
+        #hover .key {
+            color: #8FA6BC;
+        }
+
+        /* Zoom controls for a trackpad or touch screen, in the side bar's colours. Bottom-left keeps them clear of the hover card's usual corner. */
+        #view-controls {
+            position: fixed;
+            left: 12px;
+            bottom: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            z-index: 20;
+        }
+
+        #view-controls button {
+            width: 40px;
+            height: 40px;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid #3A5878;
+            border-radius: 8px;
+            background: #132A40;
+            color: #FFFFFF;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        #view-controls button:hover {
+            background: #1B3A57;
+        }
+
+        #view-controls button:active {
+            background: #0F2235;
+        }
+
+        #view-controls button:focus-visible {
+            outline: 2px solid #8FC3F5;
+            outline-offset: 2px;
+        }
+
+        #view-controls svg {
+            width: 20px;
+            height: 20px;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            fill: none;
+            pointer-events: none;
+        }
+
+    </style>
+</head>
+<body>
+    <div id="graph"></div>
+    <div id="hover"></div>
+    <div id="view-controls" role="group" aria-label="Graph view">
+        <button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
+        </button>
+        <button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12" /></svg>
+        </button>
+        <button type="button" id="zoom-fit" title="Fit to view" aria-label="Fit to view">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /></svg>
+        </button>
+    </div>
+    <script src="render-errors.js"></script>
+    <script src="vendor/three.min.js"></script>
+    <script src="vendor/3d-force-graph.min.js"></script>
+    <script src="graph.js"></script>
+</body>
+</html>

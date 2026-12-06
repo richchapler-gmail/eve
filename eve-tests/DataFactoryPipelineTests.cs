@@ -1,0 +1,769 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Net;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Threading;
+using System;
+using Azure.Core;
+using Xunit;
+using eve.Data;
+using eve.Deploy;
+
+namespace eve.Tests;
+
+// A command names its linked service on the activity, so the read-back reads a blank one as missing.
+public sealed class ConnectionCheckDriftTests
+{
+    // A blank linked service on a command is the failure the setting exists to catch.
+    [Fact]
+    public void ABlankCommandLinkedServiceReadsMissing()
+    {
+        var settings = DeployDataFactoryCostsPipeline.Settings(DeployContexts.Create());
+        string costs = DataFactoryPipelinePublication.BuildCostsContent(
+            settings with { References = settings.References with { LinkedServiceName = string.Empty } });
+
+        Assert.Equal("missing", DataFactoryPipelinePublication.Observe(costs, null)["activity.linkedService"]);
+    }
+}
+
+// The pipelines' activities are named in words, and a trigger is started and stopped as asked.
+public sealed class ParallelHumanNamesAndTheScheduleTests
+{
+    // ---- 1. a Data Factory trigger is started and stopped as asked -----------------------------------
+
+    // Starting is an action, and runtimeState is read-only, so the step asks for the state and then reads the trigger until it holds.
+    [Fact]
+    public async Task StartingATriggerPostsTheActionAndWaitsForTheStateToRead()
+    {
+        int reads = 0;
+        var handler = new RecordingHandler((request, _) => request.Method == HttpMethod.Post
+            ? RecordingHandler.Json(HttpStatusCode.OK, "{}")
+            : RecordingHandler.Json(HttpStatusCode.OK, ++reads < 2
+                ? "{\"properties\":{\"type\":\"ScheduleTrigger\",\"runtimeState\":\"Stopped\"}}"
+                : "{\"properties\":{\"type\":\"ScheduleTrigger\",\"runtimeState\":\"Started\"}}"));
+        using var http = new HttpClient(handler);
+
+        var trigger = await DeployDataFactoryPipelines.SetTriggerAsync(
+            http, "/factory", "evetrigger_costs", start: true, new CapturingLog(), CancellationToken.None, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+
+        Assert.True(trigger!.IsStarted);
+        Assert.Equal(HttpMethod.Post, handler.Requests[0].Method);
+        Assert.Equal("https://management.azure.com/factory/triggers/evetrigger_costs/start?api-version=2018-06-01", handler.Requests[0].Uri);
+        Assert.All(handler.Requests.Skip(1), request => Assert.Equal(HttpMethod.Get, request.Method));
+    }
+
+    // A trigger that never reaches the asked state fails the step rather than reporting a clock that is not running.
+    [Fact]
+    public async Task ATriggerThatNeverStopsFailsTheStep()
+    {
+        var handler = new RecordingHandler((request, _) => request.Method == HttpMethod.Post
+            ? RecordingHandler.Json(HttpStatusCode.OK, "{}")
+            : RecordingHandler.Json(HttpStatusCode.OK, "{\"properties\":{\"type\":\"ScheduleTrigger\",\"runtimeState\":\"Started\"}}"));
+        using var http = new HttpClient(handler);
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => DeployDataFactoryPipelines.SetTriggerAsync(
+            http, "/factory", "evetrigger_costs", start: false, new CapturingLog(), CancellationToken.None, TimeSpan.Zero, TimeSpan.Zero));
+
+        Assert.Contains("still reads Started", refused.Message, StringComparison.Ordinal);
+    }
+
+    // ---- 2. every activity carries a human name ----------------------------------------------------
+
+    // Activity names are what the factory's monitoring view shows, so each is words, and the built definitions are checked
+    // against the manifest because a renamed const the manifest does not follow reports Differs on every deploy.
+    // The trial pipeline's, whose names are plain prose; the costs pipeline's name Azure and Anthropic, so they are held to their run order instead.
+    [Fact]
+    public void EveryActivityIsNamedInWordsAndTheManifestAgrees()
+    {
+        string stepId = DeployDataFactoryTrialPipeline.StepId;
+        string content = DataFactoryPipelinePublication.BuildTrialContent(
+            DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunctionapp.azurewebsites.net", "client-id"));
+
+        var names = DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name).ToArray();
+
+        Assert.NotEmpty(names);
+
+        foreach (string? name in names)
+        {
+            Assert.NotNull(name);
+            Assert.Contains(' ', name);
+
+            // A plain name starts with a capital and then reads as prose, so an interior capital (CamelCase) fails.
+            Assert.True(
+                char.IsUpper(name[0]),
+                $"the activity '{name}' does not start with a capital");
+
+            Assert.DoesNotContain(name[1..], char.IsUpper);
+        }
+
+        // And the manifest declares exactly these, in this order: the step reports Differs otherwise.
+        string declared = DeployManifest
+            .SettingsFor(stepId, DeployContexts.Create())
+            .Single(setting => setting.Path == "activity.names")
+            .Expected;
+
+        Assert.Equal(string.Join(", ", names), declared);
+    }
+
+    // A renamed activity whose expression was missed deploys and fails at run time, so every `activity('...')`
+    // and dependsOn edge must name an activity its definition contains.
+    [Fact]
+    public void EveryActivityExpressionNamesAnActivityThatExists()
+    {
+        foreach (string content in new[]
+        {
+            CostsContent(),
+            DataFactoryPipelinePublication.BuildTrialContent(
+                DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunctionapp.azurewebsites.net", "client-id")),
+        })
+        {
+            var present = DataFactoryPipelinePublication.ActivitiesIn(content)
+                .Select(activity => activity.Name)
+                .ToHashSet(StringComparer.Ordinal);
+
+            // System.Text.Json escapes the apostrophe, so the raw definition text has no `activity('X')`
+            // to match on; the names are read from the decoded string values instead.
+            using var parsed = System.Text.Json.JsonDocument.Parse(content);
+
+            var referenced = Strings(parsed.RootElement)
+                .SelectMany(text => System.Text.RegularExpressions.Regex
+                    .Matches(text, @"activity\('([^']+)'\)")
+                    .Select(match => match.Groups[1].Value))
+                .Distinct()
+                .ToArray();
+
+            Assert.NotEmpty(referenced);
+
+            foreach (string name in referenced)
+            {
+                Assert.True(
+                    present.Contains(name),
+                    $"an expression names activity '{name}', which this pipeline does not contain");
+            }
+
+            // And every dependsOn edge names one too, which is the other half of the same mistake.
+            using var document = System.Text.Json.JsonDocument.Parse(content);
+
+            foreach (var activity in Descend(document.RootElement.GetProperty("properties").GetProperty("activities")))
+            {
+                foreach (var edge in activity.GetProperty("dependsOn").EnumerateArray())
+                {
+                    string on = edge.GetProperty("activity").GetString()!;
+
+                    Assert.True(
+                        present.Contains(on),
+                        $"a dependsOn edge names activity '{on}', which this pipeline does not contain");
+                }
+            }
+        }
+    }
+
+    // ---- 3. the costs pipeline and its daily trigger --------------------------------------------------
+
+    private static string CostsContent()
+        => DataFactoryPipelinePublication.BuildCostsContent(DeployDataFactoryCostsPipeline.Settings(DeployContexts.Create()));
+
+    // The costs trigger is started after every write, so it is stopped for the write only when the factory would refuse to update it running.
+    [Theory]
+    [InlineData(null, false)] // no trigger yet: nothing to stop
+    [InlineData("Stopped", false)] // stopped: written as it is, then started
+    [InlineData("Started", true)] // running: stopped for the write and started again
+    public void TheCostsTriggerIsStoppedForTheWriteOnlyWhenRunning(string? before, bool stops)
+    {
+        var existing = before is null ? null : new DataFactoryTrigger(before, "ScheduleTrigger", "Day", 1, "UTC", "2026-10-19T06:00:00Z", "evepipeline_costs");
+
+        Assert.Equal(stops, DataFactoryTriggerRules.StopBeforeWrite(existing));
+    }
+
+    // A pipeline that matches its manifest reads CONFIRMED only while its schedule runs, because Deploy starts the costs trigger.
+    [Theory]
+    [InlineData("Started", DeployStepPresenceState.Exists)] // the costs schedule is running: confirmed
+    [InlineData("Stopped", DeployStepPresenceState.Differs)] // the costs schedule is stopped: Deploy starts it, so the row differs
+    [InlineData(null, DeployStepPresenceState.Differs)] // a state the factory did not report is not a running schedule
+    public void AStoppedScheduleIsNotConfirmed(string? runtimeState, DeployStepPresenceState expected)
+    {
+        var trigger = new DataFactoryTrigger(runtimeState, "ScheduleTrigger", "Day", 1, "UTC", "2026-10-19T06:00:00Z", "evepipeline_costs");
+        var comparison = DeployStepPresence.Exists("evepipeline_costs").Showing("GET pipelines/evepipeline_costs -> 12 activities");
+
+        var judged = DataFactoryTriggerRules.WithTriggerState(comparison, "evetrigger_costs", trigger);
+
+        Assert.Equal(expected, judged.State);
+        Assert.Equal(comparison.Evidence, judged.Evidence);
+
+        if (expected != DeployStepPresenceState.Exists)
+            Assert.Contains("evetrigger_costs", judged.Detail, StringComparison.Ordinal);
+    }
+
+    // A pipeline that already differs keeps its own verdict, because the stopped schedule is not the first thing wrong with it.
+    [Fact]
+    public void AStoppedScheduleDoesNotHideADifferentDefinition()
+    {
+        var trigger = new DataFactoryTrigger("Stopped", "ScheduleTrigger", "Day", 1, "UTC", null, "evepipeline_costs");
+        var comparison = DeployStepPresence.Differs("evepipeline_costs - activity.names differs");
+
+        Assert.Same(comparison, DataFactoryTriggerRules.WithTriggerState(comparison, "evetrigger_costs", trigger));
+    }
+
+    // The capture runs at the capture hour, never at a start already past, and an existing start is not moved.
+    [Theory]
+    [InlineData(null, "2026-10-18T03:00:00Z", "2026-10-18T06:00:00Z")] // before today's capture hour: today
+    [InlineData(null, "2026-10-18T09:00:00Z", "2026-10-19T06:00:00Z")] // after it: tomorrow
+    [InlineData("2026-09-01T06:00:00Z", "2026-10-18T09:00:00Z", "2026-09-01T06:00:00Z")] // an existing start is kept
+    [InlineData("not a time", "2026-10-18T09:00:00Z", "2026-10-19T06:00:00Z")] // an unreadable start is replaced
+    public void TheCostsTriggerStartsAtTheNextCaptureHour(string? existingStart, string now, string expected)
+    {
+        var existing = existingStart is null ? null : new DataFactoryTrigger("Stopped", "ScheduleTrigger", "Day", 1, "UTC", existingStart, null);
+
+        Assert.Equal(expected, DataFactoryTriggerRules.DailyStartTime(existing, DateTimeOffset.Parse(now, System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    // The template is sent the manifest's recurrence, so the trigger the factory holds is the one the probe compares against.
+    [Fact]
+    public void TheCostsTriggerIsSentTheDeclaredDailyRecurrence()
+    {
+        var now = DateTimeOffset.Parse("2026-10-18T09:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var parameters = DeployDataFactoryCostsPipeline.TriggerParameters(null, now);
+
+        Assert.Equal("Day", parameters["costsTriggerFrequency"]!.GetValue<string>());
+        Assert.Equal(1, parameters["costsTriggerInterval"]!.GetValue<int>());
+        Assert.Equal("UTC", parameters["costsTriggerTimeZone"]!.GetValue<string>());
+        Assert.Equal("2026-10-19T06:00:00Z", parameters["costsTriggerStartTime"]!.GetValue<string>());
+        Assert.Equal("2036-10-18T09:00:00Z", parameters["costsTriggerEndTime"]!.GetValue<string>());
+    }
+
+    // Every parameter the factory template requires is sent by the costs row, so adding one for a pipeline cannot break the others' deploys.
+    [Fact]
+    public void TheCostsRowSuppliesEveryParameterTheFactoryTemplateRequires()
+    {
+        var supplied = DeployAzureDataFactory.TemplateParameters(DeployContexts.Create(), "https://cluster", "database").Keys
+            .Concat(DeployDataFactoryCostsPipeline.TriggerParameters(null, DateTimeOffset.UtcNow).Keys)
+            .Append("costsPipeline")
+            .ToHashSet(StringComparer.Ordinal);
+
+        using var template = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.TemplateResource));
+        var required = template.RootElement.GetProperty("parameters").EnumerateObject()
+            .Where(parameter => !parameter.Value.TryGetProperty("defaultValue", out _))
+            .Select(parameter => parameter.Name)
+            .ToArray();
+
+        Assert.Contains("costsPipelineName", required);
+        Assert.All(required, name => Assert.True(supplied.Contains(name), $"{name} is required by the template and not sent"));
+        Assert.All(supplied, name => Assert.True(template.RootElement.GetProperty("parameters").TryGetProperty(name, out _), $"{name} is sent and the template declares no such parameter"));
+    }
+
+    // The built definition and a trigger as the factory reports it match the manifest, so a fresh deploy confirms rather than reporting Differs.
+    [Fact]
+    public void TheCostsPipelineAndItsTriggerMatchTheirDeclaration()
+    {
+        const string body = """
+        {"name":"evetrigger_costs","properties":{"type":"ScheduleTrigger","runtimeState":"Started",
+          "pipelines":[{"pipelineReference":{"referenceName":"evepipeline_costs","type":"PipelineReference"},"parameters":{}}],
+          "typeProperties":{"recurrence":{"frequency":"Day","interval":1,"startTime":"2026-10-19T06:00:00Z","endTime":"2036-10-18T09:00:00Z","timeZone":"UTC"}}}}
+        """;
+
+        var verdict = PermanentResourceCheck.Evaluate(
+            DataFactoryPipelinePublication.Observe(CostsContent(), DataFactoryTrigger.Parse(body)),
+            DeployManifest.SettingsFor(DeployDataFactoryCostsPipeline.StepId, DeployContexts.Create()));
+
+        Assert.Equal(PermanentResourceOutcome.PresentAndCorrect, verdict.Outcome);
+    }
+
+    // The two branches start with no dependency and never name each other, so one failing cannot stop the other.
+    [Fact]
+    public void TheAzureAndAnthropicBranchesShareNoEdge()
+    {
+        using var document = JsonDocument.Parse(CostsContent());
+        var top = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray().ToArray();
+        var azure = new[] { DataFactoryPipelinePublication.QueryAzureCostsActivity, DataFactoryPipelinePublication.CheckAzureCostsActivity };
+
+        foreach (var activity in top)
+        {
+            string name = activity.GetProperty("name").GetString()!;
+            var edges = activity.GetProperty("dependsOn").EnumerateArray().Select(edge => edge.GetProperty("activity").GetString()!).ToArray();
+
+            if (name is DataFactoryPipelinePublication.QueryAzureCostsActivity or DataFactoryPipelinePublication.ReadAdminKeyActivity)
+                Assert.Empty(edges);
+            else
+                Assert.All(edges, edge => Assert.Equal(azure.Contains(name), azure.Contains(edge)));
+        }
+    }
+
+    // An admin key that cannot be read ends the Anthropic branch in a no-op, so the run succeeds; a failure after the key was read still fails the run by name.
+    [Theory]
+    [InlineData(DataFactoryPipelinePublication.SkipAnthropicCostsActivity, "SetVariable", null)] // the key read failed: a no-op the run counts as succeeded
+    [InlineData(DataFactoryPipelinePublication.FailAnthropicQueryActivity, "Fail", "AnthropicCostsQueryFailed")] // the key was read and the cost report refused it: the run fails
+    [InlineData(DataFactoryPipelinePublication.FailAnthropicCostsActivity, "Fail", "AnthropicCostsMorePages")] // the report ran past one page: the run fails
+    public void AnUnreadAdminKeyIsSkippedAndALaterAnthropicFailureFailsTheRun(string activityName, string type, string? errorCode)
+    {
+        using var document = JsonDocument.Parse(CostsContent());
+        var activity = CostsActivity(document, activityName);
+        var typeProperties = activity.GetProperty("typeProperties");
+
+        Assert.Equal(type, activity.GetProperty("type").GetString());
+        Assert.Equal(errorCode, typeProperties.TryGetProperty("errorCode", out var code) ? code.GetString() : null);
+    }
+
+    // Only leaves decide a run and a skipped leaf is judged by its parent, so the check hangs on the last Anthropic activity's Skipped edge, never on the key read's Failed edge.
+    [Fact]
+    public void TheAnthropicBranchEndsOnASkippedEdgeThatAsksWhetherTheKeyReadFailed()
+    {
+        using var document = JsonDocument.Parse(CostsContent());
+        var properties = document.RootElement.GetProperty("properties");
+        var top = properties.GetProperty("activities").EnumerateArray().ToArray();
+        var check = CostsActivity(document, DataFactoryPipelinePublication.CheckAdminKeyReadActivity);
+        var edge = Assert.Single(check.GetProperty("dependsOn").EnumerateArray().ToArray());
+        var typeProperties = check.GetProperty("typeProperties");
+
+        Assert.Equal(
+            (DataFactoryPipelinePublication.CheckAnthropicCostsActivity, "Skipped"),
+            (edge.GetProperty("activity").GetString(), Assert.Single(edge.GetProperty("dependencyConditions").EnumerateArray().ToArray()).GetString()));
+        Assert.Equal("@equals(activity('Read Anthropic admin key').Status, 'Failed')", typeProperties.GetProperty("expression").GetProperty("value").GetString());
+        Assert.Equal(DataFactoryPipelinePublication.SkipAnthropicCostsActivity, Assert.Single(typeProperties.GetProperty("ifTrueActivities").EnumerateArray().ToArray()).GetProperty("name").GetString());
+        Assert.Equal(DataFactoryPipelinePublication.FailAnthropicQueryActivity, Assert.Single(typeProperties.GetProperty("ifFalseActivities").EnumerateArray().ToArray()).GetProperty("name").GetString());
+        Assert.DoesNotContain(top, activity => activity.GetProperty("dependsOn").EnumerateArray().Any(dependency =>
+            dependency.GetProperty("activity").GetString() == DataFactoryPipelinePublication.ReadAdminKeyActivity
+            && dependency.GetProperty("dependencyConditions").EnumerateArray().Any(condition => condition.GetString() == "Failed")));
+
+        string variable = CostsActivity(document, DataFactoryPipelinePublication.SkipAnthropicCostsActivity).GetProperty("typeProperties").GetProperty("variableName").GetString()!;
+        Assert.Equal("String", properties.GetProperty("variables").GetProperty(variable).GetProperty("type").GetString());
+    }
+
+    // The key is read with its output kept out of run history and handed on with the input kept out too; the Azure query carries no secret and hides nothing.
+    [Theory]
+    [InlineData(DataFactoryPipelinePublication.QueryAzureCostsActivity, false, false)] // signs in as the factory, so nothing secret moves
+    [InlineData(DataFactoryPipelinePublication.ReadAdminKeyActivity, false, true)] // its output is the admin key
+    [InlineData(DataFactoryPipelinePublication.QueryAnthropicCostsActivity, true, false)] // its input carries the admin key in a header
+    public void OnlyTheAdminKeyIsKeptOutOfRunHistory(string activityName, bool secureInput, bool secureOutput)
+    {
+        using var document = JsonDocument.Parse(CostsContent());
+        var activity = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
+            .Single(candidate => candidate.GetProperty("name").GetString() == activityName);
+        var policy = activity.GetProperty("policy");
+
+        Assert.Equal((secureInput, secureOutput), (policy.GetProperty("secureInput").GetBoolean(), policy.GetProperty("secureOutput").GetBoolean()));
+    }
+
+    // Azure is asked for daily pre-tax cost of the resource group by resource and meter, as the factory's identity, over the window's whole days.
+    [Fact]
+    public void TheAzureQueryAsksForDailyPreTaxCostByResourceAndMeter()
+    {
+        using var document = JsonDocument.Parse(CostsContent());
+        var properties = document.RootElement.GetProperty("properties").GetProperty("activities")[0].GetProperty("typeProperties");
+        var query = properties.GetProperty("body");
+
+        Assert.Equal(
+            "https://management.azure.com/subscriptions/00000000-0000-0000-0000-0000000000ff/resourceGroups/" + DeployContexts.Create().PermanentResourceGroupName
+            + "/providers/Microsoft.CostManagement/query?api-version=2025-03-01",
+            properties.GetProperty("url").GetString());
+        Assert.Equal("https://management.azure.com/", properties.GetProperty("authentication").GetProperty("resource").GetString());
+        Assert.Equal(("ActualCost", "Custom", "Daily", "PreTaxCost"), (
+            query.GetProperty("type").GetString(),
+            query.GetProperty("timeframe").GetString(),
+            query.GetProperty("dataset").GetProperty("granularity").GetString(),
+            query.GetProperty("dataset").GetProperty("aggregation").GetProperty("cost").GetProperty("name").GetString()));
+        Assert.Equal(["ResourceId", "MeterSubCategory"], query.GetProperty("dataset").GetProperty("grouping").EnumerateArray().Select(group => group.GetProperty("name").GetString()!).ToArray());
+        Assert.Contains(CostCaptureCommands.WindowStartExpression, query.GetProperty("timePeriod").GetProperty("from").GetString(), StringComparison.Ordinal);
+        Assert.Contains(CostCaptureCommands.AzureWindowLastSecondExpression, query.GetProperty("timePeriod").GetProperty("to").GetString(), StringComparison.Ordinal);
+    }
+
+    // A week by default and nothing moved back, both declared as numbers, and every parameter an expression names is one the pipeline declares.
+    [Fact]
+    public void TheCostsPipelineDeclaresItsWindowWithAWeekByDefault()
+    {
+        string content = CostsContent();
+        using var document = JsonDocument.Parse(content);
+        var parameters = document.RootElement.GetProperty("properties").GetProperty("parameters");
+
+        Assert.Equal(("Int", 7), (parameters.GetProperty(CostCaptureCommands.WindowDaysParameter).GetProperty("type").GetString(), parameters.GetProperty(CostCaptureCommands.WindowDaysParameter).GetProperty("defaultValue").GetInt32()));
+        Assert.Equal(("Int", 0), (parameters.GetProperty(CostCaptureCommands.WindowEndDaysAgoParameter).GetProperty("type").GetString(), parameters.GetProperty(CostCaptureCommands.WindowEndDaysAgoParameter).GetProperty("defaultValue").GetInt32()));
+
+        var named = Strings(document.RootElement)
+            .SelectMany(text => System.Text.RegularExpressions.Regex.Matches(text, @"pipeline\(\)\.parameters\.([A-Za-z_][A-Za-z0-9_]*)").Select(match => match.Groups[1].Value))
+            .Distinct()
+            .ToArray();
+
+        Assert.NotEmpty(named);
+        Assert.All(named, name => Assert.True(parameters.TryGetProperty(name, out _), name));
+    }
+
+    // Anthropic is asked for every bucket a page can hold, by description, with the key the vault returned and the API version it documents.
+    [Fact]
+    public void TheCostReportIsAskedForAFullPageByDescription()
+    {
+        using var document = JsonDocument.Parse(CostsContent());
+        var call = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
+            .Single(activity => activity.GetProperty("name").GetString() == DataFactoryPipelinePublication.QueryAnthropicCostsActivity)
+            .GetProperty("typeProperties");
+        string url = call.GetProperty("url").GetString()!;
+
+        Assert.StartsWith("https://api.anthropic.com/v1/organizations/cost_report?starting_at=@{", url, StringComparison.Ordinal);
+        Assert.Contains("&limit=31&", url, StringComparison.Ordinal);
+        Assert.EndsWith("&group_by%5B%5D=description", url, StringComparison.Ordinal);
+        Assert.Equal("@{activity('Read Anthropic admin key').output.value}", call.GetProperty("headers").GetProperty("x-api-key").GetString());
+        Assert.Equal("2023-06-01", call.GetProperty("headers").GetProperty("anthropic-version").GetString());
+        Assert.False(call.TryGetProperty("authentication", out _));
+    }
+
+    // ---- helpers -----------------------------------------------------------------------------------
+
+    // One costs activity by name, looking inside each check's two outcomes too.
+    private static JsonElement CostsActivity(JsonDocument document, string name)
+    {
+        static IEnumerable<JsonElement> All(JsonElement activities)
+        {
+            foreach (var activity in activities.EnumerateArray())
+            {
+                yield return activity;
+
+                if (!activity.TryGetProperty("typeProperties", out var typeProperties) || typeProperties.ValueKind != JsonValueKind.Object)
+                    continue;
+
+                foreach (string branch in new[] { "ifTrueActivities", "ifFalseActivities" })
+                {
+                    if (typeProperties.TryGetProperty(branch, out var nested) && nested.ValueKind == JsonValueKind.Array)
+                        foreach (var child in All(nested))
+                            yield return child;
+                }
+            }
+        }
+
+        return All(document.RootElement.GetProperty("properties").GetProperty("activities")).Single(activity => activity.GetProperty("name").GetString() == name);
+    }
+
+    // Every string anywhere in a definition, decoded, so an expression is read as the factory will read it.
+    private static System.Collections.Generic.IEnumerable<string> Strings(System.Text.Json.JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case System.Text.Json.JsonValueKind.String:
+                yield return element.GetString()!;
+                break;
+
+            case System.Text.Json.JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject())
+                    foreach (string text in Strings(property.Value))
+                        yield return text;
+                break;
+
+            case System.Text.Json.JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                    foreach (string text in Strings(item))
+                        yield return text;
+                break;
+        }
+    }
+
+    private static System.Collections.Generic.IEnumerable<System.Text.Json.JsonElement> Descend(System.Text.Json.JsonElement activities)
+    {
+        foreach (var activity in activities.EnumerateArray())
+        {
+            yield return activity;
+
+            if (activity.TryGetProperty("typeProperties", out var typeProperties)
+                && typeProperties.ValueKind == System.Text.Json.JsonValueKind.Object
+                && typeProperties.TryGetProperty("activities", out var nested)
+                && nested.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (var child in Descend(nested))
+                    yield return child;
+            }
+        }
+    }
+}
+
+public sealed class TrialPipelineTests
+{
+    // ---- the trial pipeline: one Until, one call per step, a Wait as long as the function says ----
+
+    // The loop holds the advance call, the two notes of what it answered, the Wait, and the failure path; it ends when done is true.
+    [Fact]
+    public void TheTrialLoopAdvancesWaitsAndEndsOnDone()
+    {
+        using var document = JsonDocument.Parse(TrialContent());
+        var until = TrialActivity(document, DataFactoryPipelinePublication.RunUntilDoneActivity);
+        var properties = until.GetProperty("typeProperties");
+
+        Assert.Equal("Until", until.GetProperty("type").GetString());
+        Assert.Equal("@variables('done')", properties.GetProperty("expression").GetProperty("value").GetString());
+        Assert.Equal("90.00:00:00", properties.GetProperty("timeout").GetString());
+        Assert.Equal(
+            new[] { "Run the next step", "Note whether the trial is done", "Note the trial to run next", "Wait before the next step", "Note the step failed", "Stop after the failed step" },
+            properties.GetProperty("activities").EnumerateArray().Select(activity => activity.GetProperty("name").GetString()!).ToArray());
+    }
+
+    // Each activity in the loop hangs on the one before it by the edge that says what happened.
+    [Theory]
+    [InlineData("Start until ready", "Start with the requested trial", "Succeeded")] // the start loop runs first
+    [InlineData("Note whether the trial is ready", "Start the trial", "Succeeded")] // ready is read only from a call that answered
+    [InlineData("Wait for its turn", "Note whether the trial is ready", "Succeeded")] // the wait follows the answer
+    [InlineData("Run until done", "Start until ready", "Succeeded")] // nothing is advanced until the trial has started
+    [InlineData("Record the unstarted trial as failed", "Start until ready", "Failed")] // a start that failed is written to Trials
+    [InlineData("Fail the unstarted trial", "Record the unstarted trial as failed", "Completed")] // and fails the pipeline by name
+    [InlineData("Note whether the trial is done", "Run the next step", "Succeeded")] // done is read only from a call that answered
+    [InlineData("Note the trial to run next", "Note whether the trial is done", "Succeeded")] // a finished trial can hand on its next run
+    [InlineData("Wait before the next step", "Note the trial to run next", "Succeeded")] // the wait follows the answer
+    [InlineData("Note the step failed", "Run the next step", "Failed")] // a refused or failed call is noted
+    [InlineData("Stop after the failed step", "Note the step failed", "Succeeded")] // and ends the loop
+    [InlineData("Check whether the trial stopped short", "Run until done", "Completed")] // the check runs whether the loop ended or timed out
+    public void EachStepOfTheLoopHangsOnTheRightEdge(string activity, string dependsOn, string condition)
+    {
+        using var document = JsonDocument.Parse(TrialContent());
+        var edge = Assert.Single(TrialActivity(document, activity).GetProperty("dependsOn").EnumerateArray().ToArray());
+
+        Assert.Equal((dependsOn, condition), (edge.GetProperty("activity").GetString()!, Assert.Single(edge.GetProperty("dependencyConditions").EnumerateArray().ToArray()).GetString()!));
+    }
+
+    // The Wait waits the minutes evaluate-run-step answered, at least a second, so a loop with nothing to wait for never spins.
+    [Fact]
+    public void TheWaitIsAsLongAsTheFunctionSays()
+    {
+        using var document = JsonDocument.Parse(TrialContent());
+        var wait = TrialActivity(document, DataFactoryPipelinePublication.WaitNextStepActivity);
+
+        Assert.Equal("Wait", wait.GetProperty("type").GetString());
+        Assert.Equal("@max(1, mul(int(activity('Run the next step').output.output.waitMinutes), 60))",
+            wait.GetProperty("typeProperties").GetProperty("waitTimeInSeconds").GetProperty("value").GetString());
+    }
+
+    // The call posts the run to advance as the factory's identity, for the app's audience, and is never retried, because a retry could play a turn twice.
+    [Fact]
+    public void TheAdvanceCallPostsTheRunAsTheFactory()
+    {
+        using var document = JsonDocument.Parse(TrialContent());
+        var call = TrialActivity(document, DataFactoryPipelinePublication.RunStepActivity);
+        var properties = call.GetProperty("typeProperties");
+
+        Assert.Equal(("WebActivity", "POST", 0), (call.GetProperty("type").GetString()!, properties.GetProperty("method").GetString()!, call.GetProperty("policy").GetProperty("retry").GetInt32()));
+        Assert.Equal("https://evefunctionapp.azurewebsites.net/api/evaluate/functions/run-step/invoke", properties.GetProperty("url").GetString());
+        Assert.Equal("https://evefunctionapp.azurewebsites.net/api/evaluate/functions/start-trial/invoke",
+            TrialActivity(document, DataFactoryPipelinePublication.StartTrialActivity).GetProperty("typeProperties").GetProperty("url").GetString());
+        Assert.Equal("@{variables('trialId')}", properties.GetProperty("body").GetProperty("trialId").GetString());
+        Assert.Equal(("MSI", "api://client-id"), (properties.GetProperty("authentication").GetProperty("type").GetString()!, properties.GetProperty("authentication").GetProperty("resource").GetString()!));
+    }
+
+    // A loop that stops short marks the run failed in Trials, unless it had already finished, and fails the pipeline by name.
+    [Fact]
+    public void ALoopThatStopsShortMarksTheRunFailed()
+    {
+        using var document = JsonDocument.Parse(TrialContent());
+        string command = TrialActivity(document, DataFactoryPipelinePublication.RecordTrialFailedActivity).GetProperty("typeProperties").GetProperty("command").GetString()!;
+        var fail = TrialActivity(document, DataFactoryPipelinePublication.FailTrialActivity);
+
+        Assert.StartsWith(".set-or-append Trials <|", command);
+        Assert.Contains("| where TrialId == '@{variables('trialId')}'", command);
+        Assert.Contains("| where Status !in ('succeeded', 'failed', 'stopped: cap')", command);
+        Assert.Equal("TrialStoppedShort", fail.GetProperty("typeProperties").GetProperty("errorCode").GetString());
+    }
+
+    private static JsonElement TrialActivity(JsonDocument document, string name)
+    {
+        static IEnumerable<JsonElement> All(JsonElement activities)
+        {
+            foreach (var activity in activities.EnumerateArray())
+            {
+                yield return activity;
+
+                if (!activity.TryGetProperty("typeProperties", out var typeProperties) || typeProperties.ValueKind != JsonValueKind.Object)
+                    continue;
+
+                foreach (string branch in new[] { "ifTrueActivities", "ifFalseActivities", "activities" })
+                {
+                    if (typeProperties.TryGetProperty(branch, out var nested) && nested.ValueKind == JsonValueKind.Array)
+                        foreach (var child in All(nested))
+                            yield return child;
+                }
+            }
+        }
+
+        return All(document.RootElement.GetProperty("properties").GetProperty("activities")).Single(activity => activity.GetProperty("name").GetString() == name);
+    }
+
+    private static string TrialContent()
+        => DataFactoryPipelinePublication.BuildTrialContent(
+            DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunctionapp.azurewebsites.net", "client-id"));
+
+    // The built definition matches the manifest, so a fresh deploy confirms rather than reporting Differs.
+    [Fact]
+    public void TheTrialPipelineMatchesItsDeclaration()
+    {
+        var verdict = PermanentResourceCheck.Evaluate(
+            DataFactoryPipelinePublication.Observe(TrialContent(), null),
+            DeployManifest.SettingsFor(DeployDataFactoryTrialPipeline.StepId, DeployContexts.Create()));
+
+        Assert.Equal(PermanentResourceOutcome.PresentAndCorrect, verdict.Outcome);
+    }
+}
+
+// Guards activity names, KQL bindings, and what a proving run reads from a pipeline's history.
+public sealed class ProvingRunGuardTests
+{
+    // ---- 1. names the factory and Kusto reject without saying which ------------------------------
+
+    // NO ACTIVITY NAME CARRIES AN APOSTROPHE. Every expression names an activity inside single quotes,
+    // activity('X'), so an apostrophe in a name ends the literal early and the run fails at expression time.
+    [Fact]
+    public void NoActivityNameCarriesAnApostrophe()
+    {
+        foreach ((string pipeline, string content) in Definitions())
+        {
+            foreach (string name in DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name ?? string.Empty))
+            {
+                Assert.False(
+                    name.Contains('\'', StringComparison.Ordinal),
+                    $"{pipeline} has an activity named \"{name}\". An expression naming it as activity('...') "
+                    + "would end its literal at the apostrophe and fail the run.");
+            }
+        }
+    }
+
+    // NO GENERATED QUERY BINDS A KQL KEYWORD, because Kusto reports it as "The incomplete fragment is
+    // unexpected" without naming the word: eve-documentation/DECISIONS.md#platform-kusto-keywords-cannot-be-let-names.
+    [Fact]
+    public void NoGeneratedQueryBindsAKustoKeyword()
+    {
+        // The positive case first, so a detector that finds nothing cannot pass the loop below.
+        Assert.Equal("last", Assert.Single(KustoReservedWords.ReservedNamesBound("let last = owed | summarize arg_max(Timestamp, *);")));
+
+        foreach ((string pipeline, string content) in Definitions())
+        {
+            foreach (string text in Strings(JsonDocument.Parse(content).RootElement))
+            {
+                var bound = KustoReservedWords.ReservedNamesBound(text);
+
+                Assert.True(
+                    bound.Count == 0,
+                    $"{pipeline} binds `let {string.Join(", ", bound)} =`, a KQL keyword. The query is a "
+                    + "syntax error and Kusto's message never names the word.");
+            }
+        }
+    }
+
+    // ---- 2. the proving run in the factory ---------------------------------------------------------
+
+    // An unreadable or empty history is no success, so a pipeline with nothing green behind it is run.
+    [Theory]
+    [InlineData("{\"value\":[{\"runId\":\"r\",\"status\":\"Succeeded\"}]}", true)] // a succeeded run: proven before
+    [InlineData("{\"value\":[]}", false)] // never run green
+    [InlineData("not json", false)] // an unreadable history is not a success
+    public void OnlyASucceededRunInTheHistoryCountsAsProven(string history, bool proven)
+        => Assert.Equal(proven, DeployDataFactoryPipelines.AnyRunSucceeded(history));
+
+
+    // The history is asked for this pipeline's succeeded runs, with both time bounds the API requires.
+    [Fact]
+    public void TheRunHistoryIsAskedForThisPipelinesSucceededRuns()
+    {
+        var now = DateTimeOffset.Parse("2026-10-18T03:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var query = DeployDataFactoryPipelines.RunHistoryQuery("evepipeline_costs", now);
+
+        Assert.Equal("2026-10-18T03:00:00.0000000Z", query["lastUpdatedBefore"]!.GetValue<string>());
+        Assert.Equal("2026-09-18T03:00:00.0000000Z", query["lastUpdatedAfter"]!.GetValue<string>());
+
+        var filters = query["filters"]!.AsArray().Select(filter => $"{filter!["operand"]} {filter["operator"]} {filter["values"]![0]}").ToArray();
+        Assert.Equal(["PipelineName Equals evepipeline_costs", "Status Equals Succeeded"], filters);
+    }
+
+    // ---- 3. the costs pipeline's proving run ---------------------------------------------------------
+
+    // A failed capture is judged by its activities; while the admin key is unset the run succeeds with the Anthropic branch skipped, and only the Azure branch proves anything.
+    [Theory]
+    [InlineData("Succeeded", "", false, false)] // both branches captured their window
+    [InlineData("Succeeded", "", true, false)] // key unset: Azure proven, Anthropic skipped without failing the run
+    [InlineData("Cancelled", "", false, false)] // a cancelled run proves nothing and fails nothing
+    [InlineData("Failed", "Append Azure costs=Succeeded,Read Anthropic admin key=Failed", true, true)] // key unset and the run still Failed over its read alone: the skip did not hold
+    [InlineData("Failed", "Query Azure costs=Failed,Read Anthropic admin key=Failed", true, true)] // key unset and Azure failed too: not proven
+    [InlineData("Failed", "Append Azure costs=Succeeded,Query Anthropic costs=Failed", false, true)] // key set and Anthropic refused: not proven
+    [InlineData("Failed", "Append Azure costs=Succeeded,Query Anthropic costs=Failed", true, true)] // key read as unset yet a later Anthropic call failed: not the expected failure
+    public void ACaptureIsProvenByWhatEachBranchAppended(string status, string activityRuns, bool adminKeyUnset, bool fails)
+    {
+        var runs = activityRuns.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(pair => pair.Split('='))
+            .Select(pair => new DataFactoryActivityRun(pair[0], pair[1], pair[1] == "Failed" ? $"{pair[0]} refused" : null))
+            .ToArray();
+
+        var verdict = CostCaptureProof.Judge("run-1", status, "the run message", runs, adminKeyUnset);
+
+        Assert.Equal(fails, verdict.Failure is not null);
+        Assert.True(fails || verdict.Lines.Count > 0, "a run that passes says what it proved");
+    }
+
+    // The factory's activity runs are read by name, status and error message, and an unreadable answer proves no branch.
+    [Fact]
+    public void ActivityRunsAreReadByNameStatusAndError()
+    {
+        var runs = DeployDataFactoryPipelines.ActivityRunsIn(
+            """{"value":[{"activityName":"Append Azure costs","status":"Succeeded"},{"activityName":"Read Anthropic admin key","status":"Failed","error":{"message":"SecretNotFound"}}]}""");
+
+        Assert.Equal(
+            new[] { new DataFactoryActivityRun("Append Azure costs", "Succeeded", null), new DataFactoryActivityRun("Read Anthropic admin key", "Failed", "SecretNotFound") },
+            runs.ToArray());
+        Assert.Empty(DeployDataFactoryPipelines.ActivityRunsIn("not json"));
+    }
+
+    // A capture is proven with the pipeline's own defaults: the run is started with no parameters, and its end state is read back.
+    [Fact]
+    public async Task AProvingCaptureStartsWithTheDefaultsAndReadsTheRunsEnd()
+    {
+        var handler = new RecordingHandler((request, _) => request.RequestUri!.AbsolutePath.EndsWith("/createRun", StringComparison.Ordinal)
+            ? RecordingHandler.Json(System.Net.HttpStatusCode.OK, "{\"runId\":\"run-1\"}")
+            : RecordingHandler.Json(System.Net.HttpStatusCode.OK, "{\"status\":\"Failed\",\"message\":\"Fail on the Anthropic cost query\"}"));
+        using var http = new System.Net.Http.HttpClient(handler);
+
+        var (runId, status, message) = await DeployDataFactoryPipelines.RunAndWaitAsync(
+            http, "/factory", "evepipeline_costs", new System.Text.Json.Nodes.JsonObject(), CancellationToken.None, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+
+        Assert.Equal(("run-1", "Failed", "Fail on the Anthropic cost query"), (runId, status, message));
+        Assert.Equal("{}", handler.Requests[0].Body);
+        Assert.Equal("https://management.azure.com/factory/pipelineruns/run-1?api-version=2018-06-01", handler.Requests[1].Uri);
+    }
+
+    // ---- helpers -----------------------------------------------------------------------------------
+
+    private static IEnumerable<(string Pipeline, string Content)> Definitions()
+    {
+        yield return ("evepipeline_costs", DataFactoryPipelinePublication.BuildCostsContent(DeployDataFactoryCostsPipeline.Settings(DeployContexts.Create())));
+        yield return ("evepipeline_trial", DataFactoryPipelinePublication.BuildTrialContent(
+            DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunctionapp.azurewebsites.net", "client-id")));
+    }
+
+    private static IEnumerable<string> Strings(JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.String:
+                yield return element.GetString()!;
+                break;
+
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject())
+                    foreach (string text in Strings(property.Value))
+                        yield return text;
+                break;
+
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                    foreach (string text in Strings(item))
+                        yield return text;
+                break;
+        }
+    }
+
+    private static IEnumerable<JsonElement> Descend(JsonElement activities)
+    {
+        foreach (var activity in activities.EnumerateArray())
+        {
+            yield return activity;
+
+            if (activity.TryGetProperty("typeProperties", out var typeProperties) &&
+                typeProperties.TryGetProperty("activities", out var inner) &&
+                inner.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var child in Descend(inner))
+                    yield return child;
+            }
+        }
+    }
+}

@@ -1,0 +1,18 @@
+using Microsoft.UI.Xaml;
+
+namespace eve;
+
+// The named font sizes of Styles.xaml, read from the one place they are set, so code draws on the same eight sizes as the pages.
+public static class StyleSizes
+{
+    public static double Named(string key) => (double)Application.Current.Resources[key];
+
+    public static double PageTitle => Named("PageTitleFontSize");
+    public static double DialogTitle => Named("DialogTitleFontSize");
+    public static double SectionHeading => Named("SectionHeadingFontSize");
+    public static double Body => Named("BodyFontSize");
+    public static double Hint => Named("HintFontSize");
+    public static double Figure => Named("FigureFontSize");
+    public static double Brand => Named("BrandFontSize");
+    public static double ChartLabel => Named("ChartLabelFontSize");
+}

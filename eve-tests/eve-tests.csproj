@@ -1,0 +1,700 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+
+    <!--
+      Not for talking to an Event Hub. SendEvent, linked below, compiles against this. Nothing
+      here opens a connection.
+    -->
+    <PackageReference Include="Azure.Messaging.EventHubs" Version="5.12.2" />
+
+    <!--
+      Here for one linked file. DeployAzureCallHandlerCode decides whether the deployed package
+      already matches the source in this repository, and getting that wrong leaves the wrong code
+      answering every turn - so the decision is driven directly against recorded Kudu bodies
+      rather than asserted about as source text, and driving it means compiling the step.
+    -->
+    <PackageReference Include="Azure.ResourceManager.AppService" Version="1.5.0" />
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+
+    <!--
+      Only here so ONE test can skip rather than fail: the live call to api.anthropic.com, which
+      needs a secret that is not on every machine and must not be in the repository.
+
+      xunit 2.9.3 ships Xunit.Sdk.SkipException and a dynamic-skip token, and it was tried first.
+      The VSTest adapter above does not translate the token - it reported the skip verbatim as a
+      failure, message and all: "$XunitDynamicSkip$Skipped: no Anthropic API key...". Assert.Skip is
+      xunit v3 only. This package is the smallest thing that makes a conditional skip report as a
+      skip on xunit 2, which matters because a suite that goes red when a secret is absent is a
+      suite people learn to ignore.
+    -->
+    <PackageReference Include="Xunit.SkippableFact" Version="1.5.85" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!--
+    Linked rather than copied, so the tests assert against the exact file the deploy step applies
+    instead of a duplicate that can drift.
+  -->
+  <ItemGroup>
+    <None Include="Fixtures\transcripts-schema-as-json.json" Link="transcripts-schema-as-json.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <EmbeddedResource Include="..\eve-interface\Deploy\eve-graph-schema.kql" LogicalName="eve.Deploy.eve-graph-schema.kql" />
+    <EmbeddedResource Include="..\eve-interface\Deploy\azure-data-explorer.json" LogicalName="eve.Deploy.azure-data-explorer.json" />
+    <EmbeddedResource Include="..\eve-interface\Deploy\azure-event-hub.json" LogicalName="eve.Deploy.azure-event-hub.json" />
+    <EmbeddedResource Include="..\eve-interface\Deploy\azure-api-management.json" LogicalName="eve.Deploy.azure-api-management.json" />
+    <EmbeddedResource Include="..\eve-interface\Deploy\azure-api-management-mcp-server.json" LogicalName="eve.Deploy.azure-api-management-mcp-server.json" />
+    <EmbeddedResource Include="..\eve-interface\Deploy\azure-data-factory.json" LogicalName="eve.Deploy.azure-data-factory.json" />
+    <EmbeddedResource Include="..\eve-interface\Deploy\azure-data-explorer-event-hub.json" LogicalName="eve.Deploy.azure-data-explorer-event-hub.json" />
+    <EmbeddedResource Include="..\eve-interface\Deploy\azure-data-explorer-schema.json" LogicalName="eve.Deploy.azure-data-explorer-schema.json" />
+    <EmbeddedResource Include="..\eve-interface\Import\PosLexicon\pos-word-tags.json" LogicalName="eve.Import.PosLexicon.pos-word-tags.json" />
+    <EmbeddedResource Include="..\eve-interface\Import\PosLexicon\wordnet-word-tags.json" LogicalName="eve.Import.PosLexicon.wordnet-word-tags.json" />
+  </ItemGroup>  <!--
+    The graph extraction and write path is pure logic with no WinUI or Azure dependency, so it is
+    COMPILED into the tests rather than reimplemented as a simulation. eve-tests targets net8.0 and
+    eve-interface targets net8.0-windows, which rules out a project reference; linking the files is
+    what lets these tests assert against the code that actually runs.
+
+    Anything added here must stay free of WinUI, Azure SDK, and provider dependencies.
+  -->
+  <ItemGroup>
+    <Compile Include="..\eve-interface\Deploy\TableSchemaFingerprint.cs" Link="Deploy\TableSchemaFingerprint.cs" />
+    <Compile Include="..\eve-interface\Data\KustoText.cs" Link="Graph\KustoText.cs" />
+    <Compile Include="..\eve-interface\Data\TranscriptUser.cs" Link="Graph\TranscriptUser.cs" />
+    <Compile Include="..\eve-interface\Data\KustoRetry.cs" Link="Graph\KustoRetry.cs" />
+    <Compile Include="..\eve-interface\Data\KustoTable.cs" Link="Graph\KustoTable.cs" />
+    <Compile Include="..\eve-interface\Data\TokenUsage.cs" Link="Graph\TokenUsage.cs" />
+    <Compile Include="..\eve-interface\Providers\ConversationThread.cs" Link="Graph\ConversationThread.cs" />
+    <Compile Include="..\eve-interface\Data\TokenLedger.cs" Link="Graph\TokenLedger.cs" />
+    <Compile Include="..\eve-interface\Data\LogRecord.cs" Link="Graph\LogRecord.cs" />
+    <Compile Include="..\eve-interface\Data\LogTypes.cs" Link="Graph\LogTypes.cs" />
+    <Compile Include="..\eve-interface\Data\StageNames.cs" Link="Graph\StageNames.cs" />
+
+    <!--
+      LogQuery and LogQueryFailure, linked because the Logs tab's defect was invisible to tests for
+      as long as its query text and its failure message lived inside DataExplorerLogStore, which
+      cannot be linked - it holds an HttpClient and a TokenCredential. The tab queried a dropped
+      table for a week and the suite stayed green. Both of these are pure.
+    -->
+    <Compile Include="..\eve-interface\Data\LogQuery.cs" Link="Graph\LogQuery.cs" />
+    <Compile Include="..\eve-interface\Data\LogQueryFailure.cs" Link="Graph\LogQueryFailure.cs" />
+
+    <!--
+      LogPage, linked for the same reason: what the tab is holding and what it reads next used to be
+      three fields and a loop inside the window, where the only way to assert any of it was to read
+      the window's source. It is pure.
+    -->
+    <Compile Include="..\eve-interface\Data\LogPage.cs" Link="Graph\LogPage.cs" />
+
+    <!--
+      LogSinkHealth, linked because the desktop footer says its sentence and a test must be able to
+      call it rather than read the footer's source.
+    -->
+    <Compile Include="..\eve-interface\Data\LogSinkHealth.cs" Link="Graph\LogSinkHealth.cs" />
+    <Compile Include="..\eve-interface\Data\FooterStatus.cs" Link="Graph\FooterStatus.cs" />
+
+    <Compile Include="..\eve-interface\Data\ModelThinking.cs" Link="Graph\ModelThinking.cs" />
+    <Compile Include="..\eve-interface\Data\SpeakerTimeZoneSettings.cs" Link="Graph\SpeakerTimeZoneSettings.cs" />
+    <!-- The Configure tab's five groups and the pill line-breaking, both pure so the bar's order, the
+         fallback when a stored group no longer exists, and where a pill lands can be checked without a
+         visual tree. The panel that draws them stays in eve-interface, where it needs Microsoft.UI.Xaml. -->
+    <Compile Include="..\eve-interface\Data\ConfigureGroups.cs" Link="Graph\ConfigureGroups.cs" />
+    <Compile Include="..\eve-interface\Data\WrapLayout.cs" Link="Graph\WrapLayout.cs" />
+    <Compile Include="..\eve-interface\Data\PageBarLayout.cs" Link="Graph\PageBarLayout.cs" />
+    <Compile Include="..\eve-interface\Data\ColumnLayout.cs" Link="Graph\ColumnLayout.cs" />
+
+    <!--
+      The reserved-word guard. It is linked because the ONLY way it earns its keep is by being run over
+      the KQL this repository actually generates: `let last` parsed as C# and failed in Kusto, and every
+      text assertion on that command passed while it did. KustoReservedWordTests hands it every
+      KQL-producing method there is.
+    -->
+    <Compile Include="..\eve-interface\Data\KustoReservedWords.cs" Link="Graph\KustoReservedWords.cs" />
+    <Compile Include="..\eve-interface\Data\GraphSpeaker.cs" Link="Graph\GraphSpeaker.cs" />
+    <Compile Include="..\eve-interface\Data\MemoryUse.cs" Link="Graph\MemoryUse.cs" />
+    <Compile Include="..\eve-interface\Data\GraphSnapshot.cs" Link="Graph\GraphSnapshot.cs" />
+    <Compile Include="..\eve-interface\Data\GraphNodesReader.cs" Link="Graph\GraphNodesReader.cs" />
+    <Compile Include="..\eve-interface\Data\GraphTrailsReader.cs" Link="Graph\GraphTrailsReader.cs" />
+    <Compile Include="..\eve-interface\Data\GraphNodeAuthors.cs" Link="Graph\GraphNodeAuthors.cs" />
+    <Compile Include="..\eve-interface\Data\GraphKeywordFilter.cs" Link="Graph\GraphKeywordFilter.cs" />
+    <Compile Include="..\eve-interface\Data\GraphAuthorPalette.cs" Link="Graph\GraphAuthorPalette.cs" />
+    <Compile Include="..\eve-interface\Data\GraphMatchHighlight.cs" Link="Graph\GraphMatchHighlight.cs" />
+    <Compile Include="..\eve-interface\AppTab.cs" Link="Graph\AppTab.cs" />
+    <Compile Include="..\eve-interface\BuildNumber.cs" Link="App\BuildNumber.cs" />
+    <Compile Include="..\eve-interface\Azure\SignedInPerson.cs" Link="Azure\SignedInPerson.cs" />
+    <Compile Include="..\eve-interface\Data\KustoRowRenderer.cs" Link="Graph\KustoRowRenderer.cs" />
+    <Compile Include="..\eve-interface\Data\KustoCommandDiagnosis.cs" Link="Graph\KustoCommandDiagnosis.cs" />
+
+    <!--
+      The Transcripts tab's two pieces of view logic. Both are deliberately free of WinUI so they can
+      be COMPILED into the tests and driven directly, rather than being asserted against as source
+      text the way the rest of that tab has to be. A truncation rule and a strip rule are exactly the
+      kind of thing that needs real inputs and real outputs.
+    -->
+    <Compile Include="..\eve-interface\Data\MarkdownPlainText.cs" Link="Graph\MarkdownPlainText.cs" />
+    <Compile Include="..\eve-interface\Data\MarkdownBold.cs" Link="Graph\MarkdownBold.cs" />
+
+    <!--
+      NEVER TRUNCATE WHAT RICH TYPED.
+
+      Two pure pieces of the two places that used to clip it: what a bubble's text becomes before
+      it is inlines, and how tall the input is allowed to grow before it scrolls. Both are linked
+      because "the whole prompt is still there" is a property you can execute, and "the XAML says
+      TextWrapping" is not - the old template said exactly that and clipped anyway.
+    -->
+    <Compile Include="..\eve-interface\MarkdownInlineSegments.cs" Link="Graph\MarkdownInlineSegments.cs" />
+    <Compile Include="..\eve-interface\Data\DisplayTimeZoneSettings.cs" Link="Data\DisplayTimeZoneSettings.cs" />
+
+    <!--
+      The Heuristics tab's shaping and selection, WinUI-free so the catalog selection, the average
+      arithmetic, the suggestion line, the prompt join and the older-version marking are executed
+      against real inputs rather than asserted against as source text. The store is not linked: it
+      holds the HttpClient read path, like TranscriptStore.
+    -->
+    <Compile Include="..\eve-interface\Azure\CachingTokenCredential.cs" Link="Graph\CachingTokenCredential.cs" />
+
+    <!--
+      The provider seam, linked so the tests can name ITextCompleter as a type rather than a string.
+      EnrichClientTests asserts by reflection that nothing in the enrichment path still takes one.
+
+      ClaudeMessagesProvider.cs USED TO BE LINKED HERE, and the paragraph that stood in this place
+      explained why: its parser had to be EXECUTED against a real reply to be believed, because a
+      thinking block routinely arrives first and reading content[0] returns a reasoning trace instead
+      of the answer. That file is deleted - every model call goes through fnGenerate now -
+      and the rule went with the code that still obeys it, to GenerateFunctionTests. The reason for
+      executing it rather than reading it is unchanged there.
+    -->
+    <Compile Include="..\eve-interface\Providers\IAiProvider.cs" Link="Providers\IAiProvider.cs" />
+    <Compile Include="..\eve-interface\Data\TokenReduction.cs" Link="Providers\TokenReduction.cs" />
+
+    <!--
+      The interpretation call's move into a function, linked because every claim in it is a rule that has
+      to be EXECUTED rather than read.
+
+      The three that matter: a 200 carrying status Failed is a FAILURE, not an empty interpretation;
+      the client re-parses the model's raw reply with PromptInterpretation's own parser rather than
+      mapping the function's fields; and a function failure records no interpretation without ever
+      letting the turn fail. A source-text test could confirm the words are present. Only driving
+      the real client through a stub HttpMessageHandler can confirm the behaviour.
+
+      PromptInterpretation comes with them because it owns the shared parser. It no longer makes a
+      model call of any kind. All three are free of WinUI and the Azure SDK, which is what makes the
+      link legal - the client takes its token as a delegate and its transport as a handler precisely
+      so that stays true.
+    -->
+    <Compile Include="..\eve-interface\Providers\PromptInterpretation.cs" Link="Providers\PromptInterpretation.cs" />
+    <Compile Include="..\eve-interface\Providers\EnrichClient.cs" Link="Providers\EnrichClient.cs" />
+    <Compile Include="..\eve-interface\Data\EnrichmentWalkthrough.cs" Link="Providers\EnrichmentWalkthrough.cs" />
+    <Compile Include="..\eve-interface\Data\LexiconTagging.cs" Link="Providers\LexiconTagging.cs" />
+    <Compile Include="..\eve-interface\Providers\JsonFields.cs" Link="Providers\JsonFields.cs" />
+    <!-- The one turn record and the client that sends it. Linked so the tests can prove the record
+         against real values, not source text. -->
+    <Compile Include="..\eve-interface\Data\TurnRecord.cs" Link="Providers\TurnRecord.cs" />
+    <Compile Include="..\eve-interface\Data\ActingUser.cs" Link="Providers\ActingUser.cs" />
+    <Compile Include="..\eve-interface\Data\TurnTimings.cs" Link="Providers\TurnTimings.cs" />
+    <Compile Include="..\eve-interface\Data\TurnTimingAnalysis.cs" Link="Providers\TurnTimingAnalysis.cs" />
+    <Compile Include="..\eve-interface\Data\PrepareConversation.cs" Link="Providers\PrepareConversation.cs" />
+    <!-- The one Prepare a turn calls: its report and the client that polls it. -->
+    <Compile Include="..\eve-interface\Data\PrepareReport.cs" Link="Providers\PrepareReport.cs" />
+    <Compile Include="..\eve-interface\Data\DataExplorerReadiness.cs" Link="Providers\DataExplorerReadiness.cs" />
+    <Compile Include="..\eve-interface\Providers\PrepareClient.cs" Link="Providers\PrepareClient.cs" />
+    <Compile Include="..\eve-interface\Providers\SharedPurgeClient.cs" Link="Providers\SharedPurgeClient.cs" />
+    <Compile Include="..\eve-interface\Providers\TranscribeClient.cs" Link="Providers\TranscribeClient.cs" />
+    <!-- The stage that answers a turn, and the records it fills. Linked because the
+         one configuration row per turn, the delivery rule and the enrichment roll-up are rules rather
+         than transport, and they are proved against real Completion values instead of source text. -->
+    <Compile Include="..\eve-interface\Providers\Completion.cs" Link="Providers\Completion.cs" />
+    <Compile Include="..\eve-interface\Providers\TurnRunner.cs" Link="Providers\TurnRunner.cs" />
+    <!-- What each step of a turn produced, worded for the person watching it happen. Linked so the
+         chat tests can assert on real Enrichment values rather than searching
+         source text for the right-looking string. -->
+
+
+    <!--
+      THE COST LEDGER, AND THE GENERATION CLIENT THAT FEEDS IT.
+
+      Every one of these is free of WinUI and the Azure SDK, which is what makes the link legal -
+      GenerateClient takes its token as a delegate and its transport as a handler for exactly the same
+      reason the Enrich client does. CostStore.cs is deliberately NOT here: it holds an HttpClient and a
+      TokenCredential, so the query text it sends lives in CostQuery.cs instead, where it can be
+      asserted without a network.
+
+    -->
+    <Compile Include="..\eve-interface\Data\CostRate.cs" Link="Cost\CostRate.cs" />
+    <Compile Include="..\eve-interface\Data\ModelCatalog.cs" Link="Cost\ModelCatalog.cs" />
+    <Compile Include="..\eve-interface\Data\CostEntry.cs" Link="Cost\CostEntry.cs" />
+    <Compile Include="..\eve-interface\Data\CostMoney.cs" Link="Cost\CostMoney.cs" />
+    <Compile Include="..\eve-interface\Data\CostLedger.cs" Link="Cost\CostLedger.cs" />
+    <Compile Include="..\eve-interface\Data\CostQuery.cs" Link="Cost\CostQuery.cs" />
+    <Compile Include="..\eve-interface\Data\DataExplorerScopes.cs" Link="Cost\DataExplorerScopes.cs" />
+    <Compile Include="..\eve-interface\Data\CostSourceRows.cs" Link="Cost\CostSourceRows.cs" />
+    <Compile Include="..\eve-interface\Data\CostAnalysis.cs" Link="Cost\CostAnalysis.cs" />
+    <Compile Include="..\eve-interface\Data\CostShares.cs" Link="Cost\CostShares.cs" />
+    <Compile Include="..\eve-interface\Data\CostTree.cs" Link="Cost\CostTree.cs" />
+    <Compile Include="..\eve-interface\Data\TurnCostLine.cs" Link="Cost\TurnCostLine.cs" />
+    <Compile Include="..\eve-interface\Providers\GenerateClient.cs" Link="Providers\GenerateClient.cs" />
+    <Compile Include="..\eve-interface\Providers\FunctionAppRoutes.cs" Link="Providers\FunctionAppRoutes.cs" />
+
+    <!--
+      ANALYZE, LINKED RATHER THAN COPIED: the Analyze tests run the code the desktop runs.
+      Free of WinUI and the Azure SDK, which is what makes the link legal.
+    -->
+    <Compile Include="..\eve-interface\Data\AnalyzeQuery.cs" Link="Analyze\AnalyzeQuery.cs" />
+    <Compile Include="..\eve-interface\Data\AnalyzeHeuristics.cs" Link="Analyze\AnalyzeHeuristics.cs" />
+    <Compile Include="..\eve-interface\Data\RecallSimilarity.cs" Link="Analyze\RecallSimilarity.cs" />
+    <Compile Include="..\eve-interface\Data\RecallPackedTurns.cs" Link="Analyze\RecallPackedTurns.cs" />
+    <Compile Include="..\eve-interface\Data\RecallPrecedingTurns.cs" Link="Analyze\RecallPrecedingTurns.cs" />
+    <Compile Include="..\eve-interface\Data\SettingPercent.cs" Link="Analyze\SettingPercent.cs" />
+    <Compile Include="..\eve-interface\Data\RecallSettingHistory.cs" Link="Analyze\RecallSettingHistory.cs" />
+    <Compile Include="..\eve-interface\Data\RecallEveWeight.cs" Link="Analyze\RecallEveWeight.cs" />
+    <Compile Include="..\eve-interface\Data\RecallSetting.cs" Link="Analyze\RecallSetting.cs" />
+    <Compile Include="..\eve-interface\Data\RecallRankSetting.cs" Link="Analyze\RecallRankSetting.cs" />
+    <Compile Include="..\eve-interface\Data\TableColumnWidths.cs" Link="Analyze\TableColumnWidths.cs" />
+    <Compile Include="..\eve-interface\Data\AnalyzeMap.cs" Link="Analyze\AnalyzeMap.cs" />
+    <Compile Include="..\eve-interface\Data\AnalyzeFilterMerge.cs" Link="Analyze\AnalyzeFilterMerge.cs" />
+    <Compile Include="..\eve-interface\Data\AnalyzeSteps.cs" Link="Analyze\AnalyzeSteps.cs" />
+    <Compile Include="..\eve-interface\Data\AnalyzeRowQuery.cs" Link="Analyze\AnalyzeRowQuery.cs" />
+    <Compile Include="..\eve-interface\Data\AnalyzeStore.cs" Link="Analyze\AnalyzeStore.cs" />
+
+    <!--
+      THE RECORDING PATH, COMPILED RATHER THAN READ: a send that fails has to be shown not to
+      fault the turn, which only running it can show.
+    -->
+    <Compile Include="..\eve-interface\Data\SendEvent.cs" Link="Providers\SendEvent.cs" />
+    <Compile Include="..\eve-interface\Data\PackedPromptRecord.cs" Link="Providers\PackedPromptRecord.cs" />
+    <Compile Include="..\eve-interface\Data\EventRecords.cs" Link="Providers\EventRecords.cs" />
+    <Compile Include="..\eve-interface\Data\EventHubAppLogSink.cs" Link="Providers\EventHubAppLogSink.cs" />
+
+    <!--
+      The model functions' cores, free of the Functions host so they run here against fake transports.
+      The HTTP edges need ASP.NET Core, so they are not linked.
+    -->
+    <Compile Include="..\eve-functions\Functions\JsonKinds.cs" Link="Functions\Functions\JsonKinds.cs" />
+    <Compile Include="..\eve-functions\Functions\PythonJsonText.cs" Link="Functions\Functions\PythonJsonText.cs" />
+    <Compile Include="..\eve-functions\Functions\FunctionSettings.cs" Link="Functions\Functions\FunctionSettings.cs" />
+    <Compile Include="..\eve-functions\Functions\CheckCaller.cs" Link="Functions\Functions\CheckCaller.cs" />
+    <Compile Include="..\eve-functions\Functions\AnswerInvoke.cs" Link="Functions\Functions\AnswerInvoke.cs" />
+    <Compile Include="..\eve-functions\Functions\NameAskingUser.cs" Link="Functions\Functions\NameAskingUser.cs" />
+    <Compile Include="..\eve-functions\Functions\NonRetryingKustoClient.cs" Link="Functions\Functions\NonRetryingKustoClient.cs" />
+    <Compile Include="..\eve-functions\Functions\KustoThrottle.cs" Link="Functions\Functions\KustoThrottle.cs" />
+    <Compile Include="..\eve-functions\Functions\AnthropicKeyCache.cs" Link="Functions\Functions\AnthropicKeyCache.cs" />
+    <Compile Include="..\eve-functions\Functions\ExceptionText.cs" Link="Functions\Functions\ExceptionText.cs" />
+    <Compile Include="..\eve-functions\Functions\GenerateModelCall.cs" Link="Functions\Functions\GenerateModelCall.cs" />
+    <Compile Include="..\eve-functions\Functions\GenerateModelStream.cs" Link="Functions\Functions\GenerateModelStream.cs" />
+    <Compile Include="..\eve-functions\Functions\GenerateEntryPoints.cs" Link="Functions\Functions\GenerateEntryPoints.cs" />
+    <Compile Include="..\eve-functions\Functions\PrepareEntryPoints.cs" Link="Functions\Functions\PrepareEntryPoints.cs" />
+    <Compile Include="..\eve-functions\Functions\TranscribeTurn.cs" Link="Functions\Functions\TranscribeTurn.cs" />
+    <Compile Include="..\eve-functions\Functions\EmbedText.cs" Link="Functions\Functions\EmbedText.cs" />
+    <Compile Include="..\eve-functions\Functions\EmbedEntityVectors.cs" Link="Functions\Functions\EmbedEntityVectors.cs" />
+    <Compile Include="..\eve-functions\Functions\TranscribeEntryPoints.cs" Link="Functions\Functions\TranscribeEntryPoints.cs" />
+    <Compile Include="..\eve-functions\Functions\EnrichPrompt.cs" Link="Functions\Functions\EnrichPrompt.cs" />
+    <Compile Include="..\eve-functions\Functions\EnrichEntryPoints.cs" Link="Functions\Functions\EnrichEntryPoints.cs" />
+    <Compile Include="..\eve-functions\Functions\ReadLogs.cs" Link="Functions\Functions\ReadLogs.cs" />
+    <!--
+      THE DELIVER STAGE, COMPILED RATHER THAN READ.
+
+      It holds what a source-text test cannot check: that a response is delivered once and only
+      once per turn, and that a streamed answer is drawn without counting as a delivery. It names
+      no WinUI type, which is what makes compiling it here possible at all.
+    -->
+
+    <!--
+      The remembered model choice and the not-signed-in failure, linked because both are rules
+      rather than prose. The store's "both keys or neither" behaviour and the exception being
+      distinguishable from an ordinary failure can only be checked by running them; asserting on
+      source text would prove the words exist, not that a half-written selection is refused.
+    -->
+    <Compile Include="..\eve-interface\Providers\ModelSelectionStore.cs" Link="Providers\ModelSelectionStore.cs" />
+    <Compile Include="..\eve-interface\Providers\ConfigureSettingsStore.cs" Link="Providers\ConfigureSettingsStore.cs" />
+    <Compile Include="..\eve-interface\Data\DeployConcurrency.cs" Link="Providers\DeployConcurrency.cs" />
+    <Compile Include="..\eve-interface\Providers\ProviderNotSignedInException.cs" Link="Providers\ProviderNotSignedInException.cs" />
+
+    <!--
+      WHAT WAS LINKED HERE AND IS GONE. This block used to pull the local-provider machinery into the
+      test project so it could be EXECUTED rather than read: ClaudeCodeProvider and ClaudeCodeSession
+      (the CLI seat and its sign-in), the envelope layer (ClaudeVerifiedEnvelope,
+      ClaudeEnvelopeAcceptance, ClaudeEnvelopeProbe, ClaudeEnvelopeChange, ClaudeEnvelopeRecordWriter),
+      the descriptor seam (ProviderDescriptor, ProviderCatalog, ClaudeSubscriptionProviderDescriptor,
+      FoundryProviderDescriptor) and the stale-selection resolver (ModelSelectionResolver). Every one
+      of them existed because this process made the model call. evefunction_complete makes it now, on
+      both channels, so the sources were deleted and their links went with them, along with the tests
+      that guarded them.
+
+      SeatHistory went with them. It was linked here until this round because this comment said
+      Generator still answered "which model are you" from the seat record - and Generator had
+      already been deleted. Nothing outside SeatHistory.cs ever named it, so the file, its eleven
+      tests and this link are gone. The model a person picks lives in ModelSelectionStore, below.
+    -->
+
+    <!--
+      The dropdown row. Free of WinUI on purpose - it is a view model, not a view - so the rule that
+      a row names a model and says what that model is for can be driven directly instead of being
+      asserted against XAML.
+    -->
+    <Compile Include="..\eve-interface\ModelRow.cs" Link="Providers\ModelRow.cs" />
+
+    <!--
+      The models a person may choose to be answered by. Linked so the list, the default, and the
+      agreement between that default and evefunction_complete's own can be asserted as values.
+    -->
+    <Compile Include="..\eve-interface\AnsweringModels.cs" Link="Providers\AnsweringModels.cs" />
+
+    <!--
+      The [AI Model] section's route resolver. Plain triples, no Brush and no Visibility, precisely
+      so the claim "this is what answers a desktop turn" can be asserted without a UI.
+    -->
+    <Compile Include="..\eve-interface\AiRoutes.cs" Link="Providers\AiRoutes.cs" />
+  </ItemGroup>
+
+  <!--
+    The parts of the deploy engine that are plain HTTP, linked for the same reason as the graph
+    files above: these tests assert on the requests the deployment actually puts on the wire, and
+    the only way to do that without a live subscription is to drive the real code through a stub
+    handler.
+
+    All four are free of the Azure SDK, which is why DeployArm's two credential-taking methods live
+    in DeployArmCredential and are deliberately NOT linked here.
+  -->
+  <ItemGroup>
+    <Compile Include="..\eve-interface\Deploy\DeployContext.cs" Link="Deploy\DeployContext.cs" />
+    <Compile Include="..\eve-interface\Deploy\IDeployStep.cs" Link="Deploy\IDeployStep.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployStepState.cs" Link="Deploy\DeployStepState.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeploySelection.cs" Link="Deploy\DeploySelection.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployRowResults.cs" Link="Deploy\DeployRowResults.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployStart.cs" Link="Deploy\DeployStart.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployProbe.cs" Link="Deploy\DeployProbe.cs" />
+    <Compile Include="..\eve-interface\Deploy\KustoScriptSplitter.cs" Link="Deploy\KustoScriptSplitter.cs" />
+    <Compile Include="..\eve-interface\Deploy\GraphSchemaScript.cs" Link="Deploy\GraphSchemaScript.cs" />
+    <Compile Include="..\eve-interface\Import\LoadWordList.cs" Link="Import\LoadWordList.cs" />
+    <Compile Include="..\eve-interface\Import\DownloadLexicon.cs" Link="Import\DownloadLexicon.cs" />
+    <Compile Include="..\eve-interface\Import\ImportDownloadedLexicon.cs" Link="Import\ImportDownloadedLexicon.cs" />
+    <Compile Include="..\eve-interface\Import\UploadForIngestion.cs" Link="Import\UploadForIngestion.cs" />
+    <Compile Include="..\eve-interface\Data\LexiconRows.cs" Link="Deploy\LexiconRows.cs" />
+    <Compile Include="..\eve-interface\Data\ConvertTreebank.cs" Link="Deploy\ConvertTreebank.cs" />
+    <Compile Include="..\eve-interface\Data\ConvertWordNet.cs" Link="Deploy\ConvertWordNet.cs" />
+    <Compile Include="..\eve-interface\Data\ConvertWiktionary.cs" Link="Deploy\ConvertWiktionary.cs" />
+    <Compile Include="..\eve-interface\Data\ConvertBrown.cs" Link="Deploy\ConvertBrown.cs" />
+    <Compile Include="..\eve-interface\Import\IngestInBulk.cs" Link="Import\IngestInBulk.cs" />
+    <Compile Include="..\eve-interface\Data\BulkIngestCommands.cs" Link="Deploy\BulkIngestCommands.cs" />
+    <Compile Include="..\eve-interface\Deploy\EmbeddingFunction.cs" Link="Deploy\EmbeddingFunction.cs" />
+    <Compile Include="..\eve-interface\Deploy\TranscriptsVectorEncoding.cs" Link="Deploy\TranscriptsVectorEncoding.cs" />
+    <Compile Include="..\eve-interface\Deploy\DataExplorerClient.cs" Link="Deploy\DataExplorerClient.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployAzureDataExplorer.cs" Link="Deploy\DeployAzureDataExplorer.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployResourceProvider.cs" Link="Deploy\DeployResourceProvider.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployArm.cs" Link="Deploy\DeployArm.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployAccess.cs" Link="Deploy\DeployAccess.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployRoleAssignment.cs" Link="Deploy\DeployRoleAssignment.cs" />
+    <Compile Include="..\eve-interface\Deploy\RoleAssignmentGrantee.cs" Link="Deploy\RoleAssignmentGrantee.cs" />
+    <Compile Include="..\eve-interface\Deploy\RoleAssignmentPlanes.cs" Link="Deploy\RoleAssignmentPlanes.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployDependencyNames.cs" Link="Deploy\DeployDependencyNames.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployRowDisplay.cs" Link="Deploy\DeployRowDisplay.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployRunProgress.cs" Link="Deploy\DeployRunProgress.cs" />
+    <Compile Include="..\eve-interface\Controls\BadgeState.cs" Link="Deploy\BadgeState.cs" />
+    <Compile Include="..\eve-interface\Controls\BadgeRollup.cs" Link="Deploy\BadgeRollup.cs" />
+    <Compile Include="..\eve-interface\Controls\CheckedRows.cs" Link="Controls\CheckedRows.cs" />
+    <Compile Include="..\eve-interface\Controls\TrialBadges.cs" Link="Testing\TrialBadges.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployHostReadiness.cs" Link="Deploy\DeployHostReadiness.cs" />
+    <Compile Include="..\eve-interface\Deploy\PermanentResource.cs" Link="Deploy\PermanentResource.cs" />
+    <Compile Include="..\eve-interface\Deploy\AzureResourceNaming.cs" Link="Deploy\AzureResourceNaming.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployManifest.cs" Link="Deploy\DeployManifest.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployStepManifest.cs" Link="Deploy\DeployStepManifest.cs" />
+    <Compile Include="..\eve-interface\Test\RunTests.cs" Link="Test\RunTests.cs" />
+    <Compile Include="..\eve-interface\Test\PackageAudit.cs" Link="Test\PackageAudit.cs" />
+    <Compile Include="..\eve-interface\Test\GovernanceAudit.cs" Link="Test\GovernanceAudit.cs" />
+    <Compile Include="..\eve-interface\Test\TestRunSummary.cs" Link="Test\TestRunSummary.cs" />
+    <Compile Include="..\eve-interface\Test\ReadTestResults.cs" Link="Test\ReadTestResults.cs" />
+    <Compile Include="..\eve-interface\Test\ReadTestDescriptions.cs" Link="Test\ReadTestDescriptions.cs" />
+    <Compile Include="..\eve-interface\Controls\StatusPopupLines.cs" Link="Controls\StatusPopupLines.cs" />
+    <Compile Include="..\eve-interface\WindowPlacement.cs" Link="WindowPlacement.cs" />
+    <Compile Include="..\eve-interface\Azure\StartupAuthenticationPolicy.cs" Link="Azure\StartupAuthenticationPolicy.cs" />
+    <Compile Include="..\eve-interface\Azure\EveAccess.cs" Link="Azure\EveAccess.cs" />
+    <Compile Include="..\eve-interface\Azure\DeploymentUserCredentialPolicy.cs" Link="Azure\DeploymentUserCredentialPolicy.cs" />
+    <Compile Include="..\eve-interface\Deploy\KustoDatabasePrincipals.cs" Link="Deploy\KustoDatabasePrincipals.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployProvenance.cs" Link="Deploy\DeployProvenance.cs" />
+
+    <!--
+      THE DEPLOY PAGE'S HEADLESS DISPLAY AND LAYOUT RULES.
+
+      DeployRowFilter decides which rows a search term leaves on screen, and the rule that matters -
+      a row survives if it matches OR IF ANYTHING BENEATH IT DOES - is the one a Where clause gets
+      wrong. DeployColumnLayout decides how wide each column is from the longest value in it, and
+      the cases worth checking are "everything fits", "nothing fits" and "no column may go below its
+      own floor", all of which are sums. DeployRowDisplay keeps actual resource names separate from
+      status text so tests can exercise those rules without WinUI.
+
+      DeployStepRow carries WinUI types and cannot be linked, so the filter uses a stub tree, the
+      layout takes a record struct, and display policy takes plain values.
+    -->
+    <Compile Include="..\eve-interface\Deploy\DeployRowFilter.cs" Link="Deploy\DeployRowFilter.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployColumnLayout.cs" Link="Deploy\DeployColumnLayout.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployTreeCollapse.cs" Link="Deploy\DeployTreeCollapse.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployState.cs" Link="Deploy\DeployState.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeclaredSettings.cs" Link="Deploy\DeclaredSettings.cs" />
+    <Compile Include="..\eve-interface\Deploy\RepositoryFolder.cs" Link="Deploy\RepositoryFolder.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployDesktopPackage.cs" Link="Deploy\DeployDesktopPackage.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployLiveDiscovery.cs" Link="Deploy\DeployLiveDiscovery.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployLiveValueCache.cs" Link="Deploy\DeployLiveValueCache.cs" />
+    <Compile Include="..\eve-interface\TabOpenWork.cs" Link="Deploy\TabOpenWork.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployStateValues.cs" Link="Deploy\DeployStateValues.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployArmCredential.cs" Link="Deploy\DeployArmCredential.cs" />
+
+    <!--
+      The build-context hash. Linked so the tests can drive it directly rather than assert about
+      its source text: the whole value of a fingerprint is that two identical trees produce one
+      answer and two different trees produce two, and only running it can establish that.
+    -->
+    <Compile Include="..\eve-interface\Deploy\SourceFingerprint.cs" Link="Deploy\SourceFingerprint.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeploySource.cs" Link="Deploy\DeploySource.cs" />
+    <Compile Include="..\eve-interface\Deploy\PendingWork.cs" Link="Deploy\PendingWork.cs" />
+
+    <!--
+      Linked because the race it closes is a timing one, and the only honest way to show it is
+      closed is to run the type: dispose it and then read Token, Cancel and IsCancellationRequested,
+      and link a source off the captured token. Asserting about the source text of a concurrency
+      rule proves only that the rule is written down.
+    -->
+    <Compile Include="..\eve-interface\Deploy\RunCancellation.cs" Link="Deploy\RunCancellation.cs" />
+
+    <!--
+      Linked for the Kudu skip decision. That decision is the one thing standing between a correct
+      deploy and one that leaves the wrong code answering calls, so it is driven directly against
+      recorded /api/deployments/latest bodies rather than asserted about as source text.
+    -->
+    <Compile Include="..\eve-interface\Deploy\DeployAzureCallHandlerCode.cs" Link="Deploy\DeployAzureCallHandlerCode.cs" />
+    <Compile Include="..\eve-interface\Deploy\FunctionAppSettingRemoval.cs" Link="Deploy\FunctionAppSettingRemoval.cs" />
+
+    <!--
+      The composer the Deploy tab builds its context with, linked so the context it composes from
+      Configure can be checked by running it rather than by reading it.
+    -->
+    <Compile Include="..\eve-interface\Deploy\DeployContextBuilder.cs" Link="Deploy\DeployContextBuilder.cs" />
+
+    <!--
+      Linked because one step owns the vault and every other step asks it for the vault's name,
+      so the name cannot drift between them.
+    -->
+    <Compile Include="..\eve-interface\Deploy\DeployKeyVault.cs" Link="Deploy\DeployKeyVault.cs" />
+
+    <!--
+      Linked so the Anthropic key step can be driven against recorded ARM bodies. Its whole job is
+      reading three things off a secret's attributes and deciding what each one means, and every one
+      of those decisions - absent exp, disabled, expired, expiring inside the window - is a case
+      that would otherwise only ever be exercised by a live vault holding a key in that state, which
+      is not a state anybody can arrange on demand.
+    -->
+    <Compile Include="..\eve-interface\Deploy\DeployAnthropicKey.cs" Link="Deploy\DeployAnthropicKey.cs" />
+    <Compile Include="..\eve-interface\Deploy\SecretExpiry.cs" Link="Deploy\SecretExpiry.cs" />
+
+    <!--
+      Linked because the client id is a value Entra assigns rather than one anything here composes,
+      so the registration has to be looked up by name.
+    -->
+    <Compile Include="..\eve-interface\Deploy\DeployAzureApplicationRegistration.cs" Link="Deploy\DeployAzureApplicationRegistration.cs" />
+    <Compile Include="..\eve-interface\Deploy\ApplicationApiExposure.cs" Link="Deploy\ApplicationApiExposure.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployEveUsers.cs" Link="Deploy\DeployEveUsers.cs" />
+    <Compile Include="..\eve-interface\Deploy\FunctionAppAuthentication.cs" Link="Deploy\FunctionAppAuthentication.cs" />
+
+    <!--
+      Linked because the cluster host and database name are generated rather than declared, so the
+      steps that need them have to discover them.
+    -->
+    <Compile Include="..\eve-interface\Deploy\DataExplorerDatabase.cs" Link="Deploy\DataExplorerDatabase.cs" />
+    <Compile Include="..\eve-interface\Deploy\ArmTemplateDeployment.cs" Link="Deploy\ArmTemplateDeployment.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployAzureEventHub.cs" Link="Deploy\DeployAzureEventHub.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployAzureApiManagement.cs" Link="Deploy\DeployAzureApiManagement.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployApiManagementMcpServer.cs" Link="Deploy\DeployApiManagementMcpServer.cs" />
+    <Compile Include="..\eve-interface\Deploy\EveOAuth.cs" Link="Deploy\EveOAuth.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployDataExplorerEventHubConnection.cs" Link="Deploy\DeployDataExplorerEventHubConnection.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployDataExplorerSchema.cs" Link="Deploy\DeployDataExplorerSchema.cs" />
+    <Compile Include="..\eve-interface\Deploy\DataExplorerSchemaScript.cs" Link="Deploy\DataExplorerSchemaScript.cs" />
+    <Compile Include="..\eve-interface\Deploy\DataExplorerTables.cs" Link="Deploy\DataExplorerTables.cs" />
+    <Compile Include="..\eve-interface\Data\PackFunction.cs" Link="Deploy\PackFunction.cs" />
+    <Compile Include="..\eve-interface\Data\RankTurns.cs" Link="Deploy\RankTurns.cs" />
+    <Compile Include="..\eve-interface\Data\RecallQueries.cs" Link="Deploy\RecallQueries.cs" />
+    <Compile Include="..\eve-interface\Data\ChunkRecall.cs" Link="Deploy\ChunkRecall.cs" />
+    <Compile Include="..\eve-interface\Data\TranscriptQueryFunction.cs" Link="Deploy\TranscriptQueryFunction.cs" />
+    <Compile Include="..\eve-interface\Data\PackOutcome.cs" Link="Deploy\PackOutcome.cs" />
+    <Compile Include="..\eve-interface\Data\PackRanking.cs" Link="Deploy\PackRanking.cs" />
+    <Compile Include="..\eve-interface\Data\TurnSummary.cs" Link="Deploy\TurnSummary.cs" />
+    <Compile Include="..\eve-interface\Data\Chunks.cs" Link="Deploy\Chunks.cs" />
+    <Compile Include="..\eve-interface\Data\RecallTreeLayout.cs" Link="Deploy\RecallTreeLayout.cs" />
+    <Compile Include="..\eve-interface\Purge\PurgeRecordedData.cs" Link="Purge\PurgeRecordedData.cs" />
+    <Compile Include="..\eve-interface\Purge\TrialUserNames.cs" Link="Purge\TrialUserNames.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployDataExplorerTable.cs" Link="Deploy\DeployDataExplorerTable.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployDataExplorerFunction.cs" Link="Deploy\DeployDataExplorerFunction.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployModelRates.cs" Link="Deploy\DeployModelRates.cs" />
+
+
+
+
+
+    <!-- Pure definitions, linked so the tests build them rather than read them. -->
+    <Compile Include="..\eve-interface\Data\WordListPublication.cs" Link="Deploy\WordListPublication.cs" />
+    <Compile Include="..\eve-interface\Data\TranscriptPageQuery.cs" Link="Graph\TranscriptPageQuery.cs" />
+    <Compile Include="..\eve-interface\Data\InstructionTable.cs" Link="Graph\InstructionTable.cs" />
+    <Compile Include="..\eve-interface\Data\TextCache.cs" Link="Graph\TextCache.cs" />
+    <Compile Include="..\eve-interface\Data\RowPaging.cs" Link="Graph\RowPaging.cs" />
+
+    <!--
+      The deployment result policy every step's probe reads.
+    -->
+    <Compile Include="..\eve-interface\Deploy\DeployRunOutcomes.cs" Link="Deploy\DeployRunOutcomes.cs" />
+    <!-- The one rule both the single-step run and Deploy All apply to a failed step's outputs. Linked
+         so the rule is executed; the call sites themselves live in MainWindow and cannot be linked. -->
+    <Compile Include="..\eve-interface\Deploy\DeployResultWrite.cs" Link="Deploy\DeployResultWrite.cs" />
+
+
+    <!--
+      The Data Factory pipelines: the definitions, the trigger rules, the run and trigger calls
+      and the rows that make them, linked so the definitions are built and the calls are driven
+      through a stub handler rather than read as text.
+    -->
+    <Compile Include="..\eve-interface\Data\DataFactoryPipelinePublication.cs" Link="Deploy\DataFactoryPipelinePublication.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployDataFactoryPipelines.cs" Link="Deploy\DeployDataFactoryPipelines.cs" />
+    <Compile Include="..\eve-interface\Deploy\DataFactoryIdentity.cs" Link="Deploy\DataFactoryIdentity.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployAzureDataFactory.cs" Link="Deploy\DeployAzureDataFactory.cs" />
+
+    <!-- The cost capture: its commands, its pipeline row and the admin key it reads, built and judged here rather than read. -->
+    <Compile Include="..\eve-interface\Data\CostCaptureCommands.cs" Link="Deploy\CostCaptureCommands.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployDataFactoryCostsPipeline.cs" Link="Deploy\DeployDataFactoryCostsPipeline.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployAnthropicAdminKey.cs" Link="Deploy\DeployAnthropicAdminKey.cs" />
+
+    <!--
+      EveTables and AppLog, linked because they are tenant-free and every layer names tables and
+      writes log rows. The Environment package list that used to be described here is deleted along
+      with the notebook it kept in step.
+    -->
+    <Compile Include="..\eve-interface\Data\EveTables.cs" Link="Deploy\EveTables.cs" />
+    <Compile Include="..\eve-interface\Data\GeoNamesLocations.cs" Link="Graph\GeoNamesLocations.cs" />
+    <Compile Include="..\eve-interface\Data\TranscriptEntities.cs" Link="Graph\TranscriptEntities.cs" />
+    <Compile Include="..\eve-interface\Diagnostics\AppLog.cs" Link="Deploy\AppLog.cs" />
+
+    <!-- The Testing tab's cases: their JSON, rules and Evaluations table text, all pure. -->
+    <Compile Include="..\eve-interface\Data\Evaluation.cs" Link="Testing\Evaluation.cs" />
+    <Compile Include="..\eve-interface\Data\RecallOverrides.cs" Link="Testing\RecallOverrides.cs" />
+    <Compile Include="..\eve-interface\Data\SpeakerNames.cs" Link="Testing\SpeakerNames.cs" />
+    <Compile Include="..\eve-interface\Data\PrecedingPairs.cs" Link="Testing\PrecedingPairs.cs" />
+    <Compile Include="..\eve-interface\Data\EvaluationStructure.cs" Link="Testing\EvaluationStructure.cs" />
+    <Compile Include="..\eve-interface\Data\LongMemEvalEvaluation.cs" Link="Testing\LongMemEvalEvaluation.cs" />
+    <Compile Include="..\eve-interface\Data\EvaluationJson.cs" Link="Testing\EvaluationJson.cs" />
+    <Compile Include="..\eve-interface\Data\EvaluationValidation.cs" Link="Testing\EvaluationValidation.cs" />
+    <Compile Include="..\eve-interface\Data\EvaluationTable.cs" Link="Testing\EvaluationTable.cs" />
+    <Compile Include="..\eve-interface\Data\LongMemEvalPublication.cs" Link="Testing\LongMemEvalPublication.cs" />
+    <Compile Include="..\eve-interface\Data\BenchmarkChunks.cs" Link="Testing\BenchmarkChunks.cs" />
+    <Compile Include="..\eve-interface\Data\StagedBenchmarkTurns.cs" Link="Testing\StagedBenchmarkTurns.cs" />
+    <Compile Include="..\eve-interface\Data\BenchmarkTypes.cs" Link="Testing\BenchmarkTypes.cs" />
+    <Compile Include="..\eve-interface\Data\LoCoMoConversion.cs" Link="Testing\LoCoMoConversion.cs" />
+    <Compile Include="..\eve-interface\Data\MemoryAgentBenchConversion.cs" Link="Testing\MemoryAgentBenchConversion.cs" />
+    <Compile Include="..\eve-interface\Data\MemoryAgentBenchStaging.cs" Link="Testing\MemoryAgentBenchStaging.cs" />
+    <Compile Include="..\eve-interface\Data\PerLTQAConversion.cs" Link="Testing\PerLTQAConversion.cs" />
+    <Compile Include="..\eve-interface\Data\EvaluationDeletion.cs" Link="Testing\EvaluationDeletion.cs" />
+    <Compile Include="..\eve-interface\Data\BenchmarkSources.cs" Link="Testing\BenchmarkSources.cs" />
+    <Compile Include="..\eve-interface\Data\BEAMConversion.cs" Link="Testing\BEAMConversion.cs" />
+    <Compile Include="..\eve-interface\Data\ContestedQuestionsTable.cs" Link="Testing\ContestedQuestionsTable.cs" />
+    <Compile Include="..\eve-interface\Data\ExcludedWordsTable.cs" Link="Deploy\ExcludedWordsTable.cs" />
+    <Compile Include="..\eve-interface\Data\LexiconCounts.cs" Link="Deploy\LexiconCounts.cs" />
+    <Compile Include="..\eve-interface\Data\LoCoMoAudit.cs" Link="Testing\LoCoMoAudit.cs" />
+    <Compile Include="..\eve-interface\Data\QuestionList.cs" Link="Testing\QuestionList.cs" />
+    <Compile Include="..\eve-interface\Data\LongMemEvalQuestionSets.cs" Link="Testing\LongMemEvalQuestionSets.cs" />
+    <Compile Include="..\eve-interface\Data\LongMemEvalLocalFile.cs" Link="Testing\LongMemEvalLocalFile.cs" />
+    <Compile Include="..\eve-interface\Data\LongMemEvalHistory.cs" Link="Testing\LongMemEvalHistory.cs" />
+    <Compile Include="..\eve-interface\Data\KeptHistory.cs" Link="Testing\KeptHistory.cs" />
+    <Compile Include="..\eve-interface\Data\PlayedSteps.cs" Link="Testing\PlayedSteps.cs" />
+    <Compile Include="..\eve-interface\Data\RunTable.cs" Link="Testing\RunTable.cs" />
+    <Compile Include="..\eve-interface\Data\PackedTable.cs" Link="Testing\PackedTable.cs" />
+    <Compile Include="..\eve-interface\Data\PackedPromptReport.cs" Link="Testing\PackedPromptReport.cs" />
+    <Compile Include="..\eve-interface\Data\RunsTable.cs" Link="Testing\RunsTable.cs" />
+    <Compile Include="..\eve-interface\Data\BenchmarkAccuracy.cs" Link="Testing\BenchmarkAccuracy.cs" />
+    <Compile Include="..\eve-interface\Data\ChallengeAssessment.cs" Link="Testing\ChallengeAssessment.cs" />
+    <Compile Include="..\eve-interface\Data\DevilsAdvocate.cs" Link="Testing\DevilsAdvocate.cs" />
+    <Compile Include="..\eve-interface\Data\EvidenceChain.cs" Link="Testing\EvidenceChain.cs" />
+    <Compile Include="..\eve-interface\Data\ResultsReport.cs" Link="Testing\ResultsReport.cs" />
+    <Compile Include="..\eve-interface\Data\ReportsTable.cs" Link="Testing\ReportsTable.cs" />
+
+    <!-- A test run's rows, the one function that decides its next step, the rows Run, Run again and Resume write, and the Runs view's lines, all pure. -->
+    <Compile Include="..\eve-interface\Data\TrialRecords.cs" Link="Testing\TrialRecords.cs" />
+    <Compile Include="..\eve-interface\Data\TrialMemory.cs" Link="Testing\TrialMemory.cs" />
+    <Compile Include="..\eve-interface\Data\TrialTable.cs" Link="Testing\TrialTable.cs" />
+    <Compile Include="..\eve-interface\Data\ResponseJudge.cs" Link="Testing\ResponseJudge.cs" />
+    <Compile Include="..\eve-interface\Data\DecideNextEvaluationStep.cs" Link="Testing\DecideNextEvaluationStep.cs" />
+    <Compile Include="..\eve-interface\Data\TrialRequests.cs" Link="Testing\TrialRequests.cs" />
+    <Compile Include="..\eve-functions\Functions\TrialPieces.cs" Link="Functions\Functions\TrialPieces.cs" />
+    <Compile Include="..\eve-interface\Data\TrialLines.cs" Link="Testing\TrialLines.cs" />
+    <Compile Include="..\eve-interface\Data\MemoryOrigin.cs" Link="Testing\MemoryOrigin.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployDataFactoryTrialPipeline.cs" Link="Deploy\DeployDataFactoryTrialPipeline.cs" />
+
+    <!--
+      run_turn's stages, linked so a whole turn runs here through InvokeInProcess against fake entry points.
+      TranscriptStore comes with them because run_turn's transcript memory recalls through it; its records are in RecallResult.
+    -->
+    <Compile Include="..\eve-interface\Data\RecallResult.cs" Link="Providers\RecallResult.cs" />
+    <Compile Include="..\eve-interface\Data\TranscriptStore.cs" Link="Providers\TranscriptStore.cs" />
+    <Compile Include="..\eve-interface\Data\KustoRequest.cs" Link="Providers\KustoRequest.cs" />
+    <Compile Include="..\eve-interface\Data\TranscriptContextBlock.cs" Link="Providers\TranscriptContextBlock.cs" />
+    <Compile Include="..\eve-interface\Data\TranscriptArmPrompt.cs" Link="Providers\TranscriptArmPrompt.cs" />
+    <Compile Include="..\eve-interface\Providers\RecallTranscriptTurns.cs" Link="Providers\RecallTranscriptTurns.cs" />
+    <Compile Include="..\eve-functions\Functions\InvokeInProcess.cs" Link="Functions\Functions\InvokeInProcess.cs" />
+    <Compile Include="..\eve-functions\Functions\TurnEntryPoints.cs" Link="Functions\Functions\TurnEntryPoints.cs" />
+    <Compile Include="..\eve-functions\Functions\TrialEntryPoints.cs" Link="Functions\Functions\TrialEntryPoints.cs" />
+    <Compile Include="..\eve-functions\Functions\JudgeResponse.cs" Link="Functions\Functions\JudgeResponse.cs" />
+    <Compile Include="..\eve-functions\Functions\ReadFingerprint.cs" Link="Functions\Functions\ReadFingerprint.cs" />
+    <Compile Include="..\eve-functions\Functions\CheckRecorded.cs" Link="Functions\Functions\CheckRecorded.cs" />
+    <Compile Include="..\eve-functions\Functions\PurgeMemory.cs" Link="Functions\Functions\PurgeMemory.cs" />
+    <Compile Include="..\eve-functions\Functions\SharedPurgeEntryPoints.cs" Link="Functions\Functions\SharedPurgeEntryPoints.cs" />
+    <Compile Include="..\eve-functions\Functions\ReadBenchmarkQuestion.cs" Link="Functions\Functions\ReadBenchmarkQuestion.cs" />
+    <Compile Include="..\eve-functions\Functions\LoadHistory.cs" Link="Functions\Functions\LoadHistory.cs" />
+    <Compile Include="..\eve-functions\Functions\CopyBenchmarkQuestions.cs" Link="Functions\Functions\CopyBenchmarkQuestions.cs" />
+
+    <!--
+      FailureChain, linked because every layer that turns an exception into words for a person goes
+      through it, and a wrapper that names no cause is the thing it exists to prevent.
+    -->
+    <Compile Include="..\eve-interface\Diagnostics\FailureChain.cs" Link="Deploy\FailureChain.cs" />
+    <Compile Include="..\eve-interface\Diagnostics\CrashRecord.cs" Link="Deploy\CrashRecord.cs" />
+    <Compile Include="..\eve-interface\Diagnostics\DataExplorerStoppedFailure.cs" Link="Deploy\DataExplorerStoppedFailure.cs" />
+
+    <!--
+      LogRow, linked because the rule that collapses repeated idle rows is a RULE rather than a
+      widget: which rows may merge, what the merged line has to keep saying. It depends on System
+      and LogEntry and nothing else, so it costs nothing to exercise here, and the alternative
+      was asserting on source text - which cannot tell a working collapse from a broken one.
+    -->
+    <Compile Include="..\eve-interface\LogRow.cs" Link="Deploy\LogRow.cs" />
+
+    <!--
+      LogDetail and LogRowView, linked for the same reason LogRow is. Both are decisions about what
+      the Logs tab shows - how a row's Detail is turned into readable lines, which rows an expanded
+      line draws, and what Copy writes - and neither touches WinUI. Left in MainWindow they would be
+      assertable only as source text, which cannot tell a working expansion from a broken one.
+    -->
+    <Compile Include="..\eve-interface\LogDetail.cs" Link="Deploy\LogDetail.cs" />
+    <Compile Include="..\eve-interface\LogRowView.cs" Link="Deploy\LogRowView.cs" />
+
+    <!--
+      LogDisplayResult, linked because whether a page of the Logs tab is a FAILED page is now a
+      field on it rather than four words inside a label, and that is exactly the kind of thing a
+      test should be able to read.
+    -->
+    <Compile Include="..\eve-interface\LogDisplayResult.cs" Link="Deploy\LogDisplayResult.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" />
+  </ItemGroup>
+</Project>

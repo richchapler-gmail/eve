@@ -1,0 +1,115 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "The Data Factory that captures cost and runs trials: the factory with its own identity, the Azure Data Explorer linked service and dataset it reads and writes through as that identity, and, when their definitions are passed, the costs pipeline and its daily trigger and the trial pipeline, which has no trigger. A pipeline left empty is not deployed, so each Deploy row sends only what it owns."
+  },
+  "parameters": {
+    "factoryName": { "type": "string" },
+    "location": { "type": "string" },
+    "linkedServiceName": { "type": "string" },
+    "datasetName": { "type": "string" },
+    "dataExplorerEndpoint": { "type": "string" },
+    "dataExplorerDatabase": { "type": "string" },
+    "costsPipelineName": { "type": "string" },
+    "costsPipeline": { "type": "object", "defaultValue": {} },
+    "costsTriggerName": { "type": "string" },
+    "costsTriggerFrequency": { "type": "string", "defaultValue": "Day" },
+    "costsTriggerInterval": { "type": "int", "defaultValue": 1 },
+    "costsTriggerTimeZone": { "type": "string", "defaultValue": "UTC" },
+    "costsTriggerStartTime": { "type": "string", "defaultValue": "" },
+    "costsTriggerEndTime": { "type": "string", "defaultValue": "" },
+    "trialPipelineName": { "type": "string" },
+    "trialPipeline": { "type": "object", "defaultValue": {} }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.DataFactory/factories",
+      "apiVersion": "2018-06-01",
+      "name": "[parameters('factoryName')]",
+      "location": "[parameters('location')]",
+      "identity": { "type": "SystemAssigned" },
+      "properties": {
+        "publicNetworkAccess": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/linkedservices",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', parameters('factoryName'), parameters('linkedServiceName'))]",
+      "properties": {
+        "type": "AzureDataExplorer",
+        "description": "Azure Data Explorer, reached as the factory's system-assigned identity; no service principal and no secret.",
+        "typeProperties": {
+          "endpoint": "[parameters('dataExplorerEndpoint')]",
+          "database": "[parameters('dataExplorerDatabase')]"
+        }
+      },
+      "dependsOn": [ "[resourceId('Microsoft.DataFactory/factories', parameters('factoryName'))]" ]
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/datasets",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', parameters('factoryName'), parameters('datasetName'))]",
+      "properties": {
+        "type": "AzureDataExplorerTable",
+        "description": "What every Lookup reads through. It names no table, because each Lookup carries its own query.",
+        "linkedServiceName": {
+          "referenceName": "[parameters('linkedServiceName')]",
+          "type": "LinkedServiceReference"
+        },
+        "typeProperties": {}
+      },
+      "dependsOn": [ "[resourceId('Microsoft.DataFactory/factories/linkedservices', parameters('factoryName'), parameters('linkedServiceName'))]" ]
+    },
+    {
+      "condition": "[not(empty(parameters('costsPipeline')))]",
+      "type": "Microsoft.DataFactory/factories/pipelines",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', parameters('factoryName'), parameters('costsPipelineName'))]",
+      "properties": "[parameters('costsPipeline')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories/linkedservices', parameters('factoryName'), parameters('linkedServiceName'))]"
+      ]
+    },
+    {
+      "condition": "[not(empty(parameters('costsPipeline')))]",
+      "type": "Microsoft.DataFactory/factories/triggers",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', parameters('factoryName'), parameters('costsTriggerName'))]",
+      "properties": {
+        "type": "ScheduleTrigger",
+        "description": "The daily cost capture. Created started, because capturing cost daily is a standing decision; a person may stop it and a deploy leaves it stopped.",
+        "pipelines": [
+          {
+            "pipelineReference": {
+              "referenceName": "[parameters('costsPipelineName')]",
+              "type": "PipelineReference"
+            },
+            "parameters": {}
+          }
+        ],
+        "typeProperties": {
+          "recurrence": {
+            "frequency": "[parameters('costsTriggerFrequency')]",
+            "interval": "[parameters('costsTriggerInterval')]",
+            "startTime": "[parameters('costsTriggerStartTime')]",
+            "endTime": "[parameters('costsTriggerEndTime')]",
+            "timeZone": "[parameters('costsTriggerTimeZone')]"
+          }
+        }
+      },
+      "dependsOn": [ "[resourceId('Microsoft.DataFactory/factories/pipelines', parameters('factoryName'), parameters('costsPipelineName'))]" ]
+    },
+    {
+      "condition": "[not(empty(parameters('trialPipeline')))]",
+      "type": "Microsoft.DataFactory/factories/pipelines",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', parameters('factoryName'), parameters('trialPipelineName'))]",
+      "properties": "[parameters('trialPipeline')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories/linkedservices', parameters('factoryName'), parameters('linkedServiceName'))]"
+      ]
+    }
+  ]
+}

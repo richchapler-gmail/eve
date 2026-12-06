@@ -1,0 +1,191 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using eve.Data;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
+
+namespace eve;
+
+// One recorded exchange, shaped for the Transcripts tab.
+// The prompt is the row's title, the response and packed prompt sit beneath it, and every other fact is a headed part of the footer.
+public sealed class TranscriptRow
+{
+    // Chosen for a white background: 5.1:1 against #FFFFFFFF, above the 4.5:1 floor.
+    private static readonly Brush ResponseBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x0E, 0x6B, 0x3F));
+
+    // The field labels, and the packed prompt's own text. Grey and a size down, because a label is
+    // scaffolding for the value beside it and must not compete with it for the eye.
+    private static Brush LabelBrush => StyleBrushes.Named("HintBrush");
+    private static Brush PackedBrush => StyleBrushes.Named("SecondaryTextBrush");
+
+    private TranscriptRow(TranscriptExchange exchange, double pixelsPerSecond, TimeSpan? usual)
+    {
+        _usual = usual;
+        Timestamp = exchange.Timestamp;
+        Prompt = exchange.Prompt;
+        PackedPrompt = exchange.PackedPrompt;
+        Response = exchange.Response;
+        PackerVersion = exchange.PackerVersion;
+        PackedPromptChars = exchange.PackedPromptChars;
+        ConversationId = exchange.ConversationId;
+        ExchangeId = exchange.ExchangeId;
+        TurnId = exchange.TurnId;
+        Channel = exchange.Channel;
+        Source = exchange.Source;
+        Analyze = exchange.Analyze;
+        Model = exchange.Model;
+        Timing = exchange.Timing;
+        PromptSummary = exchange.PromptSummary;
+        UserId = exchange.UserId;
+        UserDisplayName = exchange.UserDisplayName;
+        AppVersion = exchange.AppVersion;
+        ResponseSummary = exchange.ResponseSummary;
+        PromptChunks = exchange.PromptChunks;
+        ResponseChunks = exchange.ResponseChunks;
+        Vectors = exchange.Vectors;
+        Pieces = TurnTimingAnalysis.Bar(exchange.Timing, pixelsPerSecond).Select(piece => new TimingBarPieceView(piece)).ToArray();
+        FooterParts = BuildFooterParts();
+    }
+
+    public DateTimeOffset Timestamp { get; }
+
+    public string Prompt { get; }
+
+    public string PackedPrompt { get; }
+
+    public string Response { get; }
+
+    public string PackerVersion { get; }
+
+    public int PackedPromptChars { get; }
+
+    public string ConversationId { get; }
+
+    public string ExchangeId { get; }
+
+    public string TurnId { get; }
+
+    public string Channel { get; }
+
+    public string Source { get; }
+
+    // The analysis summary as the function packed it, carried whole rather than reassembled, so the tab
+    // and the chat bubble cannot word the same turn two ways.
+    public string Analyze { get; }
+
+    public string Model { get; }
+
+    public RecordedTurnTiming Timing { get; }
+
+    // Each speaker's summary, or that it has not been made yet, so the row says what embed_turn has produced and what it has not.
+    public string PromptSummary { get; }
+    public string ResponseSummary { get; }
+    public string UserId { get; }
+    public string UserDisplayName { get; }
+    public string AppVersion { get; }
+
+    // A summary missing on a turn recorded or sent to Summarize in the last few minutes is being made, so it spins rather than reads pending.
+    private static readonly Dictionary<string, DateTimeOffset> SentToSummarize = new(StringComparer.Ordinal);
+    private readonly TimeSpan? _usual;
+
+    public static void MarkSentToSummarize(string exchangeId) => SentToSummarize[exchangeId] = DateTimeOffset.UtcNow;
+
+    private bool Summarizing => !Summarized && (DateTimeOffset.UtcNow - Timestamp < TranscriptExchange.StillSummarizing
+        || (SentToSummarize.TryGetValue(ExchangeId, out var sent) && DateTimeOffset.UtcNow - sent < TranscriptExchange.StillSummarizing));
+    public Visibility SummarizingVisibility => Summarizing ? Visibility.Visible : Visibility.Collapsed;
+    private string SummarizingText => _usual is { } usual ? $"Summarizing: usually {Math.Max(1, (int)Math.Round(usual.TotalSeconds))}s" : "Summarizing";
+
+    // Summarize shows on a turn whose summaries are not made, so a turn from before summarization can be made whole to test with.
+    public Visibility SummarizeVisibility => Summarized || Summarizing ? Visibility.Collapsed : Visibility.Visible;
+
+    // Summarizing ran when either side has a summary or a summary vector; a side still empty then had no chunks to keep, and is not pending.
+    private bool Summarized => PromptSummary.Length > 0 || ResponseSummary.Length > 0 || Vectors.Summarized;
+    public TranscriptVectors Vectors { get; }
+    // "pending", the word for a step that runs after the turn is recorded and has not run yet.
+    public const string Pending = TranscriptVectors.Pending;
+    // A summary is its chunks one to a line as the model wrote them, shown on one line set apart by pipes, as every list on the page is.
+    public string PromptSummaryDisplay => PromptSummary.Length > 0 ? SummaryLine(PromptSummary) : Missing;
+    public string ResponseSummaryDisplay => ResponseSummary.Length > 0 ? SummaryLine(ResponseSummary) : Missing;
+    public Visibility PromptSummarizingVisibility => PromptSummary.Length == 0 ? SummarizingVisibility : Visibility.Collapsed;
+    public Visibility ResponseSummarizingVisibility => ResponseSummary.Length == 0 ? SummarizingVisibility : Visibility.Collapsed;
+    // A summary with no text has no vector to show, and its box already says why, so the cell beside it would only repeat it; a summary shown as its facts
+    // says how many there are, each fact's own vector being on its pill.
+    public Visibility PromptSummaryVectorVisibility => PromptSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ResponseSummaryVectorVisibility => ResponseSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string PromptSummaryCell => PromptChunks.Count > 0 ? ChunksCount(PromptChunks.Count) : Vectors.PromptSummaryCell;
+    public string ResponseSummaryCell => ResponseChunks.Count > 0 ? ChunksCount(ResponseChunks.Count) : Vectors.ResponseSummaryCell;
+    private static string ChunksCount(int count) => count == 1 ? "1 chunk" : $"{count} chunks";
+
+    // Each speaker's chunks, a pill each with its own vector on its hover, wrapping across the summary's box; a turn summarized before them shows its
+    // one-line summary instead.
+    public IReadOnlyList<ChunkShown> PromptChunks { get; }
+    public IReadOnlyList<ChunkShown> ResponseChunks { get; }
+    public Visibility PromptChunksVisibility => PromptChunks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ResponseChunksVisibility => ResponseChunks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility PromptSummaryTextVisibility => PromptChunks.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility ResponseSummaryTextVisibility => ResponseChunks.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+    private string Missing => Summarized ? TranscriptVectors.NoFacts : Summarizing ? SummarizingText : Pending;
+
+    private static string SummaryLine(string summary) => TranscriptLanes.OneLine(summary);
+    public Brush PromptSummaryForeground => PromptSummary.Length > 0 ? PackedBrush : LabelBrush;
+    public Brush ResponseSummaryForeground => ResponseSummary.Length > 0 ? PackedBrush : LabelBrush;
+
+    public Brush ResponseForeground => ResponseBrush;
+
+    public string DisplayTimestamp => DisplayClock.Format(Timestamp, "MMMM d, yyyy h:mm tt");
+
+
+    public bool HasPackedPrompt => !string.IsNullOrEmpty(PackedPrompt);
+
+    public string PackedPromptDisplay => HasPackedPrompt ? RunReview.PackedMarkdown(eve.Data.PackedPromptReport.WithoutHeading(PackedPrompt)) : PackedPromptEmptyText;
+
+    // Markdown comes off for display only, so the stored response stays the evidence of what the model returned.
+    private string ResponseText => MarkdownPlainText.Strip(Response);
+
+    public string ResponseDisplay => ResponseText;
+
+    // The value brush greys out when the value is a statement about absence rather than a value.
+    public Brush PackedPromptValueForeground => HasPackedPrompt ? PackedBrush : LabelBrush;
+
+    // Says which of the two empty cases this is, rather than leaving a blank where a value goes.
+    public string PackedPromptEmptyText => string.IsNullOrEmpty(PackerVersion)
+        ? "none saved with this turn"
+        : "empty, the composer ran and added nothing";
+
+    // The headline and its bar beside the prompt, to the page's one scale.
+    public string Headline => TurnTimingAnalysis.Seconds(TurnTimingAnalysis.AnswerMs(Timing));
+
+    public IReadOnlyList<TimingBarPieceView> Pieces { get; }
+
+    public Visibility TimingVisibility => Timing.HasTimings ? Visibility.Visible : Visibility.Collapsed;
+
+    // What the turn recorded of how it ran, its Analysis and timings, each under its header; who, when and where it was are not the transcript's
+    // point and are left out.
+    public IReadOnlyList<HeaderedPart> FooterParts { get; }
+
+    // The footer shows only when it holds something, so a claude.ai turn with nothing to add ends at its Response Summary.
+    public Visibility FooterVisibility => FooterParts.Count > 0 || Timing.HasTimings || SummarizeVisibility == Visibility.Visible
+        ? Visibility.Visible : Visibility.Collapsed;
+
+    private IReadOnlyList<HeaderedPart> BuildFooterParts()
+    {
+        var parts = new List<HeaderedPart>();
+
+        // Analysis and Timing only where the turn recorded them: a turn that never will is not told it is waiting.
+        if (!string.IsNullOrWhiteSpace(Analyze))
+            parts.Add(new(TurnTimingAnalysis.DisplayName(TurnTimings.Analyze), Analyze));
+        parts.AddRange(TurnTimingAnalysis.TimingParts(Timing));
+
+        return parts;
+    }
+
+    // The packed prompt is deliberately not in the clipboard line: a row copies as the exchange, and the packed prompt is an artefact of the memory layer.
+    // What is copied is what is read, through the same strip the row displays.
+    public string ToClipboardLine() => $"{DisplayTimestamp}\t{Prompt}\t{ResponseText}";
+
+    // pixelsPerSecond is the page's one scale, so two rows' bars compare by eye.
+    public static TranscriptRow From(TranscriptExchange exchange, double pixelsPerSecond, TimeSpan? usualSummarizing = null) =>
+        new(exchange, pixelsPerSecond, usualSummarizing);
+}

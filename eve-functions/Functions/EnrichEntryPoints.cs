@@ -1,0 +1,447 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using eve.Data;
+
+namespace eve.Functions;
+
+// The four Enrich entry points around EnrichPrompt: Data Explorer as the function app's managed identity, the Logs write, and the knock and diagnosis.
+// Free of the Functions host, so the transport's failure wording and the logs outcome are tested with a fake Data Explorer.
+public sealed class EnrichEntryPoints
+{
+
+    // Long enough for the lookup on a cold cluster, so a turn is not abandoned mid-recall.
+    public static readonly TimeSpan KustoTimeout = TimeSpan.FromSeconds(150);
+
+    public const string NothingToLog = "the enrichment produced no steps to log";
+
+    private readonly NonRetryingKustoClient _kusto;
+    private readonly EmbedTexts _embed;
+    private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
+    private readonly Func<DateTime> _utcNow;
+    private readonly Func<string> _newLogId;
+
+    public EnrichEntryPoints(NonRetryingKustoClient kusto, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task> sendRecords, Func<DateTime>? utcNow = null, Func<string>? newLogId = null)
+    {
+        _kusto = kusto ?? throw new ArgumentNullException(nameof(kusto));
+        _embed = embed ?? throw new ArgumentNullException(nameof(embed));
+        _sendRecords = sendRecords ?? throw new ArgumentNullException(nameof(sendRecords));
+        _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _newLogId = newLogId ?? (() => Guid.NewGuid().ToString("N"));
+    }
+
+    // Recalls turns for either channel with the same noun lookup and vector ranking.
+    // Its own overload, so EnrichAsync still converts to the two-argument delegate the turn and the routes are written against.
+    public Task<JsonObject> EnrichAsync(JsonObject body, CancellationToken cancellationToken) => EnrichAsync(body, cancellationToken, null);
+
+    public async Task<JsonObject> EnrichAsync(JsonObject body, CancellationToken cancellationToken, Func<JsonObject, CancellationToken, Task>? progress)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+
+        string? channel = JsonKinds.StringOrNull(body["channel"]);
+        string? turnId = JsonKinds.StringOrNull(body["turnId"]);
+
+        var result = await EnrichPrompt.EnrichResultAsync(
+            JsonKinds.StringOrNull(body["prompt"]),
+            ReadFindings(body["findings"]),
+            QueryRowsAsync,
+            turnId ?? string.Empty,
+            JsonKinds.StringOrNull(body["timeZone"]) ?? string.Empty,
+            cancellationToken,
+            JsonKinds.StringOrNull(body["userId"]) ?? string.Empty,
+            ReadRecallOverrides(body),
+            ReadSpeakers(body),
+            progress,
+            _embed,
+            _sendRecords).ConfigureAwait(false);
+
+        result["logs"] = await WriteLogsAsync(result, channel, turnId, cancellationToken).ConfigureAwait(false);
+        result["_meta"] = new JsonObject
+        {
+            ["channel"] = JsonKinds.Copy(body["channel"]),
+            ["turnId"] = JsonKinds.Copy(body["turnId"]),
+            ["queryUri"] = _kusto.QueryUri,
+        };
+        return result;
+    }
+
+    // enrich_prompt, the one enrichment: for the person the gateway names, enrich_prompt's own steps, recall and packing included, answered in a few
+    // pipe-joined lines claude.ai shows, never enrich_prompt's whole record. eve-documentation/DECISIONS.md#decision-enrich-prompt-is-the-one-enrichment
+    public async Task<JsonNode?> EnrichPromptAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        // The desktop asks for the whole record its prompt bubble draws; the same steps either way, only the answer's size differs.
+        if (body["detail"] is JsonValue detail && detail.TryGetValue(out bool whole) && whole)
+            return await EnrichAsync(body, cancellationToken).ConfigureAwait(false);
+        string prompt = JsonKinds.StringOrNull(body["prompt"]) ?? string.Empty;
+        string userId = JsonKinds.StringOrNull(body["userId"]) ?? string.Empty;
+        var now = new DateTimeOffset(_utcNow(), TimeSpan.Zero);
+        var shown = await EnrichPromptCoreAsync(prompt, QueryRowsAsync, cancellationToken, _embed, _sendRecords, now,
+            userId, JsonKinds.StringOrNull(body["turnId"]) ?? string.Empty, JsonKinds.StringOrNull(body["timeZone"]) ?? string.Empty).ConfigureAwait(false);
+        // What is kept is the report, the Packed Prompt and then why each thing in it was packed, so Transcripts shows each Word Sum beside it.
+        string kept = JsonKinds.StringOrNull(shown["report"]) is { Length: > 0 } report ? report : JsonKinds.StringOrNull(shown["enrichedPrompt"]) ?? string.Empty;
+        if (await RecordPackedPromptAsync(_sendRecords, userId, prompt, kept, now, cancellationToken).ConfigureAwait(false) is { } recordError)
+            shown["packedPromptError"] = recordError;
+        return JsonValue.Create(ShownText(shown));
+    }
+
+    // record_packed_prompt, private, no route and no tool: what was packed for a person's prompt, sent to the records hub for PackedPrompts, since
+    // send_event carries only what was typed and answered; a failed send says why and never stops the answer.
+    public static async Task<string?> RecordPackedPromptAsync(
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, string userId, string prompt, string packedPrompt, DateTimeOffset created, CancellationToken cancellationToken)
+    {
+        if (send is null || userId.Trim().Length == 0 || packedPrompt.Length == 0)
+            return null;
+        try
+        {
+            await send([eve.Data.SendEvent.Encode(new eve.Data.PackedPromptRecord(userId.Trim(), prompt.Trim(), packedPrompt, created), eve.Data.SendEvent.PackedPromptKind)], cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return ExceptionText.Of(exception);
+        }
+    }
+
+    // What an MCP client is shown, as plain text a person reads at a glance, in sections a rule apart so what was packed cannot be mistaken for what
+    // is about it: the Packed Prompt and Why Packed as PackedPromptReport writes them for Run too, the time and each step slowest first, then a bullet
+    // for each thing that made it; no tables, since a chat shows them as raw pipes.
+    public static string ShownText(JsonObject shown)
+    {
+        string enriched = JsonKinds.StringOrNull(shown["enrichedPrompt"]) ?? string.Empty;
+        var sections = new List<List<string>>();
+        sections.Add(JsonKinds.StringOrNull(shown["report"]) is { Length: > 0 } report
+            ? new List<string> { report }
+            : new List<string> { "Packed Prompt", eve.Data.PackedTable.AsPlainLines(enriched) });
+        var timing = new List<string>();
+        if (shown["totalMs"] is not null)
+            timing.Add($"Took {shown["totalMs"]} ms");
+        if (JsonKinds.StringOrNull(shown["steps"]) is { Length: > 0 } steps)
+            timing.AddRange(steps.Split('\n').Select(step => Bullet + step));
+        sections.Add(timing);
+        var made = new List<string>();
+        foreach (var (key, label) in ShownLines)
+            if (JsonKinds.StringOrNull(shown[key]) is { Length: > 0 } text)
+                made.Add($"{Bullet}{label}: {text}");
+        if (JsonKinds.StringOrNull(shown["failure"]?["message"]) is { Length: > 0 } failure)
+            made.Add($"{Bullet}failed: {failure}");
+        sections.Add(made);
+        return string.Join("\n" + SectionRule + "\n", sections.Where(section => section.Count > 0).Select(section => string.Join("\n", section).Trim('\n')));
+    }
+
+    public const string Bullet = "• ";
+    public const string SectionRule = eve.Data.PackedPromptReport.SectionRule;
+
+    private static readonly (string Key, string Label)[] ShownLines =
+    [
+        ("nouns", "nouns"), ("locations", "places"), ("turns", "turns"), ("embedding", "vector"),
+        ("recallError", "recall failed"), ("instructionError", "instructions not read"), ("nounError", "nouns not read"),
+        ("locationError", "places not read"), ("embeddingError", "vector not made"), ("cacheError", "cache"), ("packedPromptError", "packed prompt not kept"),
+    ];
+
+    public const string GetInstructionsStep = "get_instructions";
+    public const string ParseNounsStep = "parse_nouns";
+    public const string ParseLocationsStep = "parse_locations";
+    public const string CheckCacheStep = "check_cache";
+    public const string EmbedTextStep = "embed_text";
+    public const string AppendCacheStep = "append_cache";
+
+    // No step waits on another, so enrich_prompt takes as long as the slowest; within the vector's own line check_cache, embed_text and
+    // append_cache run in turn, the last two only for a prompt the cache does not hold; the desktop's 1.3 s enrichment is the time to match.
+    public static async Task<JsonObject> EnrichPromptCoreAsync(
+        string prompt, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken,
+        EmbedTexts? embed = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null, DateTimeOffset? now = null,
+        string userId = "", string turnId = "", string timeZone = "")
+    {
+        // A named person is recalled for; with no one named there is no memory to read, so the prompt goes with the instructions alone.
+        string? recallError = null;
+        if (userId.Trim().Length > 0 && embed is not null && !string.IsNullOrWhiteSpace(prompt))
+        {
+            var (recalled, error) = await RecallShownAsync(prompt, kusto, cancellationToken, embed, send, userId.Trim(), turnId, timeZone).ConfigureAwait(false);
+            if (recalled is not null)
+                return recalled;
+            recallError = error;
+        }
+
+        var call = System.Diagnostics.Stopwatch.StartNew();
+        var instructionsRead = Timed(call, () => EnrichPrompt.GetInstructionsAsync(kusto, cancellationToken));
+        var nounsRead = Timed(call, () => EnrichPrompt.ParseNounsAsync(kusto, prompt, cancellationToken));
+        var placesRead = Timed(call, () => EnrichPrompt.ParseLocationsAsync(kusto, prompt, cancellationToken));
+        var vectorRead = embed is null || string.IsNullOrWhiteSpace(prompt)
+            ? null
+            : Task.Run(() => PromptVectorAsync(call, prompt, kusto, embed, send, now ?? DateTimeOffset.UtcNow, cancellationToken));
+        var ((instructions, instructionError), instructionsStep) = await instructionsRead.ConfigureAwait(false);
+        var ((nouns, nounError), nounsStep) = await nounsRead.ConfigureAwait(false);
+        var ((places, placeError), placesStep) = await placesRead.ConfigureAwait(false);
+        var vector = vectorRead is null ? null : await vectorRead.ConfigureAwait(false);
+
+        var packed = PackedWithInstructions(prompt, instructions, instructionError);
+        packed["nouns"] = string.Join(" | ", nouns);
+        if (nounError is not null)
+            packed["nounError"] = nounError;
+        packed["locations"] = string.Join(" | ", places.Select(LocationShown));
+        if (placeError is not null)
+            packed["locationError"] = placeError;
+        var steps = new List<(string Name, JsonObject Step)> { (GetInstructionsStep, instructionsStep), (ParseNounsStep, nounsStep), (ParseLocationsStep, placesStep) };
+        if (vector is not null)
+        {
+            packed["embedding"] = vector.Vector.Count > 0 ? $"{eve.Data.TextCache.Shown(vector.Vector)} ({vector.Source})" : string.Empty;
+            if (vector.EmbedError is not null)
+                packed["embeddingError"] = vector.EmbedError;
+            if (vector.CacheError is not null)
+                packed["cacheError"] = vector.CacheError;
+            steps.AddRange(vector.Steps);
+        }
+        if (recallError is not null)
+            packed["recallError"] = recallError;
+        packed["steps"] = StepsShown(steps.Select(step => (step.Name, ReadMs(step.Step["startMs"]), ReadMs(step.Step["endMs"]))));
+        packed["totalMs"] = call.ElapsedMilliseconds;
+        return packed;
+    }
+
+    // enrich_prompt's whole run for the person, shown as enrich_prompt's lines; a recall that fails returns its reason instead, so the caller packs the
+    // instructions alone and Claude still answers, the failure said in recallError.
+    private static async Task<(JsonObject? Shown, string? Error)> RecallShownAsync(
+        string prompt, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken, EmbedTexts embed,
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, string userId, string turnId, string timeZone)
+    {
+        var result = await EnrichPrompt.EnrichResultAsync(prompt, null, kusto, turnId, timeZone, cancellationToken, userId, null, null, null, embed, send).ConfigureAwait(false);
+        return result["ok"] is JsonValue ok && ok.TryGetValue(out bool succeeded) && succeeded
+            ? (RecallShown(result, timeZone), null)
+            : (null, JsonKinds.StringOrNull(result["failure"]?["message"]) ?? "recall failed");
+    }
+
+    // What claude.ai is shown of a recall: the Packed Prompt, then one line each for the words, the turns packed, the prompt's vector and each step's
+    // start and end, since it draws every field of an object as its own row.
+    public static JsonObject RecallShown(JsonObject result, string timeZone = "")
+    {
+        string enriched = JsonKinds.StringOrNull(result["enrichedPrompt"]) ?? string.Empty;
+        var steps = (result["steps"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+            .Where(step => step["ms"] is not null && step["startMs"] is not null)
+            .Select(step => (Name: JsonKinds.StringOrNull(step["name"]) ?? string.Empty, Start: JsonKinds.TryReadInteger(step["startMs"], out long start) ? start : 0,
+                End: (JsonKinds.TryReadInteger(step["startMs"], out long begun) ? begun : 0) + (JsonKinds.TryReadInteger(step["ms"], out long ms) ? ms : 0), Detail: step))
+            .OrderBy(step => step.Start).ToList();
+        var embedStep = steps.FirstOrDefault(step => step.Name == EnrichPrompt.StepEmbed).Detail;
+        var vector = (result["promptEmbedding"] as JsonArray ?? new JsonArray()).Select(value => value is JsonValue number && number.TryGetValue(out double read) ? read : 0d).ToArray();
+        var packed = (result["packedTurns"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().ToList();
+        int before = packed.Count(turn => turn["precedes"] is not null);
+        var places = (result["lookup"]?["places"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+            .Select(place => (Name: JsonKinds.StringOrNull(place["name"]) ?? string.Empty, Location: JsonKinds.StringOrNull(place["location"]) ?? string.Empty))
+            .Where(place => place.Name.Length > 0).ToList();
+        var placeNames = places.Select(place => place.Name).ToHashSet(StringComparer.Ordinal);
+        var shown = new JsonObject
+        {
+            ["ok"] = true,
+            ["enrichedPrompt"] = enriched,
+            ["nouns"] = string.Join(" | ", (result["lookup"]?["terms"] as JsonArray ?? new JsonArray()).Select(term => JsonKinds.StringOrNull(term) ?? string.Empty)
+                .Where(term => term.Length > 0 && !placeNames.Contains(term))),
+            ["locations"] = string.Join(" | ", places.Select(LocationShown)),
+            ["turns"] = ChunksOrTurns(result, packed.Count - before, before),
+            ["report"] = eve.Data.PackedPromptReport.Of(enriched, result.ToJsonString()).Text(notPacked: false),
+            ["embedding"] = vector.Length > 0 ? $"{eve.Data.TextCache.Shown(vector)} ({JsonKinds.StringOrNull(embedStep?["source"]) ?? "embedded"})" : string.Empty,
+            ["steps"] = StepsShown(steps.Select(step => (step.Name, step.Start, step.End))),
+            ["totalMs"] = JsonKinds.Copy(result["totalMs"]),
+        };
+        if (JsonKinds.StringOrNull(embedStep?["cacheError"]) is { Length: > 0 } cacheError)
+            shown["cacheError"] = cacheError;
+        return shown;
+    }
+
+    // What was packed, in one line: the chunks when chunks were packed, otherwise the turns and their Turns Before.
+    private static string ChunksOrTurns(JsonObject result, int turns, int before)
+        => result["packedChunks"] is JsonArray { Count: > 0 } chunks
+            ? (chunks.Count == 1 ? "1 chunk packed, no turns" : $"{chunks.Count} chunks packed, no turns")
+            : $"{turns} packed, {before} Turn Before";
+
+    // The prompt's vector and where it came from, "cached" or "embedded"; a cache that could not be read or written is said in CacheError and
+    // never stops the turn, and a prompt embed_text could not embed has no vector and says why in EmbedError.
+    public sealed record PromptVector(IReadOnlyList<double> Vector, string Source, string? EmbedError, string? CacheError, IReadOnlyList<(string Name, JsonObject Step)> Steps);
+
+    public static async Task<PromptVector> PromptVectorAsync(
+        System.Diagnostics.Stopwatch call, string prompt, EnrichPrompt.QueryRows kusto, EmbedTexts embed,
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var steps = new List<(string Name, JsonObject Step)>();
+        long started = call.ElapsedMilliseconds;
+        var (cached, cacheError) = await EnrichPrompt.CheckCacheAsync(kusto, [prompt], cancellationToken).ConfigureAwait(false);
+        steps.Add((CheckCacheStep, StepSpan(started, call)));
+        if (cached.TryGetValue(prompt, out var hit))
+            return new PromptVector(hit, "cached", null, cacheError, steps);
+
+        started = call.ElapsedMilliseconds;
+        TextEmbedding? embedded;
+        try
+        {
+            var vectors = await embed([prompt], cancellationToken).ConfigureAwait(false);
+            embedded = vectors.Count > 0 ? vectors[0] : null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            steps.Add((EmbedTextStep, StepSpan(started, call)));
+            return new PromptVector([], string.Empty, ExceptionText.Of(exception), cacheError, steps);
+        }
+        steps.Add((EmbedTextStep, StepSpan(started, call)));
+        if (embedded?.Vector is not { Count: > 0 } vector)
+            return new PromptVector([], string.Empty, embedded?.Refusal is { Length: > 0 } refusal ? refusal : "embed_text returned no vector for the prompt.", cacheError, steps);
+
+        if (send is not null)
+        {
+            started = call.ElapsedMilliseconds;
+            // Sent even when check_cache could not read, so a cache that failed to answer is still filled.
+            string? appendError = await EnrichPrompt.AppendCacheAsync(send, [(prompt, vector)], now, cancellationToken).ConfigureAwait(false);
+            cacheError = cacheError is null ? appendError : appendError is null ? cacheError : cacheError + "; " + appendError;
+            steps.Add((AppendCacheStep, StepSpan(started, call)));
+        }
+        return new PromptVector(vector, "embedded", null, cacheError, steps);
+    }
+
+    private static JsonObject StepSpan(long started, System.Diagnostics.Stopwatch call) => new() { ["startMs"] = started, ["endMs"] = call.ElapsedMilliseconds };
+
+    // A line per step, slowest first, its time leading so where the time went reads at a glance; its start and end after it, so steps that overlap are seen to.
+    public static string StepsShown(IEnumerable<(string Name, long Start, long End)> steps)
+        => string.Join("\n", steps.OrderByDescending(step => step.End - step.Start).ThenBy(step => step.Start)
+            .Select(step => $"{step.Name}: {step.End - step.Start} ms ({step.Start}–{step.End})"));
+
+    private static long ReadMs(JsonNode? value) => JsonKinds.TryReadInteger(value, out long ms) ? ms : 0;
+
+
+    // A place said as GeoNames calls it is named once; one said otherwise names what it is, as "european → europe".
+    public static string LocationShown((string Name, string Location) place)
+        => place.Location.Length == 0 || place.Location == place.Name ? place.Name : $"{place.Name} → {place.Location}";
+
+    // A step's start and end in milliseconds from the start of the call, so two steps that overlap are seen to.
+    private static async Task<(T Result, JsonObject Step)> Timed<T>(System.Diagnostics.Stopwatch call, Func<Task<T>> step)
+    {
+        long started = call.ElapsedMilliseconds;
+        var result = await Task.Run(step).ConfigureAwait(false);
+        return (result, new JsonObject { ["startMs"] = started, ["endMs"] = call.ElapsedMilliseconds });
+    }
+
+    // What enrich_prompt hands back: whether it ran, the Packed Prompt, and how many instructions went in or why none did.
+    public static JsonObject PackedWithInstructions(string prompt, IReadOnlyList<string> instructions, string? error)
+    {
+        var packed = new JsonObject
+        {
+            ["ok"] = prompt.Trim().Length > 0,
+            ["enrichedPrompt"] = EnrichPrompt.WithInstructions(prompt, instructions),
+        };
+        if (error is not null)
+            packed["instructionError"] = error;
+        if (prompt.Trim().Length == 0)
+            packed["failure"] = new JsonObject { ["step"] = "prompt", ["message"] = "An empty prompt has nothing to pack." };
+        return packed;
+    }
+
+    // A run's own settings, sent only by a trial whose evaluation names them; anything absent or unreadable is Enrich Settings'.
+    public static eve.Data.RecallOverrides? ReadRecallOverrides(JsonObject body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        double? similarity = body["recallSimilarity"] is JsonValue bar && bar.TryGetValue(out double read) ? read : null;
+        int? packed = body["recallPackedTurns"] is JsonValue cap && cap.TryGetValue(out int count) ? count : null;
+        double? eveWeight = body["recallEveWeight"] is JsonValue weight && weight.TryGetValue(out double weighed) ? weighed : null;
+        int? turnsBefore = body["recallTurnsBefore"] is JsonValue before && before.TryGetValue(out int walked) ? walked : null;
+        var overrides = new eve.Data.RecallOverrides(similarity, packed, eveWeight, turnsBefore);
+        return overrides.IsEmpty ? null : overrides;
+    }
+
+    // A trial's speaker names, sent only for a benchmark that names them; either side missing is none.
+    public static eve.Data.SpeakerNames? ReadSpeakers(JsonObject body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        if (body["speakers"] is not JsonObject speakers)
+            return null;
+        string user = JsonKinds.FirstText(speakers["User"], speakers["user"]).Trim();
+        string assistant = JsonKinds.FirstText(speakers["Assistant"], speakers["assistant"]).Trim();
+        return user.Length > 0 && assistant.Length > 0 ? new eve.Data.SpeakerNames(user, assistant) : null;
+    }
+
+    // One v2 query; a refusal is a recall failure carrying the cluster's own words, which the embed and similarity steps relabel as theirs.
+    public async Task<IReadOnlyList<JsonObject>> QueryRowsAsync(string query, CancellationToken cancellationToken)
+    {
+        var reply = await _kusto.QueryV2Async(query, KustoTimeout, cancellationToken).ConfigureAwait(false);
+
+        if (!reply.IsSuccess)
+            throw new EnrichFailure(
+                EnrichPrompt.StepQuery,
+                $"Azure Data Explorer answered {reply.Status}.",
+                JsonKinds.Truncate(PythonJsonText.Dumps(reply.Body), 600));
+
+        return KustoTable.ReadObjects(reply.Text);
+    }
+
+    // Analyze's time lines, whether the client sent them as a JSON string or as a list; anything unreadable is none.
+    public static IReadOnlyList<JsonObject?> ReadFindings(JsonNode? findings)
+    {
+        JsonNode? rows = findings;
+
+        if (JsonKinds.StringOrNull(findings) is { } text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return [];
+            try
+            {
+                rows = JsonNode.Parse(text);
+            }
+            catch (JsonException)
+            {
+                return [];
+            }
+        }
+
+        return rows is JsonArray list ? list.OfType<JsonObject>().Select(row => (JsonObject?)row.DeepClone().AsObject()).ToList() : [];
+    }
+
+    // Logs keeps WARN and ERROR only and Enrich's lines are all INFO, so this reports nothing to log.
+    public async Task<JsonObject> WriteLogsAsync(JsonObject result, string? channel, string? turnId, CancellationToken cancellationToken)
+    {
+        var lines = EnrichPrompt.WrittenOnly(EnrichPrompt.ToLogLines(result));
+        if (lines.Count == 0)
+            return new JsonObject { ["written"] = false, ["rows"] = 0, ["error"] = NothingToLog };
+
+        try
+        {
+            var rows = EnrichPrompt.BuildLogRecords(
+                lines,
+                channel ?? string.Empty,
+                turnId ?? string.Empty,
+                GenerateModelCall.UtcText(_utcNow()),
+                lines.Select(_ => _newLogId()).ToList());
+
+            await _sendRecords(rows.Select(row => eve.Data.SendEvent.Encode(row, eve.Data.SendEvent.LogKind)).ToList(), cancellationToken).ConfigureAwait(false);
+            return new JsonObject { ["written"] = true, ["rows"] = lines.Count };
+        }
+        catch (Exception exception)
+        {
+            return new JsonObject { ["written"] = false, ["rows"] = 0, ["error"] = ExceptionText.Of(exception) };
+        }
+    }
+
+    // The managed identity's Data Explorer token claims, which name the identity Enrich queries as; never the token itself.
+    public async Task<JsonObject> DiagnoseAsync(CancellationToken cancellationToken)
+    {
+        var report = new JsonObject
+        {
+            ["kustoQueryUri"] = _kusto.QueryUri,
+            ["kustoDatabase"] = _kusto.Database,
+        };
+
+        try
+        {
+            string token = await _kusto.GetTokenAsync(cancellationToken).ConfigureAwait(false);
+            report["kustoTokenClaims"] = NonRetryingKustoClient.ReadTokenClaims(token);
+        }
+        catch (Exception exception)
+        {
+            report["kustoTokenClaims"] = ExceptionText.Of(exception);
+        }
+
+        return report;
+    }
+
+    public static JsonObject Fingerprint() => EnrichPrompt.Fingerprint();
+}

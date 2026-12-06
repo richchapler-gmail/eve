@@ -1,0 +1,160 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>eve</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x86;x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <WinUISDKReferences>false</WinUISDKReferences>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <Nullable>enable</Nullable>
+    <ApplicationIcon>Icons\eve.ico</ApplicationIcon>
+  </PropertyGroup>
+
+
+  <!-- Play's call to the parked start_evaluation, kept out of the build with it: eve-documentation/DECISIONS.md#incident-durable-functions-took-the-function-app-down -->
+  <ItemGroup>
+    <Compile Remove="Data\EvaluationStart.cs" />
+    <None Include="Data\EvaluationStart.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\SplashScreen.scale-200.png" />
+    <Content Include="Assets\Wide310x150Logo.scale-200.png" />
+    <Content Include="Assets\EveSquare150x150Logo.scale-200.png" />
+    <Content Include="Assets\EveSquare44x44Logo.scale-200.png" />
+    <Content Include="Assets\EveSquare44x44Logo.targetsize-24_altform-unplated.png" />
+    <Content Include="Assets\EveStoreLogo.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Icons\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <!--
+    The Graph page and its vendored renderer, copied next to the executable so the
+    WebView2 virtual host mapping has a folder to point at.
+
+    VENDORED, NEVER A CDN. A script tag pointing at unpkg renders an empty canvas on a machine that
+    is offline, and an empty canvas that means "could not load" is the absence-versus-refusal defect
+    this app has a README section about. The bundles are about 1.3 MB together; that is the price of
+    the guarantee, and it is paid once at build time rather than on every launch.
+  -->
+  <ItemGroup>
+    <Content Include="Assets\Graph\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <!--
+    The graph schema is embedded rather than copied next to the executable so it is readable from a
+    packaged, trimmed build without depending on a file path.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Deploy\eve-graph-schema.kql" LogicalName="eve.Deploy.eve-graph-schema.kql" />
+    <EmbeddedResource Include="Deploy\azure-data-explorer.json" LogicalName="eve.Deploy.azure-data-explorer.json" />
+    <EmbeddedResource Include="Deploy\azure-event-hub.json" LogicalName="eve.Deploy.azure-event-hub.json" />
+    <EmbeddedResource Include="Deploy\azure-api-management.json" LogicalName="eve.Deploy.azure-api-management.json" />
+    <EmbeddedResource Include="Deploy\azure-api-management-mcp-server.json" LogicalName="eve.Deploy.azure-api-management-mcp-server.json" />
+    <EmbeddedResource Include="Deploy\azure-data-factory.json" LogicalName="eve.Deploy.azure-data-factory.json" />
+    <EmbeddedResource Include="Deploy\azure-data-explorer-event-hub.json" LogicalName="eve.Deploy.azure-data-explorer-event-hub.json" />
+    <EmbeddedResource Include="Deploy\azure-data-explorer-schema.json" LogicalName="eve.Deploy.azure-data-explorer-schema.json" />
+    <EmbeddedResource Include="Import\PosLexicon\pos-word-tags.json" LogicalName="eve.Import.PosLexicon.pos-word-tags.json" />
+    <EmbeddedResource Include="Import\PosLexicon\wordnet-word-tags.json" LogicalName="eve.Import.PosLexicon.wordnet-word-tags.json" />
+    <!-- Copied rather than embedded, so the file the app reads is the file in the repo. A manifest
+         that gets reviewed when it changes has to be the one actually consulted; embedding it makes
+         a stale copy possible. -->
+    <None Update="Deploy\deploy-manifest.json" CopyToOutputDirectory="PreserveNewest" />
+
+    <!-- claude-verified-envelopes.json was copied here beside the app, read by the Claude Code
+         readiness check to decide whether the installed CLI still sent what it last verified. That
+         check went with the local-provider seat: evefunction_complete answers turns now, so nothing
+         in the app measures the CLI envelope any more and the asset was removed along with the code
+         and the tools/request-capture utility that wrote it. -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <!-- The clone this build was made from, read by RepositoryFolder, so an installed package with no clone above it still finds appsettings.json and the source. -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>RepositoryFolder</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!--
+    Defining the "Msix" ProjectCapability here allows the Single-project MSIX Packaging
+    Tools extension to be activated for this project even if the Windows App SDK Nuget
+    package has not yet been restored.
+  -->
+  <ItemGroup Condition="'$(DisableMsixProjectCapabilityAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
+    <ProjectCapability Include="Msix" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Azure.Messaging.EventHubs" Version="5.12.2" />
+    <PackageReference Include="Azure.ResourceManager.AppService" Version="1.5.0" />
+    <PackageReference Include="Azure.ResourceManager.CognitiveServices" Version="1.5.2" />
+    <PackageReference Include="Azure.ResourceManager.Network" Version="1.11.0" />
+    <PackageReference Include="Azure.ResourceManager.PrivateDns" Version="1.2.0" />
+    <PackageReference Include="Azure.ResourceManager.Storage" Version="1.7.0" />
+    <!--
+      THREE PACKAGES WERE REMOVED FROM THIS LIST AND NOTHING NOTICED: Microsoft.Azure.Kusto.Data,
+      Microsoft.Azure.Kusto.Ingest and Azure.ResourceManager.ResourceGraph. There was never a
+      `using Kusto...` or a ResourceGraph type anywhere in the repository. Data Explorer is reached
+      by raw HTTP against the query and ingest endpoints - DataExplorerClient says why - and
+      KustoRow and KustoTable are this repository's own types, which is what made the references
+      look load-bearing from the name alone.
+    -->
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.1721" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260416003" />
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <PackageReference Include="Azure.Identity.Broker" Version="1.7.0" />
+    <PackageReference Include="Azure.ResourceManager" Version="1.14.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Page Update="MainWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Views\" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" />
+  </ItemGroup>
+
+  <!--
+    _reports is gone from the repository and stays out of the build and out of Solution Explorer, so a local leftover, the owner's deployment record among it, is never packaged or shown.
+    The Remove before the Include is because the SDK's default None glob already matches it, and including a file twice is a build error.
+  -->
+  <ItemGroup>
+    <None Remove="_reports\**" />
+    <None Include="_reports\**" CopyToOutputDirectory="Never" Pack="false" Visible="false" />
+  </ItemGroup>
+
+
+  <!--
+    Defining the "HasPackageAndPublishMenuAddedByProject" property here allows the Solution
+    Explorer "Package and Publish" context menu entry to be enabled for this project even if
+    the Windows App SDK Nuget package has not yet been restored.
+  -->
+  <PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
+    <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
+  </PropertyGroup>
+
+  <!-- Publish Properties -->
+  <PropertyGroup>
+    <!-- Never precompiled: a Release package then needs a runtime pack restore does not fetch, and it must behave as the Debug build the owner tests. -->
+    <PublishReadyToRun>False</PublishReadyToRun>
+    <!-- Never trimmed: the app reads JSON and its own attributes by reflection, and an installed Release build must behave as the Debug one the owner tests. -->
+    <PublishTrimmed>False</PublishTrimmed>
+  </PropertyGroup>
+</Project>

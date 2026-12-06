@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "eve (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "eve (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

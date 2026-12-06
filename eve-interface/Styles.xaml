@@ -1,0 +1,269 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- The one look every page draws from: a small type scale, the standard buttons and the field a label sits beside. Code builds its buttons through StandardButtons,
+     which reads these same keys. A page that needs a size or a colour takes it from here rather than writing its own. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:eve">
+
+    <!-- The type scale: five sizes, nothing between them. -->
+    <x:Double x:Key="PageTitleFontSize">20</x:Double>
+    <x:Double x:Key="DialogTitleFontSize">18</x:Double>
+    <x:Double x:Key="SectionHeadingFontSize">14</x:Double>
+    <x:Double x:Key="BodyFontSize">12</x:Double>
+    <x:Double x:Key="HintFontSize">11</x:Double>
+    <x:Double x:Key="FigureFontSize">26</x:Double>
+    <x:Double x:Key="BrandFontSize">36</x:Double>
+    <x:Double x:Key="ChartLabelFontSize">9</x:Double>
+
+    <SolidColorBrush x:Key="TextBrush" Color="#FF111827" />
+    <SolidColorBrush x:Key="HintBrush" Color="#FF6B7280" />
+
+    <!-- A box: the blue every box is drawn in, the white of a value inside it, and the text on the blue. -->
+    <SolidColorBrush x:Key="BoxBrush" Color="#FF1F4466" />
+    <SolidColorBrush x:Key="BoxTextBrush" Color="White" />
+    <SolidColorBrush x:Key="BoxDetailBrush" Color="#FFD6E2EE" />
+    <SolidColorBrush x:Key="BoxRuleBrush" Color="#FF3A5F84" />
+    <SolidColorBrush x:Key="BarBrush" Color="#FFF2F2F2" />
+    <SolidColorBrush x:Key="BarBorderBrush" Color="#FFD0D0D0" />
+
+    <!-- The state theme: a fill, an edge and the text on it for at rest, running, done and failed, so whatever says a state says it in the same
+         colours. At rest is the side bar's dark blue a shade lighter and running is light blue. -->
+    <SolidColorBrush x:Key="StateRestingFillBrush" Color="#FF0F2A45" />
+    <SolidColorBrush x:Key="StateRestingEdgeBrush" Color="#FF2A4A6A" />
+    <SolidColorBrush x:Key="StateRestingTextBrush" Color="#CCFFFFFF" />
+    <SolidColorBrush x:Key="StateRunningFillBrush" Color="#FFDCEBFA" />
+    <SolidColorBrush x:Key="StateRunningEdgeBrush" Color="#FF8DB6E0" />
+    <SolidColorBrush x:Key="StateRunningTextBrush" Color="#FF1F4E79" />
+    <SolidColorBrush x:Key="StateDoneFillBrush" Color="#FFD6F2E3" />
+    <SolidColorBrush x:Key="StateDoneEdgeBrush" Color="#FF6FDCC4" />
+    <SolidColorBrush x:Key="StateDoneTextBrush" Color="#FF1B5E3A" />
+    <SolidColorBrush x:Key="StateFailedFillBrush" Color="#FFF9D9D6" />
+    <SolidColorBrush x:Key="StateFailedEdgeBrush" Color="#FFFF8A8A" />
+    <SolidColorBrush x:Key="StateFailedTextBrush" Color="#FF8C1D18" />
+
+    <!-- Every other colour a page draws with, named once by what it is for; a page takes its colour from here. Two near twins were folded
+         into one: #1F2937 into TextBrush and #667085 into HintBrush. -->
+    <!-- Text a step below the body: a page's status line, a table's figures. -->
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#FF374151" />
+    <!-- A log line's own columns, quieter than its message. -->
+    <SolidColorBrush x:Key="DimTextBrush" Color="#FF555555" />
+    <!-- A heading over a group of values. -->
+    <SolidColorBrush x:Key="LabelTextBrush" Color="#FF4B5563" />
+    <!-- A name that heads a table row, such as a lexicon's or a speaker's. -->
+    <SolidColorBrush x:Key="TableNameBrush" Color="#FF0F4C93" />
+    <!-- The lines between a table's rows. -->
+    <SolidColorBrush x:Key="TableRuleBrush" Color="#FFBFD8EE" />
+    <!-- A thin line between parts of a box. -->
+    <SolidColorBrush x:Key="RuleBrush" Color="#FFE5E7EB" />
+    <!-- A light note box and its edge. -->
+    <SolidColorBrush x:Key="CalloutBrush" Color="#FFEEF5FC" />
+    <SolidColorBrush x:Key="CalloutBorderBrush" Color="#FFC8DDEF" />
+    <!-- The dark box a source's row is drawn in, Lexicons' bars and the scoreboard, and the lighter card inside one. -->
+    <SolidColorBrush x:Key="RowBoxBrush" Color="#FF132F4C" />
+    <SolidColorBrush x:Key="CardBrush" Color="#FF2B5580" />
+    <!-- The smallest words on a dark box. -->
+    <SolidColorBrush x:Key="BoxHintBrush" Color="#FFAFC4D8" />
+    <!-- The side bar: a group's word on the dark bar, a page's word on its white box, and the edge round each group. -->
+    <SolidColorBrush x:Key="NavTextBrush" Color="#CCFFFFFF" />
+    <SolidColorBrush x:Key="NavChildTextBrush" Color="#FF2B3A4A" />
+    <SolidColorBrush x:Key="NavBorderBrush" Color="#FF2A4A6A" />
+    <!-- The window's own dark blue, behind the side bar and the top bar. -->
+    <SolidColorBrush x:Key="WindowBrush" Color="#FF071A2F" />
+    <!-- The pale panel a pressed row's detail opens in. -->
+    <SolidColorBrush x:Key="DetailPanelBrush" Color="#FFF9FAFB" />
+    <!-- A word type's colour, the same on every lexicon's bar and on Words, named for the type's first tag in WordTypes. -->
+    <SolidColorBrush x:Key="TypeNOUNBrush" Color="#FF1F4E79" />
+    <SolidColorBrush x:Key="TypePROPNBrush" Color="#FF5B9BD5" />
+    <SolidColorBrush x:Key="TypeVERBBrush" Color="#FFC0504D" />
+    <SolidColorBrush x:Key="TypeAUXBrush" Color="#FFE6A5A3" />
+    <SolidColorBrush x:Key="TypeADJBrush" Color="#FF70AD47" />
+    <SolidColorBrush x:Key="TypeADVBrush" Color="#FFB5D99C" />
+    <SolidColorBrush x:Key="TypePRONBrush" Color="#FF7F5FA8" />
+    <SolidColorBrush x:Key="TypeDETBrush" Color="#FFBFAED8" />
+    <SolidColorBrush x:Key="TypeADPBrush" Color="#FFED7D31" />
+    <SolidColorBrush x:Key="TypeCCONJBrush" Color="#FFF4B183" />
+    <SolidColorBrush x:Key="TypePARTBrush" Color="#FF8C6D46" />
+    <SolidColorBrush x:Key="TypeNUMBrush" Color="#FF2E9C9C" />
+    <SolidColorBrush x:Key="TypeINTJBrush" Color="#FFD4A017" />
+    <SolidColorBrush x:Key="TypeXBrush" Color="#FF9E9E9E" />
+    <!-- GeoNames' kinds of place on its box's bar on Sources, apart from the word types' colours. -->
+    <SolidColorBrush x:Key="LevelcontinentBrush" Color="#FF0B3954" />
+    <SolidColorBrush x:Key="LevelcountryBrush" Color="#FF3E7CB1" />
+    <SolidColorBrush x:Key="LevelregionBrush" Color="#FF9CC3E4" />
+    <!-- A lexicon's ellipse on the Venn diagram, see-through so the overlaps show. -->
+    <SolidColorBrush x:Key="LexiconTreebankBrush" Color="#401F4E79" />
+    <SolidColorBrush x:Key="LexiconWordNetBrush" Color="#40C0504D" />
+    <SolidColorBrush x:Key="LexiconWiktionaryBrush" Color="#4070AD47" />
+    <SolidColorBrush x:Key="LexiconBrownBrush" Color="#40ED7D31" />
+
+    <Style x:Key="PageTitleTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource PageTitleFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style x:Key="DialogTitleTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource DialogTitleFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style x:Key="SectionHeadingTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource SectionHeadingFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style x:Key="BodyTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="HintTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource HintFontSize}" />
+        <Setter Property="Foreground" Value="{StaticResource HintBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+
+    <!-- The standard button: an icon and a word at 12, 28 high, as Refresh and New Evaluation. -->
+
+    <!-- A table's heading row and the words of a heading that is not also a filter, one look for every table. -->
+    <Style x:Key="TableHeadingStyle" TargetType="Grid">
+        <Setter Property="Padding" Value="6,3" />
+        <Setter Property="Background" Value="{StaticResource BarBrush}" />
+    </Style>
+    <!-- A table's row: a hairline of white smoke under it, with TableColumns drawing the same line between its columns, so a table reads as a grid. -->
+    <Style x:Key="TableRowStyle" TargetType="Grid">
+        <Setter Property="Padding" Value="6,2" />
+        <Setter Property="BorderBrush" Value="WhiteSmoke" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style x:Key="ColumnHeadingTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="Black" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Auto Refresh, one switch for every page that has one, in the buttons' type size so it reads as one of them. -->
+    <Style x:Key="AutoRefreshSwitchStyle" TargetType="ToggleSwitch">
+        <Setter Property="OnContent" Value="Auto Refresh" />
+        <Setter Property="OffContent" Value="Auto Refresh" />
+        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="AutomationProperties.Name" Value="Auto Refresh" />
+    </Style>
+    <Style x:Key="StandardButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Height" Value="28" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
+    </Style>
+    <!-- The one action a box exists for, Save or Purge, in the accent colour at the standard size. -->
+    <Style x:Key="StandardAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+        <Setter Property="Height" Value="28" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
+    </Style>
+    <!-- A standard button that stays pressed while its view is shown, such as View KQL. -->
+    <Style x:Key="StandardToggleButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+        <Setter Property="Height" Value="28" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
+    </Style>
+    <!-- A button inside a row of content, such as each Copy on a question: the same icon and word, a size down, so a row of them stays one line. -->
+    <Style x:Key="SmallButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Height" Value="22" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="FontSize" Value="{StaticResource HintFontSize}" />
+    </Style>
+    <!-- The one action of a row of content, such as an instruction's Save or Add, in the accent colour at the small size. -->
+    <Style x:Key="SmallAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+        <Setter Property="Height" Value="22" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="FontSize" Value="{StaticResource HintFontSize}" />
+    </Style>
+
+    <!-- A field: its box 28 high, its label beside it on the same baseline as the text in the box, and a hint under the box. -->
+    <!-- Text in every box is centred top to bottom rather than pushed down by top padding, so it stays centred whatever the font size. -->
+    <Style x:Key="FieldTextBoxStyle" TargetType="TextBox">
+        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="8,0,8,0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="FieldComboBoxStyle" TargetType="ComboBox">
+        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="8,0,0,0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <!-- A filter's box: a field's size and font, so a page bar's buttons, labels, fields and filters share one line, with room at its left for the
+         funnel FilterField draws inside it. -->
+    <Style x:Key="FilterTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource FieldTextBoxStyle}">
+        <Setter Property="Padding" Value="30,0,8,0" />
+    </Style>
+    <Style x:Key="FilterComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource FieldComboBoxStyle}">
+        <Setter Property="Padding" Value="30,0,0,0" />
+    </Style>
+    <!-- Its top margin puts the label's text level with the box's centred text, about 5 below the box's top at the body size. -->
+    <Style x:Key="FieldLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Margin" Value="0,5,0,0" />
+    </Style>
+    <!-- A label beside a box on a page bar, centred on the box rather than set at its top as a form field's label is. -->
+    <Style x:Key="PageBarLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="FieldHintStyle" TargetType="TextBlock" BasedOn="{StaticResource HintTextStyle}" />
+    <!-- A check box in a row of fields: 28 high like the boxes beside it, its word at body size on their baseline. -->
+    <!-- Every check box in the app, one size and one look, Deploy's: a 16-pixel white box with a thin dark border and a dark tick, its label at the body
+         size. Drawn by its own template, so no page, theme or default template can draw it at another size. -->
+    <local:CheckBoxGlyphConverter x:Key="CheckBoxGlyph" />
+    <local:EnabledOpacityConverter x:Key="CheckBoxOpacity" />
+    <Style x:Key="StandardCheckBoxStyle" TargetType="CheckBox">
+        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="6,0,0,0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{ThemeResource CheckBoxForegroundUnchecked}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <Grid Background="{TemplateBinding Background}" Opacity="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource CheckBoxOpacity}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="16" Height="16" CornerRadius="3" Background="White" BorderBrush="#FF2A4659" BorderThickness="1" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                            <FontIcon FontSize="{StaticResource HintFontSize}" Foreground="#FF2A4659" Glyph="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource CheckBoxGlyph}}" />
+                        </Border>
+                        <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="CheckBox" BasedOn="{StaticResource StandardCheckBoxStyle}" />
+    <Style x:Key="FieldCheckBoxStyle" TargetType="CheckBox" BasedOn="{StaticResource StandardCheckBoxStyle}">
+        <Setter Property="Height" Value="28" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+</ResourceDictionary>

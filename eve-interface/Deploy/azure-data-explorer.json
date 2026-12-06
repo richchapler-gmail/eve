@@ -1,0 +1,45 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Eve's Azure Data Explorer cluster: one Dev(No SLA)_Standard_E2a_v4 node, with no markup and no SLA, holding Eve's database."
+  },
+  "parameters": {
+    "clusterName": { "type": "string" },
+    "location": { "type": "string" },
+    "databaseName": { "type": "string" },
+    "skuName": { "type": "string", "defaultValue": "Dev(No SLA)_Standard_E2a_v4" }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Kusto/clusters",
+      "apiVersion": "2023-08-15",
+      "name": "[parameters('clusterName')]",
+      "location": "[parameters('location')]",
+      "sku": { "name": "[parameters('skuName')]", "tier": "Basic", "capacity": 1 },
+      "identity": { "type": "SystemAssigned" },
+      "properties": {
+        "enableStreamingIngest": false,
+        "publicNetworkAccess": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Kusto/clusters/databases",
+      "apiVersion": "2023-08-15",
+      "name": "[format('{0}/{1}', parameters('clusterName'), parameters('databaseName'))]",
+      "location": "[parameters('location')]",
+      "kind": "ReadWrite",
+      "properties": {
+        "softDeletePeriod": "P365D",
+        "hotCachePeriod": "P31D"
+      },
+      "dependsOn": [ "[resourceId('Microsoft.Kusto/clusters', parameters('clusterName'))]" ]
+    }
+  ],
+  "outputs": {
+    "queryUri": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Kusto/clusters', parameters('clusterName')), '2023-08-15').uri]"
+    }
+  }
+}

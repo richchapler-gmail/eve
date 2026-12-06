@@ -1,0 +1,162 @@
+﻿# eve
+
+`eve` is a .NET 8 solution for a WinUI AI assistant and its persistent memory architecture experiments.
+
+The repository is intentionally flat: four projects, all starting with `eve-`, at the repository root. Inside `eve-interface`, the code behind the pages under System and Data in the side bar is named for them: `Deploy/` holds the deploy steps the Deploy page drives, `Test/` the Test page's runner, `Import/` the imports behind the Metadata pages, and `Purge/` what Purge empties.
+
+## What this is, in one paragraph
+
+Eve is a memory that any chat reaches through her MCP tools, with a Windows desktop app as her console. Most assistants forget everything between sessions, or paper over it by stuffing prior transcripts into the prompt. Eve instead breaks a turn into named stages — Prepare, Receive, Analyze, Enrich, Submit and Deliver, with Transcribe recording the turn after it — so each one can be built and judged on its own. The app deploys its Azure resources through its Deploy steps; tenant-wide prerequisites and adopted resources are documented separately.
+
+## Architecture diagrams
+
+The current architecture and deployment paths are drawn in `eve-documentation/eveDiagram.drawio`. It includes the Ant Trails update policies, the trial pipeline in Azure Data Factory, and the shared Azure resources. Open it at [app.diagrams.net](https://app.diagrams.net) or with the draw.io extension in VS Code. A dashed box means not built yet.
+
+## Project layout
+
+- `eve-interface/` - WinUI desktop app, the live memory runtime, and every Azure deploy step
+- `eve-functions/` - the function app `evefunctionapp`: Prepare, enrich_prompt, fnGenerate, Transcribe, the turn, a trial's start and steps, and the shared purges, the stages every caller shares. The phone it once answered was removed on 2026-10-30; `eve-documentation/archive/PHONE-2026-10.md` says how to bring it back
+- `eve-tests/` - xUnit tests for memory behavior and for architectural invariants that would otherwise break silently
+- `eve-documentation/` - the changelog, decisions, backlog and diagram; about building Eve, never read at runtime
+- `tools/` - hand-run helpers: `tools/kusto/query.ps1` for ad hoc KQL
+- `test.ps1` - builds every project and runs the C# suite from a terminal; before a merge the owner runs the same suite from Test under System, and a new build runs it on its own, so this is for a day the app does not build
+- `appsettings.json` - Shared non-secret deployment defaults: region, resource name prefixes, and the model deployments to create
+- `eve.slnx` - Visual Studio solution file that references the root-level projects
+
+`eve-interface` is the only project that runs locally as an application. `eve-functions` is hosted, and is built and published into Azure by a deploy step rather than run from the machine.
+
+Values that identify a person or their Azure live in `appsettings.local.json` beside `appsettings.json`, which git ignores; copy `appsettings.local.example.json` to start one, or type the tenant and subscription on Deploy, which writes them there. It holds:
+
+- `tenantId`, `subscriptionId`, `foundryTenantId` - the Azure tenant and subscription Eve deploys into
+- `administrators` - the sign-in names that see every page of the app; with none listed, whoever signs in on the clone does
+- `eveUsers` - the people who may use Eve MCP, each `{"email": …, "displayName": …, "create": true}`, `create` making the account in the tenant when Entra does not hold it
+- `apiManagementPublisherName`, `apiManagementPublisherEmail` - the owner API Management requires; the person deploying when not set
+ No secret is held in any file: people call as themselves, Eve's services as their managed identities, and the two Anthropic keys live only in Key Vault.
+
+## Memory architecture orientation
+
+Eve is being built around staged persistent memory rather than direct transcript stuffing. A turn runs the stages the prompt diagram draws:
+
+1. **Receive** takes the prompt in on its channel and gives the turn its identity
+2. **Analyze** derives the turn's declared findings before recall; since 1.2026.1203.1914 none of them is packed
+3. **Enrich** embeds the prompt with `embed_text`, which calls Foundry directly, for its own turn and picks which past turns to pack, excluding the current turn, in the function app: the instructions in force are read beside the prompt's vector and recall rather than ahead of them; `parse_nouns` finds the prompt's nouns, read beside the places it names, `embed_text` embeds each one EntityVectors does not hold yet, `query_transcript` scores each past turn against each noun, and RankTurns orders them by Word Sum, each noun weighted by how rare it is, with the places the prompt names added after. Each packed turn brings the exchange just before it in its conversation, found by the `PreviousTurnId` column. It adds each packed turn's `You said` and `Eve said` text, or the speakers' own names where a benchmark gives them. Enrich makes no model call and writes no Costs row
+4. **Submit** sends the person's words and packed prompt to the answering model through fnGenerate
+5. **Deliver** returns the response in the person's channel and logs whether it arrived in full or was interrupted, and where; after delivery it records the completed interaction in `Transcripts`: every channel through send_event, and run_turn and a trial's history load through the same code in process: embed_text embeds the prompt and the response before the send, Data Explorer then finds the turn's nouns and places, and embed_entity_vectors gives each new one its vector
+
+Outside the turn, update policies in Azure Data Explorer run on each Exchange transcript as it lands: `fnParseRows` tags its words and the policies append noun and verb occurrences to `Nodes` and `Edges`; `NodeFirstAndLastSeen` materializes noun entities.
+
+Recall is what Enrich does. It searches every recorded turn except the one being answered; Enrich is never sent a conversation id, so a turn from the conversation being held now is recallable once Transcribe has recorded it. **Reset conversation** starts a new conversation id, which groups the exchanges that follow in `Transcripts`; it does not change what recall can see. The app session id is separate and groups log records for the app run.
+
+The current graph is Ant Trails: update policies in Azure Data Explorer produce noun and verb occurrences in `Nodes` and `Edges` from each new transcript, and `NodeFirstAndLastSeen` materializes noun entities. Enrich reads matching prior turns from `Nodes` and `Transcripts`. Governing what memory holds — accepted facts, preferences, corrections, and provenance — remains future work.
+
+#### How recall matches (agreed and built 2026-12-05)
+
+send_event only puts a turn on the Event Hub, and a function on its own consumer group builds what the turn needs: each speaker's raw text and a model's summary of its salient facts (nouns, proper nouns, places, dates), four texts in all, each with its words' vectors and a whole-text vector. Recall scores the prompt's words and the whole prompt against all four at once, piles the scores in one table and sums them, and Run shows which lane hit and which words matched. A benchmark history is built only for the questions an evaluation selects, then kept. The whole direction and what it replaces: `eve-documentation/DECISIONS.md#decision-recall-is-moving-to-four-lanes-built-when-first-used`.
+
+## Where things actually stand
+
+| Stage | State | Detail |
+| --- | --- | --- |
+| Record | Working | Every turn lands in Azure Data Explorer `Transcripts` through the Event Hub |
+| Enrich | Working | Packs the instructions in force and the recalled exchanges, each with the pair before it, the same for the desktop and for Claude through enrich_prompt |
+| Recall | Working, early | Turns close in meaning to the prompt are recalled by default, above the similarity threshold and up to the packed-turn cap, both settable per run, each turn scored by the prompt's noun closest to it in meaning. The current turn is excluded, and a turn too recent to have reached `Transcripts` is not found |
+| Evaluate | Missing | A model reading the recalled turns against the prompt and writing instructions for the answer returns as its own step; see `Prompt v2 · Evaluate after recall` in `eve-documentation/BACKLOG.md` |
+| Use | Partial | Enriched memories reach the final prompt, but nothing proves the answer used them well |
+| Explain | Partial | What enrich_prompt packed and why, and how long each step took, are shown in the chat with every answer |
+| Resolve | Missing | `yes`, `same`, `do that` are not resolved against context before recall |
+| Update | Missing | Raw transcripts are never distilled into durable facts |
+| Govern | Missing | No accepted/rejected/superseded lifecycle |
+| Graph | Working, early | Update policies write `Nodes` and `Edges` from each transcript, `NodeFirstAndLastSeen` materializes nouns, and Enrich reads prior matching turns |
+
+The honest summary: Eve reliably **remembers and retrieves**, and does not yet **understand or curate** what it remembers. `eve-interface/README.md` describes each stage of a turn.
+
+## Evaluating Eve
+
+Whether a memory level helps is measured under **Evaluate** in the side bar. An evaluation draws its questions from the loaded benchmarks, LongMemEval and LoCoMo so far, or is written step by step; contested questions, kept in `ContestedQuestions`, are left out of every draw. Each **run** plays every **trial**, one per memory (Ephemeral, which keeps nothing, and Persistent), threaded or unthreaded, in passes side by side, and a judge scores each answer on four criteria and on the benchmark's own yes or no. The words nest as `decision-evaluation-is-benchmark-evaluation-trial-parameters-prompt-response-judgment-answer` in `eve-documentation/DECISIONS.md` names them.
+
+A benchmark question plays four steps, or five with a pause: Load history writes its sessions into memory as the benchmark gives them, Wait until recorded holds until they are in `Transcripts`, the evaluation's Pause waits its seconds, the Question is asked, and the Judge scores the answer, on a model chosen apart from Eve's. A trial runs in Azure: `evepipeline_trial` calls the function app a step at a time.
+
+The page is built to trace a score to its cause: each question's history with the graph its turns made, each trial's steps with how long they took and the packed prompt Eve was given, and an Analysis that ranks Eve among the strongest published LongMemEval results and shows every number's arithmetic. The method is a loop: find a problem there, show it better on the page, fix it, run again.
+
+## Deployment
+
+Deployment is driven from the **Deploy page**, under System in the side bar of `eve-interface`. There is no script: Azure resources are created or reconciled by the.NET steps in `eve-interface/Deploy/`, subject to the tenant prerequisites and adopted resources documented below. A few steps deploy an ARM template of their own, `azure-data-explorer.json`, `azure-event-hub.json`, `azure-data-explorer-event-hub.json` and `azure-data-factory.json`, each owned by one step.
+
+Three things are worth knowing before opening it. `eve-interface/README.md` owns the detail.
+- **Every resource is permanent and lives in one resource group, `eve`.** Names are fixed rather than derived from a run, so a name identifies a resource rather than an occasion. A step reuses what exists and reconciles its declared settings against Azure, and creates only what is absent
+- **A run is identified by a timestamp, but nothing is named after it.** It names the deploy result file, and records which deployment a resolved value came from. It is derived per run rather than entered by hand
+- **A step failing does not abandon the run.** Steps are individually deployable, so the rest continue and only the failed step's own dependents are skipped. The result names what failed and what was not attempted, so a deployment can be finished a step at a time
+
+A step never announces its own verdict. It hands off to a confirmation that asks Azure, and the badge reports what Azure said. *One standard for claims* and *Deploy* in `eve-interface/README.md` give the rule and what each badge state means.
+
+### Who may sign in
+
+Eve MCP admits only members of the security group eveusers, checked in the token at the gateway, and the group is locked to the accounts listed under the Eve Users resource in `deploy-manifest.json` plus whoever deploys: today admin@contoso.onmicrosoft.com, for testing, and adoe@contoso.onmicrosoft.com, the owner, both accounts of this tenant; test users are created here too. This tenant refuses guest invitations, so a listed account is one of this tenant's: one marked create with a displayName is made by the Eve Users row when Entra does not hold it, with a password nobody is shown, and you get a temporary one in Entra (Entra ID, Users, the account, Reset password), changed at first sign-in; any other missing account fails the row. To let someone in, add their account there with why and Deploy All; to shut someone out, take them off the list and Deploy All, which takes out anyone the list does not name. They add Eve in Claude as a custom connector, with nothing under Advanced settings, and sign in as that account, which lasts 30 days; each turn is recorded under their own object id and they read only their own memory. Why: `eve-documentation/DECISIONS.md#decision-eve-users-are-a-security-group-the-gateway-checks` and `eve-documentation/DECISIONS.md#platform-this-tenant-refuses-guest-invitations`. Sign-in from an Outlook or Gmail account waits on a custom domain: `eve-documentation/DECISIONS.md#platform-a-personal-accounts-registration-needs-a-verified-domain`.
+
+### What a person does by hand
+
+Eve reaches a person through the desktop app and through MCP in any client that carries it, and everything else she would need of her own, a phone, a number, a communication server, is not built.What MCP leaves to the person, in order, and what the owner does for a release:
+
+- **Add Eve in Claude**: Settings, Plugins, add a custom connector at `https://eveapimanagement.azure-api.net/eve-mcp/mcp`, with nothing under Advanced settings, and sign in as an account in eveusers
+- **Let Eve's tools run without asking**: on the eve connector's Permissions tab, allow enrich_prompt and send_event always, or every call stops for an approval, on voice too
+- **Tell Claude when to call Eve**: Settings, Your Claude, Instructions, one line, today.
+- **Reconnect after a deploy that changes the tools**: the eve connector's menu, reconnect, so Claude reads the new tool list
+- **Sign in again when Claude asks**: Claude does not renew the sign-in, so the connector asks about once an hour; BACKLOG's.is the fix
+- **Empty the cache when the embedding model changes**: EntityVectors holds one vector per text and says nothing of the model that made it, so a new model means `.clear table EntityVectors data`: `eve-documentation/DECISIONS.md#decision-one-embedding-cache-for-every-text`
+- **For a release, the owner**: merge the pull request a round could not merge, pull main, Test under System, Deploy All, then the checks every pull request lists
+
+### The factory holds no secret
+
+Azure Data Factory `evedatafactory` runs the costs and trial pipelines. The trial pipeline's Web activities call the evaluate functions in `evefunctionapp` as the factory's own managed identity, with a token for `api://{clientId}`, and the factory reaches Azure Data Explorer through its linked service as that same identity. No secret is minted, stored or rotated for any of it. Learn, which once ran here too, is buried until it comes back with a purpose: `eve-documentation/DECISIONS.md#decision-learn-is-buried-until-it-comes-back-with-a-purpose`.
+
+### Costs
+
+The same factory runs `evepipeline_costs` daily on `evetrigger_costs`. It re-reads the last seven whole UTC days of Azure's cost for the `eve` resource group into `AzureCosts`, and Anthropic's cost report into `AnthropicCosts`; readers take each day's latest capture. Anthropic's half reads `eve-anthropic-admin-key` from Key Vault at run time, and is skipped, not failed, while that secret is unset. An Admin API key exists only for a team organization in the Claude Console, so an individual organization is converted first (Settings, Organization, Convert to team), which keeps its id and credits. Every call is also priced from its own tokens against the `Rates` table, which the chat's Cost line and the Costs table's call items show; the Costs dashboard shows only what the vendors billed.
+
+Nothing in Eve holds a client secret any more: people call as themselves and Eve's services as their managed identities. The application registration's row deletes every secret the deploy ever minted, and reports any secret it did not mint for the owner to judge.
+
+### Result JSON contract
+
+After a Deploy All the app writes `eve-interface/eve-deploy.result.json`, composed by `eve-interface/Deploy/DeployState.cs`. It holds only what a deployment discovered; declared values live in `appsettings.json` instead, and it is not a log: a discovered value is rewritten by every deployment and therefore cannot describe a resource that has been replaced.
+
+It describes what the deployment actually produced, not what it set out to produce. A run can finish with some steps failed, so a resource appears here only when its step succeeded: an aspirational name would outrank the real value in resolution and point the app at something that does not exist. Keys:
+
+- `timestamp`, `location`
+- `subscriptionId`, `foundryTenantId`
+- `resourceGroupName`
+- `foundryAccountName`, `foundryAccountId`
+- `foundryProjectName`, `foundryProjectId`
+- `foundryModelDeployments`
+- `dataExplorerName`, `dataExplorerQueryUri`, `dataExplorerDatabase`
+- `eventHubNamespace`, `eventHubName`
+- `apiManagementGateway`, the gateway's address; MCP clients such as Claude are pointed at Eve MCP, its `/eve-mcp/mcp` path
+- `dataFactoryName`, `dataFactoryCostsPipelineName`, `dataFactoryTrialPipelineName`
+- `callHandlerName`, `callHandlerHost`, the host the callers compose the function routes from
+- `keyVaultUri`
+- `callHandlerStorageName` - named by a step's `DeployResultKey`, so an unconfirmed row can quote what the last deployment recorded. `callHandlerStorageName` comes from the step's own output rather than being composed, because it is the one name the engine does not choose
+
+The app reads six of these back — `timestamp`, `subscriptionId`, `foundryTenantId`, `foundryAccountName`, `foundryAccountId`, `foundryProjectName` — and `eve-tests/DeployEngineTests.cs` holds it to writing every one.
+
+### Event Hub to Azure Data Explorer
+
+Every record goes to the `records` hub of the `eveeventhub` Event Hubs namespace. Azure Data Explorer ingests each one whole into `EventHubRecords`, and update policies route it by `RecordKind` into `Transcripts` or `Logs`, typing each column from the table's declared columns.
+
+One `Exchange` row holds the prompt, packed prompt and response; older `User`/`Assistant` rows remain historical. Feedback is still a separate `Feedback` row.
+
+## Where to start
+
+- Shared non-secret deployment defaults live in `appsettings.json`; resource names are fixed, composed from those prefixes and nothing else
+- To deploy, use the Deploy page under System in `eve-interface`; there is no separate script
+- For the desktop app, the live memory loop, and the Azure resources Eve deploys, read `eve-interface/README.md`
+- For the function app, read `eve-functions/README.md`
+- For memory behavior tests and the architectural guards, read `eve-tests/README.md`
+- To measure a retrieval change, run the same prompt before and after and compare the **packed prompts**, not only the answers: a model can reason its way to a correct answer from a pack that never contained the supporting fact, and no signal in the system distinguishes that from remembering
+
+## Design constraints
+
+- Keep project folders at the repository root using `eve-*` names
+- Deploy Azure infrastructure from the.NET steps in `eve-interface/Deploy/`, one step per resource. A step that deploys a template deploys ARM, never Bicep
+- Preserve raw episode provenance when adding memory capabilities
+- Treat repeated similar memories as evidence, not as duplicates to discard
+- Prefer incremental memory capabilities that can be evaluated independently
+- Measure a retrieval change at the packed prompt rather than at the answer, before and after, on an unchanged corpus. If the corpus cannot support the test, plant what is needed and say what was planted

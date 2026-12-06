@@ -1,0 +1,148 @@
+﻿using System;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace eve.Functions;
+
+// One invoke, end to end and free of the Functions host: the caller check, the body read, the work and the invoke envelope.
+// The envelope's shape is what the desktop's parsers read: eve-documentation/DECISIONS.md#decision-eve-runs-without-fabric.
+public static class AnswerInvoke
+{
+    // Where a refused caller or a failed function is written as a Logs row; ILogger alone reaches no table the owner reads. Here rather
+    // than in AnswerHttpInvoke, so the trial path, which compiles into eve-tests without the Functions host, can log to it.
+    public static eve.Diagnostics.AppLog? FailureLog { get; set; }
+
+    public static Task<InvokeAnswer> RunAsync(
+        string? principalHeader,
+        string? requiredRole,
+        string? bodyText,
+        Func<JsonObject, CancellationToken, Task<JsonObject>> work,
+        CancellationToken cancellationToken)
+        => RunAsync(principalHeader, requiredRole, null, null, bodyText, work, cancellationToken);
+
+    // forwardedUser and forwardedChannel are the gateway's Eve-User and Eve-Channel headers; the body the work receives names whose memory as NameAskingUser decides, not as it was sent.
+    public static Task<InvokeAnswer> RunAsync(
+        string? principalHeader,
+        string? requiredRole,
+        string? forwardedUser,
+        string? forwardedChannel,
+        string? bodyText,
+        Func<JsonObject, CancellationToken, Task<JsonObject>> work,
+        CancellationToken cancellationToken)
+        => RunNodeAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, bodyText, async (body, token) => await work(body, token).ConfigureAwait(false), cancellationToken);
+
+    // The same, for a function whose answer is not always an object, as enrich_prompt's few lines of text to an MCP client.
+    public static async Task<InvokeAnswer> RunNodeAsync(
+        string? principalHeader,
+        string? requiredRole,
+        string? forwardedUser,
+        string? forwardedChannel,
+        string? bodyText,
+        Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+
+        var caller = CheckCaller.Run(principalHeader, requiredRole);
+        if (!caller.Allowed)
+            return new InvokeAnswer(401, InvokeEnvelope.Refused(caller.Reason), null);
+
+        var asking = NameAskingUser.Run(caller, forwardedUser, forwardedChannel);
+        if (asking.IsNoOne)
+            return new InvokeAnswer(401, InvokeEnvelope.Refused(AskingUser.NoOneReason), null);
+
+        try
+        {
+            var body = NameAskingUser.ScopeBody(ReadBody(bodyText), asking);
+            var output = await work(body, cancellationToken).ConfigureAwait(false);
+            return new InvokeAnswer(200, InvokeEnvelope.Succeeded(output), null);
+        }
+        catch (Exception exception)
+        {
+            return new InvokeAnswer(500, InvokeEnvelope.Failed(exception), exception);
+        }
+    }
+
+    // A knock sends {} and a fingerprint check may send nothing; both mean no parameters.
+    public static JsonObject ReadBody(string? bodyText)
+    {
+        if (string.IsNullOrWhiteSpace(bodyText))
+            return new JsonObject();
+
+        return JsonNode.Parse(bodyText) as JsonObject
+            ?? throw new JsonException("The request body was not a JSON object, so no parameter could be read from it.");
+    }
+}
+
+public sealed record InvokeAnswer(int StatusCode, JsonObject Envelope, Exception? Fault);
+
+// The three envelopes an invoke can answer with.
+public static class InvokeEnvelope
+{
+    public const string SucceededStatus = "Succeeded";
+    public const string FailedStatus = "Failed";
+
+    public static JsonObject Succeeded(JsonNode? output) => new()
+    {
+        ["status"] = SucceededStatus,
+        ["output"] = output,
+        ["errors"] = new JsonArray(),
+    };
+
+    public static JsonObject Failed(Exception exception)
+    {
+        string type = exception.GetType().Name;
+        string message = exception.Message;
+
+        return new JsonObject
+        {
+            ["status"] = FailedStatus,
+            ["output"] = null,
+            ["errors"] = new JsonArray(new JsonObject
+            {
+                ["errorCode"] = "InternalError",
+                ["message"] = $"{type}: {message}",
+                ["properties"] = new JsonObject
+                {
+                    ["error_type"] = type,
+                    ["error_message"] = message,
+                },
+            }),
+        };
+    }
+
+    public static JsonObject Refused(string reason) => new()
+    {
+        ["status"] = FailedStatus,
+        ["output"] = null,
+        ["errors"] = new JsonArray(new JsonObject
+        {
+            ["errorCode"] = "Unauthorized",
+            ["message"] = reason,
+        }),
+    };
+}
+
+// The streamed invoke's wire: one JSON object per line, {"text": …} for each piece as the model writes it, then {"done": envelope}
+// with the same envelope a whole invoke answers with, so a reader of the last line reads what it always read.
+public static class InvokeStreamLines
+{
+    public const string TextName = "text";
+    public const string DoneName = "done";
+    public const string ContentType = "application/x-ndjson; charset=utf-8";
+
+    public static string Text(string piece) => new JsonObject { [TextName] = piece }.ToJsonString() + "\n";
+
+    public static string Done(JsonObject envelope) => new JsonObject { [DoneName] = envelope.DeepClone() }.ToJsonString() + "\n";
+}
+
+// The Logs line for a function that refused its caller or failed: "evaluate-run-step failed: InvalidOperationException: …".
+public static class FunctionFailureLine
+{
+    public static string For(string functionName, string what, Exception? fault, string? reason = null)
+        => fault is null
+            ? $"{functionName} {what}: {reason}".TrimEnd(' ', ':')
+            : $"{functionName} {what}: {fault.GetType().Name}: {fault.Message}";
+}

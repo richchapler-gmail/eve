@@ -1,0 +1,1583 @@
+﻿using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using Azure.Core;
+using eve.Functions;
+using eve.Providers;
+
+namespace eve.Tests;
+
+// The Enrich function in evefunctionapp, executed with no network: Data Explorer is a script that answers by what each query contains.
+// Covers recall by noun and by meaning, packing, the embedding, the hosting and the logs outcome.
+public sealed class EnrichFunctionTests
+{
+    private const string KustoUri = "https://evedataexplorer.westus3.kusto.windows.net";
+    private const string Prompt = "Rex brought a dead frog into the house tonight";
+    private static readonly double[] Vector = [0.125, -0.25, 0.5];
+    private const string User = "user-1";
+
+    // ---- reading fnPack's choice ----
+
+    // Enrich keeps no more of fnPack's closest turns than fnPack returns, and falls back to the same settings fnPack chose with.
+    [Fact]
+    public void EnrichReadsFnPacksTurnsAndFallsBackToTheSameSettings()
+    {
+        Assert.True(eve.Data.PackFunction.MeaningShown >= EnrichPrompt.MaxSimilarCandidates);
+        var empty = EnrichPrompt.ReadPack([]);
+        Assert.Equal((eve.Data.RecallSimilarity.Default, eve.Data.RecallPackedTurns.Default, eve.Data.RecallEveWeight.Default),
+            (empty.Threshold, empty.Cap, empty.EveWeight));
+    }
+
+    // The record says how many turns before fnPack walked back, as fnPack read the setting, and Enrich Settings' default when fnPack did not say.
+    [Theory]
+    [InlineData(1, 1)] // fnPack's own Before
+    [InlineData(null, eve.Data.RecallPrecedingTurns.Default)] // an fnPack that does not yet write it
+    public void The_record_says_how_many_turns_before_fnpack_packed(int? before, int expected)
+    {
+        var row = Pack("packed", "t1", order: 1, similarity: 0.6);
+        row["Before"] = before;
+
+        Assert.Equal(expected, EnrichPrompt.ReadPack([row]).TurnsBefore);
+    }
+
+    // A packed turn keeps fnPack's ranking of it: Hits, Score By Sentence and each word's best score with its pair.
+    [Fact]
+    public void A_packed_turn_keeps_how_fnpack_ranked_it()
+    {
+        var row = Pack("packed", "t1", order: 1, similarity: 1.0, noun: "maria");
+        row["Hits"] = 1;
+        row["SentenceSimilarity"] = 0.405;
+        row["Terms"] = new JsonArray(
+            new JsonObject { ["Word"] = "maria", ["Similarity"] = 1.0, ["Match"] = "Noun>Noun" },
+            new JsonObject { ["Word"] = "european", ["Similarity"] = 0.312, ["Match"] = "Location>Sentence" });
+
+        var turn = EnrichPrompt.ReadPack([row]).Packed[0];
+
+        Assert.Equal(1, turn["hits"]!.GetValue<int>());
+        Assert.Equal(0.405, turn["sentenceSimilarity"]!.GetValue<double>());
+        Assert.Equal("european Location>Sentence 0.312", $"{turn["terms"]![1]!["word"]} {turn["terms"]![1]!["match"]} {turn["terms"]![1]!["similarity"]}");
+    }
+
+    // A packed turn keeps the Word Sum fnPack ranked it by, and each word's share of turns and the weight that share gives it.
+    [Fact]
+    public void A_packed_turn_keeps_its_word_sum_and_each_words_weight()
+    {
+        var row = Pack("packed", "t1", order: 1, similarity: 1.0, noun: "european");
+        row["WordSum"] = 1.0538;
+        row["Terms"] = new JsonArray(new JsonObject { ["Word"] = "european", ["Similarity"] = 1.0, ["Match"] = "Location>Within", ["Share"] = 0.96, ["Weight"] = 1.041667 });
+
+        var turn = EnrichPrompt.ReadPack([row]).Packed[0];
+
+        Assert.Equal(1.0538, turn["wordSum"]!.GetValue<double>());
+        Assert.Equal(0.96, turn["terms"]![0]!["share"]!.GetValue<double>());
+        Assert.Equal(1.041667, turn["terms"]![0]!["weight"]!.GetValue<double>());
+    }
+
+    // A packed transcript is packed whole, however long, so the model reads what was said rather than its first 400 characters.
+    [Fact]
+    public void A_packed_transcript_is_packed_whole()
+    {
+        string text = new('x', 401);
+
+        var turn = EnrichPrompt.ReadPack([Pack("packed", "past", order: 1, similarity: 0.6, prompt: text, response: text)]).Packed[0];
+        Assert.Equal(text, turn["prompt"]!.GetValue<string>());
+        Assert.Equal(text, turn["response"]!.GetValue<string>());
+    }
+
+    // ---- ranking in C# ----
+
+    private static eve.Data.SaidTurn Turn(string id, int minute, string previous = "")
+        => new(id, new DateTimeOffset(2026, 10, 10, 18, minute, 0, TimeSpan.Zero), $"2026-10-10T18:{minute:00}:00Z", "c1", previous, id + " said", id + " heard", true);
+
+    private static List<JsonObject> Ranked(IReadOnlyList<eve.Data.SaidTurn> said, IReadOnlyList<eve.Data.PileScore> pile, int cap = 5, int before = 0,
+        IReadOnlyList<(string, string, string)>? within = null, double rarityBar = 0.9, double deviations = 0)
+        => eve.Data.RankTurns.Rank(new eve.Data.RankInputs([], ["maria", "european"], said, pile, within ?? [], [("european", "europe")], [],
+            new eve.Data.RankSettings(0.3, cap, 1.0, before, rarityBar, deviations)));
+
+    // The record's defaults are Enrich Settings' defaults, so a caller that names neither ranks as a turn with nothing saved does.
+    [Fact]
+    public void The_rank_settings_defaults_are_the_saved_settings_defaults()
+    {
+        var settings = new eve.Data.RankSettings(0.3, 5, 1.0, 0);
+
+        Assert.Equal(eve.Data.RecallRankSetting.RarityBar.Default, settings.RarityBar);
+        Assert.Equal(0, settings.PackDeviations);
+    }
+
+    // A word's weight counts only the turns it is found in at the rarity bar, so a word every turn holds loosely but one turn holds exactly
+    // weighs as rare; at the pack bar it would be in every turn and weigh the same as any other.
+    [Theory]
+    [InlineData(0.9, 50.0)]  // near-exact: found in one of the two turns
+    [InlineData(0.3, 100.0)] // the pack bar: found in both
+    public void A_words_share_counts_turns_at_the_rarity_bar(double rarityBar, double share)
+    {
+        var said = new[] { Turn("a", 1), Turn("b", 2) };
+        var pile = new[] { new eve.Data.PileScore("a", "Noun>Noun", "maria", "maria", 1.0, 1.0, null), new eve.Data.PileScore("b", "Noun>Noun", "maria", "mary", 0.5, 0.5, null) };
+
+        var rows = Ranked(said, pile, rarityBar: rarityBar);
+
+        Assert.Equal(share, rows.First(row => row["TurnId"]?.GetValue<string>() == "a")["Terms"]![0]!["Share"]!.GetValue<double>());
+    }
+
+    // Above zero deviations a turn that cleared the similarity bar is still not packed when its Word Sum is under the mean plus that spread.
+    [Theory]
+    [InlineData(0.0, new[] { "packed", "packed" })]     // none: the cap alone decides
+    [InlineData(0.5, new[] { "packed", "not picked" })] // the weaker turn stands under the line
+    public void A_turn_under_the_deviation_line_is_not_packed(double deviations, string[] outcomes)
+    {
+        var said = new[] { Turn("a", 1), Turn("b", 2) };
+        var pile = new[] { new eve.Data.PileScore("a", "Noun>Noun", "maria", "maria", 0.9, 0.9, null), new eve.Data.PileScore("b", "Noun>Noun", "maria", "maria", 0.5, 0.5, null) };
+
+        var rows = Ranked(said, pile, deviations: deviations);
+
+        Assert.Equal(outcomes, rows.Select(row => row["Outcome"]!.GetValue<string>()).ToArray());
+    }
+
+    // The line is the mean plus that many population standard deviations of the Word Sums.
+    [Fact]
+    public void The_pack_line_is_the_mean_plus_the_deviations()
+        => Assert.Equal(3.0, eve.Data.RankTurns.PackLine([1.0, 3.0], 1.0));
+
+    // A word found in most turns counts for little and a rare one decides, so the turn that names a place in Europe outranks the turns that
+    // only name Maria, though both match one word perfectly.
+    [Fact]
+    public void The_rare_words_turn_outranks_the_common_words_turns()
+    {
+        var said = new[] { Turn("spain", 1), Turn("maria-1", 2), Turn("maria-2", 3) };
+        var pile = new[]
+        {
+            new eve.Data.PileScore("maria-1", "Noun>Noun", "maria", "maria", 1.0, 1.0, null),
+            new eve.Data.PileScore("maria-2", "Noun>Noun", "maria", "maria", 1.0, 1.0, null),
+            new eve.Data.PileScore("spain", "Noun>Noun", "maria", "she", 0.29, 0.29, null),
+        };
+
+        var rows = Ranked(said, pile, within: [("spain", "spain", "europe")]);
+
+        Assert.Equal("spain", rows.First(row => row["Outcome"]!.GetValue<string>() == "packed")["TurnId"]!.GetValue<string>());
+        Assert.Equal(1, rows.Single(row => row["TurnId"]?.GetValue<string>() == "spain")["MeaningRank"]!.GetValue<int>());
+    }
+
+    // Past the cap a picked turn is cut, not packed, and says so.
+    [Fact]
+    public void A_turn_past_the_cap_is_cut()
+    {
+        var said = new[] { Turn("a", 1), Turn("b", 2) };
+        var pile = new[] { new eve.Data.PileScore("a", "Noun>Noun", "maria", "maria", 0.9, 0.9, null), new eve.Data.PileScore("b", "Noun>Noun", "maria", "maria", 0.8, 0.8, null) };
+
+        var rows = Ranked(said, pile, cap: 1);
+
+        Assert.Equal(["packed", "cut"], rows.Select(row => row["Outcome"]!.GetValue<string>()).ToArray());
+        Assert.StartsWith("cut, picked 2 with a cap of 1", rows[1]["Reason"]!.GetValue<string>());
+    }
+
+    // A packed turn brings the turns before it, by the turn it recorded following or else the one before it in its conversation.
+    [Theory]
+    [InlineData("", "two")]     // no turn recorded: the latest earlier one in the conversation
+    [InlineData("one", "one")] // the turn it recorded following, though another came between
+    public void The_turn_before_is_the_recorded_one_or_the_one_before_it(string previous, string expected)
+    {
+        var said = new[] { Turn("one", 1), Turn("two", 2), Turn("three", 3, previous) }.ToDictionary(turn => turn.TurnId);
+
+        Assert.Equal([(expected, 1)], eve.Data.RankTurns.WalkBack("three", said, 1));
+    }
+
+    // A caller that asks for progress hears from Enrich as it runs, and last of all a status with every step that ran marked done.
+    [Fact]
+    public async Task Enrich_reports_its_steps_while_it_runs()
+    {
+        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))], Said = [SaidRow("past-1")], Pile = [PileRow("past-1", "frog", 0.6)] };
+        var heard = new ConcurrentQueue<JsonObject>();
+
+        await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "current", userId: User, progress: (status, _) => { heard.Enqueue(status); return Task.CompletedTask; }, embed: kusto.EmbedAsync);
+
+        var last = heard.Last();
+        var states = last["steps"]!.AsArray().ToDictionary(step => step!["name"]!.GetValue<string>(), step => step!["state"]!.GetValue<string>());
+        Assert.True(heard.Count >= 2);
+        Assert.Equal("done", states[EnrichPrompt.StepQueryTranscripts]);
+        Assert.Equal("done", states[EnrichPrompt.StepEnrich]);
+    }
+
+    // ---- packing ----
+
+    // A recalled turn's time is packed in the speaker's zone, so the model reads it as the person lived it.
+    [Fact]
+    public async Task A_recalled_timestamp_is_packed_in_the_speakers_time_zone()
+    {
+        var kusto = new ScriptedKusto
+        {
+            Words = [("frog", "Noun", new JsonArray(0.5))],
+            Said = [SaidRow("past-1", "2026-10-13T00:27:27.5147925Z", "A frog visited", "I remember it")],
+            Pile = [PileRow("past-1", "frog", 0.6)],
+        };
+
+        var result = await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "", "America/Chicago", userId: User, embed: kusto.EmbedAsync);
+
+        Assert.Contains("| 2026-10-12 19:27 | you | A frog visited |", result["enrichedPrompt"]!.GetValue<string>());
+    }
+
+    // A zone id converts a stored instant for the Packed Prompt.
+    [Theory]
+    [InlineData("Pacific Standard Time", "2026-10-12 17:27")] // a Windows id .NET resolves itself
+    [InlineData("America/Chicago", "2026-10-12 19:27")] // an IANA id
+    [InlineData("India Standard Time", "2026-10-13 05:57")] // a Windows id whose ICU name is a retired link, mapped to its current name
+    [InlineData("india standard time", "2026-10-13 05:57")] // the same id lowercased, matched as Python's casefold did
+    [InlineData("Nepal Standard Time", "2026-10-13 06:12")] // a quarter-hour offset through the retired-name map
+    public void A_time_zone_id_is_converted_for_packed_recall(string zone, string expected)
+        => Assert.Equal(expected, EnrichPrompt.FormatRecalledDatetime("2026-10-13T00:27:27.5147925Z", zone));
+
+    // With no zone or an unknown one the time is said in UTC, to the minute, rather than a wrong local time or the stored seven-digit text.
+    [Theory]
+    [InlineData("")] // no zone was sent
+    [InlineData("Unknown/Zone")] // a zone no tz database knows
+    public void A_missing_or_unknown_zone_says_the_time_in_utc(string zone)
+    {
+        var turn = new JsonObject { ["dateTime"] = "2026-10-13T00:27:27.5147925Z", ["prompt"] = "A frog", ["response"] = "I remember it" };
+
+        Assert.Contains("| 2026-10-13 00:27 UTC |", EnrichPrompt.PackPrompt("Ask", [turn], timeZone: zone));
+    }
+
+    // A time that is not an ISO instant is kept as written, rather than lost.
+    [Theory]
+    [InlineData("not a time")] // prose
+    [InlineData("10/13/2026 00:27")] // a culture-shaped date Python's fromisoformat refuses
+    public void Text_that_is_not_an_iso_instant_is_kept_as_it_is(string text)
+        => Assert.Equal(text, EnrichPrompt.FormatRecalledDatetime(text, "America/Chicago"));
+
+    // The Packed Prompt is the prompt, Analyze's time lines, then the recalled turns as a table, so the model reads memory as memory.
+    [Fact]
+    public void The_prompt_is_markdown_with_analyzes_time_lines_then_the_turns_as_a_table()
+    {
+        var findings = new JsonObject?[]
+        {
+            Finding("when, said", "2026-10-12 14:00"),
+            Finding("when, happens", "Mon 2026-10-19 09:00"),
+        };
+        var turn = new JsonObject
+        {
+            ["turnId"] = "old-1",
+            ["timestamp"] = "2026-10-10T18:00:00Z",
+            ["dateTime"] = "2026-10-10T18:00:00Z",
+            ["score"] = 2,
+            ["sharedNouns"] = new JsonArray("frog", "moose"),
+            ["prompt"] = "A frog and moose",
+            ["response"] = "They were in the yard",
+        };
+
+        Assert.Equal(
+            "Ask\n\n**when**: 2026-10-12 14:00\n**when, happens**: Mon 2026-10-19 09:00\n\n"
+                + "| When | Who | Said |\n| --- | --- | --- |\n"
+                + "| 2026-10-10 18:00 UTC | you | A frog and moose |\n| 2026-10-10 18:00 UTC | eve | They were in the yard |",
+            EnrichPrompt.PackPrompt("Ask", [turn], findings));
+    }
+
+    // Every instruction in force goes right after the prompt, before any memory, so it is read first; Analyze's time lines are not packed.
+    [Fact]
+    public async Task The_instructions_are_packed_right_after_the_prompt()
+    {
+        var kusto = new ScriptedKusto
+        {
+            Instructions = [new JsonObject { ["Id"] = "no-closing-question", ["Text"] = "Do not close with a question." }],
+        };
+
+        var result = await EnrichPrompt.EnrichCoreAsync("Ask about a frog", [Finding("when, said", "2026-10-12 14:00")], kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
+
+        Assert.Equal(
+            "Ask about a frog\n\nInstructions: Do not close with a question.",
+            result["enrichedPrompt"]!.GetValue<string>());
+    }
+
+    // enrich_prompt, for now, is the prompt and the instructions in force and nothing else: no recall, no vectors, no trace.
+    [Theory]
+    [InlineData("frog", null, true, "a prompt, the instructions read")]
+    [InlineData("frog", "Azure Data Explorer answered 503", true, "the instructions could not be read, so none are packed and it says why")]
+    [InlineData("  ", null, false, "an empty prompt, which has nothing to pack")]
+    public void Enrich_prompt_packs_the_prompt_with_the_instructions_alone(string prompt, string? error, bool ok, string equivalenceClass)
+    {
+        string[] instructions = error is null ? ["Be brief."] : [];
+
+        var packed = EnrichEntryPoints.PackedWithInstructions(prompt, instructions, error);
+
+        Assert.True(packed["ok"]!.GetValue<bool>() == ok, equivalenceClass);
+        Assert.Equal(EnrichPrompt.WithInstructions(prompt, instructions), packed["enrichedPrompt"]!.GetValue<string>());
+        Assert.DoesNotContain(packed, pair => pair.Key is "promptEmbedding" or "steps" or "packedTurns");
+    }
+
+    // enrich_prompt hands back the prompt's nouns, its places and each step's start and end within the call beside the instructions, and a parse that fails or a prompt with nothing
+    // to parse still packs the instructions.
+    [Theory]
+    [InlineData("I got my dogs a toy", false, new[] { "dogs", "toy" }, "a prompt whose nouns parse_nouns finds")]
+    [InlineData("I got my dogs a toy", true, new string[0], "parse_nouns refused, so no nouns and the reason, the instructions still packed")]
+    [InlineData("  ", false, new string[0], "an empty prompt, which parse_nouns does not ask about")]
+    public async Task Enrich_prompt_returns_the_nouns_and_each_steps_time(string prompt, bool parseFails, string[] nouns, string equivalenceClass)
+    {
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        Task<IReadOnlyList<JsonObject>> Query(string query, CancellationToken token)
+        {
+            asked.Enqueue(query);
+            if (query == eve.Data.InstructionTable.ActiveQuery)
+                return Task.FromResult<IReadOnlyList<JsonObject>>([new JsonObject { ["Text"] = "Be brief." }]);
+            if (parseFails)
+                throw new InvalidOperationException("Azure Data Explorer answered 503.");
+            if (query.Contains("parse_locations(Texts)", StringComparison.Ordinal))
+                return Task.FromResult<IReadOnlyList<JsonObject>>([new JsonObject { ["Name"] = "Paris", ["Location"] = "Paris" }]);
+            return Task.FromResult<IReadOnlyList<JsonObject>>([new JsonObject { ["Noun"] = "dogs" }, new JsonObject { ["Noun"] = "toy" }, new JsonObject { ["Noun"] = "dogs" }]);
+        }
+
+        var packed = await EnrichEntryPoints.EnrichPromptCoreAsync(prompt, Query, CancellationToken.None);
+
+        Assert.Equal(string.Join(" | ", nouns), packed["nouns"]!.GetValue<string>());
+        Assert.True(packed.ContainsKey("nounError") == parseFails, equivalenceClass);
+        Assert.True(packed.ContainsKey("locationError") == parseFails, equivalenceClass);
+        Assert.Equal(prompt.Trim().Length > 0 && !parseFails ? "paris" : "", packed["locations"]!.GetValue<string>());
+        Assert.Equal(EnrichPrompt.WithInstructions(prompt, ["Be brief."]), packed["enrichedPrompt"]!.GetValue<string>());
+        Assert.Equal(prompt.Trim().Length > 0 ? 3 : 1, asked.Count);
+        long total = packed["totalMs"]!.GetValue<long>();
+        foreach (string name in new[] { EnrichEntryPoints.GetInstructionsStep, EnrichEntryPoints.ParseNounsStep, EnrichEntryPoints.ParseLocationsStep })
+        {
+            var (start, end) = StepTimes(packed, name);
+            Assert.True(0 <= start && start <= end && end <= total, $"{equivalenceClass}: {name} runs {start} to {end} of {total}");
+        }
+    }
+
+    // A step's start and end read back from enrich_prompt's steps, a line each.
+    private static (long Start, long End) StepTimes(JsonObject packed, string name)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(packed["steps"]!.GetValue<string>(), $@"(?m)^{name}: \d+ ms \((\d+)–(\d+)\)$");
+        Assert.True(match.Success, $"steps names {name}");
+        return (long.Parse(match.Groups[1].Value), long.Parse(match.Groups[2].Value));
+    }
+
+    // A place said as GeoNames calls it is named once, and one said otherwise names what it is.
+    [Theory]
+    [InlineData("texas", "texas", "texas", "said as GeoNames calls it")]
+    [InlineData("european", "europe", "european → europe", "said otherwise")]
+    public void Enrich_prompt_names_a_place_once_unless_it_was_said_otherwise(string name, string location, string expected, string equivalenceClass)
+        => Assert.True(EnrichEntryPoints.LocationShown((name, location)) == expected, equivalenceClass);
+
+    // The prompt's vector: a prompt the cache holds is not embedded again, a prompt it does not hold is embedded once and appended, and a cache
+    // that cannot be read still lets the prompt be embedded, saying why.
+    [Theory]
+    [InlineData("cached", false, "cached", 0, 0, "a prompt the cache already holds")]
+    [InlineData("absent", false, "embedded", 1, 1, "a prompt the cache does not hold")]
+    [InlineData("absent", true, "embedded", 1, 1, "a cache that cannot be read")]
+    public async Task Enrich_prompt_takes_the_prompts_vector_from_the_cache_or_embeds_and_appends_it(
+        string cache, bool cacheFails, string source, int embedded, int appended, string equivalenceClass)
+    {
+        int embedCalls = 0;
+        var sent = new ConcurrentQueue<string>();
+        Task<IReadOnlyList<JsonObject>> Query(string query, CancellationToken token)
+        {
+            if (!query.StartsWith(eve.Data.TextCache.CheckFunction + "(", StringComparison.Ordinal))
+                return Task.FromResult<IReadOnlyList<JsonObject>>([]);
+            if (cacheFails)
+                throw new InvalidOperationException("Azure Data Explorer answered 503.");
+            return Task.FromResult<IReadOnlyList<JsonObject>>(cache == "cached"
+                ? [new JsonObject { ["Text"] = Prompt, ["Embedding"] = new JsonArray(Vector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()) }]
+                : []);
+        }
+        Task<IReadOnlyList<TextEmbedding>> Embed(IReadOnlyList<string> texts, CancellationToken token)
+        {
+            Interlocked.Increment(ref embedCalls);
+            return Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding([.. Vector], string.Empty)).ToArray());
+        }
+        Task Send(IReadOnlyList<byte[]> records, CancellationToken token)
+        {
+            foreach (var record in records)
+                sent.Enqueue(Encoding.UTF8.GetString(record));
+            return Task.CompletedTask;
+        }
+
+        var packed = await EnrichEntryPoints.EnrichPromptCoreAsync(Prompt, Query, CancellationToken.None, Embed, Send, DateTimeOffset.UnixEpoch);
+
+        Assert.True(embedCalls == embedded, equivalenceClass);
+        Assert.True(sent.Count == appended, equivalenceClass);
+        Assert.All(sent, record => Assert.Equal(Prompt, JsonNode.Parse(record)!["Entity"]!.GetValue<string>()));
+        Assert.All(sent, record => Assert.Equal(eve.Data.SendEvent.EntityVectorKind, JsonNode.Parse(record)![eve.Data.SendEvent.RecordKindField]!.GetValue<string>()));
+        Assert.Equal($"3 dims: 0.1250 | -0.2500 | 0.5000 ({source})", packed["embedding"]!.GetValue<string>());
+        Assert.True(packed.ContainsKey("cacheError") == cacheFails, equivalenceClass);
+        StepTimes(packed, EnrichEntryPoints.CheckCacheStep);
+        Assert.True(packed["steps"]!.GetValue<string>().Contains(EnrichEntryPoints.EmbedTextStep, StringComparison.Ordinal) == (embedded > 0), equivalenceClass);
+    }
+
+    // enrich_prompt recalls for the person the gateway names, as enrich_prompt does, and shows the Packed Prompt and one line for each part of it.
+    [Fact]
+    public async Task Enrich_prompt_recalls_for_the_person_named_and_shows_it_in_lines()
+    {
+        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))], Said = [SaidRow("past-1", prompt: "My frog is Kermit", response: "Noted")], Pile = [PileRow("past-1", "frog", 0.6)] };
+
+        var shown = await EnrichEntryPoints.EnrichPromptCoreAsync(Prompt, kusto.QueryAsync, CancellationToken.None, kusto.EmbedAsync, userId: User);
+
+        Assert.True(shown["ok"]!.GetValue<bool>());
+        Assert.Contains("My frog is Kermit", shown["enrichedPrompt"]!.GetValue<string>());
+        Assert.Equal("1 packed, 0 Turn Before", shown["turns"]!.GetValue<string>());
+        string report = shown["report"]!.GetValue<string>();
+        Assert.Contains("you: My frog is Kermit", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("Not Packed", report, StringComparison.Ordinal);
+        Assert.True(report.IndexOf("you: My frog is Kermit", StringComparison.Ordinal) < report.IndexOf(eve.Data.PackedPromptReport.SectionRule + "\nWhy Packed", StringComparison.Ordinal));
+        Assert.Contains(EnrichPrompt.StepQueryTranscripts, shown["steps"]!.GetValue<string>());
+        Assert.False(shown.ContainsKey("recallError"));
+    }
+
+    // A place the prompt names is said on its own line rather than among the nouns, and the turns not picked are not shown at all.
+    [Fact]
+    public void A_recall_shows_its_places_apart_and_the_turns_it_did_not_pick()
+    {
+        var result = new JsonObject
+        {
+            ["lookup"] = new JsonObject { ["terms"] = new JsonArray("dogs", "dallas"), ["places"] = new JsonArray(new JsonObject { ["name"] = "dallas", ["location"] = "dallas" }) },
+            ["similarityThreshold"] = 0.3,
+            ["similarCandidates"] = new JsonArray(new JsonObject { ["turnId"] = "old-1", ["noun"] = "dogs", ["similarity"] = 0.2, ["dateTime"] = "2026-10-10T18:00:00Z", ["prompt"] = "My dog Max", ["response"] = "Noted" }),
+        };
+
+        var shown = EnrichEntryPoints.RecallShown(result);
+
+        Assert.Equal("dogs", shown["nouns"]!.GetValue<string>());
+        Assert.Equal("dallas", shown["locations"]!.GetValue<string>());
+        Assert.Null(shown["turnsWeighed"]);
+    }
+
+    // The Packed Prompt holds every row exactly as packed, each turn before at its place, and nothing else; why each turn was packed, and the closest
+    // left out, come after the rule, so a score is never read as memory. Run reads the same report.
+    [Fact]
+    public void The_packed_prompt_report_keeps_what_was_packed_apart_from_why()
+    {
+        string packed = "how many dogs\n\nInstructions: Be brief.\n\n" + eve.Data.PackedTable.Header + "\n" + eve.Data.PackedTable.Rule + "\n"
+            + eve.Data.PackedTable.Row("2026-10-10 17:59 UTC", "you", "I adopted a husky") + "\n" + eve.Data.PackedTable.Row("2026-10-10 17:59 UTC", "eve", "Congratulations") + "\n"
+            + eve.Data.PackedTable.Row("2026-10-10 18:00 UTC", "you", "My dog Max") + "\n" + eve.Data.PackedTable.Row("2026-10-10 18:00 UTC", "eve", "Noted");
+        var term = new JsonObject { ["word"] = "dogs", ["similarity"] = 1.0, ["matched"] = "dog", ["lane"] = "Prompt", ["weight"] = 1.5, ["share"] = 0.67 };
+        var recall = new JsonObject
+        {
+            ["packedTurns"] = new JsonArray(
+                new JsonObject { ["turnId"] = "t1", ["dateTime"] = "2026-10-10T17:59:00Z", ["packReason"] = eve.Data.PrecedingPairs.Reason("t2"), ["prompt"] = "I adopted a husky", ["response"] = "Congratulations" },
+                new JsonObject { ["turnId"] = "t2", ["dateTime"] = "2026-10-10T18:00:00Z", ["packScore"] = "1.000", ["packReason"] = "found", ["wordSum"] = 1.5, ["terms"] = new JsonArray(term.DeepClone()), ["prompt"] = "My dog Max", ["response"] = "Noted" }),
+            ["cutTurns"] = new JsonArray(
+                new JsonObject { ["turnId"] = "t9", ["dateTime"] = "2026-10-09T08:00:00Z", ["wordSum"] = 0.2, ["terms"] = new JsonArray(term.DeepClone()), ["prompt"] = "My cat", ["response"] = "Noted" }),
+        };
+
+        Assert.Equal(
+            "Packed Prompt\nhow many dogs\n\nInstructions: Be brief.\n\nSelection #1\n"
+            + "Turn Before · 2026-10-10 17:59 UTC · you: I adopted a husky\nTurn Before · 2026-10-10 17:59 UTC · eve: Congratulations\n"
+            + "2026-10-10 18:00 UTC · you: My dog Max\n2026-10-10 18:00 UTC · eve: Noted\n"
+            + eve.Data.PackedPromptReport.SectionRule + "\n"
+            + "Why Packed\nSelection #1, Word Sum 1.5000, with 1 Turn Before\n  looking for dogs, found dog in Prompt, 1.000 × 1.5000 (in 0.67% of turns)\n\n"
+            + "Not Packed, closest first\n  2026-10-09 08:00 UTC, Word Sum 0.2000: You said: My cat",
+            eve.Data.PackedPromptReport.Of(packed, recall.ToJsonString()).Text());
+    }
+
+    // A recall that fails never costs Claude its answer: the instructions are packed alone and the failure is said.
+    [Fact]
+    public async Task Enrich_prompt_packs_the_instructions_alone_when_recall_fails()
+    {
+        var kusto = new ScriptedKusto();
+
+        var shown = await EnrichEntryPoints.EnrichPromptCoreAsync(Prompt, kusto.QueryAsync, CancellationToken.None,
+            (_, _) => throw new HttpRequestException("Connection refused"), userId: User);
+
+        Assert.Equal(Prompt, shown["enrichedPrompt"]!.GetValue<string>());
+        Assert.Contains("Connection refused", shown["recallError"]!.GetValue<string>());
+    }
+
+    // A vector is shown by its size and first three numbers, with an ellipsis only when there are more.
+    [Theory]
+    [InlineData(3, "3 dims: 0.1250 | -0.2500 | 0.5000", "no more than three numbers")]
+    [InlineData(5, "5 dims: 0.1250 | -0.2500 | 0.5000 …", "more than three numbers")]
+    [InlineData(0, "", "no vector")]
+    public void A_cached_vector_is_shown_by_its_size_and_first_numbers(int count, string expected, string equivalenceClass)
+        => Assert.True(eve.Data.TextCache.Shown(Enumerable.Range(0, count).Select(index => index < 3 ? Vector[index] : 1d).ToArray()) == expected, equivalenceClass);
+
+    // check_cache's rows are read by one reader for the function app and the Cache page alike, so a row with no text or no vector is no hit on either.
+    [Theory]
+    [InlineData("{\"Text\":\"dog\",\"Embedding\":[0.125,-0.25]}", 1, "a text with its vector")]
+    [InlineData("{\"Text\":\"\",\"Embedding\":[0.125]}", 0, "a row with no text")]
+    [InlineData("{\"Text\":\"dog\",\"Embedding\":[]}", 0, "a text with an empty vector")]
+    public void Check_cache_rows_are_read_as_each_texts_vector(string row, int expected, string equivalenceClass)
+        => Assert.True(eve.Data.TextCache.ReadVectors([(JsonObject)JsonNode.Parse(row)!]).Count == expected, equivalenceClass);
+
+    // The Cache page searches before it pages and reads one row past the page, so Older knows there is more and a match on a later page is found.
+    [Fact]
+    public void Cache_page_query_searches_then_pages_one_row_past()
+    {
+        string query = eve.Data.TextCache.NewestQuery(50, 50, " dog ");
+        string filter = $"| where Entity contains {eve.Data.KustoText.Quote("dog")}";
+        Assert.True(query.IndexOf(filter, StringComparison.Ordinal) < query.IndexOf("| where RowNumber > 50", StringComparison.Ordinal));
+        Assert.Contains("| take 51", query);
+        Assert.DoesNotContain("contains", eve.Data.TextCache.NewestQuery(0, 50, "  "));
+    }
+
+    // get_instructions, parse_nouns and parse_locations are all asked before any answers, so enrich_prompt takes the slowest rather than their sum, and their times overlap.
+    [Fact]
+    public async Task Enrich_prompt_runs_its_three_steps_side_by_side()
+    {
+        int asked = 0;
+        var bothAsked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<IReadOnlyList<JsonObject>> Query(string query, CancellationToken token)
+        {
+            if (Interlocked.Increment(ref asked) == 3)
+                bothAsked.TrySetResult();
+            await bothAsked.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+            return [];
+        }
+
+        var packed = await EnrichEntryPoints.EnrichPromptCoreAsync("I got my dogs a toy", Query, CancellationToken.None);
+
+        Assert.True(bothAsked.Task.IsCompletedSuccessfully);
+        long Of(string step, string end) => end == "startMs" ? StepTimes(packed, step).Start : StepTimes(packed, step).End;
+        Assert.True(Of(EnrichEntryPoints.ParseNounsStep, "startMs") <= Of(EnrichEntryPoints.GetInstructionsStep, "endMs"));
+        Assert.True(Of(EnrichEntryPoints.GetInstructionsStep, "startMs") <= Of(EnrichEntryPoints.ParseNounsStep, "endMs"));
+        Assert.True(Of(EnrichEntryPoints.ParseLocationsStep, "startMs") <= Of(EnrichEntryPoints.GetInstructionsStep, "endMs"));
+        Assert.False(packed.ContainsKey("instructionError"));
+        Assert.False(packed.ContainsKey("nounError"));
+    }
+
+    // Enrich's parse reads parse_nouns beside parse_locations and keeps the rule one query once applied: a word both find is a place.
+    [Theory]
+    [InlineData("dogs", "", "dogs:Noun:", "a noun no place names")]
+    [InlineData("paris", "paris", "paris:Location:paris", "a noun that is also a place, which is a place")]
+    [InlineData("", "boston", "boston:Location:boston", "a place parse_nouns did not find, added after the nouns")]
+    public void Enrichs_parse_makes_a_word_both_find_a_place(string noun, string place, string expected, string equivalenceClass)
+    {
+        string[] nouns = noun.Length > 0 ? [noun] : [];
+        (string Name, string Location)[] places = place.Length > 0 ? [(place, place)] : [];
+
+        var terms = EnrichPrompt.MergeParsed(nouns, places);
+
+        Assert.True(terms.Select(term => $"{term.Noun}:{term.Kind}:{term.Location}").SequenceEqual([expected]), equivalenceClass);
+    }
+
+    // get_instructions runs beside the prompt's vector and recall rather than ahead of them, and its instructions are packed either way.
+    [Fact]
+    public async Task Get_instructions_runs_beside_recall_and_is_packed()
+    {
+        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<string>();
+
+        await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
+        {
+            asked.Enqueue(query);
+            return kusto.QueryAsync(query, token);
+        }, userId: User, embed: kusto.EmbedAsync);
+
+        Assert.Contains(eve.Data.InstructionTable.ActiveQuery, asked);
+        Assert.Contains(asked, query => query.StartsWith("check_cache("));
+    }
+
+    // The when line packed is the highest scoring, then the best ranked, and a blank one is never packed.
+    [Fact]
+    public void The_best_when_line_is_the_highest_score_then_the_lowest_rank()
+    {
+        var lines = EnrichPrompt.WhenLines(
+        [
+            Finding("when, said", "low score", score: 1, rank: 1),
+            Finding("When, Said", "high score, rank two", score: 3, rank: 2),
+            Finding("when, said", "high score, rank one", score: 3, rank: 1),
+            Finding("when, said", "   ", score: 9, rank: 1),
+        ]);
+
+        Assert.Equal(["**when**: high score, rank one"], lines);
+    }
+
+    // A row that did not run says "did not run" where a time would be, so it never becomes a when line, however it scores.
+    [Fact]
+    public void A_when_row_that_did_not_run_is_not_a_when_line()
+    {
+        var failed = Finding("when, happens", "did not run", score: 9, rank: 1);
+        failed["unread"] = "the query timed out";
+
+        var lines = EnrichPrompt.WhenLines([failed, Finding("when, said", "2026-10-12 14:00")]);
+
+        Assert.Equal(["**when**: 2026-10-12 14:00"], lines);
+    }
+
+    // With no turn recalled the prompt goes as it came: Analyze's when-lines are metadata, never packed.
+    [Fact]
+    public async Task No_match_packs_the_prompt_alone()
+    {
+        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))], Said = [SaidRow("far")], Pile = [PileRow("far", "frog", 0.1)] };
+
+        var result = await EnrichPrompt.EnrichCoreAsync("Ask about a frog", [Finding("when, said", "2026-10-12 14:00")], kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
+
+        Assert.Equal("Ask about a frog", result["enrichedPrompt"]!.GetValue<string>());
+        Assert.Empty(result["packedTurns"]!.AsArray());
+    }
+
+    // With nothing recalled and no when line the prompt goes out unchanged.
+    [Fact]
+    public async Task No_match_and_no_when_line_leave_the_prompt_unchanged()
+    {
+        var result = await EnrichPrompt.EnrichCoreAsync("Ask", null, new ScriptedKusto().QueryAsync, userId: User, embed: new ScriptedKusto().EmbedAsync);
+
+        Assert.Equal("Ask", result["enrichedPrompt"]!.GetValue<string>());
+    }
+
+    // A noun embed_text gave no vector matches nothing, so Logs is told which and why, while the turn goes on.
+    [Fact]
+    public async Task A_noun_left_without_a_vector_is_a_warning_in_logs()
+    {
+        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray())] };
+
+        var result = await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
+        var written = EnrichPrompt.WrittenOnly(EnrichPrompt.ToLogLines(result));
+
+        var warning = Assert.Single(written);
+        Assert.Equal("WARN", warning["level"]!.GetValue<string>());
+        Assert.Contains("\"frog\" has no vector", warning["message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    // Enrich's trace holds the nouns, their vectors, the close turns and the exact Packed Prompt, so a turn's memory can be checked.
+    [Fact]
+    public async Task The_trace_holds_the_nouns_their_vectors_the_close_turns_and_the_exact_packed_prompt()
+    {
+        var kusto = new ScriptedKusto
+        {
+            Words = [("frog", "Noun", new JsonArray(0.5, 0.25))],
+            Said = [SaidRow("past-1", prompt: "A frog visited", response: "I remember it")],
+            Pile = [PileRow("past-1", "frog", 0.6)],
+        };
+
+        var result = await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
+        var steps = result["steps"]!.AsArray();
+        var lines = EnrichPrompt.ToLogLines(result);
+
+        Assert.Equal("""["frog"]""", steps[1]!["terms"]!.ToJsonString());
+        Assert.Equal(1, steps[1]!["embedded"]!.GetValue<int>());
+        Assert.Equal("past-1", steps[2]!["turns"]![0]!["turnId"]!.GetValue<string>());
+        Assert.Equal(result["enrichedPrompt"]!.GetValue<string>(), steps[3]!["packedPrompt"]!.GetValue<string>());
+        Assert.Equal(3, steps[0]!["dimensions"]!.GetValue<int>());
+        Assert.Equal("""[{"noun":"frog","embedding":[0.5,0.25],"embeddingError":""}]""", result["nounEmbeddings"]!.ToJsonString());
+        Assert.Contains("embed prompt", lines[0]["message"]!.GetValue<string>());
+        Assert.Contains("3 dimensions", lines[0]["message"]!.GetValue<string>());
+        Assert.Contains("prompt nouns [frog]; 1 embedded", lines[1]["message"]!.GetValue<string>());
+        Assert.Contains("threshold 0.5; candidates: past-1 similarity=0.6 packed", lines[2]["message"]!.GetValue<string>());
+        Assert.Contains(result["enrichedPrompt"]!.GetValue<string>(), lines[3]["message"]!.GetValue<string>());
+    }
+
+    // Enrich's result holds recall and packing alone, in this order, each noun's vector among them; nothing of the answer or the model.
+    [Fact]
+    public async Task Enrich_returns_only_recall_and_packing_data()
+    {
+        var result = await EnrichPrompt.EnrichCoreAsync("Ask", null, new ScriptedKusto().QueryAsync, userId: User, embed: new ScriptedKusto().EmbedAsync);
+
+        Assert.Equal(
+            ["ok", "prompt", "promptEmbedding", "lookup", "nounEmbeddings", "similarTurns", "similarCandidates", "similarityThreshold", "packedTurnCap", "eveWeight", "turnsBefore", "packedTurns", "packedChunks", "cutTurns", "enrichedPrompt", "steps", "totalMs", "instructionsStartMs", "instructionsMs"],
+            result.Select(property => property.Key).ToArray());
+        Assert.Empty(result["nounEmbeddings"]!.AsArray());
+    }
+
+    // ---- the embedding ----
+
+    // The prompt is embedded by embed_text, the one embedding call, and its vector returned.
+    [Fact]
+    public async Task The_prompt_is_embedded_by_embed_text()
+    {
+        var kusto = new ScriptedKusto();
+
+        var result = await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, userId: User, embed: kusto.EmbedAsync);
+
+        Assert.Contains("Rex brought a dead frog into the house tonight", kusto.Embedded);
+        Assert.Equal(Vector, result["promptEmbedding"]!.AsArray().Select(value => value!.GetValue<double>()).ToArray());
+        Assert.Equal(EnrichPrompt.StepEmbed, result["steps"]![0]!["name"]!.GetValue<string>());
+    }
+
+    // Nothing packed reads the prompt's vector, so a slow one does not hold the Packed Prompt; the answer comes without it.
+    [Fact]
+    public async Task A_slow_prompt_vector_does_not_hold_the_packed_prompt()
+    {
+        var kusto = new ScriptedKusto();
+        var release = new TaskCompletionSource();
+        EmbedTexts slow = async (texts, cancellationToken) =>
+        {
+            if (texts.Contains(Prompt))
+                await release.Task.ConfigureAwait(false);
+            return await kusto.EmbedAsync(texts, cancellationToken).ConfigureAwait(false);
+        };
+
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, kusto.QueryAsync, userId: User, embed: slow);
+        release.SetResult();
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Empty(result["promptEmbedding"]!.AsArray());
+        Assert.Contains(Prompt, result["enrichedPrompt"]!.GetValue<string>());
+    }
+
+    // enrich_prompt reads the prompt's vector through the cache enrich_prompt fills, so a prompt either channel embedded is not embedded again.
+    [Fact]
+    public async Task Fn_enrich_takes_a_cached_prompts_vector_without_embedding_it()
+    {
+        var kusto = new ScriptedKusto { Cached = [(Prompt, new JsonArray(0.75, 0.5, -0.125))] };
+
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, kusto.QueryAsync, userId: User, embed: kusto.EmbedAsync);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Equal([0.75, 0.5, -0.125], result["promptEmbedding"]!.AsArray().Select(value => value!.GetValue<double>()).ToArray());
+        Assert.DoesNotContain(Prompt, kusto.Embedded);
+    }
+
+    // No vector for the prompt fails the embed step by name, rather than searching with nothing.
+    [Fact]
+    public async Task No_vector_from_embed_text_fails_the_embed_step()
+    {
+        var kusto = new ScriptedKusto { Embedding = new JsonArray() };
+
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, kusto.QueryAsync, userId: User, embed: kusto.EmbedAsync);
+
+        Assert.False(result["ok"]!.GetValue<bool>());
+        Assert.Equal(EnrichPrompt.StepEmbed, result["failure"]!["step"]!.GetValue<string>());
+        Assert.Equal("embed_text returned no vector for the prompt.", result["failure"]!["message"]!.GetValue<string>());
+        Assert.Null(result["promptEmbedding"]);
+    }
+
+    // A refused embedding's own reason is the failure's detail, so a missing grant reads as one.
+    [Fact]
+    public async Task A_refusal_embed_text_reports_is_the_failure_reason()
+    {
+        var kusto = new ScriptedKusto { Embedding = new JsonArray(), EmbeddingError = "403 PermissionDenied" };
+
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, kusto.QueryAsync, userId: User, embed: kusto.EmbedAsync);
+
+        Assert.Equal(EnrichPrompt.StepEmbed, result["failure"]!["step"]!.GetValue<string>());
+        Assert.Equal("403 PermissionDenied", result["failure"]!["detail"]!.GetValue<string>());
+    }
+
+    // A fault reaching Foundry fails the embed step and says what went wrong, never recall's.
+    [Fact]
+    public async Task A_fault_in_embed_text_names_the_embed_step()
+    {
+        var kusto = new ScriptedKusto();
+
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, kusto.QueryAsync, userId: User,
+            embed: (_, _) => throw new HttpRequestException("Connection refused"));
+
+        Assert.Equal(EnrichPrompt.StepEmbed, result["failure"]!["step"]!.GetValue<string>());
+        Assert.Equal("embed_text could not embed the prompt: Connection refused", result["failure"]!["message"]!.GetValue<string>());
+    }
+
+    // Only the prompt's words the cache does not hold go to embed_text, once each, through check_cache as every text is, and those it holds keep their stored vector.
+    [Fact]
+    public async Task Only_the_words_with_no_stored_vector_are_embedded()
+    {
+        var kusto = new ScriptedKusto
+        {
+            Words = [("frog", "Noun", new JsonArray(0.5)), ("moose", "Noun", new JsonArray(0.25))],
+            Cached = [("moose", new JsonArray(0.75))],
+        };
+
+        var result = await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, userId: User, embed: kusto.EmbedAsync);
+
+        Assert.Equal([Prompt, "frog"], kusto.Embedded.Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal("""[{"noun":"frog","embedding":[0.5],"embeddingError":""},{"noun":"moose","embedding":[0.75],"embeddingError":""}]""",
+            result["nounEmbeddings"]!.ToJsonString());
+    }
+
+    // An empty prompt fails before any query, since there is nothing to search for.
+    [Fact]
+    public async Task An_empty_prompt_fails_the_embed_step_without_a_query()
+    {
+        var kusto = new ScriptedKusto();
+
+        var result = await EnrichPrompt.EnrichResultAsync("   ", null, kusto.QueryAsync, userId: User, embed: kusto.EmbedAsync);
+
+        Assert.Equal("An empty prompt has nothing to search for.", result["failure"]!["message"]!.GetValue<string>());
+        Assert.Equal("   ", result["enrichedPrompt"]!.GetValue<string>());
+        Assert.Empty(kusto.Queries);
+    }
+
+    // Without a user there is no memory to read; reading everyone's would leak one user's turns into another's prompt.
+    [Theory]
+    [InlineData("")] // a caller that sent no user
+    [InlineData("   ")] // a user that is only spaces
+    public async Task A_turn_with_no_user_recalls_nothing_and_says_why(string userId)
+    {
+        var kusto = new ScriptedKusto();
+
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, kusto.QueryAsync, "current", userId: userId, embed: kusto.EmbedAsync);
+
+        Assert.Equal((EnrichPrompt.StepQuery, EnrichPrompt.NoUserMessage),
+            (result["failure"]!["step"]!.GetValue<string>(), result["failure"]!["message"]!.GetValue<string>()));
+        Assert.Empty(kusto.Queries);
+    }
+
+    // Enrich reads the asking user's turns alone, the turn being asked left out, so a test cell never recalls another cell or a person.
+    [Fact]
+    public async Task Enrich_reads_the_asking_users_turns_alone()
+    {
+        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
+
+        await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "current", userId: "user-7", embed: kusto.EmbedAsync);
+
+        Assert.Equal(eve.Data.RecallQueries.Said("user-7", "current"), kusto.Query("| project TurnId, Timestamp, ConversationId"));
+        Assert.Contains("dynamic([\"user-7\"]), \"current\"", kusto.Query("query_transcript("));
+    }
+
+    // ---- spelling a float ----
+
+    // A float is spelled as Python's repr(float) spells it, so a query's text matches what the ported contract sent.
+    [Theory]
+    [InlineData(0.5, "0.5")] // an ordinary fraction
+    [InlineData(90.0, "90.0")] // a whole number keeps its .0
+    [InlineData(-0.25, "-0.25")] // a negative component
+    [InlineData(0.0001, "0.0001")] // the smallest magnitude still written fixed
+    [InlineData(0.00001, "1e-05")] // the largest magnitude written with an exponent
+    [InlineData(1.5e-7, "1.5e-07")] // an exponent with more than one digit of mantissa
+    [InlineData(1234567890123456.0, "1234567890123456.0")] // sixteen digits, still fixed
+    [InlineData(1e16, "1e+16")] // seventeen digits, written with an exponent
+    [InlineData(0.30000000000000004, "0.30000000000000004")] // the shortest text that reads back as the same double
+    [InlineData(0.0, "0.0")] // zero
+    public void A_vector_component_is_spelled_as_python_spells_a_float(double value, string expected)
+        => Assert.Equal(expected, PythonJsonText.FloatRepr(value));
+
+    // ---- the speakers' names ----
+
+    // A benchmark's turns are headed with its speakers' names, so a recalled turn says who spoke.
+    [Theory]
+    [InlineData(null, null, "| when | you | hello |\n| when | eve | hi |")]     // chat, or a benchmark that names nobody
+    [InlineData("Evan", "Sam", "| when | Evan | hello |\n| when | Sam | hi |")]  // LoCoMo names both speakers
+    public void A_named_benchmark_heads_each_side_with_its_speaker(string? user, string? assistant, string expected)
+    {
+        var turn = new JsonObject { ["dateTime"] = "when", ["prompt"] = "hello", ["response"] = "hi" };
+        var speakers = user is null ? null : new eve.Data.SpeakerNames(user, assistant!);
+
+        Assert.Equal("Ask\n\n| When | Who | Said |\n| --- | --- | --- |\n" + expected, EnrichPrompt.PackPrompt("Ask", [turn], speakers: speakers));
+    }
+
+    // A pipe or a line break in what was said stays inside its cell, and the screens read it back as it was said, spacing evened.
+    [Fact]
+    public void A_pipe_in_a_recalled_turn_stays_in_its_cell()
+    {
+        var turn = new JsonObject { ["dateTime"] = "when", ["prompt"] = "a | b", ["response"] = "line one\nline two" };
+
+        string packed = EnrichPrompt.PackPrompt("Ask", [turn]);
+
+        Assert.Contains("| when | you | a \\| b |", packed);
+        Assert.Equal(new[] { ("when", "a | b", "line one line two") }, eve.Data.EnrichmentWalkthrough.ReadPackedItems(packed));
+    }
+
+    // A question's speakers come from its conversations, so the names packed are the benchmark's.
+    [Theory]
+    [InlineData("conv-49_q043", "Evan,Sam")] // a LoCoMo question is its conversation's two speakers
+    [InlineData("gpt4_2655b836", "")]        // a LongMemEval question names nobody
+    public void A_questions_speakers_are_its_conversations(string questionId, string expected)
+        => Assert.Equal(expected, eve.Data.SpeakerNames.Of(questionId) is { } named ? $"{named.User},{named.Assistant}" : string.Empty);
+
+    // The speakers are read from the request, so a channel can name them.
+    [Theory]
+    [InlineData("{\"User\":\"Evan\",\"Assistant\":\"Sam\"}", "Evan,Sam")] // as EnrichClient sends them
+    [InlineData("{\"User\":\"Evan\"}", "")]                                   // one side missing is none
+    [InlineData("null", "")]                                                      // chat sends none
+    public void The_speakers_are_read_from_the_enrich_request(string speakers, string expected)
+    {
+        var body = new JsonObject { ["prompt"] = "p", ["speakers"] = JsonNode.Parse(speakers) };
+
+        Assert.Equal(expected, EnrichEntryPoints.ReadSpeakers(body) is { } named ? $"{named.User},{named.Assistant}" : string.Empty);
+    }
+
+    // A similarity reads as a number to four places, so the trace shows what ranked a turn.
+    [Theory]
+    [InlineData("0.123456", 0.1235)] // rounded to four places
+    [InlineData("\"0.5\"", 0.5)] // a number Data Explorer sent as text
+    public void A_similarity_is_read_as_a_float_rounded_to_four_places(string json, double expected)
+        => Assert.Equal(expected, EnrichPrompt.Similarity(JsonNode.Parse(json)));
+
+    // A similarity that is not a number is none, rather than zero.
+    [Theory]
+    [InlineData("null")] // absent
+    [InlineData("\"close\"")] // text that is not a number
+    public void A_similarity_that_is_not_a_number_is_none(string json)
+        => Assert.Null(EnrichPrompt.Similarity(JsonNode.Parse(json)));
+
+    // A refused transcript query names its own step and Data Explorer's words, so the orange line says where recall broke.
+    [Fact]
+    public async Task A_refused_pile_query_names_its_own_step()
+    {
+        var scripted = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
+            query.Contains("query_transcript(", StringComparison.Ordinal)
+                ? throw new EnrichFailure(EnrichPrompt.StepQuery, "Azure Data Explorer answered 400.", "Failed to resolve column")
+                : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
+
+        Assert.Equal(EnrichPrompt.StepQueryTranscripts, result["failure"]!["step"]!.GetValue<string>());
+        Assert.Equal("query_transcript failed: Azure Data Explorer answered 400.", result["failure"]!["message"]!.GetValue<string>());
+        Assert.Equal("Failed to resolve column", result["failure"]!["detail"]!.GetValue<string>());
+    }
+
+    // An embed failure outranks an fnPack failure even when both happen, because the embedding is read first.
+    [Fact]
+    public async Task An_embed_failure_is_reported_before_an_fnpack_failure()
+    {
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (_, _) => throw new HttpRequestException("parse unreachable"), userId: User,
+            embed: (_, _) => throw new InvalidOperationException("embed refused"));
+
+        Assert.Equal(EnrichPrompt.StepEmbed, result["failure"]!["step"]!.GetValue<string>());
+    }
+
+    // ---- a fault in fnPack's call is a named failure, never a 500 ----
+
+    // A timeout or a refused connection while recalling is a recall failure, not a crash, so the turn still answers.
+    [Theory]
+    [InlineData("connection")] // the socket could not be opened
+    [InlineData("timeout")] // Data Explorer did not answer in time
+    public async Task A_transport_fault_while_packing_is_a_recall_failure_not_a_crash(string fault)
+    {
+        Exception error = fault == "timeout"
+            ? new TimeoutException("Azure Data Explorer did not answer within 150 s.")
+            : new HttpRequestException("Connection refused");
+        var scripted = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
+
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
+            query.Contains("query_transcript(", StringComparison.Ordinal) ? throw error : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
+
+        Assert.False(result["ok"]!.GetValue<bool>());
+        Assert.Equal(EnrichPrompt.StepQueryTranscripts, result["failure"]!["step"]!.GetValue<string>());
+        Assert.Equal("query_transcript failed: " + error.Message, result["failure"]!["message"]!.GetValue<string>());
+        Assert.Equal(Prompt, result["enrichedPrompt"]!.GetValue<string>());
+    }
+
+    // A failure reports only the steps that ran, and the total is their sum, so the time shown is time spent.
+    [Fact]
+    public async Task A_failure_reports_only_the_steps_that_ran_and_their_summed_time()
+    {
+        var scripted = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
+
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
+            query.Contains("query_transcript(", StringComparison.Ordinal)
+                ? throw new InvalidOperationException("refused")
+                : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
+
+        var steps = result["steps"]!.AsArray();
+        Assert.DoesNotContain(EnrichPrompt.StepQueryTranscripts, steps.Select(step => step!["name"]!.GetValue<string>()));
+        Assert.Equal(steps.Sum(step => step!["ms"]!.GetValue<long>()), result["totalMs"]!.GetValue<long>());
+    }
+
+    // ---- support ----
+
+    // Info step lines are not written to Logs, so the table holds what needs reading.
+    [Fact]
+    public void Info_step_lines_are_not_written_to_logs()
+    {
+        Assert.Empty(EnrichPrompt.WrittenOnly([new JsonObject { ["level"] = "INFO" }]));
+        Assert.Single(EnrichPrompt.WrittenOnly([new JsonObject { ["level"] = "ERROR" }]));
+    }
+
+    // Each log line is one record with the turn, channel and source, so Logs can be filtered by turn.
+    [Fact]
+    public void Log_records_carry_one_row_per_line()
+    {
+        using var source = eve.Diagnostics.AppLog.From("WORKSTATION");
+        var rows = EnrichPrompt.BuildLogRecords(
+            [new JsonObject { ["level"] = "ERROR", ["message"] = "one\ntwo", ["durationMs"] = 12 }, new JsonObject { ["message"] = "three" }],
+            "windows", "turn-1", "2026-10-02T12:00:00.000000Z", ["id-1", "id-2"]);
+
+        Assert.Equal(
+            [("id-1", "enrich", "ERROR", "one\ntwo", 12L, "windows", "turn-1", "WORKSTATION"), ("id-2", "enrich", "INFO", "three", 0L, "windows", "turn-1", "WORKSTATION")],
+            rows.Select(row => (row.LogId, row.Type, row.Level, row.Message, row.DurationMs, row.Channel, row.TurnId, row.Source)));
+        Assert.All(rows, row => Assert.Equal(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), row.Timestamp));
+    }
+
+    // A timestamp that is not ISO is refused, so text cannot break out of the command it is written into.
+    [Fact]
+    public void A_timestamp_that_is_not_iso_is_refused_rather_than_written()
+        => Assert.Throws<EnrichFailure>(() => EnrichPrompt.UtcLiteral("2026-10-02\"); .drop table Logs"));
+
+    // The client reads steps by these names, so the function and EnrichClient must spell them alike.
+    [Fact]
+    public void The_step_names_are_the_ones_the_client_reads()
+        => Assert.Equal(
+            [EnrichSteps.EmbedPrompt, EnrichSteps.RecallTurns, EnrichSteps.RecallSimilarTurns, EnrichSteps.PackPrompt, EnrichSteps.ParsePrompt, EnrichSteps.EmbedWords,
+             EnrichSteps.QueryTranscripts, EnrichSteps.FindPlaces, EnrichSteps.ReadTurns, EnrichSteps.ReadSettings, EnrichSteps.ReadInstructions],
+            EnrichPrompt.Steps.ToArray());
+
+    // ---- the entry point: Data Explorer, the findings, the logs outcome ----
+
+    // Analyze's findings are read when sent as a JSON string.
+    [Theory]
+    [InlineData("""[{"question":"when, said","finding":"2026-10-12 14:00","score":1,"rank":1}]""", 1)] // a JSON string, as EnrichClient sends it
+    [InlineData("""[{"question":"when, said","finding":"x"},"not a row",3]""", 1)] // only object rows are kept
+    [InlineData("""   """, 0)] // a blank string
+    [InlineData("""not json""", 0)] // an unparseable string
+    [InlineData("""{"question":"when, said"}""", 0)] // JSON that is not a list
+    public void The_findings_are_read_from_a_json_string(string text, int count)
+        => Assert.Equal(count, EnrichEntryPoints.ReadFindings(JsonValue.Create(text)).Count);
+
+    // Analyze's findings are read when sent as a list, and an entry that is not an object is skipped.
+    [Fact]
+    public void The_findings_are_read_from_a_list()
+        => Assert.Single(EnrichEntryPoints.ReadFindings(new JsonArray(new JsonObject { ["question"] = "when, said" }, "skipped")));
+
+    // Recall for no one asks for nobody's turns, never everyone's.
+    [Theory]
+    [InlineData("", "dynamic([])", "no user")]
+    [InlineData("  ", "dynamic([])", "a blank user")]
+    [InlineData("4c2b6e1a", "dynamic([\"4c2b6e1a\"])", "one user")]
+    public void Recall_asks_only_for_the_user_named(string userId, string users, string equivalenceClass)
+    {
+        var word = new eve.Data.PromptWord("dog", "Noun", new JsonArray(0.5, 0.5), string.Empty);
+
+        Assert.True(eve.Data.RecallQueries.Pile([word], userId, "current", 1.0).Contains($"query_transcript(Words, {users},", StringComparison.Ordinal), equivalenceClass);
+    }
+
+    // Chunks close to the prompt are packed as their own block, newest first, dated and kinded, so where two disagree the later reads as the later;
+    // with none the Packed Prompt has no Chunks block.
+    [Fact]
+    public void Chunks_are_packed_newest_first_dated_and_kinded()
+    {
+        var older = new eve.Data.RecalledChunk("t1", new DateTimeOffset(2026, 11, 1, 9, 0, 0, TimeSpan.Zero), "Alex's favorite band is Queen.", 0.62, eve.Data.ChunkKinds.Preference);
+        var newer = new eve.Data.RecalledChunk("t2", new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero), "Alex's favorite band is the Beatles.", 0.58, eve.Data.ChunkKinds.Preference);
+
+        string packed = EnrichPrompt.PackPrompt("what is my favorite band?", null, chunks: [older, newer]);
+
+        Assert.EndsWith("Chunks:\n2026-12-06 · preference · Alex's favorite band is the Beatles.\n2026-11-01 · preference · Alex's favorite band is Queen.", packed, StringComparison.Ordinal);
+        Assert.DoesNotContain(eve.Data.ChunkRecall.Label, EnrichPrompt.PackPrompt("what is my favorite band?", null), StringComparison.Ordinal);
+    }
+
+    // query_chunks reads only the person's own chunks, never this turn's, and only those at least as close as the bar.
+    [Fact]
+    public void Query_chunks_reads_the_persons_own_chunks_above_the_bar()
+    {
+        string query = eve.Data.ChunkRecall.Query([0.1, -0.2], "rich", "current");
+
+        Assert.Contains("| where UserId == \"rich\" and Author == \"UserSummary\" and TranscriptId != \"current\"", query, StringComparison.Ordinal);
+        Assert.Contains("| where Similarity >= 0.45", query, StringComparison.Ordinal);
+        Assert.Contains("let PromptVector = dynamic([0.1,-0.2]);", query, StringComparison.Ordinal);
+    }
+
+    // The report names each packed chunk with how close it came and its kind, and says nothing was packed only when neither chunks nor turns were.
+    [Fact]
+    public void The_report_says_why_each_chunk_was_packed()
+    {
+        var fact = eve.Data.ChunkRecall.ToJson(new eve.Data.RecalledChunk("t2", new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero), "Alex's favorite band is the Beatles.", 0.5812));
+        var record = new JsonObject { ["packedChunks"] = new JsonArray(fact) }.ToJsonString();
+
+        string text = eve.Data.PackedPromptReport.Of("what is my favorite band?\n\nChunks:\n2026-12-06 · fact · Alex's favorite band is the Beatles.", record).Text();
+
+        Assert.Contains("  0.5812 · 2026-12-06 · fact · Alex's favorite band is the Beatles.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nothing was packed.", text, StringComparison.Ordinal);
+    }
+
+    // The summarizer is told who spoke, so a fact names the person rather than "the speaker"; with no name the words go alone.
+    [Theory]
+    [InlineData("Alex Doe", "Speaking: Alex Doe\nMy favorite band is the Beatles.")] // a named person
+    [InlineData("", "My favorite band is the Beatles.")] // no name known
+    public void The_summarizer_is_told_who_spoke(string speaker, string expected)
+        => Assert.Equal(expected, eve.Data.TurnSummary.Prompt("My favorite band is the Beatles.", speaker));
+
+    // A long prompt's pile stays under Data Explorer's request size: at most MostWordsSearched words, each vector's numbers cut to five places.
+    [Fact]
+    public void A_long_prompts_pile_is_capped_and_its_vectors_shortened()
+    {
+        var vector = new JsonArray(Enumerable.Range(0, 3072).Select(index => (JsonNode?)JsonValue.Create(-0.0123456789 + index * 1e-9)).ToArray());
+        var words = Enumerable.Range(0, 40).Select(index => new eve.Data.PromptWord($"word{index}", "Noun", vector.DeepClone(), string.Empty)).ToList();
+
+        string pile = eve.Data.RecallQueries.Pile(words, "rich", "current", 1.0);
+
+        Assert.Equal(eve.Data.RecallQueries.MostWordsSearched, pile.Split("dynamic([-0.01235,", StringSplitOptions.None).Length - 1);
+        Assert.DoesNotContain("word30", pile, StringComparison.Ordinal);
+        Assert.True(pile.Length < 1_200_000, $"{pile.Length:N0} characters");
+    }
+
+    // A run that names its own settings is ranked with them; one that names none reads Enrich Settings'.
+    [Theory]
+    [InlineData(0.25, 8, 0.5, 1, "real(0.25)|8|real(0.5)|1")] // a run's own settings, every one
+    [InlineData(null, null, null, 0, "real(-1.0)|0|real(-1.0)|0")] // a turn packed alone, the rest Enrich Settings'
+    [InlineData(null, null, null, null, "real(-1.0)|0|real(-1.0)|-1")] // chat, which names none
+    public void A_runs_own_settings_are_what_recall_reads(double? similarity, int? cap, double? eveWeight, int? turnsBefore, string settings)
+    {
+        var lines = eve.Data.RecallQueries.Settings(new eve.Data.RecallOverrides(similarity, cap, eveWeight, turnsBefore)).Split('\n');
+        var values = settings.Split('|');
+
+        Assert.Equal([$"let similarity = {values[0]};", $"let packedTurns = {values[1]};", $"let eveWeight = {values[2]};", $"let turnsBefore = {values[3]};"], lines.Take(4));
+    }
+
+    // A packed turn says which of the prompt's nouns its meaning is close to; a noun's own row is its vector, never a turn.
+    [Fact]
+    public void A_packed_turn_names_its_noun_and_a_nouns_row_is_its_vector()
+    {
+        var read = EnrichPrompt.ReadPack([NounRow("frog", [0.5]), NounRow("moose", null, "throttled"), Pack("packed", "t1", order: 1, similarity: 0.6, noun: "frog")]);
+
+        Assert.StartsWith("its meaning is 0.600 similar to the prompt's noun frog, at or over the threshold 0.500", read.Packed.Single()["packReason"]!.GetValue<string>());
+        Assert.Equal(["frog", "moose"], read.NounEmbeddings.Select(noun => noun["noun"]!.GetValue<string>()).ToArray());
+        Assert.Equal("throttled", read.NounEmbeddings[1]["embeddingError"]!.GetValue<string>());
+        Assert.Equal(["t1"], read.SimilarCandidates.Select(turn => turn["turnId"]!.GetValue<string>()).ToArray());
+        Assert.Equal("frog", read.SimilarCandidates.Single()["noun"]!.GetValue<string>());
+    }
+
+    // fnPack's packed turns in its order, each with its turns before just ahead of it, earliest first, and the turns the cap cut; every row
+    // carries the same cap, as fnPack writes it.
+    [Fact]
+    public void Each_packed_turn_reads_after_its_turns_before_and_the_cut_say_why()
+    {
+        var read = EnrichPrompt.ReadPack(
+        [
+            Pack("packed", "second", order: 2, similarity: 0.5, cap: 2),
+            Pack("packed", "first", order: 1, similarity: 0.7, cap: 2),
+            Pack("turn before", "first-1", precedes: "first", hop: 1, cap: 2),
+            Pack("turn before", "first-2", precedes: "first", hop: 2, cap: 2),
+            Pack("cut", "third", order: 3, similarity: 0.45, cap: 2),
+        ]);
+
+        Assert.Equal("first-2,first-1,first,second", string.Join(",", read.Packed.Select(turn => turn["turnId"]!.GetValue<string>())));
+        Assert.Equal(2, read.LeadIns);
+        Assert.EndsWith("cut, because only the first 2 recalled turn(s) are packed", read.Cut.Single()["packReason"]!.GetValue<string>());
+    }
+
+    // A turn recalled in its own right and also the turn before another is packed once, at its first place, so Claude never reads it twice.
+    [Fact]
+    public void A_turn_both_recalled_and_a_turn_before_is_packed_once()
+    {
+        var read = EnrichPrompt.ReadPack(
+        [
+            Pack("packed", "earlier", order: 1, similarity: 0.7),
+            Pack("packed", "later", order: 2, similarity: 0.6),
+            Pack("turn before", "earlier", precedes: "later", hop: 1),
+        ]);
+
+        Assert.Equal("earlier,later", string.Join(",", read.Packed.Select(turn => turn["turnId"]!.GetValue<string>())));
+        Assert.Equal(0, read.LeadIns);
+    }
+
+    // A close turn is marked packed only when fnPack packed it, since fnPack alone applies the bar and the cap.
+    [Theory]
+    [InlineData("packed", true)] // over the bar, within the cap
+    [InlineData("cut", false)] // over the bar, past the cap
+    [InlineData("not picked", false)] // under the bar
+    public void A_meaning_candidate_is_packed_only_when_fnpack_packed_it(string outcome, bool packed)
+    {
+        var read = EnrichPrompt.ReadPack([Pack(outcome, "t1", order: outcome == "not picked" ? null : 1, meaningRank: 1, similarity: 0.6)]);
+
+        Assert.Equal(packed, JsonKinds.IsTruthy(read.SimilarCandidates.Single()["packed"]));
+    }
+
+    // A run's recall settings are read from the request and Chat's absent ones are none, so a trial can override recall and Chat uses Configure's.
+    [Fact]
+    public void The_run_recall_settings_are_read_from_the_enrich_request()
+    {
+        var read = EnrichEntryPoints.ReadRecallOverrides(new JsonObject { ["prompt"] = "p", ["recallSimilarity"] = 0.25, ["recallPackedTurns"] = 8, ["recallEveWeight"] = 0.5, ["recallTurnsBefore"] = 1, ["recallMethod"] = "both" });
+
+        Assert.Equal(new eve.Data.RecallOverrides(0.25, 8, 0.5, 1), read); // a method sent by an older client is not read
+        Assert.Null(EnrichEntryPoints.ReadRecallOverrides(new JsonObject { ["prompt"] = "chat sends neither" }));
+    }
+
+    // Enrich reads Data Explorer and Foundry as the app's own identity, so no key is held.
+    [Fact]
+    public async Task Enrich_answers_through_data_explorer_as_the_managed_identity()
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.EnrichAsync(Wire("Ask about a frog"), CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>(), result.ToJsonString());
+        Assert.All(host.Kusto.Sent, request =>
+        {
+            Assert.Equal(KustoUri + "/v2/rest/query", request.Url);
+            Assert.Equal("Bearer token-for-https://api.kusto.windows.net/.default", request.Headers["Authorization"]);
+            Assert.Equal("evedatabase", JsonNode.Parse(request.Body)!["db"]!.GetValue<string>());
+        });
+        // The prompt and its noun are embedded by Foundry directly, as the same identity, not through Data Explorer.
+        Assert.All(host.Foundry.Sent, request => Assert.Equal("Bearer token-for-" + EmbedText.Scope, request.Headers["Authorization"]));
+        Assert.Equal(2, host.Foundry.Sent.Count);
+        // The turn read through Data Explorer is a close turn not picked, scored by its noun.
+        Assert.Equal("past-1", result["similarCandidates"]![0]!["turnId"]!.GetValue<string>());
+        Assert.Equal("frog", result["similarCandidates"]![0]!["noun"]!.GetValue<string>());
+        Assert.Equal("""{"channel":"windows","turnId":"turn-9","queryUri":"https://evedataexplorer.westus3.kusto.windows.net"}""",
+            result["_meta"]!.ToJsonString());
+    }
+
+    // The desktop calls enrich_prompt as Claude does, asking with detail for the whole record its prompt bubble draws; the same steps either way.
+    [Fact]
+    public async Task Enrich_prompt_with_detail_answers_the_whole_record()
+    {
+        var host = Host();
+        var body = Wire("Ask about a frog");
+        body["detail"] = true;
+
+        var result = (await host.EntryPoints.EnrichPromptAsync(body, CancellationToken.None))!.AsObject();
+
+        Assert.True(result["ok"]!.GetValue<bool>(), result.ToJsonString());
+        Assert.Equal("past-1", result["similarCandidates"]![0]!["turnId"]!.GetValue<string>());
+        Assert.NotNull(result["_meta"]);
+    }
+
+    // An MCP client is shown plain text in sections a rule apart: the Packed Prompt with its recalled turns a line each, the time taken and each step
+    // slowest first, then a bullet for each thing that made it, and no table, since a chat shows one as raw pipes.
+    [Fact]
+    public void Enrich_prompt_shows_an_mcp_client_the_packed_prompt_then_its_time_then_a_bullet_each()
+    {
+        var shown = new JsonObject
+        {
+            ["ok"] = true,
+            ["enrichedPrompt"] = "how many dogs\n\nInstructions: Be brief. | Answer first.\n\n| When | Who | Said |\n| --- | --- | --- |\n| 2026-10-10 18:00 UTC | you | My dog \\| Max |",
+            ["nouns"] = "dogs",
+            ["turns"] = "1 packed, 0 Turn Before",
+            ["embedding"] = "",
+            ["steps"] = EnrichEntryPoints.StepsShown([("read instructions", 2, 60), ("parse nouns", 0, 80)]),
+            ["totalMs"] = 81,
+        };
+
+        Assert.Equal(
+            "Packed Prompt\nhow many dogs\n\nInstructions: Be brief. | Answer first.\n\nRemembered\n2026-10-10 18:00 UTC · you: My dog | Max\n" + EnrichEntryPoints.SectionRule + "\n"
+            + "Took 81 ms\n• parse nouns: 80 ms (0–80)\n• read instructions: 58 ms (2–60)\n" + EnrichEntryPoints.SectionRule + "\n• nouns: dogs\n• turns: 1 packed, 0 Turn Before",
+            EnrichEntryPoints.ShownText(shown));
+    }
+
+    // The instructions in force go on one line after the prompt, the label sent once; none in force packs no line.
+    [Theory]
+    [InlineData(new[] { "Be brief.", "Answer first." }, "Ask\n\nInstructions: Be brief. | Answer first.", "two instructions, one line")]
+    [InlineData(new string[0], "Ask", "none in force, no line")]
+    public void The_instructions_are_one_line_after_the_prompt(string[] instructions, string expected, string equivalenceClass)
+        => Assert.True(expected == EnrichPrompt.WithInstructions("Ask", instructions), equivalenceClass);
+
+    // Enrich's lines are all INFO and Logs keeps WARN and ERROR, so the function writes no row.
+    [Theory]
+    [InlineData(true)] // a pass that succeeded
+    [InlineData(false)] // a pass that failed
+    public async Task The_logs_outcome_is_that_there_was_nothing_to_log(bool succeeds)
+    {
+        var host = Host(foundryStatus: succeeds ? 200 : 403);
+
+        var result = await host.EntryPoints.EnrichAsync(Wire("Ask about a frog"), CancellationToken.None);
+
+        Assert.Equal(succeeds, result["ok"]!.GetValue<bool>());
+        Assert.Equal("""{"written":false,"rows":0,"error":"the enrichment produced no steps to log"}""", result["logs"]!.ToJsonString());
+        Assert.DoesNotContain(host.Kusto.Sent, request => request.Url.EndsWith("/v1/rest/mgmt", StringComparison.Ordinal));
+    }
+
+    // A refused embedding carries Foundry's own words, so the reason is not paraphrased away.
+    [Fact]
+    public async Task A_refused_embedding_carries_foundrys_own_words()
+    {
+        var host = Host(foundryStatus: 403);
+
+        var result = await host.EntryPoints.EnrichAsync(Wire("Ask about a frog"), CancellationToken.None);
+
+        Assert.Equal(EnrichPrompt.StepEmbed, result["failure"]!["step"]!.GetValue<string>());
+        Assert.Equal("embed_text could not embed the prompt: Foundry answered 403: Principal is not authorized", result["failure"]!["message"]!.GetValue<string>());
+        Assert.Equal("Foundry answered 403: Principal is not authorized", result["failure"]!["detail"]!.GetValue<string>());
+    }
+
+    // An unreachable cluster is an Enrich failure with its reason, not a server error.
+    [Fact]
+    public async Task A_cluster_that_cannot_be_reached_is_an_enrich_failure_not_a_500()
+    {
+        var host = Host(unreachable: true);
+
+        var result = await host.EntryPoints.EnrichAsync(Wire("Ask about a frog"), CancellationToken.None);
+
+        Assert.False(result["ok"]!.GetValue<bool>());
+        Assert.Equal(EnrichPrompt.StepParse, result["failure"]!["step"]!.GetValue<string>());
+        Assert.Contains("Connection refused", result["failure"]!["message"]!.GetValue<string>());
+    }
+
+    // Diagnose names the identity from its token's claims and never returns the token itself.
+    [Fact]
+    public async Task Diagnose_names_the_identity_from_its_token_and_never_returns_the_token()
+    {
+        var host = Host(credential: new JwtCredential(new JsonObject { ["appid"] = "mi-app", ["oid"] = "mi-object", ["aud"] = "https://api.kusto.windows.net" }));
+
+        var report = await host.EntryPoints.DiagnoseAsync(CancellationToken.None);
+
+        Assert.Equal("mi-app", report["kustoTokenClaims"]!["appid"]!.GetValue<string>());
+        Assert.Null(report["kustoTokenClaims"]!["azp"]);
+        Assert.DoesNotContain(JwtCredential.Signature, report.ToJsonString());
+    }
+
+    // ---- helpers ----
+
+    // One row as fnPack returns it, its settings on every row as fnPack writes them.
+    private static JsonObject Pack(string outcome, string turnId, int? order = null, int? meaningRank = null, double? similarity = null,
+        string noun = "", string[]? nouns = null, string precedes = "", int? hop = null, int cap = 5,
+        string timestamp = "2026-10-16T09:05:00Z", string prompt = "", string response = "") => new()
+    {
+        ["Outcome"] = outcome,
+        ["TurnId"] = turnId,
+        ["Timestamp"] = timestamp,
+        ["Prompt"] = prompt.Length > 0 ? prompt : "the prompt " + turnId,
+        ["Response"] = response.Length > 0 ? response : "the answer " + turnId,
+        ["Precedes"] = precedes,
+        ["Hop"] = hop,
+        ["PackOrder"] = order,
+        ["Noun"] = noun,
+        ["MeaningRank"] = meaningRank ?? (similarity is null ? null : order),
+        ["Similarity"] = similarity,
+        ["PromptSimilarity"] = similarity,
+        ["ResponseSimilarity"] = null,
+        ["Bar"] = 0.5,
+        ["Cap"] = cap,
+        ["EveWeight"] = 1.0,
+        ["Nouns"] = new JsonArray((nouns ?? []).Select(noun => (JsonNode?)JsonValue.Create(noun)).ToArray()),
+        ["Before"] = 2,
+    };
+
+    // One of the prompt's nouns as fnPack returns it, ahead of the turns: its vector, or none and embed_text's reason.
+    private static JsonObject NounRow(string noun, double[]? embedding, string error = "") => new()
+    {
+        ["Outcome"] = eve.Data.PackFunction.NounOutcome,
+        ["Noun"] = noun,
+        ["Embedding"] = embedding is null ? null : new JsonArray(embedding.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()),
+        ["EmbeddingError"] = error,
+        ["Bar"] = 0.5,
+        ["Cap"] = 5,
+        ["EveWeight"] = 1.0,
+    };
+
+    private static JsonObject Finding(string question, string finding, double score = 1, int rank = 1)
+        => new() { ["question"] = question, ["finding"] = finding, ["score"] = score, ["rank"] = rank };
+
+    private static JsonObject Wire(string prompt) => new()
+    {
+        ["prompt"] = prompt,
+        ["channel"] = "windows",
+        ["turnId"] = "turn-9",
+        ["findings"] = "[]",
+        ["timeZone"] = "America/Chicago",
+        ["userId"] = User,
+    };
+
+    private sealed record EnrichHost(EnrichEntryPoints EntryPoints, RoutedKustoScript Kusto, ScriptedFoundry Foundry);
+
+    private static EnrichHost Host(int foundryStatus = 200, bool unreachable = false, TokenCredential? credential = null)
+    {
+        var kusto = new RoutedKustoScript();
+        var foundry = new ScriptedFoundry(text => text == "frog" ? [0.5] : [0.125, -0.25, 0.5], foundryStatus);
+        if (unreachable)
+        {
+            kusto.Throw(_ => true, new HttpRequestException("Connection refused"));
+        }
+        else
+        {
+            // enrich_prompt's reads, each by what it is: the words, the settings, the user's turns and the pile; the cache answers nothing, so every text is embedded.
+            kusto.Reply(csl => csl.Contains("parse_nouns(Texts)", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(["Noun"], [["frog"]]));
+            kusto.Reply(csl => csl.Contains("parse_locations(Texts)", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(["Name", "Location"], []));
+            kusto.Reply(csl => csl.Contains("print Bar = ", StringComparison.Ordinal), 200,
+                RoutedKustoScript.Frames(["Bar", "Cap", "EveWeight", "TurnsBefore"], [[0.5, 5, 1.0, 2]]));
+            kusto.Reply(csl => csl.Contains("| project TurnId, Timestamp, ConversationId", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(
+                ["TurnId", "Timestamp", "ConversationId", "PreviousTurnId", "Prompt", "Response", "Answered"],
+                [["past-1", "2026-10-10T18:00:00Z", "c1", "", "A frog visited", "I remember it", true]]));
+            kusto.Reply(csl => csl.Contains("query_transcript(", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(
+                ["TurnId", "Match", "Noun", "Matched", "Similarity", "PromptSimilarity", "ResponseSimilarity"],
+                [["past-1", "Noun>Noun", "frog", "frog", 0.3, 0.3, null]]));
+            kusto.Reply(csl => csl == "print Ready = 1", 200, RoutedKustoScript.Frames(["Ready"], [[1]]));
+        }
+
+        var client = new NonRetryingKustoClient(new HttpClient(kusto), credential ?? new ScopeEchoCredential(), KustoUri, "evedatabase");
+        var embed = foundry.Embed(credential ?? new ScopeEchoCredential());
+        return new EnrichHost(new EnrichEntryPoints(client, embed, (_, _) => Task.CompletedTask, () => new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc), () => "log-1"), kusto, foundry);
+    }
+
+    // Each query is answered by what it contains, because the embedding and fnPack's choice run in parallel.
+    // Data Explorer as enrich_prompt's steps read it, each answered by what its query is: the prompt's vector, the prompt's words and their vectors,
+    // the settings, the user's turns, the pile and the instructions.
+    private sealed class ScriptedKusto
+    {
+        public List<JsonObject> Instructions { get; init; } = [];
+        public JsonNode? Embedding { get; init; } = new JsonArray(0.125, -0.25, 0.5);
+        public string EmbeddingError { get; init; } = "";
+        public List<(string Noun, string Kind, JsonNode? Vector)> Words { get; init; } = [];
+        public List<JsonObject> Said { get; init; } = [];
+        public List<JsonObject> Pile { get; init; } = [];
+        public ConcurrentQueue<string> Queries { get; } = new();
+        public ConcurrentQueue<string> Embedded { get; } = new();
+        public List<(string Text, JsonNode Vector)> Cached { get; init; } = [];
+
+        // embed_text as Enrich calls it: a word scripted in Words gets its vector, anything else is the prompt and gets Embedding.
+        public Task<IReadOnlyList<TextEmbedding>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
+        {
+            foreach (var text in texts)
+                Embedded.Enqueue(text);
+            static TextEmbedding Of(JsonNode? vector, string error)
+                => vector is JsonArray { Count: > 0 } values ? new(values.Select(value => value!.GetValue<double>()).ToList(), string.Empty) : new(null, error);
+            IReadOnlyList<TextEmbedding> embedded = texts.Select(text => Words.Any(word => word.Noun == text)
+                ? Of(Words.First(word => word.Noun == text).Vector, string.Empty)
+                : Of(Embedding, EmbeddingError)).ToList();
+            return Task.FromResult(embedded);
+        }
+
+        public Task<IReadOnlyList<JsonObject>> QueryAsync(string query, CancellationToken cancellationToken)
+        {
+            Queries.Enqueue(query);
+            IReadOnlyList<JsonObject> rows =
+                query.StartsWith(eve.Data.TextCache.CheckFunction + "(", StringComparison.Ordinal)
+                    ? Cached.Select(cached => new JsonObject { ["Text"] = cached.Text, ["Embedding"] = cached.Vector.DeepClone() }).ToList()
+                : query.Contains("parse_nouns(Texts)", StringComparison.Ordinal)
+                    ? Words.Where(word => word.Kind != eve.Data.TranscriptEntities.LocationKind).Select(word => new JsonObject { ["Noun"] = word.Noun }).ToList()
+                : query.Contains("parse_locations(Texts)", StringComparison.Ordinal)
+                    ? Words.Where(word => word.Kind == eve.Data.TranscriptEntities.LocationKind).Select(word => new JsonObject { ["Name"] = word.Noun, ["Location"] = "" }).ToList()
+                : query.Contains("print Bar = ", StringComparison.Ordinal)
+                    ? [new JsonObject { ["Bar"] = 0.5, ["Cap"] = 5, ["EveWeight"] = 1.0, ["TurnsBefore"] = 2 }]
+                : query.Contains("query_transcript(", StringComparison.Ordinal) ? Copy(Pile)
+                : query.Contains("| project TurnId, Timestamp, ConversationId", StringComparison.Ordinal) ? Copy(Said)
+                : query == eve.Data.InstructionTable.ActiveQuery ? Copy(Instructions)
+                : [];
+            return Task.FromResult(rows);
+        }
+
+        public string Query(string marker)
+        {
+            var found = Queries.Where(query => query.Contains(marker, StringComparison.Ordinal)).ToList();
+            Assert.Single(found);
+            return found[0];
+        }
+
+        public int Count(string marker) => Queries.Count(query => query.Contains(marker, StringComparison.Ordinal));
+
+        private static IReadOnlyList<JsonObject> Copy(List<JsonObject> rows) => rows.Select(row => row.DeepClone().AsObject()).ToList();
+    }
+
+    private static JsonObject SaidRow(string turnId, string timestamp = "2026-10-10T18:00:00Z", string prompt = "", string response = "")
+        => new() { ["TurnId"] = turnId, ["Timestamp"] = timestamp, ["ConversationId"] = "c1", ["PreviousTurnId"] = "", ["Prompt"] = prompt, ["Response"] = response, ["Answered"] = true };
+
+    private static JsonObject PileRow(string turnId, string noun, double similarity)
+        => new() { ["TurnId"] = turnId, ["Match"] = "Noun>Noun", ["Noun"] = noun, ["Matched"] = noun, ["Similarity"] = similarity, ["PromptSimilarity"] = similarity };
+    // What enrich_prompt packed is kept for a named person as one packedprompt record; no person, nothing packed or a failed send keeps nothing and,
+    // for the failure, says why.
+    [Theory]
+    [InlineData("rich", "packed", false, 1, false)] // a person and a Packed Prompt: one record
+    [InlineData("", "packed", false, 0, false)] // no one named: nothing kept, since nothing is anyone's
+    [InlineData("rich", "", false, 0, false)] // nothing packed: nothing kept
+    [InlineData("rich", "packed", true, 0, true)] // the hub refuses: the reason comes back
+    public async Task EnrichPromptKeepsWhatItPackedForThePerson(string userId, string packedPrompt, bool refuse, int kept, bool failed)
+    {
+        var sent = new List<JsonNode>();
+        Task Send(IReadOnlyList<byte[]> records, CancellationToken token)
+        {
+            if (refuse)
+                throw new InvalidOperationException("refused");
+            sent.AddRange(records.Select(record => JsonNode.Parse(Encoding.UTF8.GetString(record))!));
+            return Task.CompletedTask;
+        }
+
+        string? error = await EnrichEntryPoints.RecordPackedPromptAsync(Send, userId, " my dogs ", packedPrompt, DateTimeOffset.UnixEpoch, CancellationToken.None);
+
+        Assert.Equal(kept, sent.Count);
+        Assert.Equal(failed, error is not null);
+        Assert.All(sent, record => Assert.Equal((eve.Data.SendEvent.PackedPromptKind, "my dogs", "rich"),
+            (record[eve.Data.SendEvent.RecordKindField]!.GetValue<string>(), record["Prompt"]!.GetValue<string>(), record["UserId"]!.GetValue<string>())));
+    }
+
+}
+
+// Data Explorer for the function cores, answering each request by its csl rather than its position, since Enrich's chains run in parallel.
+internal sealed class RoutedKustoScript : HttpMessageHandler
+{
+    private readonly List<(Func<string, bool> Match, Func<HttpResponseMessage> Answer)> _routes = [];
+    private readonly object _gate = new();
+
+    public List<FunctionHttpRequest> Sent { get; } = [];
+
+    public IEnumerable<string> Csl => Sent.Select(request => JsonNode.Parse(request.Body)!["csl"]!.GetValue<string>());
+
+    public RoutedKustoScript Reply(Func<string, bool> match, int status, string body)
+    {
+        _routes.Add((match, () => new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent(body, Encoding.UTF8) }));
+        return this;
+    }
+
+    public RoutedKustoScript Throw(Func<string, bool> match, Exception exception)
+    {
+        _routes.Add((match, () => throw exception));
+        return this;
+    }
+
+    // A v2 frame list holding one PrimaryResult table.
+    public static string Frames(string[] columns, JsonNode?[][] rows)
+        => new JsonArray(
+            new JsonObject { ["FrameType"] = "DataSetHeader" },
+            new JsonObject
+            {
+                ["FrameType"] = "DataTable",
+                ["TableKind"] = "PrimaryResult",
+                ["Columns"] = new JsonArray(columns.Select(column => (JsonNode?)new JsonObject { ["ColumnName"] = column }).ToArray()),
+                ["Rows"] = new JsonArray(rows.Select(row => (JsonNode?)new JsonArray(row.Select(value => value?.DeepClone()).ToArray())).ToArray()),
+            }).ToJsonString();
+
+    // A v1 response, the shape /v1/rest/query answers in.
+    public static string Tables(string[] columns, JsonNode?[][] rows)
+        => new JsonObject
+        {
+            ["Tables"] = new JsonArray(new JsonObject
+            {
+                ["TableName"] = "Table_0",
+                ["Columns"] = new JsonArray(columns.Select(column => (JsonNode?)new JsonObject { ["ColumnName"] = column }).ToArray()),
+                ["Rows"] = new JsonArray(rows.Select(row => (JsonNode?)new JsonArray(row.Select(value => value?.DeepClone()).ToArray())).ToArray()),
+            }),
+        }.ToJsonString();
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        string body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+        var headers = request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value), StringComparer.OrdinalIgnoreCase);
+        string csl = JsonNode.Parse(body)?["csl"]?.GetValue<string>() ?? string.Empty;
+
+        Func<HttpResponseMessage>? answer;
+        lock (_gate)
+        {
+            Sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
+            answer = _routes.FirstOrDefault(route => route.Match(csl)).Answer;
+        }
+
+        return answer is null
+            ? throw new InvalidOperationException("The code sent a query the test did not script: " + csl)
+            : answer();
+    }
+}
+
+// Foundry's embeddings route as embed_text calls it: each input's vector by its index, a refusal for them all, or a fault.
+internal sealed class ScriptedFoundry : HttpMessageHandler
+{
+    public const string Uri = "https://evefoundry.cognitiveservices.azure.com/openai/deployments/text-embedding-3-large/embeddings?api-version=2024-06-01";
+
+    private readonly Func<string, double[]?> _vector;
+    private readonly int _status;
+    private readonly Exception? _fault;
+    private readonly object _gate = new();
+
+    public ScriptedFoundry(Func<string, double[]?>? vector = null, int status = 200, Exception? fault = null)
+    {
+        _vector = vector ?? (_ => [0.125, -0.25, 0.5]);
+        _status = status;
+        _fault = fault;
+    }
+
+    public List<FunctionHttpRequest> Sent { get; } = [];
+
+    public IEnumerable<string> Inputs => Sent.SelectMany(request => JsonNode.Parse(request.Body)!["input"]!.AsArray().Select(input => input!.GetValue<string>()));
+
+    public EmbedTexts Embed(TokenCredential? credential = null) => new EmbedTexts(new EmbedText(new HttpClient(this), credential ?? new ScopeEchoCredential(), Uri).EmbedAsync);
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        string body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+        var headers = request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value), StringComparer.OrdinalIgnoreCase);
+        lock (_gate)
+            Sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
+        if (_fault is not null)
+            throw _fault;
+        if (_status != 200)
+            return new HttpResponseMessage((HttpStatusCode)_status) { Content = new StringContent("""{"error":{"message":"Principal is not authorized"}}""", Encoding.UTF8) };
+
+        var inputs = JsonNode.Parse(body)!["input"]!.AsArray().Select(input => input!.GetValue<string>()).ToArray();
+        var data = new JsonArray();
+        for (int index = 0; index < inputs.Length; index++)
+            if (_vector(inputs[index]) is { } vector)
+                data.Add(new JsonObject { ["index"] = index, ["embedding"] = new JsonArray(vector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()) });
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(new JsonObject { ["data"] = data }.ToJsonString(), Encoding.UTF8) };
+    }
+}
+
+// A managed identity whose token is a real three-part JWT, so a diagnosis can decode its claims.
+internal sealed class JwtCredential : TokenCredential
+{
+    public const string Signature = "not-a-real-signature";
+
+    private readonly string _token;
+
+    public JwtCredential(JsonObject claims)
+    {
+        static string Segment(string json) => Convert.ToBase64String(Encoding.UTF8.GetBytes(json)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        _token = Segment("""{"alg":"none"}""") + "." + Segment(claims.ToJsonString()) + "." + Signature;
+    }
+
+    public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken)
+        => new(_token, DateTimeOffset.UtcNow.AddHours(1));
+
+    public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken)
+        => new(GetToken(requestContext, cancellationToken));
+}

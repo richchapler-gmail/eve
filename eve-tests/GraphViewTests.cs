@@ -1,0 +1,761 @@
+using System.Diagnostics;
+using System.Text.Json;
+using eve.Data;
+using eve.Providers;
+using eve.Deploy;
+
+namespace eve.Tests;
+
+[CollectionDefinition(nameof(GraphBrowserCollection), DisableParallelization = true)]
+public sealed class GraphBrowserCollection { }
+
+// The Graph view's readers, its wire format and the page that draws it; an empty read, a failed read and no store
+// stay three states: eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+[Collection(nameof(GraphBrowserCollection))]
+public sealed class GraphViewTests
+{
+    private static GraphSnapshotNode Node(string id, string type = "Entity", string label = "") =>
+        new(id, label.Length == 0 ? id : label, type, id.ToLowerInvariant(), "Candidate", 0.9, 3,
+            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, new Dictionary<string, string>());
+
+    private static GraphSnapshotEdge Edge(string id, string from, string to, string type = "mentions") =>
+        new(id, from, to, type, "Candidate", 0.9, 2, DateTimeOffset.UnixEpoch, new Dictionary<string, string>());
+
+    // ---- the four states stay four states --------------------------------------------------------
+
+    // A read that succeeded with nothing, a read that failed and no store at all are three claims with three remedies: eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+    [Fact]
+    public void EachOutcomeKeepsItsOwnState()
+    {
+        var empty = GraphSnapshot.FromRead([], [], truncated: false, readAt: DateTimeOffset.UnixEpoch);
+        var failed = GraphSnapshot.Failed("Graph query failed: 401 Unauthorized.");
+        var notConfigured = GraphSnapshot.NotConfigured("No graph store is configured.");
+        var ready = GraphSnapshot.FromRead([Node("a")], [], truncated: false, readAt: DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(GraphSnapshotState.Empty, empty.State);
+        Assert.Equal(GraphSnapshotState.Failed, failed.State);
+        Assert.Equal(GraphSnapshotState.NotConfigured, notConfigured.State);
+        Assert.Equal(GraphSnapshotState.Ready, ready.State);
+
+        var states = new[] { empty.State, failed.State, notConfigured.State, ready.State };
+        Assert.Equal(4, states.Distinct().Count());
+    }
+
+    // The specific mistake this forbids: constructing Ready with an empty collection, which renders
+    // as a blank canvas that claims to be a successful drawing of a graph.
+    [Fact]
+    public void ASuccessfulReadWithNoNodesIsEmptyRatherThanReady()
+    {
+        var snapshot = GraphSnapshot.FromRead([], [Edge("e1", "a", "b")], truncated: true, readAt: DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(GraphSnapshotState.Empty, snapshot.State);
+        Assert.Empty(snapshot.Edges);
+        Assert.False(snapshot.Truncated);
+    }
+
+    // ---- filters come from the data ---------------------------------------------------------------
+
+    // There is one node type today and the design expects several, so the filter offers whatever types the data carries.
+    [Fact]
+    public void TypeVocabulariesAreDerivedFromTheSnapshot()
+    {
+        var snapshot = GraphSnapshot.FromRead(
+            [Node("a", "Person"), Node("b", "Entity"), Node("c", "person")],
+            [Edge("e1", "a", "b", "knows"), Edge("e2", "b", "c", "knows"), Edge("e3", "a", "c", "mentions")],
+            truncated: false,
+            readAt: DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(["Entity", "Person"], snapshot.NodeTypes);
+        Assert.Equal(["knows", "mentions"], snapshot.EdgeTypes);
+    }
+
+    // ---- the wire format --------------------------------------------------------------------------
+
+    // Attributes cross as JSON data, never interpolated into script: eve-documentation/DECISIONS.md#decision-the-graph-view-receives-data-never-markup.
+    // The serializer keeps attributes as data for the renderer to display safely.
+    [Fact]
+    public void AttributesAreSentAsDataSoTheHoverCardCanShowThem()
+    {
+        var node = new GraphSnapshotNode(
+            "n1", "Ada", "Person", "ada", "Candidate", 0.8, 4,
+            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
+            new Dictionary<string, string> { ["born"] = "1815" });
+
+        string json = GraphSnapshotJson.Serialize(
+            GraphSnapshot.FromRead([node], [], false, DateTimeOffset.UnixEpoch));
+
+        Assert.Contains("\"attributes\"", json, StringComparison.Ordinal);
+        Assert.Contains("1815", json);
+        Assert.Contains("\"Ada\"", json);
+    }
+
+    // The page reads the state in lower case, so the snapshot names it that way or the page shows the wrong message.
+    [Fact]
+    public void TheEnvelopeNamesItsStateInLowerCase()
+    {
+        Assert.Contains("\"state\":\"failed\"", GraphSnapshotJson.Serialize(GraphSnapshot.Failed("x")));
+        Assert.Contains("\"state\":\"empty\"", GraphSnapshotJson.Serialize(GraphSnapshot.FromRead([], [], false, DateTimeOffset.UnixEpoch)));
+        Assert.Contains("\"state\":\"notconfigured\"", GraphSnapshotJson.Serialize(GraphSnapshot.NotConfigured("x")));
+    }
+
+    // A label has to survive as data, quotes and angle brackets included, rather than be escaped by hand at a call site.
+    [Fact]
+    public void AHostileLabelSurvivesAsDataRatherThanBecomingScript()
+    {
+        string hostile = "</script><img src=x onerror=\"alert('x')\">";
+
+        string json = GraphSnapshotJson.Serialize(GraphSnapshot.FromRead(
+            [Node("n1", "Entity", hostile)], [], false, DateTimeOffset.UnixEpoch));
+
+        using var document = JsonDocument.Parse(json);
+        string? roundTripped = document.RootElement.GetProperty("nodes")[0].GetProperty("label").GetString();
+
+        Assert.Equal(hostile, roundTripped);
+    }
+
+    // A node whose label is blank would otherwise render as an unlabelled dot with no way to find
+    // out what it is without clicking every one.
+    [Fact]
+    public void ANodeWithNoLabelFallsBackToItsId()
+    {
+        string json = GraphSnapshotJson.Serialize(GraphSnapshot.FromRead(
+            [new GraphSnapshotNode("n1", "   ", "Entity", "k", "Candidate", 1, 1,
+                DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, new Dictionary<string, string>())],
+            [], false, DateTimeOffset.UnixEpoch));
+
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal("n1", document.RootElement.GetProperty("nodes")[0].GetProperty("label").GetString());
+    }
+
+    private static string KustoResponse(string[] columns, params object?[][] rows)
+    {
+        var table = new
+        {
+            TableKind = "PrimaryResult",
+            Columns = columns.Select(name => new { ColumnName = name, DataType = "string" }).ToArray(),
+            Rows = rows
+        };
+
+        return JsonSerializer.Serialize(new { Tables = new[] { table } });
+    }
+
+    // The nodes are read in one aggregate query with their counts kept, so opening Graph costs one read.
+    [Fact]
+    public async Task Nodes_reader_runs_one_aggregate_read_and_preserves_counts()
+    {
+        string response = KustoResponse(
+            ["name", "Turns", "Occurrences", "First", "Last", "Author"],
+            ["dog", 2, 3, "2026-10-10T00:00:00Z", "2026-10-11T00:00:00Z", "Both"]);
+        var queries = new List<string>();
+        var reader = new GraphNodesReader((query, _) =>
+        {
+            queries.Add(query);
+            return Task.FromResult(response);
+        });
+
+        var snapshot = await reader.ReadSnapshotAsync();
+        var dog = Assert.Single(snapshot.Nodes);
+
+        Assert.Single(queries);
+        Assert.Equal(reader.BuildNodesQuery(), queries[0]);
+        Assert.StartsWith("let authors = Nodes", queries[0], StringComparison.Ordinal);
+        Assert.Contains("NodeFirstAndLastSeen", queries[0], StringComparison.Ordinal);
+        Assert.Contains("by Id = NodeId", queries[0], StringComparison.Ordinal);
+        Assert.Contains("First = FirstSeen, Last = LastSeen", queries[0], StringComparison.Ordinal);
+        Assert.Equal(2, dog.Turns);
+        Assert.Equal(3, dog.Occurrences);
+        Assert.Equal("Both", dog.Author);
+    }
+
+    // A node's turns come back with their TurnId and prompt, so a node can be traced to what was said.
+    [Fact]
+    public async Task Node_turn_details_read_mention_provenance_and_keep_the_same_turn_output()
+    {
+        string response = KustoResponse(["TurnId", "Prompt"], ["turn-1", "dog runs"]);
+        var queries = new List<string>();
+        var reader = new GraphNodesReader((query, _) =>
+        {
+            queries.Add(query);
+            return Task.FromResult(response);
+        });
+
+        var turns = await reader.ReadNodeTurnsAsync("dog");
+
+        Assert.Equal("turn-1", Assert.Single(turns).TurnId);
+        Assert.Equal("dog runs", turns[0].Prompt);
+        Assert.Contains("let turnIds = Nodes", queries[0], StringComparison.Ordinal);
+        Assert.Contains("where NodeId ==", queries[0], StringComparison.Ordinal);
+        Assert.Contains("where Role == \"Exchange\"", queries[0], StringComparison.Ordinal);
+    }
+
+    // A node's size follows how many turns named it, so the most talked-about things are the biggest.
+    [Fact]
+    public async Task Node_snapshot_sizes_by_turns_draws_no_lines_and_has_plain_legend()
+    {
+        var reader = new GraphNodesReader((_, _) => Task.FromResult(KustoResponse(
+            ["name", "Turns", "Occurrences", "First", "Last", "Author"],
+            ["dog", 2, 3, "2026-10-10T00:00:00Z", "2026-10-11T00:00:00Z", "Both"])));
+        var snapshot = await reader.ReadSnapshotAsync();
+
+        string json = GraphSnapshotJson.Serialize(snapshot.ToGraphSnapshot());
+        using var document = JsonDocument.Parse(json);
+        var drawnDog = Assert.Single(document.RootElement.GetProperty("nodes").EnumerateArray());
+        Assert.Equal(2, drawnDog.GetProperty("turns").GetInt64());
+        Assert.Equal(GraphNodeSizing.ValueForTurns(2), drawnDog.GetProperty("value").GetDouble());
+        Assert.Equal("both", drawnDog.GetProperty("author").GetString());
+        var bothSwatch = document.RootElement.GetProperty("authorLegend").EnumerateArray()
+            .Single(swatch => swatch.GetProperty("bucket").GetString() == "both");
+        Assert.Equal(
+            GraphNodeAuthors.Swatches.Single(swatch => swatch.Author == "Both").Color,
+            bothSwatch.GetProperty("color").GetString());
+        Assert.Empty(document.RootElement.GetProperty("links").EnumerateArray());
+        Assert.Equal(
+            ["User", "Eve", "Both"],
+            document.RootElement.GetProperty("authorLegend").EnumerateArray()
+                .Select(swatch => swatch.GetProperty("meaning").GetString()!).ToArray());
+    }
+
+    // A user chosen on the header row narrows nodes, trails and each one's turns to the turns that person spoke; no user reads everyone's.
+    [Theory]
+    [InlineData("rich-oid", true)] // one person's graph
+    [InlineData(null, false)] // All users
+    public void TheGraphReadsOnlyTheChosenUsersTurns(string? userId, bool narrowed)
+    {
+        string[]? userIds = userId is null ? null : [userId];
+        var nodes = new GraphNodesReader((_, _) => Task.FromResult(string.Empty), userIds: userIds);
+        var trails = new GraphTrailsReader((_, _) => Task.FromResult(string.Empty), userIds: userIds);
+
+        foreach (string query in new[] { nodes.BuildNodesQuery(), nodes.BuildNodeTurnsQuery("dog"), trails.BuildTrailsQuery(), trails.BuildTrailOccurrencesQuery("dog", "park") })
+        {
+            Assert.Equal(narrowed, query.Contains("let userTurns = Transcripts | where (UserId == \"rich-oid\" or (isempty(UserId) and tostring(Payload.UserId) == \"rich-oid\"))", StringComparison.Ordinal));
+            Assert.Equal(narrowed, query.Contains("| where TranscriptId in (userTurns)", StringComparison.Ordinal));
+        }
+    }
+
+    // The page reads only the person's own words, for one user and for everyone, so the model's answers never swell it or echo back.
+    [Theory]
+    [InlineData("rich-oid")] // one person's graph
+    [InlineData(null)] // All users
+    public void TheGraphReadsOnlyWhatThePersonSaid(string? userId)
+    {
+        string[]? userIds = userId is null ? null : [userId];
+        var nodes = new GraphNodesReader((_, _) => Task.FromResult(string.Empty), userIds: userIds);
+        var trails = new GraphTrailsReader((_, _) => Task.FromResult(string.Empty), userIds: userIds);
+
+        foreach (string query in new[] { nodes.BuildNodesQuery(), nodes.BuildNodeTurnsQuery("dog"), trails.BuildTrailsQuery(), trails.BuildTrailOccurrencesQuery("dog", "park") })
+            Assert.Contains("| where isempty(Author) or tolower(Author) == \"user\"", query, StringComparison.Ordinal);
+        Assert.Equal(userId is null, nodes.BuildNodesQuery().Contains("| join kind=inner authors on Id", StringComparison.Ordinal));
+    }
+
+    // A trail's opacity follows how often it was walked against the most walked, so a strong link reads as strong.
+    [Theory]
+    [InlineData(1, 1, 1.0)]     // a page where nothing was walked twice draws everything solid
+    [InlineData(40, 40, 1.0)]   // the most walked is solid
+    [InlineData(1, 40, 0.309)]  // walked once beside a trail walked forty times is faint
+    [InlineData(10, 40, 0.699)] // in between rises on a log scale, not a straight line
+    public void A_trail_is_as_solid_as_it_is_walked(long count, long mostWalked, double opacity)
+        => Assert.Equal(opacity, GraphStrength.Opacity(count, mostWalked), 3);
+
+    // Each node carries its count and its strength against the most walked, so the page can draw both.
+    [Fact]
+    public async Task Each_node_carries_its_count_and_strength_against_the_most_walked()
+    {
+        var reader = new GraphNodesReader((_, _) => Task.FromResult(KustoResponse(
+            ["name", "Turns", "Occurrences", "First", "Last", "Author"],
+            ["dog", 8, 9, "2026-10-10T00:00:00Z", "2026-10-11T00:00:00Z", "Both"],
+            ["blu", 1, 1, "2026-10-10T00:00:00Z", "2026-10-11T00:00:00Z", "User"])));
+        var snapshot = await reader.ReadSnapshotAsync();
+
+        using var document = JsonDocument.Parse(GraphSnapshotJson.Serialize(snapshot.ToGraphSnapshot()));
+        var nodes = document.RootElement.GetProperty("nodes").EnumerateArray().ToDictionary(node => node.GetProperty("id").GetString()!);
+        Assert.Equal(8, nodes["dog"].GetProperty("count").GetInt64());
+        Assert.Equal(1.0, nodes["dog"].GetProperty("strength").GetDouble());
+        Assert.Equal(GraphStrength.Opacity(1, 8), nodes["blu"].GetProperty("strength").GetDouble());
+    }
+
+    // A row with no author is the person's, as rows written before authors were recorded are.
+    [Fact]
+    public async Task Blank_author_is_read_as_user()
+    {
+        var reader = new GraphNodesReader((_, _) => Task.FromResult(KustoResponse(
+            ["name", "Turns", "Occurrences", "First", "Last", "Author"],
+            ["dog", 1, 1, "2026-10-10T00:00:00Z", "2026-10-10T00:00:00Z", ""])));
+
+        var snapshot = await reader.ReadSnapshotAsync();
+
+        Assert.Equal("User", Assert.Single(snapshot.Nodes).Author);
+    }
+
+    // An empty graph and a failed read are different states, and a failure keeps its whole error, so nothing remembered is never confused with a broken read.
+    [Fact]
+    public async Task Empty_nodes_and_failed_reads_keep_distinct_states_and_full_errors()
+    {
+        var emptyReader = new GraphNodesReader((_, _) => Task.FromResult(KustoResponse([], [])));
+        var empty = await emptyReader.ReadSnapshotAsync();
+        Assert.Equal(GraphSnapshotState.Empty, empty.State);
+        Assert.Equal(GraphSnapshotState.Empty, empty.ToGraphSnapshot().State);
+
+        const string fullError = "Kusto query failed: 400 General_BadRequest; complete KQL diagnostic body";
+        var failedReader = new GraphNodesReader((_, _) => Task.FromException<string>(new InvalidOperationException(fullError)));
+        var failed = await failedReader.ReadSnapshotAsync();
+        Assert.Equal(GraphSnapshotState.Failed, failed.State);
+        Assert.Contains(fullError, failed.Reason, StringComparison.Ordinal);
+        Assert.Equal(GraphSnapshotState.Failed, failed.ToGraphSnapshot().State);
+    }
+
+    // A node's detail shows who said it, how often, when in Central time and each turn, so it can be checked against Transcript.
+    [Fact]
+    public void A_node_detail_has_author_counts_central_timestamps_and_each_prompt_turn()
+    {
+        var node = new GraphNodeSummary(
+            "dog", 2, 3,
+            DateTimeOffset.Parse("2026-10-12T00:00:00Z"),
+            DateTimeOffset.Parse("2026-10-12T03:00:00Z"),
+            "Eve");
+        var detail = GraphNodeDetails.ForNode(
+            node,
+            [new GraphNodeTurn("turn-1", "dog ran"), new GraphNodeTurn("turn-2", "dog listened")],
+            time => DisplayTimeZoneSettings.Format(time, "America/Chicago", "yyyy-MM-dd HH:mm:ss"));
+
+        Assert.Equal("dog", detail.Title);
+        Assert.Contains(detail.Rows, row => row.Label == "Speaker" && row.Text == "Eve");
+        Assert.Contains(detail.Rows, row => row.Label == "Turns" && row.Text == "2");
+        Assert.Contains(detail.Rows, row => row.Label == "Occurrences" && row.Text == "3");
+        Assert.Contains(detail.Rows, row => row.Label == "First seen" && row.Text == "2026-10-11 19:00:00 CDT");
+        Assert.Contains(detail.Rows, row => row.Label == "Last seen" && row.Text == "2026-10-11 22:00:00 CDT");
+        Assert.Contains(detail.Rows, row => row.Label == "TurnId" && row.Text == "turn-1");
+        Assert.Contains(detail.Rows, row => row.Label == "Prompt" && row.Text == "dog listened");
+    }
+
+    private static string EdgeAggregateResponse(params object?[][] rows) => KustoResponse(
+        ["SourceId", "TargetId", "Type", "RelationshipCount", "Latest", "HasUser", "HasEve", "HasUnknown"],
+        rows);
+
+    // Repeated relationships make one trail weighted by how often, so a link said twice is drawn once and stronger.
+    [Fact]
+    public async Task Repeated_relationship_rows_make_one_directed_trail_with_exact_weight()
+    {
+        var reader = new GraphTrailsReader((_, _) => Task.FromResult(EdgeAggregateResponse(
+            ["dog", "park", "visits", 2, "2026-10-12T10:00:00Z", 1, 0, 0])));
+
+        var result = await reader.ReadSnapshotAsync();
+        var trail = Assert.Single(result.Trails);
+
+        Assert.Equal(2, trail.Weight);
+        Assert.Equal("visits", trail.Label);
+        Assert.Equal([GraphNodeAuthors.User], trail.Authors);
+        Assert.Equal(2, result.Relationships);
+    }
+
+    // A link each way is two trails, and one both people walked is both people's, so direction and authorship are kept.
+    [Fact]
+    public async Task Opposite_directions_are_separate_trails_and_mixed_authors_use_both()
+    {
+        var reader = new GraphTrailsReader((_, _) => Task.FromResult(EdgeAggregateResponse(
+            ["dog", "park", "visits", 2, "2026-10-12T10:00:00Z", 1, 1, 0],
+            ["park", "dog", "knows", 1, "2026-10-12T11:00:00Z", 0, 1, 0])));
+
+        var result = await reader.ReadSnapshotAsync();
+
+        Assert.Equal(2, result.Trails.Count);
+        var mixed = Assert.Single(result.Trails, trail => trail.SourceId == "dog");
+        Assert.Equal([GraphNodeAuthors.User, GraphNodeAuthors.Eve], mixed.Authors);
+        Assert.Contains(result.Trails, trail => trail.SourceId == "park" && trail.TargetId == "dog");
+
+        var nodes = new GraphNodesSnapshot(
+            GraphSnapshotState.Ready,
+            [new GraphNodeSummary("dog", 1, 1, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, "User"),
+             new GraphNodeSummary("park", 1, 1, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, "Eve")],
+            null,
+            DateTimeOffset.UnixEpoch);
+        using var document = JsonDocument.Parse(GraphSnapshotJson.Serialize(nodes.ToGraphSnapshot(result)));
+        var root = document.RootElement;
+        Assert.Equal("both", root.GetProperty("links").EnumerateArray()
+            .Single(link => link.GetProperty("source").GetString() == "dog").GetProperty("author").GetString());
+        Assert.Equal(["User", "Eve", "Both"], root.GetProperty("authorLegend").EnumerateArray()
+            .Select(swatch => swatch.GetProperty("meaning").GetString()!).ToArray());
+    }
+
+    // A trail is labelled by its most frequent verb and a tie by the most recent, so its label is what is said most.
+    [Fact]
+    public async Task Most_frequent_verb_wins_and_frequency_ties_use_the_most_recent_verb()
+    {
+        var reader = new GraphTrailsReader((_, _) => Task.FromResult(EdgeAggregateResponse(
+            ["dog", "park", "visits", 4, "2026-10-12T10:00:00Z", 1, 0, 0],
+            ["dog", "park", "likes", 2, "2026-10-12T12:00:00Z", 1, 0, 0],
+            ["dog", "park", "knows", 3, "2026-10-12T11:00:00Z", 1, 0, 0],
+            ["dog", "home", "knows", 3, "2026-10-12T10:00:00Z", 1, 0, 0],
+            ["dog", "home", "likes", 3, "2026-10-12T11:00:00Z", 1, 0, 0])));
+
+        var result = await reader.ReadSnapshotAsync();
+
+        Assert.Equal("visits", Assert.Single(result.Trails, trail => trail.TargetId == "park").Label);
+        Assert.Equal("likes", Assert.Single(result.Trails, trail => trail.TargetId == "home").Label);
+        Assert.Equal(15, result.Relationships);
+    }
+
+    // A link from a thing to itself is counted but not drawn, and a node with no links still shows.
+    [Fact]
+    public async Task Self_walks_are_counted_but_not_drawn_and_nodes_without_edges_remain()
+    {
+        var selfReader = new GraphTrailsReader((_, _) => Task.FromResult(EdgeAggregateResponse(
+            ["dog", "dog", "is", 3, "2026-10-12T10:00:00Z", 1, 0, 0])));
+        var selfWalks = await selfReader.ReadSnapshotAsync();
+
+        Assert.Empty(selfWalks.Trails);
+        Assert.Equal(3, selfWalks.SelfWalks);
+        Assert.Equal(3, selfWalks.Relationships);
+
+        var emptyReader = new GraphTrailsReader((_, _) => Task.FromResult(EdgeAggregateResponse()));
+        var emptyEdges = await emptyReader.ReadSnapshotAsync();
+        var nodes = new GraphNodesSnapshot(
+            GraphSnapshotState.Ready,
+            [new GraphNodeSummary("dog", 2, 3, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, "User")],
+            null,
+            DateTimeOffset.UnixEpoch);
+        var snapshot = nodes.ToGraphSnapshot(emptyEdges);
+        using var document = JsonDocument.Parse(GraphSnapshotJson.Serialize(snapshot));
+
+        Assert.Single(document.RootElement.GetProperty("nodes").EnumerateArray());
+        Assert.Empty(document.RootElement.GetProperty("links").EnumerateArray());
+        Assert.Equal("1 nodes, 0 edges, current as of 18:00:00 CDT",
+            GraphTrailStatus.Format(1, 0, 0, DateTimeOffset.Parse("2026-10-12T23:00:00Z")));
+        Assert.Equal("1 nodes, 3 edges, current as of 18:00:00 CDT, 3 self-edges not drawn",
+            GraphTrailStatus.Format(1, 3, 3, DateTimeOffset.Parse("2026-10-12T23:00:00Z")));
+    }
+
+    // A trail's detail gives each relationship's count, authors and newest turns, so a link can be traced to what was said.
+    [Fact]
+    public async Task Trail_and_node_details_include_relationship_counts_authors_and_newest_turns()
+    {
+        var query = string.Empty;
+        var reader = new GraphTrailsReader((text, _) =>
+        {
+            query = text;
+            return Task.FromResult(KustoResponse(
+                ["Type", "Author", "TurnId", "Prompt", "WalkedAt"],
+                ["likes", "User", "turn-old", "old prompt", "2026-10-10T10:00:00Z"],
+                ["likes", "Eve", "turn-new", "new prompt", "2026-10-12T10:00:00Z"],
+                ["knows", "Eve", "turn-old", "old prompt", "2026-10-10T10:00:00Z"]));
+        });
+        var trail = new GraphTrailSummary("dog", "park", "likes", 3,
+            [GraphNodeAuthors.User, GraphNodeAuthors.Eve], [], DateTimeOffset.UnixEpoch);
+        var occurrences = await reader.ReadTrailOccurrencesAsync("dog", "park");
+        var detail = GraphTrailDetails.ForTrail(trail, occurrences);
+
+        Assert.StartsWith("Edges", query, StringComparison.Ordinal);
+        Assert.Contains("Transcripts", query, StringComparison.Ordinal);
+        Assert.Contains(detail.Rows, row => row.Label == "Source" && row.Text == "dog");
+        Assert.Contains(detail.Rows, row => row.Label == "Target" && row.Text == "park");
+        Assert.Contains(detail.Rows, row => row.Label == "Weight" && row.Text == "3");
+        Assert.Contains(detail.Rows, row => row.Label == "likes" && row.Text == "2");
+        Assert.Contains(detail.Rows, row => row.Label == "knows" && row.Text == "1");
+        Assert.Contains(detail.Rows, row => row.Label == "Authors" && row.Text == "User, Eve");
+        Assert.Equal(["turn-new", "turn-old"], detail.Rows.Where(row => row.Label == "TurnId").Select(row => row.Text));
+        Assert.Contains(detail.Rows, row => row.Label == "Prompt" && row.Text == "new prompt");
+
+        var node = new GraphNodeSummary("dog", 2, 3, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, "Both");
+        var nodeDetail = GraphNodeDetails.ForNode(node, [], value => value.ToString("O"),
+        [
+            new GraphSnapshotEdge("out", "dog", "park", "visits", "", 0, 2, DateTimeOffset.UnixEpoch, new Dictionary<string, string>(), Weight: 2),
+            new GraphSnapshotEdge("in", "home", "dog", "likes", "", 0, 1, DateTimeOffset.UnixEpoch, new Dictionary<string, string>(), Weight: 1)
+        ]);
+
+        Assert.Contains(nodeDetail.Rows, row => row.Text == "park - visits (2)");
+        Assert.Contains(nodeDetail.Rows, row => row.Text == "home - likes (1)");
+    }
+
+    // A link whose end is not among the nodes read adds that node rather than dropping the link.
+    [Fact]
+    public void Missing_edge_endpoints_become_nodes_without_discarding_edges()
+    {
+        var nodes = new GraphNodesSnapshot(GraphSnapshotState.Ready,
+            [new GraphNodeSummary("dog", 2, 3, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, "User")],
+            null, DateTimeOffset.UnixEpoch);
+        var edges = new GraphEdgesSnapshot(GraphSnapshotState.Ready,
+            [new GraphTrailSummary("dog", "park", "visits", 2, ["Eve"], [], DateTimeOffset.UnixEpoch)],
+            2, 0, null, DateTimeOffset.UnixEpoch);
+
+        var snapshot = nodes.ToGraphSnapshot(edges);
+
+        Assert.Equal(2, snapshot.Nodes.Count);
+        Assert.Equal(1, snapshot.AddedEndpointNodes);
+        Assert.Equal("Eve", Assert.Single(snapshot.Nodes, node => node.Id == "park").Provenance.Author);
+        Assert.Single(snapshot.Edges);
+        Assert.Equal(2, snapshot.Relationships);
+    }
+
+    // In the page, an added endpoint is drawn as a dot and its link keeps its arrow and label, with no script errors.
+    [Fact]
+    public async Task Browser_draws_a_missing_endpoint_dot_and_keeps_the_edge_arrow_and_label()
+    {
+        var root = await RenderedInBrowserAsync(BrowserRender.MissingEndpoint);
+
+        Assert.Empty(root.GetProperty("errors").EnumerateArray());
+        Assert.Empty(root.GetProperty("consoleErrors").EnumerateArray());
+        Assert.Equal(2, root.GetProperty("nodes").GetInt32());
+        Assert.Equal(2, root.GetProperty("dots").GetInt32());
+        Assert.Equal(1, root.GetProperty("lines").GetInt32());
+        Assert.Equal(1, root.GetProperty("edgeLabels").GetInt32());
+        Assert.Equal(2, root.GetProperty("arrowLength").GetInt32());
+    }
+
+    // Hiding an author hides its nodes and links in the page, so the author filter shows only what it says.
+    [Fact]
+    public async Task Browser_hidden_authors_from_the_host_hide_their_nodes_and_edges()
+    {
+        var root = await RenderedInBrowserAsync(BrowserRender.HideEve);
+
+        Assert.Empty(root.GetProperty("errors").EnumerateArray());
+        Assert.Equal(1, root.GetProperty("nodes").GetInt32());
+        Assert.Equal(0, root.GetProperty("lines").GetInt32());
+        Assert.Equal("dog", Assert.Single(root.GetProperty("drawnAuthors").EnumerateArray()).GetString()!.Split('=')[0]);
+    }
+
+    // The side bar legend and the page draw authors from one list of colours, so they cannot disagree.
+    [Fact]
+    public void Side_bar_legend_and_page_colours_come_from_one_list()
+    {
+        var snapshot = GraphSnapshot.FromRead([Node("dog")], [], false, DateTimeOffset.UnixEpoch) with { TrailMode = true };
+
+        var legend = GraphSnapshotJson.LegendFor(snapshot);
+        using var payload = JsonDocument.Parse(GraphSnapshotJson.Serialize(snapshot));
+
+        Assert.Equal(["user", "eve", "both"], legend.Select(entry => entry.Bucket).ToArray());
+        Assert.Equal(GraphNodeAuthors.Swatches.Select(swatch => swatch.Color).ToArray(), legend.Select(entry => entry.Color).ToArray());
+        Assert.Equal(legend.Select(entry => entry.Bucket).ToArray(),
+            payload.RootElement.GetProperty("authorLegend").EnumerateArray().Select(entry => entry.GetProperty("bucket").GetString()!).ToArray());
+    }
+
+    // A drawing error in the page reaches the app's overlay with its whole stack, so a broken graph says why.
+    [Fact]
+    public async Task Browser_render_error_reaches_the_host_overlay_with_its_full_stack()
+    {
+        var root = await RenderedInBrowserAsync(BrowserRender.Error);
+        var failure = Assert.Single(root.GetProperty("messages").EnumerateArray(),
+            message => message.GetProperty("kind").GetString() == "renderFailed");
+        string error = failure.GetProperty("message").GetString()!;
+        Assert.Contains("Error: fixed render error for overlay", error, StringComparison.Ordinal);
+        Assert.Contains("at", error, StringComparison.Ordinal);
+
+        var state = new GraphRenderState();
+        state.BeginSnapshot(pageReady: true);
+        state.Complete();
+        Assert.False(state.IsOverlayVisible);
+        state.Fail(error);
+        state.Complete();
+        Assert.True(state.IsOverlayVisible);
+        Assert.Equal(error, state.Error);
+        Assert.Equal("Could not show the graph", GraphRenderState.FailureTitle);
+        state.BeginSnapshot(pageReady: false);
+        Assert.Equal(error, state.Error);
+    }
+
+    private enum BrowserRender { MissingEndpoint, HideEve, Error }
+
+    // One headless browser renders all three, because starting it is most of each render's time; the first test to ask starts it.
+    private static readonly Lazy<Task<JsonElement[]>> BrowserRenders = new(RenderAllInBrowserAsync);
+
+    private static async Task<JsonElement> RenderedInBrowserAsync(BrowserRender render)
+        => (await BrowserRenders.Value)[(int)render];
+
+    private static async Task<JsonElement[]> RenderAllInBrowserAsync()
+    {
+        var dogVisitsPark = GraphSnapshot.FromRead(
+            [Node("dog") with { Authorship = new GraphRowAuthorship("User"), Turns = 2 }],
+            [Edge("edge", "dog", "park", "visits") with { Authorship = new GraphRowAuthorship("Eve"), Weight = 2 }],
+            false, DateTimeOffset.UnixEpoch) with { NodeOnlyMode = true, TrailMode = true, Relationships = 2 };
+        var dogAlone = GraphSnapshot.FromRead(
+            [Node("dog") with { Authorship = new GraphRowAuthorship("User") }], [], false, DateTimeOffset.UnixEpoch)
+            with { NodeOnlyMode = true, TrailMode = true };
+
+        // In BrowserRender's order, since each test reads its result by that position.
+        (GraphSnapshot Snapshot, string Mode)[] jobs = [(dogVisitsPark, "snapshot"), (dogVisitsPark, "hide-eve"), (dogAlone, "error")];
+
+        var payloadPaths = new List<string>();
+        var start = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        start.ArgumentList.Add(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-tests", "GraphBrowser.cjs"));
+        start.ArgumentList.Add(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-interface", "Assets", "Graph", "index.html"));
+        foreach (var (snapshot, mode) in jobs)
+        {
+            string payloadPath = Path.Combine(Path.GetTempPath(), "eve-graph-payload-" + Guid.NewGuid().ToString("N") + ".json");
+            await File.WriteAllTextAsync(payloadPath, GraphSnapshotJson.Serialize(snapshot));
+            payloadPaths.Add(payloadPath);
+            start.ArgumentList.Add(payloadPath);
+            start.ArgumentList.Add(mode);
+        }
+
+        using var process = new Process { StartInfo = start };
+        bool started = false;
+        try
+        {
+            started = process.Start();
+            Assert.True(started);
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+            await process.WaitForExitAsync(timeout.Token);
+            Assert.True(process.ExitCode == 0, await error);
+            using var results = JsonDocument.Parse(await output);
+            return results.RootElement.EnumerateArray().Select(result => result.Clone()).ToArray();
+        }
+        finally
+        {
+            if (started && !process.HasExited) process.Kill(entireProcessTree: true);
+            foreach (string payloadPath in payloadPaths)
+                File.Delete(payloadPath);
+        }
+    }
+}
+
+// Where a remembered turn came from: Nodes and Edges reach it by TranscriptId, and the Graph detail names a test's trial under each turn.
+public sealed class MemoryOriginTests
+{
+    private static readonly MemoryOrigin TestTurn = new("turn-1", "automated", "eve", "tr-1a2b", "tc-dog-name-session-break", 1, 1, 1);
+
+    // A memory's origin line says who said it and, for a trial, which test and attempt, so a memory from a test is never taken for the person's.
+    [Theory]
+    [InlineData("test", "from evaluation tc-dog-name-session-break v1 trial tr-1a2b step 1, said by eve")] // a test's turn names its case, version, trial and step
+    [InlineData("retried test", "from evaluation tc-dog-name-session-break v1 trial tr-1a2b step 1 attempt 2, said by eve")] // a second attempt says so
+    [InlineData("desktop", "from windows, said by Alex")] // a person's turn names the channel and the person
+    public void AnOriginLineSaysWhoSaidItAndWhichTest(string origin, string line)
+    {
+        var value = origin switch
+        {
+            "test" => TestTurn,
+            "retried test" => TestTurn with { Attempt = 2 },
+            _ => new MemoryOrigin("turn-2", "windows", "Alex", string.Empty, string.Empty, 0, 0, 0)
+        };
+
+        Assert.Equal(line, value.Line());
+    }
+
+    // A node's origin joins the turns that put it in Nodes to their Transcripts rows and reads the Payload's channel, speaker and test.
+    [Theory]
+    [InlineData("node", "| where NodeId == \"moose\"")] // a node is found by its id
+    [InlineData("edge", "| where SourceId == \"dog\" and TargetId == \"moose\"")] // an edge by its two ends
+    public void TheOriginReaderJoinsTheTurnsThatPlantedIt(string kind, string predicate)
+    {
+        string query = kind == "node" ? MemoryOriginReader.ForNodeQuery("moose") : MemoryOriginReader.ForEdgeQuery("dog", "moose");
+
+        Assert.Contains(predicate, query);
+        Assert.Contains("| distinct TurnId = TranscriptId;", query);
+        Assert.Contains("| where Role == \"Exchange\" and TranscriptId in (turnIds)", query);
+        Assert.Contains("UserDisplayName = tostring(Payload.UserDisplayName)", query);
+        Assert.Contains("TrialId = tostring(Payload.Test.TrialId)", query);
+        Assert.Contains("EvaluationStepNumber = toint(Payload.Test.StepNumber)", query);
+    }
+
+    // The Graph detail gains an Origin row under each TurnId whose origin was read, and nothing under one that was not.
+    [Fact]
+    public void TheGraphDetailShowsEachTurnsOriginUnderIt()
+    {
+        var detail = new GraphNodeDetail("moose",
+        [
+            new GraphNodeDetailRow("TurnId", "turn-1"),
+            new GraphNodeDetailRow("Prompt", "My dog's name is Rex."),
+            new GraphNodeDetailRow("TurnId", "turn-9"),
+            new GraphNodeDetailRow("Prompt", "Rex again")
+        ]);
+
+        var shown = MemoryOriginReader.WithOrigins(detail, [TestTurn]);
+
+        Assert.Equal(
+            new[] { "TurnId: turn-1", "Origin: from evaluation tc-dog-name-session-break v1 trial tr-1a2b step 1, said by eve", "Prompt: My dog's name is Rex.", "TurnId: turn-9", "Prompt: Rex again" },
+            shown.Rows.Select(row => $"{row.Label}: {row.Text}").ToArray());
+    }
+}
+
+// Guards authorship from the node read paths through to the colour on the screen.
+// See eve-documentation/DECISIONS.md#decision-authorship-is-projected-on-read.
+public sealed class GraphAuthorColourTests
+{
+    // Order is the definition: a backfilled row also reads Author=user, so testing author before origin would draw an unwitnessed graph as witnessed.
+    [Fact]
+    public void BackfillIsDecidedBeforeAuthor()
+    {
+        Assert.Equal(
+            GraphAuthorPalette.BackfillBucket,
+            GraphAuthorPalette.BucketFor("user", "backfill"));
+
+        Assert.Equal(
+            GraphAuthorPalette.BackfillBucket,
+            GraphAuthorPalette.BucketFor("assistant", "backfill"));
+    }
+
+    // Refusing to guess is not the same as guessing "user". This is the laundering the field exists
+    // to prevent, and a palette is a very quiet place for it to happen.
+    [Theory]
+    [InlineData("   ")] // No author recorded; whitespace rather than empty, so a trim-free emptiness check fails it
+    public void AnUnrecordedAuthorIsNeverDrawnAsThePerson(string author)
+    {
+        string bucket = GraphAuthorPalette.BucketFor(author, "observed");
+
+        Assert.Equal(GraphAuthorPalette.UnknownBucket, bucket);
+        Assert.NotEqual(GraphAuthorPalette.UserBucket, bucket);
+    }
+
+    // What Eve said and what the person said are different colours, so the two are never confused on the graph.
+    [Fact]
+    public void AnObservedAssistantRowAndAnObservedUserRowAreDifferentColours()
+    {
+        string assistant = GraphAuthorPalette.ColorFor(
+            GraphAuthorPalette.BucketFor("assistant", "observed"));
+
+        string user = GraphAuthorPalette.ColorFor(
+            GraphAuthorPalette.BucketFor("user", "observed"));
+
+        Assert.NotEqual(assistant, user);
+    }
+
+    // Every bucket distinctly coloured, derived from the array rather than from a written-down list,
+    // so a fifth bucket sharing a colour with a fourth fails here instead of on screen.
+    [Fact]
+    public void NoTwoBucketsShareAColour()
+    {
+        var colours = GraphAuthorPalette.Swatches.Select(swatch => swatch.Color).ToList();
+
+        Assert.Equal(colours.Count, colours.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    // The wire contract: both halves of the drift guard depend on the payload carrying the swatches and a bucket per row.
+    [Fact]
+    public void TheSnapshotPayloadCarriesTheLegendAndABucketPerRow()
+    {
+        var node = new GraphSnapshotNode(
+            "n1", "Frank Capra", "Entity", "frank-capra", "Candidate", 0.9, 1,
+            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
+            new GraphRowAuthorship("assistant", "answer", "assistant", "observed"));
+
+        var edge = new GraphSnapshotEdge(
+            "e1", "n1", "n2", "directed", "Candidate", 0.9, 1, DateTimeOffset.UnixEpoch,
+            new Dictionary<string, string>(),
+            new GraphRowAuthorship("user", "prompt", "user", "backfill"));
+
+        string json = GraphSnapshotJson.Serialize(GraphSnapshot.FromRead([node], [edge], false, DateTimeOffset.UnixEpoch));
+
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+
+        var legend = root.GetProperty("authorLegend");
+        Assert.Equal(GraphAuthorPalette.Swatches.Count, legend.GetArrayLength());
+
+        foreach (var swatch in GraphAuthorPalette.Swatches)
+        {
+            Assert.Contains(legend.EnumerateArray(), entry =>
+                entry.GetProperty("bucket").GetString() == swatch.Bucket &&
+                entry.GetProperty("color").GetString() == swatch.Color &&
+                entry.GetProperty("meaning").GetString() == swatch.Meaning);
+        }
+
+        Assert.Equal(
+            GraphAuthorPalette.AssistantBucket,
+            root.GetProperty("nodes")[0].GetProperty("author").GetString());
+
+        // Backfill on the edge, even though its author reads `user`. This is the ordering rule
+        // arriving all the way at the wire rather than only at BucketFor.
+        Assert.Equal(
+            GraphAuthorPalette.BackfillBucket,
+            root.GetProperty("links")[0].GetProperty("author").GetString());
+    }
+}

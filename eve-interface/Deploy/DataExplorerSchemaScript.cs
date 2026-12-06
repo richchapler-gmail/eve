@@ -1,0 +1,78 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+
+
+namespace eve.Deploy;
+
+// Every table's and function's commands as one database script, applied by ARM in one call, so the cluster runs them in order itself and Deploy
+// sends no command at a time to throttle. eve-documentation/DECISIONS.md#decision-the-database-schema-is-one-arm-script
+public static class DataExplorerSchemaScript
+{
+    public const string ScriptName = "eveschema";
+
+    // The verbs an ARM database script accepts; a seed (.set-or-append), a .drop or a .rename it refuses.
+    // eve-documentation/DECISIONS.md#platform-an-arm-database-script-takes-only-create-and-alter
+    private static readonly HashSet<string> ScriptVerbs = new(StringComparer.Ordinal) { ".create", ".create-or-alter", ".create-merge", ".alter", ".alter-merge", ".enable", ".add", "let" };
+
+    // A command the script cannot hold runs in its own row after the script: a verb it refuses, a cluster-level one, and an async one,
+    // which returns an operation rather than finishing in order.
+    public static bool RunsInItsRow(string command)
+    {
+        string text = command.TrimStart();
+        string verb = text.Split([' ', '\t', '\r', '\n'], 2)[0];
+        return !ScriptVerbs.Contains(verb)
+            || text.StartsWith(".alter cluster ", StringComparison.Ordinal)
+            || text.StartsWith(".alter-merge cluster ", StringComparison.Ordinal)
+            || Regex.IsMatch(text, @"^\.\S+(\s+\S+)?\s+async\s", RegexOptions.CultureInvariant);
+    }
+
+    // What each table and function owns, a table made only by Import declared by its columns, put in the order their reads require.
+    public static IReadOnlyList<(string Owner, string Command)> Commands(string foundryAccountName)
+    {
+        var owners = new List<(string Name, IReadOnlyList<string> Requires, IReadOnlyList<string> Commands)>();
+        foreach (var table in DataExplorerTables.Tables())
+        {
+            IReadOnlyList<string> commands = (table.Kind is DataExplorerTableKind.TreebankWords or DataExplorerTableKind.WordNetWords)
+                ? [$".create-merge table {table.Name} ({string.Join(", ", table.Columns)})"]
+                : table.Commands.Select(command => command.Command).ToArray();
+            owners.Add((table.Name, table.Requires, commands));
+        }
+        foreach (var function in DataExplorerTables.Functions(foundryAccountName))
+            owners.Add((function.Name, function.Requires, function.Commands.Select(command => command.Command).ToArray()));
+
+        return Ordered(owners)
+            .SelectMany(owner => owner.Commands.Where(command => !RunsInItsRow(command)).Select(command => (owner.Name, command)))
+            .ToArray();
+    }
+
+    // Each command its own paragraph; a blank line inside one would end it early, so its blank lines go.
+    public static string Content(IEnumerable<(string Owner, string Command)> commands)
+        => string.Join("\n\n", commands.Select(entry => Regex.Replace(entry.Command.Replace("\r\n", "\n"), @"\n[ \t]*\n+", "\n").Trim()));
+
+    // ARM applies the script again only when this changes, so a deploy with nothing new runs nothing.
+    public static string Tag(string content)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)))[..16].ToLowerInvariant();
+
+    // Kahn's order: an owner after every owner it reads, the declared order kept among equals; a cycle keeps its declared order.
+    private static IReadOnlyList<(string Name, IReadOnlyList<string> Requires, IReadOnlyList<string> Commands)> Ordered(
+        IReadOnlyList<(string Name, IReadOnlyList<string> Requires, IReadOnlyList<string> Commands)> owners)
+    {
+        var names = owners.Select(owner => owner.Name).ToHashSet(StringComparer.Ordinal);
+        var placed = new HashSet<string>(StringComparer.Ordinal);
+        var ordered = new List<(string, IReadOnlyList<string>, IReadOnlyList<string>)>();
+        var waiting = owners.ToList();
+        while (waiting.Count > 0)
+        {
+            int next = waiting.FindIndex(owner => owner.Requires.All(required => !names.Contains(required) || placed.Contains(required) || required == owner.Name));
+            var chosen = waiting[next < 0 ? 0 : next];
+            waiting.Remove(chosen);
+            placed.Add(chosen.Name);
+            ordered.Add(chosen);
+        }
+        return ordered;
+    }
+}

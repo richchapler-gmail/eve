@@ -1,0 +1,200 @@
+﻿namespace eve.Tests;
+
+// Exercises transcript paging and display behavior through the pure query and view helpers.
+public sealed class TranscriptTabTests
+{
+    // Search reads the prompt, the response, the TurnId and the turn's chunks, and filters before paging, so a match on a later page is still found.
+    [Fact]
+    public void SearchReadsEveryTextAndTheChunksBeforePaging()
+    {
+        string query = eve.Data.TranscriptPageQuery.Build("Transcripts", 50, 25, " Max ");
+        const string filter = "| where Prompt contains \"Max\" or Response contains \"Max\" or TurnId contains \"Max\" or TurnId in ((Chunks | where Chunk contains \"Max\" | distinct TranscriptId))";
+        Assert.Contains(filter, query);
+        Assert.True(query.IndexOf("by ExchangeId", StringComparison.Ordinal) < query.IndexOf(filter, StringComparison.Ordinal));
+        Assert.True(query.IndexOf(filter, StringComparison.Ordinal) < query.IndexOf("| order by Timestamp desc", StringComparison.Ordinal));
+        Assert.Contains("| where RowNumber > 50", query);
+        Assert.Contains("| take 26", query);
+        Assert.Contains("Role == 'Exchange'", query, StringComparison.Ordinal);
+    }
+
+    // Each vectorized text's cell shows its first numbers once made, pending until then, and a summary the model found nothing in reads no meaningful chunks.
+    [Theory]
+    [InlineData(3072L, null, "-0.0422 | -0.0076 …", "pending")] // the Prompt made, nothing summarized yet
+    [InlineData(3072L, 3072L, "-0.0422 | -0.0076 …", "no meaningful chunks")] // summarizing ran and found nothing in the Prompt
+    public void EachVectorCellShowsItsFirstNumbersOrWhyItHasNone(long? prompt, long? responseSummary, string promptCell, string promptSummaryCell)
+    {
+        var vectors = new eve.Data.TranscriptVectors(prompt, 3072, null, responseSummary) { PromptStart = "-0.0422 | -0.0076", ResponseSummaryStart = "0.1 | 0.2" };
+
+        Assert.Equal((promptCell, promptSummaryCell), (vectors.PromptCell, vectors.PromptSummaryCell));
+    }
+
+    // A summary's facts, one to a line as the model writes them, read on one line set apart by pipes.
+    [Fact]
+    public void ASummaryReadsOnOneLineSetApartByPipes()
+        => Assert.Equal("Rex is a bloodhound. | Max is a husky.", eve.Data.TranscriptLanes.OneLine("Rex is a bloodhound.\n\nMax is a husky.\n"));
+
+    // The page reads each speaker's summary and the length of all four vectors, so a turn shows them without a second query.
+    [Fact]
+    public void PageQueryCarriesSummariesAndVectorLengths()
+    {
+        string query = eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 50);
+        foreach (string column in new[] { "PromptSummary", "ResponseSummary", "array_length(PromptEmbedding)", "array_length(ResponseSummaryEmbedding)" })
+            Assert.Contains(column, query);
+    }
+
+    // A blank search is the same query as no search, so clearing the box returns the recent turns.
+    [Theory]
+    [InlineData(null)] // No search preserves the normal page query
+    [InlineData("   ")] // Whitespace clears the search
+    public void BlankSearchPreservesTheRecentTurnPage(string? search)
+    {
+        Assert.Equal(eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 50),
+            eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 50, search));
+    }
+
+    // Typed search text stays inside its quoted literal, so a quote or a pipe cannot change the query.
+    [Fact]
+    public void SearchTextCannotBreakOutOfItsKustoLiteral()
+    {
+        string input = "a\"\\\n' | take 1";
+        string literal = eve.Data.KustoText.Quote(input);
+        string query = eve.Data.TranscriptPageQuery.Build("Transcripts", -3, 500, input);
+        Assert.Contains($"Prompt contains {literal}", query);
+        Assert.Contains($"Response contains {literal}", query);
+        Assert.Contains($"TurnId contains {literal}", query);
+        Assert.Contains("| where RowNumber > 0", query);
+        Assert.Contains("| take 101", query);
+    }
+
+    // The page filters on the chosen channel before it is cut, and looks up each row's answer tokens only after, so a page costs one Costs read per row it shows.
+    [Theory]
+    [InlineData("windows", true)] // a channel the tab offers filters the rows
+    [InlineData("telephone", false)] // the phone, which the tab no longer offers, is ignored
+    [InlineData("' or 1==1", false)] // anything else is ignored rather than written into the query
+    public void APageReadsItsChannelAndLooksUpTokensAfterItIsCut(string channel, bool filtered)
+    {
+        string query = eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 25, null, channel);
+
+        Assert.Equal(filtered, query.Contains($"| where Channel == \"{channel}\"", StringComparison.Ordinal));
+        Assert.True(query.IndexOf("| take 26", StringComparison.Ordinal) < query.IndexOf("| lookup kind=leftouter (Costs", StringComparison.Ordinal));
+        Assert.Contains("TimingSpans", query, StringComparison.Ordinal);
+    }
+
+    // The page lists only the chosen users' turns, filtered before the turns are grouped; no users chosen is everyone's.
+    [Fact]
+    public void APageListsOnlyTheChosenUsersTurns()
+    {
+        Assert.Contains("| where (UserId in (\"rich\", \"tr-1\") or (isempty(UserId) and tostring(Payload.UserId) in (\"rich\", \"tr-1\")))\n| extend RowPrompt",
+            eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 25, null, null, ["rich", "tr-1"]).Replace("\r\n", "\n"), StringComparison.Ordinal);
+        Assert.DoesNotContain("UserId in", eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 25), StringComparison.Ordinal);
+    }
+
+    // A page holds as many whole rows as the list's height takes, never fewer than one or more than the store serves, and five before the list is measured.
+    [Theory]
+    [InlineData(900.0, 240.0, 100, 3)]   // three whole rows fit; the fourth would run past the fold
+    [InlineData(100.0, 240.0, 100, 1)]   // a list shorter than a row still shows one
+    [InlineData(0.0, 240.0, 100, 5)]     // not yet measured: the opening page
+    [InlineData(99999.0, 240.0, 100, 100)] // a very tall list is capped at what the store serves
+    public void APageHoldsTheRowsThatFit(double listHeight, double rowHeight, int maximum, int expected)
+        => Assert.Equal(expected, eve.Data.RowPaging.RowsThatFit(listHeight, rowHeight, maximum));
+
+    // The pager names the rows on screen, so a person knows where they are in the turns.
+    [Theory]
+    [InlineData(0, 4, "Rows 1–4")]  // the newest page
+    [InlineData(8, 4, "Rows 9–12")] // a page further back
+    [InlineData(0, 0, "No rows")]   // nothing matched
+    public void ThePagerSaysWhichRowsAreShown(int skip, int count, string expected)
+        => Assert.Equal(expected, eve.Data.RowPaging.RowsShown(skip, count));
+
+    // Markdown is stripped for display and nowhere else, because the stored response is evidence and a corpus tidied on the way in cannot answer what the model actually returned.
+    [Theory]
+    [InlineData("**Robin** and **Sam**", "Robin and Sam")] // asterisk bold
+    [InlineData("*Portland*", "Portland")] // asterisk italic
+    [InlineData("***both***", "both")] // bold and italic together
+    [InlineData("__bold__ and _italic_", "bold and italic")] // underscore bold and italic
+    [InlineData("call `Strip(text)` first", "call Strip(text) first")] // inline code
+    [InlineData("### Heading", "Heading")] // heading
+    [InlineData("- one", "one")] // bulleted list item
+    [InlineData("1. one", "one")] // numbered list item
+    [InlineData("> quoted", "quoted")] // block quote
+    [InlineData("see [the docs](https://example.com/x)", "see the docs")] // link
+    [InlineData("![a picture](https://example.com/p.png)", "a picture")] // image
+    // Prose that only contains these characters is not markup and must come through untouched.
+    [InlineData("snake_case_name stays", "snake_case_name stays")] // underscores inside a word
+    [InlineData("run_test_ now", "run_test_ now")] // closing underscore before a space: the leading guard
+    [InlineData("see _run_test now", "see _run_test now")] // opening underscore after a space: the trailing guard
+    [InlineData("a well-known fact", "a well-known fact")] // hyphen inside a word
+    [InlineData("issue #42 was closed", "issue #42 was closed")] // hash mid-line
+    [InlineData("2 * 3 * 4", "2 * 3 * 4")] // spaced asterisks
+    public void MarkdownComesOffTheDisplayString(string markdown, string expected)
+    {
+        Assert.Equal(expected, eve.Data.MarkdownPlainText.Strip(markdown));
+    }
+
+    // The packed prompt's bold headers draw as bold with their markers gone; "[x]" marks a bold piece below.
+    [Theory]
+    [InlineData("Ask | **when**: 08:55", "Ask | ,[when],: 08:55")]          // a header mid-line
+    [InlineData("**eve said**: hi", "[eve said],: hi")]                     // a header that opens the text
+    [InlineData("no markers at all", "no markers at all")]                 // plain text is one piece
+    [InlineData("a ** left open", "a ** left open")]                       // an unpaired marker stays as typed
+    public void ThePackedPromptsBoldHeadersAreDrawnBold(string text, string expected)
+        => Assert.Equal(expected, string.Join(",", eve.Data.MarkdownBold.Split(text).Select(piece => piece.Marked ? $"[{piece.Text}]" : piece.Text)));
+
+    // A fenced code block loses its fences and keeps its code, so a shown response keeps what it said.
+    [Fact]
+    public void AFencedBlockLosesItsFencesAndKeepsItsCode()
+    {
+        string stripped = eve.Data.MarkdownPlainText.Strip("before\n```csharp\nvar x = 1;\n```\nafter");
+
+        Assert.Equal("before\nvar x = 1;\nafter", stripped);
+    }
+
+    // The spinner's "usually" is the median of how long the page's turns took to summarize; a turn sent again long after, or never summarized, does not count.
+    [Fact]
+    public void UsualSummarizingIsTheMedianOfRecentTurns()
+    {
+        var at = new System.DateTimeOffset(2026, 12, 6, 11, 0, 0, System.TimeSpan.Zero);
+        eve.Data.TranscriptExchange Turn(int? seconds) => new(at, "", "", "", "", "", "", "", 0, "", "", "")
+            { SummarizedAt = seconds is { } s ? at.AddSeconds(s) : null };
+
+        Assert.Equal(System.TimeSpan.FromSeconds(8), eve.Data.TranscriptExchange.UsualSummarizing([Turn(6), Turn(8), Turn(20), Turn(null), Turn(3600)]));
+        Assert.Null(eve.Data.TranscriptExchange.UsualSummarizing([Turn(null), Turn(3600)]));
+    }
+
+    // A turn with no Packed Prompt of its own, as every claude.ai turn is, is shown what enrich_prompt kept for the same person's same words,
+    // the latest kept before the turn, looked up only for the page's rows.
+    [Fact]
+    public void APageTurnWithNoPackedPromptIsShownWhatEnrichPromptKept()
+    {
+        string query = eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 25).Replace("\r\n", "\n");
+        Assert.Contains("| where isempty(PackedPrompt)", query, StringComparison.Ordinal);
+        Assert.Contains("PackedPrompts | project UserId", query, StringComparison.Ordinal);
+        Assert.Contains("on UserId, Prompt", query, StringComparison.Ordinal);
+        Assert.True(query.IndexOf("| take 26", StringComparison.Ordinal) < query.IndexOf("PackedPrompts", StringComparison.Ordinal));
+        Assert.Contains("| extend PackedPrompt = iif(isempty(PackedPrompt), coalesce(SavedPackedPrompt, ''), PackedPrompt)", query, StringComparison.Ordinal);
+    }
+
+    // A summary's chunks are its lines, each read with the kind it is marked with, an unmarked line as a fact, a list marker taken off and a
+    // heading such as "Salient facts:" left out, so no chunk is a heading.
+    [Fact]
+    public void ASummarysChunksAreItsLinesWithTheirKinds()
+        => Assert.Equal(["fact Rex is a bloodhound.", "opinion Alex thinks Max is the smartest.", "fact Max is a husky."],
+            eve.Data.Chunks.Lines("Salient facts:\n- fact: Rex is a bloodhound.\n\n* Opinion: Alex thinks Max is the smartest.\nMax is a husky.\n").Select(line => $"{line.Kind} {line.Text}"));
+
+    // A page's chunks arrive as Data Explorer packed them, in any order, and are shown in their place order; what cannot be read is none.
+    [Theory]
+    [InlineData("""[{"Position":2,"Chunk":"Max is a husky.","Kind":"fact","VectorStart":"0.1 | 0.2"},{"Position":1,"Chunk":"Rex is a bloodhound.","VectorStart":"0.3 | 0.4"}]""", "Rex is a bloodhound.|Max is a husky.")] // out of order
+    [InlineData("", "")] // a turn summarized before the table
+    [InlineData("not json", "")] // a cell that cannot be read
+    public void APagesChunksReadInTheirPlaceOrder(string json, string expected)
+        => Assert.Equal(expected, string.Join("|", eve.Data.Chunks.Read(json).Select(chunk => chunk.Chunk)));
+
+    // The page reads each turn's chunks from Chunks for the page's turns only, after the page is cut.
+    [Fact]
+    public void ThePageReadsEachTurnsChunks()
+    {
+        string query = eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 25);
+        Assert.Contains("Chunks\n    | where TranscriptId in ((TranscriptPage | project TurnId))", query.Replace("\r\n", "\n"), StringComparison.Ordinal);
+        Assert.Contains("PromptChunks, ResponseChunks", query, StringComparison.Ordinal);
+    }
+}

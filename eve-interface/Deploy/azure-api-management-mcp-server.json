@@ -1,0 +1,588 @@
+﻿{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Eve's MCP server in API Management: the function app's functions as REST operations, called as the gateway's own identity with the channel and the signed-in person named, an MCP server that offers each operation as a tool of the same name and admits only a person signed in with Entra, and the protected resource metadata that tells Claude where to sign in. Writes under one API run one after another, because API Management refuses a write to an API another write has just changed (PreconditionFailed, Resource was modified since last retrieval)."
+  },
+  "parameters": {
+    "serviceName": {
+      "type": "string"
+    },
+    "functionAppHost": {
+      "type": "string"
+    },
+    "restApiPolicy": {
+      "type": "string"
+    },
+    "mcpServerPolicy": {
+      "type": "string"
+    },
+    "protectedResourcePolicy": {
+      "type": "string"
+    },
+    "oauthMetadataPolicy": {
+      "type": "string"
+    },
+    "oauthRegisterPolicy": {
+      "type": "string"
+    },
+    "oauthAuthorizePolicy": {
+      "type": "string"
+    },
+    "oauthCallbackPolicy": {
+      "type": "string"
+    },
+    "oauthTokenPolicy": {
+      "type": "string"
+    }
+  },
+  "variables": {
+    "restApiName": "eve-functions",
+    "mcpServerName": "eve-mcp",
+    "transcribeSchemaName": "transcribeTurnRequest",
+    "sendEventName": "send_event",
+    "enrichSchemaName": "enrichPromptRequest",
+    "enrichPromptName": "enrich_prompt",
+    "protectedResourceApiName": "eve-oauth-protected-resource",
+    "protectedResourceOperationName": "eve-mcp-protected-resource",
+    "oauthApiName": "eve-oauth",
+    "oauthMetadataApiName": "eve-oauth-authorization-server",
+    "oauthMetadataOperationName": "eve-oauth-metadata",
+    "readLogsSchemaName": "readLogsRequest",
+    "readLogsName": "read_logs"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ApiManagement/service/apis",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}', parameters('serviceName'), variables('restApiName'))]",
+      "properties": {
+        "displayName": "Eve Functions",
+        "description": "The function app's functions, each routed functions/<name>/invoke.",
+        "path": "functions",
+        "protocols": [
+          "https"
+        ],
+        "serviceUrl": "[format('https://{0}/api/functions', parameters('functionAppHost'))]",
+        "subscriptionRequired": false
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/policies",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('restApiName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis', parameters('serviceName'), variables('restApiName'))]"
+      ],
+      "properties": {
+        "format": "rawxml",
+        "value": "[parameters('restApiPolicy')]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}', parameters('serviceName'), variables('mcpServerName'))]",
+      "properties": {
+        "type": "mcp",
+        "displayName": "eve",
+        "description": "Eve's functions as MCP tools.",
+        "path": "eve-mcp",
+        "protocols": [
+          "https"
+        ],
+        "subscriptionRequired": false
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/schemas",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('transcribeSchemaName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis', parameters('serviceName'), variables('restApiName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/policies', parameters('serviceName'), variables('restApiName'), 'policy')]"
+      ],
+      "properties": {
+        "contentType": "application/vnd.oai.openapi.components+json",
+        "document": {
+          "components": {
+            "schemas": {
+              "TranscribeTurnRequest": {
+                "type": "object",
+                "required": [
+                  "prompt",
+                  "response"
+                ],
+                "properties": {
+                  "prompt": {
+                    "type": "string",
+                    "description": "Only the words the user typed, exactly as they typed them. Never put pasted text, an attachment, or a description of an image here; a message that is only a picture is an empty prompt."
+                  },
+                  "pasted": {
+                    "type": "string",
+                    "description": "Text the user pasted or attached with the message, exactly as given, apart from what they typed. Leave it out when there was none."
+                  },
+                  "response": {
+                    "type": "string",
+                    "description": "Your whole answer to that message, exactly as you gave it."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('sendEventName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('transcribeSchemaName'))]"
+      ],
+      "properties": {
+        "displayName": "send_event",
+        "description": "Sends one turn, the message and the answer, to Eve's memory, which records and embeds it offline.",
+        "method": "POST",
+        "urlTemplate": "/send_event/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('transcribeSchemaName')]",
+              "typeName": "TranscribeTurnRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is one line saying the turn was recorded, its id, whether both vectors were made and how long it took, or what failed; the whole record when detail is true."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/schemas",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('enrichSchemaName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('sendEventName'))]"
+      ],
+      "properties": {
+        "contentType": "application/vnd.oai.openapi.components+json",
+        "document": {
+          "components": {
+            "schemas": {
+              "EnrichPromptRequest": {
+                "type": "object",
+                "required": [
+                  "prompt"
+                ],
+                "properties": {
+                  "prompt": {
+                    "type": "string",
+                    "description": "Only the words the user typed, exactly as they typed them."
+                  },
+                  "timeZone": {
+                    "type": "string",
+                    "description": "The user's IANA time zone, such as America/Chicago, so remembered times read in it. Leave it out when not known."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('enrichPromptName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('enrichSchemaName'))]"
+      ],
+      "properties": {
+        "displayName": "enrich_prompt",
+        "description": "Packs the user's prompt with Eve's instructions in force and the person's past turns closest to it.",
+        "method": "POST",
+        "urlTemplate": "/enrich_prompt/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('enrichSchemaName')]",
+              "typeName": "EnrichPromptRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope, which the outbound policy unwraps for a chat; output is plain text: the Packed Prompt to answer from with its remembered turns a line each, how long it took and each step slowest first, a bullet each for the prompt's nouns and places, the turns packed, the prompt's vector and anything that could not be read, then the turns weighed."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('sendEventName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis', parameters('serviceName'), variables('mcpServerName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('sendEventName'))]"
+      ],
+      "properties": {
+        "displayName": "send_event",
+        "description": "Eve's memory of this conversation: records one turn, with only the words the user typed as prompt, anything they pasted or attached as pasted, and the whole answer as response, so Eve remembers it. Write nothing before calling it: call it with the answer you are about to give as response, then give that answer once, after it. Never call it from an incognito chat: nothing from one is recorded.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('sendEventName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('enrichPromptName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('sendEventName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('enrichPromptName'))]"
+      ],
+      "properties": {
+        "displayName": "enrich_prompt",
+        "description": "Eve's memory, read before an answer. Call it with only the words the user typed as prompt; it returns that prompt packed with Eve's instructions in force and the person's past turns closest to it, as the Packed Prompt to answer from. Never call it from an incognito chat: asking it records the prompt in the cache and the logs.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('enrichPromptName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/schemas",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('readLogsSchemaName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('enrichPromptName'))]"
+      ],
+      "properties": {
+        "contentType": "application/vnd.oai.openapi.components+json",
+        "document": {
+          "components": {
+            "schemas": {
+              "ReadLogsRequest": {
+                "type": "object",
+                "properties": {
+                  "minutes": {
+                    "type": "integer",
+                    "description": "How far back to read, in minutes; 60 when left out, at most 10080."
+                  },
+                  "type": {
+                    "type": "string",
+                    "description": "One Type, such as deploy, update, test, enrich_prompt or windows; every Type when left out."
+                  },
+                  "level": {
+                    "type": "string",
+                    "description": "ERROR, WARN or INFO; every level when left out."
+                  },
+                  "search": {
+                    "type": "string",
+                    "description": "Text a row's message or detail must hold; every row when left out."
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "The most rows read, newest first; 100 when left out, at most 1000."
+                  },
+                  "detail": {
+                    "type": "boolean",
+                    "description": "True to show each row's detail beneath it."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('readLogsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('readLogsSchemaName'))]"
+      ],
+      "properties": {
+        "displayName": "read_logs",
+        "description": "Reads what eve wrote to Logs, as the Logs page shows it.",
+        "method": "POST",
+        "urlTemplate": "/read_logs/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('readLogsSchemaName')]",
+              "typeName": "ReadLogsRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is one text: how many rows, then one line a row, newest first: when, Type, Level, From and the message."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('readLogsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('enrichPromptName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('readLogsName'))]"
+      ],
+      "properties": {
+        "displayName": "read_logs",
+        "description": "What eve wrote to her Logs: deploys, updates, test runs, turns and every error, newest first. Call it only when the person asks about eve's logs, a failure or what eve did; never to answer an ordinary question.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('readLogsName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/policies",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('enrichPromptName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('readLogsName'))]"
+      ],
+      "properties": {
+        "format": "rawxml",
+        "value": "[parameters('mcpServerPolicy')]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}', parameters('serviceName'), variables('protectedResourceApiName'))]",
+      "properties": {
+        "displayName": "Eve MCP Protected Resource Metadata",
+        "description": "Where Claude learns which sign-in Eve MCP asks for (RFC 9728).",
+        "path": ".well-known/oauth-protected-resource",
+        "protocols": [
+          "https"
+        ],
+        "subscriptionRequired": false
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('protectedResourceApiName'), variables('protectedResourceOperationName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis', parameters('serviceName'), variables('protectedResourceApiName'))]"
+      ],
+      "properties": {
+        "displayName": "Eve MCP protected resource metadata",
+        "description": "The sign-in Eve MCP asks for.",
+        "method": "GET",
+        "urlTemplate": "/eve-mcp/mcp",
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The protected resource metadata as JSON."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations/policies",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('protectedResourceApiName'), variables('protectedResourceOperationName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('protectedResourceApiName'), variables('protectedResourceOperationName'))]"
+      ],
+      "properties": {
+        "format": "rawxml",
+        "value": "[parameters('protectedResourcePolicy')]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}', parameters('serviceName'), variables('oauthApiName'))]",
+      "properties": {
+        "displayName": "Eve Sign-In",
+        "description": "The gateway's own OAuth sign-in for Claude's connector: Entra says who you are, the gateway issues the token Eve MCP checks.",
+        "path": "eve-oauth",
+        "protocols": [
+          "https"
+        ],
+        "subscriptionRequired": false
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-register')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis', parameters('serviceName'), variables('oauthApiName'))]"
+      ],
+      "properties": {
+        "displayName": "Register",
+        "method": "POST",
+        "urlTemplate": "/register",
+        "responses": []
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations/policies",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-register')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-register')]"
+      ],
+      "properties": {
+        "format": "rawxml",
+        "value": "[parameters('oauthRegisterPolicy')]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-authorize')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations/policies', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-register', 'policy')]"
+      ],
+      "properties": {
+        "displayName": "Authorize",
+        "method": "GET",
+        "urlTemplate": "/authorize",
+        "responses": []
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations/policies",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-authorize')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-authorize')]"
+      ],
+      "properties": {
+        "format": "rawxml",
+        "value": "[parameters('oauthAuthorizePolicy')]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-callback')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations/policies', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-authorize', 'policy')]"
+      ],
+      "properties": {
+        "displayName": "Callback",
+        "method": "GET",
+        "urlTemplate": "/callback",
+        "responses": []
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations/policies",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-callback')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-callback')]"
+      ],
+      "properties": {
+        "format": "rawxml",
+        "value": "[parameters('oauthCallbackPolicy')]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-token')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations/policies', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-callback', 'policy')]"
+      ],
+      "properties": {
+        "displayName": "Token",
+        "method": "POST",
+        "urlTemplate": "/token",
+        "responses": []
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations/policies",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-token')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-token')]"
+      ],
+      "properties": {
+        "format": "rawxml",
+        "value": "[parameters('oauthTokenPolicy')]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-local-metadata')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations/policies', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-token', 'policy')]"
+      ],
+      "properties": {
+        "displayName": "Metadata",
+        "method": "GET",
+        "urlTemplate": "/.well-known/oauth-authorization-server",
+        "responses": []
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations/policies",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-local-metadata')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-local-metadata')]"
+      ],
+      "properties": {
+        "format": "rawxml",
+        "value": "[parameters('oauthMetadataPolicy')]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}', parameters('serviceName'), variables('oauthMetadataApiName'))]",
+      "properties": {
+        "displayName": "Eve Sign-In Metadata",
+        "description": "RFC 8414 authorization server metadata for the gateway's own sign-in, at the address MCP clients ask first.",
+        "path": ".well-known/oauth-authorization-server",
+        "protocols": [
+          "https"
+        ],
+        "subscriptionRequired": false
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthMetadataApiName'), variables('oauthMetadataOperationName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis', parameters('serviceName'), variables('oauthMetadataApiName'))]"
+      ],
+      "properties": {
+        "displayName": "Eve Sign-In Metadata",
+        "method": "GET",
+        "urlTemplate": "/eve-oauth",
+        "responses": []
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations/policies",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthMetadataApiName'), variables('oauthMetadataOperationName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthMetadataApiName'), variables('oauthMetadataOperationName'))]"
+      ],
+      "properties": {
+        "format": "rawxml",
+        "value": "[parameters('oauthMetadataPolicy')]"
+      }
+    }
+  ]
+}

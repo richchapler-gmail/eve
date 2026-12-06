@@ -1,0 +1,212 @@
+﻿using System;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using Azure.Core;
+using Azure.Identity;
+using Azure.Security.KeyVault.Secrets;
+using eve.Azure;
+using eve.Data;
+using eve.Diagnostics;
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Azure.Functions.Worker.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace eve.Functions;
+
+public static class Program
+{
+    public static void Main()
+    {
+        var builder = FunctionsApplication.CreateBuilder(Array.Empty<string>());
+
+        builder.ConfigureFunctionsWebApplication();
+
+        // The shared writer for the lines the host writes itself, built on first use and handed to the HTTP edge, so every function's failure reaches
+        // Logs once any function has asked for it. eve-documentation/DECISIONS.md#decision-narration-is-written-under-the-run-that-caused-it
+        builder.Services.AddSingleton(_ =>
+        {
+            var log = CreateAppLog();
+            AnswerInvoke.FailureLog = log;
+            return log;
+        });
+
+        AddModelFunctions(builder.Services);
+
+        builder.Build().Run();
+    }
+
+    // What the fnGenerate, enrich_prompt, Transcribe and Prepare functions share: settings, one identity, one HttpClient and a Kusto client that never retries.
+    private static void AddModelFunctions(IServiceCollection services)
+    {
+        var settings = FunctionSettings.Read(Environment.GetEnvironmentVariable);
+
+        // The managed identity, cached per scope so each call pays for a token once an hour rather than once a call.
+        var credential = CachingTokenCredential.Wrap(new DefaultAzureCredential());
+
+        // Each request sets its own deadline, so the client's own timeout is off rather than a second, shorter clock.
+        var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+
+        services.AddSingleton(settings);
+        services.AddSingleton(credential);
+        services.AddSingleton(_ => new NonRetryingKustoClient(http, credential, settings.KustoQueryUri, settings.KustoDatabase));
+        services.AddSingleton(_ => new AnthropicKeyCache(CreateKeyVaultSecretReader(settings, credential)));
+        services.AddSingleton(_ => SendEvent.WithoutRetries(
+            credential,
+            () => FunctionSettings.Required(settings.EventHubNamespace, FunctionSettings.EventHubNamespaceSetting),
+            () => FunctionSettings.Required(settings.EventHubName, FunctionSettings.EventHubNameSetting),
+            TranscribeEntryPoints.HopTimeout));
+
+        services.AddSingleton(provider => new GenerateEntryPoints(
+            provider.GetRequiredService<AnthropicKeyCache>(),
+            http,
+            provider.GetRequiredService<NonRetryingKustoClient>(),
+            settings,
+            provider.GetRequiredService<SendEvent>().SendAsync));
+
+        // embed_text, the one online embedding call, shared by Enrich, Transcribe and a trial's history load.
+        var embed = new EmbedText(http, credential, settings.FoundryEmbeddingsUri);
+        services.AddSingleton(embed);
+
+        services.AddSingleton(provider => new EnrichEntryPoints(
+            provider.GetRequiredService<NonRetryingKustoClient>(),
+            new EmbedTexts(embed.EmbedAsync),
+            provider.GetRequiredService<SendEvent>().SendAsync));
+
+        // read_logs reads what the Logs page reads, through the same client every Data Explorer read uses.
+        services.AddSingleton(provider => ReadLogs.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
+
+        // Prepare warms in-process, through the same singletons the turns use.
+        services.AddSingleton(provider => PrepareEntryPoints.Create(
+            settings,
+            credential,
+            http,
+            provider.GetRequiredService<AnthropicKeyCache>(),
+            provider.GetRequiredService<NonRetryingKustoClient>(),
+            provider.GetRequiredService<SendEvent>().ConnectAsync));
+
+        services.AddSingleton(provider =>
+        {
+            var sender = provider.GetRequiredService<SendEvent>();
+            return new TranscribeEntryPoints(
+                provider.GetRequiredService<NonRetryingKustoClient>(),
+                credential,
+                http,
+                settings,
+                sender.SendAsync,
+                new EmbedTexts(embed.EmbedAsync),
+                embedEntitiesAfterSend: true,
+                sendMany: sender.SendAsync,
+                summarize: SummarizeThrough(provider));
+        });
+
+        // A speaker's words boiled to facts through fnGenerate, so the call writes its own Costs row under the Caller "summarize".
+        static Func<string, string, CancellationToken, Task<(string Summary, string Error)>> SummarizeThrough(IServiceProvider provider)
+            => async (turnId, text, token) =>
+            {
+                try
+                {
+                    var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
+                        Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: TurnSummary.Model, MaxTokens: TurnSummary.MaxTokens,
+                        Instruction: TurnSummary.Instruction, Caller: TurnSummary.Caller, Channel: CostChannels.Automated, TurnId: turnId), token).ConfigureAwait(false);
+                    return JsonKinds.IsTruthy(output["ok"])
+                        ? (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty)
+                        : (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the summary's model call failed");
+                }
+                catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
+                {
+                    return (string.Empty, ExceptionText.Of(error));
+                }
+            };
+
+        // run_turn reaches Enrich, fnGenerate and Transcribe through the same singletons their routes use, in this process.
+        services.AddSingleton(provider => TurnEntryPoints.Create(
+            settings,
+            credential,
+            provider.GetRequiredService<NonRetryingKustoClient>(),
+            provider.GetRequiredService<EnrichEntryPoints>(),
+            provider.GetRequiredService<GenerateEntryPoints>(),
+            provider.GetRequiredService<TranscribeEntryPoints>(),
+            provider.GetRequiredService<SendEvent>().SendAsync,
+            TrialEntryPoints.FunctionBuild(settings)));
+
+        // The judge reaches the model through the same GenerateEntryPoints, so its call writes its own Costs row, and prices it from the same Rates.
+        services.AddSingleton(provider =>
+        {
+            var kusto = provider.GetRequiredService<NonRetryingKustoClient>();
+            return new JudgeResponse(
+                provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync,
+                async token =>
+                {
+                    var reply = await kusto.QueryV2Async(CostQuery.BuildRates(EveTables.Rates), GenerateEntryPoints.LedgerTimeout, token).ConfigureAwait(false);
+                    if (!reply.IsSuccess)
+                        throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status} to the Rates read: {JsonKinds.Truncate(reply.Text, 300)}");
+                    return CostRateTable.ParseRates(reply.Text);
+                });
+        });
+
+        services.AddSingleton(provider => SharedPurgeEntryPoints.Kusto(provider.GetRequiredService<NonRetryingKustoClient>()));
+
+        // One store and one set of pieces for evaluate-run-step.
+        services.AddSingleton(provider => TrialEntryPoints.KustoStore(provider.GetRequiredService<NonRetryingKustoClient>(), provider.GetRequiredService<SendEvent>().SendAsync));
+        services.AddSingleton(provider => TrialEntryPoints.LocalPieces(
+            provider.GetRequiredService<NonRetryingKustoClient>(),
+            provider.GetRequiredService<TrialStore>(),
+            provider.GetRequiredService<TurnEntryPoints>(),
+            provider.GetRequiredService<TranscribeEntryPoints>(),
+            provider.GetRequiredService<JudgeResponse>(),
+            TrialEntryPoints.FunctionBuild(settings)));
+        services.AddSingleton(provider => new TrialEntryPoints(
+            provider.GetRequiredService<TrialStore>(),
+            provider.GetRequiredService<TrialPieces>(),
+            () => DateTimeOffset.UtcNow,
+            () => Guid.NewGuid().ToString("N"))
+        {
+            Log = provider.GetRequiredService<AppLog>()
+        });
+    }
+
+    // The vault client is built on first read, so a missing vault setting fails the call that needs the key and not the app's start.
+    private static Func<CancellationToken, Task<string>> CreateKeyVaultSecretReader(FunctionSettings settings, TokenCredential credential)
+    {
+        var client = new Lazy<SecretClient>(() => new SecretClient(
+            new Uri(FunctionSettings.Required(settings.KeyVaultUri, FunctionSettings.KeyVaultUriSetting)),
+            credential));
+
+        return async cancellationToken =>
+        {
+            string name = FunctionSettings.Required(settings.AnthropicSecretName, FunctionSettings.AnthropicSecretNameSetting);
+            KeyVaultSecret secret = await client.Value.GetSecretAsync(name, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return secret.Value;
+        };
+    }
+
+    // An unconfigured writer is not fatal: the work is the job, narrating it is not, and ILogger still gets every line.
+    private static AppLog CreateAppLog()
+    {
+        // A function app's machine name is a worker's, so it names itself; a request that names its sender is logged under that instead.
+        AppLog.HostSource = "eve-functions";
+        var log = new AppLog { Component = LogTypes.Prepare };
+
+        string? fullyQualifiedNamespace = Environment.GetEnvironmentVariable("EVENT_HUB_NAMESPACE");
+        string? eventHubName = Environment.GetEnvironmentVariable("EVENT_HUB_NAME");
+
+        if (string.IsNullOrWhiteSpace(fullyQualifiedNamespace) || string.IsNullOrWhiteSpace(eventHubName))
+            return log;
+
+        try
+        {
+            // The Function App's own managed identity. No key is held here.
+            log.StreamTo(new EventHubAppLogSink(
+                new SendEvent(new DefaultAzureCredential(), fullyQualifiedNamespace, eventHubName)));
+        }
+        catch (Exception)
+        {
+            // Swallowed for the reason above. The failure is reported by the first line that tries
+            // to reach the sink, through AppLog.SinkFailed, rather than by refusing to start.
+        }
+
+        return log;
+    }
+}

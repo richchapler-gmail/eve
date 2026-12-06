@@ -1,0 +1,793 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using eve.Providers;
+using eve.Deploy;
+using eve.Test;
+using Xunit;
+
+namespace eve.Tests;
+
+public class DeploySurfaceTests
+{
+    // A seed is counted before it runs, so one whose rows are all in place is skipped rather than throttled.
+    [Theory]
+    [InlineData(".set-or-append Settings <| datatable(Name:string)[\"a\"] | where Name !in (Settings | project Name)", "datatable(Name:string)[\"a\"] | where Name !in (Settings | project Name)")] // a plain seed: its query is counted
+    [InlineData(".set-or-append async Turns <| Exchanges | take 1", null)] // an async seed returns at once, so it is not counted
+    [InlineData(".create-or-alter function fnParse() { print 1 }", null)] // any other command runs as it is
+    [InlineData(".set-or-append Settings", null)] // no query to count
+    public void ASeedQueryIsWhatTheSeedWouldAdd(string command, string? expected) =>
+        Assert.Equal(expected, DataExplorerClient.SeedQuery(command));
+
+    // ---- a key setting is converged, not merely reported -------------------------------------------
+    // Only convergeable settings: identity.type and virtualNetworkSubnetId are declared converge:false because changing them revokes grants or restarts the app.
+    // The site patch writes httpsOnly alone; every other convergeable setting is Easy Auth's, written by its own PUT and read back.
+    [Fact]
+    public void TheCallHandlerWritesOnlyTheSettingsItIsAllowedTo()
+    {
+        var settings = DeployManifest.SettingsFor("azure-call-handler", DeployContexts.Create());
+
+        var sitePatch = Assert.Single(settings, setting => setting.IsConvergeable && !FunctionAppAuthentication.OwnsManifestPath(setting.Path));
+        Assert.Equal("properties.httpsOnly", sitePatch.Path);
+        Assert.Equal(PermanentSettingKind.Key, sitePatch.Kind);
+
+        Assert.All(
+            settings.Where(setting => FunctionAppAuthentication.OwnsManifestPath(setting.Path)),
+            setting => Assert.True(setting.IsConvergeable, $"{setting.Path} is written by the Easy Auth PUT, so it must be declared convergeable."));
+    }
+
+    // ---- Easy Auth in front of the model functions, and the allow-list behind it ------------------
+
+    private const string Tenant = "00000000-0000-0000-0000-000000000001";
+    private const string ClientId = "11110001-0000-4000-8000-000000000001";
+
+    private static System.Text.Json.JsonElement ReadBack(System.Text.Json.Nodes.JsonObject body)
+        => System.Text.Json.JsonDocument.Parse(body.ToJsonString()).RootElement.Clone();
+
+    // What the step writes is what the comparison accepts, so a run that wrote it and read it back unchanged is validated.
+    [Fact]
+    public void TheWrittenConfigurationReadsBackAsValidating()
+        => Assert.Empty(FunctionAppAuthentication.Differences(ReadBack(FunctionAppAuthentication.Body(Tenant, ClientId)), Tenant, ClientId));
+
+    // Every manifest-declared authsettingsV2 value is the one the body sends, so the probe and the writer cannot disagree.
+    [Fact]
+    public void TheManifestDeclaresWhatTheBodySends()
+    {
+        var context = DeployContexts.Create();
+        var declared = DeployManifest.SettingsFor("azure-call-handler", context)
+            .Where(setting => FunctionAppAuthentication.OwnsManifestPath(setting.Path))
+            .ToArray();
+
+        var observed = FunctionAppAuthentication.Observe(
+            declared.Select(setting => setting.Path),
+            ReadBack(FunctionAppAuthentication.Body(Tenant, ClientId)));
+
+        Assert.NotEmpty(declared);
+        Assert.Equal(PermanentResourceOutcome.PresentAndCorrect, PermanentResourceCheck.Evaluate(observed, declared).Outcome);
+    }
+
+    // Each way the platform can hold something other than what was written is a difference, and so withholds the allow-list.
+    [Theory]
+    [InlineData("platform", "enabled", "false", "platform.enabled")] // Easy Auth switched off: the principal header could be forged
+    [InlineData("identityProviders.azureActiveDirectory.registration", "clientId", "11111111-1111-1111-1111-111111111111", "registration.clientId")] // tokens for another application
+    [InlineData("identityProviders.azureActiveDirectory.registration", "openIdIssuer", "https://sts.windows.net/00000000-0000-0000-0000-000000000001/", "openIdIssuer")] // the v1 issuer, which a v2 token does not match
+    [InlineData("globalValidation", "unauthenticatedClientAction", "RedirectToLoginPage", "unauthenticatedClientAction")] // a program cannot follow a login redirect
+    [InlineData("globalValidation", "requireAuthentication", "false", "requireAuthentication")] // a request without a token would reach the functions
+    public void AConfigurationThatDiffersIsNotValidating(string objectPath, string property, string value, string named)
+    {
+        var body = FunctionAppAuthentication.Body(Tenant, ClientId);
+        var target = objectPath.Split('.').Aggregate((System.Text.Json.Nodes.JsonNode)body["properties"]!, (node, segment) => node[segment]!);
+
+        target[property] = value switch
+        {
+            "true" => (System.Text.Json.Nodes.JsonNode)true,
+            "false" => (System.Text.Json.Nodes.JsonNode)false,
+            _ => (System.Text.Json.Nodes.JsonNode)value
+        };
+
+        var differences = FunctionAppAuthentication.Differences(ReadBack(body), Tenant, ClientId);
+
+        Assert.Contains(differences, difference => difference.Contains(named, StringComparison.Ordinal));
+    }
+
+    // An audience list missing api://{clientId} refuses tokens asked for the application ID URI, which is the scope every caller asks for.
+    [Fact]
+    public void AnAudienceListWithoutTheApplicationIdUriIsNotValidating()
+    {
+        var body = FunctionAppAuthentication.Body(Tenant, ClientId);
+        body["properties"]!["identityProviders"]!["azureActiveDirectory"]!["validation"]!["allowedAudiences"] = new System.Text.Json.Nodes.JsonArray(ClientId);
+
+        Assert.Contains(
+            FunctionAppAuthentication.Differences(ReadBack(body), Tenant, ClientId),
+            difference => difference.Contains("allowedAudiences", StringComparison.Ordinal));
+    }
+
+    // Azure answers 403 to every token when the policy is absent or names client applications, so both are differences; the written body has neither.
+    [Theory]
+    [InlineData(null, "is unset")] // the policy left out, which Azure reads as no client allowed
+    [InlineData("[]", "allowedApplications")] // the portal's "specific client applications" with none listed
+    [InlineData("[\"04b07795-8ddb-461a-bbee-02f9e1bf7b46\"]", "allowedApplications")] // a list, which the role check makes redundant
+    public void AClientApplicationRestrictionIsNotValidating(string? allowedApplications, string named)
+    {
+        var body = FunctionAppAuthentication.Body(Tenant, ClientId);
+        var validation = body["properties"]!["identityProviders"]!["azureActiveDirectory"]!["validation"]!.AsObject();
+
+        if (allowedApplications is null)
+            validation.Remove("defaultAuthorizationPolicy");
+        else
+            validation["defaultAuthorizationPolicy"]!["allowedApplications"] = System.Text.Json.Nodes.JsonNode.Parse(allowedApplications);
+
+        Assert.Contains(
+            FunctionAppAuthentication.Differences(ReadBack(body), Tenant, ClientId),
+            difference => difference.Contains("defaultAuthorizationPolicy", StringComparison.Ordinal) && difference.Contains(named, StringComparison.Ordinal));
+    }
+
+    // Nothing read back is not a configuration that happens to be empty; it is no evidence that Easy Auth is on.
+    [Fact]
+    public void NoReadBackIsNotValidating()
+        => Assert.NotEmpty(FunctionAppAuthentication.Differences(null, Tenant, ClientId));
+
+    // THE SECURITY INVARIANT: the caller role is written only once the read-back proved Easy Auth on, and no other setting is held back with it.
+    [Theory]
+    [InlineData(FunctionAppSettingNames.CallerRole, false, false)] // Easy Auth not confirmed: the role would be checked against a forgeable header
+    [InlineData(FunctionAppSettingNames.CallerRole, true, true)] // Easy Auth confirmed: the role may be written
+    [InlineData("eve_caller_role", false, false)] // App Service setting names are case-insensitive, so neither is this spelling
+    [InlineData(FunctionAppSettingNames.KustoQueryUri, false, true)] // any other setting is no grant of trust, so it is written either way
+    public void TheCallerRoleIsWrittenOnlyBehindEasyAuth(string settingName, bool authenticationValidated, bool mayWrite)
+        => Assert.Equal(mayWrite, FunctionAppCallers.MayWrite(settingName, authenticationValidated));
+
+    // ---- the function app holds only declared settings ----------------------------------------------
+
+    // A setting no deploy step declares is removed, unless Azure writes it itself.
+    [Theory]
+    [InlineData("ACS_ENDPOINT", true)] // left from the telephone: nothing declares it
+    [InlineData("FUNCTIONS_EXTENSION_VERSION", true)] // under a platform prefix, and unsupported on Flex Consumption
+    [InlineData("functions_extension_version", true)] // the same name in another case
+    [InlineData("WEBSITE_AUTH_ENABLED", false)] // App Service writes WEBSITE_ settings
+    [InlineData("APPSETTING_WEBSITE_SITE_NAME", false)] // App Service mirrors settings under APPSETTING_
+    [InlineData("AzureWebJobsStorage", false)] // the host's storage, in any spelling
+    [InlineData("FUNCTIONS_WORKER_RUNTIME", false)] // the Functions host's, other than the one unsupported name
+    [InlineData("SCM_DO_BUILD_DURING_DEPLOYMENT", false)] // the deployment service's
+    [InlineData("APPLICATIONINSIGHTS_CONNECTION_STRING", false)] // Application Insights, linked by the portal
+    [InlineData("APPINSIGHTS_INSTRUMENTATIONKEY", false)] // Application Insights' older key
+    [InlineData("DEPLOYMENT_STORAGE_CONNECTION_STRING", false)] // Flex Consumption's deployment storage
+    [InlineData("MICROSOFT_PROVIDER_AUTHENTICATION_SECRET", false)] // Easy Auth's Microsoft client secret
+    [InlineData(FunctionAppSettingNames.CallerRole, false)] // declared by this step
+    [InlineData("eve_kusto_query_uri", false)] // declared, held in another case
+    [InlineData("EVE_CALL_HANDLER_SOURCE", false)] // declared by Call Handler Code
+    public void AnUndeclaredSettingIsRemovedUnlessAzureWritesIt(string name, bool removed)
+    {
+        var toRemove = FunctionAppSettingRemoval.NamesToRemove([name], FunctionAppSettingRemoval.DeclaredSettingNames);
+
+        Assert.Equal(removed, toRemove.Contains(name));
+    }
+
+    // Every setting the function app's code reads is declared, so the reconcile never removes what a function needs; one case, since every
+    // name is the same class and a failure names the one removed.
+    [Fact]
+    public void NoSettingTheFunctionsReadIsRemoved()
+        => Assert.Empty(FunctionAppSettingRemoval.NamesToRemove(
+        [
+            eve.Functions.FunctionSettings.KustoQueryUriSetting, eve.Functions.FunctionSettings.KustoDatabaseSetting, eve.Functions.FunctionSettings.KeyVaultUriSetting,
+            eve.Functions.FunctionSettings.AnthropicSecretNameSetting, eve.Functions.FunctionSettings.EventHubNamespaceSetting, eve.Functions.FunctionSettings.EventHubNameSetting,
+            eve.Functions.FunctionSettings.CallerRoleSetting, eve.Functions.FunctionSettings.DataExplorerClusterIdSetting, eve.Functions.FunctionSettings.BaselineModelSetting,
+            eve.Functions.FunctionSettings.CallHandlerSourceSetting
+        ], FunctionAppSettingRemoval.DeclaredSettingNames));
+
+    // ---- every grant is a Role Assignment row ------------------------------------------------------------
+
+    // A row's id comes from its grantee and resource, and the manifest titles that id, so grantedBy names the row a person sees;
+    // the Name column says both, because three grants on Key Vault read the same when it said the resource alone.
+    [Theory]
+    [InlineData("You", "Key Vault", "role-assignment-you-key-vault", "Role Assignment You Key Vault", "You on Key Vault")] // you, on a resource
+    [InlineData("Call Handler", "Data Explorer", "role-assignment-call-handler-data-explorer", "Role Assignment Call Handler Data Explorer", "Call Handler on Data Explorer")] // a managed identity, on a two-word resource
+    public void ARoleAssignmentRowIsNamedForItsGranteeAndResource(string grantee, string resource, string id, string title, string name)
+    {
+        var who = grantee == "You" ? RoleAssignmentGrantee.SignedInUser(() => null) : RoleAssignmentGrantee.CallHandler;
+        var row = new DeployRoleAssignment(_ => null!, who, resource);
+
+        Assert.Equal(id, row.Id);
+        Assert.Equal(title, DeployManifest.Step(id).Title);
+        Assert.Equal(name, row.ExpectedName(DeployContexts.Create()));
+    }
+
+    // No resource step grants a role itself, so every grant shows, and is retried, as its own row.
+    [Fact]
+    public void EveryManifestGrantIsMadeByARoleAssignmentRow()
+    {
+        var owners = DeployManifest.Resources(DeployContexts.Create())
+            .SelectMany(resource => resource.Grants)
+            .Select(grant => grant.GrantedBy)
+            .Where(owner => !owner.StartsWith("role-assignment-", StringComparison.Ordinal))
+            .Distinct()
+            .ToArray();
+
+        Assert.Empty(owners);
+    }
+
+    // The function app is reached only by those holding its invoke role: you, the Data Factory and the API Management gateway.
+    [Fact]
+    public void TheInvokeRoleIsAssignedToYouTheDataFactoryAndTheGateway()
+    {
+        var holders = DeployManifest.GrantsFor("azure-application-registration", DeployContexts.Create())
+            .Where(grant => grant.Mechanism == GrantMechanisms.AppRole && grant.Role == eve.Providers.FunctionAppRoutes.InvokeRole)
+            .Select(grant => grant.Principal)
+            .OrderBy(principal => principal, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(["api-management-identity", "data-factory-identity", "signed-in-user"], holders);
+    }
+
+    // An app role is held only when an assignment names both the resource and the role; either alone is someone else's.
+    [Theory]
+    [InlineData("resource-1", "role-1", true)] // the assignment the row makes
+    [InlineData("resource-1", "role-2", false)] // another role on the same app
+    [InlineData("resource-2", "role-1", false)] // the same role id on another app
+    public void AnAppRoleIsHeldOnlyForThatResourceAndRole(string resourceId, string appRoleId, bool held)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse("""{"value":[{"resourceId":"resource-1","appRoleId":"role-1"}]}""");
+
+        Assert.Equal(held, RoleAssignmentPlanes.AppRoleHeld(document.RootElement, resourceId, appRoleId));
+    }
+
+    // A table grant names the table and a database grant the database, each with .add so grants accumulate.
+    [Theory]
+    [InlineData("self", ".add database ['evedatabase'] viewers ('aadapp=id;tenant') 'note'")] // the database
+    [InlineData("table:Logs", ".add table ['Logs'] viewers ('aadapp=id;tenant') 'note'")] // one table
+    [InlineData("materialized-view:mvNodes", ".add materialized-view ['mvNodes'] viewers ('aadapp=id;tenant') 'note'")] // one materialized view, whose admins .clear materialized-view data needs
+    public void AKustoGrantAddsOnItsDatabaseOrTable(string scope, string command)
+        => Assert.Equal(command, RoleAssignmentPlanes.KustoCommand(new AccessGrant("viewers", scope, "r") { Mechanism = GrantMechanisms.Kusto }, "evedatabase", "aadapp=id;tenant", "note"));
+
+    // A person is named to Kusto as a user and a managed identity as an application, by every id Kusto documents.
+    [Fact]
+    public void KustoNamesAPersonAsAUserAndAnIdentityAsAnApplication()
+    {
+        Assert.Equal(["aaduser=oid;tenant"], new RoleAssignmentPrincipal("oid", null, RoleAssignmentPrincipal.User).KustoIdentifiers("tenant"));
+        Assert.Equal(["aadapp=oid;tenant", "aadapp=app;tenant"], new RoleAssignmentPrincipal("oid", "app", RoleAssignmentPrincipal.ServicePrincipal).KustoIdentifiers("tenant"));
+    }
+
+    // The deploy writes the names the functions read; a second spelling would leave every function reading an unset value.
+    [Fact]
+    public void TheDeployWritesTheSettingNamesTheFunctionsRead()
+        => Assert.Equal(
+            new[] { eve.Functions.FunctionSettings.KustoQueryUriSetting, eve.Functions.FunctionSettings.KustoDatabaseSetting, eve.Functions.FunctionSettings.KeyVaultUriSetting,
+                eve.Functions.FunctionSettings.AnthropicSecretNameSetting, eve.Functions.FunctionSettings.CallerRoleSetting, eve.Functions.FunctionSettings.DataExplorerClusterIdSetting,
+                eve.Functions.FunctionSettings.BaselineModelSetting, eve.Functions.FunctionSettings.FoundryEmbeddingsUriSetting },
+            new[] { FunctionAppSettingNames.KustoQueryUri, FunctionAppSettingNames.KustoDatabase, FunctionAppSettingNames.KeyVaultUri, FunctionAppSettingNames.AnthropicSecretName,
+                FunctionAppSettingNames.CallerRole, FunctionAppSettingNames.DataExplorerClusterId, FunctionAppSettingNames.BaselineModel, FunctionAppSettingNames.FoundryEmbeddingsUri });
+    // ---- a grant is a grant whoever made it --------------------------------------------------------
+
+    // The probe asks whether the role is held, not whether our own deterministically named assignment exists, so portal and CLI grants with random names count.
+    // The payload is the ARM list shape.
+    [Fact]
+    public void ARoleGrantedUnderAnotherNameIsStillRead()
+    {
+        const string scope = "/subscriptions/s/resourceGroups/eve/providers/Microsoft.CognitiveServices/accounts/evefoundry";
+        const string roleId = "a97b65f3-24c7-4388-baec-2e87135dc908";
+
+        const string body = """
+        {"value":[
+          {"name":"79b40c25-033b-43e8-aecb-902c4337f646","properties":{
+            "scope":"/subscriptions/s/resourceGroups/eve/providers/Microsoft.CognitiveServices/accounts/evefoundry",
+            "roleDefinitionId":"/subscriptions/s/providers/Microsoft.Authorization/roleDefinitions/a97b65f3-24c7-4388-baec-2e87135dc908",
+            "principalId":"11110003-0000-4000-8000-000000000003"}}
+        ]}
+        """;
+
+        Assert.True(DeployArm.HoldsRole(body, scope, roleId));
+    }
+
+    // An assignment inherited from the resource group is not the grant declared at the resource, and reporting it as such would hide that the declaration was never applied.
+    [Fact]
+    public void AnInheritedAssignmentIsNotReadAsTheDeclaredGrant()
+    {
+        const string scope = "/subscriptions/s/resourceGroups/eve/providers/Microsoft.CognitiveServices/accounts/evefoundry";
+        const string roleId = "a97b65f3-24c7-4388-baec-2e87135dc908";
+
+        const string body = """
+        {"value":[
+          {"name":"1","properties":{
+            "scope":"/subscriptions/s/resourceGroups/eve",
+            "roleDefinitionId":"/subscriptions/s/providers/Microsoft.Authorization/roleDefinitions/a97b65f3-24c7-4388-baec-2e87135dc908"}}
+        ]}
+        """;
+
+        Assert.False(DeployArm.HoldsRole(body, scope, roleId));
+    }
+
+    // Another role at the right scope is not this role.
+    [Fact]
+    public void AnotherRoleAtTheSameScopeIsNotReadAsThisOne()
+    {
+        const string scope = "/subscriptions/s/resourceGroups/eve/providers/Microsoft.CognitiveServices/accounts/evefoundry";
+
+        const string body = """
+        {"value":[
+          {"name":"1","properties":{
+            "scope":"/subscriptions/s/resourceGroups/eve/providers/Microsoft.CognitiveServices/accounts/evefoundry",
+            "roleDefinitionId":"/subscriptions/s/providers/Microsoft.Authorization/roleDefinitions/00000000-0000-0000-0000-000000000000"}}
+        ]}
+        """;
+
+        Assert.False(DeployArm.HoldsRole(body, scope, "a97b65f3-24c7-4388-baec-2e87135dc908"));
+    }
+
+    // A body we could not read says nothing about whether the role is held.
+    [Theory]
+    [InlineData("not json")] // not JSON at all
+    [InlineData("{}")] // JSON with no value list
+    [InlineData("{\"value\":\"nope\"}")] // a value that is not a list
+    public void AnUnreadableAssignmentListIsNullRatherThanNo(string body)
+    {
+        Assert.Null(DeployArm.HoldsRole(body, "/scope", "role"));
+    }
+
+    // An empty list is a real answer: nobody holds anything here.
+    [Fact]
+    public void AnEmptyAssignmentListIsAnAnswerOfNo()
+    {
+        Assert.False(DeployArm.HoldsRole("{\"value\":[]}", "/scope", "role"));
+    }
+
+    // ---- Foundry is permanent ----------------------------------------------------------------------
+
+    // evefoundry lives in the eve group with the project and model deployments, and the host is composed from the account name.
+    [Fact]
+    public void TheFoundryAccountNameCarriesNoTimestamp()
+    {
+        var context = DeployContexts.Create();
+
+        Assert.Equal("evefoundry", context.FoundryAccountName);
+        Assert.DoesNotContain(DeployContexts.Timestamp, context.FoundryAccountName);
+
+        // Composed from the prefixes like every other permanent name, rather than hardcoded.
+        var renamed = context with { PermanentPrefix = "atlas" };
+        Assert.Equal("atlasfoundry", renamed.FoundryAccountName);
+    }
+
+    // The grants on the account follow it into the permanent group without being restated, because
+    // the manifest resolves a "self" scope from the resource's own lifetime.
+    [Fact]
+    public void TheSignedInUsersFoundryGrantsMoveWithTheAccount()
+    {
+        var context = DeployContexts.Create();
+
+        var grants = DeployAccess.GrantsFrom("role-assignment-you-foundry", context);
+
+        Assert.NotEmpty(grants);
+        Assert.All(grants, grant =>
+        {
+            Assert.Contains($"/resourceGroups/{context.PermanentResourceGroupName}/", grant.Scope, StringComparison.Ordinal);
+            Assert.DoesNotContain(DeployContexts.Timestamp, grant.Scope);
+            Assert.EndsWith($"/accounts/{context.FoundryAccountName}", grant.Scope, StringComparison.Ordinal);
+        });
+    }
+    // The checked set is the adoption check: none of the three can be converged, so finding one wrong is a reason to stop rather than write.
+    [Fact]
+    public void TheFoundryAccountDeclaresWhatCannotBeChangedAfterwards()
+    {
+        var settings = DeployManifest.SettingsFor("microsoft-foundry", DeployContexts.Create());
+
+        Assert.Equal(
+            new[] { "kind", "properties.allowProjectManagement", "properties.customSubDomainName" },
+            settings.Where(setting => setting.Kind == PermanentSettingKind.Immutable)
+                .Select(setting => setting.Path)
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .ToArray());
+
+        // The subdomain is the account's own name, which is what makes it proof of ownership rather
+        // than a value that could belong to anything.
+        var subdomain = Assert.Single(settings, setting => setting.Path == "properties.customSubDomainName");
+        Assert.Equal(DeployContexts.Create().FoundryAccountName, subdomain.Expected);
+    }
+
+    // disableLocalAuth is the one convergeable setting; publicNetworkAccess is a guard and never written, so the engine never overrides a policy or person.
+    [Fact]
+    public void TheFoundryAccountConvergesLocalAuthAndOnlyGuardsNetworkAccess()
+    {
+        var settings = DeployManifest.SettingsFor("microsoft-foundry", DeployContexts.Create());
+
+        var localAuth = Assert.Single(settings, setting => setting.Path == "properties.disableLocalAuth");
+        Assert.Equal(PermanentSettingKind.Key, localAuth.Kind);
+        Assert.Equal("false", localAuth.AzureDefault);
+        Assert.True(localAuth.IsConvergeable);
+
+        var network = Assert.Single(settings, setting => setting.Path == "properties.publicNetworkAccess");
+        Assert.Equal(PermanentSettingKind.Guard, network.Kind);
+        Assert.False(network.IsConvergeable);
+
+    }
+
+    // ---- the call handler stack is permanent -------------------------------------------------------
+
+    // Five resources, named for their TYPE, in the permanent group.
+    [Fact]
+    public void TheCallHandlerStackCarriesNoTimestamp()
+    {
+        var context = DeployContexts.Create();
+
+        Assert.Equal("evefunctionapp", context.CallHandlerName);
+        Assert.Equal("eveappserviceplan", context.CallHandlerPlanName);
+        Assert.Equal("evevirtualnetwork", context.CallHandlerVnetName);
+        Assert.Equal("eveprivateendpoint", context.CallHandlerPrivateEndpointName);
+
+        foreach (string name in new[]
+        {
+            context.CallHandlerName,
+            context.CallHandlerPlanName,
+            context.CallHandlerVnetName,
+            context.CallHandlerPrivateEndpointName
+        })
+        {
+            Assert.DoesNotContain(DeployContexts.Timestamp, name);
+        }
+
+        var renamed = context with { PermanentPrefix = "atlas" };
+        Assert.Equal("atlasfunctionapp", renamed.CallHandlerName);
+        Assert.Equal("atlasappserviceplan", renamed.CallHandlerPlanName);
+    }
+
+    // The storage account name is unique across Azure, so it is adopted, not composed: eve-documentation/DECISIONS.md#decision-the-storage-account-is-adopted-never-created.
+    [Fact]
+    public void TheStorageAccountNameIsDeclaredRatherThanComposed()
+    {
+        var undeclared = DeployContexts.Create();
+
+        Assert.Equal(string.Empty, undeclared.CallHandlerStorageName);
+
+        // A prefix change does not invent one, which is what would happen if it were composed.
+        Assert.Equal(string.Empty, (undeclared with { PermanentPrefix = "atlas" }).CallHandlerStorageName);
+
+        var declared = undeclared with { DeclaredStorageAccountName = "evestorageblob" };
+        Assert.Equal("evestorageblob", declared.CallHandlerStorageName);
+    }
+    // Each function app resource is permanent and declares settings, so its probe has something to check and no timestamped copy is ever made.
+    [Theory]
+    [InlineData("azure-call-handler")] // the function app
+    [InlineData("azure-call-handler-plan")] // its hosting plan
+    [InlineData("azure-call-handler-storage")] // its storage account
+    [InlineData("azure-call-handler-network")] // its network
+    [InlineData("azure-call-handler-private-endpoint")] // its private endpoint
+    public void EveryCallHandlerResourceIsDeclaredPermanentWithSettings(string id)
+    {
+        var resource = DeployManifest.Resource(id, DeployContexts.Create());
+
+        Assert.True(resource.IsPermanent, $"{id} is still declared timestamped.");
+        Assert.DoesNotContain(DeployContexts.Timestamp, resource.Name);
+
+        // A reconciled resource with no declared setting has nothing for the probe to check.
+        Assert.NotEmpty(resource.Settings);
+    }
+
+    // Blob and Table are what Microsoft requires for identity-based host storage; Queue was granted for the Durable task hub, now removed, and stays until a deploy proves it unneeded.
+    [Fact]
+    public void TheStorageGrantsAreBlobTableAndQueueForTheTaskHub()
+    {
+        var grants = DeployManifest
+            .Resource("azure-call-handler", DeployContexts.Create())
+            .Grants
+            .Select(grant => grant.Role)
+            .ToArray();
+
+        Assert.Equal(
+            new[] { "Storage Blob Data Owner", "Storage Queue Data Contributor", "Storage Table Data Contributor" },
+            grants.Where(role => role.StartsWith("Storage ", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    // Redundancy is recorded and never written, because a person may have chosen ZRS or GRS on purpose.
+    [Fact]
+    public void TheStorageSettingsReconcileWhatIsSafeAndRecordWhatIsNot()
+    {
+        var settings = DeployManifest.SettingsFor(
+            "azure-call-handler-storage",
+            DeployContexts.Create() with { DeclaredStorageAccountName = "evestorageblob" });
+
+        var byPath = settings.ToDictionary(setting => setting.Path, StringComparer.Ordinal);
+
+        // Convergeable: nothing is lost by closing the account to the internet, because the app
+        // reaches it through the private endpoint.
+        Assert.True(byPath["properties.publicNetworkAccess"].IsConvergeable);
+
+        // NOT convergeable, each for its own reason.
+        Assert.False(byPath["sku.name"].IsConvergeable);
+        Assert.False(byPath["kind"].IsConvergeable);
+        Assert.False(byPath["location"].IsConvergeable);
+
+        // Guards are checked and never written, because this engine did not move them off a default.
+        foreach (string guarded in new[]
+        {
+            "properties.allowBlobPublicAccess",
+            "properties.supportsHttpsTrafficOnly",
+            "properties.minimumTlsVersion"
+        })
+        {
+            Assert.Equal(PermanentSettingKind.Guard, byPath[guarded].Kind);
+            Assert.False(byPath[guarded].IsConvergeable);
+        }
+    }
+
+    // The Test page's line reads dotnet test's own summary, so it says how many passed and failed rather than an exit code.
+    [Theory]
+    [InlineData("Test summary: total: 2255, failed: 0, succeeded: 2255, skipped: 0, duration: 16.1s", "2,255 of 2,255 passed")] // a clean run in a terminal
+    [InlineData("Test summary: total: 2255, failed: 3, succeeded: 2252, skipped: 0, duration: 16.1s", "2,252 of 2,255 passed, 3 failed")] // failures named
+    [InlineData("Test summary: total: 10, failed: 0, succeeded: 9, skipped: 1, duration: 1s", "9 of 10 passed, 1 skipped")] // a skipped case
+    [InlineData("Passed!  - Failed:     0, Passed:  2259, Skipped:     0, Total:  2259, Duration: 19 s - eve-tests.dll (net8.0)", "2,259 of 2,259 passed")] // captured output, as the page reads it
+    [InlineData("Failed!  - Failed:     2, Passed:  2257, Skipped:     0, Total:  2259, Duration: 19 s - eve-tests.dll (net8.0)", "2,257 of 2,259 passed, 2 failed")] // captured output with failures
+    [InlineData("Test Run Successful.\nTotal tests: 2281\n     Passed: 2281\n Total time: 15.2 Seconds", "2,281 of 2,281 passed")] // the console logger at normal detail, as the page asks for it
+    [InlineData("Test Run Failed.\nTotal tests: 10\n     Passed: 8\n     Failed: 1\n    Skipped: 1\n Total time: 1 Seconds", "8 of 10 passed, 1 failed, 1 skipped")] // normal detail with a failure and a skip
+    public void TheTestPageReadsTheSummaryLine(string output, string line)
+        => Assert.Equal(line, TestRunSummary.Read("build eve-tests\n" + output + "\nBuild succeeded")!.Line);
+
+    // Every Run says in Logs what NuGet's advisories hold against the packages, and one dotnet could not answer is never read as clean.
+    [Theory]
+    [InlineData("The given project `eve-tests` has no vulnerable packages given the current sources.", true, "Packages: no known vulnerabilities in 1 project")] // clean
+    [InlineData("Project `eve-interface` has the following vulnerable packages\n   [net8.0]:\n   Top-level Package      Requested   Resolved   Severity   Advisory URL\n   > System.Text.Json     8.0.0       8.0.0      High       https://github.com/advisories/GHSA-1", true, "Packages: 1 vulnerable: System.Text.Json 8.0.0 High")] // one hole, named
+    [InlineData("error: Unable to load the service index for source https://api.nuget.org/v3/index.json.", false, "Packages: not checked, error: Unable to load the service index for source https://api.nuget.org/v3/index.json.")] // offline
+    public void EveryRunSaysWhatThePackageAdvisoriesHold(string output, bool isChecked, string line)
+    {
+        var audit = PackageAudit.Read([output]);
+        Assert.Equal(isChecked, audit.Checked);
+        Assert.Equal(line, audit.Line);
+    }
+
+    // Every Run reads the tracked files for what must never be in one, each category caught by the line that breaks it and nothing else.
+    [Theory]
+    [InlineData("tenant = 3a3a3a3a-1111-2222-3333-444455556666", "Privacy")] // a value the local settings file holds, audit-fixture
+    [InlineData("mail alex.doe@hotmail.example.co", "Privacy")] // an address that is no placeholder, audit-fixture
+    [InlineData("key = sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx", "Secrets")] // a real-looking key, audit-fixture
+    [InlineData("the owner, 2026-11-23, on the pager", "Attribution")] // who said it when, audit-fixture
+    [InlineData("this is shitty", "Language")] // not fit to publish, audit-fixture
+    public void EachGovernanceCategoryCatchesItsOwnBreak(string line, string category)
+    {
+        var findings = GovernanceAudit.Scan("file.cs", line, ["3a3a3a3a-1111-2222-3333-444455556666"]);
+        Assert.Equal(category, Assert.Single(findings).Category);
+    }
+
+    // What a placeholder, a test's stand-in or plain code says is not a finding.
+    [Theory]
+    [InlineData("alex@contoso.com and noreply@anthropic.com")] // placeholder and service addresses
+    [InlineData("const string FakeKey = \"sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx\";")] // a stand-in that says it is one
+    [InlineData("var tenant = \"00000000-0000-0000-0000-000000000000\";")] // a zero id
+    [InlineData("public static string Enrich(string prompt) => prompt;")] // plain code
+    public void APlaceholderOrStandInIsNoFinding(string line)
+        => Assert.Empty(GovernanceAudit.Scan("file.cs", line, GovernanceAudit.PrivateValues(new System.Text.Json.Nodes.JsonObject { ["tenantId"] = "00000000-0000-0000-0000-000000000000" })));
+
+    // The audit's own examples say so, and a line that does is never a finding.
+    [Fact]
+    public void ALineMarkedAsTheAuditsOwnExampleIsNoFinding()
+        => Assert.Empty(GovernanceAudit.Scan("file.cs", "the owner, 2026-11-23, said damn // " + GovernanceAudit.FixtureMark, [])); // audit-fixture
+
+    // The private values are every id, address and name the local settings file holds, and a placeholder of zeros is none of them.
+    [Fact]
+    public void ThePrivateValuesAreWhatTheLocalSettingsFileHolds()
+    {
+        var local = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse("""
+            {"tenantId":"00000000-0000-0000-0000-000000000000","subscriptionId":"abcd1234-0000-4000-8000-000000000001",
+             "administrators":["alex@contoso.com"],"eveUsers":[{"email":"sam@contoso.com","displayName":"Sam Lee"}],"overrides":{"x":"not private"}}
+            """)!;
+        Assert.Equal(new[] { "abcd1234-0000-4000-8000-000000000001", "alex@contoso.com", "sam@contoso.com", "Sam Lee" }, GovernanceAudit.PrivateValues(local));
+    }
+
+    // A run whose output has no summary the reader knows is counted from its results file instead.
+    [Fact]
+    public void ARunsCountsComeFromItsCasesWhenItsOutputHasNoSummary()
+        => Assert.Equal("1 of 3 passed, 1 failed, 1 skipped", TestRunSummary.Of(ReadTestResults.Read(Trx).Take(3).ToArray()).Line);
+
+    // The Test page ends on a verdict: every test passing, or how many failed out of how many.
+    [Theory]
+    [InlineData(2368, 0, 2368, "All tests pass: 2,368 of 2,368")] // every test passed
+    [InlineData(2368, 1, 2367, "1 test fails: 2,367 of 2,368 pass")] // one failure, said in the singular
+    [InlineData(2368, 3, 2365, "3 tests fail: 2,365 of 2,368 pass")] // several failures
+    public void TheTestPageEndsOnAVerdict(int total, int failed, int passed, string verdict)
+        => Assert.Equal(verdict, new TestRunSummary(total, failed, passed, 0).Verdict);
+
+    // The verdict's line starts with a capital, but a project's name keeps its own spelling.
+    [Theory]
+    [InlineData("eve-functions does not compile", "✗  eve-functions does not compile")] // a project's name, lower case as it is spelt
+    public void TheVerdictKeepsAProjectsNameAsItIsSpelt(string line, string expected)
+        => Assert.Equal(expected, TestRunSummary.Proclamation(expected.StartsWith("✓", StringComparison.Ordinal), line));
+
+    // The footer says the verdict with a tick for a pass and a cross for anything else, including a run that never reported.
+    [Theory]
+    [InlineData(true, "All tests pass: 2,386 of 2,386", "✓  All tests pass: 2,386 of 2,386")] // every test passed
+    [InlineData(false, "1 test fails: 2,385 of 2,386 pass", "✗  1 test fails: 2,385 of 2,386 pass")] // a failure
+    [InlineData(false, "the tests stopped before they reported (exit code 1)", "✗  The tests stopped before they reported (exit code 1)")] // a run that never reported starts with a capital
+    public void TheTestPageProclaimsItsVerdict(bool passed, string line, string proclamation)
+        => Assert.Equal(proclamation, TestRunSummary.Proclamation(passed, line));
+
+    // A failing test's row in Logs holds its name, how it ran and why it failed, so copying the row's detail holds what to fix.
+    [Fact]
+    public void A_failing_tests_row_holds_its_name_how_it_ran_and_why()
+    {
+        var failed = new TestCaseResult("eve.Tests.B.Fails", TestCaseOutcome.Failed, TimeSpan.FromMilliseconds(12), " Expected 1, got 2 ");
+
+        string line = TestRunSummary.FailureLine(failed, null).Replace("\r\n", "\n");
+
+        Assert.StartsWith("Test failed: eve.Tests.B.Fails\n", line);
+        Assert.Contains("Ran: Failed · 12 ms", line);
+        Assert.EndsWith("\nExpected 1, got 2", line);
+    }
+
+    // A run that stopped before the summary is not a pass, whatever its exit code said.
+    [Fact]
+    public void ATestRunWithNoSummaryLineReadsAsUnfinished()
+        => Assert.Null(TestRunSummary.Read("error CS0246: The type or namespace name 'Rex' could not be found"));
+
+    private const string Trx = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+          <Results>
+            <UnitTestResult testName="eve.Tests.B.Passes" outcome="Passed" duration="00:00:00.0123000" />
+            <UnitTestResult testName="eve.Tests.A.Passes" outcome="Passed" duration="00:00:01.5000000" />
+            <UnitTestResult testName="eve.Tests.C.IsSkipped" outcome="NotExecuted" duration="00:00:00" />
+            <UnitTestResult testName="eve.Tests.D.Fails(dog: &quot;Rex&quot;)" outcome="Failed" duration="00:00:00.2000000">
+              <Output><ErrorInfo><Message>Assert.Equal() Failure</Message><StackTrace>at eve.Tests.D.Fails</StackTrace></ErrorInfo></Output>
+            </UnitTestResult>
+          </Results>
+        </TestRun>
+        """;
+
+    // Every case from the results file, what failed first, then skipped, then passed, each by name, with why it failed.
+    [Fact]
+    public void TheResultsFileListsEveryCaseFailuresFirst()
+    {
+        var cases = ReadTestResults.Read(Trx);
+
+        Assert.Equal(new[] { "eve.Tests.D.Fails(dog: \"Rex\")", "eve.Tests.C.IsSkipped", "eve.Tests.A.Passes", "eve.Tests.B.Passes" }, cases.Select(c => c.Name));
+        Assert.Equal(new[] { TestCaseOutcome.Failed, TestCaseOutcome.Skipped, TestCaseOutcome.Passed, TestCaseOutcome.Passed }, cases.Select(c => c.Outcome));
+        Assert.Equal("Assert.Equal() Failure" + Environment.NewLine + "at eve.Tests.D.Fails", cases[0].Message);
+        Assert.Equal(TimeSpan.FromSeconds(1.5), cases[2].Duration);
+    }
+
+    // A results file that is missing or cut off lists nothing rather than stopping the page.
+    [Theory]
+    [InlineData(null)] // no file written
+    [InlineData("<TestRun><Results>")] // cut off mid-write
+    public void AnUnreadableResultsFileListsNothing(string? trx)
+        => Assert.Empty(ReadTestResults.Read(trx));
+
+    // A case as dotnet's console logger prints it when it finishes, so the page can list it before the results file exists.
+    [Theory]
+    [InlineData("  Passed eve.Tests.A.Passes [3 ms]", "eve.Tests.A.Passes", TestCaseOutcome.Passed, 3)] // a pass in milliseconds
+    [InlineData("  Failed eve.Tests.D.Fails(dog: \"Rex\") [1 s]", "eve.Tests.D.Fails(dog: \"Rex\")", TestCaseOutcome.Failed, 1000)] // a theory row's failure, in seconds
+    [InlineData("  Skipped eve.Tests.C.IsSkipped [< 1 ms]", "eve.Tests.C.IsSkipped", TestCaseOutcome.Skipped, 0)] // a skip too quick to time
+    [InlineData("  Passed eve.Tests.E.Takes(rows: [1, 2]) [2 m 3 s]", "eve.Tests.E.Takes(rows: [1, 2])", TestCaseOutcome.Passed, 123000)] // brackets in the arguments and minutes in the time
+    public void AFinishedCaseIsReadFromItsConsoleLine(string line, string name, TestCaseOutcome outcome, int milliseconds)
+    {
+        var result = ReadTestResults.ReadConsoleLine(line);
+
+        Assert.NotNull(result);
+        Assert.Equal(name, result.Name);
+        Assert.Equal(outcome, result.Outcome);
+        Assert.Equal(TimeSpan.FromMilliseconds(milliseconds), result.Duration);
+    }
+
+    // Every other line dotnet prints is not a case.
+    [Theory]
+    [InlineData("  Error Message:")] // the heading under a failure
+    [InlineData("Passed!  - Failed:     0, Passed:  2259, Skipped:     0, Total:  2259, Duration: 19 s - eve-tests.dll (net8.0)")] // the summary
+    [InlineData(null)] // the end of the stream
+    public void ALineThatIsNotACaseReadsAsNothing(string? line)
+        => Assert.Null(ReadTestResults.ReadConsoleLine(line));
+
+    // The run's line always carries the time so far, so it moves before the first test reports; then it counts.
+    [Theory]
+    [InlineData("Building eve-tests", 0, 2342, 7, "Building eve-tests: elapsed 0:07s")] // building: the stage and the time
+    [InlineData("Testing", 1204, 2342, 83, "Testing 1,204 of about 2,342: elapsed 1:23s")] // testing against the last run's total
+    [InlineData("Testing", 12, 0, 3, "Testing 12 so far: elapsed 0:03s")] // no total remembered yet
+    public void TheRunsLineAlwaysMoves(string stage, int done, int expected, int seconds, string line)
+        => Assert.Equal(line, TestProgress.Line(stage, done, expected, TimeSpan.FromSeconds(seconds)));
+
+    // A wait's time comes off its first line to stand by the spinner, the words staying on the left.
+    [Theory]
+    [InlineData("Testing 12 so far: elapsed 0:03s\nTrialTests.AFinishedRun", "Testing 12 so far\nTrialTests.AFinishedRun", "0:03")] // the time on the first line, the latest test under it
+    [InlineData("Checking the function app · 1:02:03", "Checking the function app", "1:02:03")] // over an hour
+    [InlineData("Starting the function app…", "Starting the function app…", "")] // no time to take
+    public void APopupsTimeStandsByItsSpinner(string text, string words, string time)
+        => Assert.Equal((words, time), eve.Controls.StatusPopupLines.SplitTime(text));
+
+    // A build skips NuGet's online check only when the packages on disk are newer than everything that names them.
+    [Theory]
+    [InlineData(null, new[] { 1 }, true)]       // never restored, so it must
+    [InlineData(5, new[] { 1, 2 }, false)]      // restored after every input changed, so it skips
+    [InlineData(5, new[] { 1, 9 }, true)]       // a project file changed since, so it restores
+    [InlineData(5, new int[0], false)]          // nothing names packages but what was restored
+    public void A_build_asks_nuget_online_only_when_packages_may_have_changed(int? assetsHour, int[] inputHours, bool restores)
+    {
+        var start = new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc);
+        DateTime? assets = assetsHour is { } hour ? start.AddHours(hour) : null;
+        Assert.Equal(restores, RunTests.NeedsRestore(assets, inputHours.Select(input => start.AddHours(input))));
+    }
+
+    // The table shows the class without its namespace and the test with its theory row, split at the last dot before the arguments.
+    [Theory]
+    [InlineData("eve.Tests.RunStepTests.ACapStopsTheRun(cap: \"cost\")", "RunStepTests", "ACapStopsTheRun(cap: \"cost\")")] // a theory row
+    [InlineData("eve.Tests.A.B(name: \"x.y\")", "A", "B(name: \"x.y\")")] // a dot inside the arguments
+    [InlineData("Lonely", "", "Lonely")] // no class at all
+    public void ATestNameSplitsIntoClassAndTest(string name, string className, string testName)
+        => Assert.Equal((className, testName), new TestCaseResult(name, TestCaseOutcome.Passed, TimeSpan.Zero, string.Empty).Parts);
+
+    // Each test's description is the comment above it, under its class and method; a test with no comment has none, and a comment mentioning "class" does not move the owner.
+    [Fact]
+    public void ATestsDescriptionIsTheCommentAboveIt()
+    {
+        const string source = """
+            namespace eve.Tests;
+
+            // One named equivalence class per row, stated beside it.
+            public sealed class AlphaTests
+            {
+                // A cap stops the run
+                // when it is reached.
+                [Theory]
+                [InlineData("cost")] // a cost cap
+                public void ACapStopsTheRun(string cap) { }
+
+                [Fact]
+                public async Task NoCommentHere() { }
+
+                private sealed class NestedHelper { }
+
+                // A test below a nested helper class still belongs to its own class.
+                [Fact]
+                public void AfterTheHelper() { }
+            }
+            """;
+
+        var descriptions = ReadTestDescriptions.FromSource(source);
+
+        Assert.Equal("A cap stops the run when it is reached.", descriptions["AlphaTests.ACapStopsTheRun"]);
+        Assert.False(descriptions.ContainsKey("AlphaTests.NoCommentHere"));
+        Assert.Equal("A test below a nested helper class still belongs to its own class.", descriptions["AlphaTests.AfterTheHelper"]);
+        Assert.Equal(2, descriptions.Count);
+    }
+
+    // Details says why a test exists, which case a theory row covers, and where it is written, read from the test's own source.
+    [Fact]
+    public void Details_say_why_the_case_and_where()
+    {
+        const string source = """
+            public sealed class BetaTests
+            {
+                // A cap stops the run when it is reached.
+                [Theory]
+                [InlineData("cost")] // the money cap
+                [InlineData("time")] // the clock cap
+                public void ACapStopsTheRun(string cap) { }
+
+                [Fact]
+                public void NoCommentHere() { }
+            }
+            """;
+
+        var metadata = ReadTestDescriptions.MetadataFromSource(source, "BetaTests.cs");
+        var row = new TestCaseResult("eve.Tests.BetaTests.ACapStopsTheRun(cap: \"time\")", TestCaseOutcome.Passed, TimeSpan.Zero, string.Empty);
+        var fact = new TestCaseResult("eve.Tests.BetaTests.NoCommentHere", TestCaseOutcome.Failed, TimeSpan.Zero, string.Empty);
+
+        Assert.Equal(
+            "Why: A cap stops the run when it is reached.\nCase: the clock cap\nWhere: BetaTests.cs, line 7, a theory of 2 rows\nRan: Passed · 0 ms",
+            TestDetail.Facts(row, metadata["BetaTests.ACapStopsTheRun"], "0 ms").Replace("\r\n", "\n"));
+        Assert.StartsWith("Why: not written yet", TestDetail.Facts(fact, metadata["BetaTests.NoCommentHere"], "0 ms"));
+    }
+
+    // A case is looked up by its class and method, without the namespace or a theory row's arguments.
+    [Theory]
+    [InlineData("eve.Tests.AlphaTests.ACapStopsTheRun(cap: \"cost\")", "AlphaTests.ACapStopsTheRun")] // a theory row
+    [InlineData("eve.Tests.AlphaTests.NoCommentHere", "AlphaTests.NoCommentHere")] // a fact
+    public void ACaseIsLookedUpByClassAndMethod(string name, string key)
+        => Assert.Equal(key, ReadTestDescriptions.KeyOf(new TestCaseResult(name, TestCaseOutcome.Passed, TimeSpan.Zero, string.Empty)));
+
+    // The window opens at 75% of its old size centred on the primary screen, a second one connected or not, and never larger than the screen.
+    [Theory]
+    [InlineData(false, 1920, 1200, 270, 135, 1380, 930, "one screen: centred on it")]
+    [InlineData(true, 1920, 1200, 270, 135, 1380, 930, "a second screen, to the left: still the primary")]
+    [InlineData(false, 1280, 720, 0, 0, 1280, 720, "a small screen: no larger than its work area")]
+    public void TheWindowOpensSmallerOnThePrimaryScreen(bool second, int width, int height, int x, int y, int w, int h, string equivalenceClass)
+    {
+        var primary = new WindowScreen(new WindowBounds(0, 0, width, height), IsPrimary: true);
+        var screens = second ? new[] { primary, new WindowScreen(new WindowBounds(-1920, 0, 1920, 1200), IsPrimary: false) } : new[] { primary };
+
+        Assert.True(new WindowBounds(x, y, w, h) == PlaceWindow.On(screens), equivalenceClass);
+    }
+}

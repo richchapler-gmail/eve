@@ -1,0 +1,133 @@
+﻿namespace eve.Data;
+
+using System;
+using System.Collections.Generic;
+
+// The Data Explorer table names, in one place: eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.
+// A misspelt name in a counting read returns zero from a query that succeeded, which reads as a healthy idle system.
+public static class EveTables
+{
+    public const string Transcripts = "Transcripts";
+
+    // The one table every pipeline writes to: eve-documentation/DECISIONS.md#decision-logs-is-one-table-typed-by-a-row-value.
+    public const string Logs = "Logs";
+
+    // One row per noun occurrence, linked to the transcript turn and speaker that supplied it.
+    public const string Nodes = "Nodes";
+
+    // Every place every place source holds, read as one, as Words reads the lexicons; a function, so a source not loaded is simply absent. The
+    // places a turn names are its place nodes in Nodes.
+    public const string Locations = "Locations";
+
+    // Distinct noun identities and first/last occurrence times, materialized from Nodes.
+    public const string NodeFirstAndLastSeen = "NodeFirstAndLastSeen";
+
+    // Each turn's nouns and places as it said them, and each distinct text's vector once.
+    public const string TranscriptEntities = "TranscriptEntities";
+    public const string EntityVectors = "EntityVectors";
+
+    // What enrich_prompt packed for each prompt, a row each, since send_event does not carry it.
+    public const string PackedPrompts = "PackedPrompts";
+
+    // Each fact of each speaker's summary, a row each with its own vector.
+    public const string Chunks = "Chunks";
+
+    // One row per verb occurrence with the nearest noun on either side in its sentence.
+    public const string Edges = "Edges";
+
+    // The customer-facing kind is the name of what reads every source of it, Words and Locations, and each source is the kind and its own name.
+    // eve-documentation/DECISIONS.md#decision-every-kind-of-term-has-one-shape
+    public const string LexiconTreebank = "Words_Treebank";
+    public const string LexiconWordNet = "Words_WordNet";
+    public const string LexiconWiktionary = "Words_Wiktionary";
+    public const string LexiconBrown = "Words_Brown";
+    // The places GeoNames holds, apart from the four word lexicons, so fnParse never reads a place as a word's part.
+    public const string LexiconGeoNames = "Locations_GeoNames";
+    // The four read as one, a function rather than a table, so a lexicon not loaded or purged is simply absent.
+    public const string Lexicon = "Words";
+
+    public const string ExcludedWords = "ExcludedWords";
+
+    // Learn's watermark, left unread with Learnings and HeuristicScores while Learn is buried.
+    public const string LearnState = "LearnState";
+
+    // One row per model API call, holding token counts and no money: eve-documentation/DECISIONS.md#decision-costs-store-tokens-and-money-is-derived-on-read.
+    public const string Costs = "Costs";
+
+    // What a model's tokens cost from the date that price took effect, created empty because there is no default rate anywhere in this codebase.
+    // An empty table reads as unpriced, which cannot be mistaken for a measurement. See CostRateTable.
+    public const string Rates = "Rates";
+
+    // What Azure billed per resource and meter per day, and what Anthropic billed per model and line per day, written only by the costs pipeline.
+    // Append-only, so a restated day is a newer capture: eve-documentation/DECISIONS.md#decision-a-cost-capture-rereads-a-trailing-window-and-readers-take-the-latest.
+    public const string AzureCosts = "AzureCosts";
+
+    public const string AnthropicCosts = "AnthropicCosts";
+
+    // Which model each stage of a turn ran on; separate from Transcripts so what was said does not change shape
+    // for every new setting.
+    public const string TurnConfigurations = "TurnConfigurations";
+
+    // The heuristics Analyze and Enrich run on, as live rows rather than constants in the functions, so a
+    // heuristic can be added or retired without republishing. Seeded by the schema step.
+    public const string Heuristics = "Heuristics";
+
+    // One row per entry per heuristic version, so a word list is rows a query joins to rather than a literal it carries.
+    // Position keeps the order the person saved.
+    public const string HeuristicEntries = "HeuristicEntries";
+
+    // What Learn scored each turn against each heuristic, left unread while Learn is buried.
+    public const string HeuristicScores = "HeuristicScores";
+
+    // What Learn suggested about each turn it scored, left unread while Learn is buried.
+    public const string Learnings = "Learnings";
+
+    // Every saved version of every instruction packed into each prompt, written from Enrich's Test page's get_instructions box and seeded by the deploy.
+    // eve-documentation/DECISIONS.md#decision-instructions-are-packed-into-every-prompt
+    public const string Instructions = "Instructions";
+
+    // Every saved version of every evaluation, written only by the Evaluations tab: eve-documentation/DECISIONS.md#decision-test-cases-are-versioned-rows-in-data-explorer.
+    public const string Evaluations = "Evaluations";
+
+    // A trial's states and each step attempt's, append-only and read latest-row-wins; the measurement a scorer will read.
+    // eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
+    public const string Trials = "Trials";
+
+    public const string TrialSteps = "TrialSteps";
+
+    // Each run of an evaluation, Evaluations' counterpart: one row per state, append-only and read latest-row-wins, written at Play and when its last trial finishes.
+    // eve-documentation/DECISIONS.md#decision-a-run-is-a-row-of-its-own-beside-its-evaluation
+    public const string Runs = "Runs";
+
+    // Each finished run's results report and its evaluation's, in one form, JSON in parts; append-only and kept by a purge.
+    // eve-documentation/DECISIONS.md#decision-a-results-report-is-one-form-kept-in-data-explorer
+    public const string Reports = "Reports";
+
+    // One row per judged answer: LongMemEval's yes or no and the four criteria, append-only, written by a trial's Judge step.
+    // eve-documentation/DECISIONS.md#decision-the-response-judge-grades-each-benchmark-answer-once
+    public const string Judgments = "Judgments";
+
+    // Every benchmark's questions, one row per question per set, each with its Benchmark, its own category and a common Type; and every
+    // benchmark's conversations, one row per turn of each distinct session, stored once however many questions replay it.
+    // eve-documentation/DECISIONS.md#decision-every-benchmark-shares-one-questions-table-and-one-conversations-table
+    public const string Questions = "Questions";
+    // The question set versions made after v1 by regenerating on Question Sets.
+    public const string QuestionSetVersions = "QuestionSetVersions";
+
+    public const string Conversations = "Conversations";
+
+    // Each benchmark question's history as exchanges, staged once and owned by no person, the master copy a trial's history is taken from.
+    // eve-documentation/DECISIONS.md#decision-a-benchmark-is-staged-once-and-copied-on-demand
+    public const string StagedBenchmarkTurns = "StagedBenchmarkTurns";
+
+    // Benchmark questions whose expected answer is disputed, kept apart from the benchmark's tables so a reload never touches them.
+    // eve-documentation/DECISIONS.md#decision-contested-questions-are-a-table-of-their-own-that-every-draw-reads
+    public const string ContestedQuestions = "ContestedQuestions";
+
+    // The Event Hub's landing table, named here as well as on DataExplorerTables so the function app's purge can name it without the deploy code.
+    public const string EventHubRecords = "EventHubRecords";
+
+    // Every table the desktop reads, in the order the App panel prints them; Transcripts and Logs are passed in because they can be overridden.
+    public static IReadOnlyList<string> DesktopReads(string transcripts, string logs) =>
+        [transcripts, Costs, Rates, logs];
+}

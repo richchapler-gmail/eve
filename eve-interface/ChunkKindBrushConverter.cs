@@ -1,0 +1,27 @@
+using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Media;
+
+namespace eve;
+
+// A chunk pill's fill by its kind, so a row of pills reads as facts, opinions, preferences and plans at a glance; the kind is also written in the
+// pill, so the hue is never the only sign of it.
+public sealed class ChunkKindBrushConverter : IValueConverter
+{
+    private static SolidColorBrush Fill(byte r, byte g, byte b) => new(Microsoft.UI.ColorHelper.FromArgb(0xFF, r, g, b));
+
+    private static readonly SolidColorBrush Fact = Fill(0xEE, 0xF2, 0xF7);
+    private static readonly SolidColorBrush Opinion = Fill(0xFF, 0xF3, 0xDC);
+    private static readonly SolidColorBrush Preference = Fill(0xE6, 0xF4, 0xE8);
+    private static readonly SolidColorBrush Plan = Fill(0xF0, 0xEA, 0xFA);
+
+    public object Convert(object value, System.Type targetType, object parameter, string language) => (value as string) switch
+    {
+        eve.Data.ChunkKinds.Opinion => Opinion,
+        eve.Data.ChunkKinds.Preference => Preference,
+        eve.Data.ChunkKinds.Plan => Plan,
+        _ => Fact,
+    };
+
+    public object ConvertBack(object value, System.Type targetType, object parameter, string language)
+        => throw new System.NotSupportedException("A pill's fill is read-only.");
+}

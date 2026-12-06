@@ -1,0 +1,500 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Net;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Threading;
+using System;
+using Xunit;
+using eve.Functions;
+using eve.Data;
+
+namespace eve.Tests;
+
+// Guards which Kusto responses are tried again; both directions fail quietly, as an empty result that reads as an empty corpus.
+// See eve-documentation/DECISIONS.md#platform-kusto-clients-clone-rows-and-retry-only-transient-statuses.
+public sealed class KustoRetryTests
+{
+    // ---- what is retried ---------------------------------------------------------------------------
+
+    // A status Data Explorer gives while busy is retried, so a moment of load does not fail a read.
+    [Theory]
+    [InlineData(HttpStatusCode.RequestTimeout)]        // 408 - transient by definition
+    [InlineData(HttpStatusCode.TooManyRequests)]       // 429 - throttled, try later
+    [InlineData(HttpStatusCode.InternalServerError)]   // 500 - Kusto's service-side failure
+    [InlineData(HttpStatusCode.BadGateway)]            // 502 - a gateway in front of the cluster failed
+    [InlineData(HttpStatusCode.ServiceUnavailable)]    // 503 - the cluster is unavailable
+    [InlineData(HttpStatusCode.GatewayTimeout)]        // 504 - a gateway timed out
+    public void ATransientStatusIsRetried(HttpStatusCode status)
+        => Assert.True(KustoRetry.IsTransient(status), $"{(int)status} should be retried.");
+
+    // ---- what is not ------------------------------------------------------------------------------
+
+    // A status that will not change on a retry is not retried, so a wrong query fails at once with its reason.
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]            // 400 - a client error: the query was wrong and stays wrong
+    [InlineData(HttpStatusCode.OK)]                    // 200 - a success: nothing to retry
+    public void APermanentStatusIsNotRetried(HttpStatusCode status)
+        => Assert.False(KustoRetry.IsTransient(status), $"{(int)status} should not be retried.");
+
+    // A blanket >= 500 swept in statuses no retry will change, and 505 is reachable because every caller pins HTTP/1.1.
+    [Theory]
+    [InlineData(HttpStatusCode.HttpVersionNotSupported)]   // 505 - an unlisted 5xx, reachable because callers pin HTTP/1.1
+    public void APermanentServerStatusIsNotSweptUpByBeingFiveHundredish(HttpStatusCode status)
+        => Assert.False(
+            KustoRetry.IsTransient(status),
+            $"{(int)status} is permanent. Retrying it only delays the real error.");
+
+    // ---- 429 IS ACTUALLY RETRIED, not merely classified as retryable --------------------------------
+
+    // A predicate calling 429 transient does not prove anything retries it, so this drives the loop with a real 429 sequence.
+    private sealed class SequenceHandler(params HttpStatusCode[] statuses) : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var status = statuses[Math.Min(Calls, statuses.Length - 1)];
+            Calls++;
+            return Task.FromResult(new HttpResponseMessage(status));
+        }
+    }
+
+    // No real waiting: the injected delay is what makes this a millisecond test rather than a seven
+    // second one, and it records what the policy asked for so the backoff can be asserted too.
+    private static async Task<(HttpResponseMessage Response, int Calls, List<TimeSpan> Waits)> SendThrough(
+        KustoRetryPolicy policy,
+        params HttpStatusCode[] statuses)
+    {
+        var handler = new SequenceHandler(statuses);
+        using var client = new HttpClient(handler);
+        var waits = new List<TimeSpan>();
+
+        var response = await KustoRetry.SendAsync(
+            token => client.GetAsync("https://example.invalid/v2/rest/query", token),
+            policy,
+            delay: (wait, _) => { waits.Add(wait); return Task.CompletedTask; });
+
+        return (response, handler.Calls, waits);
+    }
+
+    // A throttled read waits and asks again, so a 429 is a delay and not a failure.
+    [Fact]
+    public async Task AThrottledReadIsTriedAgainRatherThanFailingOnTheFirstFourTwentyNine()
+    {
+        var (response, calls, waits) = await SendThrough(
+            KustoRetryPolicy.Runtime,
+            HttpStatusCode.TooManyRequests,
+            HttpStatusCode.TooManyRequests,
+            HttpStatusCode.OK);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(3, calls);
+        Assert.Equal(2, waits.Count);
+
+        Assert.All(waits, wait => Assert.True(
+            wait > TimeSpan.Zero,
+            "A retry that does not wait is a burst, which is what the cluster was asking us to stop."));
+    }
+
+    // The budget must outlast a short ingestion throttle, yet stay short enough that a person does not think the app hung.
+    [Fact]
+    public async Task TheRuntimeBudgetIsLongEnoughToOutlastAShortThrottle()
+    {
+        var (_, _, waits) = await SendThrough(
+            KustoRetryPolicy.Runtime,
+            HttpStatusCode.TooManyRequests);
+
+        var total = waits.Aggregate(TimeSpan.Zero, (sum, wait) => sum + wait);
+
+        Assert.True(
+            total >= TimeSpan.FromSeconds(4),
+            $"The runtime retry budget is {total.TotalSeconds:0.0}s, which expires before a short throttle clears.");
+
+        Assert.True(
+            total <= TimeSpan.FromSeconds(12),
+            $"The runtime retry budget is {total.TotalSeconds:0.0}s. A person watching a tab decides the app " +
+            "has hung well before this; the deploy profile is the one allowed to wait minutes.");
+    }
+
+    // When the attempts run out the failure must still surface, because an empty result would read as an empty corpus.
+    [Fact]
+    public async Task WhenTheRetriesRunOutTheFailureIsStillVisible()
+    {
+        var (response, calls, _) = await SendThrough(
+            KustoRetryPolicy.Runtime,
+            HttpStatusCode.TooManyRequests);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.Equal(KustoRetryPolicy.Runtime.MaxAttempts, calls);
+    }
+
+    // A bad request is sent once, so a broken query is not repeated against the cluster.
+    [Fact]
+    public async Task APermanentFailureIsNotRetried()
+    {
+        var (response, calls, _) = await SendThrough(
+            KustoRetryPolicy.Runtime,
+            HttpStatusCode.BadRequest);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(1, calls);
+    }
+
+    // ---- a function app write that Data Explorer throttled ------------------------------------------
+
+    private static async Task<(KustoReply Reply, int Sends, List<TimeSpan> Waits)> SendCommandThrough(params int[] statuses)
+    {
+        var answers = new Queue<int>(statuses);
+        int sends = 0;
+        var waits = new List<TimeSpan>();
+
+        var reply = await KustoThrottle.SendAsync(
+            _ => { sends++; return Task.FromResult(new KustoReply(answers.Dequeue(), null, string.Empty)); },
+            CancellationToken.None,
+            (wait, _) => { waits.Add(wait); return Task.CompletedTask; });
+
+        return (reply, sends, waits);
+    }
+
+    // A command is sent again only when throttled and always after a wait, since another burst is what the cluster refused.
+    [Theory]
+    [InlineData(new[] { 200 }, 200, 1)]                     // answered first time: one send, no wait
+    [InlineData(new[] { 429, 429, 200 }, 200, 3)]           // throttled twice, then written: the arm goes on
+    [InlineData(new[] { 400 }, 400, 1)]                     // a refused command is not sent again
+    [InlineData(new[] { 504 }, 504, 1)]                     // a gateway timeout may have run, so it is not sent again
+    [InlineData(new[] { 429, 429, 429, 429, 429, 429 }, 429, 6)] // still throttled after every wait: the last 429 comes back
+    public async Task AThrottledCommandIsSentAgainAndNothingElseIs(int[] statuses, int finalStatus, int expectedSends)
+    {
+        var (reply, sends, waits) = await SendCommandThrough(statuses);
+
+        Assert.Equal(finalStatus, reply.Status);
+        Assert.Equal(expectedSends, sends);
+        Assert.Equal(expectedSends - 1, waits.Count);
+        Assert.All(waits, wait => Assert.True(wait > TimeSpan.Zero, "A send again without a wait is the burst the cluster refused."));
+    }
+
+    // Three arms write at once on a capacity of one, so the waits must outlast the other two arms' appends.
+    [Fact]
+    public async Task TheThrottleWaitsOutlastTheOtherArmsWrites()
+    {
+        var (_, _, waits) = await SendCommandThrough(429, 429, 429, 429, 429, 429);
+        var total = waits.Aggregate(TimeSpan.Zero, (sum, wait) => sum + wait);
+
+        Assert.True(total >= TimeSpan.FromSeconds(30), $"The waits add to {total.TotalSeconds:0}s, shorter than a throttled append has taken to clear.");
+        Assert.True(total <= TimeSpan.FromSeconds(90), $"The waits add to {total.TotalSeconds:0}s, long enough to look like a stuck run.");
+    }
+}
+
+// Rows read from a Kusto response must outlive the document they were parsed from: eve-documentation/DECISIONS.md#platform-json-elements-do-not-outlive-their-document.
+// KustoTable is the one reader every store goes through, so the rule is held there.
+public sealed class KustoTableLifetimeTests
+{
+    // A v2 response in the shape Kusto returns, with the frames it wraps the result in.
+    // Two rows, because one row is enough to throw and two prove the whole list survives.
+    private const string CostResponse = """
+        [
+          { "FrameType": "DataSetHeader", "IsProgressive": false, "Version": "v2.0" },
+          {
+            "FrameType": "DataTable",
+            "TableId": 0,
+            "TableKind": "QueryProperties",
+            "TableName": "@ExtendedProperties",
+            "Columns": [ { "ColumnName": "Value", "ColumnType": "dynamic" } ],
+            "Rows": [ [ "{\"Visualization\":null}" ] ]
+          },
+          {
+            "FrameType": "DataTable",
+            "TableId": 1,
+            "TableKind": "PrimaryResult",
+            "TableName": "PrimaryResult",
+            "Columns": [
+              { "ColumnName": "Timestamp", "ColumnType": "datetime" },
+              { "ColumnName": "Caller", "ColumnType": "string" },
+              { "ColumnName": "Channel", "ColumnType": "string" },
+              { "ColumnName": "Model", "ColumnType": "string" },
+              { "ColumnName": "InputTokens", "ColumnType": "long" },
+              { "ColumnName": "OutputTokens", "ColumnType": "long" },
+              { "ColumnName": "Measured", "ColumnType": "bool" },
+              { "ColumnName": "InputPerMillion", "ColumnType": "real" }
+            ],
+            "Rows": [
+              [ "2026-09-26T21:25:27.0000000Z", "enrich", "windows", "claude-haiku-4-5", 213, 140, true, 3.75 ],
+              [ "2026-09-26T21:29:00.0000000Z", "enrich", "automated", "claude-haiku-4-5", 479, 148, true, 3.75 ]
+            ]
+          },
+          { "FrameType": "DataSetCompletion", "HasErrors": false, "Cancelled": false }
+        ]
+        """;
+
+    // ---- rows outlive the document ----------------------------------------------------------------
+
+    // A field is read after KustoTable.Read returns, because counting rows alone passes on rows that still point into a disposed document.
+    [Fact]
+    public void RowsCanBeReadAfterTheDocumentTheyCameFromIsGone()
+    {
+        var rows = KustoTable.Read(CostResponse);
+
+        // The parse is over. Anything the rows point at must be theirs.
+        Assert.Equal(2, rows.Count);
+
+        Assert.Equal("enrich", rows[0].Text("Caller"));
+        Assert.Equal("windows", rows[0].Text("Channel"));
+        Assert.Equal("automated", rows[1].Text("Channel"));
+    }
+
+    // EVERY ACCESSOR, not just Text. They all route through Text, but a future one might not, and
+    // the exception is thrown by the element rather than by the accessor.
+    [Fact]
+    public void EveryAccessorWorksOnADetachedRow()
+    {
+        var row = KustoTable.Read(CostResponse)[0];
+
+        Assert.Equal(new DateTimeOffset(2026, 9, 26, 21, 25, 27, TimeSpan.Zero), row.Time("Timestamp"));
+        Assert.Equal(213, row.Int("InputTokens"));
+        Assert.Equal(140, row.Int("OutputTokens"));
+        Assert.True(row.Bool("Measured"));
+        Assert.Equal(3.75m, row.Money("InputPerMillion"));
+    }
+
+    // A second parse is the likeliest buffer-reuse case, so detached rows must survive it.
+    // If they still pointed into pooled memory, these reads would drift or throw.
+    [Fact]
+    public void RowsSurviveAnotherDocumentBeingParsedAfterwards()
+    {
+        var rows = KustoTable.Read(CostResponse);
+
+        using (var noise = JsonDocument.Parse(
+            """[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"Caller"}],"Rows":[["something else entirely"]]}]"""))
+        {
+            _ = noise.RootElement.GetArrayLength();
+        }
+
+        Assert.Equal("enrich", rows[0].Text("Caller"));
+        Assert.Equal("automated", rows[1].Text("Channel"));
+    }
+
+    // ---- what the reader picks out ------------------------------------------------------------------
+
+    // THE PRIMARY RESULT, NOT THE FIRST TABLE. Kusto puts QueryProperties ahead of it, and a reader
+    // that took the first DataTable would render the visualization blob as the ledger.
+    [Fact]
+    public void ThePrimaryResultIsPickedOutOfTheFrames()
+    {
+        var rows = KustoTable.Read(CostResponse);
+
+        Assert.Equal(2, rows.Count);
+        Assert.Null(rows[0].Text("Value"));
+    }
+
+    // BY NAME, NOT BY POSITION. The projection fixes the order today; a column inserted rather than
+    // appended would silently shift every value one to the left in a positional reader.
+    [Fact]
+    public void ColumnsAreReadByNameSoInsertingOneDoesNotShiftTheRest()
+    {
+        string shifted = CostResponse
+            .Replace("""{ "ColumnName": "Caller", "ColumnType": "string" },""", """{ "ColumnName": "Inserted", "ColumnType": "string" }, { "ColumnName": "Caller", "ColumnType": "string" },""")
+            .Replace(""""enrich", "windows"""", """"NEW", "enrich", "windows"""")
+            .Replace(""""enrich", "automated"""", """"NEW", "enrich", "automated"""");
+
+        var rows = KustoTable.Read(shifted);
+
+        Assert.Equal("enrich", rows[0].Text("Caller"));
+        Assert.Equal("windows", rows[0].Text("Channel"));
+    }
+
+    // An empty result is not an error: a query that matched nothing is an ordinary state, not a failure.
+    [Fact]
+    public void AQueryThatMatchedNothingReadsAsNoRows()
+    {
+        string empty = """
+            [
+              { "FrameType": "DataTable", "TableKind": "PrimaryResult",
+                "Columns": [ { "ColumnName": "Caller", "ColumnType": "string" } ],
+                "Rows": [] }
+            ]
+            """;
+
+        Assert.Empty(KustoTable.Read(empty));
+    }
+
+    // A response with no result table reads as no rows, rather than throwing on a command that returns nothing.
+    [Theory]
+    [InlineData("")] // no response text at all
+    [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":false}]""")] // v2 frames with no PrimaryResult table
+    [InlineData("""{"Tables":[]}""")] // the object-wrapped shape with no tables in it
+    public void AResponseWithNoResultTableReadsAsNoRows(string responseText)
+        => Assert.Empty(KustoTable.Read(responseText));
+
+    // The function app reads the same rows as JSON objects, every column in the result's order with its value as it arrived.
+    [Fact]
+    public void TheFunctionAppReadsTheSameRowsAsJsonObjects()
+    {
+        var rows = KustoTable.ReadObjects(CostResponse);
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(
+            """{"Timestamp":"2026-09-26T21:25:27.0000000Z","Caller":"enrich","Channel":"windows","Model":"claude-haiku-4-5","InputTokens":213,"OutputTokens":140,"Measured":true,"InputPerMillion":3.75}""",
+            rows[0].ToJsonString());
+    }
+
+    // The function app reads v1, whose tables carry no TableKind, so the first table shaped like a result is the one read.
+    [Fact]
+    public void AV1AnswerIsReadFromItsFirstTable()
+    {
+        var rows = KustoTable.ReadObjects("""
+            {"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Id","DataType":"String"}],"Rows":[["seed-1"]]},
+                       {"TableName":"Table_1","Columns":[{"ColumnName":"Value","DataType":"String"}],"Rows":[["status"]]}]}
+            """);
+
+        Assert.Equal("""{"Id":"seed-1"}""", Assert.Single(rows).ToJsonString());
+    }
+
+    // A MISSING COLUMN IS NULL, NOT AN EXCEPTION. Rows written before a column existed are read by
+    // the same code as rows written after it.
+    [Fact]
+    public void AColumnTheRowDoesNotHaveReadsAsNull()
+    {
+        var row = KustoTable.Read(CostResponse)[0];
+
+        Assert.Null(row.Text("TurnId"));
+        Assert.Null(row.Bool("NoSuchFlag"));
+        Assert.Equal(0, row.Int("NoSuchCount"));
+    }
+}
+
+// Guards the escaping every read path builds its `| where` predicates from: eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.
+public sealed class KustoTextTests
+{
+    // ---- the one literal ---------------------------------------------------------------------------
+
+    // An apostrophe is kept inside one double-quoted literal; a doubled single quote, the old rule, read "I'm" as two literals joined, "Im".
+    [Theory]
+    [InlineData("I'm going", "\"I'm going\"")] // an apostrophe, the case that dropped it
+    [InlineData("Rigby's grave", "\"Rigby's grave\"")] // a possessive
+    [InlineData("''", "\"''\"")] // quotes that the old rule doubled again
+    [InlineData("say \"hi\"", "\"say \\\"hi\\\"\"")] // a double quote, escaped so it cannot end the literal
+    [InlineData("", "\"\"")] // empty
+    public void AnApostropheIsKeptInsideOneLiteral(string input, string expected)
+        => Assert.Equal(expected, KustoText.Quote(input));
+
+    // A row belongs to a user by its UserId column, and by Payload.UserId only when that column is empty, as a row written before it was.
+    [Theory]
+    [InlineData("'rich'", "(UserId == 'rich' or (isempty(UserId) and tostring(Payload.UserId) == 'rich'))")] // one user
+    [InlineData("'rich', 'tr-1'", "(UserId in ('rich', 'tr-1') or (isempty(UserId) and tostring(Payload.UserId) in ('rich', 'tr-1')))")] // several users
+    public void ATranscriptsRowIsAUsersByItsColumnFirst(string literals, string expected)
+        => Assert.Equal(expected, literals.Contains(',') ? eve.Data.TranscriptUser.IsAnyOf(literals) : eve.Data.TranscriptUser.Is(literals));
+
+    // A typed literal carries its value in invariant form and a missing value as a typed null, never as 0, since an unpriced cost is not free.
+    [Fact]
+    public void ATypedLiteralWritesAMissingValueAsATypedNull()
+    {
+        Assert.Equal("int(7)", KustoText.Int(7));
+        Assert.Equal("datetime(2026-11-18T21:03:00.0000000Z)", KustoText.Time(new DateTimeOffset(2026, 11, 18, 15, 3, 0, TimeSpan.FromHours(-6))));
+        Assert.Equal("datetime(null)", KustoText.Time(null));
+        Assert.Equal("real(0.25)", KustoText.Real(0.25m));
+        Assert.Equal("real(null)", KustoText.Real(null));
+    }
+
+}
+
+// The read-only checks run after Data Explorer refuses a command with 400, so the log carries a reason the bare response lacks.
+public sealed class KustoCommandDiagnosisTests
+{
+    private const string Append = ".set-or-append Trials <|\ndatatable(TrialId: string)\n[\n    \"tr-1\"\n]\n| project TrialId";
+
+    // The table a refused command wrote to is read from its own text, so the diagnosis checks the right table.
+    [Theory]
+    [InlineData(Append, "Trials")] // the queue's write: set-or-append into Trials
+    [InlineData(".append async Heuristics with (tags='[\"a\"]') <| datatable(X: int) [1]", "Heuristics")] // async, with properties before the arrow
+    [InlineData(".create-merge table Trials (TrialId: string)", null)] // not an ingest from query: no table to check
+    public void TheTableIsReadOnlyFromAnIngestFromQuery(string command, string? table)
+        => Assert.Equal(table, KustoCommandDiagnosis.TableOf(command));
+
+    // A refused write's rows are checked as a query that stores nothing, so diagnosing a failure never writes a row.
+    [Fact]
+    public void TheRowsAreCheckedAloneAsAQueryThatWritesNothing()
+    {
+        var checks = KustoCommandDiagnosis.Checks(Append, "eve;id-1", "evedb");
+
+        var rows = Assert.Single(checks, check => check.Kind == KustoCommandCheckKind.Query && check.Text.StartsWith("datatable", StringComparison.Ordinal));
+        Assert.Equal("datatable(TrialId: string)\n[\n    \"tr-1\"\n]\n| project TrialId\n| count", rows.Text);
+        Assert.All(checks, check => Assert.False(check.Text.TrimStart().StartsWith(".set", StringComparison.Ordinal) || check.Text.TrimStart().StartsWith(".append", StringComparison.Ordinal)));
+    }
+
+    // The refusal is found by the request id the command was sent under, so the reason read is that command's.
+    [Fact]
+    public void TheRefusalIsLookedUpByTheRequestIdTheCommandWasSentUnder()
+    {
+        var first = KustoCommandDiagnosis.Checks(Append, "eve;id-1", "evedb")[0];
+
+        Assert.Equal(KustoCommandCheckKind.Management, first.Kind);
+        Assert.Contains("ClientActivityId == \"eve;id-1\"", first.Text, StringComparison.Ordinal);
+    }
+
+    // A command that writes no table still gets the refusal and role checks, so every refused command is diagnosed.
+    [Fact]
+    public void AnyOtherCommandStillGetsTheRefusalAndRoleChecksButNoTableChecks()
+    {
+        var checks = KustoCommandDiagnosis.Checks(".drop table Scratch", "eve;id-2", "evedb");
+
+        Assert.Equal(3, checks.Count);
+        Assert.All(checks, check => Assert.Equal(KustoCommandCheckKind.Management, check.Kind));
+        Assert.Contains(".show database evedb principal roles", checks.Select(check => check.Text));
+    }
+
+    // A long check result is cut and says how much was left out, so a log line stays readable and nothing is hidden silently.
+    [Fact]
+    public void ALongResultIsCutAndSaysHowMuchWasLeftOut()
+    {
+        string line = KustoCommandDiagnosis.Line(1, 6, "write to Trials eve;id-1",
+            new KustoCommandCheck("Trials's columns", KustoCommandCheckKind.Query, "Trials | getschema"),
+            new string('x', KustoCommandDiagnosis.ResultCharacters + 10), failure: null);
+
+        Assert.StartsWith("Diagnose write to Trials eve;id-1 1/6: Trials's columns. returned ", line, StringComparison.Ordinal);
+        Assert.Contains("(10 more characters)", line, StringComparison.Ordinal);
+        Assert.EndsWith("csl=Trials | getschema", line, StringComparison.Ordinal);
+    }
+
+    // A queued trial's write in miniature: a JSON string with commas, brackets and escaped quotes, a null time and an int.
+    private const string TrialWrite = ".set-or-append Trials <|\ndatatable(TrialId: string, Snapshot: string, EndedAt: datetime, RunNumber: int)\n[\n    \"tr-1\", \"{\\\"ids\\\":[\\\"a\\\",\\\"b\\\"],\\\"n\\\":1}\", datetime(null), int(1)\n]\n| project TrialId, Evaluation = parse_json(Snapshot), EndedAt, RunNumber";
+
+    // A datatable row splits only on its own commas, so a comma inside a value does not shift the columns.
+    [Theory]
+    [InlineData("\"a, b\", int(1)", 2)] // a comma inside a string does not split it
+    [InlineData("\"{\\\"x\\\":[1,2]}\", datetime(null)", 2)] // brackets and escaped quotes inside a string stay whole
+    [InlineData("dynamic({\"a\":1, \"b\":2}), int(3)", 2)] // a comma inside parentheses does not split
+    public void ADatatableRowSplitsOnlyOnItsOwnCommas(string row, int count)
+        => Assert.Equal(count, KustoCommandDiagnosis.SplitTopLevel(row).Count);
+
+    // Each probe stores nothing and blanks one value, so the value a refusal hangs on can be found without writing.
+    [Fact]
+    public void EveryProbeStoresNoRowAndHoldsOneValueAtATime()
+    {
+        var probes = KustoCommandDiagnosis.ZeroRowProbes(TrialWrite);
+
+        Assert.Equal(["the whole write, storing no row", "TrialId held at \"\"", "Snapshot held at \"\"", "EndedAt held at datetime(2000-01-01)", "RunNumber held at int(0)"], probes.Select(probe => probe.Name));
+        Assert.All(probes, probe => Assert.EndsWith("RunNumber\n| take 0", probe.Command, StringComparison.Ordinal));
+        Assert.Contains("\"tr-1\", \"\", datetime(null), int(1)", probes[2].Command, StringComparison.Ordinal);
+    }
+
+    // A command that is not a datatable write has no probes, since there is no value to hold.
+    [Fact]
+    public void ACommandThatIsNotADatatableWriteHasNoProbes()
+        => Assert.Empty(KustoCommandDiagnosis.ZeroRowProbes(".create-merge table Trials (TrialId: string)"));
+
+    // The probe summary names the value the refusal hangs on, so a failed write says which column was wrong.
+    [Theory]
+    [InlineData(true, false, "The whole write is accepted")] // refused only when a row is stored
+    [InlineData(false, false, "in the command's shape")] // no single held value helps
+    [InlineData(false, true, "The refusal stops only when Snapshot held at")] // one held value cures it
+    public void TheProbesNameWhatTheRefusalHangsOn(bool wholeAccepted, bool snapshotAccepted, string says)
+    {
+        var probes = KustoCommandDiagnosis.ZeroRowProbes(TrialWrite);
+        var results = probes.Select((probe, index) => (probe, index == 0 ? wholeAccepted : probe.Name.StartsWith("Snapshot", StringComparison.Ordinal) && snapshotAccepted)).ToArray();
+
+        Assert.Contains(says, KustoCommandDiagnosis.ProbeSummary(results), StringComparison.Ordinal);
+    }
+}

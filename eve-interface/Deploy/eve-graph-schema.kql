@@ -1,0 +1,791 @@
+﻿// Applied one command at a time so an error names the command; every command is re-runnable and no table is ever dropped, because the rows are the memory.
+// Entity, relationship and attribute kinds are row values, and nothing mirrors to OneLake, because a mirrored table refuses `.delete table .. records`.
+
+// Logs holds every event as one row and its kind is a Type value: eve-documentation/DECISIONS.md#decision-logs-is-one-table-typed-by-a-row-value.
+// Channel and TurnId let one query read a whole turn, and unattended work says `system`: eve-documentation/DECISIONS.md#decision-narration-is-written-under-the-run-that-caused-it.
+.create-merge table Logs (
+	LogId: string,
+	Timestamp: datetime,
+	Type: string,
+	Activity: string,
+	Outcome: string,
+	Level: string,
+	ConversationId: string,
+	ExchangeId: string,
+	SourceTranscriptIds: dynamic,
+	Message: string,
+	Reason: string,
+	DurationMs: long,
+	Detail: dynamic,
+	Channel: string,
+	TurnId: string,
+	Source: string
+)
+
+// One row per noun occurrence, linked to its transcript turn and speaker.
+.create-merge table Nodes (
+	NodeId: string,
+	TranscriptId: string,
+	Created: datetime,
+	Author: string
+)
+
+// Each turn's nouns and places as it said them, a row each, sent by Transcribe as the turn is recorded.
+.create-merge table TranscriptEntities (
+	TranscriptId: string,
+	Author: string,
+	Entity: string,
+	Kind: string,
+	Created: datetime
+)
+
+// Each fact of each speaker's summary, a row each with its own vector, so recall can match one fact rather than a whole summary.
+.create-merge table Chunks (
+	TranscriptId: string,
+	UserId: string,
+	Author: string,
+	Position: int,
+	Chunk: string,
+	Embedding: dynamic,
+	Created: datetime,
+	Kind: string
+)
+
+// What enrich_prompt packed for each prompt, kept for the record and shown beside the turn that prompt became.
+.create-merge table PackedPrompts (
+	UserId: string,
+	Prompt: string,
+	PackedPrompt: string,
+	Created: datetime
+)
+
+// Each distinct text a turn said, embedded once, so a word said in many turns has one vector.
+.create-merge table EntityVectors (
+	Entity: string,
+	Embedding: dynamic,
+	Created: datetime
+)
+
+// Wiktionary's words, loaded from the page's Import after a Download converts the Wiktextract dump, since the list is too large to ship in the build.
+.create-merge table Words_Wiktionary (
+	Word: string,
+	Tag: string,
+	Count: long
+)
+
+// Brown's words, loaded from the page's Import after a Download converts NLTK's copy of the corpus, since its noncommercial license keeps it out of the build.
+.create-merge table Words_Brown (
+	Word: string,
+	Tag: string,
+	Count: long
+)
+
+// The stop list: a word's latest row by ExcludedAt stands, lowercased as Nodes keeps words, appended and never updated, kept apart from the
+// lexicons so a reload never touches it. eve-documentation/DECISIONS.md#decision-excluded-words-are-a-stop-list-found-as-they-come
+.create-merge table ExcludedWords (
+	Word: string,
+	Excluded: bool,
+	ExcludedBy: string,
+	ExcludedBecause: string,
+	ExcludedAt: datetime
+)
+
+// Word lists only, apples to apples: eve-documentation/DECISIONS.md#decision-lexicons-are-word-lists-only. Words reads the four fuzzily,
+// so a database without one still tags by the rest rather than failing every turn's graph.
+.create-or-alter function with (docstring = "Each word with every Universal Dependencies part any loaded lexicon gives it, read through Words, the treebank, WordNet, Wiktionary and Brown as one; nothing is chosen between them and no lexicon comes first, a word none holds has no parts, a word on the stop list ExcludedWords has none whatever they say, and TaggedBy says which: lexicon, excluded or none. ASCII word tokens with sentence and text-wide position, both zero-based. Every word is kept; a text's nouns are parse_nouns'.", folder = "graph", skipvalidation = true) fnParse(text:string) {
+	// A reader asks whether the part it wants is among a word's Tags; the union is the answer, not the first lexicon to hold the word.
+	// eve-documentation/DECISIONS.md#decision-fnparse-gives-every-part-the-lexicons-hold
+	let ud = dynamic(["NOUN", "PROPN", "VERB", "AUX", "ADJ", "ADV", "PRON", "DET", "ADP", "CCONJ", "SCONJ", "PART", "NUM", "INTJ", "SYM", "PUNCT", "X"]);
+	let Tokens = materialize(print Text = text
+	| extend Sentences = extract_all(@"([^.!?;]+)", Text)
+	| mv-expand with_itemindex=SentenceIndex Sentence = Sentences
+	| extend Words_Staged = extract_all(@"([A-Za-z]+)", tostring(Sentence))
+	| mv-expand with_itemindex=TokenIndex Word = Words_Staged
+	| extend Word = tostring(Word)
+	| where isnotempty(Word)
+	| extend Lowered = tolower(Word));
+	let Said = Tokens | distinct Lowered;
+	Tokens
+	// Case is ignored, because a lexicon keeps a name capitalized ("Maria", a name) beside the same word lowercase ("maria", a noun).
+	| lookup kind=leftouter (Words | where Word in~ (Said) and Tag in (ud) | summarize Tags = array_sort_asc(make_set(Tag)) by Lowered = tolower(Word)) on Lowered
+	| lookup kind=leftouter (union isfuzzy=true (ExcludedWords | summarize arg_max(ExcludedAt, Excluded) by Lowered = Word | where Excluded | project Lowered, IsExcluded = true), (datatable(Lowered:string, IsExcluded:bool) [])) on Lowered
+	| extend Tags = iff(IsExcluded == true or isnull(Tags), dynamic([]), Tags)
+	| extend TaggedBy = case(IsExcluded == true, "excluded", array_length(Tags) > 0, "lexicon", "none")
+	| sort by SentenceIndex asc, TokenIndex asc
+	| serialize Position = toint(row_number() - 1)
+	| project Sentence = toint(SentenceIndex), Position, Word = tolower(Word), Tags, TaggedBy
+}
+
+// Parallel relationship rows are evidence weight: eve-documentation/DECISIONS.md#decision-the-graph-is-a-labeled-property-graph.
+.create-merge table Edges (
+	SourceId: string,
+	Type: string,
+	TargetId: string,
+	TranscriptId: string,
+	Author: string,
+	Created: datetime
+)
+
+// GeoNames' continents, countries and first-level regions, each name a place goes by, loaded from Import on Sources.
+.create-merge table Locations_GeoNames (
+	Name: string,
+	Location: string,
+	Level: string,
+	Country: string,
+	Continent: string
+)
+
+.create async ifnotexists materialized-view with (backfill=true) NodeFirstAndLastSeen on table Nodes {
+	Nodes
+	| extend Label = "Noun"
+	| summarize FirstSeen = min(Created), LastSeen = max(Created) by Id = NodeId, Label
+}
+
+.create-merge table LearnState (
+	Watermark: datetime,
+	TurnId: string,
+	UpdatedAt: datetime,
+	Stage: string
+)
+
+// One row per model call, stored as tokens and never money: eve-documentation/DECISIONS.md#decision-costs-store-tokens-and-money-is-derived-on-read.
+// Cache tokens are parts of InputTokens, not additions to it: eve-documentation/DECISIONS.md#decision-token-counts-split-input-and-output-with-cache-inside-input.
+.create-merge table Costs (
+	Timestamp: datetime,
+	CallId: string,
+	Caller: string,
+	Channel: string,
+	Model: string,
+	InputTokens: int,
+	CacheWriteTokens: int,
+	CacheReadTokens: int,
+	OutputTokens: int,
+	Measured: bool,
+	TurnId: string
+)
+
+// One row per turn: the model each stage ran on, whether that was the baseline or something a caller asked for instead, and how the row came to be known.
+// Known is "recorded" for a turn the function wrote as it ran, and "reconstructed" or "unknown" only for turns backfilled from before the row existed.
+// Transcripts is not touched: what was said and what it ran on are two questions.
+.create-merge table TurnConfigurations (
+	Timestamp: datetime,
+	TurnId: string,
+	Channel: string,
+	Baseline: string,
+	EnrichModel: string,
+	EnrichSource: string,
+	SubmitModel: string,
+	SubmitSource: string,
+	// Not written: existing rows record the Learn seat here, and a column dropped is a measurement erased.
+	RefineModel: string,
+	RefineSource: string,
+	Known: string,
+	KnownFrom: string,
+	IdentifyModel: string,
+	IdentifySource: string,
+	SelectModel: string,
+	SelectSource: string,
+	// Not written: existing rows record the Judge, repack and Learn seats here, and a column dropped is a measurement erased.
+	JudgeModel: string,
+	JudgeSource: string,
+	RepackModel: string,
+	RepackSource: string,
+	// The most sentences the answer was allowed to run to; 0 where the channel sets no limit.
+	AnswerSentenceLimit: int,
+	// The model the scheduled Learn pass scores this turn on, and whether that was the baseline; older rows carry it in JudgeModel or RefineModel.
+	LearnModel: string,
+	LearnSource: string,
+	// Whether the answer's model was asked to think: "on", "off", or "" for the model's own default,
+	// which on every 5.5 model is to think: eve-documentation/DECISIONS.md#platform-each-model-turns-thinking-off-its-own-way.
+	Thinking: string
+	)
+
+// Filled by the Model Rates deploy row from the manifest's models and Configure, append-only: a price change is a new row with a new EffectiveFrom, never an update.
+// Rates are per million tokens, and a model matches exactly first and then by longest prefix: eve-documentation/DECISIONS.md#decision-costs-store-tokens-and-money-is-derived-on-read
+.create-merge table Rates (
+	Model: string,
+	EffectiveFrom: datetime,
+	InputPerMillion: real,
+	CacheWritePerMillion: real,
+	CacheReadPerMillion: real,
+	OutputPerMillion: real
+)
+
+// Every saved version of every instruction packed into each prompt, one row per save, never updated; a retirement is a version with Retired true.
+// eve-documentation/DECISIONS.md#decision-instructions-are-packed-into-every-prompt
+.create-merge table Instructions (
+	Id: string,
+	Version: int,
+	SavedAt: datetime,
+	SavedBy: string,
+	Text: string,
+	Retired: bool
+)
+
+// The first instruction, seeded only for an Id with no row yet, so a version the owner saves on the tab is never undone by a
+// redeploy.
+.set-or-append Instructions <|
+datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: string, Retired: bool)
+[
+	"no-closing-question", 1, datetime(2026-10-24T00:00:00Z), "seed", "End the answer once it is answered. Do not close with a question, an offer, or an invitation to say more.", false
+]
+| where Id !in ((Instructions | distinct Id))
+
+// Every saved version of every evaluation, one row per save, never updated: a trial names the version it played.
+// Evaluation is the whole evaluation as EvaluationJson writes it: eve-documentation/DECISIONS.md#decision-test-cases-are-versioned-rows-in-data-explorer
+.create-merge table Evaluations (
+	Id: string,
+	Version: int,
+	SavedAt: datetime,
+	SavedBy: string,
+	Name: string,
+	Category: string,
+	Evaluation: dynamic
+)
+
+// A run's states, one row per change and never updated: a run is its latest row by RecordedAt. Evaluations holds what is played; Runs, each time it was.
+// eve-documentation/DECISIONS.md#decision-a-run-is-a-row-of-its-own-beside-its-evaluation
+.create-merge table Runs (
+	RunId: string,
+	EvaluationId: string,
+	EvaluationVersion: int,
+	StartedAt: datetime,
+	StartedBy: string,
+	Passes: int,
+	Model: string,
+	JudgeModel: string,
+	Status: string,
+	EndedAt: datetime,
+	Note: string,
+	NoteCostUsd: real,
+	RecordedAt: datetime
+)
+
+// Each results report, a run's when it finishes and its evaluation's beside it, one row per part of its JSON and never updated.
+// eve-documentation/DECISIONS.md#decision-a-results-report-is-one-form-kept-in-data-explorer
+.create-merge table Reports (
+	ReportId: string,
+	Level: string,
+	EvaluationId: string,
+	RunId: string,
+	FormVersion: int,
+	WrittenAt: datetime,
+	WrittenBy: string,
+	EveBuild: string,
+	Part: int,
+	Parts: int,
+	ReportJsonPart: string
+)
+
+// Benchmark questions whose expected answer is disputed, one row per change and never updated: a question's standing is its latest row by
+// ContestedAt for its Source and QuestionId. Apart from the benchmark's tables, so a reload never touches it.
+// eve-documentation/DECISIONS.md#decision-contested-questions-are-a-table-of-their-own-that-every-draw-reads
+.create-merge table ContestedQuestions (
+	Source: string,
+	QuestionId: string,
+	Contested: bool,
+	ContestedBy: string,
+	ContestedBecause: string,
+	Reference: string,
+	ContestedAt: datetime
+)
+
+// The first contest, seeded only while that question has no row, so a later row that withdraws or restates it is never undone by a redeploy.
+.set-or-append ContestedQuestions <|
+datatable(Source: string, QuestionId: string, Contested: bool, ContestedBy: string, ContestedBecause: string, Reference: string, ContestedAt: datetime)
+[
+	"LongMemEval", "gpt4_e414231f", true, "the owner and Eve", "Asked which bike was fixed or serviced the past weekend, expected road bike; that weekend the user only decides to upgrade the road bike's pedals and plans a shop visit, and no session says a bike was fixed or serviced. Deciding to upgrade is not fixing.", "Wu, D., Wang, H., Yu, W., Zhang, Y., Chang, K.-W., & Yu, D. (2025). LongMemEval: Benchmarking chat assistants on long-term interactive memory. In Proceedings of the Thirteenth International Conference on Learning Representations (ICLR 2025). https://arxiv.org/abs/2410.10813", datetime(2026-11-12T00:00:00Z)
+]
+| where strcat(Source, "|", QuestionId) !in ((ContestedQuestions | project Key = strcat(Source, "|", QuestionId)))
+
+// A trial's states, one row per change and never updated: a trial is its latest row by RecordedAt, and a resume is a row of its own.
+// The fingerprint columns name the Eve the trial played against: eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
+.create-merge table Trials (
+	TrialId: string,
+	EvaluationId: string,
+	EvaluationVersion: int,
+	Evaluation: dynamic,
+	StartedAt: datetime,
+	StartedBy: string,
+	Model: string,
+	MemoryType: string,
+	Status: string,
+	EndedAt: datetime,
+	Detail: dynamic,
+	ParentTrialId: string,
+	RunNumber: int,
+	EveBuild: string,
+	FunctionBuild: string,
+	InstructionSha256: string,
+	LearnHeuristicsVersion: string,
+	BatteryRunId: string,
+	RecordedAt: datetime
+)
+
+// Each attempt of each step of a trial, a started row and then a finished one; a step attempt is its latest row by RecordedAt.
+// ExpectedAnswer is the question's, copied unscored; Stages is run_turn's whole result for a turn.
+.create-merge table TrialSteps (
+	TrialId: string,
+	StepNumber: int,
+	Attempt: int,
+	Kind: string,
+	Status: string,
+	StartedAt: datetime,
+	EndedAt: datetime,
+	ConversationId: string,
+	SessionId: string,
+	TurnId: string,
+	Prompt: string,
+	PackedPrompt: string,
+	Response: string,
+	ExpectedAnswer: string,
+	Model: string,
+	Tokens: dynamic,
+	CostUsd: real,
+	Stages: dynamic,
+	Error: string,
+	RecordedAt: datetime
+)
+
+// One row per judged benchmark answer, written by a trial's Judge step; a judgment that could not be read keeps its row with null scores and its Error.
+// eve-documentation/DECISIONS.md#decision-the-response-judge-grades-each-benchmark-answer-once
+.create-merge table Judgments (
+	JudgedAt: datetime,
+	TrialId: string,
+	StepNumber: int,
+	Attempt: int,
+	QuestionStepNumber: int,
+	QuestionId: string,
+	QuestionType: string,
+	IsAbstention: bool,
+	Verdict: bool,
+	Score: int,
+	Accuracy: int,
+	Depth: int,
+	Groundedness: int,
+	Concision: int,
+	Reasons: dynamic,
+	JudgeModel: string,
+	RubricVersion: string,
+	CostUsd: real,
+	Tokens: dynamic,
+	Error: string,
+	BenchmarkJudge: string,
+	StrictVerdict: bool
+)
+
+// Written only by the costs pipeline, one row per day, resource and meter per capture, and never updated: a restated day is a newer CapturedAt.
+// eve-documentation/DECISIONS.md#decision-a-cost-capture-rereads-a-trailing-window-and-readers-take-the-latest
+.create-merge table AzureCosts (
+	CapturedAt: datetime,
+	UsageDate: datetime,
+	ResourceId: string,
+	MeterSubCategory: string,
+	Cost: real,
+	Currency: string
+)
+
+// The same rule for Anthropic's cost report: one row per day and line item per capture, Cost in dollars, Raw the item as Anthropic sent it.
+.create-merge table AnthropicCosts (
+	CapturedAt: datetime,
+	UsageDate: datetime,
+	Model: string,
+	Description: string,
+	CostType: string,
+	Cost: real,
+	Currency: string,
+	Raw: dynamic
+)
+
+// EVERY HEURISTIC EVE RUNS ON, APPEND-ONLY, WHICHEVER STAGE RUNS IT. A heuristic is never updated in place: a score recorded
+// last week was given under last week's wording, and rewriting that wording would silently restate what the score meant.
+// Analyze and Enrich read the latest unretired row per Id; Learn's seven rows stay, unread, from before it was buried, and
+// nothing here seeds them now. Source is seed, suggestion or the owner - where this version came from - and Reason is what
+// drove it. COLUMNS ARE APPENDED, NEVER CHANGED. Stage says which stage runs the heuristic. Purpose says what an Analyze
+// heuristic is for - filtering, graph lookup or prompt packing - and was empty for a Learn heuristic, which had no purpose
+// but to be scored against. Words is the declared word list and Threshold the declared number, for the heuristics that carry
+// them; both are null on a heuristic whose Text is the whole of it.
+.create-merge table Heuristics (
+	Id: string,
+	Text: string,
+	Timestamp: datetime,
+	Source: string,
+	Reason: string,
+	Retired: bool,
+	Stage: string,
+	Purpose: string,
+	Words: dynamic,
+	Threshold: real
+)
+
+// SMALLTALK, THE FIRST ANALYZE HEURISTIC IN THE TABLE. Its Words are the list the smalltalk row query carried in
+// eve-interface/Data/AnalyzeRowQuery.cs until this round, and its Threshold the number AnalyzeFilterMerge
+// carried; both are gone from the source and live here now, so one append changes what every channel runs without
+// anything being republished. The query is written with this list in it as a literal, so it still runs as pasted.
+// Guarded on the Id: a later version the owner appends must not be undone by a redeploy.
+.set-or-append Heuristics <|
+datatable(Id: string, Text: string, Timestamp: datetime, Source: string, Reason: string, Retired: bool, Stage: string, Purpose: string, Words: dynamic, Threshold: real)
+[
+	"smalltalk", "The share of the sentence's words that are small talk. The row makes no decision; it surfaces a score the merge reads against the threshold, and it does not close the gate alone.", datetime(2026-10-07T00:00:00Z), "seed", "The first Analyze heuristic to move into the table. Its word list and its threshold were two literals in two languages, so a change to either meant a redeploy of both.", false, "Analyze", "filtering", dynamic(["hey","hi","hello","morning","afternoon","evening","night","good","thanks","thank","bye","goodbye","goodnight","sup","yo","howdy","there","lot","going","welcome","ok","okay","cool","nice","yeah","yep","nope","well","day","weekend","you","how","is","it","are","i","m","a","an","the","and","or","to","of","in","on","so","um","uh"]), 1.0
+]
+| where Id !in ((Heuristics | distinct Id))
+
+// One row per learned turn, written by evefunction_learn after the answer was delivered. Scores and HeuristicVersions
+// are JSON strings rather than dynamic columns so the row is one .set-or-append with no parse_json on the way in.
+// HeuristicVersions is Id to the Timestamp of the row used, which is the only thing that makes a score readable later.
+// The suggestion is at most one per turn and is often empty, because a rewording that fixes nothing is not a suggestion.
+// NO ConversationId: evefunction_learn is not sent one, and a column of empty strings reads like a conversation with no
+// id rather than a turn nobody told. See issue #198.
+.create-merge table Learnings (
+	Timestamp: datetime,
+	TurnId: string,
+	Channel: string,
+	Model: string,
+	Scores: string,
+	HeuristicVersions: string,
+	Suggestion: string,
+	SuggestionAction: string,
+	SuggestionTarget: string,
+	SuggestionTurns: string,
+	SuggestionReason: string,
+	InstructionSha256: string
+)
+
+// One row per entry per version of every list heuristic, so a query joins its entries rather than carrying them as literals; Heuristics.Words keeps older versions and is not written again.
+// Append-only and keyed by Id plus Timestamp, the version a turn records, so a turn's query joins the entries it ran with; Kind and Position are fixed on the way in.
+.create-merge table HeuristicEntries (
+	Id: string,
+	Timestamp: datetime,
+	Position: int,
+	Entry: string,
+	Kind: string
+)
+
+// Carries the versions written into Words over as rows, read from Heuristics so versions appended by hand come too; with_itemindex keeps the saved order.
+// Re-runnable: the anti-join is on the row's own identity.
+.set-or-append HeuristicEntries <|
+Heuristics
+| where isnotnull(Words) and array_length(Words) > 0
+| mv-expand with_itemindex = Position Entry = Words to typeof(string)
+| extend Entry = tolower(trim(" ", tostring(Entry)))
+| where isnotempty(Entry)
+| extend Kind = iff(Entry contains " ", "phrase", "word")
+| summarize Position = toint(min(Position)), Kind = take_any(Kind) by Id, Timestamp, Entry
+| join kind=leftanti (HeuristicEntries | distinct Id, Timestamp, Entry) on Id, Timestamp, Entry
+| project Id, Timestamp, Position, Entry, Kind
+
+// `meaningful` scores the share of words that carry meaning, so 100% is good on the same scale as Learn's scores; its entries are the small talk words that do not count.
+// Seeded from the latest smalltalk version, not a literal, so a list appended by hand crosses over.
+.set-or-append Heuristics <|
+Heuristics
+| where Id == "smalltalk"
+| summarize arg_max(Timestamp, Words) by Id
+| project
+	Id = "meaningful",
+	Text = "The share of the sentence's words that carry meaning. A word that is small talk, or that sits inside a small talk phrase, counts for nothing; every other word counts. The row makes no decision; it surfaces a score the merge reads against the threshold, and it does not close the gate alone.",
+	Timestamp = datetime(2026-10-08T00:00:00Z),
+	Source = "seed",
+	Reason = "smalltalk renamed for what is wanted and rescored so the best case is 100%, on the one scale every other heuristic is read on. The entries are the ones smalltalk declared; they now say which words do not count rather than which words do.",
+	Retired = false,
+	Stage = "Analyze",
+	Purpose = "filtering",
+	Words = Words,
+	Threshold = real(0.0)
+| where Id !in ((Heuristics | distinct Id))
+
+// The entries of that seed, as rows, off the version it was seeded from.
+.set-or-append HeuristicEntries <|
+Heuristics
+| where Id == "meaningful" and Timestamp == datetime(2026-10-08T00:00:00Z)
+| mv-expand with_itemindex = Position Entry = Words to typeof(string)
+| extend Entry = tolower(trim(" ", tostring(Entry)))
+| where isnotempty(Entry)
+| extend Kind = iff(Entry contains " ", "phrase", "word")
+| summarize Position = toint(min(Position)), Kind = take_any(Kind) by Id, Timestamp, Entry
+| join kind=leftanti (HeuristicEntries | distinct Id, Timestamp, Entry) on Id, Timestamp, Entry
+| project Id, Timestamp, Position, Entry, Kind
+
+// A retired heuristic is a new row with Retired true, never a deletion, because turns scored under it name its versions. Guarded on the exact Timestamp.
+.set-or-append Heuristics <|
+Heuristics
+| where Id == "smalltalk"
+| summarize arg_max(Timestamp, Text, Stage, Purpose, Words, Threshold) by Id
+| project
+	Id,
+	Text,
+	Timestamp = datetime(2026-10-08T00:00:01Z),
+	Source = "owner",
+	Reason = "Retired in favour of meaningful, which is the same list named for what is wanted and scored so that the best case is 100%. Nothing here is deleted: the turns scored against this heuristic name the versions they ran with.",
+	Retired = true,
+	Stage,
+	Purpose,
+	Words,
+	Threshold
+| where Id !in ((Heuristics | where Timestamp == datetime(2026-10-08T00:00:01Z) | distinct Id))
+
+// Personal possessive: whether the sentence carries a first-person word, tested against rows anybody can edit.
+// Words is null on purpose: its entries are HeuristicEntries rows from the first version, because its two kinds cannot be told apart in a flat list.
+.set-or-append Heuristics <|
+print x = 1
+| project
+	Id = "personalPossessive",
+	Text = "The share of the sentence's words that are first-person or are claimed by a possessive. A catch word counts, the word a possessive claims counts, every other word counts for nothing. The row makes no decision; it surfaces a score the merge reads against the threshold, and it does not close the gate alone.",
+	Timestamp = datetime(2026-10-08T02:00:00Z),
+	Source = "seed",
+	Reason = "needs memory rescored as the one test it actually ran: does the sentence carry a first-person word. Its catch words are entries now, of two kinds, so the list can be edited without a deploy.",
+	Retired = false,
+	Stage = "Analyze",
+	Purpose = "filtering",
+	Words = dynamic(null),
+	Threshold = real(0.0)
+| where Id !in ((Heuristics | distinct Id))
+
+// THE CATCH WORDS OF THAT SEED. Two kinds: a possessive claims the word that follows it, a first-person
+// word only claims itself. Position is the order the box redraws them in.
+.set-or-append HeuristicEntries <|
+datatable (Position: int, Entry: string, Kind: string)
+[
+	0, "my", "possessive",
+	1, "our", "possessive",
+	2, "i", "first person",
+	3, "me", "first person",
+	4, "mine", "first person",
+	5, "myself", "first person",
+	6, "we", "first person",
+	7, "us", "first person",
+	8, "ours", "first person"
+]
+| extend Id = "personalPossessive", Timestamp = datetime(2026-10-08T02:00:00Z)
+| join kind=leftanti (HeuristicEntries | distinct Id, Timestamp, Entry) on Id, Timestamp, Entry
+| project Id, Timestamp, Position, Entry, Kind
+
+// Retired because nothing it found reached the graph or the prompt: eve-documentation/DECISIONS.md#decision-an-analyze-row-is-a-search-or-a-line.
+// Its entries stay, since turns scored against it name their version. Guarded on the exact Timestamp.
+.set-or-append Heuristics <|
+Heuristics
+| where Id == "personalPossessive"
+| summarize arg_max(Timestamp, Text, Stage, Purpose, Words, Threshold) by Id
+| project
+	Id,
+	Text,
+	Timestamp = datetime(2026-10-09T00:00:00Z),
+	Source = "owner",
+	Reason = "It neither searched the graph for a word nor put a line in the prompt.",
+	Retired = true,
+	Stage,
+	Purpose,
+	Words,
+	Threshold
+| where Id !in ((Heuristics | where Timestamp == datetime(2026-10-09T00:00:00Z) | distinct Id))
+
+// Substance is `meaningful` named for the quantity counted, the share of words that are not small talk; the scoring is unchanged.
+// Seeded from the latest `meaningful` version, not a literal, so entries and a threshold appended by hand cross over.
+.set-or-append Heuristics <|
+Heuristics
+| where Id == "meaningful"
+| summarize arg_max(Timestamp, Words, Threshold) by Id
+| project
+	Id = "substance",
+	Text = "The share of the sentence's words that carry substance. A word that is small talk, or that sits inside a small talk phrase, scores 0; every other word scores 1. The row makes no decision; it surfaces a score the merge reads against the threshold.",
+	Timestamp = datetime(2026-10-10T00:00:00Z),
+	Source = "seed",
+	Reason = "meaningful renamed for the quantity it counts. The entries and the threshold are the ones meaningful was holding when this ran; nothing about the scoring changed.",
+	Retired = false,
+	Stage = "Analyze",
+	Purpose = "filtering",
+	Words = Words,
+	Threshold = Threshold
+| where Id !in ((Heuristics | distinct Id))
+
+// The entries of that seed, as rows, off the version it was seeded from.
+.set-or-append HeuristicEntries <|
+Heuristics
+| where Id == "substance" and Timestamp == datetime(2026-10-10T00:00:00Z)
+| mv-expand with_itemindex = Position Entry = Words to typeof(string)
+| extend Entry = tolower(trim(" ", tostring(Entry)))
+| where isnotempty(Entry)
+| extend Kind = iff(Entry contains " ", "phrase", "word")
+| summarize Position = toint(min(Position)), Kind = take_any(Kind) by Id, Timestamp, Entry
+| join kind=leftanti (HeuristicEntries | distinct Id, Timestamp, Entry) on Id, Timestamp, Entry
+| project Id, Timestamp, Position, Entry, Kind
+
+// The entries meaningful held as rows, latest version only: a version is the whole list, so reading every version resurrects removed words.
+// eve-documentation/DECISIONS.md#incident-heuristic-entries-are-a-version-not-a-set
+.set-or-append HeuristicEntries <|
+HeuristicEntries
+| where Id == "meaningful"
+| where Timestamp == toscalar(HeuristicEntries | where Id == "meaningful" | summarize max(Timestamp))
+| project Id = "substance", Timestamp = datetime(2026-10-10T00:00:00Z), Position, Entry, Kind
+| join kind=leftanti (HeuristicEntries | distinct Id, Timestamp, Entry) on Id, Timestamp, Entry
+| project Id, Timestamp, Position, Entry, Kind
+
+// Retired as a new row, never deleted. Guarded on the exact Timestamp.
+.set-or-append Heuristics <|
+Heuristics
+| where Id == "meaningful"
+| summarize arg_max(Timestamp, Text, Stage, Purpose, Words, Threshold) by Id
+| project
+	Id,
+	Text,
+	Timestamp = datetime(2026-10-10T00:00:01Z),
+	Source = "owner",
+	Reason = "Retired in favour of substance, which is the same list and the same scoring named for the quantity it counts. Nothing here is deleted: the turns scored against this heuristic name the versions they ran with.",
+	Retired = true,
+	Stage,
+	Purpose,
+	Words,
+	Threshold
+| where Id !in ((Heuristics | where Timestamp == datetime(2026-10-10T00:00:01Z) | distinct Id))
+
+// Personal possessive as a packing row, not a filter: "my dog" needs a line saying which dogs memory holds, and it does not vote on whether the graph is asked.
+// Only `my` and `our` claim the next word; `mine` and `ours` claim nothing after them.
+.set-or-append Heuristics <|
+print x = 1
+| project
+	Id = "personalPossessive",
+	Text = "What `my` and `our` claim, resolved against memory. The row returns the claimed phrases; each is looked up along the speaker's own edges and what comes back is handed to the model as one line.",
+	Timestamp = datetime(2026-10-10T00:00:02Z),
+	Source = "owner",
+	Reason = "Back as packing: what my and our claim is resolved against memory and handed to the model.",
+	Retired = false,
+	Stage = "Analyze",
+	Purpose = "prompt packing",
+	Words = dynamic(null),
+	Threshold = real(0.0)
+| where Id !in ((Heuristics | where Timestamp == datetime(2026-10-10T00:00:02Z) | distinct Id))
+
+// That version's entries: a possessive claims the word after it, a first-person word only itself; Position is the order the box redraws them in.
+.set-or-append HeuristicEntries <|
+datatable (Position: int, Entry: string, Kind: string)
+[
+	0, "my", "possessive",
+	1, "our", "possessive",
+	2, "mine", "first person",
+	3, "ours", "first person"
+]
+| extend Id = "personalPossessive", Timestamp = datetime(2026-10-10T00:00:02Z)
+| join kind=leftanti (HeuristicEntries | distinct Id, Timestamp, Entry) on Id, Timestamp, Entry
+| project Id, Timestamp, Position, Entry, Kind
+
+// Appends a later substance version without the removed words an earlier seed restored; nothing is deleted.
+// Guarded on the fault being present, so a database that only saw the corrected seed appends nothing.
+.set-or-append Heuristics <|
+Heuristics
+| where Id == "substance" and Timestamp == datetime(2026-10-10T00:00:00Z)
+| where toscalar(HeuristicEntries
+	| where Id == "substance" and Timestamp == datetime(2026-10-10T00:00:00Z)
+	| join kind=leftanti (HeuristicEntries
+		| where Id == "meaningful"
+		| where Timestamp == toscalar(HeuristicEntries | where Id == "meaningful" | summarize max(Timestamp))
+		| distinct Entry) on Entry
+	| count) > 0
+| project
+	Id,
+	Text,
+	Timestamp = datetime(2026-10-10T00:00:03Z),
+	Source = "owner",
+	Reason = "The seed carried every entry meaningful ever held rather than the ones its latest version held, which put back fifteen words that had been removed. This version is the list meaningful ended on.",
+	Retired = false,
+	Stage,
+	Purpose,
+	Words,
+	Threshold
+| where Id !in ((Heuristics | where Timestamp == datetime(2026-10-10T00:00:03Z) | distinct Id))
+
+// The entries of the corrected version, off meaningful's latest version and nothing else.
+.set-or-append HeuristicEntries <|
+HeuristicEntries
+| where Id == "meaningful"
+| where Timestamp == toscalar(HeuristicEntries | where Id == "meaningful" | summarize max(Timestamp))
+| where toscalar(Heuristics | where Id == "substance" and Timestamp == datetime(2026-10-10T00:00:03Z) | count) > 0
+| project Id = "substance", Timestamp = datetime(2026-10-10T00:00:03Z), Position, Entry, Kind
+| join kind=leftanti (HeuristicEntries | distinct Id, Timestamp, Entry) on Id, Timestamp, Entry
+| project Id, Timestamp, Position, Entry, Kind
+
+// One row per scored turn per heuristic, apart from Learnings, which holds only suggestions; HeuristicTimestamp is the version scored under.
+// It is also the guard against scoring a turn twice: eve-documentation/archive/DECISIONS-LEARN-2026-11.md#incident-learn-scored-one-turn-twenty-one-times.
+.create-merge table HeuristicScores (
+	Timestamp: datetime,
+	TurnId: string,
+	Channel: string,
+	Model: string,
+	HeuristicId: string,
+	HeuristicTimestamp: datetime,
+	Score: real,
+	Reason: string
+)
+
+// Carries the scores already in Learnings over, unchanged and already whole percents. Re-runnable on the row's own identity.
+.set-or-append HeuristicScores <|
+Learnings
+| extend Parsed = parse_json(Scores), Versions = parse_json(HeuristicVersions)
+| mv-expand Entry = Parsed
+| extend HeuristicId = tostring(Entry.id)
+| where isnotempty(HeuristicId)
+| extend HeuristicTimestamp = todatetime(Versions[HeuristicId])
+| project
+	Timestamp,
+	TurnId,
+	Channel,
+	Model,
+	HeuristicId,
+	HeuristicTimestamp,
+	Score = toreal(Entry.score),
+	Reason = tostring(Entry.reason)
+| join kind=leftanti (HeuristicScores | distinct TurnId, HeuristicId) on TurnId, HeuristicId
+| project Timestamp, TurnId, Channel, Model, HeuristicId, HeuristicTimestamp, Score, Reason
+
+// Enrich's vector recall threshold, seeded once; the Configure tab's Recall group appends the versions after it.
+// eve-documentation/DECISIONS.md#decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold
+.set-or-append Heuristics <|
+datatable(Id: string, Text: string, Timestamp: datetime, Source: string, Reason: string, Retired: bool, Stage: string, Purpose: string, Words: dynamic, Threshold: real)
+[
+	"recallSimilarity", "The least cosine similarity a past turn's prompt or response must reach with the current prompt for Enrich to pack it. Enrich ranks every past turn by similarity and shows the top five whichever side of this they fall.", datetime(2026-10-16T00:00:00Z), "seed", "Vector recall began; 0.5 is a starting point to tune from the Configure tab.", false, "Enrich", "prompt packing", dynamic(null), real(0.5)
+]
+| where Id !in ((Heuristics | distinct Id))
+
+// Analyze's last two heuristics retired, a new row each with Retired true off its latest version, so the turns scored under them still name
+// their versions and substance's words stay readable for the content-words work.Guarded on the exact Timestamp.
+.set-or-append Heuristics <|
+Heuristics
+| where Id in ("substance", "personalPossessive")
+| summarize arg_max(Timestamp, Text, Stage, Purpose, Words, Threshold) by Id
+| project
+	Id,
+	Text,
+	Timestamp = datetime(2026-11-21T20:30:00Z),
+	Source = "owner",
+	Reason = "Retired with the rest of Analyze's heuristics: nothing read what either scored. Nothing is deleted, so substance's small-talk words seed the content-words work.",
+	Retired = true,
+	Stage,
+	Purpose,
+	Words,
+	Threshold
+| where Id !in ((Heuristics | where Timestamp == datetime(2026-11-21T20:30:00Z) | distinct Id))
+
+// `.alter` rather than `.alter-merge`, because docstring has no merge form and setting it twice is safe.
+.alter table Logs docstring "One row per thing this system did, whatever did it. Type is the discriminator and is a row value: 'app' narration, 'pipeline' one scheduled run, 'sleep' a historical extraction attempt, 'verdict' one refined turn. Adding a pipeline adds a Type value, never a table. Outcome is never a boolean: an attempt that produced nothing and an attempt that failed are different findings and both are written. SourceTranscriptIds is the once-per-row ledger join and stays a first-class column for that reason; everything Type-specific rides in Detail. NEVER give this table a retention policy - retention is per table and cannot be scoped to a Type, so a policy set for narration would delete corpus history."
+.alter table Heuristics docstring "Every heuristic Eve runs on, whichever stage runs it, append-only. One row is one version of one heuristic: the latest row per Id is the live one, and a retired heuristic is a new row with Retired true rather than a deletion. Stage says which stage runs it - Analyze shapes a prompt with its own, Enrich packs past turns by recallSimilarity, and Learn's seven are kept unread while it is buried - and Purpose says what an Analyze or Enrich heuristic is for. Threshold is the declared number and lives here and nowhere else: a change to it takes effect on the next turn on every channel, with nothing republished. Words held the declared list for the versions written before HeuristicEntries existed and is kept for them, but nothing writes to it again - the entries of a new version are rows in HeuristicEntries, so a query can join them instead of carrying them as literals. Nothing here is ever updated in place, because a score already recorded was given under the wording that stood at the time and rewriting it would restate what the score meant."
+.alter table Learnings docstring "One row per suggestion, written by evefunction_learn on the Extract schedule, after the answer was delivered. A learning is something somebody has to act on - add, change or delete a heuristic - so a turn Learn had nothing to say about writes no row here at all. The scores of every scored turn, including those ones, are in HeuristicScores; HeuristicVersions is Id to the Timestamp of the Heuristics row used, which is what makes a score readable once a heuristic has moved on. At most one suggestion per turn."
+.alter table HeuristicEntries docstring "One row per entry per version of every heuristic that declares a list. Append-only, keyed by Id plus Timestamp, so a query copied off an old turn joins the entries that turn ran with and not today's. Kind is 'word' or 'phrase'; Position is the entry's place in the list as it was saved, because a set of rows has no order of its own."
+.alter table HeuristicScores docstring "One row per scored turn per heuristic, on the one 0-100 scale every heuristic is read on. Split out of Learnings so that a learning is a suggestion and a score is evidence, and so the anti-join that stops a turn being scored twice survives Learn writing no row for a quiet turn. HeuristicTimestamp is the version the score was given under, so the curve of a heuristic's scores over time is a query."
+
+// Caching is not retention: nothing is deleted or expires, and Logs alone is kept hot for seven days.
+// Every other table keeps the inherited default, because their read patterns differ.
+.alter table Logs policy caching hot = 7d
+
+// Each benchmark question's history as exchanges, written by Stage on Benchmarks and owned by no person; the master copy a trial's history is taken from,
+// emptied only by Purge on Benchmarks. eve-documentation/DECISIONS.md#decision-a-benchmark-is-staged-once-and-copied-on-demand
+.create-merge table StagedBenchmarkTurns (
+	Flavor: string,
+	QuestionId: string,
+	SessionNumber: int,
+	SessionId: string,
+	SessionKey: string,
+	SessionDate: string,
+	Timestamp: datetime,
+	ExchangeNumber: int,
+	Prompt: string,
+	Response: string,
+	StagedAt: datetime
+)

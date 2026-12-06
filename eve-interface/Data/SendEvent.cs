@@ -1,0 +1,153 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using Azure.Core;
+using Azure.Messaging.EventHubs;
+using Azure.Messaging.EventHubs.Producer;
+
+namespace eve.Data;
+
+// send_event, private: the one way a record reaches the records hub, compiled into the desktop and the function app alike, each sending under
+// its own identity and never a key. Data Explorer routes each record by its RecordKind:
+// eve-documentation/DECISIONS.md#decision-records-reach-data-explorer-through-an-event-hub.
+public sealed class SendEvent : IAsyncDisposable
+{
+    private static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        PropertyNamingPolicy = null
+    };
+
+    // These names must match the update policies in DataExplorerTables exactly, or a record silently reaches no table.
+    public const string RecordKindField = "RecordKind";
+
+    // The one hub every record goes through, and the kind each record is stamped with, which its table's update policy takes.
+    public const string RecordsHubName = "records";
+    public const string TranscriptKind = "transcript";
+    public const string LogKind = "log";
+    public const string CostKind = "cost";
+    public const string TurnConfigurationKind = "turnconfiguration";
+    public const string JudgmentKind = "judgment";
+    public const string ReportKind = "report";
+    public const string EntityVectorKind = "entityvector";
+    public const string PackedPromptKind = "packedprompt";
+    public const string ChunkKind = "chunk";
+
+    // embed_turn's own reading of the hub, beside Data Explorer's, and the setting prefix its trigger connects by, EmbedTurnRecords__fullyQualifiedNamespace,
+    // so it reads as the function app's identity with no key; Deploy All declares both.
+    public const string EmbedTurnConsumerGroup = "embedturn";
+    public const string EmbedTurnConnection = "EmbedTurnRecords";
+
+    // One row as the bytes of one event, its kind stamped so its table's update policy takes it.
+    public static byte[] Encode(object row, string kind)
+        => Encoding.UTF8.GetBytes(Stamp(JsonSerializer.SerializeToNode(row, SerializerOptions), kind)?.ToJsonString() ?? "{}");
+
+    private static JsonNode? Stamp(JsonNode? row, string kind)
+    {
+        if (row is JsonObject obj)
+            obj[RecordKindField] = kind;
+
+        return row;
+    }
+
+    private readonly Lazy<EventHubProducerClient> _producer;
+    private readonly Func<string> _fullyQualifiedNamespace;
+    private readonly Func<string> _eventHubName;
+
+    private SendEvent(Func<string> fullyQualifiedNamespace, Func<string> eventHubName, TokenCredential credential, EventHubProducerClientOptions options)
+    {
+        _fullyQualifiedNamespace = fullyQualifiedNamespace;
+        _eventHubName = eventHubName;
+        _producer = new Lazy<EventHubProducerClient>(() => new EventHubProducerClient(fullyQualifiedNamespace(), eventHubName(), credential, options));
+    }
+
+    // The desktop's: an address it composed, checked now, and the SDK's own retries, since a log line sent twice is only noise.
+    public SendEvent(TokenCredential credential, string fullyQualifiedNamespace, string eventHubName)
+        : this(Checked(fullyQualifiedNamespace, "An Event Hubs namespace is required.", nameof(fullyQualifiedNamespace)),
+               Checked(eventHubName, "An event hub name is required.", nameof(eventHubName)),
+               credential ?? throw new ArgumentNullException(nameof(credential)),
+               new EventHubProducerClientOptions())
+    {
+    }
+
+    // The function app's: read from its settings on first send, so a missing setting fails the call that needs it and not the app's start, and
+    // never retried, since a duplicated row would be a duplicated turn in recall or a call charged twice.
+    public static SendEvent WithoutRetries(TokenCredential credential, Func<string> fullyQualifiedNamespace, Func<string> eventHubName, TimeSpan tryTimeout)
+    {
+        ArgumentNullException.ThrowIfNull(credential);
+        return new SendEvent(fullyQualifiedNamespace, eventHubName, credential, new EventHubProducerClientOptions
+        {
+            RetryOptions = new EventHubsRetryOptions { MaximumRetries = 0, TryTimeout = tryTimeout },
+        });
+    }
+
+    private static Func<string> Checked(string value, string message, string name)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            throw new ArgumentException(message, name);
+        return () => value;
+    }
+
+    public string FullyQualifiedNamespace => _fullyQualifiedNamespace();
+
+    public string EventHubName => _eventHubName();
+
+    // Rows of one kind, each its own event, so an array never ingests as one malformed row.
+    public Task SendAsync<T>(string kind, IReadOnlyList<T> rows, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var bodies = new byte[rows.Count][];
+        for (int index = 0; index < rows.Count; index++)
+            bodies[index] = Encode(rows[index]!, kind);
+        return SendAsync(bodies, cancellationToken);
+    }
+
+    public Task SendAsync(byte[] body, CancellationToken cancellationToken) => SendAsync([body], cancellationToken);
+
+    // Records already stamped, in as few batches as the hub's message limit allows: a turn's entities with forty new vectors came to 2.5 MB and
+    // were refused whole.
+    public async Task SendAsync(IReadOnlyList<byte[]> bodies, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(bodies);
+        if (bodies.Count == 0)
+            return;
+        var batch = await _producer.Value.CreateBatchAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            foreach (var body in bodies)
+            {
+                var row = new EventData(body) { ContentType = "application/json" };
+                if (batch.TryAdd(row))
+                    continue;
+                if (batch.Count > 0)
+                {
+                    await _producer.Value.SendAsync(batch, cancellationToken).ConfigureAwait(false);
+                    batch.Dispose();
+                    batch = await _producer.Value.CreateBatchAsync(cancellationToken).ConfigureAwait(false);
+                    if (batch.TryAdd(row))
+                        continue;
+                }
+                throw new InvalidOperationException($"One record of {body.Length:N0} bytes is larger than the Event Hub takes in a message.");
+            }
+            if (batch.Count > 0)
+                await _producer.Value.SendAsync(batch, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            batch.Dispose();
+        }
+    }
+
+    // Opens the link under the identity and reads the hub's properties, sending nothing, so a refused identity fails here rather than on a send.
+    public async Task ConnectAsync(CancellationToken cancellationToken = default)
+        => await _producer.Value.GetEventHubPropertiesAsync(cancellationToken).ConfigureAwait(false);
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_producer.IsValueCreated)
+            await _producer.Value.DisposeAsync().ConfigureAwait(false);
+    }
+}

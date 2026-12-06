@@ -1,0 +1,62 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace eve.Data;
+
+// The text sent to the Instructions table and the reading of what comes back. Append-only: a save is a new row one version up,
+// and a retirement is a version with Retired true. eve-documentation/DECISIONS.md#decision-instructions-are-packed-into-every-prompt
+public static class InstructionTable
+{
+    // The Data Explorer function get_instructions, the one read of the instructions in force, by the function app and the Instructions page alike.
+    public const string InForceFunction = "get_instructions";
+    public static string ActiveQuery { get; } = $"{InForceFunction}()";
+
+    // get_instructions' body: the latest version of every instruction still in force, in the order they were first written, the order they are packed.
+    public static string InForceBody { get; } =
+        $"{EveTables.Instructions} | summarize arg_max(Version, *), CreatedAt = min(SavedAt) by Id | where Retired != true | order by CreatedAt asc, Id asc | project Id, Version, SavedAt, SavedBy, Text, Retired, CreatedAt";
+
+    public static string HighestVersionQuery(string id)
+        => $"{EveTables.Instructions} | where Id == {KustoText.Quote(id)} | summarize Version = max(Version)";
+
+    public static int ReadHighestVersion(IReadOnlyList<KustoRow> rows)
+        => rows.Count > 0 && int.TryParse(rows[0].Text("Version"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int version) ? version : 0;
+
+    // Column order is the table's, because .set-or-append matches positionally.
+    public static string AppendCommand(Instruction instruction)
+    {
+        string savedAt = $"datetime({instruction.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)})";
+        return $@".set-or-append {EveTables.Instructions} <|
+datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: string, Retired: bool)
+[
+    {KustoText.Quote(instruction.Id)}, int({instruction.Version.ToString(CultureInfo.InvariantCulture)}), {savedAt}, {KustoText.Quote(instruction.SavedBy)}, {KustoText.Quote(instruction.Text.Trim())}, {(instruction.Retired ? "true" : "false")}
+]";
+    }
+
+    public static IReadOnlyList<Instruction> Read(IReadOnlyList<KustoRow> rows)
+        => (rows ?? []).Select(row => new Instruction(
+                row.Text("Id") ?? string.Empty,
+                int.TryParse(row.Text("Version"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int version) ? version : 0,
+                row.Time("SavedAt") ?? default,
+                row.Text("SavedBy") ?? string.Empty,
+                row.Text("Text") ?? string.Empty,
+                string.Equals(row.Text("Retired"), "true", StringComparison.OrdinalIgnoreCase)))
+            .Where(instruction => instruction.Id.Length > 0 && !instruction.Retired && instruction.Text.Trim().Length > 0)
+            .ToArray();
+
+    // A new instruction's Id: its first words, lower-case and hyphenated, then a short stamp so two alike never collide.
+    public static string NewId(string text, DateTimeOffset now)
+    {
+        var words = (text ?? string.Empty).ToLowerInvariant()
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => new string(word.Where(char.IsLetterOrDigit).ToArray()))
+            .Where(word => word.Length > 0)
+            .Take(4);
+        string stem = string.Join("-", words);
+        return (stem.Length > 0 ? stem + "-" : "instruction-") + now.UtcDateTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+    }
+}
+
+// One version of one instruction: its words, who saved it and when, and whether it has been retired.
+public sealed record Instruction(string Id, int Version, DateTimeOffset SavedAt, string SavedBy, string Text, bool Retired);

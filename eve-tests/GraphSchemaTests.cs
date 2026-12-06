@@ -1,0 +1,1364 @@
+﻿using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System;
+using Xunit;
+using eve.Data;
+using eve.Deploy;
+using eve.Import;
+using eve.Purge;
+
+namespace eve.Tests;
+
+public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output)
+{
+    // ---- purging recorded data -----------------------------------------------------------------------
+
+    // Every table Data Explorer declares is either emptied, optional or kept, so a new table cannot be purged or spared by accident.
+    [Fact]
+    public void EveryDataExplorerTableIsClassifiedForAPurge()
+    {
+        var classified = PurgeRecordedData.PurgeableTables
+            .Concat(PurgeRecordedData.SeededTables)
+            .Concat(PurgeRecordedData.CapturedTables)
+            .Concat(PurgeRecordedData.AuthoredTables)
+            .Concat(PurgeRecordedData.BuriedTables)
+            .Concat(PurgeRecordedData.StagedTables)
+            .ToArray();
+
+        Assert.Equal(classified.Length, classified.Distinct().Count());
+        Assert.Equal(
+            DataExplorerTables.Tables().Select(table => table.Name).OrderBy(name => name),
+            classified.OrderBy(name => name));
+    }
+
+    // A purge clears the ticked groups' tables and nothing seeded, so purging memory never empties the lexicons.
+    [Theory]
+    // Transcripts alone: what turns record, never the graph, the view, the trail or the ledger.
+    [InlineData(true, false, false, false, "Transcripts ticked alone")]
+    // Graph alone: the nouns, links and the view, never the turns they were built from.
+    [InlineData(false, true, false, false, "Graph ticked alone")]
+    // Logs alone: the trail and nothing that is memory, which is what emptying Logs used to take with it.
+    [InlineData(false, false, true, false, "Logs ticked alone")]
+    // Every box: all four groups.
+    [InlineData(true, true, true, true, "every box ticked")]
+    public async Task APurgeClearsOnlyTheTickedGroupsAndNeverASeed(bool transcripts, bool graph, bool logs, bool costs, string equivalenceClass)
+    {
+        var chosen = new[] { (transcripts, PurgeRecordedData.Transcripts), (graph, PurgeRecordedData.Graph), (logs, PurgeRecordedData.Logs), (costs, PurgeRecordedData.Costs) }
+            .Where(pair => pair.Item1).Select(pair => pair.Item2).ToArray();
+        var sent = new List<string>();
+        var failures = await PurgeRecordedData.RunAsync(
+            (_, command, _) => { sent.Add(command); return Task.CompletedTask; }, chosen, CancellationToken.None);
+
+        Assert.True(failures.Count == 0, equivalenceClass);
+        foreach (PurgeGroup group in PurgeRecordedData.Groups)
+            foreach (string table in group.Tables)
+                Assert.True(chosen.Contains(group) == sent.Contains(PurgeRecordedData.ClearCommand(table)), $"{equivalenceClass}: {table}");
+        Assert.True(graph == sent.Contains($".clear materialized-view {EveTables.NodeFirstAndLastSeen} data"), equivalenceClass);
+        if (transcripts)
+            Assert.Equal($".clear table {DataExplorerTables.RecordsTable} data", sent[0]);
+        Assert.DoesNotContain($".clear table {EveTables.Nodes} data", sent);
+        Assert.All(PurgeRecordedData.SeededTables, seeded => Assert.DoesNotContain(sent, command => command.Contains($" {seeded} ")));
+        Assert.All(PurgeRecordedData.CapturedTables, captured => Assert.DoesNotContain(sent, command => command.Contains($" {captured} ")));
+        Assert.All(PurgeRecordedData.AuthoredTables, authored => Assert.DoesNotContain(sent, command => command.Contains($" {authored} ")));
+        Assert.All(PurgeRecordedData.BuriedTables, buried => Assert.DoesNotContain(sent, command => command.Contains($" {buried} ")));
+    }
+
+    // The purge table's counts follow the chosen users: everyone counts every row of every box, one user counts their turns' rows and has no
+    // Costs to count, everyone but one counts every other turn's rows, and a group's count is its tables' together.
+    [Theory]
+    [InlineData("everyone", "", false, false, true)]          // every row, Costs included
+    [InlineData("one user", "rich", false, false, false)]     // their turns' rows, no Costs
+    [InlineData("all but one", "rich", true, false, false)]   // every other turn's rows, no Costs
+    [InlineData("a trial's users", "tr-", false, true, false)] // the turns of every user the prefix begins
+    public void ThePurgeCountsFollowTheChosenUsers(string equivalenceClass, string userId, bool except, bool startsWith, bool costsCounted)
+    {
+        var whose = userId.Length == 0 ? PurgeWhose.Everyone : new PurgeWhose(userId, except, startsWith);
+        var (turns, notThese) = PurgeRecordedData.TurnsFor(whose);
+        string query = PurgeRecordedData.CountsQuery(turns, notThese);
+
+        Assert.True(costsCounted == query.Contains($"TableName = '{EveTables.Costs}'", StringComparison.Ordinal), equivalenceClass);
+        Assert.True(except == query.Contains("TranscriptId in (turns))", StringComparison.Ordinal), equivalenceClass);
+        Assert.True(startsWith == query.Contains("startswith \"tr-\"", StringComparison.Ordinal), equivalenceClass);
+        var groups = PurgeRecordedData.GroupCounts([(EveTables.Nodes, 3), (EveTables.Edges, 4), (EveTables.Costs, 9)], everyone: costsCounted);
+        Assert.Equal(7, groups[PurgeRecordedData.Graph]);
+        Assert.Equal(costsCounted, groups.ContainsKey(PurgeRecordedData.Costs));
+    }
+
+    // One refused table is reported by name and the rest are still emptied.
+    [Fact]
+    public async Task APurgeKeepsGoingPastAFailedTable()
+    {
+        var sent = new List<string>();
+        var failures = await PurgeRecordedData.RunAsync(
+            (_, command, _) =>
+            {
+                sent.Add(command);
+                return command.Contains(EveTables.Transcripts) ? Task.FromException(new InvalidOperationException("refused")) : Task.CompletedTask;
+            }, [PurgeRecordedData.Transcripts], CancellationToken.None);
+
+        Assert.Single(failures);
+        Assert.Contains(EveTables.Transcripts, failures[0]);
+        Assert.Equal(PurgeRecordedData.Transcripts.Tables.Count, sent.Count);
+    }
+
+    // ---- the Azure Data Explorer cluster ------------------------------------------------------------
+
+    // A cluster role counts as held only for the same principal and role, whatever the assignment is named, so a re-run never adds a second.
+    [Theory]
+    [InlineData("user-object-id", "AllDatabasesAdmin", true)] // the principal holds the role, under the old template's name
+    [InlineData("USER-OBJECT-ID", "AllDatabasesAdmin", true)] // object ids compare without case
+    [InlineData("user-object-id", "AllDatabasesViewer", false)] // a viewer where admin was declared is not held
+    [InlineData("someone-else", "AllDatabasesAdmin", false)] // another principal's admin role is not this one's
+    public void AClusterRoleIsHeldOnlyByThatPrincipalInThatRole(string principalId, string role, bool held)
+    {
+        string live = """{"value":[{"name":"evedataexplorer/signedinuser","properties":{"principalType":"User","principalId":"user-object-id","role":"AllDatabasesAdmin"}},{"properties":{"principalType":"App","principalId":"app-client-id","role":"AllDatabasesViewer"}}]}""";
+
+        Assert.Equal(held, RoleAssignmentPlanes.ClusterHolds(live, principalId, role));
+    }
+
+    // The database's retention and cache are compared with the template's values, each difference named with both.
+    [Fact]
+    public void TheDatabaseIsComparedWithTheTemplate()
+    {
+        string template = DeployAzureDataExplorer.ReadTemplate();
+
+        Assert.Empty(DeployAzureDataExplorer.DatabaseDifferences(template, """{"properties":{"softDeletePeriod":"P365D","hotCachePeriod":"P31D","provisioningState":"Succeeded"}}"""));
+        Assert.Equal(["hotCachePeriod is P7D, expected P31D"], DeployAzureDataExplorer.DatabaseDifferences(template, """{"properties":{"softDeletePeriod":"P365D","hotCachePeriod":"P7D"}}"""));
+    }
+
+    // Every cluster setting the manifest declares is read off the live body; a guard that Azure omits reads as its default, and Kusto's display-name region reads as the declared one.
+    [Fact]
+    public void TheClusterIsComparedWithEveryDeclaredSetting()
+    {
+        var context = DeployContexts.Create();
+        var settings = DeployManifest.SettingsFor(DeployAzureDataExplorer.StepId, context);
+        string body = """{"location":"West US 3","sku":{"name":"Dev(No SLA)_Standard_E2a_v4","tier":"Basic","capacity":1},"identity":{"type":"SystemAssigned"},"properties":{"state":"Running"}}""";
+
+        var observed = DeployAzureDataExplorer.ObserveCluster(body, settings);
+
+        Assert.Equal(PermanentResourceOutcome.PresentAndCorrect, PermanentResourceCheck.Evaluate(observed, settings).Outcome);
+        Assert.NotEqual(PermanentResourceOutcome.PresentAndCorrect, PermanentResourceCheck.Evaluate(
+            DeployAzureDataExplorer.ObserveCluster(body.Replace("\"capacity\":1", "\"capacity\":2"), settings), settings).Outcome);
+    }
+
+    // A Data Explorer table row is confirmed only when its live columns are the declared ones exactly, in order, since writes match by position.
+    [Theory]
+    [InlineData("Id:string,Text:string", "", "", false, true)] // exactly as declared
+    [InlineData("Id:string,Text:string,Old:long", "", "Old:long", false, false)] // a column create-merge left behind
+    [InlineData("Id:string", "Text:string", "", false, false)] // a missing column is named
+    [InlineData("Id:string,Text:long", "Text:string", "Text:long", false, false)] // a column of the wrong type is both missing and extra
+    [InlineData("Text:string,Id:string", "", "", true, false)] // the declared columns in another order
+    [InlineData("Old:long,Id:string,Text:string", "", "Old:long", false, false)] // a leftover ahead of them, as Trials had
+    [InlineData(null, "Id:string,Text:string", "", false, false)] // an unread schema lacks everything
+    public void ATableIsConfirmedOnlyWhenItsColumnsAreExactlyTheDeclaredOnes(string? live, string missing, string extra, bool reordered, bool exact)
+    {
+        var difference = GraphSchemaScript.SchemaDifference(live, ["Id:string", "Text:string"]);
+
+        Assert.Equal((missing, extra, reordered, exact), (string.Join(",", difference.Missing), string.Join(",", difference.Extra), difference.Reordered, difference.Exact));
+    }
+
+    // ---- a row per table and per function in Data Explorer -----------------------------------------
+
+    // Every command the schema script declares lands on exactly one table's or function's row, so nothing is left unrun.
+    [Fact]
+    public void EveryScriptCommandBelongsToOneRow()
+    {
+        var owners = DataExplorerTables.ScriptCommandsByOwner().Select(entry => entry.Owner).Distinct().ToArray();
+        var rows = DataExplorerTables.Tables().Select(table => table.Name).Concat(DataExplorerTables.FunctionNames()).ToHashSet();
+
+        Assert.All(owners, owner => Assert.Contains(owner, rows));
+        Assert.Superset(GraphSchemaScript.CreatedTableNames().ToHashSet(), DataExplorerTables.Tables().Select(table => table.Name).ToHashSet());
+    }
+
+    // What a row needs is read from its own commands, and a table named only inside a docstring is not a need.
+    [Theory]
+    [InlineData("HeuristicScores", "Learnings", true, "a seed that reads another table")]
+    [InlineData("Nodes", "Transcripts", true, "an update policy's source")]
+    [InlineData("Nodes", "parse_nouns", true, "a shared function the policy calls for its nouns")]
+    [InlineData("Transcripts", "EventHubRecords", true, "the records it is routed from")]
+    [InlineData("Costs", "EventHubRecords", true, "the cost records it is routed from")]
+    [InlineData("TurnConfigurations", "EventHubRecords", true, "the turn configuration records it is routed from")]
+    [InlineData("Judgments", "EventHubRecords", true, "the judgment records it is routed from")]
+    [InlineData("Reports", "EventHubRecords", true, "the report parts it is routed from")]
+    [InlineData("Costs", "fnRouteCosts", false, "its own policy function, which belongs to its row")]
+    [InlineData("Logs", "Heuristics", false, "a name inside a docstring")]
+    [InlineData("Words_Treebank", "fnParse", false, "a lexicon table needs nothing")]
+    [InlineData("Nodes", "parse_locations", true, "a shared function the policy calls for its places")]
+    [InlineData("Edges", "parse_locations", true, "a shared function the policy calls for its place edges")]
+    [InlineData("TranscriptEntities", "parse_locations", true, "its places are found by parse_locations")]
+    [InlineData("AzureCosts", "Costs", false, "a table whose name only ends in another table's name")]
+    [InlineData("Transcripts", "fnEmbed", false, "a landed turn is only typed, since an update policy may not call out")]
+    [InlineData("TranscriptEntities", "Transcripts", true, "a landed turn's entities are found from its row")]
+    [InlineData("TranscriptEntities", "parse_nouns", true, "its nouns are found by parse_nouns")]
+    [InlineData("EntityVectors", "EventHubRecords", true, "the vectors embed_entity_vectors sends are routed from the hub")]
+    [InlineData("EntityVectors", "fnEmbed", false, "an entity text is embedded in the function app, since an update policy may not call out")]
+    [InlineData("EntityVectors", "route_entity_vectors", false, "its own policy function, named verb_object, which belongs to its row")]
+    [InlineData("PackedPrompts", "EventHubRecords", true, "what enrich_prompt packed is routed from the hub")]
+    [InlineData("Chunks", "EventHubRecords", true, "each summary fact embed_turn sends is routed from the hub")]
+    public void ATableRowRequiresWhatItsCommandsRead(string table, string required, bool requires, string equivalenceClass)
+        => Assert.True(DataExplorerTables.Tables().Single(definition => definition.Name == table).Requires.Contains(required) == requires, equivalenceClass);
+
+    // Locations reads every place source as one.
+    [Fact]
+    public void LocationsReadsEveryPlaceSource()
+    {
+        var command = Assert.Single(DataExplorerTables.Functions("account").Single(definition => definition.Name == EveTables.Locations).Commands).Command;
+        Assert.Contains("(Locations_GeoNames | extend Source = \"GeoNames\")", command, StringComparison.Ordinal);
+    }
+
+    // The places GeoNames gives: a continent by its name and its adjective, a country with its continent, a region with its country, and a region
+    // named by a bare direction left out.
+    [Theory]
+    [InlineData("Europe", "Europe", "continent", "", "Europe", "a continent by its name")]
+    [InlineData("European", "Europe", "continent", "", "Europe", "a continent by its adjective")]
+    [InlineData("United Kingdom", "United Kingdom", "country", "United Kingdom", "Europe", "a country, held by its continent")]
+    [InlineData("England", "England", "region", "United Kingdom", "Europe", "a region, held by its country")]
+    [InlineData("Ile-de-France", "Île-de-France", "region", "France", "Europe", "a region's ASCII name as well as its own")]
+    public void GeoNamesGivesEachPlaceWhatHoldsIt(string name, string location, string level, string country, string continent, string equivalenceClass)
+        => Assert.True(GeoNamesNames().Contains(new LocationName(name, location, level, country, continent)), equivalenceClass);
+
+    // A region named by a direction, such as Central, is not a place, since the word is far more often a direction.
+    [Fact]
+    public void ARegionNamedByADirectionIsLeftOut()
+        => Assert.DoesNotContain(GeoNamesNames(), each => each.Name == "Central");
+
+    private static IReadOnlyList<LocationName> GeoNamesNames() => GeoNamesLocations.Read(
+        "# ISO\tISO3\tISO-Numeric\tfips\tCountry\tCapital\tArea\tPopulation\tContinent\n" +
+        "GB\tGBR\t826\tUK\tUnited Kingdom\tLondon\t244820\t66488991\tEU\n" +
+        "FR\tFRA\t250\tFR\tFrance\tParis\t547030\t66987244\tEU\n" +
+        "GH\tGHA\t288\tGH\tGhana\tAccra\t239460\t29767108\tAF\n",
+        "GB.ENG\tEngland\tEngland\t6269131\n" +
+        "FR.11\tÎle-de-France\tIle-de-France\t3012874\n" +
+        "GH.04\tCentral\tCentral\t2302547\n");
+
+    // Each cost append projects exactly the columns its table declares, in order, because .append fails on a mismatch only at the end of a capture.
+    [Theory]
+    [InlineData(EveTables.AzureCosts, "Azure's capture, mapped from Cost Management's columns")]
+    [InlineData(EveTables.AnthropicCosts, "Anthropic's capture, mapped from the cost report's line items")]
+    public void ACostAppendProjectsTheColumnsItsTableDeclares(string table, string equivalenceClass)
+    {
+        string command = table == EveTables.AzureCosts
+            ? CostCaptureCommands.AppendAzureCosts(table, DataFactoryPipelinePublication.QueryAzureCostsActivity)
+            : CostCaptureCommands.AppendAnthropicCosts(table, DataFactoryPipelinePublication.QueryAnthropicCostsActivity);
+
+        string projection = command[(command.LastIndexOf("| project", StringComparison.Ordinal) + "| project".Length)..];
+        var projected = System.Text.RegularExpressions.Regex.Matches(projection, @"^\s*(\w+) =", System.Text.RegularExpressions.RegexOptions.Multiline)
+            .Select(match => match.Groups[1].Value)
+            .ToArray();
+
+        Assert.StartsWith($".append {table} <|", command, StringComparison.Ordinal);
+        Assert.True(
+            GraphSchemaScript.DeclaredTableColumns(table).Select(column => column.Split(':')[0]).SequenceEqual(projected),
+            $"{equivalenceClass}: projects {string.Join(", ", projected)}");
+    }
+
+    // A run's row is written by position, so the datatable it appends declares Runs' columns exactly, in order.
+    [Fact]
+    public void ARunsAppendDeclaresTheColumnsRunsDeclares()
+    {
+        string command = RunsTable.AppendCommand(new RunRow { RunId = "run-1" });
+        string signature = System.Text.RegularExpressions.Regex.Match(command, @"datatable\(([^)]*)\)").Groups[1].Value;
+
+        Assert.Equal(GraphSchemaScript.DeclaredTableColumns(EveTables.Runs), signature.Split(',').Select(column => column.Replace(" ", string.Empty)).ToArray());
+    }
+
+    // A record routed from the Event Hub carries its table's columns by name and in order, since its fnRoute function reads each column by name.
+    [Theory]
+    [InlineData(typeof(TurnConfigurationCapture), EveTables.TurnConfigurations, "a turn's configuration")]
+    [InlineData(typeof(JudgmentCapture), EveTables.Judgments, "a judgment")]
+    [InlineData(typeof(ReportCapture), EveTables.Reports, "a part of a report")]
+    [InlineData(typeof(CostCapture), EveTables.Costs, "a model call's cost")]
+    public void ARoutedRecordCarriesItsTablesColumns(Type record, string table, string equivalenceClass)
+    {
+        var fields = record.GetConstructors().Single().GetParameters().Select(parameter => parameter.Name!).ToArray();
+        var columns = GraphSchemaScript.DeclaredTableColumns(table).Select(column => column.Split(':')[0].Trim()).ToArray();
+
+        Assert.True(columns.SequenceEqual(fields), equivalenceClass);
+    }
+
+    // A function's row waits for the tables it reads, so Deploy never declares a function before its tables exist.
+    [Theory]
+    [InlineData("fnParse", "Words", "the parser reads the four lexicons as one")]
+    [InlineData("Words", "Words_Treebank", "the view reads the treebank's table")]
+    [InlineData("Words", "Words_WordNet", "the view reads WordNet's table")]
+    [InlineData("Words", "Words_Wiktionary", "the view reads Wiktionary's table")]
+    [InlineData("Words", "Words_Brown", "the view reads Brown's table")]
+    [InlineData("Locations", "Locations_GeoNames", "the view reads GeoNames' table")]
+    [InlineData("fnParse", "ExcludedWords", "the parser reads the stop list")]
+    [InlineData("get_instructions", "Instructions", "the instructions in force are read from their table")]
+    [InlineData("parse_nouns", "Words", "the noun parser reads the four lexicons as one")]
+    [InlineData("parse_nouns", "ExcludedWords", "the noun parser reads the stop list")]
+    [InlineData("parse_locations", "Locations", "the place parser reads every place source as one")]
+    [InlineData("get_locations", "Locations", "the place lookup reads every place source as one")]
+    [InlineData("fnParseRows", "Words", "the row parser reads the four as one")]
+    [InlineData("fnFindCompounds", "fnParse", "compounds are read from the parser's tags")]
+    [InlineData("fnFindTriples", "fnParse", "triples are read from the parser's tags")]
+    [InlineData("query_transcript", "Transcripts", "the query reads the users' past turns")]
+    [InlineData("query_transcript", "TranscriptEntities", "the pile scores the turns' own nouns and places")]
+    [InlineData("query_transcript", "EntityVectors", "each text's one vector")]
+    public void AFunctionRowRequiresTheTablesItReads(string function, string table, string equivalenceClass)
+        => Assert.True(DataExplorerTables.Functions("account").Single(definition => definition.Name == function).Requires.Contains(table), equivalenceClass);
+
+    // Transcripts' policy only moves rows, because Data Explorer refuses an update policy that calls out, and refused every row whose vector it tried to make.
+    [Fact]
+    public void TheTranscriptsPolicyCallsNothingOut()
+        => Assert.DoesNotContain("invoke ", DataExplorerTables.TranscriptsFunctionBody(), StringComparison.Ordinal);
+
+    // Each row is its own Deploy row: named for its table or function, typed plainly, and declared by its own commands rather than the manifest.
+    // Heuristics and HeuristicEntries seed each other, so the row the script creates first runs every joint command and the other only creates its
+    // table after it; both running them side by side was throttled on every Deploy All, 106 step seconds on 2026-11-09.
+    [Fact]
+    public void TwoTablesThatSeedEachOtherAreSeededByOneRow()
+    {
+        var heuristics = DataExplorerTables.Tables().Single(table => table.Name == EveTables.Heuristics);
+        var entries = DataExplorerTables.Tables().Single(table => table.Name == EveTables.HeuristicEntries);
+
+        Assert.Contains(heuristics.Commands, command => command.Command.StartsWith(".set-or-append HeuristicEntries", StringComparison.Ordinal));
+        Assert.StartsWith($".create-merge table {EveTables.HeuristicEntries} (", Assert.Single(entries.Commands).Command, StringComparison.Ordinal);
+        Assert.Contains(EveTables.Heuristics, entries.Requires);
+        Assert.DoesNotContain(EveTables.HeuristicEntries, heuristics.Requires);
+    }
+
+    // Each table and function is a Deploy row of its own, named for it and manifestless, so each can be read, failed and retried alone.
+    [Fact]
+    public void EachTableAndFunctionIsItsOwnRow()
+    {
+        var context = DeployContexts.Create();
+        var tables = DataExplorerTables.Tables().Select(table => new DeployDataExplorerTable(_ => throw new InvalidOperationException(), table.Name)).ToArray();
+        var functions = DataExplorerTables.FunctionNames().Select(name => new DeployDataExplorerFunction(_ => throw new InvalidOperationException(), name)).ToArray();
+
+        Assert.All(tables, row => Assert.Equal("Table", row.ResourceType));
+        Assert.All(functions, row => Assert.Equal("Function", row.ResourceType));
+        Assert.All(tables, row => Assert.Equal(row.Title, row.ExpectedName(context)));
+        Assert.All(tables.Select(row => row.Id).Concat(functions.Select(row => row.Id)), id => Assert.True(DeployStepManifest.IsManifestless(id), id));
+        Assert.Equal(tables.Length + functions.Length, tables.Select(row => row.Id).Concat(functions.Select(row => row.Id)).Distinct().Count());
+        Assert.Contains(tables, row => row.Id == "data-explorer-table-learnstate");
+    }
+
+    // ---- the schema is one database script ----------------------------------------------------------
+
+    // Every owner's commands come after the commands of each owner it reads, so the cluster never runs a command before what it names.
+    [Fact]
+    public void TheSchemaScriptPutsEachOwnerAfterWhatItReads()
+    {
+        var commands = DataExplorerSchemaScript.Commands("account");
+        var first = commands.Select((entry, index) => (entry.Owner, index)).GroupBy(entry => entry.Owner).ToDictionary(group => group.Key, group => group.Min(entry => entry.index));
+        var requires = DataExplorerTables.Tables().Select(table => (table.Name, table.Requires))
+            .Concat(DataExplorerTables.Functions("account").Select(function => (function.Name, function.Requires)));
+
+        Assert.All(requires.Where(owner => first.ContainsKey(owner.Name)), owner =>
+            Assert.All(owner.Requires.Where(first.ContainsKey), required => Assert.True(first[required] < first[owner.Name], $"{owner.Name} before {required}")));
+    }
+
+    // A database script takes only create and alter verbs, refuses a cluster-level one and does not wait for an async one, so those run in their rows.
+    [Theory]
+    [InlineData(".alter cluster policy callout @'[]'", true, "a cluster-level policy")]
+    [InlineData(".create async ifnotexists materialized-view with (backfill=true) V on table T { T }", true, "an async command")]
+    [InlineData(".create-merge table T (A:string)", false, "a database-level command")]
+    [InlineData(".set-or-append T <| print A = 1", true, "a seed, which a script refuses")]
+    [InlineData(".drop table T ifexists", true, "a drop, which a script refuses")]
+    [InlineData(".create-or-alter function F() { print A = 'async' }", false, "async only inside the command's text")]
+    public void ACommandTheScriptCannotHoldRunsInItsRow(string command, bool inRow, string equivalenceClass)
+        => Assert.True(DataExplorerSchemaScript.RunsInItsRow(command) == inRow, equivalenceClass);
+
+    // Each command is one paragraph of the script, so a blank line inside a function body cannot end it early.
+    [Fact]
+    public void EachCommandIsOneParagraphOfTheScript()
+    {
+        var commands = DataExplorerSchemaScript.Commands("account");
+
+        Assert.Equal(commands.Count, DataExplorerSchemaScript.Content(commands).Split("\n\n").Length);
+    }
+
+    // ARM runs the script again only when its tag changes, so the same script keeps its tag and any change gives a new one.
+    [Theory]
+    [InlineData(".create-merge table T (A:string)", ".create-merge table T (A:string)", true, "the same script")]
+    [InlineData(".create-merge table T (A:string)", ".create-merge table T (A:string, B:int)", false, "a changed script")]
+    public void TheScriptsTagFollowsItsContent(string before, string after, bool same, string equivalenceClass)
+        => Assert.True((DataExplorerSchemaScript.Tag(before) == DataExplorerSchemaScript.Tag(after)) == same, equivalenceClass);
+
+    // ---- records reach Data Explorer through the Event Hub ------------------------------------------
+
+    // Each record field is typed by its column's declared type, and a type with no declared conversion is refused rather than guessed.
+    [Theory]
+    [InlineData("TurnId:string", "TurnId = tostring(Record[\"TurnId\"])", "a string is read as text")]
+    [InlineData("Timestamp:datetime", "Timestamp = todatetime(Record[\"Timestamp\"])", "a datetime is parsed")]
+    [InlineData("DurationMs:long", "DurationMs = tolong(Record[\"DurationMs\"])", "a long is converted")]
+    [InlineData("Payload:dynamic", "Payload = Record[\"Payload\"]", "a dynamic is taken as it is")]
+    public void ARecordIsTypedByTheTargetColumn(string column, string projection, string equivalenceClass)
+        => Assert.True(DataExplorerTables.ProjectionFromRecord([column]) == projection, equivalenceClass);
+
+    // A column type with no conversion from the record is refused, so a new column cannot land empty without notice.
+    [Fact]
+    public void AColumnTypeWithNoConversionIsRefused()
+        => Assert.Throws<InvalidOperationException>(() => DataExplorerTables.ProjectionFromRecord(["When:timespan"]));
+
+    // Every Transcripts column is projected, so a record cannot land with a column silently dropped.
+    [Fact]
+    public void EveryTranscriptsColumnIsProjectedFromTheRecord()
+    {
+        string projection = DataExplorerTables.ProjectionFromRecord(DataExplorerTables.TranscriptsColumns());
+
+        foreach (string column in DataExplorerTables.TranscriptsColumns())
+            Assert.Contains($"{column.Split(':')[0].Trim()} = ", projection);
+    }
+
+    // Running the row twice changes nothing, so every command it sends must be a replace, an ifnotexists create, a delete that finds nothing the second time, a drop or rename guarded by ifexists, or a seed that skips rows already there.
+    [Fact]
+    public void EveryIngestionCommandIsReRunnable()
+    {
+        foreach (var (description, command) in DataExplorerTables.Tables().SelectMany(table => table.Commands).Concat(DataExplorerTables.Functions("account").SelectMany(function => function.Commands)))
+            Assert.True(
+                command.StartsWith(".create-merge ", StringComparison.Ordinal)
+                || command.StartsWith(".create-or-alter ", StringComparison.Ordinal)
+                || command.StartsWith(".alter ", StringComparison.Ordinal)
+                || command.StartsWith(".alter-merge ", StringComparison.Ordinal)
+                || command.StartsWith(".create async ifnotexists ", StringComparison.Ordinal)
+                || (command.StartsWith(".delete table ", StringComparison.Ordinal) && command.Split('\n')[0].Contains(" records ", StringComparison.Ordinal))
+                || (command.StartsWith(".drop column ", StringComparison.Ordinal) && command.TrimEnd().EndsWith(" ifexists", StringComparison.Ordinal))
+                || (command.StartsWith(".rename tables ", StringComparison.Ordinal) && command.TrimEnd().EndsWith(" ifexists", StringComparison.Ordinal))
+                || ((command.StartsWith(".drop table ", StringComparison.Ordinal) || command.StartsWith(".drop function ", StringComparison.Ordinal)) && command.TrimEnd().EndsWith(" ifexists", StringComparison.Ordinal))
+                || (command.StartsWith(".set-or-append ", StringComparison.Ordinal)
+                    && (command.Contains("!in (", StringComparison.Ordinal) || command.Contains("leftanti", StringComparison.Ordinal))),
+                description);
+    }
+
+    // Deploy All counts the rows of every lexicon's own table alike, and says they come from Import on Sources.
+    [Theory]
+    [InlineData("Words_Treebank", true)]    // a lexicon made from its embedded list
+    [InlineData("Words_Wiktionary", true)]  // a lexicon made by the schema script
+    [InlineData("Words", false)]              // the combined view, not a table
+    [InlineData("Locations", false)]          // the combined place view, not a table
+    [InlineData("Transcripts", false)]        // a table that is no lexicon
+    public void EveryLexiconTableIsCountedOnDeploy(string table, bool counted)
+    {
+        Assert.Equal(counted, DataExplorerTables.IsLexiconTable(table));
+        Assert.Equal("22487 rows, loaded by Import on Sources", DataExplorerTables.LexiconRowsLine("22487"));
+    }
+
+    // The row-wise parser is fnParse's own body with positions restarted per transcript and author, not a second parser.
+    [Fact]
+    public void TheRowParserIsDerivedFromFnParse()
+    {
+        string rows = DataExplorerTables.RowParserBody();
+
+        Assert.StartsWith("{", rows.TrimStart());
+        Assert.Contains("row_number(0, TranscriptId != prev(TranscriptId) or Author != prev(Author))", rows);
+        Assert.Contains("| lookup kind=leftouter (Words |", rows);
+    }
+
+    // parse_nouns splits texts with fnParseRows' own tokens and keeps a word by the one noun rule, so it and fnParse's readers cannot disagree.
+    [Fact]
+    public void ParseNounsTakesFnParsesTokensAndTheNounRule()
+    {
+        string nouns = DataExplorerTables.NounParserBody();
+        string parser = DataExplorerTables.RowParserBody();
+        string tokens = parser[parser.IndexOf("let Tokens = materialize(", StringComparison.Ordinal)..parser.IndexOf("let Said = Tokens | distinct Lowered;", StringComparison.Ordinal)];
+
+        Assert.Contains(tokens, nouns, StringComparison.Ordinal);
+        Assert.Contains($"| where {QuestionWords.IsNounKql}", nouns, StringComparison.Ordinal);
+    }
+
+    // A triple is found by the edge rule itself, the nearest noun before a verb and the nearest after, so a triple and an edge cannot disagree.
+    [Fact]
+    public void TriplesAreDerivedFromTheEdgeRule()
+    {
+        string triples = DataExplorerTables.TriplesBody();
+        string edges = DataExplorerTables.EdgesBody();
+
+        Assert.Contains("fnParse(text)", triples);
+        Assert.Contains("summarize arg_max(SourceIndex, Source)", triples);
+        Assert.Contains("summarize arg_max(SourceIndex, Source)", edges);
+        Assert.Contains("| project Sentence = SentenceIndex, Position = VerbIndex, Source = tolower(Source), Verb = tolower(Verb), Target = tolower(Target)", triples);
+    }
+
+    // What a turn vectorized reads as each entity as said, its kind and its vector's length, so a place shows the word the turn used.
+    [Fact]
+    public void WhatATurnVectorizedReadsAsEachEntityItsKindAndLength()
+        => Assert.Equal("european (Location, 3,072); son (Noun, 3,072)",
+            TranscriptEntities.Line([("european", TranscriptEntities.LocationKind, 3072), ("son", TranscriptEntities.NounKind, 3072)]));
+
+    // Every place nests under what holds it, each level in name order, so England sits in the United Kingdom in Europe.
+    [Fact]
+    public void EveryPlaceNestsUnderWhatHoldsItInNameOrder()
+    {
+        var nest = GeoNamesLocations.Nest([
+            new PlaceCount("Europe", "continent", "", ""),
+            new PlaceCount("Asia", "continent", "", ""),
+            new PlaceCount("United Kingdom", "country", "United Kingdom", "Europe"),
+            new PlaceCount("Spain", "country", "Spain", "Europe"),
+            new PlaceCount("Scotland", "region", "United Kingdom", "Europe"),
+            new PlaceCount("England", "region", "United Kingdom", "Europe"),
+            new PlaceCount("Japan", "country", "Japan", "Asia")]);
+
+        Assert.Equal(["Asia", "Europe"], nest.Select(each => each.Name));
+        Assert.Equal(["Spain", "United Kingdom"], nest[1].Holds.Select(each => each.Name));
+        Assert.Equal(["England", "Scotland"], nest[1].Holds[1].Holds.Select(each => each.Name));
+        Assert.Equal(["Japan"], nest[0].Holds.Select(each => each.Name));
+    }
+
+    // A prompt's places go through embed_text and query_transcript with its nouns, each as the prompt said it and typed a Location.
+    [Fact]
+    public void APromptsPlacesAreEmbeddedAsSaidWithItsNouns()
+    {
+        string parse = RecallQueries.ParseLocations("What European countries has Maria been to?");
+        Assert.Contains("parse_locations(Texts)\n| project Name, Location, Level, Country, Continent", parse, StringComparison.Ordinal);
+    }
+
+    // Every reader asks parse_locations, so the Locations index, the graph and a prompt cannot name different places.
+    [Theory]
+    [InlineData("nodes", "a place node")]
+    [InlineData("edges", "a place's in edge")]
+    [InlineData("entities", "a place a turn's entities hold")]
+    [InlineData("pack", "a place a prompt names")]
+    public void EveryPlaceReaderAsksParseLocations(string body, string equivalenceClass)
+    {
+        string text = body switch { "nodes" => DataExplorerTables.NodesBody(), "entities" => DataExplorerTables.EntitiesFound(), "pack" => RecallQueries.ParseLocations("to Birmingham, England"), _ => DataExplorerTables.EdgesBody() };
+        Assert.True(text.Contains("parse_locations(Texts)", StringComparison.Ordinal), equivalenceClass);
+    }
+
+    // What holds a place already found is asked of get_locations, by the name it goes by or the place itself.
+    [Fact]
+    public void ThePlaceLookupAsksGetLocations()
+        => Assert.Contains("get_locations(", RecallQueries.Places(["texas"], "user", "turn"), StringComparison.Ordinal);
+
+    // get_locations knows a place by any name it goes by and by its own name, and Deploy All declares it.
+    [Fact]
+    public void GetLocationsKnowsAPlaceByEitherName()
+    {
+        string body = GeoNamesLocations.LookupBody();
+        Assert.Contains("project Key = tolower(Name), Location", body, StringComparison.Ordinal);
+        Assert.Contains("project Key = tolower(Location), Location", body, StringComparison.Ordinal);
+        Assert.Contains(GeoNamesLocations.LookupFunction, DataExplorerTables.FunctionNames());
+    }
+
+    // The rule lives in parse_locations alone, a text table in and a row per place each text names out, and Deploy All declares it.
+    [Fact]
+    public void ParseLocationsHoldsThePlaceRule()
+    {
+        string body = GeoNamesLocations.ParserBody();
+        Assert.Contains("| where Name == FirstWord or indexof(Text, Name) >= 0", body, StringComparison.Ordinal);
+        Assert.Contains("| distinct TranscriptId, Author, Name, Location, Level, Country, Continent", body, StringComparison.Ordinal);
+        Assert.Contains(GeoNamesLocations.ParserFunction, DataExplorerTables.FunctionNames());
+    }
+
+    // What holds a place is an edge named "in", from a region to its country and a country to its continent, beside the noun-verb-noun edges.
+    [Fact]
+    public void APlaceIsJoinedToWhatHoldsItByInEdges()
+    {
+        string edges = DataExplorerTables.EdgesBody();
+        Assert.Contains("project SourceId = tolower(Location), TargetId = tolower(Country)", edges, StringComparison.Ordinal);
+        Assert.Contains("project SourceId = tolower(Country), TargetId = tolower(Continent)", edges, StringComparison.Ordinal);
+        Assert.Contains("union NounEdges, PlaceEdges", edges, StringComparison.Ordinal);
+    }
+
+    // A word is a noun when a lexicon calls it one and none calls it grammar: and, in, is and a have a Wiktionary noun and are not things.
+    [Theory]
+    [InlineData(new[] { "NOUN" }, true)] // dog, a noun alone
+    [InlineData(new[] { "NOUN", "VERB" }, true)] // walk, a noun and a verb
+    [InlineData(new[] { "CCONJ", "NOUN" }, false)] // and
+    [InlineData(new[] { "ADP", "NOUN" }, false)] // in
+    [InlineData(new[] { "AUX", "NOUN", "VERB" }, false)] // is, being
+    [InlineData(new[] { "DET", "NOUN" }, false)] // a
+    [InlineData(new[] { "NOUN", "PRON" }, false)] // we
+    [InlineData(new[] { "VERB" }, false)] // run as only a verb
+    public void ANounIsANounNoLexiconCallsGrammar(string[] tags, bool noun)
+    {
+        Assert.Equal(noun, QuestionWords.IsNoun(tags));
+        Assert.Equal(noun, new ParsedWord(0, 0, "word", tags, TagSource.Lexicon).IsNoun);
+    }
+
+    // Nodes, Edges, compounds and the embedded entities ask the same noun rule, so the graph never holds a word recall would not: Nodes and the
+    // entities by calling parse_nouns, Edges and compounds, which need every word's place in its sentence, by asking its rule themselves.
+    [Theory]
+    [InlineData("nodes")] // the Nodes update policy
+    [InlineData("edges")] // the Edges update policy
+    [InlineData("compounds")] // adjacent nouns
+    [InlineData("entities")] // what the TranscriptEntities update policy finds in a landed turn
+    [InlineData("parse_nouns")] // the noun parser itself
+    public void EveryGraphWriterAsksTheOneNounRule(string body)
+    {
+        string text = body switch { "nodes" => DataExplorerTables.NodesBody(), "edges" => DataExplorerTables.EdgesBody(), "compounds" => DataExplorerTables.CompoundsBody(), "parse_nouns" => DataExplorerTables.NounParserBody(), _ => DataExplorerTables.TranscriptEntitiesFromTranscriptsBody() };
+        Assert.True(text.Contains(QuestionWords.IsNounKql, StringComparison.Ordinal) || text.Contains($"{DataExplorerTables.NounParserFunction}(Texts)", StringComparison.Ordinal), body);
+    }
+
+    // Nodes and Edges are produced with the target tables' columns, in order, because an update policy's output must match its table.
+    [Theory]
+    [InlineData("nodes", "| project NodeId, TranscriptId, Created = now(), Author", "nodes end in the Nodes columns")]
+    [InlineData("edges", "| project SourceId, Type, TargetId, TranscriptId, Author, Created = now()", "edges end in the Edges columns")]
+    public void TheGraphExtractionEndsInItsTablesColumns(string body, string ending, string equivalenceClass)
+    {
+        string text = body == "nodes" ? DataExplorerTables.NodesBody() : DataExplorerTables.EdgesBody();
+        Assert.True(text.TrimEnd().TrimEnd('}').TrimEnd().EndsWith(ending, StringComparison.Ordinal), equivalenceClass);
+    }
+
+    // An update policy counts only when it is enabled and reads the declared source through the declared function.
+    [Theory]
+    [InlineData("""[{"IsEnabled":true,"Source":"EventHubRecords","Query":"fnTranscriptsFromEventHub()"}]""", true, "the declared policy")]
+    [InlineData("""[{"IsEnabled":false,"Source":"EventHubRecords","Query":"fnTranscriptsFromEventHub()"}]""", false, "a disabled policy")]
+    [InlineData("""[{"IsEnabled":true,"Source":"Transcripts","Query":"fnTranscriptsFromEventHub()"}]""", false, "the wrong source")]
+    [InlineData("null", false, "no policy")]
+    public void AnUpdatePolicyIsReadForItsSourceAndFunction(string policy, bool routes, string equivalenceClass)
+    {
+        string response = JsonSerializer.Serialize(new { Tables = new[] { new { Columns = new[] { new { ColumnName = "PolicyName" }, new { ColumnName = "Policy" } }, Rows = new[] { new object[] { "UpdatePolicy", policy } } } } });
+        Assert.True(DataExplorerTables.PolicyRoutes(response, "EventHubRecords", "fnTranscriptsFromEventHub") == routes, equivalenceClass);
+    }
+
+    // The data connection is compared property by property with what the template sends.
+    [Fact]
+    public void TheDataConnectionIsComparedWithTheTemplate()
+    {
+        var context = DeployContexts.Create();
+        var parameters = DeployDataExplorerEventHubConnection.TemplateParameters(context);
+        string matching = JsonSerializer.Serialize(new
+        {
+            properties = new
+            {
+                eventHubResourceId = parameters["eventHubResourceId"],
+                consumerGroup = parameters["consumerGroupName"],
+                tableName = parameters["tableName"],
+                mappingRuleName = parameters["mappingRuleName"],
+                dataFormat = "MULTIJSON",
+                managedIdentityResourceId = $"/subscriptions/{context.SubscriptionId}/resourceGroups/{context.PermanentResourceGroupName}/providers/Microsoft.Kusto/clusters/{DeployAzureDataExplorer.ClusterName(context)}"
+            }
+        });
+        string otherGroup = matching.Replace(DeployAzureEventHub.ConsumerGroupName, "$Default", StringComparison.Ordinal);
+
+        Assert.Empty(DeployDataExplorerEventHubConnection.DataConnectionDifferences(matching, context));
+        Assert.Contains(DeployDataExplorerEventHubConnection.DataConnectionDifferences(otherGroup, context), difference => difference.StartsWith("consumerGroup", StringComparison.Ordinal));
+    }
+
+    // Every parameter each template declares is supplied, so a deployment cannot fail on a missing value.
+    [Theory]
+    [InlineData("eve.Deploy.azure-event-hub.json", "hub", "the Event Hub template")]
+    [InlineData("eve.Deploy.azure-data-explorer-event-hub.json", "connection", "the data connection template")]
+    [InlineData("eve.Deploy.azure-api-management.json", "gateway", "the API Management template, whose publisher fields Azure requires")]
+    [InlineData("eve.Deploy.azure-api-management-mcp-server.json", "mcp", "the MCP server template, which needs the function app's host, its three policies and the gateway sign-in's five")]
+    public void EveryTemplateParameterIsSupplied(string template, string row, string equivalenceClass)
+    {
+        var context = DeployContexts.Create();
+        var supplied = row switch
+        {
+            "hub" => DeployAzureEventHub.TemplateParameters(context),
+            "gateway" => DeployAzureApiManagement.TemplateParameters(context),
+            "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunctionapp.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa"),
+            _ => DeployDataExplorerEventHubConnection.TemplateParameters(context)
+        };
+        using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(template));
+        var declared = document.RootElement.GetProperty("parameters").EnumerateObject()
+            .Where(parameter => !parameter.Value.TryGetProperty("defaultValue", out _))
+            .Select(parameter => parameter.Name)
+            .ToHashSet();
+
+        Assert.True(declared.SetEquals(supplied.Keys), equivalenceClass);
+    }
+
+    // The hub and consumer group are compared with the template's declared properties.
+    [Fact]
+    public void TheEventHubIsComparedWithTheTemplate()
+    {
+        string template = ArmTemplateDeployment.ReadEmbedded("eve.Deploy.azure-event-hub.json");
+
+        Assert.Empty(DeployAzureEventHub.TemplateDifferences(template, "Microsoft.EventHub/namespaces/eventhubs", """{"properties":{"partitionCount":2,"messageRetentionInDays":1,"status":"Active"}}"""));
+        Assert.Single(DeployAzureEventHub.TemplateDifferences(template, "Microsoft.EventHub/namespaces/eventhubs", """{"properties":{"partitionCount":4,"messageRetentionInDays":1}}"""));
+    }
+
+    // A gateway still being created reads as present, so only Succeeded counts as ready.
+    [Theory]
+    [InlineData("""{"properties":{"provisioningState":"Succeeded"}}""", "Succeeded", "a gateway that is ready")]
+    [InlineData("""{"properties":{"provisioningState":"Activating"}}""", "Activating", "a gateway still being created")]
+    [InlineData("""{"properties":{}}""", null, "a body that carries no state")]
+    public void TheGatewaysProvisioningStateIsRead(string body, string? expected, string equivalenceClass)
+    {
+        Assert.True(DeployAzureApiManagement.ReadProvisioningState(body) == expected, equivalenceClass);
+    }
+
+    // The MCP server's check passes only when the REST API asks for the gateway's own token and names the signed-in person, since the function app refuses any other caller.
+    [Theory]
+    [InlineData("<policies><inbound><base /><validate-jwt /><set-header name=\"Eve-User\"><value>@(((Jwt)context.Variables[\"eveToken\"]).Claims.GetValueOrDefault(\"oid\", \"\"))</value></set-header><authentication-managed-identity resource=\"api://x\" /><set-header name=\"Eve-Channel\" exists-action=\"override\"><value>claude</value></set-header></inbound></policies>", true, "a policy that calls as the gateway and names the channel and the person")]
+    [InlineData("<policies><inbound><base /><authentication-managed-identity resource=\"api://x\" /><set-header name=\"Eve-Channel\" exists-action=\"override\"><value>claude</value></set-header></inbound></policies>", false, "a policy from before sign-in, which names no person")]
+    [InlineData("<policies><inbound><base /><authentication-managed-identity resource=\"api://x\" /></inbound></policies>", false, "a policy that names no channel")]
+    [InlineData("{\"properties\":{\"value\":\"<policies><inbound><validate-jwt /><set-header name=\\\"Eve-User\\\"><value>@(((Jwt)context.Variables[\\\"eveToken\\\"]).Claims.GetValueOrDefault(\\\"oid\\\", \\\"\\\"))</value></set-header><authentication-managed-identity resource=\\\"api://x\\\" /><set-header name=\\\"Eve-Channel\\\" exists-action=\\\"override\\\"><value>claude</value></set-header></inbound></policies>\"}}", true, "the policy as Azure reads it back, inside JSON with its quotes escaped")]
+    [InlineData("<policies><inbound><base /></inbound></policies>", false, "a policy that sends no token")]
+    [InlineData(null, false, "no policy at all")]
+    public void TheMcpServersApiCallsTheFunctionAppAsTheGateway(string? policy, bool expected, string equivalenceClass)
+        => Assert.True(DeployApiManagementMcpServer.PolicyCallsAsTheGateway(policy) == expected, equivalenceClass);
+
+    // The policies the deploy writes are the ones its own check accepts, and each is well-formed XML, or the gateway refuses the whole template.
+    [Fact]
+    public void TheWrittenPoliciesPassTheirChecksAndParse()
+    {
+        var context = DeployContexts.Create();
+        const string clientId = "00000000-0000-0000-0000-000000000001";
+        string rest = DeployApiManagementMcpServer.RestApiPolicy(context, clientId, UsersGroupId);
+        string server = DeployApiManagementMcpServer.McpServerPolicy(context, UsersGroupId);
+        string metadata = DeployApiManagementMcpServer.ProtectedResourcePolicy(context);
+
+        Assert.True(DeployApiManagementMcpServer.PolicyCallsAsTheGateway(rest));
+        Assert.True(DeployApiManagementMcpServer.PolicyRequiresSignIn(server));
+        Assert.False(DeployApiManagementMcpServer.PolicyRequiresSignIn(rest));
+        string[] signIn =
+        [
+            EveOAuth.MetadataPolicy(context), EveOAuth.RegisterPolicy(), EveOAuth.AuthorizePolicy(context, clientId),
+            EveOAuth.CallbackPolicy(context, clientId, UsersGroupId), EveOAuth.TokenPolicy(context, UsersGroupId)
+        ];
+        foreach (string policy in new[] { rest, server, metadata }.Concat(signIn))
+            System.Xml.Linq.XDocument.Parse(policy);
+    }
+
+    // A chat reads a tool's output as plain text, so the REST API's outbound unwraps the invoke envelope, and its expression survives the XML intact.
+    [Fact]
+    public void TheMcpToolsAnswerAChatWithTheirOutputAsPlainText()
+    {
+        string rest = DeployApiManagementMcpServer.RestApiPolicy(DeployContexts.Create(), "00000000-0000-0000-0000-000000000001", UsersGroupId);
+        var outbound = System.Xml.Linq.XDocument.Parse(rest).Descendants("outbound").Single();
+
+        Assert.Equal(DeployApiManagementMcpServer.PlainOutputExpression.ReplaceLineEndings("\n"), outbound.Descendants("set-body").Single().Value);
+        Assert.Equal("text/plain; charset=utf-8", outbound.Descendants("set-header").Single().Element("value")!.Value);
+        Assert.True(DeployApiManagementMcpServer.PolicyShowsPlainOutput(rest));
+        Assert.False(DeployApiManagementMcpServer.PolicyShowsPlainOutput(rest.Replace(DeployApiManagementMcpServer.PlainOutputPolicy, string.Empty, StringComparison.Ordinal)));
+    }
+
+    private const string UsersGroupId = "00000000-0000-0000-0000-0000000000aa";
+
+    // Being in the tenant is not enough: both policies refuse a token whose groups claim lacks Eve Users, and a policy naming another group, or none, is a fault.
+    [Theory]
+    [InlineData("00000000-0000-0000-0000-0000000000aa", true, "the policy names eve Users")]
+    [InlineData("00000000-0000-0000-0000-0000000000bb", false, "the policy names another group")]
+    [InlineData(null, false, "eve Users does not exist yet")]
+    public void EveMcpAdmitsOnlyMembersOfEveUsers(string? groupFound, bool admitsOnlyMembers, string equivalenceClass)
+    {
+        var context = DeployContexts.Create();
+        const string clientId = "00000000-0000-0000-0000-000000000001";
+        string server = DeployApiManagementMcpServer.McpServerPolicy(context, UsersGroupId);
+        string rest = DeployApiManagementMcpServer.RestApiPolicy(context, clientId, UsersGroupId);
+
+        Assert.True(DeployApiManagementMcpServer.PolicyRequiresGroup(server, groupFound) == admitsOnlyMembers, equivalenceClass);
+        Assert.True(DeployApiManagementMcpServer.PolicyRequiresGroup(rest, groupFound) == admitsOnlyMembers, equivalenceClass);
+        var claim = System.Xml.Linq.XDocument.Parse(server).Descendants("required-claims").Single().Element("claim")!;
+        Assert.Equal("groups", (string?)claim.Attribute("name"));
+        Assert.Equal(UsersGroupId, claim.Element("value")!.Value);
+    }
+
+    // After a refusal Claude reads the metadata the 401 names, so it must name Eve MCP, the gateway's own sign-in and its one scope.
+    [Fact]
+    public void TheProtectedResourceMetadataNamesTheServerTheGatewaysSignInAndTheScope()
+    {
+        var context = DeployContexts.Create();
+        const string clientId = "00000000-0000-0000-0000-000000000001";
+        string server = DeployApiManagementMcpServer.McpServerPolicy(context, UsersGroupId);
+        string body = System.Xml.Linq.XDocument.Parse(DeployApiManagementMcpServer.ProtectedResourcePolicy(context)).Descendants("set-body").Single().Value;
+        using var metadata = JsonDocument.Parse(body);
+
+        Assert.Equal(DeployApiManagementMcpServer.Endpoint(context), metadata.RootElement.GetProperty("resource").GetString());
+        Assert.Equal(EveOAuth.Issuer(context), metadata.RootElement.GetProperty("authorization_servers")[0].GetString());
+        Assert.Equal(EveOAuth.Scope, Assert.Single(metadata.RootElement.GetProperty("scopes_supported").EnumerateArray()).GetString());
+        Assert.Contains(DeployApiManagementMcpServer.ProtectedResourceUrl(context), server, StringComparison.Ordinal);
+    }
+
+    // Claude finds the sign-in from its issuer, so the metadata names the issuer and the three endpoints under it, PKCE by S256 and no client secret.
+    [Fact]
+    public void TheGatewaysSignInMetadataNamesItsEndpointsAndPkce()
+    {
+        var context = DeployContexts.Create();
+        using var metadata = JsonDocument.Parse(EveOAuth.MetadataJson(context));
+        var root = metadata.RootElement;
+
+        Assert.Equal(EveOAuth.Issuer(context), root.GetProperty("issuer").GetString());
+        Assert.Equal(EveOAuth.Issuer(context) + "/authorize", root.GetProperty("authorization_endpoint").GetString());
+        Assert.Equal(EveOAuth.Issuer(context) + "/token", root.GetProperty("token_endpoint").GetString());
+        Assert.Equal(EveOAuth.Issuer(context) + "/register", root.GetProperty("registration_endpoint").GetString());
+        Assert.Equal("S256", Assert.Single(root.GetProperty("code_challenge_methods_supported").EnumerateArray()).GetString());
+        Assert.Equal("none", Assert.Single(root.GetProperty("token_endpoint_auth_methods_supported").EnumerateArray()).GetString());
+        Assert.Contains(root.GetProperty("grant_types_supported").EnumerateArray(), grant => grant.GetString() == "refresh_token");
+    }
+
+    // Eve MCP trusts only a token the gateway signed for it: the signing key, its issuer, Eve MCP as audience and Eve Users in its groups.
+    [Fact]
+    public void EveMcpChecksTheGatewaysOwnToken()
+    {
+        var context = DeployContexts.Create();
+        var check = System.Xml.Linq.XDocument.Parse(DeployApiManagementMcpServer.McpServerPolicy(context, UsersGroupId)).Descendants("validate-jwt").Single();
+
+        Assert.Equal("{{" + EveOAuth.SigningKeyName + "}}", check.Descendants("key").Single().Value);
+        Assert.Equal(EveOAuth.Issuer(context), check.Descendants("issuer").Single().Value);
+        Assert.Equal(DeployApiManagementMcpServer.Endpoint(context), check.Descendants("audience").Single().Value);
+        Assert.Equal("true", (string?)check.Attribute("require-expiration-time"));
+    }
+
+    // Entra sends the person back to the gateway, so the registration must accept the gateway's callback beside Claude's own, and it does so from Eve MCP's address alone.
+    [Fact]
+    public void TheGatewaysCallbackIsWhereEntraReturns()
+    {
+        var context = DeployContexts.Create();
+
+        Assert.Equal(EveOAuth.CallbackUrl(context), EveOAuth.CallbackFromMcpEndpoint(DeployApiManagementMcpServer.Endpoint(context)));
+        Assert.Equal(DeployAzureApiManagement.GatewayUrl(context) + "/eve-oauth/callback", EveOAuth.CallbackUrl(context));
+        Assert.Contains(EveOAuth.CallbackUrl(context), System.Net.WebUtility.HtmlDecode(EveOAuth.AuthorizePolicy(context, "00000000-0000-0000-0000-000000000001")).Replace("%3A", ":").Replace("%2F", "/"), StringComparison.Ordinal);
+    }
+
+    // Claude's custom connector is pointed at the gateway, the server's path and the streamable HTTP endpoint.
+    [Fact]
+    public void TheMcpEndpointIsTheGatewayTheServerAndMcp()
+        => Assert.Equal(DeployAzureApiManagement.GatewayUrl(DeployContexts.Create()) + "/eve-mcp/mcp", DeployApiManagementMcpServer.Endpoint(DeployContexts.Create()));
+
+    // Senders hold Data Sender and the cluster holds Data Receiver, each on the namespace, so no key exists to leak.
+    [Fact]
+    public void TheEventHubGrantsSenderAndReceiverOnTheNamespace()
+    {
+        var context = DeployContexts.Create();
+        string scope = DeployAzureEventHub.NamespaceResourceId(context);
+
+        Assert.Contains(DeployAccess.GrantsFrom("role-assignment-you-event-hub", context), grant => grant.Role == "Azure Event Hubs Data Sender" && grant.Scope == scope);
+        Assert.Contains(DeployAccess.GrantsFrom("role-assignment-data-explorer-event-hub", context), grant => grant.Role == "Azure Event Hubs Data Receiver" && grant.Scope == scope);
+        Assert.Contains(DeployAccess.GrantsFrom("role-assignment-call-handler-event-hub", context), grant => grant.Role == "Azure Event Hubs Data Sender" && grant.Scope == scope);
+    }
+
+    // The deployment is read for its state, the cluster's query URI and any error, which is all the step waits on.
+    [Fact]
+    public void TheDataExplorerDeploymentIsReadForItsStateAndQueryUri()
+    {
+        var (state, uri, _) = DeployAzureDataExplorer.ReadDeployment(
+            """{"properties":{"provisioningState":"Succeeded","outputs":{"queryUri":{"type":"String","value":"https://evedataexplorer.westus3.kusto.windows.net"}}}}""");
+        var (failed, _, error) = DeployAzureDataExplorer.ReadDeployment("""{"properties":{"provisioningState":"Failed","error":{"code":"SkuNotAvailable"}}}""");
+        var (clusterState, clusterUri) = DeployAzureDataExplorer.ReadCluster("""{"properties":{"state":"Running","uri":"https://x.kusto.windows.net"}}""");
+
+        Assert.Equal(("Succeeded", "https://evedataexplorer.westus3.kusto.windows.net"), (state, uri));
+        Assert.Equal("Failed", failed);
+        Assert.Contains("SkuNotAvailable", error);
+        Assert.Equal(("Running", "https://x.kusto.windows.net"), (clusterState, clusterUri));
+    }
+
+    // A Deploy row reads the database only when the cluster's host can answer, so a stopped cluster is said once rather than retried by every row.
+    [Theory]
+    [InlineData("Running", true, "a running cluster answers")]
+    [InlineData("Updating", true, "a cluster being changed still answers")]
+    [InlineData("Stopped", false, "the daily stop withdraws the host name")]
+    [InlineData("Starting", false, "the host name is not back until it is running")]
+    [InlineData("Stopping", false, "the host name is being withdrawn")]
+    public void ADeployRowReadsTheDatabaseOnlyWhenTheClusterCanAnswer(string state, bool answers, string equivalenceClass)
+        => Assert.True(DeployAzureDataExplorer.HostAnswers(state) == answers, equivalenceClass);
+
+    // The template travels inside the deployment with the names this deployment composes, not values written into the file.
+    [Fact]
+    public void TheDataExplorerDeploymentCarriesTheComposedNames()
+    {
+        var context = DeployContexts.Create();
+        var body = DeployAzureDataExplorer.DeploymentBody(
+            DeployAzureDataExplorer.ReadTemplate(), DeployAzureDataExplorer.ClusterName(context), context.Location,
+            DeployAzureDataExplorer.DatabaseName(context));
+
+        var parameters = body["properties"]!["parameters"]!;
+        Assert.Equal(DeployAzureDataExplorer.ClusterName(context), (string?)parameters["clusterName"]!["value"]);
+        Assert.Equal(DeployAzureDataExplorer.DatabaseName(context), (string?)parameters["databaseName"]!["value"]);
+        Assert.Equal(["clusterName", "location", "databaseName"], parameters.AsObject().Select(pair => pair.Key).ToArray());
+    }
+
+    private const string FoundryAccount = "evefoundry";
+
+    // A docstring over several lines stays one command, so a line inside it that starts with a full stop is not sent alone.
+    [Fact]
+    public void Splitter_KeepsAMultiLineDocstringAsOneCommand()
+    {
+        const string script = """
+            .create-merge table Widgets (Id: string)
+            .alter table Widgets docstring "eve widgets.
+            . This line opens with a full stop and must not start a command.
+            // Nor is this a comment, because it is inside the quotes.
+            Still the same docstring."
+            .alter table Widgets policy retention "{}"
+            """;
+
+        var commands = KustoScriptSplitter.Split(script);
+
+        Assert.Equal(3, commands.Count);
+        Assert.Contains("must not start a command", commands[1]);
+        Assert.Contains("Nor is this a comment", commands[1]);
+        Assert.StartsWith(".alter table Widgets policy retention", commands[2]);
+    }
+
+    // The schema declares Nodes, Edges and the first-and-last-seen view with their columns, so the graph's shape is checked before deploy.
+    [Fact]
+    public void Schema_DeclaresPlainNodeRowsPrefixedViewAndRelationshipRows()
+    {
+        var tables = GraphSchemaScript.CreatedTableNames();
+
+        Assert.Contains(EveTables.Nodes, tables);
+        Assert.Contains(EveTables.Edges, tables);
+        Assert.Equal(
+            ["NodeId:string", "TranscriptId:string", "Created:datetime", "Author:string"],
+            GraphSchemaScript.DeclaredTableColumns(EveTables.Nodes));
+        Assert.Equal(
+            ["SourceId:string", "Type:string", "TargetId:string", "TranscriptId:string", "Author:string", "Created:datetime"],
+            GraphSchemaScript.DeclaredTableColumns(EveTables.Edges));
+        Assert.Contains(EveTables.NodeFirstAndLastSeen, GraphSchemaScript.CreatedMaterializedViewNames());
+        // Each lookup throws unless the script declares exactly one; what the view holds is checked live by ReadNodesMaterializedView.
+        Assert.NotEmpty(GraphSchemaScript.DeclaredNodesViewCommand());
+        Assert.NotEmpty(GraphSchemaScript.DeclaredFnParseFunctionCommand());
+    }
+
+    // The policies go first, because Azure Data Explorer refuses every ai_embeddings call to an endpoint it does not admit or as an identity it does not allow.
+    [Fact]
+    public void FnEmbedsRowAdmitsTheFoundryAccountThenDeclaresFnEmbedOnIt()
+    {
+        var commands = DataExplorerTables.Functions(FoundryAccount)
+            .Single(function => function.Name == EmbeddingFunction.Name)
+            .Commands
+            .Select(command => command.Command)
+            .ToList();
+
+        int policy = commands.IndexOf(EmbeddingFunction.CalloutPolicyCommand(FoundryAccount));
+        int identity = commands.IndexOf(EmbeddingFunction.ManagedIdentityPolicyCommand);
+        int declared = commands.IndexOf(EmbeddingFunction.Command(FoundryAccount));
+        Assert.True(policy >= 0, "the callout policy was not sent");
+        Assert.True(identity >= 0, "the managed identity policy was not sent");
+        Assert.True(declared > policy && declared > identity, "fnEmbed was not declared after the cluster policies");
+        Assert.Contains(" fnEmbed(Texts:(Text:string))", commands[declared], StringComparison.Ordinal);
+        Assert.Contains($"evaluate ai_embeddings(Text, '{EmbeddingFunction.Endpoint(FoundryAccount)}', ", commands[declared], StringComparison.Ordinal);
+        Assert.Equal(
+            "https://evefoundry.cognitiveservices.azure.com/openai/deployments/text-embedding-3-large/embeddings?api-version=2024-06-01;managed_identity=system",
+            EmbeddingFunction.Endpoint(FoundryAccount));
+    }
+
+    // Every token's form as written with its tag, counted; only a multiword token's line, which has no tag of its own, is not a row.
+    [Fact]
+    public void TheTreebankKeepsEveryWordAndPartItTags()
+    {
+        string[] lines =
+        [
+            "# sent_id = 1",
+            "1\tplant\tplant\tNOUN\t_",
+            "2\tplant\tplant\tVERB\t_",
+            "3\tPlant\tplant\tNOUN\t_",
+            "4-5\tdon't\t_\t_\t_",
+            "6\tgoes\tgo\tVERB\t_",
+            "7\tdoes\tdo\tAUX\t_",
+            "8\ttoes\ttoe\tNOUN\t_",
+            "9\t5\t5\tNUM\t_"
+        ];
+
+        var words = ConvertTreebank.Rows(lines);
+
+        Assert.Equal(new PosTagEntry[] { new("5", "NUM"), new("does", "AUX"), new("goes", "VERB"), new("plant", "NOUN", 2), new("plant", "VERB"), new("toes", "NOUN") }, words); // "Plant" and "plant" are one word
+    }
+
+    // WordNet's entries read in their fixed shape: a quoted key unquoted, every part of speech counted by senses, a phrase kept, and a form
+    // with its lemma's part.
+    [Fact]
+    public void WordNetKeepsEveryPartOfEveryEntryAndForm()
+    {
+        string[] file =
+        [
+            "'no':",
+            "  n:",
+            "    sense:",
+            "    - id: 'no%1:1'",
+            "plant:",
+            "  n:",
+            "    sense:",
+            "    - id: 'plant%1:1'",
+            "  v:",
+            "    sense:",
+            "    - id: 'plant%2:1'",
+            "    - id: 'plant%2:2'",
+            "tomato:",
+            "  n:",
+            "    form:",
+            "    - tomatoes",
+            "    sense:",
+            "    - id: 'tomato%1:1'",
+            "tomato plant:",
+            "  n:",
+            "    sense:",
+            "    - id: 'x'"
+        ];
+
+        var words = ConvertWordNet.Rows([file]);
+
+        Assert.Equal(new PosTagEntry[] { new("no", "NOUN"), new("plant", "NOUN"), new("plant", "VERB", 2), new("tomato", "NOUN"), new("tomato plant", "NOUN"), new("tomatoes", "NOUN") }, words);
+        // Written out in the embedded files' form, it reads back as the same list, so a new release can replace the build's.
+        Assert.Equal(words, WordListPublication.ParseWordList(LexiconRows.ToJson("s", "u", "l", "t", words)).Words);
+    }
+
+    // A cut download keeps what it has only when the server answers the range with the rest of the file.
+    [Theory]
+    [InlineData(1600, System.Net.HttpStatusCode.PartialContent, true)]  // the rest of the file, appended
+    [InlineData(1600, System.Net.HttpStatusCode.OK, false)]             // a server that ignores ranges sends it all again
+    [InlineData(0, System.Net.HttpStatusCode.PartialContent, false)]    // nothing held yet, so nothing to keep
+    public void A_cut_download_keeps_its_partial_file_only_when_the_server_sends_the_rest(long have, System.Net.HttpStatusCode status, bool keeps)
+        => Assert.Equal(keeps, DownloadLexicon.KeepsPartial(have, status));
+
+    // A dropped connection or a server's own failure is tried again, and a refusal is not.
+    [Fact]
+    public void A_dropped_connection_is_tried_again_and_a_refusal_is_not()
+    {
+        Assert.True(DownloadLexicon.Retries(new IOException("forcibly closed by the remote host")));
+        Assert.True(DownloadLexicon.Retries(new System.Net.Http.HttpRequestException("no answer")));
+        Assert.True(DownloadLexicon.Retries(new System.Net.Http.HttpRequestException("busy", null, System.Net.HttpStatusCode.BadGateway)));
+        Assert.False(DownloadLexicon.Retries(new System.Net.Http.HttpRequestException("gone", null, System.Net.HttpStatusCode.NotFound)));
+        Assert.False(DownloadLexicon.Retries(new InvalidDataException("not a zip")));
+    }
+
+    // Wiktextract's dump holds every language: every English entry counts, phrases included, each part of speech by its senses, one UD has
+    // no tag for under Wiktextract's own name.
+    [Fact]
+    public void WiktionaryKeepsEveryEnglishEntryAndPart()
+    {
+        string[] lines =
+        [
+            "{\"word\": \"plant\", \"pos\": \"noun\", \"lang_code\": \"en\", \"senses\": [{}, {}]}",
+            "{\"word\": \"plant\", \"pos\": \"verb\", \"lang_code\": \"en\", \"senses\": [{}]}",
+            "{\"word\": \"Hund\", \"pos\": \"noun\", \"lang_code\": \"de\", \"senses\": [{}]}",
+            "{\"word\": \"tomato plant\", \"pos\": \"noun\", \"lang_code\": \"en\", \"senses\": [{}]}",
+            "{\"word\": \"kick the bucket\", \"pos\": \"phrase\", \"lang_code\": \"en\", \"senses\": [{}]}",
+            "{\"word\": \"zorbing\", \"pos\": \"noun\", \"lang_code\": \"en\", \"senses\": [{}]}",
+            "{\"word\": \"Ringo\", \"pos\": \"name\", \"lang_code\": \"en\", \"senses\": [{}]}"
+        ];
+
+        Assert.Equal(new PosTagEntry[] { new("kick the bucket", "phrase"), new("plant", "NOUN", 2), new("plant", "VERB"), new("ringo", "PROPN"), new("tomato plant", "NOUN"), new("zorbing", "NOUN") },
+            ConvertWiktionary.Rows(lines));
+    }
+
+    // The Venn diagram counts the words each combination of lexicons holds, and beside it the words given the most types; a lexicon not on
+    // this machine counts nothing.
+    [Fact]
+    public void TheLexiconsCountTheirOverlapsAndTheirWordsOfMostTypes()
+    {
+        LexiconEntries[] lexicons =
+        [
+            new("Treebank", [new("plant", "NOUN"), new("plant", "VERB"), new("run", "VERB"), new("Ringo", "PROPN")]),
+            new("WordNet", [new("plant", "VERB"), new("zorbing", "NOUN")]),
+            new("Brown", [])
+        ];
+
+        var most = LexiconCounts.MostTypes(lexicons, 10);
+
+        Assert.Equal("plant", most.Single().Word); // the one word given more than one type, by the two lexicons together
+        Assert.Equal(new[] { "noun", "verb" }, most.Single().Types);
+        // The Venn diagram's regions by mask: "plant" in the first two, "run" and "ringo" in the first alone, "zorbing" in the second alone.
+        Assert.Equal(new[] { 0, 2, 1, 1, 0, 0, 0, 0 }, LexiconCounts.Overlaps(lexicons));
+        Assert.Equal("18 words in Treebank and Brown and no other", LexiconCounts.Region(18, 0b1001, ["Treebank", "WordNet", "Wiktionary", "Brown"]));
+        Assert.Equal("5,121 words only in Treebank", LexiconCounts.Region(5121, 0b0001, ["Treebank", "WordNet", "Wiktionary", "Brown"]));
+    }
+
+    // Sources draws from Data Explorer's counts, so a list imported but never downloaded here, Wiktionary on 2026-11-29, reads its words and not zero.
+    [Fact]
+    public void SourcesReadsItsCountsFromTheTables()
+    {
+        string[] keys = ["Treebank", "WordNet", "Wiktionary", "Brown"];
+        var byType = KustoTable.Read("""
+            [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Source"},{"ColumnName":"Type"},{"ColumnName":"WordCount"}],
+              "Rows":[["Wiktionary","noun",554302],["Wiktionary","verb",120],["Treebank","noun",7811]]}]
+            """);
+        var overlaps = KustoTable.Read("""
+            [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Combination"},{"ColumnName":"WordCount"}],
+              "Rows":[["Wiktionary",900000],["Treebank,Wiktionary",9000],["Brown,Treebank,WordNet,Wiktionary",40]]}]
+            """);
+        var most = KustoTable.Read("""
+            [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Word"},{"ColumnName":"Tags"},{"ColumnName":"Occurrences"},{"ColumnName":"TagCount"}],
+              "Rows":[["plant",["NOUN","VERB"],12,2]]}]
+            """);
+
+        var parts = LexiconTableCounts.ReadByType(byType, keys);
+        Assert.Equal(new TypeCount("noun", 554302), parts[2][0]); // Wiktionary's own words, in the Type filter's order
+        Assert.Empty(parts[3]); // Brown, holding nothing, has no bar
+        var regions = LexiconTableCounts.ReadOverlaps(overlaps, keys);
+        Assert.Equal(900000, regions[0b0100]); // Wiktionary alone
+        Assert.Equal(9000, regions[0b0101]); // Treebank and Wiktionary, named in any order
+        Assert.Equal(40, regions[0b1111]); // all four
+        Assert.Equal(new[] { "noun", "verb" }, LexiconTableCounts.ReadMostTypes(most).Single().Types);
+    }
+
+    // A lexicon's bar counts its words per type, named as the Type filter names them, a type it gives no word left out; the Lexicon's bar adds them.
+    [Fact]
+    public void EachLexiconsBarCountsItsWordsPerTypeAndTheLexiconsAddsThem()
+    {
+        LexiconEntries[] lexicons =
+        [
+            new("Treebank", [new("plant", "NOUN"), new("and", "CCONJ"), new("if", "SCONJ")]),
+            new("Brown", [new("plant", "VERB"), new("green", "ADJ")])
+        ];
+
+        var parts = LexiconCounts.ByType(lexicons[0]);
+
+        Assert.Equal(new[] { "noun", "conjunction" }, parts.Select(part => part.Part));
+        Assert.Equal(new TypeCount("conjunction", 2), parts.Single(part => part.Part == "conjunction")); // "and" and "if", one type by name
+        var combined = LexiconCounts.Combine([parts, LexiconCounts.ByType(lexicons[1])]);
+        Assert.Equal(new[] { "noun", "conjunction", "verb", "adjective" }, combined.Select(part => part.Part));
+        Assert.Equal(2, combined.Single(part => part.Part == "conjunction").Words); // the Lexicon's types are each lexicon's added
+    }
+
+    // A downloaded lexicon loads in bulk into its own staging table by a mapping of its two fields, then replaces its table whole.
+    [Theory]
+    [InlineData("Wiktionary", "Words_Wiktionary", "raw-wiktextract-data.jsonl.gz")] // the Wiktextract dump
+    [InlineData("Brown", "Words_Brown", "brown.zip")]                                // NLTK's copy of the corpus
+    public void ADownloadedLexiconIsIngestedInBulkThroughStaging(string key, string table, string file)
+    {
+        string ingest = ImportDownloadedLexicon.IngestCommand(key, "https://storage/list.jsonl");
+
+        Assert.Contains($".ingest async into table {table}_Staged", ingest, StringComparison.Ordinal);
+        Assert.Equal($".set-or-replace async {table} <| {table}_Staged | project Word, Tag, Count", ImportDownloadedLexicon.PublishCommand(key));
+        Assert.Contains("\"Count\"", ingest, StringComparison.Ordinal); // each row's count is mapped
+        Assert.Equal(new[] { file }, DownloadLexicon.Files(key));
+        Assert.False(LexiconSources.IsBuiltIn(key));
+    }
+
+    // Brown's tags read as UD's: a title or headline suffix, a negative's star and a possessive's $ dropped, a contraction by its first part.
+    [Theory]
+    [InlineData("nn-tl", "NOUN")]   // a noun in a title
+    [InlineData("np$", "PROPN")]    // a name's possessive
+    [InlineData("pps+bez", "PRON")] // "it's", by its first part
+    [InlineData("md*", "AUX")]      // a negated modal
+    [InlineData("hvz", "AUX")]      // "has", an auxiliary as UD tags it
+    [InlineData("fw-nn", "X")]      // a foreign word
+    [InlineData("nil", "X")]        // no tag
+    [InlineData("*", "PART")]       // "not"
+    [InlineData(".", ".")]          // punctuation, which UD's tags here do not cover, keeps Brown's own
+    public void BrownsTagsReadAsUniversalDependencies(string brown, string upos)
+        => Assert.Equal(upos, ConvertBrown.Type(brown));
+
+    // Brown's files are word/tag tokens: every word as written with every tag it carries, counted; only a token with no tag is not a row.
+    [Fact]
+    public void BrownKeepsEveryWordAndPartItTags()
+    {
+        IEnumerable<string>[] files = [["\tThe/at dog/nn ran/vbd ./. dog/vb"], ["dog/nn It's/pps+bez stray"]];
+
+        Assert.Equal(new PosTagEntry[] { new(".", "."), new("dog", "NOUN", 2), new("dog", "VERB"), new("it's", "PRON"), new("ran", "VERB"), new("the", "DET") },
+            ConvertBrown.Rows(files));
+    }
+
+    // Download fetches WordNet's entries at the commit the build's list came from, and the treebank at its release.
+    [Fact]
+    public void DownloadFetchesTheSourceTheBuildsListsCameFrom()
+    {
+        var wordNet = new WordListData("Open English WordNet 9b6aca7 (2026-11-13)", "https://github.com/globalwordnet/english-wordnet/tree/9b6aca775ae1", "l", "t", []);
+
+        Assert.Equal(27, DownloadLexicon.WordNetFiles.Count);
+        Assert.Equal("https://raw.githubusercontent.com/globalwordnet/english-wordnet/9b6aca775ae1/src/yaml/entries-t.yaml",
+            DownloadLexicon.FileUrl(LexiconSources.WordNet, "entries-t.yaml", wordNet));
+        Assert.Equal("https://raw.githubusercontent.com/UniversalDependencies/UD_English-EWT/r2.18/en_ewt-ud-dev.conllu",
+            DownloadLexicon.FileUrl(LexiconSources.Treebank, "en_ewt-ud-dev.conllu", wordNet));
+    }
+
+    // WordNet's list, as ConvertWordNet builds it: every entry and part, phrases and irregular forms such as "tomatoes" among them,
+    // loaded in batches large enough to keep its load to under a hundred commands.
+    [Fact]
+    public void TheWordNetAssetHoldsEveryEntryAndPart()
+    {
+        WordListData data = WordListPublication.ReadEmbeddedWordNet();
+
+        Assert.StartsWith("Open English WordNet ", data.Source, StringComparison.Ordinal);
+        Assert.Equal("CC BY 4.0 and the Princeton WordNet License", data.License);
+        Assert.Equal(139_666, data.Words.Count);
+        Assert.Contains(data.Words, entry => entry.Word == "tomatoes" && entry.Tag == "NOUN");
+        Assert.Contains(data.Words, entry => entry.Word == "stinky" && entry.Tag == "ADJ");
+        Assert.Contains(new PosTagEntry("american", "ADJ", 2), data.Words);  // a word with two parts keeps both
+        Assert.Contains(new PosTagEntry("american", "NOUN", 3), data.Words);
+
+        var commands = WordListPublication.BuildWordNetLoadCommands(data);
+        Assert.Equal((data.Words.Count + WordListPublication.WordListBatchRowCount - 1) / WordListPublication.WordListBatchRowCount, commands.Count);
+        Assert.StartsWith($".set-or-replace {WordListPublication.WordNetStagingTable} <|", commands[0], StringComparison.Ordinal);
+        Assert.StartsWith($".set-or-append {WordListPublication.WordNetStagingTable} <|", commands[1], StringComparison.Ordinal);
+    }
+
+    // The Treebank word list is loaded whole and in batches small enough for one command, so no word is dropped by a refused batch.
+    [Fact]
+    public void TheTreebankAssetHoldsEveryWordAndPartItTags()
+    {
+        WordListData data = WordListPublication.ReadEmbedded();
+
+        Assert.Equal("Universal Dependencies English Web Treebank v2.18 (2026-05-15)", data.Source);
+        Assert.Equal("CC BY-SA 4.0", data.License);
+        Assert.Equal("Universal Dependencies UPOS", data.Tagset);
+        Assert.Equal(22_487, data.Words.Count);
+        Assert.Contains(new PosTagEntry("neighbor", "NOUN", 5), data.Words);
+
+        var wordCommands = WordListPublication.BuildWordLoadCommands(data);
+        Assert.Equal(
+            (data.Words.Count + WordListPublication.LoadBatchRowCount - 1) / WordListPublication.LoadBatchRowCount,
+            wordCommands.Count);
+        Assert.StartsWith($".set-or-replace {WordListPublication.WordStagingTable}", wordCommands[0], StringComparison.Ordinal);
+        Assert.All(wordCommands.Skip(1), command => Assert.StartsWith($".set-or-append {WordListPublication.WordStagingTable}", command, StringComparison.Ordinal));
+        Assert.All(wordCommands, command => Assert.True(command.Length < 32_000));
+        Assert.Equal(".set-or-replace Words_Treebank <| Words_Treebank_Staged | project Word, Tag, Count", WordListPublication.PublishWordsFromStagingCommand);
+        Assert.Contains("    \"don't\", ", WordListPublication.BuildWordLoadCommands(data with { Words = [new("don't", "AUX", 2)] })[0], StringComparison.Ordinal); // an apostrophe kept inside one literal
+    }
+
+    // The view's readback needs its name, source and query to match, so a view built on the wrong table reads as different.
+    [Fact]
+    public void NodesViewReadbackRequiresTheExpectedNameSourceAndQuery()
+    {
+        string Response(string[][] rows) => JsonSerializer.Serialize(new
+        {
+            Tables = new[]
+            {
+                new
+                {
+                    Columns = new[] { "Name", "SourceTable", "Query" }.Select(name => new { ColumnName = name }),
+                    Rows = rows
+                }
+            }
+        });
+        string expected = Response([["NodeFirstAndLastSeen", "Nodes", GraphSchemaScript.NodesViewQuery]]);
+        string wrongSource = Response([["NodeFirstAndLastSeen", "nodes", GraphSchemaScript.NodesViewQuery]]);
+        string wrongQuery = Response([["NodeFirstAndLastSeen", "Nodes", "Nodes | count"]]);
+
+        Assert.Equal(DeployStepPresenceState.Missing, GraphSchemaScript.ReadNodesMaterializedView(Response([])).State);
+        Assert.Equal(DeployStepPresenceState.Exists, GraphSchemaScript.ReadNodesMaterializedView(expected).State);
+        Assert.Equal(DeployStepPresenceState.Differs, GraphSchemaScript.ReadNodesMaterializedView(wrongSource).State);
+        Assert.Equal(DeployStepPresenceState.Differs, GraphSchemaScript.ReadNodesMaterializedView(wrongQuery).State);
+        Assert.Equal(DeployStepPresenceState.Unknown, GraphSchemaScript.ReadNodesMaterializedView(null).State);
+        Assert.Equal(DeployStepPresenceState.Unknown, GraphSchemaScript.ReadNodesMaterializedView("not JSON").State);
+    }
+
+    public static IEnumerable<object[]> ParserCases()
+    {
+        yield return ["sentence positions", "Rex is a dog. Rex has green eyes.", new[] { "0|0|moose|[]|none", "0|1|is|[\"AUX\"]|lexicon", "0|2|a|[\"DET\"]|lexicon", "0|3|dog|[\"NOUN\",\"VERB\"]|lexicon", "1|4|moose|[]|none", "1|5|has|[\"AUX\"]|lexicon", "1|6|green|[\"ADJ\"]|lexicon", "1|7|eyes|[\"NOUN\"]|lexicon" }];
+        yield return ["all delimiters", "dog!eyes?green;can", new[] { "0|0|dog|[\"NOUN\",\"VERB\"]|lexicon", "1|1|eyes|[\"NOUN\"]|lexicon", "2|2|green|[\"ADJ\"]|lexicon", "3|3|can|[\"AUX\"]|lexicon" }];
+        yield return ["a word no lexicon holds has no parts, capital or not", "Zyxqvplug zyxqvplug", new[] { "0|0|zyxqvplug|[]|none", "0|1|zyxqvplug|[]|none" }];
+        yield return ["every UD part from every lexicon, a source's own name left out", "zorbing stinky", new[] { "0|0|zorbing|[\"NOUN\",\"VERB\"]|lexicon", "0|1|stinky|[\"ADJ\",\"VERB\"]|lexicon" }];
+        yield return ["an excluded word has no parts, any case; one brought back has its parts", "Aaaagh eyes", new[] { "0|0|aaaagh|[]|excluded", "0|1|eyes|[\"NOUN\"]|lexicon" }];
+        yield return ["a word only Brown holds", "Flarnish zorbing", new[] { "0|0|flarnish|[\"ADJ\"]|lexicon", "0|1|zorbing|[\"NOUN\",\"VERB\"]|lexicon" }];
+        yield return ["a dictionary's part beside the treebank's", "Zyxqvplugh stinky dog", new[] { "0|0|zyxqvplugh|[\"NOUN\"]|lexicon", "0|1|stinky|[\"ADJ\",\"VERB\"]|lexicon", "0|2|dog|[\"NOUN\",\"VERB\"]|lexicon" }];
+        yield return ["word lookup ignores case, as the lexicons are lowercase", "Dog dog", new[] { "0|0|dog|[\"NOUN\",\"VERB\"]|lexicon", "0|1|dog|[\"NOUN\",\"VERB\"]|lexicon" }];
+        yield return ["ASCII contractions", "I can't; it's a dog!", new[] { "0|0|i|[\"PRON\"]|lexicon", "0|1|can|[\"AUX\"]|lexicon", "0|2|t|[\"PART\"]|lexicon", "1|3|it|[\"PRON\"]|lexicon", "1|4|s|[\"AUX\"]|lexicon", "1|5|a|[\"DET\"]|lexicon", "1|6|dog|[\"NOUN\",\"VERB\"]|lexicon" }];
+        yield return ["Beatles nouns and tags", "The Beatles are my favorite band", new[] { "0|0|the|[\"DET\"]|lexicon", "0|1|beatles|[\"PROPN\"]|lexicon", "0|2|are|[\"AUX\"]|lexicon", "0|3|my|[\"PRON\"]|lexicon", "0|4|favorite|[\"ADJ\"]|lexicon", "0|5|band|[\"NOUN\"]|lexicon" }];
+        yield return ["repeated occurrence", "dog dog", new[] { "0|0|dog|[\"NOUN\",\"VERB\"]|lexicon", "0|1|dog|[\"NOUN\",\"VERB\"]|lexicon" }];
+        yield return ["empty text", "", Array.Empty<string>()];
+        yield return ["empty delimiter segments and whitespace", ".!?; dog. ; eyes", new[] { "0|0|dog|[\"NOUN\",\"VERB\"]|lexicon", "2|1|eyes|[\"NOUN\"]|lexicon" }];
+    }
+
+    [SkippableTheory]
+    [Trait("Category", "analyze")]
+    [MemberData(nameof(ParserCases))]
+    public async Task ParserReturnsExpectedTokens(string caseName, string text, string[] expected)
+    {
+        using var result = JsonDocument.Parse(await ParserClient().QueryAsync(
+            ParserLexiconFixture + ParserDefinition() + $"fnParse(base64_decode_tostring(\"{Base64(text)}\"))", CancellationToken.None));
+        Assert.Equal(expected, ResultRows(result));
+        output.WriteLine($"{caseName}: {expected.Length} exact tokens");
+    }
+
+    // A part keeps only its words: nouns keeps nouns no lexicon calls grammar, names left out; any other part is a Universal Dependencies part.
+    [SkippableTheory]
+    [Trait("Category", "analyze")]
+    [InlineData("nouns", "The Beatles are my favorite band", "band", "nouns alone, names and the words of grammar left out")]
+    [InlineData("adj", "The Beatles are my favorite band", "favorite", "any other part by its Universal Dependencies name")]
+    [InlineData("", "dog dog", "dog,dog", "no part keeps every word")]
+    public async Task ParserKeepsOnlyThePartNamed(string part, string text, string expected, string equivalenceClass)
+    {
+        using var result = JsonDocument.Parse(await ParserClient().QueryAsync(
+            ParserLexiconFixture + ParserDefinition() + $"fnParse(base64_decode_tostring(\"{Base64(text)}\"), \"{part}\") | project Word", CancellationToken.None));
+        Assert.True(expected == string.Join(",", ResultRows(result)), equivalenceClass);
+    }
+
+    // Compounds and triples read from fnParse's tags, run live against the fixture lexicon like the parser cases above.
+    [SkippableTheory]
+    [Trait("Category", "analyze")]
+    [InlineData("compounds", "The Beatles band is a dog band", "0|5|dog band")] // two nouns adjacent are one compound; a name before a noun is not
+    [InlineData("triples", "The band is a dog", "0|2|band|is|dog")]           // a verb between two nouns in one sentence
+    public async Task CompoundsAndTriplesAreReadFromTheParsersTags(string function, string text, string first)
+    {
+        string definition = function == "compounds"
+            ? $"let {DataExplorerTables.CompoundsFunction} = (text:string) {DataExplorerTables.CompoundsBody()};\n"
+            : $"let {DataExplorerTables.TriplesFunction} = (text:string) {DataExplorerTables.TriplesBody()};\n";
+        string call = function == "compounds"
+            ? $"{DataExplorerTables.CompoundsFunction}(base64_decode_tostring(\"{Base64(text)}\")) | project-away Words"
+            : $"{DataExplorerTables.TriplesFunction}(base64_decode_tostring(\"{Base64(text)}\"))";
+        using var result = JsonDocument.Parse(await ParserClient().QueryAsync(
+            ParserLexiconFixture + ParserDefinition() + definition + call,
+            CancellationToken.None));
+        Assert.StartsWith(first, ResultRows(result).First(), StringComparison.Ordinal);
+    }
+
+    [SkippableFact]
+    [Trait("Category", "analyze")]
+    public async Task ParserReturnsOnlyTheDeclaredTypedColumns()
+    {
+        using var result = JsonDocument.Parse(await ParserClient().QueryAsync(
+            ParserLexiconFixture + ParserDefinition() + "fnParse(\"dog\") | getschema | project ColumnName, ColumnType", CancellationToken.None));
+        Assert.Equal(["Sentence|int", "Position|int", "Word|string", "Tags|dynamic", "TaggedBy|string"], ResultRows(result));
+    }
+
+    private static DataExplorerClient ParserClient()
+    {
+        string? uri = Environment.GetEnvironmentVariable("EVE_DATA_EXPLORER_QUERY_URI");
+        string? database = Environment.GetEnvironmentVariable("EVE_DATA_EXPLORER_DATABASE");
+        Skip.If(string.IsNullOrWhiteSpace(uri) || string.IsNullOrWhiteSpace(database),
+            "Set EVE_DATA_EXPLORER_QUERY_URI and EVE_DATA_EXPLORER_DATABASE for read-only parser tests.");
+        return new DataExplorerClient(uri!, database!,
+            new global::Azure.Identity.AzureCliCredential(new global::Azure.Identity.AzureCliCredentialOptions { ProcessTimeout = TimeSpan.FromSeconds(120) }),
+            new SchemaLog());
+    }
+
+    private static string Base64(string text) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text));
+    private static string ParserDefinition() => "let fnParse = (text:string, part:string = \"\") " + GraphSchemaScript.DeclaredFnParseFunctionBody() + ";\n";
+    private static string[] ResultRows(JsonDocument result)
+        => result.RootElement.GetProperty("Tables")[0].GetProperty("Rows").EnumerateArray()
+            .Select(row => string.Join('|', row.EnumerateArray().Select(value => value.ToString()))).ToArray();
+
+    private static readonly string ParserLexiconFixture = ParserLexiconTables.Replace("LEXICON_BODY", DataExplorerTables.LexiconBody(), StringComparison.Ordinal);
+
+    private const string ParserLexiconTables = """
+        let Words_Treebank = datatable(Word:string, Tag:string, Count:long) [
+            "dog", "NOUN", 5, "dog", "VERB", 2, "is", "AUX", 9, "a", "DET", 9, "has", "AUX", 3, "green", "ADJ", 2, "eyes", "NOUN", 2,
+            "i", "PRON", 9, "can", "AUX", 4, "t", "PART", 2, "it", "PRON", 6, "s", "AUX", 2,
+            "the", "DET", 9, "beatles", "PROPN", 1, "are", "AUX", 5, "my", "PRON", 4, "favorite", "ADJ", 1, "band", "NOUN", 2
+        ];
+        let Words_WordNet = datatable(Word:string, Tag:string, Count:long) ["stinky", "ADJ", 1, "dog", "VERB", 1, "zyxqvplugh", "NOUN", 1];
+        let Words_Wiktionary = datatable(Word:string, Tag:string, Count:long) ["zorbing", "NOUN", 1, "stinky", "VERB", 1, "zorbing", "abbrev", 7];
+        let Words_Brown = datatable(Word:string, Tag:string, Count:long) ["flarnish", "ADJ", 1, "zorbing", "VERB", 1];
+        let Words = view() { LEXICON_BODY };
+        let ExcludedWords = datatable(Word:string, Excluded:bool, ExcludedBy:string, ExcludedBecause:string, ExcludedAt:datetime) [
+            "aaaagh", true, "rich", "a shout", datetime(2026-11-19), "eyes", true, "rich", "a test", datetime(2026-11-18), "eyes", false, "rich", "back", datetime(2026-11-19)
+        ];
+
+        """;
+
+    private sealed class SchemaLog : IDeployStepLog
+    {
+        public List<string> Progress { get; } = [];
+        public List<string> Errors { get; } = [];
+        public void Step(string message) => Progress.Add(message);
+        public void Detail(string message) { }
+        public void Success(string message) { }
+        public void Error(string message) => Errors.Add(message);
+    }
+}
+
+// Reads the Transcripts columns out of a captured Azure Data Explorer schema response, and the Vector16 encoding commands.
+public sealed class TranscriptsSchemaTests
+{
+    // The schema parser reads a real response's columns in order with their types, so a table's fingerprint matches what Azure holds.
+    [Fact]
+    public void TheSchemaParserReadsColumnsOutOfARealResponse()
+    {
+        string columns = TableSchemaFingerprint.Columns(SchemaFixture());
+
+        // All eleven columns in the captured response, in order, with their types.
+        Assert.Equal(
+            "Timestamp:datetime,ConversationId:string,ExchangeId:string,TurnId:string,Role:string," +
+            "Text:string,Payload:dynamic,Prompt:string,PackedPrompt:string,Response:string,PackerVersion:string",
+            columns);
+    }
+
+    // ---- helpers -------------------------------------------------------------------------------
+
+    private static string SchemaFixture()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "transcripts-schema-as-json.json");
+        Assert.True(File.Exists(path), "the captured schema response is not next to the test assembly");
+        return File.ReadAllText(path);
+    }
+
+    // Both vectors recall scans, and only those, are stored at 16-bit precision, named as the Transcripts schema names them.
+    [Fact]
+    public void BothTranscriptsVectorsAreStoredAsVector16()
+        => Assert.Equal(
+            [
+                ".alter column Transcripts.PromptEmbedding policy encoding type='Vector16'",
+                ".alter column Transcripts.ResponseEmbedding policy encoding type='Vector16'"
+            ],
+            TranscriptsVectorEncoding.Commands());
+}

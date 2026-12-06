@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Application
+    x:Class="eve.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:eve">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <ResourceDictionary Source="ms-appx:///Styles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- The chat container chrome, defined once so the prompt input and the assistant response stay a matched pair.
+                 The user bubble keeps its own radius and fill; only the thickness is shared. -->
+            <SolidColorBrush x:Key="ChatContainerBorderBrush" Color="#5FD7FF" />
+            <Thickness x:Key="ChatContainerBorderThickness">1</Thickness>
+            <CornerRadius x:Key="ChatContainerCornerRadius">10</CornerRadius>
+            <!-- Other app resources here -->
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

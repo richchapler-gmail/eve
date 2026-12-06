@@ -1,0 +1,72 @@
+using System;
+
+namespace eve.Functions;
+
+// The app settings the fnGenerate, enrich_prompt, Transcribe and Prepare functions read, set by the Call Handler deploy step.
+// Read once at startup and checked at use, so a missing one fails the function that needs it and never the whole app.
+public sealed record FunctionSettings(
+    string? KustoQueryUri,
+    string? KustoDatabase,
+    string? KeyVaultUri,
+    string? AnthropicSecretName,
+    string? EventHubNamespace,
+    string? EventHubName,
+    string? CallerRole)
+{
+    public const string KustoQueryUriSetting = "EVE_KUSTO_QUERY_URI";
+    public const string KustoDatabaseSetting = "EVE_KUSTO_DATABASE";
+    public const string KeyVaultUriSetting = "EVE_KEY_VAULT_URI";
+    public const string AnthropicSecretNameSetting = "EVE_ANTHROPIC_SECRET_NAME";
+    public const string EventHubNamespaceSetting = "EVENT_HUB_NAMESPACE";
+    public const string EventHubNameSetting = "EVENT_HUB_NAME";
+    public const string CallerRoleSetting = "EVE_CALLER_ROLE";
+    public const string DataExplorerClusterIdSetting = "EVE_DATA_EXPLORER_CLUSTER_ID";
+    public const string BaselineModelSetting = "EVE_BASELINE_MODEL";
+    public const string FoundryEmbeddingsUriSetting = "EVE_FOUNDRY_EMBEDDINGS_URI";
+
+    // Written by the Call Handler Code step as the hash of the source it published, so a trial can record which function build it ran on.
+    public const string CallHandlerSourceSetting = "EVE_CALL_HANDLER_SOURCE";
+
+    // The cluster's ARM id, which Prepare reads and starts; an init property so the positional shape the tests build stays as it was.
+    public string? DataExplorerClusterId { get; init; }
+
+    // The catalog's default family's newest model as Deploy All resolved it, which a turn runs when it names no model; the app does not read the manifest.
+    public string? BaselineModel { get; init; }
+
+    public string? CallHandlerSource { get; init; }
+
+    // embed_text's model route on the Foundry account, which the app calls as its own identity.
+    public string? FoundryEmbeddingsUri { get; init; }
+
+    public static FunctionSettings Read(Func<string, string?> lookup)
+    {
+        ArgumentNullException.ThrowIfNull(lookup);
+
+        string? Value(string name)
+        {
+            string? value = lookup(name)?.Trim();
+            return string.IsNullOrEmpty(value) ? null : value;
+        }
+
+        return new FunctionSettings(
+            Value(KustoQueryUriSetting)?.TrimEnd('/'),
+            Value(KustoDatabaseSetting),
+            Value(KeyVaultUriSetting),
+            Value(AnthropicSecretNameSetting),
+            Value(EventHubNamespaceSetting),
+            Value(EventHubNameSetting),
+            Value(CallerRoleSetting))
+        {
+            DataExplorerClusterId = Value(DataExplorerClusterIdSetting),
+            BaselineModel = Value(BaselineModelSetting),
+            CallHandlerSource = Value(CallHandlerSourceSetting),
+            FoundryEmbeddingsUri = Value(FoundryEmbeddingsUriSetting)
+        };
+    }
+
+    public static string Required(string? value, string settingName)
+        => !string.IsNullOrWhiteSpace(value)
+            ? value
+            : throw new InvalidOperationException(
+                $"The app setting {settingName} is not set, so this function cannot reach what it names. The Call Handler deploy step sets it.");
+}

@@ -1,0 +1,31 @@
+using System.Threading.Tasks;
+using eve.Data;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Logging;
+
+namespace eve.Functions;
+
+// read_logs' HTTP entry point, on the route Eve MCP's tool calls; anonymous at the host because Easy Auth validates the token and CheckCaller refuses the rest.
+public sealed class ReadLogsFunctions
+{
+    private readonly ReadLogs _readLogs;
+    private readonly FunctionSettings _settings;
+    private readonly ILogger<ReadLogsFunctions> _log;
+
+    public ReadLogsFunctions(ReadLogs readLogs, FunctionSettings settings, ILogger<ReadLogsFunctions> log)
+    {
+        _readLogs = readLogs;
+        _settings = settings;
+        _log = log;
+    }
+
+    [Function(LogQuery.ReadLogsFunctionName)]
+    public Task<IActionResult> ReadLogsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = eve.Providers.FunctionAppRoutes.FunctionsItem + "/" + LogQuery.ReadLogsFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, LogQuery.ReadLogsFunctionName,
+            (body, token) => _readLogs.ReadAsync(body, token),
+            context.CancellationToken);
+}

@@ -1,0 +1,916 @@
+{
+  "saidAt": "2026-10-06T03:30:00Z",
+  "timeZone": "America/Denver",
+  "cases": [
+    {
+      "id": "spike-01",
+      "prompt": "Maya invited me to dinner tonight.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | who: Maya | what: dinner, invited | when: Mon 2026-10-05 20:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "who",
+          "finding": "the speaker"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Mon 2026-10-05 20:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "today"
+        },
+        {
+          "question": "subject",
+          "finding": "social"
+        }
+      ]
+    },
+    {
+      "id": "spike-02",
+      "prompt": "What are my dogs' names?",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "question | about me | what: dogs, names"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "who",
+          "finding": "the speaker"
+        },
+        {
+          "question": "kind",
+          "finding": "question"
+        },
+        {
+          "question": "subject",
+          "finding": "pets"
+        },
+        {
+          "question": "when, tense",
+          "finding": "present"
+        },
+        {
+          "question": "what, words",
+          "finding": "dogs, names"
+        },
+        {
+          "question": "what, phrases",
+          "finding": "dogs names"
+        },
+        {
+          "question": "relationship",
+          "finding": "has"
+        },
+        {
+          "question": "telling or asking",
+          "finding": "asking"
+        },
+        {
+          "question": "possession",
+          "finding": "the speaker has dogs"
+        }
+      ]
+    },
+    {
+      "id": "spike-03",
+      "prompt": "I booked service for the truck on Thursday 10/8.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | what: service, truck, booked | when: Thu 2026-10-08 00:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Thu 2026-10-08 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "in 3 days"
+        },
+        {
+          "question": "subject",
+          "finding": "car"
+        }
+      ]
+    },
+    {
+      "id": "spike-04",
+      "prompt": "Mo and I are grabbing coffee.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | who: Mo | what: coffee, grabbing"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "who",
+          "finding": "the speaker"
+        },
+        {
+          "question": "subject",
+          "finding": "social"
+        }
+      ]
+    },
+    {
+      "id": "spike-05",
+      "prompt": "The landlord is filing an insurance claim for the water damage.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about someone else | what: landlord, insurance, claim"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "someone else"
+        },
+        {
+          "question": "subject",
+          "finding": "home"
+        }
+      ]
+    },
+    {
+      "id": "spike-06",
+      "prompt": "Where did I live before Denver?",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "question | about me | what: live | where: Denver"
+        },
+        {
+          "question": "kind",
+          "finding": "question"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "where",
+          "finding": "Denver"
+        },
+        {
+          "question": "subject",
+          "finding": "home"
+        }
+      ]
+    },
+    {
+      "id": "spike-07",
+      "prompt": "I finished assignment 5 for CS101.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | what: finished"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "who",
+          "finding": "the speaker"
+        }
+      ]
+    },
+    {
+      "id": "spike-08",
+      "prompt": "I think I like their older albums less now.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | what: older, albums, less"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "subject",
+          "finding": "music"
+        }
+      ]
+    },
+    {
+      "id": "spike-09",
+      "prompt": "What's the capital of France?",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "question | about the world | what: capital | where: France"
+        },
+        {
+          "question": "kind",
+          "finding": "question"
+        },
+        {
+          "question": "about",
+          "finding": "the world"
+        },
+        {
+          "question": "where",
+          "finding": "France"
+        }
+      ]
+    },
+    {
+      "id": "spike-10",
+      "prompt": "Hey, good morning.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "small talk | about the world | what: good"
+        },
+        {
+          "question": "kind",
+          "finding": "small talk"
+        },
+        {
+          "question": "about",
+          "finding": "the world"
+        }
+      ]
+    },
+    {
+      "id": "harder-01-negation",
+      "prompt": "I don't want to take the dogs to the vet on Friday.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | what: dogs, vet, want | when: Fri 2026-10-09 00:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Fri 2026-10-09 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "in 4 days"
+        },
+        {
+          "question": "subject",
+          "finding": "pets"
+        }
+      ]
+    },
+    {
+      "id": "harder-02-change-of-mind",
+      "prompt": "I used to love that band but I don't listen to them anymore.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | what: band, anymore, used"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "subject",
+          "finding": "music"
+        }
+      ]
+    },
+    {
+      "id": "harder-03-two-times",
+      "prompt": "Maya called yesterday about dinner next Friday.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about someone else | who: Maya | what: dinner, called | when: Fri 2026-10-09 00:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "someone else"
+        },
+        {
+          "question": "who",
+          "finding": "Maya"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Fri 2026-10-09 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "in 4 days"
+        },
+        {
+          "question": "subject",
+          "finding": "social"
+        }
+      ]
+    },
+    {
+      "id": "harder-04-nickname",
+      "prompt": "Mo's real name is Maureen.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about someone else | who: Maureen, Mo | what: real, name"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "someone else"
+        },
+        {
+          "question": "who",
+          "finding": "Maureen"
+        },
+        {
+          "question": "who",
+          "finding": "Maureen"
+        }
+      ]
+    },
+    {
+      "id": "harder-05-place",
+      "prompt": "I moved back to Denver from Tulsa in 2019.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | what: back, moved | where: Denver, Tulsa"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "where",
+          "finding": "Denver"
+        },
+        {
+          "question": "where",
+          "finding": "Denver"
+        }
+      ]
+    },
+    {
+      "id": "harder-06-because",
+      "prompt": "I made the appointment because the truck broke down.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | what: appointment, truck, broke | why: the truck broke down"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "why",
+          "finding": "the truck broke down"
+        },
+        {
+          "question": "subject",
+          "finding": "car"
+        }
+      ]
+    },
+    {
+      "id": "harder-07-someone-else",
+      "prompt": "My sister started a new job at the hospital.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about someone else | what: sister, new, job"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "someone else"
+        },
+        {
+          "question": "subject",
+          "finding": "work"
+        }
+      ]
+    },
+    {
+      "id": "harder-08-request",
+      "prompt": "Please remind me to call the landlord tomorrow.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "request | about me | what: landlord, remind, call | when: Tue 2026-10-06 00:00"
+        },
+        {
+          "question": "kind",
+          "finding": "request"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Tue 2026-10-06 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "in 1 day"
+        },
+        {
+          "question": "subject",
+          "finding": "home"
+        }
+      ]
+    },
+    {
+      "id": "harder-09-rambling",
+      "prompt": "Maya says the weather holds but I would rather take the truck back.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | who: Maya | what: weather, truck, back"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "who",
+          "finding": "the speaker"
+        },
+        {
+          "question": "subject",
+          "finding": "car"
+        }
+      ]
+    },
+    {
+      "id": "harder-10-nonsense",
+      "prompt": "Asdf qwerty.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about someone else | who: Asdf | what: qwerty"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "someone else"
+        },
+        {
+          "question": "who",
+          "finding": "Asdf"
+        }
+      ]
+    },
+    {
+      "id": "when-today",
+      "prompt": "Let's do it today.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about the world | when: Mon 2026-10-05 00:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "the world"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Mon 2026-10-05 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "today"
+        }
+      ]
+    },
+    {
+      "id": "when-tonight",
+      "prompt": "Dinner is tonight.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about the world | what: dinner | when: Mon 2026-10-05 20:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "the world"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Mon 2026-10-05 20:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "today"
+        },
+        {
+          "question": "subject",
+          "finding": "social"
+        }
+      ]
+    },
+    {
+      "id": "when-this-morning",
+      "prompt": "I finished it this morning.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | what: finished | when: Mon 2026-10-05 09:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Mon 2026-10-05 09:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "today"
+        }
+      ]
+    },
+    {
+      "id": "when-tomorrow",
+      "prompt": "Call me tomorrow.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "request | about me | what: call | when: Tue 2026-10-06 00:00"
+        },
+        {
+          "question": "kind",
+          "finding": "request"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "who",
+          "finding": "the speaker"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Tue 2026-10-06 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "in 1 day"
+        }
+      ]
+    },
+    {
+      "id": "when-yesterday",
+      "prompt": "I saw him yesterday.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | what: saw | when: Sun 2026-10-04 00:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Sun 2026-10-04 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "1 day ago"
+        }
+      ]
+    },
+    {
+      "id": "when-last-week",
+      "prompt": "We talked about it last week.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | what: talked | when: Mon 2026-09-28 00:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Mon 2026-09-28 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "7 days ago"
+        }
+      ]
+    },
+    {
+      "id": "when-next-friday",
+      "prompt": "Dinner with Mo next Friday.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about someone else | who: Mo | what: dinner | when: Fri 2026-10-09 00:00 | how: mo next"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "someone else"
+        },
+        {
+          "question": "who",
+          "finding": "Mo"
+        },
+        {
+          "question": "who",
+          "finding": "Mo"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Fri 2026-10-09 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "in 4 days"
+        },
+        {
+          "question": "how",
+          "finding": "mo next"
+        },
+        {
+          "question": "subject",
+          "finding": "social"
+        }
+      ]
+    },
+    {
+      "id": "when-in-two-weeks",
+      "prompt": "The lease is up in two weeks.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about the world | what: lease, two | when: Mon 2026-10-19 00:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "the world"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Mon 2026-10-19 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "in 14 days"
+        },
+        {
+          "question": "subject",
+          "finding": "home"
+        }
+      ]
+    },
+    {
+      "id": "when-slash-date",
+      "prompt": "I booked service for 10/8.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | what: service, booked | when: Thu 2026-10-08 00:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Thu 2026-10-08 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "in 3 days"
+        },
+        {
+          "question": "subject",
+          "finding": "car"
+        }
+      ]
+    },
+    {
+      "id": "when-month-name",
+      "prompt": "My birthday is October 8.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about me | what: birthday | when: Thu 2026-10-08 00:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "me"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Thu 2026-10-08 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "in 3 days"
+        },
+        {
+          "question": "subject",
+          "finding": "family"
+        }
+      ]
+    },
+    {
+      "id": "when-day-disagrees",
+      "prompt": "The appointment is on Monday 10/8.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about the world | what: appointment | when: Thu 2026-10-08 00:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "the world"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Thu 2026-10-08 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "in 3 days"
+        },
+        {
+          "question": "subject",
+          "finding": "health"
+        }
+      ]
+    },
+    {
+      "id": "when-nearest-year",
+      "prompt": "Her birthday is January 3.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about someone else | what: birthday | when: Sun 2027-01-03 00:00"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "someone else"
+        },
+        {
+          "question": "when, happens",
+          "finding": "Sun 2027-01-03 00:00"
+        },
+        {
+          "question": "when, distance",
+          "finding": "in 90 days"
+        },
+        {
+          "question": "subject",
+          "finding": "family"
+        }
+      ]
+    },
+    {
+      "id": "when-none",
+      "prompt": "Nothing about time here.",
+      "expected": [
+        {
+          "question": "summary",
+          "finding": "statement | about the world | what: time, nothing"
+        },
+        {
+          "question": "kind",
+          "finding": "statement"
+        },
+        {
+          "question": "about",
+          "finding": "the world"
+        }
+      ]
+    }
+  ]
+}

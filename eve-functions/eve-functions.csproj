@@ -1,0 +1,102 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The function app: Prepare, fnEnrich, fnGenerate and Transcribe, the stages every turn shares,
+    run in Azure as the app's own identity while eve-interface runs on a desktop.
+
+    Linux, because Flex Consumption is Linux-only. AnyCPU rather than the x64/ARM64 platforms the
+    WinUI app declares, which is why the solution builds it without a platform mapping.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AzureFunctionsVersion>v4</AzureFunctionsVersion>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>eve.Functions</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Azure.Functions.Worker" Version="2.0.0" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Sdk" Version="2.0.5" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Http" Version="3.3.0" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore" Version="2.0.2" />
+
+    <!--
+      embed_turn's trigger: it reads the records hub on its own consumer group, so a turn is embedded after send_event returns.
+      The same package and version embed_entities ran on, restored on the owner's machine on 2026-12-01.
+    -->
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.EventHubs" Version="6.5.0" />
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+
+    <!--
+      The event hub client the shared log writer sends on: the app's narration belongs in the Logs
+      table beside the rest of the turn.
+    -->
+    <PackageReference Include="Azure.Messaging.EventHubs" Version="5.12.2" />
+
+    <!--
+      Process reads the Anthropic key from Key Vault as the function app's managed identity, with the
+      key cached per warm worker and re-read once when Anthropic refuses a cached one.
+    -->
+    <PackageReference Include="Azure.Security.KeyVault.Secrets" Version="4.7.0" />
+  </ItemGroup>
+
+  <!--
+    THE SHARED SOURCE, LINKED RATHER THAN COPIED, AND GLOBBED RATHER THAN NAMED.
+
+    Linking keeps the function app's log lines the same shape as the desktop's, which
+    is the whole point of one Logs table: a query by TurnId has to read a turn across every component
+    that touched it. Linked rather than pulled in as a project reference because eve-interface is a
+    WinUI app that builds x64/ARM64, and this is an AnyCPU Linux Function App. There is no build of
+    the one that this could reference.
+
+    IT USED TO NAME FOUR FILES, AND THAT IS WHY THIS PROJECT STOPPED COMPILING. AppLog was linked;
+    LogLevels, which AppLog asks on every line, moved out of AppLog.cs and into Data/LogRecord.cs
+    when Logs stopped holding repetitive INFO, and Data/LogRecord.cs was not on the list. Seven
+    CS0103s, from a refactor that touched neither this project nor the file it broke. Nothing noticed
+    for a day, because the desktop solution builds clean without this project and the C# suite did
+    not compile it.
+
+    A hand-maintained list of
+    filenames is a list that has to be edited by whoever moves a type, and the person moving a type
+    has no reason to look in here. A glob has no such requirement: a type that moves between files
+    under Data/ is still under Data/.
+  -->
+
+  <ItemGroup>
+    <Compile Include="..\eve-interface\Diagnostics\*.cs" LinkBase="Shared\Diagnostics" />
+    <Compile Include="..\eve-interface\Data\*.cs" LinkBase="Shared\Data" />
+
+    <!--
+      The desktop Purge's tables and commands, linked so a test case's Purge step in the function app
+      empties exactly what the Data page's Transcripts and Graph boxes empty, with the same command text.
+    -->
+    <Compile Include="..\eve-interface\Purge\PurgeRecordedData.cs" LinkBase="Shared\Purge" />
+
+    <!--
+      What Data/ reaches for. The stores under Data/ take a CachingTokenCredential, and EnrichmentRecall
+      is typed in PromptInterpretation and Enrichment, which live under Providers/.
+    -->
+    <Compile Include="..\eve-interface\Azure\CachingTokenCredential.cs" LinkBase="Shared\Azure" />
+    <Compile Include="..\eve-interface\Providers\*.cs" LinkBase="Shared\Providers" />
+
+    <!--
+      LogDetail and AnsweringModels sit at the ROOT of eve-interface rather than under Data/, and are
+      both read from files under Data/ and Providers/. The glob above cannot see either, and it is not widened to the root,
+      because the root of eve-interface holds WinUI code-behind that cannot cross to Linux.
+    -->
+    <Compile Include="..\eve-interface\LogDetail.cs" LinkBase="Shared\Data" />
+    <Compile Include="..\eve-interface\AnsweringModels.cs" LinkBase="Shared\Data" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <None Update="host.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="local.settings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+</Project>

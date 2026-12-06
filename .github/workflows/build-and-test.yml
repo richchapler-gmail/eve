@@ -1,0 +1,38 @@
+# Every push built and tested on Windows as test.ps1 does, so a change that does not compile is found before the owner's Update.
+# eve-documentation/DECISIONS.md#decision-every-push-is-built-and-tested-on-github
+name: build and test
+
+# On push only, since a pull request's checks are its head commit's, and running on both billed every push twice at the Windows runner's double rate;
+# a push that touches only the build's notes is not built.
+on:
+  push:
+    paths-ignore:
+      - 'eve-documentation/**'
+      - '**/*.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-and-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: test.ps1
+        shell: pwsh
+        run: ./test.ps1 --logger "trx;LogFileName=eve-tests.trx" --results-directory TestResults
+      - name: keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eve-tests
+          path: TestResults/*.trx
+          if-no-files-found: ignore

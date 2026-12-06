@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Azure.Core;
+
+
+namespace eve.Deploy;
+
+// Eve's database schema as one ARM database script; the table and function rows after it confirm what it made and run what it cannot hold.
+// eve-documentation/DECISIONS.md#decision-the-database-schema-is-one-arm-script
+public sealed class DeployDataExplorerSchema : IDeployStep
+{
+    public const string StepId = "data-explorer-schema";
+    public const string Title = "Data Explorer Schema";
+
+    private const string TemplateResource = "eve.Deploy.azure-data-explorer-schema.json";
+    private const string ClusterApiVersion = "2023-08-15";
+
+    private readonly Func<string, TokenCredential> _credentialFactory;
+
+    public DeployDataExplorerSchema(Func<string, TokenCredential> credentialFactory)
+    {
+        _credentialFactory = credentialFactory;
+    }
+
+    public string Id => StepId;
+
+    string IDeployStep.Title => Title;
+
+    public string? ExpectedName(DeployContext context) => DataExplorerSchemaScript.ScriptName;
+
+    public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(60);
+
+    private static string ScriptUri(DeployContext context)
+        => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{context.PermanentResourceGroupName}" +
+           $"/providers/Microsoft.Kusto/clusters/{DeployAzureDataExplorer.ClusterName(context)}/databases/{DeployAzureDataExplorer.DatabaseName(context)}" +
+           $"/scripts/{DataExplorerSchemaScript.ScriptName}?api-version={ClusterApiVersion}";
+
+    public static string Content(DeployContext context) => DataExplorerSchemaScript.Content(DataExplorerSchemaScript.Commands(context.FoundryAccountName));
+
+    public static Dictionary<string, string> TemplateParameters(DeployContext context, string content) => new()
+    {
+        ["clusterName"] = DeployAzureDataExplorer.ClusterName(context),
+        ["databaseName"] = DeployAzureDataExplorer.DatabaseName(context),
+        ["scriptName"] = DataExplorerSchemaScript.ScriptName,
+        ["scriptContent"] = content,
+        ["forceUpdateTag"] = DataExplorerSchemaScript.Tag(content)
+    };
+
+    // The script in place is this script when its tag is this script's hash and it last ran to the end.
+    public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
+        => DeployProbe.GuardAsync(async () =>
+        {
+            context.Validate();
+            using var http = await DeployArmCredential.CreateClientAsync(_credentialFactory(context.TenantId), TimeSpan.FromSeconds(30), cancellationToken);
+            string tag = DataExplorerSchemaScript.Tag(Content(context));
+            using var response = await http.GetAsync(ScriptUri(context), cancellationToken);
+            var evidence = new List<string> { $"GET scripts/{DataExplorerSchemaScript.ScriptName} -> {(int)response.StatusCode}" };
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return DeployStepPresence.Missing(DataExplorerSchemaScript.ScriptName).Showing([.. evidence]);
+
+            var (liveTag, state) = Read(await response.Content.ReadAsStringAsync(cancellationToken));
+            evidence.Add($"forceUpdateTag {liveTag ?? "absent"}, this script's {tag}; provisioningState {state ?? "absent"}");
+            if (!string.Equals(liveTag, tag, StringComparison.Ordinal))
+                return DeployStepPresence.Differs($"the schema script in place is not this one ({liveTag ?? "no tag"}, this one {tag})").Showing([.. evidence]);
+            if (!string.Equals(state, "Succeeded", StringComparison.OrdinalIgnoreCase))
+                return DeployStepPresence.Differs($"the schema script last ended {state ?? "unread"}").Showing([.. evidence]);
+            return DeployStepPresence.Exists($"{DataExplorerSchemaScript.ScriptName} {tag}").Showing([.. evidence]);
+        });
+
+    public static (string? Tag, string? State) Read(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        if (!document.RootElement.TryGetProperty("properties", out var properties) || properties.ValueKind != JsonValueKind.Object)
+            return (null, null);
+        string? Text(string name) => properties.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        return (Text("forceUpdateTag"), Text("provisioningState"));
+    }
+
+    public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        context.Validate();
+
+        try
+        {
+            using var http = await DeployArmCredential.CreateClientAsync(_credentialFactory(context.TenantId), TimeSpan.FromMinutes(2), cancellationToken);
+            var commands = DataExplorerSchemaScript.Commands(context.FoundryAccountName);
+            string content = DataExplorerSchemaScript.Content(commands);
+            string tag = DataExplorerSchemaScript.Tag(content);
+            log.Step($"Applying {LogDetail.Plural(commands.Count, "command")} as one database script, {LogDetail.Plural(content.Length, "char")}, tag {tag}");
+
+            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, content));
+            await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-{DataExplorerSchemaScript.ScriptName}", body, TimeSpan.FromMinutes(20), log, cancellationToken);
+
+            string summary = $"{DataExplorerSchemaScript.ScriptName} applied, tag {tag}";
+            log.Success(summary);
+            return DeployStepResult.Ok(summary, new Dictionary<string, string>
+            {
+                ["Name"] = DataExplorerSchemaScript.ScriptName,
+                ["Commands"] = commands.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["Tag"] = tag
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            log.Error("The schema script was cancelled.");
+            return DeployStepResult.Failed("Cancelled");
+        }
+        catch (Exception ex)
+        {
+            log.Error($"The schema script failed: {ex.Message}");
+            return DeployStepResult.Failed(ex.Message);
+        }
+    }
+}

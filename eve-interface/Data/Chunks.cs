@@ -1,0 +1,79 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace eve.Data;
+
+// One Chunks row as embed_turn sends it to the records hub: one chunk of one speaker's summary, what kind of chunk it is, its place in that summary
+// and its own vector, so recall can match one chunk rather than a turn's whole summary. eve-documentation/DECISIONS.md#decision-a-summary-is-kept-a-chunk-a-row-in-one-table
+// Author is TranscriptLanes' UserSummary or EveSummary, as TranscriptEntities names a summary's speaker.
+public sealed record ChunkRecord(
+    string TranscriptId, string UserId, string Author, int Position, string Chunk, IReadOnlyList<double> Embedding, System.DateTimeOffset Created, string Kind);
+
+// One chunk as Transcripts shows it: its place, its words, its kind and its vector's first numbers.
+public sealed record ChunkShown(int Position, string Chunk, string VectorStart, string Kind = ChunkKinds.Fact)
+{
+    public string Tip => $"{Kind}: {VectorStart}";
+}
+
+// One line of a summary as the summarizer marks it: what kind of chunk it is and what it says.
+public sealed record ChunkLine(string Kind, string Text);
+
+// What a chunk is: something so, something thought, something liked or wanted, or something meant to be done.
+public static class ChunkKinds
+{
+    public const string Fact = "fact";
+    public const string Opinion = "opinion";
+    public const string Preference = "preference";
+    public const string Plan = "plan";
+
+    public static readonly IReadOnlyList<string> All = [Fact, Opinion, Preference, Plan];
+}
+
+public static class Chunks
+{
+    // A page's list of one speaker's chunks as Data Explorer packs it, in their place order; anything unreadable reads as none.
+    public static IReadOnlyList<ChunkShown> Read(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return [];
+        try
+        {
+            return (System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonArray ?? [])
+                .OfType<System.Text.Json.Nodes.JsonObject>()
+                .Select(item => new ChunkShown(
+                    item["Position"] is System.Text.Json.Nodes.JsonValue position && position.TryGetValue(out int place) ? place : 0,
+                    item["Chunk"]?.ToString() ?? string.Empty,
+                    item["VectorStart"]?.ToString() ?? string.Empty,
+                    item["Kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact))
+                .Where(chunk => chunk.Chunk.Length > 0)
+                .OrderBy(chunk => chunk.Position)
+                .ToArray();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
+
+    // A summary's chunks, one to a line as the model writes them, each marked with its kind, "opinion: the owner thinks…"; a list marker is taken
+    // off, a heading line such as "Salient facts:" left out since it introduces the chunks rather than being one, and an unmarked line read as a
+    // fact.
+    public static IReadOnlyList<ChunkLine> Lines(string? summary)
+        => (summary ?? string.Empty).Split('\n')
+            .Select(line => line.Trim().TrimStart('-', '*', '•').Trim())
+            .Where(line => line.Length > 0 && !line.EndsWith(':'))
+            .Select(Marked)
+            .Where(line => line.Text.Length > 0)
+            .ToArray();
+
+    // The chunks' words alone, as a one-line summary shows them.
+    public static IReadOnlyList<string> Of(string? summary) => Lines(summary).Select(line => line.Text).ToArray();
+
+    private static ChunkLine Marked(string line)
+    {
+        int colon = line.IndexOf(':');
+        if (colon > 0 && ChunkKinds.All.FirstOrDefault(kind => string.Equals(kind, line[..colon].Trim(), System.StringComparison.OrdinalIgnoreCase)) is { } kind)
+            return new ChunkLine(kind, line[(colon + 1)..].Trim());
+        return new ChunkLine(ChunkKinds.Fact, line);
+    }
+}

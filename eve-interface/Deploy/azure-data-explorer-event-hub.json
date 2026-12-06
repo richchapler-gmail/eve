@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Azure Data Explorer's own reader on the Event Hub: every record lands whole in EventHubRecords, and update policies route it to Transcripts or Logs and extract Nodes and Edges. It reads as the cluster's system-assigned identity."
+  },
+  "parameters": {
+    "clusterName": { "type": "string" },
+    "databaseName": { "type": "string" },
+    "dataConnectionName": { "type": "string" },
+    "location": { "type": "string" },
+    "eventHubResourceId": { "type": "string" },
+    "consumerGroupName": { "type": "string" },
+    "tableName": { "type": "string" },
+    "mappingRuleName": { "type": "string" }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Kusto/clusters/databases/dataConnections",
+      "apiVersion": "2023-08-15",
+      "name": "[format('{0}/{1}/{2}', parameters('clusterName'), parameters('databaseName'), parameters('dataConnectionName'))]",
+      "location": "[parameters('location')]",
+      "kind": "EventHub",
+      "properties": {
+        "eventHubResourceId": "[parameters('eventHubResourceId')]",
+        "consumerGroup": "[parameters('consumerGroupName')]",
+        "tableName": "[parameters('tableName')]",
+        "mappingRuleName": "[parameters('mappingRuleName')]",
+        "dataFormat": "MULTIJSON",
+        "compression": "None",
+        "databaseRouting": "Single",
+        "managedIdentityResourceId": "[resourceId('Microsoft.Kusto/clusters', parameters('clusterName'))]"
+      }
+    }
+  ]
+}

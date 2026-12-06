@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+
+namespace eve.Data;
+
+// A keyword shows a neighbourhood of a stated radius, one hop by default, because the graph has a hub and an unbounded walk returns nearly all of it.
+// The speaker is reached but never expanded through: eve-documentation/DECISIONS.md#decision-graph-traversal-reaches-the-speaker-but-never-expands-through-it.
+public static class GraphKeywordFilter
+{
+    // Every node id within maxHops of a node whose text matches the keyword, following edges in both directions; the matched nodes are hop 0.
+    // Null for an empty keyword means no filter and stays distinct from the empty set; maxHops below 1 becomes 1, with no upper clamp.
+    public const int DefaultMaxHops = 1;
+
+    // The seeds and the reach, kept apart, because the view draws a match large and red and needs to know which nodes the keyword named.
+    public sealed record GraphKeywordReach(
+        IReadOnlyCollection<string> Matched,
+        IReadOnlyCollection<string> Reached);
+
+    // The set of ids within maxHops, without saying which of them the keyword named. Kept because
+    // most callers and most guards only ever ask the membership question.
+    public static IReadOnlyCollection<string>? ReachableFrom(
+        GraphSnapshot? snapshot,
+        string? keyword,
+        int maxHops = DefaultMaxHops,
+        bool expandThroughSpeaker = false)
+        => Reach(snapshot, keyword, maxHops, expandThroughSpeaker)?.Reached;
+
+    public static GraphKeywordReach? Reach(
+        GraphSnapshot? snapshot,
+        string? keyword,
+        int maxHops = DefaultMaxHops,
+        bool expandThroughSpeaker = false)
+    {
+        if (snapshot is null)
+            return null;
+
+        string needle = (keyword ?? string.Empty).Trim();
+
+        if (needle.Length == 0)
+            return null;
+
+        // The seeds: case-insensitive substring over label, normalized key and type, because the box is a find and not a query language.
+        var seeds = new List<string>();
+
+        foreach (var node in snapshot.Nodes)
+        {
+            if (Matches(node.Label, needle) ||
+                Matches(node.NormalizedKey, needle) ||
+                Matches(node.NodeType, needle))
+            {
+                seeds.Add(node.Id);
+            }
+        }
+
+        if (seeds.Count == 0)
+            return new GraphKeywordReach(Array.Empty<string>(), Array.Empty<string>());
+
+        // Adjacency, built once per call because the snapshot is replaced wholesale on every read and a cache would draw a stale graph.
+        var adjacency = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        foreach (var edge in snapshot.Edges)
+        {
+            if (string.IsNullOrEmpty(edge.SourceNodeId) || string.IsNullOrEmpty(edge.TargetNodeId))
+                continue;
+
+            Link(adjacency, edge.SourceNodeId, edge.TargetNodeId);
+            Link(adjacency, edge.TargetNodeId, edge.SourceNodeId);
+        }
+
+        // Breadth-first, a whole level at a time, so the count means hops rather than queue pops; iterative because maxHops has no upper clamp.
+        var reached = new HashSet<string>(seeds, StringComparer.Ordinal);
+        var frontier = new List<string>(seeds);
+        int hops = Math.Max(1, maxHops);
+
+        // The speaker is matched on the key as well as the id, because a Nodes row's id can be a hash while its NormalizedKey is `user`.
+        var speakers = new HashSet<string>(StringComparer.Ordinal);
+
+        if (!expandThroughSpeaker)
+        {
+            foreach (var node in snapshot.Nodes)
+            {
+                if (string.Equals(node.NormalizedKey, GraphSpeaker.CanonicalKey, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(node.Id, GraphSpeaker.CanonicalKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    speakers.Add(node.Id);
+                }
+            }
+
+            // A seed expands normally even when it is the speaker, since typing user asks for the speaker's neighbourhood.
+            speakers.ExceptWith(seeds);
+        }
+
+        for (int hop = 1; hop <= hops && frontier.Count > 0; hop++)
+        {
+            var next = new List<string>();
+
+            foreach (string current in frontier)
+            {
+                // Reached, not expanded through: the speaker is already in `reached`, so it is still drawn and only the walk out of it stops.
+                if (speakers.Contains(current))
+                    continue;
+
+                if (!adjacency.TryGetValue(current, out var neighbours))
+                    continue;
+
+                foreach (string neighbour in neighbours)
+                {
+                    // The visited set keeps a cycle from putting a node in a later frontier at a worse distance than it was first found at.
+                    if (reached.Add(neighbour))
+                        next.Add(neighbour);
+                }
+            }
+
+            frontier = next;
+        }
+
+        return new GraphKeywordReach(seeds, reached);
+    }
+
+    private static void Link(Dictionary<string, List<string>> adjacency, string from, string to)
+    {
+        if (!adjacency.TryGetValue(from, out var list))
+        {
+            list = [];
+            adjacency[from] = list;
+        }
+
+        list.Add(to);
+    }
+
+    private static bool Matches(string? value, string needle)
+        => !string.IsNullOrEmpty(value)
+            && value.Contains(needle, StringComparison.OrdinalIgnoreCase);
+}

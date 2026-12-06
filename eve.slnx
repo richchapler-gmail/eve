@@ -1,0 +1,24 @@
+<Solution>
+  <Configurations>
+    <Platform Name="ARM64" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <!-- FIRST, because a clone has no .suo and Visual Studio starts the first launchable project it finds. -->
+  <Project Path="eve-interface/eve-interface.csproj">
+    <Platform Solution="*|ARM64" Project="ARM64" />
+    <Platform Solution="*|x64" Project="x64" />
+    <Platform Solution="*|x86" Project="x86" />
+    <Deploy />
+  </Project>
+  <Project Path="eve-tests/eve-tests.csproj">
+    <Build Solution="Debug|*" Project="false" />
+  </Project>
+  <Project Path="eve-functions/eve-functions.csproj">
+    <Build Solution="Debug|*" Project="false" />
+  </Project>
+  <!-- A project only so Solution Explorer shows the folder as it is on disk; it holds no code and the solution never builds it. -->
+  <Project Path="eve-documentation/eve-documentation.csproj">
+    <Build Solution="*|*" Project="false" />
+  </Project>
+</Solution>

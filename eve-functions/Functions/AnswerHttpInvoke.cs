@@ -1,0 +1,138 @@
+﻿using System;
+using System.IO;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
+using eve.Data;
+using eve.Diagnostics;
+using eve.Providers;
+
+namespace eve.Functions;
+
+// The ASP.NET Core edge of an invoke: reads the header and body, hands them to AnswerInvoke, and writes its envelope.
+// Kept apart from AnswerInvoke so everything that decides an answer compiles into eve-tests without the Functions host.
+public static class AnswerHttpInvoke
+{
+    public static Task<IActionResult> RunAsync(
+        HttpRequest request,
+        FunctionSettings settings,
+        ILogger log,
+        string functionName,
+        Func<JsonObject, CancellationToken, Task<JsonObject>> work,
+        CancellationToken cancellationToken)
+        => RunNodeAsync(request, settings, log, functionName, async (body, token) => await work(body, token).ConfigureAwait(false), cancellationToken);
+
+    // The same, for a function whose answer is not always an object.
+    public static async Task<IActionResult> RunNodeAsync(
+        HttpRequest request,
+        FunctionSettings settings,
+        ILogger log,
+        string functionName,
+        Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
+        CancellationToken cancellationToken)
+    {
+        string principal = request.Headers[CheckCaller.PrincipalHeader].ToString();
+        using var source = AppLog.From(request.Headers[FunctionAppRoutes.SourceHeader].ToString());
+
+        string bodyText;
+        using (var reader = new StreamReader(request.Body, Encoding.UTF8))
+            bodyText = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+
+        string forwardedUser = request.Headers[TranscribeClient.UserHeader].ToString();
+        string forwardedChannel = request.Headers[TranscribeClient.ChannelHeader].ToString();
+        var answer = await AnswerInvoke.RunNodeAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (answer.StatusCode == 401)
+        {
+            string? reason = answer.Envelope["errors"]?[0]?["message"]?.ToString();
+            log.LogWarning("{Function} refused a caller: {Reason}", functionName, reason);
+            AnswerInvoke.FailureLog?.Warn(FunctionFailureLine.For(functionName, "refused a caller", null, reason), LogTypes.Function);
+        }
+        else if (answer.Fault is not null)
+        {
+            log.LogError(answer.Fault, "{Function} failed.", functionName);
+            AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(functionName, "failed", answer.Fault), LogTypes.Function);
+        }
+
+        return new ContentResult
+        {
+            StatusCode = answer.StatusCode,
+            ContentType = "application/json; charset=utf-8",
+            Content = answer.Envelope.ToJsonString(),
+        };
+    }
+
+    // A streamed invoke: the same caller check and body read, then each piece written and flushed as the work hands it on,
+    // and the envelope a whole invoke would have answered with as the last line. A refused caller gets the whole 401, as RunAsync gives it.
+    public static async Task<IActionResult> StreamAsync(
+        HttpRequest request,
+        FunctionSettings settings,
+        ILogger log,
+        string functionName,
+        Func<JsonObject, Func<string, CancellationToken, Task>, CancellationToken, Task<JsonObject>> work,
+        CancellationToken cancellationToken)
+    {
+        string principal = request.Headers[CheckCaller.PrincipalHeader].ToString();
+        using var source = AppLog.From(request.Headers[FunctionAppRoutes.SourceHeader].ToString());
+        var caller = CheckCaller.Run(principal, settings.CallerRole);
+        var asking = caller.Allowed
+            ? NameAskingUser.Run(caller, request.Headers[TranscribeClient.UserHeader].ToString(), request.Headers[TranscribeClient.ChannelHeader].ToString())
+            : null;
+        string? refusal = !caller.Allowed ? caller.Reason : asking!.IsNoOne ? AskingUser.NoOneReason : null;
+
+        if (refusal is not null)
+        {
+            log.LogWarning("{Function} refused a caller: {Reason}", functionName, refusal);
+            AnswerInvoke.FailureLog?.Warn(FunctionFailureLine.For(functionName, "refused a caller", null, refusal), LogTypes.Function);
+            return new ContentResult
+            {
+                StatusCode = 401,
+                ContentType = "application/json; charset=utf-8",
+                Content = InvokeEnvelope.Refused(refusal).ToJsonString(),
+            };
+        }
+
+        string bodyText;
+        using (var reader = new StreamReader(request.Body, Encoding.UTF8))
+            bodyText = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+
+        var response = request.HttpContext.Response;
+        response.StatusCode = 200;
+        response.ContentType = InvokeStreamLines.ContentType;
+
+        // Without this the host may hold the pieces until the end, which is the whole answer again, later.
+        request.HttpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+        await response.StartAsync(cancellationToken).ConfigureAwait(false);
+
+        JsonObject envelope;
+        try
+        {
+            var output = await work(
+                NameAskingUser.ScopeBody(AnswerInvoke.ReadBody(bodyText), asking!),
+                async (piece, token) =>
+                {
+                    await response.WriteAsync(InvokeStreamLines.Text(piece), token).ConfigureAwait(false);
+                    await response.Body.FlushAsync(token).ConfigureAwait(false);
+                },
+                cancellationToken).ConfigureAwait(false);
+
+            envelope = InvokeEnvelope.Succeeded(output);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            log.LogError(exception, "{Function} failed.", functionName);
+            AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(functionName, "failed", exception), LogTypes.Function);
+            envelope = InvokeEnvelope.Failed(exception);
+        }
+
+        await response.WriteAsync(InvokeStreamLines.Done(envelope), cancellationToken).ConfigureAwait(false);
+        await response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
+        return new EmptyResult();
+    }
+}

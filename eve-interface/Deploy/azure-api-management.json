@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "The API Management gateway that will put an MCP face on Eve's functions. Its system-assigned identity is how the gateway calls the function app; the API and MCP server are API Management MCP Server's."
+  },
+  "parameters": {
+    "serviceName": { "type": "string" },
+    "location": { "type": "string" },
+    "publisherEmail": { "type": "string" },
+    "publisherName": { "type": "string" }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ApiManagement/service",
+      "apiVersion": "2024-05-01",
+      "name": "[parameters('serviceName')]",
+      "location": "[parameters('location')]",
+      "sku": { "name": "Developer", "capacity": 1 },
+      "identity": { "type": "SystemAssigned" },
+      "properties": {
+        "publisherEmail": "[parameters('publisherEmail')]",
+        "publisherName": "[parameters('publisherName')]"
+      }
+    }
+  ]
+}

@@ -1,0 +1,509 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using Azure.Core;
+using eve.Data;
+
+namespace eve.Functions;
+
+// Transcribe's entry points around TranscribeTurn: send_event, embed_turn and embed_entity_vectors, with the knock and the diagnosis.
+// send_event only puts a turn on the hub; embed_turn reads it off on its own consumer group, embeds it and sends the Transcripts row.
+// eve-documentation/DECISIONS.md#decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub
+// The send and the Event Hub connection are injected, so the whole entry point is tested without a hub.
+public sealed class TranscribeEntryPoints
+{
+    // The audience Azure Event Hubs documents for Entra tokens; the function app holds Azure Event Hubs Data Sender on the namespace.
+    public const string EventHubScope = "https://eventhubs.azure.net/.default";
+
+    // Generous for a cold socket and short enough that a wedged hop cannot hold a worker for a turn nobody is waiting on.
+    public static readonly TimeSpan HopTimeout = TimeSpan.FromSeconds(30);
+
+    private readonly NonRetryingKustoClient _kusto;
+    private readonly TokenCredential _credential;
+    private readonly HttpClient _http;
+    private readonly FunctionSettings _settings;
+    private readonly Func<byte[], CancellationToken, Task> _send;
+    private readonly bool _embedEntitiesAfterSend;
+    private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task>? _sendMany;
+
+    // How long a live turn's embed_entity_vectors waits for the turn to land, two of the hub's ten-second batches and room for its policies.
+    public static readonly TimeSpan EntityVectorsWait = TimeSpan.FromSeconds(60);
+
+    // embed_text as this app calls it, which embed_turn and a trial's history load share.
+    public EmbedTexts Embed { get; }
+
+    // embed_entity_vectors as this app calls it, on its own route and after a live turn's send.
+    public EmbedEntityVectors EntityVectors { get; }
+
+    public TranscribeEntryPoints(
+        NonRetryingKustoClient kusto,
+        TokenCredential credential,
+        HttpClient http,
+        FunctionSettings settings,
+        Func<byte[], CancellationToken, Task> send,
+        EmbedTexts? embed = null,
+        bool embedEntitiesAfterSend = false,
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendMany = null,
+        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null)
+    {
+        _summarize = summarize;
+        _kusto = kusto ?? throw new ArgumentNullException(nameof(kusto));
+        _credential = credential ?? throw new ArgumentNullException(nameof(credential));
+        _http = http ?? throw new ArgumentNullException(nameof(http));
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _send = send ?? throw new ArgumentNullException(nameof(send));
+        _sendMany = sendMany;
+        Embed = embed ?? new EmbedTexts(new EmbedText(http, credential, settings.FoundryEmbeddingsUri).EmbedAsync);
+        EntityVectors = new EmbedEntityVectors(QueryRowsAsync, Embed, _send, sendMany: sendMany);
+        _embedEntitiesAfterSend = embedEntitiesAfterSend;
+    }
+
+    // A speaker's words and the turn's id to the model that boils them to chunks; null where no model is reached, as in tests that need none.
+    private readonly Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? _summarize;
+
+    // The record send_event puts on the hub: the completed turn, its channel and whether its nouns and places are embedded after, which embed_turn
+    // reads; Data Explorer routes no table from it.
+    public const string TurnKind = "turn";
+
+    // How many turns embed_turn embeds at once from one batch, so a history load does not ask Foundry for hundreds of vectors together.
+    public const int TurnsEmbeddedAtOnce = 8;
+
+    // send_event's work: the turn completed, its ids minted for a gateway turn, and put on the hub as one turn record; nothing is embedded here.
+    // The user, when the gateway names one, is the signed-in person the turn is recorded under. A trial's history load passes embedEntities false,
+    // since it embeds a question's entities once when every turn has landed.
+    public async Task<JsonObject> SendTurnAsync(JsonObject body, string? channel, string? user, bool embedEntities, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        var clock = Stopwatch.StartNew();
+
+        JsonObject completed;
+        JsonObject row;
+        try
+        {
+            var turn = body["turn"] is null ? body : TranscribeTurn.ReadTurn(body["turn"]);
+            completed = TranscribeTurn.CompleteTurn(turn, channel, user, DateTimeOffset.UtcNow);
+            row = TranscribeTurn.BuildRow(completed);
+        }
+        catch (TranscribeRecordError error)
+        {
+            return new JsonObject
+            {
+                ["ok"] = false,
+                ["turnId"] = string.Empty,
+                ["failure"] = new JsonObject { ["step"] = "build", ["message"] = error.Message },
+            };
+        }
+
+        byte[] bytes = TurnRecordBytes(completed, channel, embedEntities);
+        try
+        {
+            await _send(bytes, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            return new JsonObject
+            {
+                ["ok"] = false,
+                ["turnId"] = JsonKinds.Copy(row["TranscriptId"]),
+                ["bytes"] = bytes.Length,
+                ["failure"] = new JsonObject { ["step"] = "send", ["message"] = ExceptionText.Of(error) },
+            };
+        }
+
+        return new JsonObject
+        {
+            ["ok"] = true,
+            ["turnId"] = JsonKinds.Copy(row["TranscriptId"]),
+            ["exchangeId"] = JsonKinds.Copy(row["ExchangeId"]),
+            ["conversationId"] = JsonKinds.Copy(row["ConversationId"]),
+            ["bytes"] = bytes.Length,
+            ["totalMs"] = clock.ElapsedMilliseconds,
+        };
+    }
+
+    // The turn record's bytes: the completed turn whole, so embed_turn builds the same row send_event checked, and the channel it came on.
+    public static byte[] TurnRecordBytes(JsonObject completed, string? channel, bool embedEntities)
+        => System.Text.Encoding.UTF8.GetBytes(new JsonObject
+        {
+            [TranscribeTurn.RecordKindField] = TurnKind,
+            ["Channel"] = channel,
+            ["EmbedEntities"] = embedEntities,
+            ["Turn"] = completed.DeepClone(),
+        }.ToJsonString());
+
+    // embed_turn's work over one batch off the hub: each turn record embedded and recorded, a few at a time; every other record is not its to read.
+    public async Task<IReadOnlyList<JsonObject>> EmbedTurnsAsync(IEnumerable<string> records, CancellationToken cancellationToken)
+    {
+        var turns = new List<(JsonObject Turn, string? Channel, bool EmbedEntities)>();
+        foreach (string record in records ?? [])
+        {
+            JsonObject? parsed;
+            try
+            {
+                parsed = JsonNode.Parse(record) as JsonObject;
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                continue;
+            }
+            if (parsed is null || JsonKinds.StringOrNull(parsed[TranscribeTurn.RecordKindField]) != TurnKind || parsed["Turn"] is not JsonObject turn)
+                continue;
+            turns.Add((turn, JsonKinds.StringOrNull(parsed["Channel"]), parsed["EmbedEntities"] is not JsonValue flag || !flag.TryGetValue(out bool embed) || embed));
+        }
+
+        var results = new JsonObject[turns.Count];
+        using var gate = new SemaphoreSlim(TurnsEmbeddedAtOnce);
+        await Task.WhenAll(turns.Select(async (turn, index) =>
+        {
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                results[index] = await EmbedTurnAsync(new JsonObject { ["turn"] = turn.Turn.DeepClone() }, turn.Channel, null, turn.EmbedEntities, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        })).ConfigureAwait(false);
+        return results;
+    }
+
+    // embed_turn's work for one turn: the row built, its prompt and response embedded with embed_text, then sent as the Transcripts row, with a
+    // Logs row timing each step; a live turn's nouns and places are embedded after, without the hub's batch waiting on them.
+    public Task<JsonObject> EmbedTurnAsync(JsonObject body, string? channel, CancellationToken cancellationToken)
+        => EmbedTurnAsync(body, channel, null, embedEntities: true, cancellationToken);
+
+    public async Task<JsonObject> EmbedTurnAsync(JsonObject body, string? channel, string? user, bool embedEntities, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        var clock = Stopwatch.StartNew();
+
+        JsonObject row;
+        try
+        {
+            var turn = body["turn"] is null ? body : TranscribeTurn.ReadTurn(body["turn"]);
+            row = TranscribeTurn.BuildRow(TranscribeTurn.CompleteTurn(turn, channel, user, DateTimeOffset.UtcNow));
+        }
+        catch (TranscribeRecordError error)
+        {
+            return new JsonObject
+            {
+                ["ok"] = false,
+                ["turnId"] = string.Empty,
+                ["failure"] = new JsonObject { ["step"] = "build", ["message"] = error.Message },
+            };
+        }
+
+        long built = clock.ElapsedMilliseconds;
+        // Each speaker's summary is asked for and embedded while the raw words are, so it costs the turn no time of its own.
+        var summaries = SummarizeAsync(row, cancellationToken);
+        var embedding = await TranscribeTurn.EmbedResponseAsync(row, Embed, cancellationToken).ConfigureAwait(false);
+        long responseEmbedded = clock.ElapsedMilliseconds;
+        var promptEmbedding = await TranscribeTurn.EmbedPromptAsync(row, Embed, cancellationToken).ConfigureAwait(false);
+        long promptEmbedded = clock.ElapsedMilliseconds;
+        var (summarized, chunks, summarizeMs) = await summaries.ConfigureAwait(false);
+        foreach (var (column, value) in summarized.Where(column => !column.Column.EndsWith("Error", StringComparison.Ordinal)))
+            row[column] = value;
+        long summariesDone = clock.ElapsedMilliseconds;
+        byte[] bytes = TranscribeTurn.RowBytes(row);
+
+        try
+        {
+            await _send(bytes, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            return new JsonObject
+            {
+                ["ok"] = false,
+                ["turnId"] = JsonKinds.Copy(row["TranscriptId"]),
+                ["bytes"] = bytes.Length,
+                ["responseEmbedding"] = embedding,
+                ["failure"] = new JsonObject { ["step"] = "send", ["message"] = ExceptionText.Of(error) },
+            };
+        }
+
+        if (await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false) is { } chunksError)
+            summarized.Add(("ChunksError", chunksError));
+
+        var steps = TranscribeTurn.StepTimings(built, responseEmbedded, summariesDone, clock.ElapsedMilliseconds);
+        steps["embedPromptMs"] = promptEmbedded - responseEmbedded;
+        if (_summarize is not null)
+            steps["summarizeMs"] = summarizeMs;
+        var timingsLog = await WriteTimingsAsync(row, channel, TranscribeTurn.TimingsLine(steps, bytes.Length),
+            JsonKinds.TryReadInteger(steps["totalMs"], out long total) ? total : 0, cancellationToken).ConfigureAwait(false);
+
+        // The turn's nouns and places are found by Data Explorer as the row lands, so their vectors are made once it has, without the caller waiting.
+        if (embedEntities && _embedEntitiesAfterSend && JsonKinds.StringOrNull(row["TranscriptId"]) is { Length: > 0 } turnId)
+            _ = Task.Run(() => EmbedEntitiesAfterSendAsync(row, channel, turnId), CancellationToken.None);
+
+        return new JsonObject
+        {
+            ["ok"] = true,
+            ["turnId"] = JsonKinds.Copy(row["TranscriptId"]),
+            ["exchangeId"] = JsonKinds.Copy(row["ExchangeId"]),
+            ["conversationId"] = JsonKinds.Copy(row["ConversationId"]),
+            ["bytes"] = bytes.Length,
+            ["promptEmbedding"] = promptEmbedding,
+            ["responseEmbedding"] = embedding,
+            ["summaries"] = SummaryOutcome(summarized),
+            ["steps"] = steps,
+            ["timingsLog"] = timingsLog,
+            ["totalMs"] = clock.ElapsedMilliseconds,
+        };
+    }
+
+    // Each speaker's summary and its vector, as the row's columns to set, each chunk of it as a Chunks row with its own vector, and
+    // how long they took; nothing when no model is reached. A summary that fails leaves its lane empty and says why, so the turn is still recorded.
+    private async Task<(List<(string Column, JsonNode? Value)> Columns, List<ChunkRecord> Chunks, long Ms)> SummarizeAsync(JsonObject row, CancellationToken cancellationToken)
+    {
+        var columns = new List<(string Column, JsonNode? Value)>();
+        var chunks = new List<ChunkRecord>();
+        if (_summarize is null)
+            return (columns, chunks, 0);
+        var clock = Stopwatch.StartNew();
+        string turnId = JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty;
+        string userId = JsonKinds.StringOrNull(row["UserId"]) ?? string.Empty;
+        // A chunk is dated when it was said, not when it was summarized, so a chunk's history reads in the order it was told.
+        var said = DateTimeOffset.TryParse(JsonKinds.StringOrNull(row["Timestamp"]), System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var stamped) ? stamped : DateTimeOffset.UtcNow;
+        // Who spoke each side, so each chunk names the person it is about: the person by their name, and eve speaking to them.
+        string person = JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["UserDisplayName"])?.Trim() is { Length: > 0 } named ? named : string.Empty;
+        var speakers = new Dictionary<string, string>
+        {
+            ["Prompt"] = person,
+            ["Response"] = person.Length > 0 ? $"eve, answering {person}" : "eve",
+        };
+        var sides = await Task.WhenAll(new[] { ("Prompt", "PromptSummary", TranscriptLanes.UserSummaryAuthor), ("Response", "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Select(async side =>
+        {
+            string text = JsonKinds.StringOrNull(row[side.Item1]) ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(text))
+                return (side.Item2, Summary: string.Empty, Error: string.Empty, Vector: (JsonNode?)null, Chunks: (IReadOnlyList<ChunkRecord>)[]);
+            (string reply, string error) = await _summarize(turnId, TurnSummary.Prompt(text, speakers[side.Item1]), cancellationToken).ConfigureAwait(false);
+            // The summary column keeps the words alone; the chunks are read from the reply, each with the kind the model marked it with.
+            string summary = TurnSummary.Clean(reply);
+            if (summary.Length == 0)
+                return (side.Item2, Summary: string.Empty, Error: error, Vector: null, Chunks: []);
+            var holder = new JsonObject { [side.Item2] = summary };
+            var embedded = TranscribeTurn.EmbedSummaryAsync(holder, side.Item2, Embed, cancellationToken);
+            var sideChunks = EmbedChunksAsync(turnId, userId, side.Item3, reply, said, cancellationToken);
+            string embedError = JsonKinds.StringOrNull((await embedded.ConfigureAwait(false))["error"]) ?? string.Empty;
+            var (made, chunkError) = await sideChunks.ConfigureAwait(false);
+            string errors = string.Join("; ", new[] { embedError, chunkError }.Where(reason => reason.Length > 0));
+            return (side.Item2, Summary: summary, Error: errors, Vector: holder[side.Item2 + "Embedding"]?.DeepClone(), Chunks: made);
+        })).ConfigureAwait(false);
+        foreach (var side in sides)
+        {
+            columns.Add((side.Item1, side.Summary));
+            columns.Add((side.Item1 + "Embedding", side.Vector));
+            if (side.Error.Length > 0)
+                columns.Add((side.Item1 + "Error", side.Error));
+            chunks.AddRange(side.Chunks);
+        }
+        return (columns, chunks, clock.ElapsedMilliseconds);
+    }
+
+    // embed_chunks, private, no route and no tool: each chunk of one speaker's summary with its own vector, in one embed_text call; a
+    // chunk embed_text refuses is left out, and a call that fails makes none and says why.
+    public async Task<(IReadOnlyList<ChunkRecord> Chunks, string Error)> EmbedChunksAsync(
+        string turnId, string userId, string author, string summary, DateTimeOffset said, CancellationToken cancellationToken)
+    {
+        var chunks = Chunks.Lines(summary);
+        if (chunks.Count == 0)
+            return ([], string.Empty);
+        try
+        {
+            var vectors = await Embed(chunks.Select(chunk => chunk.Text).ToArray(), cancellationToken).ConfigureAwait(false);
+            var made = chunks.Select((chunk, index) => (Chunk: chunk, Index: index, Vector: index < vectors.Count ? vectors[index].Vector : null))
+                .Where(item => item.Vector is { Count: > 0 })
+                .Select(item => new ChunkRecord(turnId, userId, author, item.Index + 1, item.Chunk.Text, item.Vector!, said, item.Chunk.Kind))
+                .ToArray();
+            return (made, made.Length < chunks.Count ? $"{chunks.Count - made.Length} of {chunks.Count} chunks got no vector" : string.Empty);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return ([], ExceptionText.Of(exception));
+        }
+    }
+
+    // The turn's chunks put on the hub for Chunks, after its row, in one send where the app can; a failed send says why and never
+    // unrecords the turn.
+    private async Task<string?> SendChunksAsync(IReadOnlyList<ChunkRecord> chunks, CancellationToken cancellationToken)
+    {
+        if (chunks.Count == 0)
+            return null;
+        var encoded = chunks.Select(chunk => SendEvent.Encode(chunk, SendEvent.ChunkKind)).ToArray();
+        try
+        {
+            if (_sendMany is not null)
+                await _sendMany(encoded, cancellationToken).ConfigureAwait(false);
+            else
+                foreach (var bytes in encoded)
+                    await _send(bytes, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return ExceptionText.Of(exception);
+        }
+    }
+
+    // What the summaries came to, for the record send_event's detail shows: each side's length and any reason it is empty.
+    private static JsonObject SummaryOutcome(List<(string Column, JsonNode? Value)> columns)
+    {
+        var outcome = new JsonObject();
+        foreach (var (column, value) in columns)
+            if (!column.EndsWith("Embedding", StringComparison.Ordinal))
+                outcome[column] = value?.DeepClone();
+        return outcome;
+    }
+
+    // A live turn's embed_entity_vectors, its outcome written to Logs as one transcribe row; never throws, since nobody is waiting on it.
+    public async Task EmbedEntitiesAfterSendAsync(JsonObject row, string? channel, string turnId)
+    {
+        try
+        {
+            var result = await EntityVectors.RunAsync([turnId], null, EntityVectorsWait, CancellationToken.None).ConfigureAwait(false);
+            await WriteTimingsAsync(row, channel, EmbedEntityVectors.TimingsLine(result),
+                JsonKinds.TryReadInteger(result["totalMs"], out long total) ? total : 0, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            await WriteTimingsAsync(row, channel, $"Embedding entity texts failed: {ExceptionText.Of(error)}", 0, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    // send_event, every channel's record of a turn: the turn put on the hub behind the one check a route needs, that the record is a transcript.
+    public async Task<JsonObject> SendEventAsync(JsonObject body, string? channel, string? user, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        if (RefusedKind(body) is { } refused)
+            return new JsonObject { ["ok"] = false, ["turnId"] = string.Empty, ["failure"] = new JsonObject { ["step"] = "kind", ["message"] = refused } };
+        return await SendTurnAsync(body, channel, user, embedEntities: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    // What a caller is shown: the whole record when it asks for detail, as the desktop does; otherwise one line, since an MCP client draws every field
+    // as a row of its own and pays for each. eve-documentation/DECISIONS.md#decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub
+    public static JsonNode Shown(JsonObject record, bool detail)
+    {
+        if (detail)
+            return record;
+        if (!(record["ok"] is JsonValue ok && ok.TryGetValue(out bool sent) && sent))
+            return JsonValue.Create($"Not recorded: {JsonKinds.StringOrNull(record["failure"]?["step"])} failed, {JsonKinds.StringOrNull(record["failure"]?["message"])}");
+        return JsonValue.Create($"Sent turn {JsonKinds.StringOrNull(record["turnId"])} in {record["totalMs"]} ms; it is embedded as it lands.");
+    }
+
+    // Over a route a caller takes only kind transcript, so a model can send no other record; the person is the gateway's, never the body's.
+    public static string? RefusedKind(JsonObject body)
+    {
+        string kind = body["kind"] is JsonValue value && value.TryGetValue(out string? text) ? text.Trim() : body["kind"] is null ? SendEvent.TranscriptKind : string.Empty;
+        return string.Equals(kind, SendEvent.TranscriptKind, StringComparison.Ordinal)
+            ? null
+            : $"send_event takes only kind {SendEvent.TranscriptKind}, not {(body["kind"] is null ? "nothing" : body["kind"]!.ToJsonString())}";
+    }
+
+    // One transcribe row in Logs for a turn, its message and duration given; never throws, since the turn is already recorded.
+    public async Task<JsonObject> WriteTimingsAsync(JsonObject row, string? channel, string message, long durationMs, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _send(TranscribeTurn.TimingsRecord(row, channel, message, durationMs), cancellationToken).ConfigureAwait(false);
+            return new JsonObject { ["written"] = true };
+        }
+        catch (Exception error)
+        {
+            return new JsonObject { ["written"] = false, ["error"] = ExceptionText.Of(error) };
+        }
+    }
+
+    // One v2 query; a refusal is a TranscribeRecordError carrying the cluster's own words.
+    public async Task<IReadOnlyList<JsonObject>> QueryRowsAsync(string query, CancellationToken cancellationToken)
+    {
+        var reply = await _kusto.QueryV2Async(query, HopTimeout, cancellationToken).ConfigureAwait(false);
+
+        if (!reply.IsSuccess)
+            throw new TranscribeRecordError($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
+
+        return KustoTable.ReadObjects(reply.Text);
+    }
+
+    // Proves this function can authenticate and reach the Event Hub without sending a record: a describe, never a send.
+    public async Task<JsonObject> DiagnoseAsync(CancellationToken cancellationToken)
+    {
+        var report = new JsonObject
+        {
+            ["kustoQueryUri"] = _kusto.QueryUri,
+            ["kustoDatabase"] = _kusto.Database,
+            ["eventHubNamespace"] = _settings.EventHubNamespace,
+            ["eventHubName"] = _settings.EventHubName,
+            ["sentNothing"] = true,
+        };
+
+        string? eventHubToken = null;
+        try
+        {
+            eventHubToken = await GetEventHubTokenAsync(cancellationToken).ConfigureAwait(false);
+            report["eventhubToken"] = true;
+        }
+        catch (Exception error)
+        {
+            report["eventhubToken"] = false;
+            report["eventhubTokenError"] = ExceptionText.Of(error);
+        }
+
+        try
+        {
+            await _kusto.GetTokenAsync(cancellationToken).ConfigureAwait(false);
+            report["kustoToken"] = true;
+        }
+        catch (Exception error)
+        {
+            report["kustoToken"] = false;
+            report["kustoTokenError"] = ExceptionText.Of(error);
+        }
+
+        if (eventHubToken is null)
+            return report;
+
+        try
+        {
+            string eventHubNamespace = FunctionSettings.Required(_settings.EventHubNamespace, FunctionSettings.EventHubNamespaceSetting);
+            string eventHubName = FunctionSettings.Required(_settings.EventHubName, FunctionSettings.EventHubNameSetting);
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"https://{eventHubNamespace}/{eventHubName}?api-version=2014-01");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", eventHubToken);
+
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(HopTimeout);
+
+            using var response = await _http.SendAsync(request, deadline.Token).ConfigureAwait(false);
+            int status = (int)response.StatusCode;
+
+            report["endpointStatus"] = status;
+            report["authorized"] = response.IsSuccessStatusCode || (status != 401 && status != 403);
+            if (status is 401 or 403)
+                report["error"] = $"the Event Hub refused this identity: {status}";
+        }
+        catch (Exception error)
+        {
+            report["authorized"] = false;
+            report["error"] = ExceptionText.Of(error);
+        }
+
+        return report;
+    }
+
+    public static JsonObject Fingerprint() => TranscribeTurn.Fingerprint();
+
+    private async Task<string> GetEventHubTokenAsync(CancellationToken cancellationToken)
+    {
+        var token = await _credential.GetTokenAsync(new TokenRequestContext([EventHubScope]), cancellationToken).ConfigureAwait(false);
+        return token.Token;
+    }
+}

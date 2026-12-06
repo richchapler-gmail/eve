@@ -1,0 +1,57 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace eve.Data;
+
+// One EntityVectors row as the function app sends it to the records hub, routed there by its kind.
+public sealed record EntityVectorRecord(string Entity, IReadOnlyList<double> Embedding, System.DateTimeOffset Created);
+
+// TranscriptEntities: each turn's nouns and places as it said them, a row each; EntityVectors: each distinct text's vector once, so "England" said
+// in forty turns is embedded once rather than copied with every turn.
+// eve-documentation/DECISIONS.md#decision-a-turns-entities-are-embedded-as-said
+public static class TranscriptEntities
+{
+    public const string Table = EveTables.TranscriptEntities;
+    public const string VectorTable = EveTables.EntityVectors;
+
+    public const string NounKind = "Noun";
+    public const string LocationKind = "Location";
+
+    // A kept history's entities written again as a trial's, each id prefixed as KeptHistory.CopyCommand prefixes Transcripts'; the vectors are
+    // shared by text, so nothing is embedded again.
+    public static string CopyCommand(string keptUserId, string trialUserId)
+        => $".set-or-append {Table} <|\n{Table}\n"
+         + $"| where TranscriptId in (({EveTables.Transcripts} | where {TranscriptUser.Is(KustoText.Quote(keptUserId))} | distinct TranscriptId))\n"
+         + $"| extend TranscriptId = strcat({KustoText.Quote(trialUserId + "-")}, TranscriptId)\n"
+         + "| project TranscriptId, Author, Entity, Kind, Created";
+
+    // What one turn said, for the prompt bubble's Graph section: each entity, its kind and how long its vector is, 0 when none was made.
+    public static string SentQuery(string turnId)
+        => $"{Table} | where TranscriptId == {KustoText.Quote(turnId)}\n"
+         + "| distinct Author, Entity, Kind\n"
+         + $"| join kind=leftouter ({VectorTable} | summarize arg_max(Created, Embedding) by Entity) on Entity\n"
+         + "| project Author, Entity, Kind, Dimensions = array_length(Embedding)\n"
+         + "| order by Author asc, Kind asc, Entity asc";
+
+    // The texts the named turns, or the named user's turns, or every turn, said that EntityVectors holds no vector for.
+    public static string MissingVectorsQuery(IReadOnlyCollection<string>? turnIds, string? userId)
+    {
+        string where = turnIds is { Count: > 0 }
+            ? $"| where TranscriptId in (dynamic([{string.Join(", ", turnIds.Distinct(System.StringComparer.Ordinal).Select(KustoText.Quote))}]))\n"
+            : !string.IsNullOrWhiteSpace(userId)
+                ? $"| where TranscriptId in (({EveTables.Transcripts} | where {TranscriptUser.Is(KustoText.Quote(userId))} | distinct TranscriptId))\n"
+                : string.Empty;
+        return $"{Table}\n{where}| distinct Entity\n"
+             + $"| join kind=leftanti ({VectorTable} | distinct Entity) on Entity\n"
+             + "| project Entity";
+    }
+
+    // How many of the named turns have their nouns and places in TranscriptEntities, read there and not in Transcripts, which can be ahead of it.
+    public static string LandedQuery(IReadOnlyCollection<string> turnIds)
+        => $"{Table}\n| where TranscriptId in (dynamic([{string.Join(", ", turnIds.Distinct(System.StringComparer.Ordinal).Select(KustoText.Quote))}]))\n"
+         + "| distinct TranscriptId\n| summarize Landed = count()";
+
+    // "european (Location, 3,072)": the entity as the turn said it, its kind and its vector's length.
+    public static string Line(IEnumerable<(string Entity, string Kind, long Dimensions)> entities)
+        => string.Join("; ", entities.Select(entity => $"{entity.Entity} ({entity.Kind}, {entity.Dimensions.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)})"));
+}

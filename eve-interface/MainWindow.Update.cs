@@ -1,0 +1,381 @@
+﻿using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using eve.Deploy;
+using eve.Test;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Windows.Management.Deployment;
+
+namespace eve;
+
+// The installed eve keeps herself current: on opening and every few minutes she looks for a newer push and offers it, or tests or a deploy still
+// left, on the one bar; its press does that and everything after it.
+public sealed partial class MainWindow
+{
+    private int _updating;
+
+    // Often enough that a push made while eve is open is offered within a coffee, rarely enough that a fetch is never noticed.
+    private static readonly TimeSpan UpdateLookInterval = TimeSpan.FromMinutes(10);
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _updateLookTimer;
+
+    private void StartLookingForUpdates()
+    {
+        if (!IsInstalledPackage() || _updateLookTimer is not null)
+            return;
+        _updateLookTimer = DispatcherQueue.CreateTimer();
+        _updateLookTimer.Interval = UpdateLookInterval;
+        _updateLookTimer.Tick += async (_, _) =>
+        {
+            try { await ShowPendingWorkAsync(look: true); }
+            catch (Exception ex) { _log.Warn("Update: the look for a newer build failed: " + ex.Message, eve.Data.LogTypes.Update); }
+        };
+        _updateLookTimer.Start();
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _autoUpdateTimer;
+    private DateTimeOffset _autoUpdateDue;
+    private string? _autoUpdateBuild;
+    private string? _updatePutOff;
+
+    private UpdateOffer? _lastOffer;
+    private PendingWork _pendingWork = PendingWork.None;
+
+    // The bar says the first thing left to do, or closes; a look for a newer build is a fetch, so only opening and the timer ask for one. Before
+    // opening's own tests and deploy, and while either runs, only a newer build is offered, since the rest is under way.
+    private async Task<PendingKind> ShowPendingWorkAsync(bool look, bool updateOnly = false)
+    {
+        if (!IsInstalledPackage() || RepositoryFolder.FindUpward(DesktopPackage.SolutionFileName) is not { } root)
+            return PendingKind.None;
+        if (look)
+        {
+            var offer = await DesktopPackage.CheckAsync(root, ChosenUpdateTrack(), CancellationToken.None);
+            if (offer.Problem is { } problem)
+                _log.Warn("Update: " + problem, eve.Data.LogTypes.Update);
+            else
+                _lastOffer = offer;
+        }
+        var running = Windows.ApplicationModel.Package.Current.Id.Version;
+        string runningText = $"{running.Major}.{running.Minor}.{running.Build}.{running.Revision}";
+        string? testSource = await Task.Run(RunTests.TestedSourceFingerprint);
+        string? deploySource = await Task.Run(() => DeploySource.Fingerprint());
+        var work = PendingWork.Decide(_lastOffer?.Build, _lastOffer?.Branch, runningText,
+            testSource, LocalSetting.Read(TestedSourceSetting), LocalSetting.Read(TestedPassedSetting) == bool.TrueString,
+            deploySource, LocalSetting.Read(DeployedSourceSetting));
+        if ((updateOnly || _testRunCancellation is not null || _isDeployRunning) && work.Kind != PendingKind.Update)
+            work = PendingWork.None;
+        if (work != _pendingWork && work.Kind != PendingKind.None)
+            _log.Info($"Update: {work.Title.ToLowerInvariant()} {work.Message}" + (work.Kind == PendingKind.Update ? $", from {_lastOffer?.Branch}; build {runningText} is running." : "."), eve.Data.LogTypes.Update);
+        _pendingWork = work;
+        PendingWorkTitle.Text = work.Title;
+        PendingWorkMessage.Text = work.Message;
+        ToolTipService.SetToolTip(PendingWorkMessage, work.Message);
+        string action = work.Kind == PendingKind.Update && _updatePutOff == work.Message ? PendingWork.UpdateNow : work.Action;
+        PendingWorkButton.Content = action;
+        AutomationProperties.SetName(PendingWorkButton, action);
+        PendingWorkBar.Visibility = work.Kind != PendingKind.None ? Visibility.Visible : Visibility.Collapsed;
+        CountDownToUpdate(work);
+        return work.Kind;
+    }
+
+    // A newer build installs three minutes after it is offered unless Update Later is pressed; a run in progress holds it until the run ends.
+    private void CountDownToUpdate(PendingWork work)
+    {
+        bool counting = work.Kind == PendingKind.Update && _updatePutOff != work.Message;
+        if (!counting)
+        {
+            _autoUpdateTimer?.Stop();
+            _autoUpdateBuild = null;
+            return;
+        }
+        if (_autoUpdateBuild != work.Message)
+        {
+            _autoUpdateBuild = work.Message;
+            _autoUpdateDue = DateTimeOffset.Now + PendingWork.UpdateWait;
+        }
+        if (_autoUpdateTimer is null)
+        {
+            _autoUpdateTimer = DispatcherQueue.CreateTimer();
+            _autoUpdateTimer.Interval = TimeSpan.FromSeconds(1);
+            _autoUpdateTimer.Tick += AutoUpdateTick;
+        }
+        _autoUpdateTimer.Start();
+        AutoUpdateTick(null, null);
+    }
+
+    private async void AutoUpdateTick(object? sender, object? e)
+    {
+        if (_autoUpdateBuild is null || _pendingWork.Kind != PendingKind.Update)
+        {
+            _autoUpdateTimer?.Stop();
+            return;
+        }
+        bool busy = _testRunCancellation is not null || _isDeployRunning || Volatile.Read(ref _updating) != 0;
+        TimeSpan left = _autoUpdateDue - DateTimeOffset.Now;
+        PendingWorkMessage.Text = PendingWork.Countdown(_autoUpdateBuild, left, busy);
+        if (busy || left > TimeSpan.Zero)
+            return;
+        _autoUpdateTimer?.Stop();
+        _autoUpdateBuild = null;
+        PendingWorkBar.Visibility = Visibility.Collapsed;
+        try { await RunUpdateAsync(); }
+        catch (Exception ex) { _log.Error("Update: the update that waited three minutes could not finish: " + ex.Message, eve.Data.LogTypes.Update); }
+    }
+
+    // One press does what is left and everything after it: a newer build installs and, opened again, tests and deploys; tests that have not passed
+    // run, and a deploy follows them on a pass; a deploy Azure has not taken runs.
+    private async void PendingWorkButton_Click(object sender, RoutedEventArgs e)
+    {
+        // Update Later puts this build off and leaves the bar offering it; pressed again, as Update Now, it installs.
+        if (_pendingWork.Kind == PendingKind.Update && _updatePutOff != _pendingWork.Message)
+        {
+            _updatePutOff = _pendingWork.Message;
+            _log.Info($"Update: put off {_pendingWork.Message}", eve.Data.LogTypes.Update);
+            await ShowPendingWorkAsync(look: false);
+            return;
+        }
+        PendingWorkBar.Visibility = Visibility.Collapsed;
+        try
+        {
+            switch (_pendingWork.Kind)
+            {
+                case PendingKind.Update:
+                    await RunUpdateAsync();
+                    return;
+                case PendingKind.Test:
+                    ShowLogsOf(eve.Data.LogTypes.Test);
+                    if (await RunTestsAsync())
+                        await DeployIfChangedAsync();
+                    break;
+                case PendingKind.Deploy:
+                    await DeployIfChangedAsync();
+                    break;
+            }
+        }
+        catch (Exception ex) { _log.Error("Update: what the bar offered could not finish: " + ex.Message, eve.Data.LogTypes.Update); }
+        await ShowPendingWorkAsync(look: false);
+    }
+
+    // Closing the bar puts a waiting build off too, so nothing installs behind a bar the owner sent away.
+    private void PendingWorkClose_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingWork.Kind == PendingKind.Update)
+            _updatePutOff = _pendingWork.Message;
+        _autoUpdateTimer?.Stop();
+        _autoUpdateBuild = null;
+        PendingWorkBar.Visibility = Visibility.Collapsed;
+    }
+
+    // The same look the timer makes, now; the bar offers what it finds, and the status bar says when there is nothing newer.
+    private async void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsInstalledPackage())
+        {
+            ReportFooterResult("Check for Updates: Visual Studio's copy updates by Run");
+            return;
+        }
+        AppStatusBar.IsActionEnabled = false;
+        try
+        {
+            if (await ShowPendingWorkAsync(look: true) != PendingKind.Update)
+            {
+                var running = Windows.ApplicationModel.Package.Current.Id.Version;
+                ReportUpdate($"Update: {running.Major}.{running.Minor}.{running.Build}.{running.Revision} is the newest on {(_lastOffer?.Branch is { Length: > 0 } branch ? branch : ChosenUpdateTrack().ToString())}");
+            }
+        }
+        catch (Exception ex)
+        {
+            ReportUpdate("Update: the look for a newer build failed: " + ex.Message);
+        }
+        finally
+        {
+            AppStatusBar.IsActionEnabled = true;
+        }
+    }
+
+    // Visual Studio's own copy is the development loop and updates by Run, so only the installed package updates itself.
+    private static bool IsInstalledPackage()
+    {
+        try
+        {
+            return !Windows.ApplicationModel.Package.Current.IsDevelopmentMode;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    // Update opens Logs on its own lines and updates; a copy already current then tests and deploys what changed, so Update is the one press.
+    private async Task RunUpdateAsync()
+    {
+        ShowLogsOf(eve.Data.LogTypes.Update);
+        try
+        {
+            if (await UpdateFromRepositoryAsync(sayWhenCurrent: true))
+            {
+                await TestThenDeployIfChangedAsync();
+                await ShowPendingWorkAsync(look: false);
+            }
+        }
+        catch (Exception ex) { _log.Error("Update: the tests or the deploy after it could not start: " + ex.Message, eve.Data.LogTypes.Update); }
+    }
+
+    // What Update follows is the person's choice, kept for this Windows user, so neither eve nor a round decides between a branch and main.
+    private const string UpdateTrackSetting = "UpdateTrack";
+
+    private static UpdateTrack ChosenUpdateTrack()
+        => Enum.TryParse(LocalSetting.Read(UpdateTrackSetting), out UpdateTrack track) ? track : UpdateTrack.Latest;
+
+    private void UpdateTrackComboBox_Loaded(object sender, RoutedEventArgs e)
+        => UpdateTrackComboBox.SelectedIndex = ChosenUpdateTrack() == UpdateTrack.Main ? 1 : 0;
+
+    private void UpdateTrackComboBox_SelectionChanged(object sender, Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs e)
+    {
+        if (UpdateTrackComboBox.SelectedItem is Microsoft.UI.Xaml.Controls.ComboBoxItem { Tag: string tag } && Enum.TryParse(tag, out UpdateTrack track) && track != ChosenUpdateTrack())
+            LocalSetting.Write(UpdateTrackSetting, track.ToString());
+    }
+
+    // False when a newer build was found, which installs and closes this copy, or another update is running, so nothing should start in it after.
+    private async Task<bool> UpdateFromRepositoryAsync(bool sayWhenCurrent)
+    {
+        if (!IsInstalledPackage())
+        {
+            if (sayWhenCurrent)
+                ReportUpdate("This copy runs from Visual Studio, which updates it by Run; the installed eve updates herself.");
+            return true;
+        }
+
+        if (RepositoryFolder.FindUpward(DesktopPackage.SolutionFileName) is not { } root)
+        {
+            _log.Warn($"Update: no {DesktopPackage.SolutionFileName} was found above {RepositoryFolder.Searched()}, so there is no clone to update from.");
+            if (sayWhenCurrent)
+                ReportUpdate("No clone was found to update from.");
+            return true;
+        }
+
+        if (Interlocked.Exchange(ref _updating, 1) == 1)
+            return false;
+
+        int activity = BeginFooterActivity("Checking for a newer eve");
+        try
+        {
+            var updateLog = new UpdateLog(this, activity);
+            var result = await DesktopPackage.PublishAsync(root, pull: true, updateLog, CancellationToken.None, ChosenUpdateTrack());
+            if (!result.Succeeded)
+            {
+                FailUpdate(activity, "Update: " + result.Summary);
+                return true;
+            }
+
+            CompleteFooterActivity(activity);
+
+            // Against the running build, not the last publish, since Deploy All may have published one this copy has not installed.
+            string? published = DesktopPackage.PublishedVersion(DesktopPackage.OutputFolder(root));
+            var running = Windows.ApplicationModel.Package.Current.Id.Version;
+            string runningText = $"{running.Major}.{running.Minor}.{running.Build}.{running.Revision}";
+            if (!DesktopPackage.IsNewer(published, runningText))
+            {
+                // A pull the script held back is why eve looks current, so that is what is said, never "current" over it.
+                if (updateLog.HeldBack is { } heldBack)
+                    FailUpdate(BeginFooterActivity("Update"), "Update: " + heldBack);
+                // Windows installs only a newer build, so main behind a branch build already running waits for its next merge.
+                else if (sayWhenCurrent && ChosenUpdateTrack() == UpdateTrack.Main && published is not null && published != runningText)
+                    ReportUpdate($"Main is build {published}, older than the running {runningText}; it installs once main passes it.");
+                else if (sayWhenCurrent)
+                    ReportUpdate($"eve is current, build {runningText}.");
+                return true;
+            }
+
+            await InstallWhenIdleAsync(root, published!);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            FailUpdate(activity, "Update: " + ex.Message);
+            return true;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _updating, 0);
+        }
+    }
+
+    // Update's verdict, in the status bar and on its page, so the page says how the last one ended.
+    private void ReportUpdate(string line)
+    {
+        ReportFooterResult(line);
+        _log.Info(line.StartsWith("Update", StringComparison.Ordinal) ? line : "Update: " + line, eve.Data.LogTypes.Update);
+    }
+
+    private void FailUpdate(int activity, string line)
+    {
+        FailFooterActivity(activity, line);
+        _log.Error(line.StartsWith("Update", StringComparison.Ordinal) ? line : "Update: " + line, eve.Data.LogTypes.Update);
+    }
+
+    // Installing closes eve, so it waits for a deploy and a test run to finish rather than cutting one off.
+    private async Task InstallWhenIdleAsync(string root, string build)
+    {
+        int waiting = BeginFooterActivity($"Build {build} is ready; it installs when nothing is running");
+        while (_isDeployRunning || _testRunCancellation is not null)
+            await Task.Delay(TimeSpan.FromSeconds(5));
+        UpdateFooterActivity(waiting, $"Installing build {build}; eve closes and opens again");
+        _log.Info($"Update: installing build {build}; eve closes and opens again.", eve.Data.LogTypes.Update);
+
+        // Windows starts eve again after the update only for a process that asked before it was shut down.
+        RegisterApplicationRestart(null, 0);
+
+        var manager = new PackageManager();
+        var appInstaller = new Uri(Path.Combine(DesktopPackage.OutputFolder(root), DesktopPackage.AppInstallerFileName));
+        var outcome = await manager.AddPackageByAppInstallerFileAsync(appInstaller, AddPackageByAppInstallerOptions.ForceTargetAppShutdown, manager.GetDefaultPackageVolume());
+
+        // Reached only when Windows did not close eve: an error means the install failed; none means the new build waits for the next opening.
+        if (outcome.ExtendedErrorCode is not null)
+        {
+            FailFooterActivity(waiting, $"Build {build} did not install: {outcome.ErrorText}");
+            _log.Error($"Update: build {build} did not install: {outcome.ErrorText}");
+            return;
+        }
+
+        CompleteFooterActivity(waiting);
+        ReportFooterResult($"Build {build} is installed; it runs the next time eve opens.");
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterApplicationRestart(string? commandLine, int flags);
+
+    // The publish narrates to Logs and keeps the footer's line on its latest step.
+    // Every Update is narrated into Logs as its own Type, the check on opening as much as a press, so what the footer shows is also what Logs keep.
+    private sealed class UpdateLog(MainWindow window, int activity) : IDeployStepLog
+    {
+        private void Info(string message) => window._log.Info(message, eve.Data.LogTypes.Update);
+
+        // The script's line saying it did not pull or move the clone, kept so Update can say so rather than "current".
+        public string? HeldBack { get; private set; }
+
+        public void Step(string message) => Say(message, () => Info("Update: " + message.Trim()));
+
+        public void Detail(string message)
+        {
+            bool heldBack = DesktopPackage.HeldBack(message);
+            if (heldBack)
+                HeldBack = message;
+            Say(message, heldBack ? () => window._log.Warn("Update: " + message.Trim(), eve.Data.LogTypes.Update) : () => Info("Update: " + message.Trim()));
+        }
+
+        public void Success(string message) => Say(message, () => Info("Update: " + message.Trim()));
+
+        public void Error(string message) => Say(message, () => window._log.Error("Update: " + message.Trim(), eve.Data.LogTypes.Update));
+
+        private void Say(string message, Action log)
+            => window.DispatcherQueue.TryEnqueue(() =>
+            {
+                log();
+                window.UpdateFooterActivity(activity, message);
+            });
+    }
+}

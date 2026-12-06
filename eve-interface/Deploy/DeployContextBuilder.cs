@@ -1,0 +1,95 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using eve.Data;
+using eve.Providers;
+
+
+namespace eve.Deploy;
+
+// The prefixes and region every resource name is composed from, as appsettings.json spells them; nullable because
+// the file may omit any, and what an omission means is decided once in DeployContextBuilder.
+public sealed record DeployNaming(
+    string? AzureRegion,
+    string? AppRegistrationPrefix,
+    string? FoundryAccountPrefix,
+    string? FoundryProjectName,
+    string? PermanentPrefix)
+{
+    // Found by walking up from the binary, the search every other configuration read in this
+    // repository uses, so a process started from a bin directory finds the repository's own file.
+    public static DeployNaming ReadFromAppSettings(out string? path)
+    {
+        path = Locate("appsettings.json");
+
+        if (path is null)
+            return new DeployNaming(null, null, null, null, null);
+
+        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        var root = document.RootElement;
+
+        return new DeployNaming(
+            Text(root, "azureRegion"),
+            Text(root, "appRegistrationPrefix"),
+            Text(root, "foundryAccountPrefix"),
+            Text(root, "foundryProjectName"),
+            Text(root, "permanentPrefix"));
+    }
+
+    public static string? Locate(string fileName)
+        => RepositoryFolder.FindUpward(fileName) is { } folder ? Path.Combine(folder, fileName) : null;
+
+    // Case-insensitively, because the desktop deserializes this same file with
+    // PropertyNameCaseInsensitive and the two must not disagree about which keys exist.
+    private static string? Text(JsonElement root, string name)
+        => root.ValueKind == JsonValueKind.Object
+            && root.EnumerateObject().FirstOrDefault(property =>
+                string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase)) is { Value.ValueKind: JsonValueKind.String } match
+            ? match.Value.GetString()
+            : null;
+}
+
+// The one place a DeployContext is composed, so the Deploy tab and the command-line route answer an omitted
+// prefix the same way and deploy the same resources.
+public static class DeployContextBuilder
+{
+    public static DeployContext Compose(
+        string tenantId,
+        string subscriptionId,
+        string timestamp,
+        DeployNaming naming,
+        string? signedInUser,
+        string? storageAccountName,
+        ConfigureSettingsStore configure)
+    {
+        ArgumentNullException.ThrowIfNull(naming);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        var catalog = DeployManifest.Catalog();
+        var declared = DeclaredSettings.Load().Root;
+
+        return new DeployContext(
+            tenantId,
+            subscriptionId,
+            timestamp,
+            Or(naming.AzureRegion, "westus3"),
+            Or(naming.AppRegistrationPrefix, "appregistration"),
+            Or(naming.FoundryAccountPrefix, "foundry"),
+            Or(naming.FoundryProjectName, "proj-default"),
+            Or(naming.PermanentPrefix, "eve"))
+        {
+            SignedInUser = signedInUser,
+            DeclaredStorageAccountName = storageAccountName,
+            PublisherName = DeclaredSettings.Text(declared, "apiManagementPublisherName") ?? "eve",
+            PublisherEmail = DeclaredSettings.Text(declared, "apiManagementPublisherEmail") ?? signedInUser,
+
+            ModelRates = configure.ModelRatesFor(catalog.Models),
+
+            BaselineModel = catalog.DefaultModel
+        };
+    }
+
+    private static string Or(string? declared, string fallback)
+        => string.IsNullOrWhiteSpace(declared) ? fallback : declared.Trim();
+}

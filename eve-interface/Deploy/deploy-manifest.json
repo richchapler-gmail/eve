@@ -1,0 +1,1105 @@
+﻿{
+  "$comment": [
+    "THE DECLARATION OF INTENT FOR RESOURCES THIS ENGINE DEPLOYS.",
+    "",
+    "This is not appsettings.json. That file holds deployment inputs the engine reads in order to",
+    "act: prefixes, regions, model names. This file holds decisions — what a setting must be and",
+    "why, who is granted what and why — and it is meant to be reviewed when it changes rather than",
+    "consumed and forgotten.",
+    "",
+    "WHAT THIS FILE IS AUTHORITATIVE FOR, AND WHAT IT IS NOT.",
+    "",
+    "Authoritative: the checked settings on permanent resources. PermanentResourceCheck.Evaluate is",
+    "handed this list, so the deploy checks exactly what is written here. A divergence between this",
+    "file and what the deploy checks is impossible rather than merely discouraged.",
+    "",
+    "NOT authoritative: the create bodies, and the security grants. Create bodies are typed C#",
+    "objects — ResourceGroupData, the anonymous types behind the ARM PUTs — and",
+    "driving them from JSON would mean a generic property bag, which trades a class of compile-time",
+    "errors for a worse class of runtime ones. Grants are KQL commands and REST posts; data cannot",
+    "express them. For both, this file DOCUMENTS and the tests enforce the correspondence: every",
+    "setting the code sends appears here, and every entry here corresponds to something the code",
+    "sends. An entry with no sender is as much a defect as a sender with no entry.",
+    "",
+    "Saying so plainly matters. A manifest implying an authority it does not have is the same defect",
+    "as a row claiming a resource is CONFIRMED when nothing checked it.",
+    "",
+    "costTieOff on each resource says which turns carry its Azure cost: desktop or shared.",
+    "The Costs tab and the chat's Cost line read it; a cost on a resource not declared here counts as",
+    "shared and is flagged. eve-documentation/DECISIONS.md#decision-the-manifest-declares-which-channel-a-resources-cost-belongs-to"
+  ],
+
+  "$tokens": {
+    "$comment": "Resolved against DeployContext at load. This is what lets a static file hold a name that is composed at runtime.",
+    "{permanentPrefix}": "DeployContext.PermanentPrefix",
+    "{appRegistrationPrefix}": "DeployContext.AppRegistrationPrefix",
+    "{foundryAccountPrefix}": "DeployContext.FoundryAccountPrefix",
+    "{foundryProjectName}": "DeployContext.FoundryProjectName",
+    "{location}": "DeployContext.Location",
+    "{subscriptionId}": "DeployContext.SubscriptionId",
+    "{permanentGroup}": "DeployContext.PermanentResourceGroupName",
+    "{signedInUser}": "the interactively signed-in user, as a UPN",
+    "{storageAccountName}": "the storage account a person created and declared, because its name is unique across all of Azure and cannot be composed",
+    "{baselineModel}": "DeployContext.BaselineModel, the newest model of the catalog's defaultFamily, which a seat with nothing stored runs and the TurnConfigurations row names as Baseline",
+    "{resource:<id>}": "the ARM resource id of another entry in this file"
+  },
+
+  "roles": {
+    "$comment": [
+      "Role name to GUID, declared once so no step writes a role id down.",
+      "",
+      "resolveByName says the id is asked of the subscription rather than taken from here. Some roles",
+      "are renamed - 'Azure AI User' no longer resolves where 'Foundry User' does - and a GUID copied",
+      "from documentation is a claim nothing checks. Where resolveByName is true the GUID below is a",
+      "recorded observation, not an input."
+    ],
+    "Cognitive Services OpenAI User": { "id": "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd", "resolveByName": true },
+    "Key Vault Secrets User": { "id": "4633458b-17de-408a-b874-0445c86b69e6", "resolveByName": false },
+    "Key Vault Secrets Officer": { "id": "b86a8fe4-44ce-4948-aee5-eccb2c155cd7", "resolveByName": false },
+    "Storage Blob Data Owner": { "id": "b7e6dc6d-f1e8-4753-8033-0f276bb0955b", "resolveByName": false },
+    "Storage Table Data Contributor": { "id": "0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3", "resolveByName": false },
+    "Storage Queue Data Contributor": { "id": "974c5e8b-45b9-4653-ba55-5f855dd0fb88", "resolveByName": false },
+    "Azure Event Hubs Data Sender": { "id": "2b629674-e913-4c01-ae53-ef4638d8f975", "resolveByName": true },
+    "Azure Event Hubs Data Receiver": { "id": "a638d3c7-ab3a-418d-83e6-5f17a39d4fde", "resolveByName": true },
+    "Cost Management Reader": { "id": "72fafb9e-0641-4937-9268-a91bfd8191a3", "resolveByName": false },
+    "Contributor": { "id": "b24988ac-6180-42a0-ab88-20f7382dd24c", "resolveByName": false },
+    "Data Factory Contributor": { "id": "673868aa-7521-48a0-acc6-0f60742d39f5", "resolveByName": false }
+  },
+
+  "defaultFamily": "Sonnet",
+  "models": [
+    {"$comment": "The models Eve may run on: the exact id sent to the vendor, the name shown, the vendor that sells it, its family, and the list price per million tokens with where and when it was read. Configure's model seats offer one item per family, \"{family} (latest)\", and store the family; it resolves to the family's newest model, the last one listed here, when a desktop turn is sent or a trial is queued. Only the latest of each family is kept. defaultFamily is what a seat with nothing stored runs and what the TurnConfigurations row names as Baseline. Configure's Models group starts each price here, and the Model Rates deploy row appends the price in force to the Rates table, which keeps a retired model's rows so its past calls stay priced. cacheWritePerMillion is the 5-minute cache write. notExpressed says what the bill depends on that the Rates table cannot hold. eve-documentation/DECISIONS.md#decision-the-model-catalog-declares-the-choices-and-their-prices"},
+    {"model": "claude-sonnet-5-5", "displayName": "Claude Sonnet 5.5", "vendor": "Anthropic", "family": "Sonnet", "purpose": "the default family's newest", "inputPerMillion": 2.0, "cacheWritePerMillion": 2.5, "cacheReadPerMillion": 0.1, "outputPerMillion": 10.0, "effectiveFrom": "2026-01-01", "source": "https://platform.claude.com/docs/en/about-claude/pricing", "priceRead": "2026-10-18", "reason": "Anthropic's list price for Claude Sonnet 5.5; effectiveFrom is the date this declared price is taken to apply from, not a date Anthropic published, and can be corrected", "notExpressed": ["The 1-hour cache write bills at 2x base input ($4.00); the table holds only the 5-minute write, and Eve requests no 1-hour cache", "The Batch API bills 50% of these prices; the table has no batch rate, and Eve sends no batch requests", "inference_geo \"us\" multiplies every price by 1.1, and the table has no residency multiplier; Eve sends no inference_geo, so its calls use global routing at these prices"]},
+    {"model": "claude-opus-5-5", "displayName": "Claude Opus 5.5", "vendor": "Anthropic", "family": "Opus", "purpose": "the most capable and the most expensive", "inputPerMillion": 4.0, "cacheWritePerMillion": 5.0, "cacheReadPerMillion": 0.2, "outputPerMillion": 20.0, "effectiveFrom": "2026-01-01", "source": "https://platform.claude.com/docs/en/about-claude/pricing", "priceRead": "2026-10-18", "reason": "Anthropic's list price for Claude Opus 5.5; effectiveFrom is the date this declared price is taken to apply from, not a date Anthropic published, and can be corrected", "notExpressed": ["The 1-hour cache write bills at 2x base input ($8.00); the table holds only the 5-minute write, and Eve requests no 1-hour cache", "The Batch API bills 50% of these prices; the table has no batch rate, and Eve sends no batch requests", "inference_geo \"us\" multiplies every price by 1.1, and the table has no residency multiplier; Eve sends no inference_geo, so its calls use global routing at these prices"]},
+    {"model": "claude-haiku-5-5", "displayName": "Claude Haiku 5.5", "vendor": "Anthropic", "family": "Haiku", "purpose": "the cheapest, for prompts up to 100,000 tokens", "inputPerMillion": 0.1, "cacheWritePerMillion": 0.125, "cacheReadPerMillion": 0.01, "outputPerMillion": 0.5, "effectiveFrom": "2026-01-01", "source": "https://platform.claude.com/docs/en/about-claude/pricing", "priceRead": "2026-10-18", "reason": "Anthropic's list price for Claude Haiku 5.5 for prompts up to 100,000 tokens; effectiveFrom is the date this declared price is taken to apply from, not a date Anthropic published, and can be corrected; a longer prompt bills higher and the table cannot express that yet", "notExpressed": ["A request whose prompt is over 100,000 input tokens, cache reads and writes included, bills the whole request at 0.50 input, 0.625 cache write, 0.05 cache read and 2.50 output; the table holds one tier, so such a call is priced too low", "The 1-hour cache write bills at 2x base input ($0.20); the table holds only the 5-minute write, and Eve requests no 1-hour cache", "The Batch API bills 50% of these prices; the table has no batch rate, and Eve sends no batch requests", "inference_geo \"us\" multiplies every price by 1.1, and the table has no residency multiplier; Eve sends no inference_geo, so its calls use global routing at these prices, including on the long-prompt prices"]}
+  ],
+
+  "steps": [
+    {"$comment": "Every row of the Deploy tab, in the order the tree draws them under their parent. Title, resource type, description and the AlsoRequires and RequiredBy edges are declared here and nowhere else; the code under each id only does the work. A generate entry stands for rows built from data (tables, functions, models). A roleAssignment entry is run by DeployRoleAssignment for that grantee and resource, granting what the resources below declare under its id."},
+    {"id": "azure-application-registration", "title": "Azure Application Registration", "parent": null, "resourceType": "App Registration (Eve)", "description": "Creates or reuses the permanent Entra application registration and its service principal, and exposes the API the function app accepts: api://{client id}, the user_impersonation scope pre-authorized for the desktop's sign-in, and the Functions.Invoke app role. It holds no secret.", "requiredBy": ["Call Handler"], "placement": "tenant"},
+    {"id": "azure-eve-users", "title": "Eve Users", "parent": null, "resourceType": "Security Group (Eve Users)", "description": "Creates or reuses the security group of the people who may use Eve MCP and adds you and each person declared under its resource, creating in this tenant each one marked create that Entra does not hold, with a password nobody is shown; any other declared person missing fails the row, since the tenant refuses guest invitations. Eve MCP refuses a token that does not carry the group, so being in the tenant is not enough. Members it does not declare are left alone; taking someone out of the group closes the door to them.", "requiredBy": ["API Management MCP Server"]},
+    {"id": "eve-desktop-package", "title": "Desktop Package", "parent": null, "resourceType": "MSIX Package (Eve Desktop)", "description": "Builds eve.msix from this clone with tools/publish-package.ps1 whenever the build number in Package.appxmanifest differs from the one eve.appinstaller names, both in eve-packages beside the clone, so the installed eve updates itself the next time it opens. Signs with the package publisher's certificate the script makes and trusts the first time it is run by hand; it never makes or trusts one itself. Nothing in Azure."},
+    {"id": "azure-permanent-resource-group", "title": "Azure Resource Group", "parent": null, "resourceType": "Resource Group (Eve)", "description": "Creates or reuses the fixed-name resource group holding every resource eve deploys."},
+    {"id": "azure-key-vault", "title": "Key Vault", "parent": "azure-permanent-resource-group", "resourceType": "Key Vault (Eve)", "description": "Reconciles the permanent Key Vault holding the Anthropic key, which the function app reads as its own managed identity, and the Anthropic admin key, which the costs pipeline reads as the Data Factory's. Who may read or write them is granted by the Role Assignment rows.", "requiredBy": ["Call Handler"]},
+    {"id": "role-assignment-you-key-vault", "title": "Role Assignment You Key Vault", "parent": "azure-key-vault", "resourceType": "Role Assignment (You)", "description": "Grants you, the signed-in person, the roles this manifest declares on Key Vault under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Key Vault"], "requiredBy": ["Anthropic Key", "Anthropic Admin Key"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Key Vault"}},
+    {"id": "azure-anthropic-key", "title": "Anthropic Key", "parent": "azure-key-vault", "resourceType": "Key Vault Secret (Anthropic)", "description": "Confirms eve-anthropic-key is in the Key Vault, enabled, and not expired. The Process function in the function app reads it as the app's managed identity. Supplies nothing: the key is minted in Anthropic's console and no Azure credential can ask for one."},
+    {"id": "azure-anthropic-admin-key", "title": "Anthropic Admin Key", "parent": "azure-key-vault", "resourceType": "Key Vault Secret (Anthropic Admin)", "description": "Confirms eve-anthropic-admin-key is in the Key Vault, enabled, and not expired. The costs pipeline reads it at run time as the Data Factory's identity, to ask Anthropic for its cost report. Optional: while it is unset the row says so and the pipeline captures Azure cost only. Supplies nothing: an admin key is created in an Anthropic organization's console."},
+    {"id": "azure-data-explorer", "title": "Azure Data Explorer", "parent": "azure-permanent-resource-group", "resourceType": "Data Explorer Cluster", "description": "Creates a one-node Dev(No SLA)_Standard_E2a_v4 Azure Data Explorer cluster from an ARM template, with Eve's database. Its tables and functions are made by the Data Explorer Schema row as one script and each confirmed by a child row of its own, and who may use it is granted by the Role Assignment rows. Every Kusto read and write in Eve goes here.", "requiredBy": ["Call Handler", "Azure Data Factory"]},
+    {"id": "role-assignment-you-data-explorer", "title": "Role Assignment You Data Explorer", "parent": "azure-data-explorer", "resourceType": "Role Assignment (You)", "description": "Grants you, the signed-in person, the roles this manifest declares on Data Explorer under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Explorer"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Data Explorer"}, "requiredByGenerated": ["data-explorer-tables", "data-explorer-functions"]},
+    {"id": "data-explorer-schema", "title": "Data Explorer Schema", "parent": "azure-data-explorer", "resourceType": "Database Script", "description": "Applies every table, policy, function and seed in Eve's database as one database script from an ARM template, which the cluster runs in order, so no two commands meet and none is throttled. ARM runs it again only when its tag, the script's hash, changes; every command is create-merge, create-or-alter or a guarded seed, so a second run changes nothing. The table and function rows after it confirm what it made.", "alsoRequires": ["Azure Data Explorer", "Role Assignment You Data Explorer"]},
+    {"id": "data-explorer-tables", "parent": "azure-data-explorer", "generate": "data-explorer-tables", "description": "One row per table DataExplorerTables declares, each confirming its own columns and policies."},
+    {"id": "data-explorer-functions", "parent": "azure-data-explorer", "generate": "data-explorer-functions", "description": "One row per shared function DataExplorerTables declares, each confirming its own body."},
+    {"id": "data-explorer-model-rates", "title": "Model Rates", "parent": "azure-data-explorer", "resourceType": "Table Rows (Rates)", "description": "Makes the Rates table hold, for every model in models, a row at the price Configure's Models group holds for it, or the manifest's list price where nothing was edited, dated by that price's Last updated. Appends only when the latest live row for the model has a different price; never updates or deletes, so a past call keeps the price in force when it ran. A live row the catalog does not name is reported, not touched.", "alsoRequires": ["Rates"]},
+    {"id": "role-assignment-data-explorer-foundry", "title": "Role Assignment Data Explorer Foundry", "parent": "azure-data-explorer", "resourceType": "Role Assignment (Data Explorer)", "description": "Grants the Data Explorer's managed identity the roles this manifest declares on Foundry under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Explorer", "Microsoft Foundry"], "roleAssignment": {"grantee": "data-explorer-identity", "resource": "Foundry"}},
+    {"id": "role-assignment-data-explorer-event-hub", "title": "Role Assignment Data Explorer Event Hub", "parent": "azure-data-explorer", "resourceType": "Role Assignment (Data Explorer)", "description": "Grants the Data Explorer's managed identity the roles this manifest declares on Event Hub under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Explorer", "Azure Event Hub"], "requiredBy": ["Data Explorer Event Hub Connection"], "roleAssignment": {"grantee": "data-explorer-identity", "resource": "Event Hub"}},
+    {"id": "data-explorer-event-hub-connection", "title": "Data Explorer Event Hub Connection", "parent": "azure-data-explorer", "resourceType": "Data Connection", "description": "Creates the data connection that reads the records hub through its own consumer group into EventHubRecords, as the cluster's identity, which Role Assignment Data Explorer Event Hub grants.", "alsoRequires": ["Azure Event Hub", "EventHubRecords"]},
+    {"id": "azure-data-factory", "title": "Azure Data Factory", "parent": "azure-permanent-resource-group", "resourceType": "Data Factory (Costs and Trials)", "description": "Creates the Data Factory the cost capture and the trial pipeline run in, with a system-assigned identity, and the Azure Data Explorer linked service and dataset its pipelines reach the database through as that identity, from an ARM template.", "alsoRequires": ["Azure Data Explorer"]},
+    {"id": "role-assignment-data-factory-data-explorer", "title": "Role Assignment Data Factory Data Explorer", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Data Explorer under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Azure Data Explorer"], "requiredBy": ["Data Factory Costs Pipeline", "Data Factory Trial Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Data Explorer"}},
+    {"id": "role-assignment-data-factory-call-handler", "title": "Role Assignment Data Factory Call Handler", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Call Handler under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Azure Application Registration"], "requiredBy": ["Data Factory Trial Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Call Handler"}},
+    {"id": "role-assignment-data-factory-resource-group", "title": "Role Assignment Data Factory Resource Group", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Resource Group under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Azure Resource Group"], "requiredBy": ["Data Factory Costs Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Resource Group"}},
+    {"id": "role-assignment-data-factory-key-vault", "title": "Role Assignment Data Factory Key Vault", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Key Vault under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Key Vault"], "requiredBy": ["Data Factory Costs Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Key Vault"}},
+    {"id": "data-factory-costs-pipeline", "title": "Data Factory Costs Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Costs)", "description": "Deploys the costs pipeline and its daily trigger into the Data Factory from the ARM template. Two independent branches: Azure's cost from Cost Management for the resource group into AzureCosts, and Anthropic's cost report, read with the admin key from the Key Vault, into AnthropicCosts. Proved by one real capture of the last week, which costs one Cost Management query. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Resource Group", "Role Assignment Data Factory Key Vault", "AzureCosts", "AnthropicCosts"]},
+    {"id": "data-factory-trial-pipeline", "title": "Data Factory Trial Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Trial)", "description": "Deploys the trial pipeline into the Data Factory from the ARM template, with no trigger: the Evaluations tab starts one run of it per trial. An Until loop calls evaluate-start-trial in the function app as the factory's identity until the trial is ready, then a second calls evaluate-run-step, which performs the trial's next step, or finishes it and hands on the next, and says how long to wait, until it says the trial is done. Proved by one run for a run id no Trials row names, which plays nothing.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Call Handler", "Call Handler Code", "Runs", "Trials", "TrialSteps", "Judgments"]},
+    {"id": "role-assignment-you-data-factory", "title": "Role Assignment You Data Factory", "parent": "azure-data-factory", "resourceType": "Role Assignment (You)", "description": "Grants you, the signed-in person, the roles this manifest declares on Data Factory under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Data Factory"}},
+    {"id": "azure-api-management", "title": "Azure API Management", "parent": "azure-permanent-resource-group", "resourceType": "API Management Service", "description": "Creates the API Management gateway, Developer tier, the cheapest that carries API Management's MCP server features, from an ARM template, with a system-assigned identity it calls the function app as. A new one takes 30 to 40 minutes to create and activate."},
+    {"id": "role-assignment-api-management-call-handler", "title": "Role Assignment API Management Call Handler", "parent": "azure-api-management", "resourceType": "Role Assignment (API Management)", "description": "Grants the API Management gateway's managed identity the roles this manifest declares on Call Handler under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Application Registration"], "requiredBy": ["API Management MCP Server"], "roleAssignment": {"grantee": "api-management-identity", "resource": "Call Handler"}},
+    {"id": "api-management-mcp-server", "title": "API Management MCP Server", "parent": "azure-api-management", "resourceType": "MCP Server", "description": "Deploys Eve Functions, the function app's enrich_prompt and send_event as REST operations the gateway calls as its own identity, naming the channel claude, and Eve MCP, an MCP server named eve offering each as a tool of the same name, from an ARM template. No subscription key.", "alsoRequires": ["Call Handler Code", "Azure Application Registration", "Eve Users"]},
+    {"id": "azure-event-hub", "title": "Azure Event Hub", "parent": "azure-permanent-resource-group", "resourceType": "Event Hubs Namespace", "description": "Creates the Event Hubs namespace, the records hub every channel sends transcript and log records to, and Azure Data Explorer's dataexplorer consumer group, from an ARM template with key authentication disabled. Who may send and receive is granted by the Role Assignment rows."},
+    {"id": "role-assignment-you-event-hub", "title": "Role Assignment You Event Hub", "parent": "azure-event-hub", "resourceType": "Role Assignment (You)", "description": "Grants you, the signed-in person, the roles this manifest declares on Event Hub under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Event Hub"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Event Hub"}},
+    {"id": "microsoft-foundry", "title": "Microsoft Foundry", "parent": "azure-permanent-resource-group", "resourceType": "Foundry Account (Eve)", "description": "Creates or reuses the permanent Foundry account that hosts the project and the model deployments."},
+    {"id": "microsoft-foundry-project", "title": "Microsoft Foundry Project", "parent": "microsoft-foundry", "resourceType": "Foundry Project (Eve)", "description": "Creates or reuses the Foundry project on the permanent Foundry account."},
+    {"id": "role-assignment-you-foundry", "title": "Role Assignment You Foundry", "parent": "microsoft-foundry", "resourceType": "Role Assignment (You)", "description": "Grants you, the signed-in person, the roles this manifest declares on Foundry under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Microsoft Foundry"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Foundry"}},
+    {"id": "microsoft-foundry-models", "parent": "microsoft-foundry", "generate": "foundry-models", "description": "One row per model in appsettings.json's foundryModelDeployments, so a quota failure on one model does not block the other."},
+    {"id": "azure-call-handler-storage", "title": "Storage Account", "parent": "azure-permanent-resource-group", "resourceType": "Storage Account (Eve)", "description": "Adopts the storage account created by hand, reconciles the settings it owns, and creates the container Flex Consumption reads its package from. Creates no account: the name is globally unique, so no name this engine picks can be guaranteed available.", "requiredBy": ["Call Handler"]},
+    {"id": "azure-call-handler", "title": "Call Handler", "parent": "azure-permanent-resource-group", "resourceType": "Function App (Call Handler)", "description": "Reuses the permanent Function App that hosts PrepareConversation, fnGenerate, enrich_prompt, Transcribe and the other functions every channel calls, or creates it, along with the plan, storage account, network and private endpoint it needs, and turns on App Service authentication for the application registration's tokens.", "alsoRequires": ["Azure Event Hub", "Azure Data Explorer", "Key Vault", "Azure Application Registration"]},
+    {"id": "role-assignment-call-handler-storage", "title": "Role Assignment Call Handler Storage", "parent": "azure-call-handler", "resourceType": "Role Assignment (Call Handler)", "description": "Grants the Call Handler's managed identity the roles this manifest declares on Storage under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Call Handler", "Storage Account"], "requiredBy": ["Call Handler Code"], "roleAssignment": {"grantee": "call-handler-identity", "resource": "Storage"}},
+    {"id": "role-assignment-call-handler-event-hub", "title": "Role Assignment Call Handler Event Hub", "parent": "azure-call-handler", "resourceType": "Role Assignment (Call Handler)", "description": "Grants the Call Handler's managed identity the roles this manifest declares on Event Hub under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Call Handler", "Azure Event Hub"], "roleAssignment": {"grantee": "call-handler-identity", "resource": "Event Hub"}},
+    {"id": "role-assignment-call-handler-key-vault", "title": "Role Assignment Call Handler Key Vault", "parent": "azure-call-handler", "resourceType": "Role Assignment (Call Handler)", "description": "Grants the Call Handler's managed identity the roles this manifest declares on Key Vault under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Call Handler", "Key Vault"], "roleAssignment": {"grantee": "call-handler-identity", "resource": "Key Vault"}},
+    {"id": "role-assignment-call-handler-foundry", "title": "Role Assignment Call Handler Foundry", "parent": "azure-call-handler", "resourceType": "Role Assignment (Call Handler)", "description": "Grants the Call Handler's managed identity the roles this manifest declares on Foundry under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Call Handler", "Microsoft Foundry"], "roleAssignment": {"grantee": "call-handler-identity", "resource": "Foundry"}},
+    {"id": "role-assignment-call-handler-data-explorer", "title": "Role Assignment Call Handler Data Explorer", "parent": "azure-call-handler", "resourceType": "Role Assignment (Call Handler)", "description": "Grants the Call Handler's managed identity the roles this manifest declares on Data Explorer under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Call Handler", "Azure Data Explorer", "EventHubRecords", "Transcripts", "Nodes", "Edges", "TurnConfigurations"], "roleAssignment": {"grantee": "call-handler-identity", "resource": "Data Explorer"}},
+    {"id": "role-assignment-you-call-handler", "title": "Role Assignment You Call Handler", "parent": "azure-call-handler", "resourceType": "Role Assignment (You)", "description": "Grants you, the signed-in person, the roles this manifest declares on Call Handler under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Application Registration"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Call Handler"}},
+    {"id": "azure-call-handler-code", "title": "Call Handler Code", "parent": "azure-call-handler", "resourceType": "Function App Deployment (Call Handler)", "description": "Builds eve-functions, with the eve-interface sources it links, and publishes it into the Function App, so PrepareConversation, fnGenerate, enrich_prompt, Transcribe, run_turn, evaluate-start-trial, evaluate-run-step and the shared purge functions exist before anything calls them; run_evaluation and start_evaluation are parked and not built."}
+  ],
+
+  "resources": [
+    {
+      "id": "azure-eve-users",
+      "name": "{permanentPrefix}users",
+      "type": "Microsoft.Graph/groups",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "PERMANENT. The security group Eve MCP's policy requires in a token's groups claim. A security group, because only",
+        "those reach the claim; checked at the gateway rather than by assigning the group to the app, because group",
+        "assignment needs Entra ID P1. Its members are people, so they are listed under eveUsers in appsettings.local.json, each found in Entra by mail or user principal name; the tenant refuses guest invitations."
+      ],
+      "membersFrom": "eveUsers",
+      "grants": []
+    },
+    {
+      "id": "azure-application-registration",
+      "name": "{permanentPrefix}{appRegistrationPrefix}",
+      "type": "Microsoft.Graph/applications",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "PERMANENT. It names Eve's API: the audience the function app accepts, the user_impersonation",
+        "scope a person's token carries, and the Functions.Invoke app role every caller must hold.",
+        "Nothing signs in as it and it holds no secret; people call as themselves and Eve's services",
+        "as their managed identities. The app role assignments below are made on its service principal.",
+        "",
+        "NO apiVersion. Every other entry names an ARM api-version; this object lives in Microsoft",
+        "Graph, which is versioned by URL segment rather than by query string, and pretending",
+        "otherwise would put a value here that means something different from the same field",
+        "everywhere else in this file.",
+        "",
+        "The health conditions that are NOT settings are checked in the step and cannot be expressed",
+        "here: that a service principal exists, that the scope, its pre-authorization and the app role",
+        "are exposed, and that no client secret remains: the row deletes the ones the deploy minted and reports any other."
+      ],
+      "settings": [
+        {
+          "path": "signInAudience",
+          "kind": "key",
+          "expected": "AzureADMyOrg",
+          "azureDefault": "AzureADandPersonalMicrosoftAccount",
+          "reason": "only this tenant's people and identities call Eve's API; leaving Graph's default would let accounts outside this tenant, including personal Microsoft accounts, ask for tokens to it"
+        },
+        {
+          "path": "groupMembershipClaims",
+          "kind": "required",
+          "expected": "SecurityGroup",
+          "azureDefault": null,
+          "reason": "Eve MCP admits only members of the Eve Users group by reading the groups claim, and Entra puts no groups claim in a token for this application unless it asks for security groups, so everyone, the owner included, would be refused"
+        },
+        {
+          "path": "api.requestedAccessTokenVersion",
+          "kind": "required",
+          "expected": "2",
+          "azureDefault": null,
+          "reason": "the function app's App Service authentication trusts the v2.0 issuer, and a token for this application is issued as v1 unless the application asks for v2, so every call to the function app's routes would be refused as coming from the wrong issuer",
+          "$comment": "identifierUris = [api://{clientId}] is checked and written by the step beside this, because no token here holds the client id. It is the audience every caller asks for."
+        }
+      ],
+      "grants": [
+        {"principal": "signed-in-user", "principalForm": "object-id", "role": "Functions.Invoke", "scope": "self", "mechanism": "app-role", "grantedBy": "role-assignment-you-call-handler", "reason": "the desktop calls the function app's routes as you, and the function app refuses any token that does not carry this app role, so a person is admitted by assignment rather than by holding a secret"},
+        {"principal": "data-factory-identity", "principalForm": "object-id", "role": "Functions.Invoke", "scope": "self", "mechanism": "app-role", "grantedBy": "role-assignment-data-factory-call-handler", "reason": "the trial pipeline's Web activities call the evaluate functions as the factory's managed identity, and the function app refuses a token without this app role"},
+        {"principal": "api-management-identity", "principalForm": "object-id", "role": "Functions.Invoke", "scope": "self", "mechanism": "app-role", "grantedBy": "role-assignment-api-management-call-handler", "reason": "the MCP server's tools reach the function app through the gateway, which asks for a token as its managed identity, and the function app refuses a token without this app role"}
+      ]
+    },
+    {
+      "id": "azure-permanent-resource-group",
+      "name": "{permanentPrefix}",
+      "type": "Microsoft.Resources/resourceGroups",
+      "apiVersion": "2021-04-01",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "No checked settings, deliberately. A resource group's location holds only its own metadata",
+        "and does not constrain what is inside it, so a group found in another region is reported",
+        "rather than treated as divergence — there is nothing to converge and nothing that breaks.",
+        "",
+        "The grant below is scoped by the group's own id rather than 'self', because ArmIdFor composes a provider path and a",
+        "resource group's id has none."
+      ],
+      "settings": [],
+      "grants": [
+        {"principal": "data-factory-identity", "principalForm": "object-id", "role": "Cost Management Reader", "scope": "/subscriptions/{subscriptionId}/resourceGroups/{permanentGroup}", "grantedBy": "role-assignment-data-factory-resource-group", "reason": "the costs pipeline asks Cost Management for this group's daily cost as the Data Factory's own identity, and without this the query is refused 401 and nothing reaches AzureCosts"}
+      ]
+    },
+
+    {
+      "id": "azure-key-vault",
+      "name": "{permanentPrefix}vault",
+      "type": "Microsoft.KeyVault/vaults",
+      "apiVersion": "2023-07-01",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "THE VAULT THIS ENGINE NOW CREATES. It did not, until this round.",
+        "",
+        "The one before it was made by hand in September, out of band, because the interpretation user",
+        "data function needed somewhere to read a client secret from before any of this existed. Its",
+        "name was evekv + uniqueString(resourceGroup().id), which no manifest could declare and no",
+        "engine could compose \u2014 so a deploy step FOUND it by listing vaults in the group and matching",
+        "a prefix, and carried a rule about refusing to choose when two matched. A resource located",
+        "rather than named cannot be checked against anything: an expected value could only ever be a",
+        "copy of whatever the last run happened to find.",
+        "",
+        "THE NAME DEVIATES FROM THE CONVENTION AND THE DEVIATION IS DELIBERATE. Every other permanent",
+        "resource here is the prefix plus its type spelled out, which would make this evekeyvault. It",
+        "is evevault because a person chose that name explicitly, and because evekeyvault is already",
+        "taken in another tenant \u2014 the old vault's ARM template says so in its own parameter",
+        "description, which is why that name was salted in the first place. See DeployContext.KeyVaultName.",
+        "",
+        "properties.tenantId IS NOT CHECKED, and that is a limit worth stating rather than hiding. It",
+        "is sent in the create body as subscription().tenantId, but there is no {tenantId} token and",
+        "inventing one to check a value that cannot differ from the subscription deploying it would be",
+        "a declaration that can never fail."
+      ],
+      "settings": [
+        {
+          "path": "properties.enableRbacAuthorization",
+          "kind": "key",
+          "expected": "true",
+          "azureDefault": "false",
+          "reason": "every identity that reads this vault is granted through a role assignment declared below, and a vault left on Azure's access-policy model ignores those roles entirely \u2014 the grants would all report as made and every read would still be refused"
+        },
+        {
+          "path": "properties.softDeleteRetentionInDays",
+          "kind": "key",
+          "expected": "7",
+          "azureDefault": "90",
+          "reason": "a deleted vault holds its globally unique name for the whole retention window, so the default of ninety days means a vault deleted by mistake cannot be recreated under the same name for three months; seven is the shortest Azure allows and matches what the vault this replaces was created with"
+        },
+        {
+          "path": "properties.sku.name",
+          "kind": "required",
+          "expected": "standard",
+          "azureDefault": null,
+          "reason": "a vault cannot be created without a SKU, and nothing here uses an HSM-backed key \u2014 premium would be paid for a capability no caller asks for"
+        },
+        {
+          "path": "properties.enableSoftDelete",
+          "kind": "guard",
+          "expected": "true",
+          "azureDefault": "true",
+          "reason": "a vault without soft delete loses its secret permanently on an accidental delete, and the secret here is the Anthropic key every answer is paid for with"
+        },
+        {
+          "path": "properties.publicNetworkAccess",
+          "kind": "guard",
+          "expected": "Enabled",
+          "azureDefault": "Enabled",
+          "reason": "the function app reaches the vault over its public endpoint, so a tenant policy flipping this to Disabled stops every model call with an authentication error that never mentions networking; the policy exemption declared as azure-policy-exemption is what holds it here and this guard is what notices when it stops"
+        },
+        {
+          "path": "properties.networkAcls.defaultAction",
+          "kind": "guard",
+          "expected": "Allow",
+          "azureDefault": "Allow",
+          "reason": "same failure as the line above and from the same direction: the function app's egress address is not knowable in advance, so a default-deny ACL refuses the callers that have to get in"
+        },
+        {
+          "path": "location",
+          "kind": "immutable",
+          "expected": "{location}",
+          "azureDefault": null,
+          "reason": "a vault cannot change region in place, and moving one means a new vault, a new name, and re-granting every identity that reads it"
+        }
+      ],
+      "grants": [
+        {"principal": "signed-in-user", "principalForm": "object-id", "role": "Key Vault Secrets Officer", "scope": "self", "grantedBy": "role-assignment-you-key-vault", "reason": "the deploying person writes the secret, and without this grant the Anthropic key cannot be put in or replaced"},
+        {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Key Vault Secrets User", "scope": "self", "grantedBy": "role-assignment-call-handler-key-vault", "reason": "the Process function reads the Anthropic key as the function app's own identity, so without this every model call is refused before it reaches Anthropic"},
+        {"principal": "data-factory-identity", "principalForm": "object-id", "role": "Key Vault Secrets User", "scope": "self", "grantedBy": "role-assignment-data-factory-key-vault", "reason": "the costs pipeline reads the Anthropic admin key at run time as the Data Factory's own identity; granted on the vault rather than the secret because the secret is optional and a grant cannot be scoped to a secret that does not exist yet"}
+      ]
+    },
+
+    {
+      "id": "azure-policy-exemption",
+      "name": "{permanentPrefix}policyexemption",
+      "type": "Microsoft.Authorization/policyExemptions",
+      "apiVersion": "2022-07-01-preview",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "THE HOLE IN A TENANT-WIDE CONTROL, DECLARED RATHER THAN MADE BY HAND.",
+        "",
+        "A modify policy named KeyVaultPublicNetworkModify, a member of the MCAPSGovDeployPolicies",
+        "initiative assigned at the tenant root management group, rewrites publicNetworkAccess to",
+        "Disabled on every Key Vault in the tenant. It is invisible from the vault's own compliance",
+        "view \u2014 az policy state list on the vault returns [] \u2014 and az keyvault update reports success",
+        "and changes nothing. The function app reaches the vault over its public",
+        "endpoint, so a vault with public access disabled refuses the callers that have to get in,",
+        "with an authentication error that never mentions networking.",
+        "",
+        "SCOPED TO THE RESOURCE GROUP, NOT TO THE VAULT, AND THAT IS FORCED RATHER THAN CHOSEN.",
+        "publicNetworkAccess is a GUARD on azure-key-vault, which means it is written in the create",
+        "body and never again. So the exemption has to be in place BEFORE the vault is created, or",
+        "the policy rewrites the property on creation and no later run will ever put it back. A",
+        "resource-scoped exemption cannot exist before the resource it names, so the narrowest scope",
+        "that can exist first is the resource group. See DeployKeyVault.EnsureExemptionAsync.",
+        "",
+        "THE ASSIGNMENT IS DISCOVERED, NOT DECLARED. policyAssignmentId is a tenant fact this",
+        "repository cannot compose: the initiative is assigned at a management group whose id nothing",
+        "here knows, and its assignment name is not its display name. So the step lists the",
+        "assignments in force at the resource group and picks the one whose initiative contains the",
+        "definition reference declared below \u2014 which means the initiative can be renamed without",
+        "breaking this, and a tenant that has never assigned it needs no exemption at all."
+      ],
+      "settings": [
+        {
+          "path": "properties.exemptionCategory",
+          "kind": "required",
+          "expected": "Waiver",
+          "azureDefault": null,
+          "reason": "an exemption has to say which of the two categories it is and Azure picks neither for you; Waiver rather than Mitigated because nothing here compensates for the waived control \u2014 the vault really is reachable over its public endpoint, and calling that Mitigated would be a claim that something else makes up for it"
+        },
+        {
+          "path": "properties.policyDefinitionReferenceIds",
+          "kind": "required",
+          "expected": "KeyVaultPublicNetworkModify",
+          "azureDefault": null,
+          "reason": "an exemption that names no reference ids waives the ENTIRE MCAPSGovDeployPolicies initiative for everything in this resource group, which is a far larger hole than the one thing that has to be waived; naming the single definition is what keeps every other governance control in that initiative in force"
+        }
+      ],
+      "grants": []
+    },
+
+    {
+      "id": "azure-anthropic-key",
+      "name": "{permanentPrefix}-anthropic-key",
+      "type": "Microsoft.KeyVault/vaults/secrets",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "THE ANTHROPIC API KEY, DECLARED SO THAT A DEPLOY CAN SAY IT IS THERE AND STILL VALID.",
+        "",
+        "A PERSON SUPPLIES IT, THE SAME PATTERN AS THE STORAGE ACCOUNT. Nothing here creates it, and",
+        "nothing here ever will: the key is minted in Anthropic's own console against a billing",
+        "account that has no Azure identity, so no credential this deployment holds could ask for",
+        "one. The deploy's whole job is to confirm the key is present, enabled, and not about to",
+        "expire \u2014 exactly as the storage step confirms an account made by hand is the right one.",
+        "call. See DeployAnthropicKey.",
+        "",
+        "NO NEW SECRET PATTERN. It is read by the function app's managed identity, and the only other",
+        "secret in the vault is the Anthropic admin key the costs pipeline reads. There is no second",
+        "vault, no environment variable and no copy in an app setting.",
+        "",
+        "NO apiVersion, AND THAT IS DELIBERATE. This entry is read by a step that addresses the",
+        "secret through the vault's own control-plane route, which is versioned by the VAULT rather",
+        "than by the secret \u2014 so the version is azure-key-vault's and stating it again here would be",
+        "the second copy of a fact that the manifest tests exist to prevent.",
+        "",
+        "ArmIdFor CANNOT COMPOSE THIS ONE, and a reader reaching for it should know that rather than",
+        "discover it. The resolver joins type and name as /providers/{type}/{name}, which is correct",
+        "for every top-level resource here and wrong for a CHILD: the real id interleaves the parent",
+        "name, /vaults/evevault/secrets/eve-anthropic-key. Nothing references this entry that way and",
+        "a test asserts nothing starts.",
+        "",
+        "THE EXPIRY IS NOT DECLARED HERE BECAUSE IT IS NOT A CONSTANT. A date that was correct when",
+        "it was written is wrong by definition a year later, and a manifest entry that has to be",
+        "edited on a schedule is one nobody edits. The step reads the attribute off the secret and",
+        "compares it against the clock instead: expired fails, and inside fourteen days warns."
+      ],
+      "settings": [
+        {
+          "path": "properties.attributes.enabled",
+          "kind": "guard",
+          "expected": "true",
+          "azureDefault": "true",
+          "reason": "a disabled secret is still present, still listed, and still has an expiry in the future, so every cheap existence check passes and the Infer function fails at the vault read with an error about permissions rather than about state; it is a guard rather than a key setting because nothing in this deployment writes a secret's attributes \u2014 a person disables a key deliberately, and a deploy that silently re-enabled one would be overriding exactly the decision disabling it was meant to express"
+        }
+      ],
+      "grants": []
+    },
+
+    {
+      "id": "azure-anthropic-admin-key",
+      "name": "{permanentPrefix}-anthropic-admin-key",
+      "type": "Microsoft.KeyVault/vaults/secrets",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "THE ANTHROPIC ADMIN API KEY, WHICH READS THE ORGANIZATION'S COST REPORT AND ANSWERS NOTHING.",
+        "",
+        "A person supplies it, as with the Anthropic key, and only an Anthropic organization has admin keys. The costs",
+        "pipeline reads it at run time as the Data Factory's identity, with its output kept out of run history:",
+        "eve-documentation/DECISIONS.md#decision-the-admin-key-is-read-by-the-pipeline-at-run-time. OPTIONAL: while it is",
+        "unset the row says so, the Azure branch of the capture still runs, and the Anthropic branch is skipped naming this row.",
+        "No apiVersion and no ArmIdFor, for the reasons azure-anthropic-key gives."
+      ],
+      "settings": [
+        {
+          "path": "properties.attributes.enabled",
+          "kind": "guard",
+          "expected": "true",
+          "azureDefault": "true",
+          "reason": "a disabled admin key is still listed and unexpired, so it passes every existence check while every cost report request is refused; a guard because nothing in this deployment writes a secret's attributes, and re-enabling one would override whoever disabled it"
+        }
+      ],
+      "grants": []
+    },
+
+    {
+      "id": "azure-event-hub",
+      "name": "{permanentPrefix}eventhub",
+      "type": "Microsoft.EventHub/namespaces",
+      "apiVersion": "2024-01-01",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "The Event Hub every channel sends transcript and log records to, created by the ARM template in azure-event-hub.json.",
+        "Azure Data Explorer reads it through its own consumer group and routes each record by RecordKind with update policies, so no producer names a table."
+      ],
+      "settings": [
+        { "path": "sku.name", "kind": "required", "expected": "Standard", "azureDefault": null, "reason": "Basic allows a single consumer group, and Azure Data Explorer needs one of its own" },
+        { "path": "sku.capacity", "kind": "required", "expected": "1", "azureDefault": null, "reason": "one throughput unit carries a megabyte a second, far beyond one person's turns and logs" },
+        { "path": "location", "kind": "immutable", "expected": "{location}", "azureDefault": null, "reason": "a namespace cannot change region in place, and it sits beside the cluster that reads it" },
+        { "path": "properties.disableLocalAuth", "kind": "key", "expected": "true", "azureDefault": "false", "reason": "every sender signs in by identity, so a shared access key would be a second way in that nothing uses and nothing rotates" },
+        { "path": "properties.minimumTlsVersion", "kind": "guard", "expected": "1.2", "azureDefault": "1.2", "reason": "older TLS is refused everywhere else in Eve" }
+      ],
+      "grants": [
+        {"principal": "signed-in-user", "principalForm": "object-id", "role": "Azure Event Hubs Data Sender", "scope": "self", "grantedBy": "role-assignment-you-event-hub", "reason": "the desktop app sends its log records as you, with no key; the function app sends as its own identity, granted separately"},
+        {"principal": "data-explorer-identity", "principalForm": "object-id", "role": "Azure Event Hubs Data Receiver", "scope": "self", "grantedBy": "role-assignment-data-explorer-event-hub", "reason": "the data connection reads the hub as the cluster's system-assigned identity, and without this it fetches nothing and says so only in its own metrics"}
+      ]
+    },
+    {
+      "id": "azure-api-management",
+      "name": "{permanentPrefix}apimanagement",
+      "type": "Microsoft.ApiManagement/service",
+      "apiVersion": "2024-05-01",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "The gateway that puts an MCP face on Eve's functions, created by the ARM template in azure-api-management.json; its API and MCP server are api-management-mcp-server's.",
+        "Permanent because its address, {permanentPrefix}apimanagement.azure-api.net, is what an MCP client is pointed at, and a timestamped one would move it on every deploy."
+      ],
+      "settings": [
+        { "path": "sku.name", "kind": "required", "expected": "Developer", "azureDefault": null, "reason": "the cheapest tier that carries API Management's MCP server features; Consumption does not carry them" },
+        { "path": "sku.capacity", "kind": "required", "expected": "1", "azureDefault": null, "reason": "Developer runs one unit and cannot scale" },
+        { "path": "location", "kind": "immutable", "expected": "{location}", "azureDefault": null, "reason": "a service cannot change region in place, and it sits beside the functions it will front" },
+        { "path": "properties.publisherEmail", "kind": "required", "expected": "{publisherEmail}", "azureDefault": null, "reason": "API Management requires an owner's address and sends its system notifications there" },
+        { "path": "properties.publisherName", "kind": "required", "expected": "{publisherName}", "azureDefault": null, "reason": "API Management requires an owner's name and shows it on the developer portal" },
+        { "path": "identity.type", "kind": "required", "expected": "SystemAssigned", "azureDefault": null, "reason": "the gateway calls the function app as this identity, which holds Functions.Invoke; without it every call through the MCP server is refused 401 by the function app" }
+      ]
+    },
+    {
+      "id": "api-management-mcp-server",
+      "name": "{permanentPrefix}apimanagement/eve-mcp",
+      "type": "Microsoft.ApiManagement/service/apis",
+      "apiVersion": "2025-09-01-preview",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "Eve MCP, an MCP server whose tools are operations of Eve Functions, the function app's routes as a REST API in the gateway, from azure-api-management-mcp-server.json.",
+        "Eve Functions carries an authentication-managed-identity policy for the application registration's audience, so the function app sees the gateway's own token, which Role Assignment API Management Call Handler gives Functions.Invoke.",
+        "MCP servers need management API version 2025-09-01-preview or later. Endpoint: https://{permanentPrefix}apimanagement.azure-api.net/eve-mcp/mcp."
+      ],
+      "settings": [],
+      "grants": []
+    },
+    {
+      "id": "azure-data-explorer",
+      "name": "{permanentPrefix}dataexplorer",
+      "type": "Microsoft.Kusto/clusters",
+      "apiVersion": "2023-08-15",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "Eve's Kusto cluster, created by the ARM template in azure-data-explorer.json. The database principals Eve's identities hold on its database are declared under grants, each made by the step named in grantedBy rather than by this row.",
+        "Dev size, one Dev(No SLA)_Standard_E2a_v4 node with no markup: eve-documentation/DECISIONS.md#decision-the-cluster-runs-on-one-dev-node"
+      ],
+      "settings": [
+        {
+          "path": "sku.name",
+          "kind": "required",
+          "expected": "Dev(No SLA)_Standard_E2a_v4",
+          "azureDefault": null,
+          "reason": "a cluster cannot be created without a SKU, and one person's Eve runs on a single dev node, which carries no Data Explorer markup"
+        },
+        {
+          "path": "location",
+          "kind": "immutable",
+          "expected": "{location}",
+          "azureDefault": null,
+          "reason": "a cluster cannot change region in place"
+        },
+        {
+          "path": "sku.tier",
+          "kind": "required",
+          "expected": "Basic",
+          "azureDefault": null,
+          "reason": "Basic is the dev tier the single-node SKU belongs to; Standard would bill markup and a second node for an SLA one person does not need"
+        },
+        {
+          "path": "sku.capacity",
+          "kind": "required",
+          "expected": "1",
+          "azureDefault": null,
+          "reason": "a dev cluster is one engine node and cannot grow beyond it"
+        },
+        {
+          "path": "identity.type",
+          "kind": "required",
+          "expected": "SystemAssigned",
+          "azureDefault": null,
+          "reason": "the cluster's own identity is what a managed-identity callout would use if fnEmbed ever stops impersonating the caller"
+        },
+        {
+          "path": "properties.publicNetworkAccess",
+          "kind": "guard",
+          "expected": "Enabled",
+          "azureDefault": "Enabled",
+          "reason": "the desktop app queries the cluster from outside Azure, and a closed endpoint refuses every desktop read"
+        },
+        {
+          "path": "properties.enableStreamingIngest",
+          "kind": "guard",
+          "expected": "false",
+          "azureDefault": "false",
+          "reason": "records arrive by queued ingestion from the Event Hub, because streaming forbids the update policies that read the lexicon, and streaming would reserve memory the queries need"
+        }
+      ],
+      "grants": [
+        {"principal": "signed-in-user", "principalForm": "object-id", "role": "AllDatabasesAdmin", "scope": "self", "mechanism": "data-explorer-cluster", "grantedBy": "role-assignment-you-data-explorer", "reason": "the deploy creates every table and function as you, and the desktop reads Logs, Transcripts, the graph and Costs as you; one cluster-wide role covers both"},
+        {"principal": "call-handler-identity", "principalForm": "object-id", "role": "viewers", "scope": "self", "mechanism": "kusto", "grantedBy": "role-assignment-call-handler-data-explorer", "reason": "Enrich recalls turns and reads Heuristics as the function app's own identity, and a new identity inherits no database access"},
+        {"principal": "call-handler-identity", "principalForm": "object-id", "role": "ingestors", "scope": "self", "mechanism": "kusto", "grantedBy": "role-assignment-call-handler-data-explorer", "reason": "Process writes every Costs row and the functions write Logs as the function app's own identity; ingestors grants ingestion without query, so both roles are required"},
+        {"principal": "call-handler-identity", "principalForm": "object-id", "role": "admins", "scope": "self", "mechanism": "kusto", "grantedBy": "role-assignment-call-handler-data-explorer", "reason": "the shared purge functions and a trial's purge step empty tables in the function app, and clearing NodeFirstAndLastSeen writes the view's hidden backing table, which only database admin reaches; eve-documentation/DECISIONS.md#decision-a-trial-purge-step-runs-the-shared-purge-in-process"},
+        {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Contributor", "scope": "self", "grantedBy": "role-assignment-call-handler-data-explorer", "reason": "the Prepare function reads the cluster's state and asks a stopped cluster to start as the function app's own identity, which needs Microsoft.Kusto/clusters/start/action on the cluster; no narrower built-in role carrying that action was found, so Contributor is scoped to this cluster alone"},
+        {"principal": "data-factory-identity", "principalForm": "object-id", "role": "viewers", "scope": "self", "mechanism": "kusto", "grantedBy": "role-assignment-data-factory-data-explorer", "reason": "the pipelines' Kusto commands run as the Data Factory's own identity, and a new identity inherits no database access"},
+        {"principal": "data-factory-identity", "principalForm": "object-id", "role": "ingestors", "scope": "self", "mechanism": "kusto", "grantedBy": "role-assignment-data-factory-data-explorer", "reason": "the costs pipeline appends its AzureCosts and AnthropicCosts rows, and the trial pipeline records a failed trial, as the Data Factory's identity; ingestors grants ingestion without query, so both roles are required, and it covers .append on every table so the cost tables need no grant of their own"}
+      ]
+    },
+    {
+      "id": "azure-data-factory",
+      "name": "{permanentPrefix}datafactory",
+      "type": "Microsoft.DataFactory/factories",
+      "apiVersion": "2018-06-01",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "The factory the cost capture and the trial pipeline run in, created by the ARM template in azure-data-factory.json with the Azure Data Explorer linked service and dataset.",
+        "Permanent because its identity is granted on the database and assigned the function app's invoke role; a new factory is a new identity and every grant made to the old one stops applying."
+      ],
+      "settings": [
+        {
+          "path": "identity.type",
+          "kind": "required",
+          "expected": "SystemAssigned",
+          "azureDefault": null,
+          "reason": "the linked service and the pipelines' web calls both sign in as this identity, so without it the pipelines can neither reach Azure Data Explorer nor call the function app, and both failures name permissions rather than the missing identity"
+        },
+        {
+          "path": "location",
+          "kind": "immutable",
+          "expected": "{location}",
+          "azureDefault": null,
+          "reason": "a factory cannot change region in place, and it sits beside the cluster it reads"
+        },
+        {
+          "path": "linkedService.type",
+          "kind": "required",
+          "expected": "AzureDataExplorer",
+          "azureDefault": null,
+          "reason": "the linked service every Kusto command and Lookup goes through must be the Azure Data Explorer connector, or no command reaches the database"
+        },
+        {
+          "path": "linkedService.credential",
+          "kind": "required",
+          "expected": "system-assigned identity",
+          "azureDefault": null,
+          "reason": "the linked service names no service principal and no secret, so the pipelines reach the database as the factory's own identity and nothing in the factory expires",
+          "$comment": "Read as 'service principal' when servicePrincipalId is set and 'user-assigned identity' when a credential reference is, which is how the linked service would have been moved off the factory's identity."
+        },
+        {
+          "path": "dataset.type",
+          "kind": "required",
+          "expected": "AzureDataExplorerTable",
+          "azureDefault": null,
+          "reason": "every Lookup reads through this dataset, and the Lookup's AzureDataExplorerSource needs the Azure Data Explorer dataset type to resolve its query"
+        },
+        {
+          "path": "dataset.linkedService",
+          "kind": "required",
+          "expected": "{permanentPrefix}linkedservice_dataexplorer",
+          "azureDefault": null,
+          "reason": "the dataset must name the linked service this template writes, or a Lookup reads some other database as some other identity"
+        }
+      ],
+      "grants": [
+        {"principal": "signed-in-user", "principalForm": "object-id", "role": "Data Factory Contributor", "scope": "self", "grantedBy": "role-assignment-you-data-factory", "reason": "the Evaluations tab starts a trial as you, with createRun on the trial pipeline, which needs Microsoft.DataFactory/factories/pipelines/createRun/action; Data Factory Contributor is the built-in role that carries it, scoped to this factory alone"}
+      ]
+    },
+    {
+      "id": "data-factory-costs-pipeline",
+      "name": "{permanentPrefix}pipeline_costs",
+      "type": "Microsoft.DataFactory/factories/pipelines",
+      "apiVersion": "2018-06-01",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "THE COST CAPTURE, in the Data Factory: eve-documentation/DECISIONS.md#decision-costs-are-captured-by-the-factory-and-only-read-by-the-desktop.",
+        "Two branches with no edge between them. Azure: Cost Management's daily pre-tax cost for the resource group by resource and meter, appended to AzureCosts. Anthropic: the admin key read from the vault, the cost report for the same window by description, appended to AnthropicCosts.",
+        "Each run re-reads a trailing window of whole days, a week by default; windowDays and windowEndDaysAgo let a person backfill in slices. A branch whose answer runs past one page fails by name rather than append part of a window.",
+        "Its trigger, {permanentPrefix}trigger_costs, runs it daily at 06:00 UTC; the deploy starts it after every write, a stopped one included."
+      ],
+      "settings": [
+        {
+          "path": "activity.names",
+          "kind": "required",
+          "expected": "Query Azure costs, Check Azure costs fit one page, Append Azure costs, Fail on more Azure cost pages, Read Anthropic admin key, Query Anthropic costs, Check Anthropic costs fit one page, Append Anthropic costs, Fail on more Anthropic cost pages, Check whether the admin key read failed, Skip Anthropic costs without an admin key, Fail on the Anthropic cost query",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because this is the declaration of what the cost capture consists of, in run order with each check's two outcomes flattened after it; losing a check appends part of a window as if it were whole, and losing the admin key's check either fails every run while the optional key is unset or lets a refused cost report pass quietly"
+        },
+        {
+          "path": "activity.type",
+          "kind": "required",
+          "expected": "WebActivity, IfCondition, AzureDataExplorerCommand, Fail, SetVariable",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the five distinct types, in first-seen order, catch an activity replaced in the factory with something that looks similar and does something else"
+        },
+        {
+          "path": "activity.linkedService",
+          "kind": "required",
+          "expected": "{permanentPrefix}linkedservice_dataexplorer",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because both appends must name the one linked service the factory's identity holds ingestors through; an append naming none, or another, fails at the end of a run that read everything"
+        },
+        {
+          "path": "activity.authentication",
+          "kind": "required",
+          "expected": "MSI, none",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the Cost Management query and the admin key read sign in as the factory's managed identity, with no secret in the definition, while Anthropic's cost report takes the admin key in a header and no Azure token at all"
+        },
+        {
+          "path": "trigger.type",
+          "kind": "required",
+          "expected": "ScheduleTrigger",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because only a schedule trigger runs the capture on a clock; a tumbling-window trigger would backfill every missed day at once and spend the tenant's Cost Management quota doing it"
+        },
+        {
+          "path": "trigger.frequency",
+          "kind": "required",
+          "expected": "Day",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because Azure's cost for a day settles within about a day and Cost Management is throttled per tenant, so one capture a day reads everything new and no more"
+        },
+        {
+          "path": "trigger.interval",
+          "kind": "required",
+          "expected": "1",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the trailing window is sized for a capture every day; a longer interval leaves days that only one capture ever reads"
+        },
+        {
+          "path": "trigger.timeZone",
+          "kind": "required",
+          "expected": "UTC",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the window is whole UTC days and both APIs bucket days in UTC; a local zone would move the capture an hour twice a year"
+        },
+        {
+          "path": "trigger.pipeline",
+          "kind": "required",
+          "expected": "{permanentPrefix}pipeline_costs",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because this trigger must run the capture and only the capture; a second pipeline on it would run once a day with nothing asked of it"
+        }
+      ],
+      "grants": []
+    },
+    {
+      "id": "data-factory-trial-pipeline",
+      "name": "{permanentPrefix}pipeline_trial",
+      "type": "Microsoft.DataFactory/factories/pipelines",
+      "apiVersion": "2018-06-01",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "THE TRIAL JOB, in the Data Factory: eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time.",
+        "Started by the Evaluations tab with trialId, evaluationId and evaluationVersion. An Until loop calls evaluate-start-trial until the trial is ready; a second Until loop calls evaluate-run-step, which performs one step and answers done, the run to advance next and the minutes to wait; a Wait activity waits them.",
+        "A failed call or a loop that ends short marks the run failed in Trials with a Kusto command and fails the pipeline by name. No trigger: a test is started by a person."
+      ],
+      "settings": [
+        {
+          "path": "activity.names",
+          "kind": "required",
+          "expected": "Start with the requested trial, Start until ready, Start the trial, Note whether the trial is ready, Wait for its turn, Run until done, Run the next step, Note whether the trial is done, Note the trial to run next, Wait before the next step, Note the step failed, Stop after the failed step, Check whether the trial stopped short, Record the trial as failed, Fail the trial, Record the unstarted trial as failed, Fail the unstarted trial",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because this is the declaration of what the trial job consists of, in run order with the loop and the check flattened; losing the Wait turns an evaluation's waits into a tight loop of calls, and losing the check after the loop lets a trial whose calls failed read as Succeeded while Trials still says running"
+        },
+        {
+          "path": "activity.type",
+          "kind": "required",
+          "expected": "SetVariable, Until, WebActivity, Wait, IfCondition, AzureDataExplorerCommand, Fail",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the seven distinct types, in first-seen order, catch an activity replaced in the factory with something that looks similar and runs something else"
+        },
+        {
+          "path": "activity.linkedService",
+          "kind": "required",
+          "expected": "{permanentPrefix}linkedservice_dataexplorer",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the command that marks a stopped run failed must name the one linked service the factory's identity holds ingestors through, or a stopped run stays running in Trials"
+        },
+        {
+          "path": "activity.authentication",
+          "kind": "required",
+          "expected": "MSI",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because evaluate-start-trial and evaluate-run-step accept only a token App Service authentication validates and that carries Functions.Invoke, and the factory's managed identity is how the call gets one with no secret in the definition"
+        }
+      ],
+      "grants": []
+    },
+
+    {
+      "id": "azure-call-handler",
+      "name": "{permanentPrefix}functionapp",
+      "type": "Microsoft.Web/sites",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "PERMANENT, WITH FOUR RESOURCES BEHIND IT.",
+        "",
+        "A timestamped Function App means a new default host name on every deploy, and every caller -",
+        "the desktop, Data Factory's Web activities - composes its route from that host. Every run",
+        "would therefore repoint every caller onto a resource that had just replaced a working one.",
+        "",
+        "The plan, the storage account, the virtual network and the private endpoint moved with it: the",
+        "app runs on the plan, reaches the account through the endpoint, and the endpoint is in the",
+        "network. Splitting them would have left a permanent app rebuilding its own path to storage."
+      ],
+      "settings": [
+        {
+          "path": "identity.type",
+          "kind": "required",
+          "expected": "SystemAssigned",
+          "azureDefault": null,
+          "converge": false,
+          "reason": "necessary because every credential this app has is that identity: the two storage grants, the vault, the hub, the database and the package read are all made to it. An app without one provisions perfectly and then cannot read a secret or publish its own code, and both failures name permissions rather than the missing identity",
+          "$comment": "Recorded and not converged. Adding an identity to an existing site issues a NEW principal, so every grant made to the old one would silently stop applying - a repair that looks like success and leaves the app less able to work than before."
+        },
+        {
+          "path": "properties.virtualNetworkSubnetId",
+          "kind": "required",
+          "expected": "{resource:azure-call-handler-network}/subnets/app",
+          "azureDefault": null,
+          "converge": false,
+          "reason": "necessary because tenant policy forces this app's storage account to publicNetworkAccess Disabled, so the only route to the deployment package is the private endpoint inside this network; an app not integrated into it reaches storage across the internet and is refused at the network layer before RBAC is consulted, which surfaces as InaccessibleStorageException and reads as a permissions problem",
+          "$comment": "Recorded and not converged: changing subnet integration on a running app restarts it, and doing that silently mid-deploy is worse than reporting the difference."
+        },
+        {
+          "path": "properties.httpsOnly",
+          "kind": "key",
+          "expected": "true",
+          "azureDefault": "false",
+          "reason": "every caller sends a bearer token, and an app that also answers on http gives an eavesdropper a plaintext copy of the token to replay"
+        },
+        {
+          "path": "authsettingsV2.platform.enabled",
+          "kind": "required",
+          "expected": "true",
+          "azureDefault": null,
+          "reason": "the model functions name their caller from the X-MS-CLIENT-PRINCIPAL header, which only App Service authentication strips and rewrites; with it off any client can send that header and claim to be an allowed application",
+          "$comment": "The registration-bound half - clientId, the v2.0 issuer for this tenant, the audiences [clientId, api://clientId] and excludedPaths [/admin/*], and a defaultAuthorizationPolicy with no allowedApplications - is compared by FunctionAppAuthentication.Differences, because no token here holds the client id."
+        },
+        {
+          "path": "authsettingsV2.globalValidation.requireAuthentication",
+          "kind": "required",
+          "expected": "true",
+          "azureDefault": null,
+          "reason": "every caller presents a token - the desktop as the person, Data Factory as its identity - so a request without one is refused before it reaches a function; eve-documentation/DECISIONS.md#decision-the-function-app-requires-a-token"
+        },
+        {
+          "path": "authsettingsV2.globalValidation.unauthenticatedClientAction",
+          "kind": "required",
+          "expected": "Return401",
+          "azureDefault": null,
+          "reason": "every caller is a program, which cannot follow a redirect to a login page; a 401 says plainly that the token was missing or refused"
+        },
+        {
+          "path": "authsettingsV2.identityProviders.azureActiveDirectory.enabled",
+          "kind": "required",
+          "expected": "true",
+          "azureDefault": null,
+          "reason": "Entra is the only provider whose tokens the callers present, and without it no token is validated, so every model function sees an anonymous caller and refuses it"
+        },
+        {
+          "path": "authsettingsV2.login.tokenStore.enabled",
+          "kind": "required",
+          "expected": "false",
+          "azureDefault": null,
+          "reason": "nothing here signs a person in through the app, so a token store would only hold callers' tokens in the app's storage for no reader"
+        }
+      ],
+      "grants": [
+        {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Azure Event Hubs Data Sender", "scope": "{resource:azure-event-hub}", "grantedBy": "role-assignment-call-handler-event-hub", "reason": "Transcribe sends every turn record through the Event Hub as itself, with no key"},
+        {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Azure Event Hubs Data Receiver", "scope": "{resource:azure-event-hub}", "grantedBy": "role-assignment-call-handler-event-hub", "reason": "embed_turn reads each turn send_event put on the hub, on its own consumer group, as itself, with no key"},
+        {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Storage Blob Data Owner", "scope": "{resource:azure-call-handler-storage}", "grantedBy": "role-assignment-call-handler-storage", "reason": "Flex Consumption keeps the deployed package in blob storage"},
+        {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Storage Table Data Contributor", "scope": "{resource:azure-call-handler-storage}", "grantedBy": "role-assignment-call-handler-storage", "reason": "Microsoft requires Storage Table Data Contributor beside Blob Data Owner for identity-based host storage, which the host uses for diagnostic events; blob alone once published and then never indexed a function. https://learn.microsoft.com/azure/azure-functions/functions-identity-based-connections-tutorial"},
+        {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Storage Queue Data Contributor", "scope": "{resource:azure-call-handler-storage}", "grantedBy": "role-assignment-call-handler-storage", "reason": "run_evaluation is a Durable Functions orchestration, and its task hub keeps its work items in queues on this account, beside its history in tables and its leases in blobs: https://learn.microsoft.com/azure/azure-functions/durable/durable-functions-configure-managed-identity"}
+      ]
+    },
+
+    {
+      "id": "azure-call-handler-plan",
+      "name": "{permanentPrefix}appserviceplan",
+      "type": "Microsoft.Web/serverfarms",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": "Created by DeployAzureCallHandler alongside the site. Declared separately because it is a resource with its own settings, not a property of the app.",
+      "settings": [
+        {
+          "path": "sku.tier",
+          "kind": "required",
+          "expected": "FlexConsumption",
+          "azureDefault": null,
+          "converge": false,
+          "reason": "necessary because Flex Consumption is what makes the rest of this stack coherent: it is the only plan tier that integrates through a delegated subnet, which is how the app reaches a storage account tenant policy has closed to the internet. A plan on any other tier cannot be changed to Flex in place, so this is recorded rather than converged and a difference is a resource to replace by hand"
+        }
+      ],
+      "grants": []
+    },
+
+    {
+      "id": "azure-call-handler-storage",
+      "name": "{storageAccountName}",
+      "type": "Microsoft.Storage/storageAccounts",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "THE ONE RESOURCE THIS ENGINE DOES NOT NAME, and the exception to the eve-prefixed convention.",
+        "",
+        "Storage account names are unique across ALL of Azure, not merely within a subscription.",
+        "'evestorageaccount' was already taken by a stranger, and so is every other obvious name: there",
+        "is no prefix this engine can pick that is guaranteed available wherever it might be deployed.",
+        "",
+        "A step that cannot guarantee its own name cannot own its own creation, so a person makes the",
+        "account and DeployAzureCallHandlerStorage adopts it. The name is declared in appsettings.json",
+        "beside the tenant id and subscription id \u2014 the other values a human chose that",
+        "cannot be recovered by asking Azure what we would have called them.",
+        "",
+        "The next person to add a storage account will hit the same wall. Name it for its type if the",
+        "name happens to be free, and expect it not to be.",
+        "",
+        "The two storage grants are scoped here and made by DeployAzureCallHandlerCode rather than by",
+        "the storage step, because they are granted to the Function App's identity and that does not",
+        "exist until the site is created, which is the step after."
+      ],
+      "settings": [
+        {
+          "path": "kind",
+          "kind": "required",
+          "expected": "StorageV2",
+          "azureDefault": null,
+          "converge": false,
+          "reason": "necessary because Flex Consumption reads its package from a blob container on a general-purpose v2 account, and the older kinds either lack the blob features it uses or cannot host the container at all. Recorded and never written: changing an account's kind is a migration rather than a property update, so a difference here is an account to replace rather than repair"
+        },
+        {
+          "path": "location",
+          "kind": "immutable",
+          "expected": "{location}",
+          "azureDefault": null,
+          "reason": "an account cannot change region in place, and one in a different region from the Function App pays cross-region latency on every package read as well as egress that nobody chose"
+        },
+        {
+          "path": "sku.name",
+          "kind": "required",
+          "expected": "Standard_LRS",
+          "azureDefault": null,
+          "converge": false,
+          "reason": "necessary because a redundancy level has to be chosen for the account to exist at all, and this records which one this deployment assumes. Deliberately NOT converged: a person may have chosen ZRS or GRS on purpose, and a deploy that quietly downgrades someone's durability to match a default is the system overriding a decision it did not make"
+        },
+        {
+          "path": "properties.publicNetworkAccess",
+          "kind": "key",
+          "expected": "Disabled",
+          "azureDefault": "Enabled",
+          "reason": "the Function App reaches this account through a private endpoint, so nothing needs it open to the internet; leaving it open means the account's blob endpoint answers the world and the private path is decoration",
+          "$comment": "Convergeable, and safe to close even though this step runs before the private endpoint exists: nothing in the deploy path writes blobs over the data plane. The package goes to the site's SCM endpoint as a zip, the container is created through ARM, and the app reaches storage through the endpoint once it is there."
+        },
+        {
+          "path": "properties.allowBlobPublicAccess",
+          "kind": "guard",
+          "expected": "false",
+          "azureDefault": "false",
+          "reason": "the deployment package sits in a container on this account, and public blob access would make a build of eve-functions downloadable by anyone who guessed the URL"
+        },
+        {
+          "path": "properties.supportsHttpsTrafficOnly",
+          "kind": "guard",
+          "expected": "true",
+          "azureDefault": "true",
+          "reason": "the package and every host read cross this account's endpoint, and allowing plain HTTP would put a deployable artifact and the app's own state on the wire in clear"
+        },
+        {
+          "path": "properties.allowSharedKeyAccess",
+          "kind": "guard",
+          "expected": "false",
+          "azureDefault": "false",
+          "reason": "nothing in this engine has a key path to this account: the Function App authenticates with AzureWebJobsStorage__credential=managedidentity, the package is published to the site's SCM endpoint rather than written as a blob, and the container is created through ARM. An account that accepts shared keys therefore offers a credential nobody needs and nobody rotates — and one that leaks bypasses every role assignment on this account at once, because a key is not a principal and carries no scope",
+          "$comment": "A guard rather than a key setting. The Modify policy already turns this off during creation, so a value of false is Azure's effective default here and this engine has moved nothing off it. What the guard buys is that an account created somewhere the policy does not apply is REPORTED rather than quietly accepted."
+        },
+        {
+          "path": "properties.minimumTlsVersion",
+          "kind": "guard",
+          "expected": "TLS1_2",
+          "azureDefault": "TLS1_2",
+          "reason": "an account that still accepts TLS 1.0 or 1.1 offers a downgrade path around the previous guard, which would make secure transfer true and worth less than it reads"
+        }
+      ],
+      "grants": []
+    },
+
+    {
+      "id": "azure-call-handler-network",
+      "name": "{permanentPrefix}virtualnetwork",
+      "type": "Microsoft.Network/virtualNetworks",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": "Created by DeployCallHandlerNetwork, which is a helper rather than a step of its own; DeployAzureCallHandler owns it. Referenced by the site's virtualNetworkSubnetId, which is why it needs an id here.",
+      "settings": [
+        {
+          "path": "subnets.app.delegation",
+          "kind": "required",
+          "expected": "Microsoft.App/environments",
+          "azureDefault": null,
+          "converge": false,
+          "reason": "necessary because Flex Consumption integrates only through a subnet delegated to this service, and the delegation names Microsoft.App rather than Microsoft.Web because Flex runs on the Container Apps infrastructure. A subnet without it is rejected at site create with an error that names neither the delegation nor the tier"
+        },
+        {
+          "path": "subnets.endpoints.privateEndpointNetworkPolicy",
+          "kind": "key",
+          "expected": "Disabled",
+          "azureDefault": "Enabled",
+          "reason": "network policies on a private endpoint subnet filter the very traffic the endpoint exists to carry, and the platform refuses to place an endpoint in a subnet that still has them on"
+        }
+      ],
+      "grants": []
+    },
+
+    {
+      "id": "azure-call-handler-private-endpoint",
+      "name": "{permanentPrefix}privateendpoint",
+      "type": "Microsoft.Network/privateEndpoints",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "ONE ENDPOINT, FOR BLOB, WHERE THERE WERE THREE.",
+        "",
+        "Blob, queue and table endpoints were created on the reasoning that the Functions host keeps",
+        "leases, singletons and scale coordination in queues and tables. True of Functions in general,",
+        "which is why the storage GRANTS once covered all three. Not true of this app: every function is",
+        "HTTP triggered and holds no durable state, so nothing here uses a queue trigger, a timer,",
+        "a singleton lock or Durable Functions.",
+        "",
+        "Two endpoints and two DNS zones were being created and linked to carry traffic never sent."
+      ],
+      "settings": [
+        {
+          "path": "properties.privateLinkServiceConnections.groupIds",
+          "kind": "required",
+          "expected": "blob",
+          "azureDefault": null,
+          "converge": false,
+          "reason": "necessary because this is the sub-resource the endpoint actually reaches, and there is no wildcard covering an account as a whole; an endpoint pointing at the wrong group resolves the account's host name to an address that answers nothing, which reads as a network fault rather than as a misdirected endpoint"
+        }
+      ],
+      "grants": []
+    },
+
+    {
+      "id": "microsoft-foundry",
+      "name": "{permanentPrefix}{foundryAccountPrefix}",
+      "type": "Microsoft.CognitiveServices/accounts",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "PERMANENT because the host is composed from the name, and every part of the app resolves",
+        "through it: fnEmbed's embedding callout reads https://{account}.cognitiveservices.azure.com,",
+        "and every turn records https://{account}.services.ai.azure.com as its Foundry host. A name",
+        "that changed every run meant a host that changed every run.",
+        "",
+        "The model deployments are on this account and consume quota per model per region, so a new",
+        "account per deployment consumed the quota twice and left the abandoned one holding its share",
+        "until it was purged.",
+        "",
+        "THREE OF THESE ARE IMMUTABLE, which is what makes them the adoption check. customSubDomainName",
+        "is globally unique, so an account carrying ours is ours; kind and allowProjectManagement",
+        "cannot be turned on afterwards, so an account without them can never become the right one and",
+        "must be reported rather than adopted.",
+        "",
+        "sku.name is not declared. Nothing downstream reads it, and the constraint that matters -",
+        "whether a model can be deployed at a capacity - is enforced by the model steps against real",
+        "quota rather than by a name. identity.type is not declared either: the account has a",
+        "system-assigned identity and nothing grants to it."
+      ],
+      "settings": [
+        {
+          "path": "kind",
+          "kind": "immutable",
+          "expected": "AIServices",
+          "azureDefault": null,
+          "reason": "Foundry projects exist only on an AIServices account, and kind is fixed at creation; an account of another kind cannot be converted into one"
+        },
+        {
+          "path": "properties.allowProjectManagement",
+          "kind": "immutable",
+          "expected": "true",
+          "azureDefault": null,
+          "reason": "the project step cannot create a project on an account without it and it cannot be turned on afterwards, so an account missing it is permanently unable to host the project every model call goes through"
+        },
+        {
+          "path": "properties.customSubDomainName",
+          "kind": "immutable",
+          "expected": "{permanentPrefix}{foundryAccountPrefix}",
+          "azureDefault": null,
+          "reason": "the app composes its endpoints from the account name, so a subdomain that is not the account name points every call at a host that does not resolve; it is globally unique and fixed at creation, which also makes it the proof that an account of this name is ours"
+        },
+        {
+          "path": "properties.disableLocalAuth",
+          "kind": "key",
+          "expected": "true",
+          "azureDefault": "false",
+          "reason": "the app authenticates as the signed-in user and the function app as its managed identity, so there is no key path; an account created with keys enabled offers one this engine deliberately does not have"
+        },
+        {
+          "path": "properties.publicNetworkAccess",
+          "kind": "guard",
+          "expected": "Enabled",
+          "azureDefault": "Enabled",
+          "reason": "Azure Data Explorer's fnEmbed callout reaches this account over its public endpoint, from no virtual network, so an account moved behind a private endpoint answers every embedding with a connection failure and nothing in the deployment would say why"
+        }
+      ],
+      "grants": [
+        {"principal": "signed-in-user", "principalForm": "object-id", "role": "Cognitive Services OpenAI User", "scope": "self", "grantedBy": "role-assignment-you-foundry", "reason": "you can call text-embedding-3-large yourself, to try an embedding by hand; nothing Eve runs needs it since fnEmbed signs in as the cluster"},
+        {"principal": "data-explorer-identity", "principalForm": "object-id", "role": "Cognitive Services OpenAI User", "scope": "self", "grantedBy": "role-assignment-data-explorer-foundry", "reason": "fnEmbed calls text-embedding-3-large as the cluster's own identity, so the update policies that embed a landed turn's prompt, response and new entities, offline, are refused without it and every such turn lands without its vectors"},
+        {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Cognitive Services OpenAI User", "scope": "self", "grantedBy": "role-assignment-call-handler-foundry", "reason": "embed_text calls text-embedding-3-large as the function app's own identity for Enrich, Transcribe and a trial's history load, so without this every online embedding is refused and Enrich stops at its first step"}
+      ]
+    },
+    {
+      "id": "microsoft-foundry-project",
+      "name": "{permanentPrefix}{foundryAccountPrefix}/{foundryProjectName}",
+      "type": "Microsoft.CognitiveServices/accounts/projects",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": "Created or reused by the Microsoft Foundry Project row on the permanent Foundry account. It has no checked settings and no grants of its own; the model deployments and every role are on the account.",
+      "grants": []
+    },
+    {
+      "id": "azure-call-handler-private-dns-zone",
+      "name": "privatelink.blob.core.windows.net",
+      "type": "Microsoft.Network/privateDnsZones",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": "Created by DeployCallHandlerNetwork with the private endpoint, and linked to {permanentPrefix}virtualnetwork by a virtual network link of the same name, so the function app resolves its storage account to the endpoint's private address. A zone with no link is a zone nothing queries.",
+      "grants": []
+    }
+  ],
+  "resourcesOthersCreate": {
+    "$comment": ["WHAT APPEARS IN THE RESOURCE GROUP THAT THIS DEPLOY DOES NOT CREATE.", "", "Each one is made by Azure or by tenant policy because of a resource above. The deploy neither", "writes nor checks them. They are listed so that everything in the group is accounted for, and", "because deleting one by hand breaks the resource it serves. Names that Azure generates are", "shown with <guid> where Azure fills in a value."],
+    "items": [
+      {"name": "{permanentPrefix}privateendpoint.nic.<guid>", "type": "Microsoft.Network/networkInterfaces", "createdBy": "Azure, with azure-call-handler-private-endpoint", "reason": "every private endpoint gets its own network interface, which holds the private address the DNS zone points the storage account's name at"},
+      {"name": "{permanentPrefix}virtualnetwork-app-nsg-{location}", "type": "Microsoft.Network/networkSecurityGroups", "createdBy": "tenant policy, on the app subnet of azure-call-handler-network (observed 2026-10-18; the assigning policy is not yet named)", "reason": "the subnet the function app integrates through; the deploy creates the subnet with no security group, so a group here was attached by something else"},
+      {"name": "{permanentPrefix}virtualnetwork-endpoints-nsg-{location}", "type": "Microsoft.Network/networkSecurityGroups", "createdBy": "tenant policy, on the endpoints subnet of azure-call-handler-network (observed 2026-10-18; the assigning policy is not yet named)", "reason": "the subnet the storage private endpoint sits in, attached the same way as the app subnet's group"},
+      {"name": "{storageAccountName}-<guid>", "type": "Microsoft.EventGrid/systemTopics", "createdBy": "Azure, on azure-call-handler-storage (observed 2026-10-18; most likely Microsoft Defender for Storage, not yet confirmed)", "reason": "Event Grid allows one system topic per source, so this topic, not one of ours, is the only one the storage account can have"}
+    ]
+  }
+}

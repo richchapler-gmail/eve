@@ -1,0 +1,318 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using Azure.Core;
+
+
+namespace eve.Deploy;
+
+// Eve MCP in the gateway: Eve Functions, the function app's routes as a REST API called as the gateway's own identity, and an MCP server offering its operations as tools.
+// The token comes from the gateway's identity rather than a subscription key, because the function app admits only a token carrying Functions.Invoke.
+// Eve MCP admits only a member of Eve Users, signed in through the gateway's own sign-in (EveOAuth) and so by Entra, and names that person to the function, so a turn joins its owner's memory.
+public sealed class DeployApiManagementMcpServer : IDeployStep
+{
+    public const string StepId = "api-management-mcp-server";
+    public const string RestApiName = "eve-functions";
+    public const string McpServerName = "eve-mcp";
+    public const string SendToolName = eve.Providers.TranscribeClient.SendFunctionName;
+
+    // The tools Eve MCP offers, each one operation of Eve Functions under the same name.
+    public const string EnrichPromptToolName = eve.Providers.EnrichClient.FunctionName;
+    public const string ReadLogsToolName = eve.Data.LogQuery.ReadLogsFunctionName;
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName];
+
+    public const string IdentityPolicy = "authentication-managed-identity";
+
+    // The gateway names the channel every tool call came through, so the function records it rather than trusting the model's word.
+    // Matched without its quotes, because the policy is read back inside JSON, where every quote arrives escaped.
+    public const string ChannelPolicy = "Eve-Channel";
+    public const string SignInPolicy = "validate-jwt";
+
+    // The token the MCP server's policy checked rides to Eve Functions' policy in this header, the one header APIM is reported to carry from an MCP server to its REST API; Eve Functions checks it again and removes it.
+    public const string ForwardedTokenHeader = "Ocp-Apim-Subscription-Key";
+    public const string TokenVariable = "eveToken";
+
+    // Where Claude learns which sign-in Eve MCP asks for (RFC 9728), answered by the gateway itself.
+    public const string ProtectedResourceApiName = "eve-oauth-protected-resource";
+    public const string ProtectedResourcePath = ".well-known/oauth-protected-resource";
+    public const string ProtectedResourceOperationName = "eve-mcp-protected-resource";
+    private const string TemplateResource = "eve.Deploy.azure-api-management-mcp-server.json";
+
+    // MCP servers and their tools exist only from this management API version on.
+    public const string McpApiVersion = "2025-09-01-preview";
+
+    private readonly Func<string, TokenCredential> _credentialFactory;
+
+    public DeployApiManagementMcpServer(Func<string, TokenCredential> credentialFactory)
+    {
+        _credentialFactory = credentialFactory;
+    }
+
+    public string Id => StepId;
+
+    public string? DeployResultKey => "mcpServerEndpoint";
+
+    public string? ExpectedName(DeployContext context) => McpServerName;
+
+    public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(60);
+
+    // What Claude's custom connector is pointed at: the gateway, the server's path, and the streamable HTTP endpoint.
+    public static string Endpoint(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{McpServerName}/mcp";
+
+    private static string ApisUri(DeployContext context, string path, string apiVersion)
+        => $"{DeployArm.BaseUri}{DeployAzureApiManagement.ServiceResourceId(context)}/apis/{path}?api-version={apiVersion}";
+
+    public static string ProtectedResourceUrl(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{ProtectedResourcePath}/{McpServerName}/mcp";
+
+    // What the gateway asks Entra for on Claude's behalf, under Eve MCP's address, since the registration exposes that address.
+    public static string SignInScope(DeployContext context) => $"{Endpoint(context)}/{eve.Providers.FunctionAppRoutes.UserScopeName}";
+
+    public static Dictionary<string, string> TemplateParameters(DeployContext context, string functionAppHost, string clientId, string usersGroupId) => new()
+    {
+        ["serviceName"] = DeployAzureApiManagement.ServiceName(context),
+        ["functionAppHost"] = functionAppHost,
+        ["restApiPolicy"] = RestApiPolicy(context, clientId, usersGroupId),
+        ["mcpServerPolicy"] = McpServerPolicy(context, usersGroupId),
+        ["protectedResourcePolicy"] = ProtectedResourcePolicy(context),
+        ["oauthMetadataPolicy"] = EveOAuth.MetadataPolicy(context),
+        ["oauthRegisterPolicy"] = EveOAuth.RegisterPolicy(),
+        ["oauthAuthorizePolicy"] = EveOAuth.AuthorizePolicy(context, clientId),
+        ["oauthCallbackPolicy"] = EveOAuth.CallbackPolicy(context, clientId, usersGroupId),
+        ["oauthTokenPolicy"] = EveOAuth.TokenPolicy(context, usersGroupId)
+    };
+
+    // Checks the token the MCP server forwarded, names its person to the function app and calls as the gateway; a call with no valid token, such as one straight to /functions, is refused here.
+    public static string RestApiPolicy(DeployContext context, string clientId, string usersGroupId)
+        => "<policies><inbound><base />"
+            + EveOAuth.TokenCheck(context, usersGroupId, $"token-value='@(context.Request.Headers.GetValueOrDefault(\"{ForwardedTokenHeader}\", \"\").Replace(\"Bearer \", \"\"))'", TokenVariable)
+            + $"<set-header name=\"{eve.Providers.TranscribeClient.UserHeader}\" exists-action=\"override\"><value>@(((Jwt)context.Variables[\"{TokenVariable}\"]).Claims.GetValueOrDefault(\"oid\", \"\"))</value></set-header>"
+            + $"<set-header name=\"{ForwardedTokenHeader}\" exists-action=\"delete\" />"
+            + $"<{IdentityPolicy} resource=\"{ApplicationApiExposure.IdentifierUri(clientId)}\" />"
+            + $"<set-header name=\"{ChannelPolicy}\" exists-action=\"override\"><value>claude</value></set-header>"
+            + "</inbound><backend><base /></backend><outbound><base />" + PlainOutputPolicy + "</outbound><on-error><base /></on-error></policies>";
+
+    // A chat is shown a tool's output as plain text rather than the invoke envelope around it, since it draws the envelope as one escaped string;
+    // a failure is said as its errors. Only this API's callers, the MCP tools, are answered so: the desktop calls the function app directly.
+    public static readonly string PlainOutputPolicy =
+        "<choose><when condition=\"@(context.Response.StatusCode == 200)\"><set-body>"
+        + System.Security.SecurityElement.Escape(PlainOutputExpression)
+        + "</set-body><set-header name=\"Content-Type\" exists-action=\"override\"><value>text/plain; charset=utf-8</value></set-header></when></choose>";
+
+    public const string PlainOutputExpression = """
+        @{
+            string text = context.Response.Body.As<string>(preserveContent: true);
+            if (text == null || !text.TrimStart().StartsWith("{")) { return text; }
+            JObject envelope = JObject.Parse(text);
+            JToken output = envelope["output"];
+            if (output != null && output.Type == JTokenType.String) { return output.Value<string>(); }
+            JArray errors = envelope["errors"] as JArray;
+            if (errors != null && errors.Count > 0)
+            {
+                string said = "Failed:";
+                foreach (JToken error in errors) { said += " " + (string)error["message"]; }
+                return said;
+            }
+            return output == null || output.Type == JTokenType.Null ? text : output.ToString();
+        }
+        """;
+
+    // Admits a token the gateway's own sign-in issued, refuses a blocked person, forwards the token to Eve Functions, and on a refusal points Claude at where to sign in.
+    public static string McpServerPolicy(DeployContext context, string usersGroupId)
+        => "<policies><inbound><base />"
+            + EveOAuth.TokenCheck(context, usersGroupId, "header-name=\"Authorization\"", TokenVariable)
+            + EveOAuth.BlockedCheck(TokenVariable)
+            + $"<set-header name=\"{ForwardedTokenHeader}\" exists-action=\"override\"><value>@(context.Request.Headers.GetValueOrDefault(\"Authorization\", \"\"))</value></set-header>"
+            + "</inbound><backend><base /></backend><outbound><base /></outbound>"
+            + "<on-error><base /><choose><when condition='@(context.Response.StatusCode == 401)'><return-response><set-status code=\"401\" reason=\"Unauthorized\" />"
+            + $"<set-header name=\"WWW-Authenticate\" exists-action=\"override\"><value>Bearer error=\"invalid_token\", resource_metadata=\"{ProtectedResourceUrl(context)}\"</value></set-header>"
+            + "</return-response></when></choose></on-error></policies>";
+
+    // The protected resource metadata Claude reads after a 401: Eve MCP, the gateway's own sign-in as its authorization server, and its one scope.
+    public static string ProtectedResourcePolicy(DeployContext context)
+    {
+        string metadata = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["resource"] = Endpoint(context),
+            ["authorization_servers"] = new[] { EveOAuth.Issuer(context) },
+            ["bearer_methods_supported"] = new[] { "header" },
+            ["scopes_supported"] = new[] { EveOAuth.Scope }
+        });
+
+        return "<policies><inbound><return-response><set-status code=\"200\" reason=\"OK\" />"
+            + "<set-header name=\"Content-Type\" exists-action=\"override\"><value>application/json</value></set-header>"
+            + $"<set-body>{System.Security.SecurityElement.Escape(metadata)}</set-body>"
+            + "</return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>";
+    }
+
+    // The REST API's policy must ask for the gateway's own token and name the signed-in person, or the function app answers 401 or records the turn under no one.
+    public static bool PolicyCallsAsTheGateway(string? policyBody)
+        => policyBody is not null && policyBody.Contains(IdentityPolicy, StringComparison.Ordinal)
+            && policyBody.Contains("set-header", StringComparison.Ordinal) && policyBody.Contains(ChannelPolicy, StringComparison.Ordinal)
+            && policyBody.Contains(eve.Providers.TranscribeClient.UserHeader, StringComparison.Ordinal) && policyBody.Contains(SignInPolicy, StringComparison.Ordinal);
+
+    // The REST API's outbound must unwrap the invoke envelope, or a chat is shown escaped JSON.
+    public static bool PolicyShowsPlainOutput(string? policyBody)
+        => policyBody is not null && policyBody.Contains("text/plain", StringComparison.Ordinal) && policyBody.Contains("JTokenType.String", StringComparison.Ordinal);
+
+    // The MCP server's policy must check the sign-in, or anyone with the address writes into someone's memory.
+    public static bool PolicyRequiresSignIn(string? policyBody)
+        => policyBody is not null && policyBody.Contains(SignInPolicy, StringComparison.Ordinal) && policyBody.Contains(ForwardedTokenHeader, StringComparison.Ordinal)
+            && !policyBody.Contains(IdentityPolicy, StringComparison.Ordinal);
+
+    // A sign-in check that names no group admits every person in the tenant, guests included.
+    public static bool PolicyRequiresGroup(string? policyBody, string? usersGroupId)
+        => policyBody is not null && !string.IsNullOrWhiteSpace(usersGroupId)
+            && policyBody.Contains("required-claims", StringComparison.Ordinal) && policyBody.Contains(usersGroupId, StringComparison.OrdinalIgnoreCase);
+
+    private static string NamedValueUri(DeployContext context, string name)
+        => $"{DeployArm.BaseUri}{DeployAzureApiManagement.ServiceResourceId(context)}/namedValues/{name}?api-version={DeployAzureApiManagement.ApiVersion}";
+
+    // Made once and never rewritten: a new signing key signs everyone out, and the blocked list is the owner's to edit in the
+    // portal.
+    private static async Task EnsureNamedValueAsync(HttpClient http, DeployContext context, string name, Func<string> value, bool secret, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        using (var existing = await http.GetAsync(NamedValueUri(context, name), cancellationToken))
+        {
+            if (existing.StatusCode == HttpStatusCode.OK)
+            {
+                log.Detail($"{name} is already held; kept as it is.");
+                return;
+            }
+        }
+
+        log.Step($"Creating the named value {name}");
+        string body = System.Text.Json.JsonSerializer.Serialize(new { properties = new { displayName = name, value = value(), secret } });
+        using var created = await http.PutAsync(NamedValueUri(context, name), new StringContent(body, System.Text.Encoding.UTF8, "application/json"), cancellationToken);
+        if (!created.IsSuccessStatusCode)
+            throw new InvalidOperationException($"Creating {name} failed with {(int)created.StatusCode}: {await created.Content.ReadAsStringAsync(cancellationToken)}");
+
+        // Named values are made asynchronously; a policy naming one before it exists is refused.
+        for (int attempt = 0; attempt < 30; attempt++)
+        {
+            using var check = await http.GetAsync(NamedValueUri(context, name), cancellationToken);
+            if (check.StatusCode == HttpStatusCode.OK)
+                return;
+            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+        }
+        throw new InvalidOperationException($"{name} was created but never appeared.");
+    }
+
+    public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
+        => DeployProbe.GuardAsync(async () =>
+        {
+            context.Validate();
+
+            var credential = _credentialFactory(context.TenantId);
+            using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromSeconds(30), cancellationToken);
+            var evidence = new List<string>();
+
+            async Task<(HttpStatusCode Status, string Body)> GetAsync(string uri)
+            {
+                using var response = await http.GetAsync(uri, cancellationToken);
+                string body = await response.Content.ReadAsStringAsync(cancellationToken);
+                evidence.Add($"GET {uri} -> {(int)response.StatusCode}");
+                return (response.StatusCode, body);
+            }
+
+            var server = await GetAsync(ApisUri(context, McpServerName, McpApiVersion));
+            if (server.Status == HttpStatusCode.NotFound)
+                return DeployStepPresence.Missing(McpServerName).Showing([.. evidence]);
+            if (server.Status != HttpStatusCode.OK)
+                return DeployStepPresence.Unknown($"{McpServerName} could not be read: {(int)server.Status}").Showing([.. evidence]);
+
+            foreach (string toolName in ToolNames)
+            {
+                var tool = await GetAsync(ApisUri(context, $"{McpServerName}/tools/{toolName}", McpApiVersion));
+                if (tool.Status != HttpStatusCode.OK)
+                    return DeployStepPresence.Differs($"{McpServerName} has no {toolName} tool").Showing([.. evidence]);
+            }
+
+            var policy = await GetAsync(ApisUri(context, $"{RestApiName}/policies/policy", DeployAzureApiManagement.ApiVersion) + "&format=rawxml");
+            if (policy.Status != HttpStatusCode.OK || !PolicyCallsAsTheGateway(policy.Body))
+                return DeployStepPresence.Differs($"{RestApiName} does not call the function app as the gateway's identity naming its channel").Showing([.. evidence]);
+
+            evidence.Add($"{RestApiName} calls the function app with {IdentityPolicy} and names its channel and person");
+            if (!PolicyShowsPlainOutput(policy.Body))
+                return DeployStepPresence.Differs($"{RestApiName} answers a chat with the invoke envelope, not its output as plain text").Showing([.. evidence]);
+
+            var serverPolicy = await GetAsync(ApisUri(context, $"{McpServerName}/policies/policy", McpApiVersion) + "&format=rawxml");
+            if (serverPolicy.Status != HttpStatusCode.OK || !PolicyRequiresSignIn(serverPolicy.Body))
+                return DeployStepPresence.Differs($"{McpServerName} admits callers without a sign-in").Showing([.. evidence]);
+
+            string? usersGroupId = await DeployEveUsers.ResolveGroupIdAsync(credential, context, cancellationToken);
+            if (!PolicyRequiresGroup(serverPolicy.Body, usersGroupId))
+                return DeployStepPresence.Differs($"{McpServerName} admits any signed-in person, not only members of {DeployEveUsers.Name(context)}").Showing([.. evidence]);
+
+            var metadata = await GetAsync(ApisUri(context, $"{ProtectedResourceApiName}/operations/{ProtectedResourceOperationName}", DeployAzureApiManagement.ApiVersion));
+            if (metadata.Status != HttpStatusCode.OK)
+                return DeployStepPresence.Differs($"{ProtectedResourceUrl(context)} is not answered, so Claude cannot learn where to sign in").Showing([.. evidence]);
+
+            foreach (string operation in EveOAuth.OperationNames)
+            {
+                var served = await GetAsync(ApisUri(context, $"{EveOAuth.ApiName}/operations/{operation}", DeployAzureApiManagement.ApiVersion));
+                if (served.Status != HttpStatusCode.OK)
+                    return DeployStepPresence.Differs($"{EveOAuth.Issuer(context)} does not answer {operation}, so Claude cannot sign in").Showing([.. evidence]);
+            }
+
+            foreach (string namedValue in new[] { EveOAuth.SigningKeyName, EveOAuth.BlockedName })
+            {
+                var held = await GetAsync(NamedValueUri(context, namedValue));
+                if (held.Status != HttpStatusCode.OK)
+                    return DeployStepPresence.Differs($"the gateway holds no {namedValue}, so its sign-in cannot sign or check a token").Showing([.. evidence]);
+            }
+
+            evidence.Add($"{McpServerName} requires the gateway's own sign-in, {EveOAuth.Issuer(context)}, carrying {DeployEveUsers.Name(context)}, and {ProtectedResourceUrl(context)} says where");
+            return DeployStepPresence.Exists(Endpoint(context)).Showing([.. evidence]);
+        });
+
+    public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        context.Validate();
+
+        try
+        {
+            var credential = _credentialFactory(context.TenantId);
+            using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
+
+            string host = await DeployDataFactoryPipelines.ResolveFunctionAppHostAsync(http, context, log, cancellationToken);
+            string clientId = await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, context.ApplicationRegistrationName, cancellationToken)
+                ?? throw new InvalidOperationException(
+                    $"No application registration named {context.ApplicationRegistrationName} was found, so the gateway has no audience to ask for a token to. Deploy the Azure Application Registration step.");
+            string audience = ApplicationApiExposure.IdentifierUri(clientId);
+            string usersGroupId = await DeployEveUsers.ResolveGroupIdAsync(credential, context, cancellationToken)
+                ?? throw new InvalidOperationException(
+                    $"No security group named {DeployEveUsers.Name(context)} was found, so Eve MCP has no one it may admit. Deploy the Eve Users step.");
+
+            await EnsureNamedValueAsync(http, context, EveOAuth.SigningKeyName, EveOAuth.NewSigningKey, secret: true, log, cancellationToken);
+            await EnsureNamedValueAsync(http, context, EveOAuth.BlockedName, () => EveOAuth.NobodyBlocked, secret: false, log, cancellationToken);
+
+            log.Detail($"{RestApiName} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
+            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, host, clientId, usersGroupId));
+            await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
+
+            string summary = $"{Endpoint(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)}, signed in by {EveOAuth.Issuer(context)} through Entra for {EveOAuth.AccessTokenDays} days; Claude's connector needs no Client ID";
+            log.Success(summary);
+            return DeployStepResult.Ok(summary, new Dictionary<string, string>
+            {
+                ["Name"] = McpServerName,
+                ["Endpoint"] = Endpoint(context),
+                ["Tools"] = string.Join(", ", ToolNames),
+                ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
+                ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName} named value"
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            log.Error($"{McpServerName} was cancelled.");
+            return DeployStepResult.Failed("Cancelled");
+        }
+        catch (Exception ex)
+        {
+            log.Error($"{McpServerName} failed: {ex.Message}");
+            return DeployStepResult.Failed(ex.Message);
+        }
+    }
+}

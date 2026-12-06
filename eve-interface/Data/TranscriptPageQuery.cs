@@ -1,0 +1,100 @@
+﻿using System;
+using System.Linq;
+
+namespace eve.Data;
+
+public static class TranscriptPageQuery
+{
+    // Each row carries its turn's timings and the answer's own Costs row, looked up for the page's rows only, after the page is cut.
+    // channel is one of TurnTimingAnalysis.Channels' values; empty is every channel. userIds null is every user's turns.
+    public static string Build(string table, int skip, int rowCount, string? search = null, string? channel = null, System.Collections.Generic.IReadOnlyCollection<string>? userIds = null)
+    {
+        string userFilter = userIds is null ? string.Empty
+            : $"\n| where {TranscriptUser.IsAnyOf(string.Join(", ", userIds.Select(KustoText.Quote)))}";
+        skip = Math.Max(skip, 0);
+        rowCount = Math.Clamp(rowCount, 1, 100);
+        string literal = KustoText.Quote(search?.Trim());
+        string filter = string.IsNullOrWhiteSpace(search) ? string.Empty :
+            $"\n| where Prompt contains {literal} or Response contains {literal} or TurnId contains {literal}"
+            + $" or TurnId in (({EveTables.Chunks} | where Chunk contains {literal} | distinct TranscriptId))";
+        string channelFilter = string.IsNullOrEmpty(channel) || !TurnTimingAnalysis.Channels.Any(choice => choice.Channel == channel)
+            ? string.Empty
+            : $"\n| where Channel == {KustoText.Quote(channel)}";
+        return $@"let TranscriptPage = {table}
+| where Role != '{TranscriptRoles.Feedback}'{userFilter}
+| extend RowPrompt = iif(Role == '{TranscriptRoles.Exchange}', Prompt, '')
+| extend RowResponse = iif(Role == '{TranscriptRoles.Exchange}', Response, '')
+| summarize
+    Timestamp = min(Timestamp),
+    ConversationId = max(ConversationId),
+    TurnId = max(TranscriptId),
+    Prompt = max(RowPrompt),
+    Response = max(RowResponse),
+    PackedPrompt = max(coalesce(PackedPrompt, '')),
+    PackerVersion = max(coalesce(PackerVersion, '')),
+    UserDisplayName = max(tostring(Payload.UserDisplayName)),
+    UserId = max({TranscriptUser.Id}),
+    PromptInterpretationKey = max(tostring(Payload.Interpretation.GenericInterpretation)),
+    Model = max(tostring(Payload.Model)),
+    Analyze = max(coalesce(tostring(Payload.Analyze), tostring(Payload.Dissection))),
+    Channel = max(tostring(Payload.Channel)),
+    AppVersion = max(tostring(Payload.AppVersion)),
+    Source = max(tostring(Payload.Source)),
+    PromptToAnswerMs = max(tolong(Payload.Timings.PromptToAnswerMs)),
+    TimingSpans = max(iif(Role == '{TranscriptRoles.Exchange}', tostring(Payload.Timings.Spans), '')),
+    BeforeTheClock = max(iif(Role == '{TranscriptRoles.Exchange}', tostring(Payload.Timings.Before), '')),
+    PromptSummary = max(coalesce(PromptSummary, '')),
+    ResponseSummary = max(coalesce(ResponseSummary, '')),
+    PromptVector = max(array_length(PromptEmbedding)),
+    ResponseVector = max(array_length(ResponseEmbedding)),
+    PromptSummaryVector = max(array_length(PromptSummaryEmbedding)),
+    ResponseSummaryVector = max(array_length(ResponseSummaryEmbedding)),
+    PromptVectorStart = max({VectorStart("PromptEmbedding")}),
+    ResponseVectorStart = max({VectorStart("ResponseEmbedding")}),
+    PromptSummaryVectorStart = max({VectorStart("PromptSummaryEmbedding")}),
+    ResponseSummaryVectorStart = max({VectorStart("ResponseSummaryEmbedding")}),
+    SummarizedAt = min(iif(array_length(PromptSummaryEmbedding) > 0 or array_length(ResponseSummaryEmbedding) > 0, ingestion_time(), datetime(null)))
+    by ExchangeId{filter}{channelFilter}
+| order by Timestamp desc, ExchangeId asc
+| serialize RowNumber = row_number()
+| where RowNumber > {skip}
+| take {rowCount + 1};
+TranscriptPage
+| lookup kind=leftouter ({SavedPackedPrompts}) on ExchangeId
+| extend PackedPrompt = iif(isempty(PackedPrompt), coalesce(SavedPackedPrompt, ''), PackedPrompt)
+| extend PackedPromptChars = strlen(PackedPrompt)
+| lookup kind=leftouter ({PageChunks}) on TurnId
+| lookup kind=leftouter ({EveTables.Costs}
+    | where Caller == '{CostCallers.Submit}' and isnotempty(TurnId)
+    | summarize arg_max(Timestamp, InputTokens, CacheReadTokens, OutputTokens) by TurnId
+    | project TurnId, InputTokens, CacheReadTokens, OutputTokens) on TurnId
+| order by RowNumber asc
+| project Timestamp, ConversationId, ExchangeId, TurnId, Prompt, PackedPrompt, Response, PackerVersion, PackedPromptChars, UserDisplayName, UserId, PromptInterpretationKey, Model, Channel, Analyze,
+    AppVersion, Source, PromptToAnswerMs, TimingSpans, BeforeTheClock, InputTokens, CacheReadTokens, OutputTokens,
+    PromptSummary, ResponseSummary, PromptVector, ResponseVector, PromptSummaryVector, ResponseSummaryVector,
+    PromptVectorStart, ResponseVectorStart, PromptSummaryVectorStart, ResponseSummaryVectorStart, SummarizedAt, PromptChunks, ResponseChunks";
+    }
+
+    // A turn whose row has no Packed Prompt, as a claude.ai turn's never does, shows what enrich_prompt kept for the same person's same words,
+    // the latest kept before the turn; found for the page's rows only, after the page is cut.
+    private static readonly string SavedPackedPrompts = $@"TranscriptPage
+    | where isempty(PackedPrompt)
+    | project ExchangeId, UserId, Prompt = trim(@'\s+', Prompt), Timestamp
+    | join kind=inner ({EveTables.PackedPrompts} | project UserId, Prompt = trim(@'\s+', Prompt), SavedPackedPrompt = PackedPrompt, Created) on UserId, Prompt
+    | where Created <= Timestamp + 1m
+    | summarize arg_max(Created, SavedPackedPrompt) by ExchangeId
+    | project ExchangeId, SavedPackedPrompt";
+
+    // Each page turn's chunks, each speaker's as a list of its place, words and vector's first numbers; a turn summarized again keeps
+    // the latest of each place.
+    private static readonly string PageChunks = $@"{EveTables.Chunks}
+    | where TranscriptId in ((TranscriptPage | project TurnId))
+    | summarize arg_max(Created, Chunk, Embedding, Kind) by TranscriptId, Author, Position
+    | extend Item = bag_pack('Position', Position, 'Chunk', Chunk, 'Kind', Kind, 'VectorStart', {VectorStart("Embedding")})
+    | summarize PromptChunks = make_list_if(Item, Author == '{TranscriptLanes.UserSummaryAuthor}'),
+        ResponseChunks = make_list_if(Item, Author == '{TranscriptLanes.EveSummaryAuthor}') by TurnId = TranscriptId";
+
+    // A vector's first two numbers as the Cache page shows them, empty where there is no vector.
+    private static string VectorStart(string column)
+        => $"iif(array_length({column}) > 1, strcat(round(todouble({column}[0]), 4), ' | ', round(todouble({column}[1]), 4)), '')";
+}

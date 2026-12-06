@@ -1,0 +1,1053 @@
+﻿using System.Text;
+using System.Text.Json.Nodes;
+using eve.Functions;
+
+namespace eve.Tests;
+
+// The Transcribe function in evefunctionapp, proved without a hub, a cluster or an identity.
+// embed_text is answered by a scripted Foundry route, Data Explorer by a scripted one, and the send is a recording delegate.
+public sealed class TranscribeFunctionTests
+{
+    private const string KustoUri = "https://evedataexplorer.westus3.kusto.windows.net";
+
+    private static readonly double[] Vector = [0.25, -0.5, 0.125];
+
+    // ---- the entry point: one row, embedded, then sent ----
+
+    // What the hub was sent apart from the one transcribe row in Logs that times each turn.
+    private static IEnumerable<string> NotLogs(IEnumerable<string> sent)
+        => sent.Where(bytes => JsonNode.Parse(bytes)!["RecordKind"]?.GetValue<string>() != eve.Data.SendEvent.LogKind);
+
+    // Every turn writes one transcribe row in Logs, sent last, naming each step's time, so the slow step can be read.
+    [Fact]
+    public async Task Each_turn_writes_its_step_timings_to_logs()
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.EmbedTurnAsync(Wire(ATurn()), null, CancellationToken.None);
+
+        var log = JsonNode.Parse(host.Sent[^1])!;
+        Assert.Equal(eve.Data.SendEvent.LogKind, log["RecordKind"]!.GetValue<string>());
+        Assert.Equal(eve.Data.LogTypes.Transcribe, log["Type"]!.GetValue<string>());
+        Assert.StartsWith("Transcribed a turn in ", log["Message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.True(result["timingsLog"]!["written"]!.GetValue<bool>());
+        foreach (string step in new[] { "buildMs", "embedResponseMs", "embedPromptMs", "sendMs", "totalMs" })
+            Assert.True(result["steps"]![step]!.GetValue<long>() >= 0, step);
+    }
+
+    // Each step's time is the gap between two marks, so the four add up to the whole; the turn's entities are Data Explorer's and not timed here.
+    [Fact]
+    public void The_step_timings_are_the_gaps_between_marks()
+    {
+        var steps = TranscribeTurn.StepTimings(built: 10, responseEmbedded: 410, promptEmbedded: 700, done: 750);
+
+        Assert.Equal("""{"buildMs":10,"embedResponseMs":400,"embedPromptMs":290,"sendMs":50,"totalMs":750}""", steps.ToJsonString());
+        Assert.Equal("Transcribed a turn in 750 ms: build 10 ms, embed response 400 ms, embed prompt 290 ms, send 50 ms (122,290 bytes)",
+            TranscribeTurn.TimingsLine(steps, 122_290));
+    }
+
+    // embed_turn sends one transcript record carrying the turn's ids, so a trial's turn lands as one row.
+    [Fact]
+    public async Task Transcribe_sends_one_transcript_row()
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.EmbedTurnAsync(Wire(ATurn()), null, CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        var sent = Assert.Single(NotLogs(host.Sent));
+        var row = JsonNode.Parse(sent)!;
+        Assert.Equal("d0881f", result["turnId"]!.GetValue<string>());
+        Assert.Equal("exch-1", result["exchangeId"]!.GetValue<string>());
+        Assert.Equal("conv-1", result["conversationId"]!.GetValue<string>());
+        Assert.Equal("transcript", row["RecordKind"]!.GetValue<string>());
+        Assert.Equal("Harold.", row["Response"]!.GetValue<string>());
+        Assert.True(result["totalMs"]!.GetValue<long>() >= 0);
+    }
+
+    // The response and the prompt are embedded by Foundry directly, one call each, as the app's identity, and Data Explorer is not asked.
+    [Fact]
+    public async Task The_response_is_embedded_by_embed_text_before_the_row_is_sent()
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.EmbedTurnAsync(Wire(ATurn()), null, CancellationToken.None);
+
+        var row = JsonNode.Parse(host.Sent[0])!;
+        Assert.Equal(Vector, row["ResponseEmbedding"]!.AsArray().Select(value => value!.GetValue<double>()));
+        Assert.Equal("""{"embedded":true,"dimensions":3}""", result["responseEmbedding"]!.ToJsonString());
+        Assert.Equal("Harold.", host.Foundry.Inputs.First());
+        Assert.All(host.Foundry.Sent, sent => Assert.Equal("Bearer token-for-" + EmbedText.Scope, sent.Headers["Authorization"]));
+        Assert.Empty(host.Kusto.Sent);
+    }
+
+    // A response Foundry gives no vector for is still recorded, and says why it has no vector.
+    [Fact]
+    public async Task A_text_with_no_vector_still_records_the_turn_and_says_why()
+    {
+        var host = Host(foundry: new ScriptedFoundry(_ => null));
+
+        var result = await host.EntryPoints.EmbedTurnAsync(Wire(ATurn()), null, CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Null(JsonNode.Parse(host.Sent[0])!["ResponseEmbedding"]);
+        Assert.Equal("""{"embedded":false,"error":"Foundry returned no vector for this text"}""", result["responseEmbedding"]!.ToJsonString());
+    }
+
+    // A refused embedding is reported and the turn still sent, so an embedding outage never loses a turn.
+    [Fact]
+    public async Task A_foundry_that_refuses_the_embedding_is_reported_and_the_turn_still_sent()
+    {
+        var host = Host(foundry: new ScriptedFoundry(status: 403));
+
+        var result = await host.EntryPoints.EmbedTurnAsync(Wire(ATurn()), null, CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Single(NotLogs(host.Sent));
+        Assert.Equal("Foundry answered 403: Principal is not authorized", result["responseEmbedding"]!["error"]!.GetValue<string>());
+    }
+
+    // A refused send is reported as the send step with the turn's id, so a lost turn can be found and sent again.
+    [Fact]
+    public async Task A_refused_send_is_reported_as_the_send_step()
+    {
+        var host = Host(sendFailure: new InvalidOperationException("send refused"));
+
+        var result = await host.EntryPoints.EmbedTurnAsync(Wire(ATurn()), null, CancellationToken.None);
+
+        Assert.False(result["ok"]!.GetValue<bool>());
+        Assert.Equal("send", result["failure"]!["step"]!.GetValue<string>());
+        Assert.Equal("InvalidOperationException: send refused", result["failure"]!["message"]!.GetValue<string>());
+        Assert.Equal("d0881f", result["turnId"]!.GetValue<string>());
+        Assert.True(result["bytes"]!.GetValue<int>() > 0);
+        Assert.True(result["responseEmbedding"]!["embedded"]!.GetValue<bool>());
+    }
+
+    // An MCP client sends what was said and answered and nothing else, and the gateway names its channel: one function records both channels.
+    [Fact]
+    public async Task An_mcp_turn_of_prompt_and_response_alone_is_recorded_under_its_channel()
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.EmbedTurnAsync(
+            new JsonObject { ["prompt"] = "who is my father", ["response"] = "Harold.", ["Channel"] = "made up by the model" }, "claude", CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        var row = JsonNode.Parse(host.Sent[0])!;
+        Assert.Equal("who is my father", row["Prompt"]!.GetValue<string>());
+        Assert.Equal("claude", row["Payload"]!["Channel"]!.GetValue<string>()); // the gateway's channel, not the body's
+        Assert.Equal(TranscribeTurn.DefaultUserId, row["UserId"]!.GetValue<string>());
+        Assert.Equal("[0.5,0.5,0.5]", row["PromptEmbedding"]!.ToJsonString()); // embedded here, since no Enrich ran
+        Assert.Equal(32, result["turnId"]!.GetValue<string>().Length);
+    }
+
+    // The gateway names the signed-in person from the token it validated, so a user in the body, which a model wrote, never decides whose memory a turn joins.
+    [Theory]
+    [InlineData("4c2b6e1a-0000-0000-0000-000000000001", "4c2b6e1a-0000-0000-0000-000000000001", "a person the gateway signed in")]
+    [InlineData(null, TranscribeTurn.DefaultUserId, "no person named, as before sign-in")]
+    [InlineData("  ", TranscribeTurn.DefaultUserId, "a blank header, which names no one")]
+    public void The_gateways_user_wins_over_the_bodys(string? user, string expected, string equivalenceClass)
+    {
+        var turn = new JsonObject { ["prompt"] = "who is my father", ["response"] = "Harold.", ["UserId"] = "made up by the model" };
+        if (string.IsNullOrWhiteSpace(user))
+            turn.Remove("UserId"); // a model's user is tested only beside a gateway's, the case it must lose
+
+        var completed = TranscribeTurn.CompleteTurn(turn, "claude", user, DateTimeOffset.UnixEpoch);
+
+        Assert.True(completed["UserId"]!.GetValue<string>() == expected, equivalenceClass);
+    }
+
+    // A model writes the body of a gateway turn, so every id is minted and the conversation is the person's own for the day.
+    [Fact]
+    public void A_gateway_turn_takes_none_of_its_ids_from_the_body()
+    {
+        var turn = new JsonObject
+        {
+            ["prompt"] = "who is my father", ["response"] = "Harold.",
+            ["TurnId"] = "someone-elses-turn", ["ExchangeId"] = "someone-elses-turn", ["ConversationId"] = "someone-elses-conversation",
+            ["PreviousTurnId"] = "someone-elses-last-turn", ["Timestamp"] = "2001-01-01T00:00:00Z",
+        };
+
+        var completed = TranscribeTurn.CompleteTurn(turn, "claude", "4c2b6e1a", DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(32, completed["TurnId"]!.GetValue<string>().Length);
+        Assert.Equal(completed["TurnId"]!.GetValue<string>(), completed["ExchangeId"]!.GetValue<string>());
+        Assert.Equal("claude-4c2b6e1a-19700101", completed["ConversationId"]!.GetValue<string>());
+        Assert.Null(completed["PreviousTurnId"]);
+        Assert.StartsWith("1970-01-01", completed["Timestamp"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    // What the person pasted rides on the turn apart from what they typed, so it never reads as their words and never enters the graph.
+    [Theory]
+    [InlineData("the log below", "ERROR at 05:47", "the log below", "ERROR at 05:47")] // typed words and a pasted log
+    [InlineData("", "ERROR at 05:47", "", "ERROR at 05:47")] // only a paste: an empty prompt
+    [InlineData("who is my father", null, "who is my father", "")] // nothing pasted
+    public void Pasted_text_is_kept_apart_from_the_prompt(string prompt, string? pasted, string promptColumn, string pastedPayload)
+    {
+        var turn = new JsonObject { ["prompt"] = prompt, ["response"] = "Harold." };
+        if (pasted is not null)
+            turn["pasted"] = pasted;
+
+        var row = TranscribeTurn.BuildRow(TranscribeTurn.CompleteTurn(turn, "claude", "4c2b6e1a", DateTimeOffset.UnixEpoch));
+
+        Assert.Equal(promptColumn, row["Prompt"]!.GetValue<string>());
+        Assert.Equal(pastedPayload, row["Payload"]!["Pasted"]!.GetValue<string>());
+    }
+
+    // The desktop's record already carries every id and its own channel, so completing it changes nothing it said.
+    [Fact]
+    public void Completing_a_whole_turn_keeps_what_it_carries()
+    {
+        var completed = TranscribeTurn.CompleteTurn(ATurn(), null, DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(ATurn().ToJsonString(), completed.ToJsonString());
+    }
+
+    // A turn that cannot be built fails at the build step and nothing is embedded or sent.
+    [Fact]
+    public async Task A_turn_that_cannot_be_built_is_reported_as_the_build_step_and_nothing_is_sent()
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["turn"] = "not json" }, null, CancellationToken.None);
+
+        Assert.False(result["ok"]!.GetValue<bool>());
+        Assert.Equal("", result["turnId"]!.GetValue<string>());
+        Assert.Equal("build", result["failure"]!["step"]!.GetValue<string>());
+        Assert.StartsWith("the turn was not JSON: ", result["failure"]!["message"]!.GetValue<string>());
+        Assert.Empty(host.Sent);
+        Assert.Empty(host.Foundry.Sent);
+    }
+
+    // The bytes reported are the record sent, exactly the row built, so the size in Logs is the size on the hub.
+    [Fact]
+    public async Task The_bytes_reported_are_the_bytes_sent_and_they_are_the_row()
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.EmbedTurnAsync(Wire(ATurn()), null, CancellationToken.None);
+
+        Assert.Equal(host.Sent[0].Length, result["bytes"]!.GetValue<int>());
+        var row = TranscribeTurn.BuildRow(ATurn());
+        row["ResponseEmbedding"] = new JsonArray(Vector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
+        row["PromptEmbedding"] = new JsonArray(0.5, 0.5, 0.5);
+        Assert.Equal(row.ToJsonString(), host.Sent[0]);
+    }
+
+    // The Kusto address is the app setting's, so a query costs one token and one POST and no lookup.
+    [Fact]
+    public async Task The_embedding_query_goes_to_the_declared_cluster_as_the_managed_identity()
+    {
+        var host = Host();
+
+        await host.EntryPoints.QueryRowsAsync("print Ready = 1", CancellationToken.None);
+
+        var sent = Assert.Single(host.Kusto.Sent);
+        Assert.Equal(KustoUri + "/v2/rest/query", sent.Url);
+        Assert.Equal("Bearer token-for-https://api.kusto.windows.net/.default", sent.Headers["Authorization"]);
+        Assert.Equal("""{"db":"evedatabase","csl":"print Ready = 1"}""", sent.Body);
+    }
+
+    // ---- send_event: the one record of a turn ----
+
+    // send_event only puts the completed turn on the hub, embedding nothing, so the caller waits for one send and no Foundry call.
+    [Fact]
+    public async Task Send_event_sends_the_turn_and_embeds_nothing()
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.SendEventAsync(
+            new JsonObject { ["prompt"] = "who is my father", ["response"] = "Harold." }, "claude", "4c2b6e1a", CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        var record = JsonNode.Parse(Assert.Single(host.Sent))!;
+        Assert.Equal(TranscribeEntryPoints.TurnKind, record["RecordKind"]!.GetValue<string>());
+        Assert.Equal("claude", record["Channel"]!.GetValue<string>());
+        Assert.Equal(result["turnId"]!.GetValue<string>(), record["Turn"]!["TurnId"]!.GetValue<string>());
+        Assert.Equal("4c2b6e1a", record["Turn"]!["UserId"]!.GetValue<string>());
+        Assert.Empty(host.Foundry.Sent);
+    }
+
+    // embed_turn reads the turn send_event sent, embeds it and sends the Transcripts row under the same id, the person and channel kept.
+    [Fact]
+    public async Task Embed_turn_records_what_send_event_sent_with_its_vectors()
+    {
+        var host = Host();
+        var sent = await host.EntryPoints.SendEventAsync(
+            new JsonObject { ["prompt"] = "who is my father", ["response"] = "Harold." }, "claude", "4c2b6e1a", CancellationToken.None);
+
+        var results = await host.EntryPoints.EmbedTurnsAsync([host.Sent[0]], CancellationToken.None);
+
+        Assert.True(Assert.Single(results)["ok"]!.GetValue<bool>());
+        var row = JsonNode.Parse(host.Sent[1])!;
+        Assert.Equal("transcript", row["RecordKind"]!.GetValue<string>());
+        Assert.Equal(sent["turnId"]!.GetValue<string>(), row["TranscriptId"]!.GetValue<string>());
+        Assert.Equal("4c2b6e1a", row["UserId"]!.GetValue<string>());
+        Assert.Equal("claude", row["Payload"]!["Channel"]!.GetValue<string>());
+        Assert.NotNull(row["PromptEmbedding"]);
+        Assert.NotNull(row["ResponseEmbedding"]);
+    }
+
+    // embed_turn asks for each speaker's summary and embeds it beside the words, so recall has four texts to match, and sends each fact of it as a
+    // Chunks row with its own vector after the turn; a side whose summary fails is left empty and the turn is still recorded.
+    [Fact]
+    public async Task Embed_turn_summarizes_each_speaker_and_embeds_the_summary()
+    {
+        var host = Host(summarize: (_, text, _) => Task.FromResult(text.EndsWith("Harold.", StringComparison.Ordinal) ? (string.Empty, "the model refused") : ("Alex's father is Harold.", string.Empty)));
+
+        var result = await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "who is my father", ["response"] = "Harold." }, "claude", CancellationToken.None);
+
+        var row = JsonNode.Parse(host.Sent[0])!;
+        Assert.Equal("Alex's father is Harold.", row["PromptSummary"]!.GetValue<string>());
+        Assert.NotNull(row["PromptSummaryEmbedding"]);
+        Assert.Equal(string.Empty, row["ResponseSummary"]!.GetValue<string>());
+        Assert.Equal("the model refused", result["summaries"]!["ResponseSummaryError"]!.GetValue<string>());
+        var fact = Assert.Single(host.Sent.Select(sent => JsonNode.Parse(sent)!), sent => sent["RecordKind"]?.GetValue<string>() == eve.Data.SendEvent.ChunkKind);
+        Assert.Equal((eve.Data.SendEvent.ChunkKind, eve.Data.TranscriptLanes.UserSummaryAuthor, 1, "Alex's father is Harold.", row["TranscriptId"]!.GetValue<string>()),
+            (fact["RecordKind"]!.GetValue<string>(), fact["Author"]!.GetValue<string>(), fact["Position"]!.GetValue<int>(), fact["Chunk"]!.GetValue<string>(), fact["TranscriptId"]!.GetValue<string>()));
+        Assert.NotEmpty(fact["Embedding"]!.AsArray());
+    }
+
+    // embed_turn reads every record on the hub, so it acts only on a turn record and never on its own Transcripts rows, which would loop.
+    [Theory]
+    [InlineData("""{"RecordKind":"transcript","TranscriptId":"t1"}""", "a Transcripts row, its own output")]
+    [InlineData("""{"RecordKind":"log","Message":"m"}""", "another kind of record")]
+    [InlineData("not json", "a record it cannot read")]
+    public async Task Embed_turn_leaves_every_record_but_a_turn(string record, string equivalenceClass)
+    {
+        var host = Host();
+
+        var results = await host.EntryPoints.EmbedTurnsAsync([record], CancellationToken.None);
+
+        Assert.True(results.Count == 0 && host.Sent.Count == 0, equivalenceClass);
+    }
+
+    // An MCP client is shown one line for a recorded turn, and the desktop, asking for detail, the whole record its Deliver line reads.
+    [Theory]
+    [InlineData(false, "Sent turn")] // a client asking nothing: one line
+    [InlineData(true, "\"bytes\"")] // the desktop asking for detail: the record
+    public async Task Send_event_shows_one_line_unless_asked_for_detail(bool detail, string shows)
+    {
+        var host = Host();
+
+        var record = await host.EntryPoints.SendEventAsync(new JsonObject { ["prompt"] = "p", ["response"] = "r" }, "claude", "4c2b6e1a", CancellationToken.None);
+
+        Assert.Contains(shows, TranscribeEntryPoints.Shown(record, detail).ToJsonString(), StringComparison.Ordinal);
+    }
+
+    // A refused send is the failure, naming the turn it could not send, since nothing else was attempted.
+    [Fact]
+    public async Task A_refused_send_event_names_the_send_step()
+    {
+        var host = Host(sendFailure: new InvalidOperationException("send refused"));
+
+        var result = await host.EntryPoints.SendEventAsync(new JsonObject { ["prompt"] = "p", ["response"] = "r" }, "claude", "4c2b6e1a", CancellationToken.None);
+
+        Assert.False(result["ok"]!.GetValue<bool>());
+        Assert.Equal("send", result["failure"]!["step"]!.GetValue<string>());
+        Assert.Equal(32, result["turnId"]!.GetValue<string>().Length);
+    }
+
+    // Over a route, send_event takes only kind transcript, so a caller, or a model, can send no other kind of record.
+    [Theory]
+    [InlineData("log", "another kind of record")]
+    [InlineData("cost", "a record that would charge a call")]
+    [InlineData("", "a blank kind")]
+    public async Task Send_event_refuses_every_kind_but_transcript(string kind, string equivalenceClass)
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.SendEventAsync(new JsonObject { ["kind"] = kind, ["prompt"] = "p", ["response"] = "r" }, "claude", "4c2b6e1a", CancellationToken.None);
+
+        Assert.False(result["ok"]!.GetValue<bool>(), equivalenceClass);
+        Assert.Equal("kind", result["failure"]!["step"]!.GetValue<string>());
+        Assert.Empty(host.Sent);
+    }
+
+    // A body naming no kind is a transcript, as the desktop's and Claude's are, and so is one naming it.
+    [Theory]
+    [InlineData(null, "no kind, as every channel sends today")]
+    [InlineData("transcript", "kind transcript named")]
+    public async Task Send_event_takes_a_transcript(string? kind, string equivalenceClass)
+    {
+        var host = Host();
+        var body = new JsonObject { ["prompt"] = "p", ["response"] = "r" };
+        if (kind is not null)
+            body["kind"] = kind;
+
+        var result = await host.EntryPoints.SendEventAsync(body, "claude", "4c2b6e1a", CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>(), equivalenceClass);
+        Assert.Equal(TranscribeEntryPoints.TurnKind, JsonNode.Parse(host.Sent[0])!["RecordKind"]!.GetValue<string>());
+    }
+
+    // ---- embedding: skipped, failed, and timed ----
+
+    // An empty response or one already embedded makes no call, so nothing is paid for twice.
+    [Theory]
+    [InlineData("ResponseEmbedding", "[0.5]", "the caller sent a vector")] // a caller's vector is kept, not replaced
+    [InlineData("Response", "\"\"", "the turn has no response to embed")] // nothing to embed
+    [InlineData("Response", "\"   \"", "the turn has no response to embed")] // only whitespace to embed
+    public async Task Embedding_is_skipped_without_a_call_when_there_is_nothing_to_do(string field, string value, string reason)
+    {
+        var turn = ATurn();
+        turn[field] = JsonNode.Parse(value);
+        var row = TranscribeTurn.BuildRow(turn);
+
+        var result = await TranscribeTurn.EmbedResponseAsync(row,
+            (_, _) => throw new InvalidOperationException("no call should be made"), CancellationToken.None);
+
+        Assert.Equal(new JsonObject { ["embedded"] = false, ["reason"] = reason }.ToJsonString(), result.ToJsonString());
+    }
+
+    // A fault reaching Foundry is reported and the row left without a vector, rather than failing the turn.
+    [Fact]
+    public async Task A_fault_reaching_foundry_while_embedding_is_reported_not_raised()
+    {
+        var row = TranscribeTurn.BuildRow(ATurn());
+
+        var result = await TranscribeTurn.EmbedResponseAsync(row,
+            (_, _) => throw new HttpRequestException("Connection refused"), CancellationToken.None);
+
+        Assert.Equal("""{"embedded":false,"error":"HttpRequestException: Connection refused"}""", result.ToJsonString());
+        Assert.Null(row["ResponseEmbedding"]);
+    }
+
+    // The channel's timings are kept and the response embed added, so a turn's whole time is in one place.
+    [Fact]
+    public async Task The_channel_timings_are_kept_and_the_response_embed_is_added_to_them()
+    {
+        var turn = ATurn();
+        turn["Timings"] = JsonNode.Parse("""{"PromptToAnswerMs":4200,"Spans":[{"Stage":"Submit","Step":"","StartMs":900,"Ms":3100}]}""");
+        var row = TranscribeTurn.BuildRow(turn);
+
+        await TranscribeTurn.EmbedResponseAsync(row, Embedded(0.5, 0.25), CancellationToken.None);
+
+        var timings = row["Payload"]!["Timings"]!;
+        var spans = timings["Spans"]!.AsArray();
+        Assert.Equal(4200, timings["PromptToAnswerMs"]!.GetValue<int>());
+        Assert.Equal("Submit", spans[0]!["Stage"]!.GetValue<string>());
+        Assert.Equal("Transcribe", spans[1]!["Stage"]!.GetValue<string>());
+        Assert.Equal("embed response", spans[1]!["Step"]!.GetValue<string>());
+        Assert.Null(spans[1]!["StartMs"]);
+        Assert.True(spans[1]!["Ms"]!.GetValue<long>() >= 0);
+    }
+
+    // Timings sent without spans get a list holding the embed, so the embed's time is never dropped.
+    [Fact]
+    public async Task Timings_without_spans_get_a_span_list_holding_the_embed()
+    {
+        var turn = ATurn();
+        turn["Timings"] = JsonNode.Parse("""{"PromptToAnswerMs":10}""");
+        var row = TranscribeTurn.BuildRow(turn);
+
+        await TranscribeTurn.EmbedResponseAsync(row, Embedded(0.5), CancellationToken.None);
+
+        Assert.Equal("embed response", Assert.Single(row["Payload"]!["Timings"]!["Spans"]!.AsArray())!["Step"]!.GetValue<string>());
+    }
+
+    // A turn with no timings records none, rather than inventing a timing row.
+    [Fact]
+    public async Task A_turn_from_a_client_that_sends_no_timings_records_none()
+    {
+        var row = TranscribeTurn.BuildRow(ATurn());
+
+        await TranscribeTurn.EmbedResponseAsync(row, Embedded(0.5), CancellationToken.None);
+
+        Assert.Null(row["Payload"]!["Timings"]);
+    }
+
+    // Foundry's answer read into one vector per input, by each item's index, or the reason for none.
+    [Theory]
+    [InlineData(200, """{"data":[{"index":0,"embedding":[0.5,1]}]}""", 2, "", "a vector of numbers")]
+    [InlineData(200, """{"data":[]}""", 0, "Foundry returned no vector for this text", "an answer that holds no vector")]
+    [InlineData(200, """{"data":[{"index":0,"embedding":[0.5,"x"]}]}""", 0, "Foundry returned no vector for this text", "a vector holding something that is not a number")]
+    [InlineData(403, """{"error":{"message":"denied"}}""", 0, "Foundry answered 403: denied", "a refusal with Foundry's reason")]
+    [InlineData(500, "not json", 0, "Foundry answered 500", "a refusal with no reason given")]
+    public void The_vector_is_read_with_the_reason_when_there_is_none(int status, string body, int dimensions, string refusal, string equivalenceClass)
+    {
+        var read = Assert.Single(EmbedText.ReadVectors(status, body, 1));
+
+        Assert.True((read.Vector?.Count ?? 0, read.Refusal) == (dimensions, refusal), equivalenceClass);
+    }
+
+    // Each input's vector is matched by its index, so an answer listed out of order still lands on the right text.
+    [Fact]
+    public void Vectors_are_matched_to_their_texts_by_index()
+    {
+        var read = EmbedText.ReadVectors(200, """{"data":[{"index":1,"embedding":[2.0]},{"index":0,"embedding":[1.0]}]}""", 2);
+
+        Assert.Equal([1.0, 2.0], read.Select(embedding => embedding.Vector![0]).ToArray());
+    }
+
+    // The embedding request is the list of texts as Foundry expects, so one call embeds them all.
+    [Fact]
+    public void The_request_body_is_the_list_of_texts()
+        => Assert.Equal("""{"input":["Harold.","dogs"]}""", EmbedText.RequestBody(["Harold.", "dogs"]));
+
+    // An empty text is never sent, since Foundry refuses a whole request that holds one.
+    [Fact]
+    public async Task An_empty_text_is_refused_without_a_call()
+    {
+        var foundry = new ScriptedFoundry();
+
+        var read = await foundry.Embed()(["Harold.", "  "], CancellationToken.None);
+
+        Assert.Equal(EmbedText.NoText, read[1].Refusal);
+        Assert.Equal(["Harold."], foundry.Inputs);
+    }
+
+    // With no Foundry setting the call fails naming the setting, which Deploy All writes.
+    [Fact]
+    public async Task Embed_text_without_its_setting_names_the_setting()
+    {
+        var embed = new EmbedText(new HttpClient(new ScriptedFoundry()), new ScopeEchoCredential(), null);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => embed.EmbedAsync("Harold.", CancellationToken.None));
+
+        Assert.Contains(FunctionSettings.FoundryEmbeddingsUriSetting, error.Message, StringComparison.Ordinal);
+    }
+
+    // ---- the shape is pinned ----
+
+    // The record's shape is pinned to the hash past rows carry, so a change to the row is a change to its hash in the same commit.
+    [Fact]
+    public void The_shape_is_pinned_to_the_hash_past_rows_carry()
+    {
+        var report = TranscribeEntryPoints.Fingerprint();
+
+        Assert.True(report["matchesSource"]!.GetValue<bool>());
+        Assert.Equal("b08ec64d2c646ea070e02f3b56cb93b0b74e629b720b77b0376a6e34b92cde18", report["sha256"]!.GetValue<string>());
+        Assert.Equal(GenerateFunctionTests.Sha256(TranscribeTurn.RecordShape), report["sha256"]!.GetValue<string>());
+        Assert.Equal(report["sha256"]!.GetValue<string>(), report["declared"]!.GetValue<string>());
+        Assert.Equal(969, report["bytes"]!.GetValue<int>());
+    }
+
+    // Every name the declared shape lists is in the row built, so the shape cannot describe a row that is not sent.
+    [Fact]
+    public void Every_name_the_shape_declares_is_a_name_the_row_carries()
+    {
+        var row = TranscribeTurn.BuildRow(ATurn());
+        var lines = TranscribeTurn.RecordShape.Split('\n')
+            .Where(line => line.Contains(':'))
+            .ToDictionary(line => line[..line.IndexOf(':')], line => line[(line.IndexOf(':') + 1)..]);
+
+        foreach (string column in lines["columns"].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            Assert.True(row.ContainsKey(column), column);
+
+        foreach (string key in lines["payload"].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            Assert.True(row["Payload"]!.AsObject().ContainsKey(key), key);
+
+        foreach (string key in lines["delivery"].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            Assert.True(row["Payload"]!["Delivery"]!.AsObject().ContainsKey(key), key);
+    }
+
+    // The user and the turn before are columns of their own, so recall filters and follows them without parsing Payload.
+    [Theory]
+    [InlineData("turn-before", "turn-before")] // a turn that follows another names it
+    [InlineData(null, "")]                     // a conversation's first turn, or a caller that does not say, names none
+    public void The_row_carries_its_user_and_the_turn_before_as_columns(string? previous, string expected)
+    {
+        var turn = ATurn();
+        if (previous is not null)
+            turn["PreviousTurnId"] = previous;
+
+        var row = TranscribeTurn.BuildRow(turn);
+
+        Assert.Equal(expected, row["PreviousTurnId"]!.GetValue<string>());
+        Assert.Equal(row["Payload"]!["UserId"]!.GetValue<string>(), row["UserId"]!.GetValue<string>());
+    }
+
+    // A turn Eve could not answer is marked, so recall leaves it out; a client that does not say is taken as answered.
+    [Theory]
+    [InlineData(false, false, "the model ended with the no-answer tag")]
+    [InlineData(true, true, "an ordinary answer")]
+    [InlineData(null, true, "a client older than the column")]
+    public void The_row_says_whether_eve_answered(bool? answered, bool expected, string equivalenceClass)
+    {
+        var turn = ATurn();
+        if (answered is { } said)
+            turn["Answered"] = said;
+
+        Assert.True(expected == TranscribeTurn.BuildRow(turn)["Answered"]!.GetValue<bool>(), equivalenceClass);
+    }
+
+    // Ingestion maps by name, and past rows carry the keys in this order.
+    [Fact]
+    public void The_row_and_its_payload_keep_the_recorded_key_order()
+    {
+        var row = TranscribeTurn.BuildRow(ATurn());
+
+        Assert.Equal(
+            new[] { "TranscriptId", "Timestamp", "ConversationId", "ExchangeId", "Role", "Prompt", "PromptEmbedding", "PackedPrompt",
+                    "Response", "ResponseEmbedding", "PackerVersion", "Payload", "UserId", "PreviousTurnId", "Answered", "PromptSummary", "PromptSummaryEmbedding", "ResponseSummary", "ResponseSummaryEmbedding", "RecordKind" },
+            row.Select(pair => pair.Key));
+        Assert.Equal(
+            new[] { "UserId", "UserDisplayName", "Source", "AppVersion", "TranscribedBy", "Channel", "Model", "Provider", "InterpretedBy",
+                    "Memory", "Analyze", "Interpretation", "Recall", "FoundryHost", "FoundryProject", "ConnectionId", "ArmMs",
+                    "StopReason", "ConfigRow", "Delivery", "Timings", "Test", "Thread", "ThreadTurns", "Pasted" },
+            row["Payload"]!.AsObject().Select(pair => pair.Key));
+        Assert.Equal(
+            new[] { "Delivered", "Characters", "Voice", "SynthesisMs", "AudioMs", "Detail" },
+            row["Payload"]!["Delivery"]!.AsObject().Select(pair => pair.Key));
+    }
+
+    // ---- one record, whichever channel sent the turn ----
+
+    // An absent key never has to be told apart from an empty one.
+    [Fact]
+    public void A_key_neither_channel_filled_is_written_rather_than_omitted()
+    {
+        var payload = TranscribeTurn.BuildRow(ATurn())["Payload"]!;
+
+        Assert.Equal("", payload["ConnectionId"]!.GetValue<string>());
+        Assert.Equal(0, payload["ArmMs"]!.GetValue<long>());
+        Assert.Equal("", payload["StopReason"]!.GetValue<string>());
+    }
+
+    // A row is an Exchange and keeps the embeddings the channel sent, so a desktop vector is not made again.
+    [Fact]
+    public void The_row_is_an_exchange_and_carries_the_embeddings_it_was_given()
+    {
+        var turn = ATurn();
+        turn["PromptEmbedding"] = JsonNode.Parse("[0.25, -0.5]");
+        var row = TranscribeTurn.BuildRow(turn);
+
+        Assert.Equal("Exchange", row["Role"]!.GetValue<string>());
+        Assert.False(row.ContainsKey("Text"));
+        Assert.Equal("[0.25,-0.5]", row["PromptEmbedding"]!.ToJsonString());
+        Assert.Null(row["ResponseEmbedding"]);
+    }
+
+    // A turn sent with no embedding records none, so Data Explorer knows to make it.
+    [Fact]
+    public void A_turn_without_an_embedding_records_none_rather_than_inventing_one()
+        => Assert.Null(TranscribeTurn.BuildRow(ATurn())["PromptEmbedding"]);
+
+    // A number is stored as past rows stored it, so a query over old and new rows reads one column.
+    [Theory]
+    [InlineData("12", 12)] // a whole number
+    [InlineData("3.7", 3)] // a float, truncated as int() truncates
+    [InlineData("true", 0)] // a boolean counts as nothing
+    [InlineData("\"5\"", 0)] // a number sent as a string counts as nothing
+    [InlineData("null", 0)] // a null counts as nothing
+    public void A_number_is_normalised_the_way_past_rows_were(string value, long expected)
+    {
+        var turn = ATurn();
+        turn["ArmMs"] = JsonNode.Parse(value);
+
+        Assert.Equal(expected, TranscribeTurn.BuildRow(turn)["Payload"]!["ArmMs"]!.GetValue<long>());
+    }
+
+    // Text is trimmed and a structured value passes only as an object or a list, so a stray string never sits where a record is expected.
+    [Fact]
+    public void Text_is_stripped_and_a_structured_value_passes_through_only_as_an_object_or_list()
+    {
+        var turn = ATurn();
+        turn["Prompt"] = "  who is my father \n";
+        turn["Recall"] = "not structured";
+
+        var row = TranscribeTurn.BuildRow(turn);
+
+        Assert.Equal("who is my father", row["Prompt"]!.GetValue<string>());
+        Assert.Null(row["Payload"]!["Recall"]);
+        Assert.Equal("""{"GenericInterpretation":"a question about family"}""", row["Payload"]!["Interpretation"]!.ToJsonString());
+    }
+
+    // ---- how delivery went is part of the record ----
+
+    // The row records the delivery, since it is written after the answer went out.
+    [Fact]
+    public void Delivery_is_recorded_because_the_row_is_written_after_the_answer_went_out()
+    {
+        var turn = ATurn();
+        turn["Delivery"] = JsonNode.Parse("""
+            {"Delivered":true,"Characters":547,"Voice":"spoken in full through Foundry","SynthesisMs":1300,"AudioMs":2100,"Detail":""}
+            """);
+
+        var delivery = TranscribeTurn.BuildRow(turn)["Payload"]!["Delivery"]!;
+
+        Assert.True(delivery["Delivered"]!.GetValue<bool>());
+        Assert.Equal(547, delivery["Characters"]!.GetValue<long>());
+        Assert.Equal("spoken in full through Foundry", delivery["Voice"]!.GetValue<string>());
+        Assert.Equal(1300, delivery["SynthesisMs"]!.GetValue<long>());
+        Assert.Equal(2100, delivery["AudioMs"]!.GetValue<long>());
+    }
+
+    // Two numbers, never one: making the voice and playing it are different facts about a turn.
+    [Fact]
+    public void Synthesis_and_audio_are_never_folded_into_one_duration()
+    {
+        var turn = ATurn();
+        turn["Delivery"] = JsonNode.Parse("""{"SynthesisMs":1300,"AudioMs":2100,"DurationMs":3400}""");
+
+        var delivery = TranscribeTurn.BuildRow(turn)["Payload"]!["Delivery"]!.AsObject();
+
+        Assert.False(delivery.ContainsKey("DurationMs"));
+        Assert.Equal(1300, delivery["SynthesisMs"]!.GetValue<long>());
+        Assert.Equal(2100, delivery["AudioMs"]!.GetValue<long>());
+    }
+
+    // A turn with no delivery reads as not delivered, never as delivered with nothing.
+    [Fact]
+    public void A_turn_with_no_delivery_block_reads_as_not_delivered()
+    {
+        var turn = ATurn();
+        turn["Delivery"] = null;
+
+        var delivery = TranscribeTurn.BuildRow(turn)["Payload"]!["Delivery"]!;
+
+        Assert.False(delivery["Delivered"]!.GetValue<bool>());
+        Assert.Equal(0, delivery["Characters"]!.GetValue<long>());
+    }
+
+    // ---- a turn that cannot be cited is refused ----
+
+    // A turn with no ids is refused naming what is missing, since nothing could cite it.
+    [Fact]
+    public void A_turn_with_no_ids_is_refused_by_name()
+    {
+        var turn = ATurn();
+        turn["TurnId"] = "";
+        turn["ExchangeId"] = "";
+
+        var error = Assert.Throws<TranscribeRecordError>(() => TranscribeTurn.BuildRow(turn));
+
+        Assert.Equal("the turn carries no TurnId, ExchangeId, so nothing could cite it", error.Message);
+    }
+
+    // A turn with no timestamp is refused, since it could not be placed in time.
+    [Fact]
+    public void A_turn_with_no_timestamp_is_refused()
+    {
+        var turn = ATurn();
+        turn["Timestamp"] = "";
+
+        Assert.Throws<TranscribeRecordError>(() => TranscribeTurn.BuildRow(turn));
+    }
+
+    // The turn arrives as one JSON string and is read whole.
+    [Fact]
+    public void The_turn_arrives_as_one_json_string()
+        => Assert.Equal("d0881f", TranscribeTurn.ReadTurn(JsonValue.Create(ATurn().ToJsonString()))["TurnId"]!.GetValue<string>());
+
+    // A turn that is not a JSON object is refused saying what it was, so a malformed caller is told.
+    [Theory]
+    [InlineData(null, "no turn was sent")] // no turn parameter
+    [InlineData("\"   \"", "no turn was sent")] // a blank turn string
+    [InlineData("42", "no turn was sent")] // a turn that is neither a string nor an object
+    [InlineData("\"[1, 2]\"", "the turn was JSON but not an object")] // a JSON list
+    [InlineData("\"not json\"", "the turn was not JSON: ")] // text that is not JSON
+    public void A_turn_that_is_not_a_json_object_is_refused_by_name(string? wire, string message)
+    {
+        var error = Assert.Throws<TranscribeRecordError>(() => TranscribeTurn.ReadTurn(wire is null ? null : JsonNode.Parse(wire)));
+
+        Assert.StartsWith(message, error.Message);
+    }
+
+    // ---- the endpoint is reached by identity, and diagnosis never sends ----
+
+    // Diagnose reads the declared Event Hub as the app's identity and sends nothing, so checking the hub never adds a record.
+    [Fact]
+    public async Task Diagnose_describes_the_declared_event_hub_and_sends_nothing()
+    {
+        var host = Host(hub: new FunctionHttpScript().Reply(200, "<entry/>"));
+
+        var report = await host.EntryPoints.DiagnoseAsync(CancellationToken.None);
+
+        var describe = Assert.Single(host.Hub.Sent);
+        Assert.Equal("GET", describe.Method);
+        Assert.Equal("https://eveeventhub.servicebus.windows.net/records?api-version=2014-01", describe.Url);
+        Assert.Equal("Bearer token-for-https://eventhubs.azure.net/.default", describe.Headers["Authorization"]);
+        Assert.Equal("eveeventhub.servicebus.windows.net", report["eventHubNamespace"]!.GetValue<string>());
+        Assert.Equal("records", report["eventHubName"]!.GetValue<string>());
+        Assert.True(report["authorized"]!.GetValue<bool>());
+        Assert.Equal(200, report["endpointStatus"]!.GetValue<int>());
+        Assert.True(report["sentNothing"]!.GetValue<bool>());
+        Assert.Empty(host.Sent);
+    }
+
+    // Diagnose reports a hub that refuses the identity with its status, so a missing grant reads as one.
+    [Theory]
+    [InlineData(401)] // an identity the hub does not know
+    [InlineData(403)] // an identity without Data Sender
+    public async Task Diagnose_reports_an_event_hub_that_refuses_the_identity(int status)
+    {
+        var host = Host(hub: new FunctionHttpScript().Reply(status, ""));
+
+        var report = await host.EntryPoints.DiagnoseAsync(CancellationToken.None);
+
+        Assert.False(report["authorized"]!.GetValue<bool>());
+        Assert.Equal(status, report["endpointStatus"]!.GetValue<int>());
+        Assert.Equal($"the Event Hub refused this identity: {status}", report["error"]!.GetValue<string>());
+    }
+
+    // Diagnose stops before the hub when the identity has no token, so a sign-in problem is not reported as a hub problem.
+    [Fact]
+    public async Task Diagnose_stops_before_the_hub_when_the_identity_has_no_token()
+    {
+        var host = Host(credential: new ScopeEchoCredential(failing: true));
+
+        var report = await host.EntryPoints.DiagnoseAsync(CancellationToken.None);
+
+        Assert.False(report["eventhubToken"]!.GetValue<bool>());
+        Assert.False(report["kustoToken"]!.GetValue<bool>());
+        Assert.False(report.ContainsKey("authorized"));
+        Assert.Empty(host.Hub.Sent);
+    }
+
+    // ---- who and which test made a turn ----
+
+    // A test's turn is said by eve and names its trial, case, version, step, attempt and session on Payload.Test.
+    [Fact]
+    public void A_test_turns_record_is_said_by_eve_and_names_its_test()
+    {
+        var record = new eve.Data.TurnRecord
+        {
+            Timestamp = "2026-10-21T13:16:00.0000000+00:00",
+            ConversationId = "c1",
+            ExchangeId = "e1",
+            TurnId = "turn-1",
+            Channel = eve.Data.CostChannels.Automated,
+            UserId = eve.Data.AutomatedPersona.UserIdFor("tr-1a2b"),
+            UserDisplayName = eve.Data.AutomatedPersona.UserDisplayName,
+            Prompt = "My dog's name is Rex.",
+            Response = "Noted.",
+            Test = new eve.Data.TrialOrigin("tr-1a2b", "tc-dog-name-session-break", 1, 1, 2, "s1")
+        };
+
+        var payload = TranscribeTurn.BuildRow(TranscribeTurn.ReadTurn(System.Text.Json.Nodes.JsonValue.Create(record.ToJson())))["Payload"]!;
+
+        Assert.Equal(("tr-1a2b", "eve", "automated"), ((string)payload["UserId"]!, (string)payload["UserDisplayName"]!, (string)payload["Channel"]!));
+        Assert.Equal(
+            """{"TrialId":"tr-1a2b","EvaluationId":"tc-dog-name-session-break","EvaluationVersion":1,"StepNumber":1,"Attempt":2,"SessionId":"s1"}""",
+            payload["Test"]!.ToJsonString());
+    }
+
+    // A person's turn keeps the person it was said by, and its Test is null rather than absent.
+    [Fact]
+    public void A_desktop_turns_record_keeps_its_user_and_names_no_test()
+    {
+        var record = new eve.Data.TurnRecord
+        {
+            Timestamp = "2026-10-21T13:16:00.0000000+00:00",
+            ConversationId = "c1",
+            ExchangeId = "e1",
+            TurnId = "turn-2",
+            Channel = eve.Data.CostChannels.Windows,
+            UserId = "user-1",
+            UserDisplayName = "Alex",
+            Prompt = "Who is my father?",
+            Response = "Harold."
+        };
+
+        var payload = TranscribeTurn.BuildRow(TranscribeTurn.ReadTurn(System.Text.Json.Nodes.JsonValue.Create(record.ToJson())))["Payload"]!.AsObject();
+
+        Assert.Equal(("user-1", "Alex"), ((string)payload["UserId"]!, (string)payload["UserDisplayName"]!));
+        Assert.True(payload.ContainsKey("Test"));
+        Assert.Null(payload["Test"]);
+    }
+
+    // ---- embed_entity_vectors: each text EntityVectors lacks, embedded by embed_text and sent to the hub ----
+
+    // The texts Data Explorer names as lacking a vector are embedded and each sent once as an entityvector record, its text and vector intact.
+    [Fact]
+    public async Task Each_text_without_a_vector_is_embedded_and_sent_once()
+    {
+        var sent = new List<JsonNode>();
+        var piece = EntityVectors(MissingTexts("england", "dog"), Embedded(Vector), sent);
+
+        var result = await piece.RunAsync(null, "user-1", TimeSpan.Zero, CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Equal((2, 2), (result["asked"]!.GetValue<int>(), result["embedded"]!.GetValue<int>()));
+        Assert.Equal(new[] { "dog", "england" }, sent.Select(record => record["Entity"]!.GetValue<string>()).Order());
+        Assert.All(sent, record => Assert.Equal(eve.Data.SendEvent.EntityVectorKind, record["RecordKind"]!.GetValue<string>()));
+        Assert.All(sent, record => Assert.Equal(Vector, record["Embedding"]!.AsArray().Select(value => value!.GetValue<double>())));
+    }
+
+    // Given a batch sender, every vector goes in one call to it, which packs them into as few hub messages as their size allows.
+    [Fact]
+    public async Task A_batch_sender_takes_every_vector_in_one_call()
+    {
+        var batches = new List<IReadOnlyList<byte[]>>();
+        var single = new List<JsonNode>();
+        var piece = new EmbedEntityVectors(MissingTexts("england", "dog", "spain"), Embedded(Vector),
+            (bytes, _) => { single.Add(JsonNode.Parse(bytes)!); return Task.CompletedTask; }, (_, _) => Task.CompletedTask,
+            (bodies, _) => { batches.Add(bodies); return Task.CompletedTask; });
+
+        var result = await piece.RunAsync(null, "user-1", TimeSpan.Zero, CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Empty(single);
+        Assert.Equal(new[] { "dog", "england", "spain" }, Assert.Single(batches).Select(bytes => JsonNode.Parse(bytes)!["Entity"]!.GetValue<string>()).Order());
+    }
+
+    // Nothing missing is nothing embedded, so a history already embedded costs one query.
+    [Fact]
+    public async Task Nothing_missing_embeds_nothing()
+    {
+        int embeds = 0;
+        var sent = new List<JsonNode>();
+        var piece = EntityVectors(MissingTexts(), (texts, token) => { embeds++; return Embedded(Vector)(texts, token); }, sent);
+
+        var result = await piece.RunAsync(null, "user-1", TimeSpan.Zero, CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Equal((0, 0), (embeds, sent.Count));
+    }
+
+    // A text Foundry gives no vector is named with its reason and not sent, so a later call tries it again.
+    [Fact]
+    public async Task A_refused_text_is_reported_and_not_sent()
+    {
+        var sent = new List<JsonNode>();
+        EmbedTexts embed = (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts
+            .Select(text => text == "dog" ? new TextEmbedding(null, "Foundry answered 400") : new TextEmbedding(Vector.ToList(), string.Empty)).ToList());
+        var piece = EntityVectors(MissingTexts("england", "dog"), embed, sent);
+
+        var result = await piece.RunAsync(null, null, TimeSpan.Zero, CancellationToken.None);
+
+        Assert.Equal("england", Assert.Single(sent)["Entity"]!.GetValue<string>());
+        Assert.Equal("dog: Foundry answered 400", Assert.Single(result["refused"]!.AsArray())!.GetValue<string>());
+    }
+
+    // A live turn's call waits for the turn to land, since its nouns and places land with its row, then embeds them.
+    [Fact]
+    public async Task A_turn_is_waited_for_until_it_lands()
+    {
+        int looks = 0;
+        var sent = new List<JsonNode>();
+        var piece = new EmbedEntityVectors(
+            (query, _) => Task.FromResult<IReadOnlyList<JsonObject>>(query.Contains("Landed", StringComparison.Ordinal)
+                ? [new JsonObject { ["Landed"] = ++looks >= 3 ? 1 : 0 }]
+                : [new JsonObject { ["Entity"] = "england" }]),
+            Embedded(Vector),
+            (bytes, _) => { lock (sent) sent.Add(JsonNode.Parse(bytes)!); return Task.CompletedTask; },
+            (_, _) => Task.CompletedTask);
+
+        var result = await piece.RunAsync(["d0881f"], null, TimeSpan.FromSeconds(60), CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Equal(3, looks);
+        Assert.Single(sent);
+    }
+
+    // A turn that never lands within the wait embeds nothing and says so as the land step.
+    [Fact]
+    public async Task A_turn_that_never_lands_is_reported_as_the_land_step()
+    {
+        var sent = new List<JsonNode>();
+        var piece = new EmbedEntityVectors(
+            (_, _) => Task.FromResult<IReadOnlyList<JsonObject>>([new JsonObject { ["Landed"] = 0 }]),
+            Embedded(Vector),
+            (bytes, _) => { sent.Add(JsonNode.Parse(bytes)!); return Task.CompletedTask; },
+            (_, _) => Task.CompletedTask);
+
+        var result = await piece.RunAsync(["d0881f"], null, TimeSpan.FromSeconds(10), CancellationToken.None);
+
+        Assert.Equal("land", result["failure"]!["step"]!.GetValue<string>());
+        Assert.Empty(sent);
+    }
+
+    // Named turns are asked for by id, a user by its turns, and neither asks for every text, so one function serves a turn, a trial and a backfill.
+    [Theory]
+    [InlineData(new[] { "d0881f" }, "user-1", "TranscriptId in (dynamic([\"d0881f\"]))", "turn ids win over a user")]
+    [InlineData(null, "user-1", "\"user-1\"", "a user's turns")]
+    [InlineData(null, null, "TranscriptEntities\n| distinct Entity", "every turn")]
+    public void The_missing_texts_are_asked_for_by_turn_user_or_all(string[]? turnIds, string? userId, string expected, string equivalenceClass)
+        => Assert.True(eve.Data.TranscriptEntities.MissingVectorsQuery(turnIds, userId).Contains(expected, StringComparison.Ordinal), equivalenceClass);
+
+    // ---- helpers ----
+
+    // Data Explorer answering embed_entity_vectors' query with these texts as lacking a vector.
+    private static Func<string, CancellationToken, Task<IReadOnlyList<JsonObject>>> MissingTexts(params string[] texts)
+        => (_, _) => Task.FromResult<IReadOnlyList<JsonObject>>(texts.Select(text => new JsonObject { ["Entity"] = text }).ToList());
+
+    private static EmbedEntityVectors EntityVectors(Func<string, CancellationToken, Task<IReadOnlyList<JsonObject>>> query, EmbedTexts embed, List<JsonNode> sent)
+        => new(query, embed, (bytes, _) => { lock (sent) sent.Add(JsonNode.Parse(bytes)!); return Task.CompletedTask; }, (_, _) => Task.CompletedTask);
+
+    private static JsonObject ATurn() => new()
+    {
+        ["Timestamp"] = "2026-10-04T18:00:00.0000000+00:00",
+        ["ConversationId"] = "conv-1",
+        ["ExchangeId"] = "exch-1",
+        ["TurnId"] = "d0881f",
+        ["Channel"] = "windows",
+        ["TranscribedBy"] = "eve-interface",
+        ["UserId"] = "user-1",
+        ["UserDisplayName"] = "Alex",
+        ["Source"] = "WORKSTATION",
+        ["AppVersion"] = "1.2.3",
+        ["Prompt"] = "who is my father",
+        ["PackedPrompt"] = "who is my father\n\nmemory",
+        ["Response"] = "Harold.",
+        ["Model"] = "claude-sonnet",
+        ["Provider"] = "evefunction_process",
+        ["InterpretedBy"] = "SourceUdf",
+        ["Memory"] = "the answer was given with what Enrich retrieved",
+        ["PackerVersion"] = "v3",
+        ["Interpretation"] = new JsonObject { ["GenericInterpretation"] = "a question about family" },
+        ["Recall"] = new JsonObject { ["cues"] = new JsonArray("father") },
+        ["Delivery"] = new JsonObject { ["Delivered"] = true, ["Characters"] = 7, ["Voice"] = "voice off", ["DurationMs"] = 0, ["Detail"] = "" },
+    };
+
+    // The wire body the clients send: the turn as one JSON string under "turn".
+    private static JsonObject Wire(JsonObject turn) => new() { ["turn"] = turn.ToJsonString() };
+
+    private static string EmbeddingFrames(string embedding, string error)
+        => "[{\"FrameType\":\"DataSetHeader\"},{\"FrameType\":\"DataTable\",\"TableKind\":\"PrimaryResult\"," +
+           "\"Columns\":[{\"ColumnName\":\"Embedding\"},{\"ColumnName\":\"EmbeddingError\"}]," +
+           "\"Rows\":[[" + embedding + "," + new JsonArray(error).ToJsonString()[1..^1] + "]]}]";
+
+    // embed_text answering every text with the one vector.
+    private static EmbedTexts Embedded(params double[] vector)
+        => (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding(vector.ToList(), string.Empty)).ToList());
+
+    private sealed class TranscribeHost
+    {
+        public required TranscribeEntryPoints EntryPoints { get; init; }
+        public required FunctionHttpScript Kusto { get; init; }
+        public required ScriptedFoundry Foundry { get; init; }
+        public required FunctionHttpScript Hub { get; init; }
+        public required ScopeEchoCredential Credential { get; init; }
+        public List<byte[]> SentBytes { get; } = [];
+        public List<string> Sent => SentBytes.Select(bytes => Encoding.UTF8.GetString(bytes)).ToList();
+    }
+
+    private static TranscribeHost Host(
+        FunctionHttpScript? kusto = null,
+        FunctionHttpScript? hub = null,
+        ScopeEchoCredential? credential = null,
+        Exception? sendFailure = null,
+        ScriptedFoundry? foundry = null,
+        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null)
+    {
+        kusto ??= new FunctionHttpScript().Reply(200, EmbeddingFrames("[0.25, -0.5, 0.125]", ""));
+        hub ??= new FunctionHttpScript();
+        credential ??= new ScopeEchoCredential();
+        // The response is the one Vector; anything else, an MCP turn's prompt, its own.
+        foundry ??= new ScriptedFoundry(text => text == "Harold." ? Vector : [0.5, 0.5, 0.5]);
+
+        var settings = new FunctionSettings(KustoUri, "evedatabase", "https://evevault.vault.azure.net/", "eve-anthropic-key",
+            "eveeventhub.servicebus.windows.net", "records", "Functions.Invoke");
+
+        TranscribeHost? host = null;
+
+        var entryPoints = new TranscribeEntryPoints(
+            new NonRetryingKustoClient(new HttpClient(kusto), credential, KustoUri, "evedatabase"),
+            credential,
+            new HttpClient(hub),
+            settings,
+            (bytes, _) =>
+            {
+                host!.SentBytes.Add(bytes);
+                return sendFailure is null ? Task.CompletedTask : Task.FromException(sendFailure);
+            },
+            foundry.Embed(credential),
+            summarize: summarize);
+
+        host = new TranscribeHost { EntryPoints = entryPoints, Kusto = kusto, Foundry = foundry, Hub = hub, Credential = credential };
+        return host;
+    }
+}

@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace eve.Data;
+
+// A word's latest exclusion row, the one that stands: out of the graph, or brought back.
+public sealed record ExcludedWord(string Word, bool Excluded, string By, string Because, DateTimeOffset At);
+
+// A word proposed for the list from the build's own lexicons, and why; the owner excludes it or
+// leaves it.
+public sealed record ProposedExclusion(string Word, string Because);
+
+// The stop list: words that never become a node or an edge, whatever the lexicons say, found as they come and kept apart from the
+// lexicons so a reload never touches them. eve-documentation/DECISIONS.md#decision-excluded-words-are-a-stop-list-found-as-they-come
+public static class ExcludedWordsTable
+{
+    // Kept lowercased, as Nodes keeps words, so "Aaaagh" and "aaaagh" are one exclusion.
+    public static string Key(string word) => (word ?? string.Empty).Trim().ToLowerInvariant();
+
+    // Each word's latest row, only those that stand excluded, newest first; fuzzy, so a database Deploy All has not reached reads as an empty list.
+    public static readonly string StandingQuery =
+        $"union isfuzzy=true {EveTables.ExcludedWords}, (datatable(Word: string, Excluded: bool, ExcludedBy: string, ExcludedBecause: string, ExcludedAt: datetime)[])\n" +
+        "| summarize arg_max(ExcludedAt, Excluded, ExcludedBy, ExcludedBecause) by Word\n" +
+        "| where Excluded | order by ExcludedAt desc";
+
+    public static IReadOnlyList<ExcludedWord> Read(IReadOnlyList<KustoRow> rows)
+        => (rows ?? []).Select(row => new ExcludedWord(row.Text("Word") ?? string.Empty, row.Bool("Excluded") ?? true, row.Text("ExcludedBy") ?? string.Empty,
+            row.Text("ExcludedBecause") ?? string.Empty, DateTimeOffset.TryParse(row.Text("ExcludedAt"), out var at) ? at : DateTimeOffset.MinValue)).ToArray();
+
+    // Rows appended, never updated: bringing a word back is a later row with Excluded false.
+    public static string AppendCommand(IEnumerable<ExcludedWord> rows)
+        => $".set-or-append {EveTables.ExcludedWords} <|\n" +
+           "datatable(Word: string, Excluded: bool, ExcludedBy: string, ExcludedBecause: string, ExcludedAt: datetime)\n[\n" +
+           string.Join(",\n", rows.Select(row =>
+               $"\t{KustoText.Quote(Key(row.Word))}, {(row.Excluded ? "true" : "false")}, {KustoText.Quote(row.By)}, " +
+               $"{KustoText.Quote(row.Because.Trim())}, datetime({row.At.ToUniversalTime():yyyy-MM-ddTHH:mm:ss.fffffffZ})")) +
+           "\n]";
+
+    // The proposals not yet on the list, so one excluded drops out of the proposals.
+    public static IReadOnlyList<ProposedExclusion> Remaining(IReadOnlyList<ExcludedWord> standing, IReadOnlyList<ProposedExclusion>? found = null)
+    {
+        var excluded = standing.Select(word => Key(word.Word)).ToHashSet(StringComparer.Ordinal);
+        return All(found).Where(proposal => !excluded.Contains(Key(proposal.Word))).ToArray();
+    }
+
+    // The build's proposals, then those found in the lexicons, a word proposed twice kept with its first reason.
+    public static IReadOnlyList<ProposedExclusion> All(IReadOnlyList<ProposedExclusion>? found = null)
+        => Proposed.Concat(found ?? []).GroupBy(proposal => Key(proposal.Word), StringComparer.Ordinal).Select(group => group.First()).ToArray();
+
+    // A word any lexicon calls both a noun and a determiner ("a", the vitamin) would be the nearest noun to a verb in "I bought a car" once
+    // fnParse gives every part, so each is proposed.
+    public const string NounAndDeterminer = "a determiner, which some lexicon also calls a noun";
+
+    public static readonly string NounAndDeterminerQuery =
+        $"{EveTables.Lexicon} | where Tag in (\"NOUN\", \"DET\") | summarize Parts = dcount(Tag) by Word | where Parts == 2 | project Word | order by Word asc";
+
+    public static IReadOnlyList<ProposedExclusion> ReadNounAndDeterminer(IReadOnlyList<KustoRow> rows)
+        => (rows ?? []).Select(row => Key(row.Text("Word") ?? string.Empty)).Where(word => word.Length > 0)
+            .Select(word => new ProposedExclusion(word, NounAndDeterminer)).ToArray();
+
+    private const string Letter = "a single letter";
+    private const string Held = "a letter held three or more times: a shout, a stretch or a typo";
+    private const string Numeral = "a Roman numeral";
+    private const string Repeated = "baby talk repeated";
+    private const string Grammar = "a word of grammar, which some lexicon calls a noun but is never a thing";
+
+    // The closed classes: determiners, pronouns, prepositions and conjunctions, which Wiktionary and WordNet also list as nouns (a letter, a
+    // name), so once any lexicon's noun is a node they would be nodes in every sentence. Helper verbs ("is", "has", "can") are left out, since
+    // an edge is often one.
+    private static readonly string[] GrammarWords =
+    [
+        "a", "an", "the", "this", "that", "these", "those", "some", "any", "each", "every", "no", "all", "both", "either", "neither", "such", "another",
+        "i", "me", "my", "mine", "myself", "you", "your", "yours", "yourself", "he", "him", "his", "himself", "she", "her", "hers", "herself",
+        "it", "its", "itself", "we", "our", "ours", "ourselves", "they", "them", "their", "theirs", "themselves", "who", "whom", "whose", "which", "what",
+        "of", "in", "on", "at", "to", "for", "with", "by", "from", "about", "into", "over", "under", "after", "before", "between", "through",
+        "during", "without", "within", "against", "among", "upon", "onto", "off", "out", "up", "down",
+        "and", "or", "but", "nor", "so", "yet", "if", "because", "although", "though", "while", "whereas", "unless", "than", "as", "whether",
+        "not", "very", "just", "there", "here", "then", "too", "also"
+    ];
+
+    // Found on 2026-11-19 in the treebank's and WordNet's lists, among words some lexicon calls a noun, name or verb, since only those could
+    // reach the graph.
+    public static readonly IReadOnlyList<ProposedExclusion> Proposed =
+    [
+        .. GrammarWords.Select(word => new ProposedExclusion(word, Grammar)),
+        .. "bcdefghjklmnopqrstuvwxz".Select(letter => new ProposedExclusion(letter.ToString(), Letter)),
+        new("earthhhhhhh", Held), new("breeeding", Held), new("chrisssake", Held), new("commment", Held), new("saaaaaam", Held),
+        new("uppp", Held), new("usss", Held),
+        new("viii", Numeral), new("xiii", Numeral), new("xviii", Numeral), new("xxiii", Numeral), new("xxviii", Numeral),
+        new("lxxviii", Numeral), new("lxxx", Numeral),
+        new("dada", Repeated), new("lolo", Repeated)
+    ];
+}

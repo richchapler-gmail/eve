@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Eve's database schema, every table, policy, function and seed, as one database script the cluster runs in order. ARM runs it again only when forceUpdateTag, the script's hash, changes; every command in it is create-merge, create-or-alter or a guarded seed, so running it twice changes nothing."
+  },
+  "parameters": {
+    "clusterName": { "type": "string" },
+    "databaseName": { "type": "string" },
+    "scriptName": { "type": "string" },
+    "scriptContent": { "type": "string" },
+    "forceUpdateTag": { "type": "string" }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Kusto/clusters/databases/scripts",
+      "apiVersion": "2023-08-15",
+      "name": "[format('{0}/{1}/{2}', parameters('clusterName'), parameters('databaseName'), parameters('scriptName'))]",
+      "properties": {
+        "scriptContent": "[parameters('scriptContent')]",
+        "forceUpdateTag": "[parameters('forceUpdateTag')]",
+        "continueOnErrors": false
+      }
+    }
+  ]
+}

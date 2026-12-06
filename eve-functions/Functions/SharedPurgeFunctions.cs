@@ -1,0 +1,55 @@
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Logging;
+using eve.Providers;
+
+namespace eve.Functions;
+
+// The shared purge functions' HTTP entry points, one per kind of record, called by the desktop as the signed-in person.
+public sealed class SharedPurgeFunctions
+{
+    private readonly SharedPurgeEntryPoints _entryPoints;
+    private readonly FunctionSettings _settings;
+    private readonly ILogger<SharedPurgeFunctions> _log;
+
+    public SharedPurgeFunctions(SharedPurgeEntryPoints entryPoints, FunctionSettings settings, ILogger<SharedPurgeFunctions> log)
+    {
+        _entryPoints = entryPoints;
+        _settings = settings;
+        _log = log;
+    }
+
+    [Function(SharedPurgeEntryPoints.PurgeTranscriptsFunctionName)]
+    public Task<IActionResult> PurgeTranscriptsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.SharedItem + "/functions/" + FunctionAppRoutes.PurgeTranscriptsFunction + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunAsync(request, _settings, _log, SharedPurgeEntryPoints.PurgeTranscriptsFunctionName,
+            (body, token) => _entryPoints.PurgeTranscriptsAsync(body, token),
+            context.CancellationToken);
+
+    [Function(SharedPurgeEntryPoints.PurgeGraphFunctionName)]
+    public Task<IActionResult> PurgeGraphAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.SharedItem + "/functions/" + FunctionAppRoutes.PurgeGraphFunction + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunAsync(request, _settings, _log, SharedPurgeEntryPoints.PurgeGraphFunctionName,
+            (body, token) => _entryPoints.PurgeGraphAsync(body, token),
+            context.CancellationToken);
+
+    [Function(SharedPurgeEntryPoints.PurgeLogsFunctionName)]
+    public Task<IActionResult> PurgeLogsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.SharedItem + "/functions/" + FunctionAppRoutes.PurgeLogsFunction + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunAsync(request, _settings, _log, SharedPurgeEntryPoints.PurgeLogsFunctionName,
+            (body, token) => _entryPoints.PurgeLogsAsync(body, token),
+            context.CancellationToken);
+
+    [Function(SharedPurgeEntryPoints.PurgeCostsFunctionName)]
+    public Task<IActionResult> PurgeCostsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.SharedItem + "/functions/" + FunctionAppRoutes.PurgeCostsFunction + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunAsync(request, _settings, _log, SharedPurgeEntryPoints.PurgeCostsFunctionName,
+            (body, token) => _entryPoints.PurgeCostsAsync(body, token),
+            context.CancellationToken);
+}

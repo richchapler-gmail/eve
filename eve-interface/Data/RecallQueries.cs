@@ -1,0 +1,92 @@
+﻿using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace eve.Data;
+
+// The small reads enrich_prompt makes for one prompt, each a query of its own so each is timed and shown as its own step; the order they run in is
+// enrich_prompt's. eve-documentation/DECISIONS.md#decision-orchestration-lives-in-the-function-app
+public static class RecallQueries
+{
+    private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+
+    private static string Real(double? value) => value is double known ? $"real({known.ToString("R", Invariant)})" : "real(-1.0)";
+
+    // No user is an empty list, which query_transcript reads as nobody's turns.
+    private static string Users(string userId) => string.IsNullOrWhiteSpace(userId) ? "dynamic([])" : $"dynamic([{KustoText.Quote(userId)}])";
+
+    // The bar, the cap, Eve's weight, the turns before, the rarity bar and the pack deviations, by the lets RankTurns ranks with.
+    public static string Settings(RecallOverrides? overrides)
+        => string.Join("\n",
+            $"let similarity = {Real(overrides?.Similarity)};",
+            $"let packedTurns = {(overrides?.PackedTurns ?? 0).ToString(Invariant)};",
+            $"let eveWeight = {Real(overrides?.EveWeight)};",
+            $"let turnsBefore = {(overrides?.TurnsBefore ?? (int)PackFunction.ConfigureValue).ToString(Invariant)};",
+            $"let rarityBar = {Real(null)};",
+            $"let packDeviations = {Real(null)};",
+            PackFunction.SettingsKql,
+            "print Bar = SimilarityBar, Cap = PackedTurnCap, EveWeight = EveWeighting, TurnsBefore = TurnsBefore, RarityBar = RarityBar, PackDeviations = PackDeviations");
+
+    // parse_nouns' read, the Data Explorer function of the same name; what a word that is also a place is belongs to the step after parsing,
+    // since a parse only parses.
+    public static string ParseNouns(string text)
+        => string.Join("\n",
+            $"let Texts = print TranscriptId = \"\", Author = \"User\", Text = {KustoText.Quote(text)};",
+            "parse_nouns(Texts)",
+            "| summarize First = min(Position) by Noun",
+            "| order by First asc",
+            "| project Noun");
+
+    // parse_locations' read, the Data Explorer function of the same name, for Enrich and the Test page alike: each place the text names, as
+    // said, with the place GeoNames calls it and what holds it.
+    public static string ParseLocations(string text)
+        => string.Join("\n",
+            $"let Texts = print TranscriptId = \"\", Author = \"User\", Text = {KustoText.Quote(text)};",
+            $"{GeoNamesLocations.ParserFunction}(Texts)",
+            "| project Name, Location, Level, Country, Continent");
+
+    // The asking user's past turns, each once, the turn being asked left out, for ranking and for walking back.
+    public static string Said(string userId, string currentTurnId)
+        => string.Join("\n",
+            $"let userIds = {Users(userId)};",
+            $"let currentTurnId = {KustoText.Quote(currentTurnId)};",
+            TranscriptQueryFunction.SaidKql("ConversationId, PreviousTurnId, Prompt, Response, Answered, PromptSummary, ResponseSummary"),
+            "| project TurnId, Timestamp, ConversationId, PreviousTurnId, Prompt, Response, Answered, PromptSummary, ResponseSummary");
+
+    // query_transcript's pile for the embedded words: every pair that can find each turn, scored. Each vector is written inline, so the words are
+    // capped and each number cut to five places: 35 words at full precision made a query over 2 MB, which Data Explorer refused with a 400.
+    public const int MostWordsSearched = 30;
+    public const int VectorPlaces = 5;
+
+    public static string Pile(IEnumerable<PromptWord> words, string userId, string currentTurnId, double eveWeight)
+    {
+        var rows = words.Where(word => word.Embedding is System.Text.Json.Nodes.JsonArray { Count: > 0 })
+            .Take(MostWordsSearched)
+            .Select(word => $"{KustoText.Quote(word.Noun)}, {KustoText.Quote(word.Kind)}, dynamic({Shortened((System.Text.Json.Nodes.JsonArray)word.Embedding!)})");
+        return string.Join("\n",
+            $"let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [{string.Join(", ", rows)}];",
+            $"{TranscriptQueryFunction.Name}(Words, {Users(userId)}, {KustoText.Quote(currentTurnId)}, {Real(eveWeight)})");
+    }
+
+    // A vector as a short JSON array, each number to VectorPlaces places, close enough that a cosine moves in its fourth place at most.
+    public static string Shortened(System.Text.Json.Nodes.JsonArray vector)
+        => "[" + string.Join(",", vector.Select(value => value is System.Text.Json.Nodes.JsonValue number && number.TryGetValue(out double read)
+            ? System.Math.Round(read, VectorPlaces).ToString("0.#####", Invariant) : "0")) + "]";
+
+    // The user's turns that name a place inside one the prompt names, by the graph's "in" edges or their own places' nesting by get_locations (Lane
+    // "within"), and the turns whose nodes or edges are one of the prompt's places (Lane "place"), each for an answered turn of this user.
+    public static string Places(IEnumerable<string> promptPlaces, string userId, string currentTurnId)
+        => string.Join("\n",
+            $"let userIds = {Users(userId)};",
+            $"let currentTurnId = {KustoText.Quote(currentTurnId)};",
+            $"let PromptPlaces = dynamic([{string.Join(", ", promptPlaces.Select(KustoText.Quote))}]);",
+            "let SaidIds = " + TranscriptQueryFunction.SaidKql("Answered") + " | where isnull(Answered) or Answered == true | project TurnId;",
+            $"let SaidPlaces = {EveTables.TranscriptEntities} | where TranscriptId in (SaidIds) and Kind == \"{TranscriptEntities.LocationKind}\" | distinct Name = Entity;",
+            $"union ({EveTables.Edges} | where TranscriptId in (SaidIds) and Type == \"in\" and TargetId in (PromptPlaces) | project Lane = \"within\", TurnId = TranscriptId, Entity = SourceId, Within = TargetId, Place = strcat(SourceId, \" in \", TargetId)),",
+            $"    ({EveTables.TranscriptEntities} | where TranscriptId in (SaidIds) and Kind == \"{TranscriptEntities.LocationKind}\" | project TurnId = TranscriptId, Entity = tolower(Entity) | distinct TurnId, Entity",
+            $"    | join kind=inner ({GeoNamesLocations.LookupFunction}(SaidPlaces) | project Entity = Key, Location = tolower(Location), Country = tolower(Country), Continent = tolower(Continent) | distinct Entity, Location, Country, Continent) on Entity",
+            "    | mv-expand Within = pack_array(Location, Country, Continent) to typeof(string)",
+            "    | where Within in (PromptPlaces) | project Lane = \"within\", TurnId, Entity, Within, Place = \"\"),",
+            $"    ({EveTables.Edges} | where TranscriptId in (SaidIds) and Type == \"in\" and TargetId in (PromptPlaces) | project Lane = \"place\", TurnId = TranscriptId, Entity = \"\", Within = \"\", Place = strcat(SourceId, \" in \", TargetId)),",
+            $"    ({EveTables.Nodes} | where TranscriptId in (SaidIds) and NodeId in (PromptPlaces) | project Lane = \"place\", TurnId = TranscriptId, Entity = \"\", Within = \"\", Place = NodeId)");
+}

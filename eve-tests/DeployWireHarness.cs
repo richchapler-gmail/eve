@@ -1,0 +1,82 @@
+using System.Net;
+using System.Net.Http;
+using System.Text;
+
+namespace eve.Tests;
+
+// Answers every request with the test's own reply, for the client tests that need a transport and nothing more.
+internal sealed class ScriptedHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        => respond(request);
+}
+
+// Shared plumbing for the deploy guards that assert on the wire.
+// The deploy engine's HTTP paths are linked in, so the tests drive the real code and record what it sent.
+internal sealed class RecordingHandler : HttpMessageHandler
+{
+    private readonly Func<HttpRequestMessage, string, HttpResponseMessage> _respond;
+
+    public RecordingHandler(Func<HttpRequestMessage, string, HttpResponseMessage> respond)
+    {
+        _respond = respond;
+    }
+
+    public List<RecordedRequest> Requests { get; } = new();
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        string body = request.Content is null
+            ? string.Empty
+            : await request.Content.ReadAsStringAsync(cancellationToken);
+
+        Requests.Add(new RecordedRequest(request.Method, request.RequestUri!.ToString(), body));
+
+        return _respond(request, body);
+    }
+
+    public static HttpResponseMessage Json(HttpStatusCode status, string json)
+        => new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+}
+
+internal sealed record RecordedRequest(HttpMethod Method, string Uri, string Body);
+
+// A context whose derived names are predictable, so an assertion can name the exact URI the deploy
+// engine should have produced.
+internal static class DeployContexts
+{
+    public const string SubscriptionId = "00000000-0000-0000-0000-0000000000ff";
+    // Fourteen digits, matching GenerateTimestamp.Format, because a fixture in a shape the app cannot produce tests nothing.
+    public const string Timestamp = "20260101010101";
+
+    public static eve.Deploy.DeployContext Create()
+        => new(
+            TenantId: "11111111-2222-3333-4444-555555555555",
+            SubscriptionId: SubscriptionId,
+            Timestamp: Timestamp,
+            Location: "westus3",
+            AppRegistrationPrefix: "appregistration",
+            FoundryAccountPrefix: "foundry",
+            FoundryProjectName: "proj-default",
+            PermanentPrefix: "eve")
+        {
+            // API Management requires a publisher, which a real deploy reads from the local settings file.
+            PublisherName = "Alex Doe",
+            PublisherEmail = "alex@contoso.com"
+        };
+}
+
+// A step log that keeps every line, so a test can assert on what the deploy engine reported.
+internal sealed class CapturingLog : eve.Deploy.IDeployStepLog
+{
+    public List<string> Lines { get; } = new();
+
+    public void Step(string message) => Lines.Add($"step: {message}");
+
+    public void Detail(string message) => Lines.Add($"detail: {message}");
+
+    public void Success(string message) => Lines.Add($"success: {message}");
+
+    public void Error(string message) => Lines.Add($"error: {message}");
+}
+

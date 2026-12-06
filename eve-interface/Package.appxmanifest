@@ -1,0 +1,55 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:systemai="http://schemas.microsoft.com/appx/manifest/systemai/windows10"
+  IgnorableNamespaces="uap rescap systemai">
+
+  <Identity
+    Name="bc47abe8-e6d7-486e-bc1e-633a47b51bb1"
+    Publisher="CN=rchapler"
+    Version="1.2026.1206.1739" />
+
+  <mp:PhoneIdentity PhoneProductId="bc47abe8-e6d7-486e-bc1e-633a47b51bb1" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
+
+  <Properties>
+    <DisplayName>eve</DisplayName>
+    <PublisherDisplayName>rchapler</PublisherDisplayName>
+    <Logo>Assets\EveStoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26226.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26226.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="x-generate"/>
+  </Resources>
+
+  <Applications>
+    <Application Id="App"
+      Executable="$targetnametoken$.exe"
+      EntryPoint="$targetentrypoint$">
+      <uap:VisualElements
+        DisplayName="eve"
+        Description="eve"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\EveSquare150x150Logo.png"
+        Square44x44Logo="Assets\EveSquare44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <!-- eve installs her own newer build from eve.appinstaller: MainWindow.Update.cs. -->
+    <rescap:Capability Name="packageManagement" />
+    <systemai:Capability Name="systemAIModels"/>
+  </Capabilities>
+</Package>
