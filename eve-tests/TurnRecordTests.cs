@@ -51,15 +51,10 @@ public sealed class TurnRecordTests
         Assert.Equal(TurnRecord.SentAgainBy, record.TranscribedBy);
     }
 
-    // A turn's bar runs to the answer reaching the person on one scale: each stage in order, a blank piece for the wait between two, no step drawn twice and no playback.
+    // Where a turn's time went reads longest stage first, each with its seconds.
     [Fact]
-    public void ATurnsBarIsDrawnToScaleUpToTheAnswer()
+    public void ATurnsBreakdownReadsLongestStageFirst()
     {
-        var pieces = TurnTimingAnalysis.Bar(Turn(), pixelsPerSecond: 100);
-
-        Assert.Equal(
-            new[] { ("Analyze", 100.0), ("Enrich", 200.0), ("", 50.0), ("Submit", 200.0), ("Synthesize", 50.0) },
-            pieces.Select(piece => (piece.Stage, piece.Width)));
         Assert.Equal("Deliver 3.0 s · Enrich 2.0 s · Submit 2.0 s · Analyze 1.0 s · Synthesize 0.5 s", TurnTimingAnalysis.Breakdown(Turn()));
     }
 
@@ -73,33 +68,8 @@ public sealed class TurnRecordTests
             Spans = Turn().Spans.Select(span => span with { StartMs = span.StartMs + 424_000 }).ToArray()
         };
 
-        Assert.Equal(
-            TurnTimingAnalysis.Bar(Turn(), pixelsPerSecond: 100).Select(piece => (piece.Stage, piece.Width)),
-            TurnTimingAnalysis.Bar(shifted, pixelsPerSecond: 100).Select(piece => (piece.Stage, piece.Width)));
+        Assert.Equal(TurnTimingAnalysis.BarMs(Turn()), TurnTimingAnalysis.BarMs(shifted));
         Assert.Equal(6000, TurnTimingAnalysis.AnswerMs(shifted));
-    }
-
-    // Once the answer streams, Submit runs on past her first word and Synthesize starts inside it; the bar shows what the turn was waiting on at each moment.
-    [Fact]
-    public void AStreamedTurnsBarShowsWhatItWasWaitingOn()
-    {
-        var turn = Turn() with
-        {
-            PromptToAnswerMs = 1900,
-            Spans =
-            [
-                new TimingSpan(TurnTimings.Analyze, "", 0, 300),
-                new TimingSpan(TurnTimings.Enrich, "", 300, 400),
-                new TimingSpan(TurnTimings.Submit, "", 700, 2000),
-                new TimingSpan(TurnTimings.Submit, TurnTimings.FirstSentence, 700, 800),
-                new TimingSpan(TurnTimings.Synthesize, "", 1500, 400),
-                new TimingSpan(TurnTimings.Deliver, "", 1900, 4000)
-            ]
-        };
-
-        Assert.Equal(
-            new[] { ("Analyze", 30.0), ("Enrich", 40.0), ("Submit", 80.0), ("Synthesize", 40.0) },
-            TurnTimingAnalysis.Bar(turn, pixelsPerSecond: 100).Select(piece => (piece.Stage, piece.Width)));
     }
 
     // The strip opens on the headline and the wait before the clock, then reads in the order a turn reaches each stage, the app's Pricing in its place
@@ -159,64 +129,6 @@ public sealed class TurnRecordTests
         Assert.Equal(
             (new BeforeTheClock(3000, null, 15), (long?)3210, (long?)80, "Hello there."),
             (row.Timing.Before, row.Timing.InputTokens, row.Timing.OutputTokens, row.Timing.Response));
-    }
-
-    // A turn from a build that measures them says, each under its own header, what Submit waited on, how big the prompt and answer were,
-    // what the caller heard between sentences and what came before the clock; a turn from before says nothing rather than "none".
-    [Fact]
-    public void ATurnSaysWhatSubmitWaitedOnAndWhatCameBeforeTheClock()
-    {
-        var turn = Turn() with
-        {
-            PromptToAnswerMs = 2100,
-            Spans =
-            [
-                new TimingSpan(TurnTimings.Submit, "", 700, 2000),
-                new TimingSpan(TurnTimings.Submit, TurnTimings.FirstWord, 700, 1200),
-                new TimingSpan(TurnTimings.Submit, TurnTimings.FirstSentence, 700, 1500),
-                new TimingSpan(TurnTimings.Enrich, "recall", 300, 240),
-                new TimingSpan(TurnTimings.Deliver, "", 2100, 5000),
-                new TimingSpan(TurnTimings.Deliver, TurnTimings.Silence, 3000, 400),
-                new TimingSpan(TurnTimings.Deliver, TurnTimings.Silence, 4000, 200)
-            ],
-            Response = "Rex is your dog.",
-            Before = new BeforeTheClock(3000, 400, 20),
-            InputTokens = 3210,
-            CacheReadTokens = 0,
-            OutputTokens = 80
-        };
-
-        Assert.Equal(
-            "First word: 1.2 s · First sentence: 1.5 s · Writing: 100 tokens/s · Tokens: 3,210 prompt (0 cached), 80 answer (4 words)"
-                + " · Silences: 2, 0.6 s in all · Before the clock: turn pause 3.0 s, transcribe 0.4 s, queued 0.0 s",
-            TurnTimingAnalysis.Measures(turn));
-        Assert.Equal(
-            new[] { "Deliver", "First word", "First sentence", "Writing", "Tokens", "Silences", "Before the clock" },
-            TurnTimingAnalysis.TimingParts(turn).Select(part => part.Header));
-        Assert.Equal(string.Empty, TurnTimingAnalysis.Measures(Turn()));
-    }
-
-    // Every piece names its stage and says the stage's whole length, even where the next stage cut its piece short; a wait says nothing.
-    [Fact]
-    public void EachBarPieceCarriesItsStagesWholeLength()
-    {
-        var turn = Turn() with
-        {
-            PromptToAnswerMs = 1900,
-            Spans =
-            [
-                new TimingSpan(TurnTimings.Analyze, "", 0, 300),
-                new TimingSpan(TurnTimings.Enrich, "", 300, 400),
-                new TimingSpan(TurnTimings.Submit, "", 700, 2000),
-                new TimingSpan(TurnTimings.Synthesize, "", 1500, 400),
-                new TimingSpan(TurnTimings.Deliver, "", 1900, 4000)
-            ]
-        };
-
-        Assert.Equal(
-            new[] { ("Analyze", 300L, 300L), ("Enrich", 400L, 400L), ("Submit", 800L, 2000L), ("Synthesize", 400L, 400L) },
-            TurnTimingAnalysis.Bar(turn, pixelsPerSecond: 100).Select(piece => (piece.Stage, piece.Ms, piece.StageMs)));
-        Assert.Equal(new[] { new HeaderedPart("Deliver", "4.0 s") }, TurnTimingAnalysis.StagesOffTheBar(turn));
     }
 
     // The screen says "Analysis" where the record and the code say Analyze; every other stage is shown as recorded.
@@ -800,8 +712,7 @@ public sealed class TurnRecordTests
         Assert.Null(eve.Data.ActingUser.FromSaved(null));
     }
 
-    // An MCP turn's bar is enrich_prompt's, read from the steps its kept Packed Prompt lists, each step a piece in the order it started and the
-    // waits between them blank; a Packed Prompt with no timing draws no bar. What ran after the turn says how long it took, or that it is pending.
+    // An MCP turn's time is enrich_prompt's, read from the steps its kept Packed Prompt lists; a Packed Prompt with no timing has none. What ran after the turn says how long it took, or that it is pending.
     [Fact]
     public void An_mcp_turns_bar_is_read_from_its_packed_prompts_steps()
     {
@@ -810,7 +721,6 @@ public sealed class TurnRecordTests
 
         var turn = new RecordedTurnTiming(null, TurnTimingAnalysis.FromEnrichSteps(kept));
 
-        Assert.Equal(new[] { "embed prompt", "recall turns", "", "query transcripts", "", "pack prompt" }, TurnTimingAnalysis.Bar(turn, pixelsPerSecond: 100).Select(piece => piece.Stage));
         Assert.Equal(6165, TurnTimingAnalysis.BarMs(turn)); // no answer on its clock, so the page scales the bar to its last step's end
         Assert.Empty(TurnTimingAnalysis.FromEnrichSteps("how many dogs"));
         var said = new DateTimeOffset(2026, 12, 7, 14, 0, 0, TimeSpan.Zero);
