@@ -178,6 +178,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-transcripts-vectors-are-stored-as-vector16](#decision-transcripts-vectors-are-stored-as-vector16)
 - [decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold](#decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold)
 - [decision-instructions-are-packed-into-every-prompt](#decision-instructions-are-packed-into-every-prompt)
+- [decision-every-bar-chart-is-one-barchart](#decision-every-bar-chart-is-one-barchart)
 - [decision-the-question-comes-last](#decision-the-question-comes-last)
 - [decision-a-noun-counts-as-much-as-the-lexicons-agree](#decision-a-noun-counts-as-much-as-the-lexicons-agree)
 - [decision-every-turn-is-restated-as-one-summary](#decision-every-turn-is-restated-as-one-summary)
@@ -3425,6 +3426,16 @@ What breaks if undone: moving them to the system text hides them from the Packed
 packing them only in Enrich would leave Ephemeral without them and make every comparison measure two things at once.
 
 ---
+
+## decision-every-bar-chart-is-one-barchart
+
+Every stacked bar in the app draws through Controls/BarChart: its parts biggest first, in even shades of one blue from dark to light, each label
+above the bar on a line down to its piece and raised a row where it would run into the one before. A turn's time is two of them on its
+Transcript row, what the answer waited on and what ran after it; a lexicon's words and GeoNames' places by type draw through TypesChart, which
+only names the parts. The per-type colours and the timeline bar with labels laid over its pieces are gone.
+
+What breaks if undone: each chart would choose its own colours, order and labels again, and a narrow piece's label would run into its
+neighbour's, as the timeline bar's did.
 
 ## decision-the-question-comes-last
 

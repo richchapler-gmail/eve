@@ -241,10 +241,20 @@ timedTurns
         return took is null ? [] : steps;
     }
 
-    // What ran after the turn without its answer waiting, fired when it was recorded: embed_turn's summaries, chunks and vectors, done when its
-    // row landed again, pending until then.
-    public static HeaderedPart AfterTheTurn(DateTimeOffset said, DateTimeOffset? summarizedAt)
-        => new("After the turn", summarizedAt is { } done ? $"summarize and embed {Seconds((long)Math.Max(0, (done - said).TotalMilliseconds))}" : "summarize and embed pending");
+    // The steps the answer waited on, each named with its time, for the chart that orders them longest first.
+    public static IReadOnlyList<ChartPart> RealTimeSteps(RecordedTurnTiming? turn)
+        => StageSpans(turn).Where(span => span.Ms > 0).Select(span => new ChartPart($"{DisplayName(span.Stage)} {Seconds(span.Ms)}", span.Ms)).ToArray();
+
+    public static string RealTimeTitle(RecordedTurnTiming? turn) => $"Real time: {Seconds(BarMs(turn))}";
+
+    // What ran after the answer, a step once it has landed and none while it is pending.
+    public static IReadOnlyList<ChartPart> AfterSteps(DateTimeOffset said, DateTimeOffset? summarizedAt)
+        => summarizedAt is { } done ? [new ChartPart($"summarize and embed {Seconds(Took(said, done))}", Took(said, done))] : [];
+
+    public static string AfterTitle(DateTimeOffset said, DateTimeOffset? summarizedAt)
+        => summarizedAt is { } done ? $"After the turn: {Seconds(Took(said, done))}" : "After the turn: pending";
+
+    private static long Took(DateTimeOffset said, DateTimeOffset done) => (long)Math.Max(0, (done - said).TotalMilliseconds);
 
     public static string Measures(RecordedTurnTiming turn)
         => string.Join(" · ", MeasureParts(turn).Select(part => $"{part.Header}: {part.Value}"));
@@ -344,6 +354,9 @@ timedTurns
 }
 
 // One fact on a transcript row's footer: a header said in bold, then its value; StartsLine puts it at the head of a new line.
+// One part of a bar chart: its label, as it reads above the bar, and its size, which orders it and sets its width.
+public sealed record ChartPart(string Label, long Value);
+
 public sealed record HeaderedPart(string Header, string Value)
 {
     public bool StartsLine { get; init; }
