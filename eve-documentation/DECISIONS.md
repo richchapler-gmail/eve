@@ -178,6 +178,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-transcripts-vectors-are-stored-as-vector16](#decision-transcripts-vectors-are-stored-as-vector16)
 - [decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold](#decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold)
 - [decision-instructions-are-packed-into-every-prompt](#decision-instructions-are-packed-into-every-prompt)
+- [decision-the-packed-prompt-packs-memories-in-list-order](#decision-the-packed-prompt-packs-memories-in-list-order)
 - [decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table](#decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table)
 - [decision-packing-caps-recalled-turns-in-merge-order](#decision-packing-caps-recalled-turns-in-merge-order)
 - [decision-the-deploy-tree-expands-and-collapses-only-when-rich-presses](#decision-the-deploy-tree-expands-and-collapses-only-when-rich-presses)
@@ -3421,7 +3422,30 @@ packing them only in Enrich would leave Ephemeral without them and make every co
 
 ---
 
+## decision-the-packed-prompt-packs-memories-in-list-order
+
+The packed prompt Submit receives is the person's prompt, then each instruction in force and each of Analyze's when-lines a line each, then
+every memory the recall list packed, transcripts and chunks alike, highest score first, each under `----- Memory N`, blocks a blank line apart;
+the score is the report's, not the model's, and a heading that carries one, as 1.2026.1207.559 packed it, is still read. A chunk is one line, `day · kind · chunk`; a transcript is a turn's time on a line of its own and then each side, `who: said`, the time said once
+to spend the fewest tokens that still read plainly, its turns before above it in the order said. A line is one line, so line breaks in recalled text become single spaces. `PackedMemories` writes the heading and reads the memories back,
+and a chunk's line is told from a transcript's by its day standing alone. This is `PromptPacker.Version` v9; every reader still reads a v8 table
+and Chunks block, and a v7 line.
+
+Every report of a Packed Prompt, enrich_prompt's text and the Run page, shows it word for word under `===== Packed Prompt: sent to the model,
+N characters =====`, and what is only shown about it, why each memory was packed, the closest left out and the timings, under
+`===== Not sent to the model =====`, a blank line above it, which opens with how a memory is scored and then gives each memory a line, its
+score as plain arithmetic, a transcript's "score = Word Sum ÷ the most its words could add", and under it each word's part, "word: similarity to
+match × weight = what it adds", best first; nothing is padded into columns, since a chat wraps lines where it likes. A chat that calls enrich_prompt reads the whole of the tool's text, so there everything under both banners
+is in its context; the banner says what the answering model of a run was sent, which is the Packed Prompt alone.
+
+What breaks if undone: memories in two places, a table and a Chunks block, sorted two ways, hide the one list recall sorted, and the score that
+packed each is not on the page; and a report that rewrites the Packed Prompt cannot be trusted to say what the model was given. Chunks are no
+longer newest first, so where two disagree the later is known by its day, not its place.
+
 ## decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table
+
+**Superseded in 1.2026.1207.559 by decision-the-packed-prompt-packs-memories-in-list-order.** Packer v8; still read for turns packed before v9.
+
 
 The packed prompt Submit receives is Markdown in three blocks a blank line apart: the person's prompt as it was said; then each
 instruction in force (`**Instruction**: …`) and each of Analyze's when-lines (`**when**: …`), a line each; then the recalled turns as

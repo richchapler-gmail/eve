@@ -62,9 +62,8 @@ public static class TranscriptRoles
 // v5 is v4's one pipe-delimited line under bold headers, with the time the prompt was said headed "when" rather than "when, said".
 public static class PromptPacker
 {
-    // v7 packs the turn pair before every recalled turn, even one packed itself; v8 is Markdown, a line per instruction and when-line and
-    // the recalled turns as one table.
-    public const string Version = "v8";
+    // v8 packed the recalled turns as one table and chunks as a Chunks block; v9 packs each memory, transcript or chunk, under its place and score.
+    public const string Version = "v9";
 }
 
 // TurnConfigurationCapture carries every TurnConfigurations column by name, the retired seats as "": eve-documentation/DECISIONS.md#decision-schema-changes-may-only-append.

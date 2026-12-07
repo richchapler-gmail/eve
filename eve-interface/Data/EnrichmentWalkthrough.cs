@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -229,6 +229,15 @@ public static class EnrichmentWalkthrough
 
     public static IReadOnlyList<(string When, string You, string Eve)> ReadPackedItems(string packedPrompt)
     {
+        // Since packer v9 each transcript is a memory of its own, its sides a line each, a pair to a turn.
+        if (PackedMemories.Holds(packedPrompt))
+            return PackedMemories.Read(packedPrompt).Where(memory => !memory.IsChunk).SelectMany(memory =>
+            {
+                var rows = memory.Rows;
+                return Enumerable.Range(0, (rows.Count + 1) / 2)
+                    .Select(pair => (rows[2 * pair].When, rows[2 * pair].Said, 2 * pair + 1 < rows.Count ? rows[2 * pair + 1].Said : string.Empty));
+            }).ToArray();
+
         if (PackedTable.Holds(packedPrompt))
         {
             var rows = PackedTable.Rows(packedPrompt);

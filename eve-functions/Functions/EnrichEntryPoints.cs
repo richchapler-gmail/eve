@@ -117,7 +117,8 @@ public sealed class EnrichEntryPoints
         var sections = new List<List<string>>();
         sections.Add(JsonKinds.StringOrNull(shown["report"]) is { Length: > 0 } report
             ? new List<string> { report }
-            : new List<string> { "Packed Prompt", eve.Data.PackedTable.AsPlainLines(enriched) });
+            : eve.Data.PackedTable.Holds(enriched) ? new List<string> { "Packed Prompt", eve.Data.PackedTable.AsPlainLines(enriched) }
+            : new List<string> { $"{eve.Data.PackedPromptReport.SentBanner}, {enriched.Trim().Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} characters =====", enriched.Trim(), string.Empty, eve.Data.PackedPromptReport.NotSentBanner });
         var timing = new List<string>();
         if (shown["totalMs"] is not null)
             timing.Add($"Took {shown["totalMs"]} ms");
@@ -252,11 +253,12 @@ public sealed class EnrichEntryPoints
         return shown;
     }
 
-    // What was packed, in one line: the chunks when chunks were packed, otherwise the turns and their Turns Before.
+    // What was packed, in one line: the transcripts, their Turns Before and the chunks, which share one list and are packed side by side.
     private static string ChunksOrTurns(JsonObject result, int turns, int before)
-        => result["packedChunks"] is JsonArray { Count: > 0 } chunks
-            ? (chunks.Count == 1 ? "1 chunk packed, no turns" : $"{chunks.Count} chunks packed, no turns")
-            : $"{turns} packed, {before} Turn Before";
+    {
+        int chunks = result["packedChunks"] is JsonArray packed ? packed.Count : 0;
+        return $"{turns} packed, {before} Turn Before" + (chunks > 0 ? $", {chunks} {(chunks == 1 ? "chunk" : "chunks")}" : string.Empty);
+    }
 
     // The prompt's vector and where it came from, "cached" or "embedded"; a cache that could not be read or written is said in CacheError and
     // never stops the turn, and a prompt embed_text could not embed has no vector and says why in EmbedError.

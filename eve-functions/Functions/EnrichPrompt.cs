@@ -157,8 +157,10 @@ public static class EnrichPrompt
         }
     }
 
-    // pack_prompt, private, no route and no tool. Markdown: the prompt, then each instruction and when-line on a line of its own, then the recalled turns as one table, a row per side;
-    // a benchmark whose speakers are named says them in Who. eve-documentation/DECISIONS.md#decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table
+    // pack_prompt, private, no route and no tool. The prompt, then each instruction and when-line on a line of its own, then each memory the recall
+    // list packed, transcripts and chunks alike, best score first under "----- Memory N", its score left to the report; a turn's time on a line once,
+    // then each side, so the fewest tokens still read plainly; a transcript's turns before go with it, in the
+    // order said, and a benchmark whose speakers are named says them. eve-documentation/DECISIONS.md#decision-the-packed-prompt-packs-memories-in-list-order
     public static string PackPrompt(
         string prompt, IEnumerable<JsonObject>? turns, IEnumerable<JsonObject?>? findings = null, string? timeZone = "", IEnumerable<string>? instructions = null,
         eve.Data.SpeakerNames? speakers = null, IReadOnlyList<eve.Data.RecalledChunk>? chunks = null)
@@ -170,18 +172,29 @@ public static class EnrichPrompt
         var heads = InstructionParts(instructions).Concat(WhenLines(findings)).ToList();
         if (heads.Count > 0)
             blocks.Add(string.Join("\n", heads));
-        if (chunks is { Count: > 0 })
-            blocks.Add(eve.Data.ChunkRecall.Block(chunks));
 
-        var rows = new List<string>();
+        // Each transcript with the turns before that lead into it, then each chunk, one list sorted by score; a tie keeps the order given.
+        var memories = new List<(double? Score, List<string> Lines)>();
+        var leading = new List<string>();
         foreach (var turn in turns ?? Enumerable.Empty<JsonObject>())
         {
             string when = FormatRecalledDatetime(JsonKinds.FirstText(turn["dateTime"], turn["timestamp"]), timeZone);
-            rows.Add(eve.Data.PackedTable.Row(when, user, JsonKinds.PythonText(turn["prompt"])));
-            rows.Add(eve.Data.PackedTable.Row(when, assistant, JsonKinds.PythonText(turn["response"])));
+            leading.Add(eve.Data.PackedMemories.OneLine(when));
+            leading.Add(eve.Data.PackedMemories.Side(user, JsonKinds.PythonText(turn["prompt"])));
+            leading.Add(eve.Data.PackedMemories.Side(assistant, JsonKinds.PythonText(turn["response"])));
+            if ((JsonKinds.StringOrNull(turn["precedes"]) ?? string.Empty).Length > 0)
+                continue;
+            memories.Add((Similarity(turn["packScore"]), leading));
+            leading = [];
         }
-        if (rows.Count > 0)
-            blocks.Add(string.Join("\n", new[] { eve.Data.PackedTable.Header, eve.Data.PackedTable.Rule }.Concat(rows)));
+        if (leading.Count > 0)
+            memories.Add((null, leading));
+        foreach (var chunk in chunks ?? [])
+            memories.Add((chunk.Similarity, [$"{eve.Data.ChunkRecall.Day(chunk.Said)} · {chunk.Kind} · {eve.Data.PackedMemories.OneLine(chunk.Chunk)}"]));
+        var ranked = memories.Select((memory, index) => (memory, index))
+            .OrderByDescending(item => item.memory.Score ?? double.MinValue).ThenBy(item => item.index)
+            .Select((item, place) => eve.Data.PackedMemories.HeadingOf(place + 1) + "\n" + string.Join("\n", item.memory.Lines));
+        blocks.AddRange(ranked);
 
         return string.Join("\n\n", blocks);
     }
@@ -381,7 +394,7 @@ public static class EnrichPrompt
             {
                 var entry = byEntry[turnId];
                 var turn = TurnOf(turnId, entry.By);
-                turn["packScore"] = entry.Score.ToString("0.000", CultureInfo.InvariantCulture);
+                turn["packScore"] = entry.Score.ToString("0.0000", CultureInfo.InvariantCulture);
                 packedTurns.Add(turn);
             }
         }

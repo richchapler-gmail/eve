@@ -12,7 +12,7 @@ public sealed record RecalledChunk(string TurnId, DateTimeOffset? Said, string C
     public string Reason { get; init; } = string.Empty;
 }
 
-// The chunk pile and the Chunks block of a Packed Prompt: each of the person's chunks scored by the prompt's words and by the whole prompt, for the
+// The chunk pile, and the Chunks block of a Packed Prompt packed before v9: each of the person's chunks scored by the prompt's words and by the whole prompt, for the
 // recall list to sort beside the transcripts. eve-documentation/DECISIONS.md#decision-recall-is-one-list-of-transcripts-and-chunks
 public static class ChunkRecall
 {
@@ -83,12 +83,6 @@ public static class ChunkRecall
     private static double Number(JsonNode? node)
         => node is JsonValue value && value.TryGetValue(out double number) ? number
             : double.TryParse(node?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) ? parsed : 0;
-
-    // The Chunks block as packed: one chunk a line, the day it was said first, newest first, so where two disagree the later reads as the later.
-    public static string Block(IReadOnlyList<RecalledChunk> chunks)
-        => chunks.Count == 0 ? string.Empty
-            : Label + "\n" + string.Join("\n", chunks.OrderByDescending(chunk => chunk.Said ?? DateTimeOffset.MinValue)
-                .Select(chunk => $"{Day(chunk.Said)} · {chunk.Kind} · {chunk.Chunk}"));
 
     // The chunks a Packed Prompt's Chunks block holds, read back from its lines, for a run whose stored recall kept none; how close each came is
     // not in the block, so it reads as 0.

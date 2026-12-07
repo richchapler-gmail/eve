@@ -620,6 +620,7 @@
     <Compile Include="..\eve-interface\Data\RunTable.cs" Link="Testing\RunTable.cs" />
     <Compile Include="..\eve-interface\Data\PackedTable.cs" Link="Testing\PackedTable.cs" />
     <Compile Include="..\eve-interface\Data\PackedPromptReport.cs" Link="Testing\PackedPromptReport.cs" />
+    <Compile Include="..\eve-interface\Data\PackedMemories.cs" Link="Testing\PackedMemories.cs" />
     <Compile Include="..\eve-interface\Data\RunsTable.cs" Link="Testing\RunsTable.cs" />
     <Compile Include="..\eve-interface\Data\BenchmarkAccuracy.cs" Link="Testing\BenchmarkAccuracy.cs" />
     <Compile Include="..\eve-interface\Data\ChallengeAssessment.cs" Link="Testing\ChallengeAssessment.cs" />
