@@ -189,20 +189,27 @@ public sealed partial class MainWindow
             return;
         }
         CheckForUpdatesButton.IsEnabled = false;
+        // The look fetches the clone first, which takes seconds, so the status bar says it is looking from the press on.
+        int looking = BeginFooterActivity("Checking for updates");
+        string? found = null;
         try
         {
             if (await ShowPendingWorkAsync(look: true) != PendingKind.Update)
             {
                 var running = Windows.ApplicationModel.Package.Current.Id.Version;
-                ReportUpdate($"Update: {running.Major}.{running.Minor}.{running.Build}.{running.Revision} is the newest on {(_lastOffer?.Branch is { Length: > 0 } branch ? branch : ChosenUpdateTrack().ToString())}");
+                found = $"Update: {running.Major}.{running.Minor}.{running.Build}.{running.Revision} is the newest on {(_lastOffer?.Branch is { Length: > 0 } branch ? branch : ChosenUpdateTrack().ToString())}";
             }
         }
         catch (Exception ex)
         {
-            ReportUpdate("Update: the look for a newer build failed: " + ex.Message);
+            found = "Update: the look for a newer build failed: " + ex.Message;
         }
         finally
         {
+            // The look's own activity ends before its answer is said, so the answer is what the bar keeps.
+            CompleteFooterActivity(looking);
+            if (found is not null)
+                ReportUpdate(found);
             CheckForUpdatesButton.IsEnabled = true;
         }
     }
