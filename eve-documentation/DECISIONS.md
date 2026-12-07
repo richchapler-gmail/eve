@@ -2414,6 +2414,8 @@ read Enrich's header as what the person said.
 
 ## decision-recall-packs-chunks-and-falls-back-to-turns
 
+**Superseded in 1.2026.1206 by decision-recall-is-one-list-of-transcripts-and-chunks.** Chunks no longer replace turns wholesale on the whole prompt's vector alone; transcripts and chunks compete on one list.
+
 enrich_prompt reads the person's own chunks beside the turns' recall: query_chunks matches the prompt's vector against each chunk's in Chunks,
 the latest of each place in each turn, and keeps the closest at 0.45 or closer, as many as Most Chunks Packed on Enrich Settings says, five by default. When any chunk clears that bar the Packed Prompt carries a Chunks
 block, one chunk a line with the day it was said and its kind, newest first, and no turns; when none does, the turns recall ranked are packed as
@@ -2424,6 +2426,15 @@ that is late or fails, or a chunks read that fails, packs the turns and says why
 - **Made with no cap, recalled with one**: making chunks and recalling them are separate; summarize_turn reads every piece of a long side, PieceLength at a time, each with room for all its chunks, so a document keeps every fact, while recall packs only the top few into the Packed Prompt
 
 ---
+
+## decision-recall-is-one-list-of-transcripts-and-chunks
+
+Recall compares the prompt three ways, every one by vector, and puts what each finds on one list: by words, the prompt's nouns and places against each transcript, as query_transcript always has, and against each chunk, by the chunk's own vector and by the nouns and places the chunk says in TranscriptEntities; by chunk, the whole prompt against each chunk's vector; by transcript, the whole prompt against each turn's four lanes, the Response's weighed by the Eve weight. A candidate, a transcript or a chunk, is scored by its best comparison, the list sorted best first, nothing under the Similarity threshold, and the best Most Packed of it packed, transcripts and chunks counted together (RecallList, EnrichPrompt.PackList).
+- **One scale**: a Word Sum runs past 1, so the words' score is its Word Score, the Word Sum over the sum of every prompt word's rarity weight, which reads on a cosine's 0 to 1; a chunk's words are weighed by their rarity among the chunks, as a turn's are among the turns
+- **No double packing**: a chunk whose transcript is packed adds nothing, and neither does a transcript one of whose chunks is, so whichever scored higher goes in
+- **Three comparisons for the dissertation**: each packed item names what earned it, Word Score with its words or prompt with its similarity, so a run says which comparison found the answer
+
+**Breaks if undone.** Back to chunks on the prompt's vector alone, recall ignores the nouns, places and rarity the graph and the pile were built for, and a long multi-part prompt, whose vector sits near no single fact, packs no chunk at all.
 
 ## decision-a-summary-is-kept-a-chunk-a-row-in-one-table
 
