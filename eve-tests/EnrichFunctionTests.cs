@@ -432,7 +432,6 @@ public sealed class EnrichFunctionTests
         Assert.Equal("1 packed, 0 Turn Before", shown["turns"]!.GetValue<string>());
         string report = shown["report"]!.GetValue<string>();
         Assert.Contains("you: My frog is Kermit", report, StringComparison.Ordinal);
-        Assert.DoesNotContain("Not Packed", report, StringComparison.Ordinal);
         Assert.True(report.IndexOf("you: My frog is Kermit", StringComparison.Ordinal) < report.IndexOf(eve.Data.PackedPromptReport.NotSentBanner, StringComparison.Ordinal));
         Assert.Contains(EnrichPrompt.StepQueryTranscripts, shown["steps"]!.GetValue<string>());
         Assert.False(shown.ContainsKey("recallError"));
@@ -678,7 +677,7 @@ public sealed class EnrichFunctionTests
         var result = await EnrichPrompt.EnrichCoreAsync("Ask", null, new ScriptedKusto().QueryAsync, userId: User, embed: new ScriptedKusto().EmbedAsync);
 
         Assert.Equal(
-            ["ok", "prompt", "promptEmbedding", "lookup", "nounEmbeddings", "similarTurns", "similarCandidates", "similarityThreshold", "packedTurnCap", "eveWeight", "turnsBefore", "packedTurns", "packedChunks", "cutTurns", "enrichedPrompt", "steps", "totalMs", "instructionsStartMs", "instructionsMs"],
+            ["ok", "prompt", "promptEmbedding", "lookup", "nounEmbeddings", "similarTurns", "similarCandidates", "similarityThreshold", "packedTurnCap", "eveWeight", "turnsBefore", "packedTurns", "packedChunks", "cutTurns", "notPacked", "enrichedPrompt", "steps", "totalMs", "instructionsStartMs", "instructionsMs"],
             result.Select(property => property.Key).ToArray());
         Assert.Empty(result["nounEmbeddings"]!.AsArray());
     }
@@ -1058,20 +1057,27 @@ public sealed class EnrichFunctionTests
     [Fact]
     public void The_report_shows_the_packed_prompt_verbatim_then_why_each_memory_was_packed()
     {
-        var chunk = new eve.Data.RecalledChunk("t1", new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero), "Moose is a bloodhound.", 0.9, eve.Data.ChunkKinds.Fact) { Reason = "Word Score 0.9000 by dogs 1" };
-        var turn = new JsonObject { ["turnId"] = "t2", ["dateTime"] = "2026-10-10T18:00:00Z", ["prompt"] = "My dog Max", ["response"] = "Noted", ["packScore"] = "0.7000", ["packReason"] = "prompt 0.7000" };
+        var chunk = new eve.Data.RecalledChunk("t1", new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero), "Moose is a bloodhound.", 0.9, eve.Data.ChunkKinds.Fact)
+            { Reason = "Word Score 0.9000 by dogs 1", WordScore = 0.9, PromptScore = 0.4 };
+        var turn = new JsonObject { ["turnId"] = "t2", ["dateTime"] = "2026-10-10T18:00:00Z", ["prompt"] = "My dog Max", ["response"] = "Noted", ["packScore"] = "0.7000",
+            ["packReason"] = "prompt 0.7000", ["packWordScore"] = 0.3, ["packPromptScore"] = 0.7 };
         string packed = EnrichPrompt.PackPrompt("how many dogs", [turn], chunks: [chunk]);
         var recall = new JsonObject
         {
+            ["packedTurnCap"] = 5,
+            ["similarityThreshold"] = 0.5,
             ["packedTurns"] = new JsonArray(turn.DeepClone()),
             ["packedChunks"] = new JsonArray(eve.Data.ChunkRecall.ToJson(chunk)),
+            ["notPacked"] = new JsonArray(new JsonObject { ["kind"] = "transcript", ["said"] = "2026-10-09T08:00:00Z", ["text"] = "My cat", ["score"] = 0.45,
+                ["wordScore"] = 0.45, ["promptScore"] = 0.2, ["why"] = "under the 0.5 bar" }),
         };
 
         Assert.Equal(
             $"===== Packed Prompt: sent to the model, {packed.Length:N0} characters =====\n" + packed + "\n\n===== Not sent to the model =====\n"
-            + eve.Data.PackedPromptReport.HowScored + "\n"
-            + "\nMemory 1: a chunk, score 0.9000, its Word Score, closest words dogs 1\n"
-            + "\nMemory 2: a transcript, score 0.7000, how close the whole prompt is to it",
+            + string.Join("\n", eve.Data.PackedPromptReport.HowPicked(5, 0.5)) + "\n"
+            + "\nMemory 1, a saved fact: score 0.9000, from its words\n  Its words: 0.9000, closest words dogs 1\n  Its meaning: 0.4000\n"
+            + "\nMemory 2, a past conversation: score 0.7000, from its meaning\n  Its words: 0.3000\n  Its meaning: 0.7000\n"
+            + "\nNot packed, the next 1:\n  0.4500, a past conversation from 2026-10-09 08:00 UTC: \"My cat\"; words 0.4500, meaning 0.2000; under the 0.5 bar",
             eve.Data.PackedPromptReport.Of(packed, recall.ToJsonString()).Text());
     }
     // The chunk pile reads only the person's own chunks and turn summaries, never this turn's, and scores each by the prompt's words and by the whole prompt.
@@ -1127,7 +1133,8 @@ public sealed class EnrichFunctionTests
         Assert.Equal(["t1", "t3"], packed.TurnIds);
         Assert.Empty(packed.Chunks);
         Assert.Equal("past the 2 packed", packed.Entries.Single(item => item.Entry.TurnId == "t4").Why);
-        Assert.DoesNotContain(packed.Entries, item => item.Entry.TurnId is "t2" or "t5");
+        Assert.All(packed.Entries.Where(item => item.Entry.TurnId is "t2" or "t5"), item => Assert.Equal("under the 0.5 bar", item.Why));
+        Assert.Equal((0.70, 0.30), (packed.Entries.First(item => item.Entry.TurnId == "t1" && !item.Entry.IsChunk).Entry.WordScore, packed.Entries.First(item => item.Entry.TurnId == "t1" && !item.Entry.IsChunk).Entry.PromptScore));
     }
 
     // A chunk closer than its transcript is packed in its place, and its transcript passed over, so the fact goes in without the turn around it.
@@ -1195,7 +1202,7 @@ public sealed class EnrichFunctionTests
         ], 1, 2, null, 0.5) { WordSum = 0.5653 };
 
         Assert.Equal((0.5653, 0.653), eve.Data.PackedPromptReport.WordSumParts(ranking)!.Value with { Whole = Math.Round(eve.Data.PackedPromptReport.WordSumParts(ranking)!.Value.Whole, 4) });
-        Assert.Equal("how: 0.436 to details in Prompt × 0.1555 = 0.0678", eve.Data.PackedPromptReport.Part(new eve.Data.TermScore("how", 0.436, "Noun>Noun") { Weight = 0.1555, Matched = "details", Lane = "Prompt" }));
+        Assert.Equal("how matched \"details\" in what you said: 0.436 × 0.1555 = 0.0678", eve.Data.PackedPromptReport.Part(new eve.Data.TermScore("how", 0.436, "Noun>Noun") { Weight = 0.1555, Matched = "details", Lane = "Prompt" }));
         Assert.Null(eve.Data.PackedPromptReport.WordSumParts(null));
     }
 

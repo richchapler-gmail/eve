@@ -354,7 +354,7 @@ public static class EnrichPrompt
 
     // The recall list packed: the words' Word Score of each ranked turn and the prompt's closeness to each turn and chunk, one list, the best Cap of
     // it packed; each packed transcript with its turns before, in the order they were said, and the transcripts it passed over as cut.
-    public static (List<JsonObject> Packed, List<JsonObject> Cut, List<eve.Data.RecalledChunk> Chunks, int LeadIns) PackList(
+    public static (List<JsonObject> Packed, List<JsonObject> Cut, List<eve.Data.RecalledChunk> Chunks, int LeadIns, JsonArray NotPacked) PackList(
         PackRead read, IReadOnlyList<eve.Data.ChunkCandidate> chunkCandidates, IReadOnlyDictionary<string, double> promptTurns)
     {
         var candidates = read.SimilarCandidates.Concat(read.Packed.Where(turn => (JsonKinds.StringOrNull(turn["precedes"]) ?? string.Empty).Length == 0))
@@ -420,14 +420,39 @@ public static class EnrichPrompt
                 var entry = byEntry[turnId];
                 var turn = TurnOf(turnId, entry.By);
                 turn["packScore"] = entry.Score.ToString("0.0000", CultureInfo.InvariantCulture);
+                turn["packWordScore"] = entry.WordScore;
+                turn["packPromptScore"] = entry.PromptScore;
                 packedTurns.Add(turn);
             }
         }
-        var cut = packed.Entries.Where(item => !item.Packed && !item.Entry.IsChunk)
+        var cut = packed.Entries.Where(item => !item.Packed && !item.Entry.IsChunk && item.Entry.Score >= read.Threshold)
             .Select(item => TurnOf(item.Entry.TurnId, $"{item.Entry.By}; {item.Why}"))
             .ToList();
-        return (packedTurns, cut, packed.Chunks.ToList(), leadIns);
+        // The next few after what was packed, transcripts and chunks alike, each with both its scores and why it was left out, so a reader sees
+        // what just missed and by how much.
+        var chunkText = chunkCandidates.GroupBy(chunk => (chunk.TurnId, chunk.Position)).ToDictionary(group => group.Key, group => group.First());
+        var notPacked = new JsonArray(packed.Entries.Where(item => !item.Packed).Take(MostNotPackedShown).Select(item =>
+        {
+            bool isChunk = item.Entry.IsChunk;
+            var chunk = isChunk && chunkText.TryGetValue((item.Entry.TurnId, item.Entry.Position!.Value), out var listed) ? listed : null;
+            string text = chunk?.Chunk ?? (read.Said.TryGetValue(item.Entry.TurnId, out var saidTurn) ? saidTurn.Prompt : string.Empty);
+            string when = chunk?.Said?.ToString("o", CultureInfo.InvariantCulture) ?? (read.Said.TryGetValue(item.Entry.TurnId, out var timedTurn) ? timedTurn.TimestampText : string.Empty);
+            return (JsonNode?)new JsonObject
+            {
+                ["kind"] = isChunk ? "chunk" : "transcript",
+                ["said"] = when,
+                ["text"] = eve.Data.PackedMemories.OneLine(text),
+                ["score"] = item.Entry.Score,
+                ["wordScore"] = item.Entry.WordScore,
+                ["promptScore"] = item.Entry.PromptScore,
+                ["why"] = item.Why,
+            };
+        }).ToArray());
+        return (packedTurns, cut, packed.Chunks.ToList(), leadIns, notPacked);
     }
+
+    // How many of the memories that just missed enrich_prompt shows.
+    public const int MostNotPackedShown = 5;
 
     // Line breaks and runs of space inside an instruction or a speaker's name become one space, so each stays on its line.
     public static string OneLine(string? text)
@@ -970,7 +995,7 @@ public static class EnrichPrompt
 
             long started = clock.Start(StepEnrich);
             // One list of transcripts and chunks, each by its best of the three comparisons, the best Cap of it packed.
-            var (packed, cut, chunks, listLeadIns) = PackList(read, chunkCandidates, promptTurns);
+            var (packed, cut, chunks, listLeadIns, notPacked) = PackList(read, chunkCandidates, promptTurns);
             var nouns = read.Nouns;
             var similarCandidates = read.SimilarCandidates;
             var similar = similarCandidates.Take(MaxSimilarTurns).Select(turn => (JsonObject)turn.DeepClone()).ToList();
@@ -1016,6 +1041,7 @@ public static class EnrichPrompt
                 ["packedTurns"] = new JsonArray(packed.Select(turn => (JsonNode?)turn).ToArray()),
                 ["packedChunks"] = new JsonArray(chunks.Select(chunk => (JsonNode?)eve.Data.ChunkRecall.ToJson(chunk)).ToArray()),
                 ["cutTurns"] = new JsonArray(cut.Select(turn => (JsonNode?)turn).ToArray()),
+                ["notPacked"] = notPacked,
                 ["enrichedPrompt"] = enriched,
                 ["steps"] = clock.Steps(),
                 ["totalMs"] = clock.Total(),

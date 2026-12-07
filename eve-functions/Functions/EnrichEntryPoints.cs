@@ -252,7 +252,7 @@ public sealed class EnrichEntryPoints
                 .Where(term => term.Length > 0 && !placeNames.Contains(term))),
             ["locations"] = string.Join(" | ", places.Select(LocationShown)),
             ["turns"] = ChunksOrTurns(result, packed.Count - before, before),
-            ["report"] = eve.Data.PackedPromptReport.Of(enriched, result.ToJsonString()).Text(notPacked: false),
+            ["report"] = eve.Data.PackedPromptReport.Of(enriched, result.ToJsonString()).Text(),
             ["embedding"] = vector.Length > 0 ? $"{eve.Data.TextCache.Shown(vector)} ({JsonKinds.StringOrNull(embedStep?["source"]) ?? "embedded"})" : string.Empty,
             ["steps"] = StepsShown(steps.Select(step => (step.Name, step.Start, step.End))),
             ["totalMs"] = JsonKinds.Copy(result["totalMs"]),

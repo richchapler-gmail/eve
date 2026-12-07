@@ -14,10 +14,17 @@ public sealed record PackedSelection(int Place, PackedTurnRows Turn, IReadOnlyLi
     // The score the recall list packed it by, as its memory heading says; null for a prompt packed before memories had headings.
     public double? ListScore { get; init; }
 
+    // Both scores it was weighed by, its words' and its meaning's; null where the recall record kept neither.
+    public double? WordScore { get; init; }
+    public double? PromptScore { get; init; }
+
     // The list's score, else the Word Sum it was ranked by, or the score recall kept from before Word Sum; null where there is none.
     public double? Ranked => ListScore ?? Score?.Ranking?.WordSum
         ?? (double.TryParse(Score?.Score, NumberStyles.Float, CultureInfo.InvariantCulture, out double read) ? read : null);
 }
+
+// One memory that just missed: what it is, when it was said, its first words, its scores and why it was left out.
+public sealed record NotPackedMemory(bool IsChunk, string Said, string Text, double Score, double? WordScore, double? PromptScore, string Why);
 
 // What a packed prompt holds and why, read once from the packed prompt and the recall record, for every screen that shows it: Run draws it and
 // enrich_prompt writes it, so fixing one fixes the other. What was packed is kept apart from why, so a reader never mistakes a score for memory.
@@ -35,6 +42,13 @@ public sealed class PackedPromptReport
         Selections = selections;
         NotPacked = notPacked;
     }
+
+    // How many memories could be packed and the least score that could be, as this run read them; null where the record kept neither.
+    public int? Cap { get; init; }
+    public double? Bar { get; init; }
+
+    // The memories that just missed, best first.
+    public IReadOnlyList<NotPackedMemory> NotPackedNext { get; init; } = [];
 
     // The Packed Prompt word for word, and its memories in the order packed; none for a prompt packed before memories had headings.
     public string Packed { get; }
@@ -93,6 +107,10 @@ public sealed class PackedPromptReport
     {
         var memories = PackedMemories.Read(packed);
         var found = new Queue<TurnScore>(TurnScore.InPackedOrder(recallJson).Where(score => !score.TurnBefore));
+        var record = ReadRecord(recallJson);
+        var bothScores = new Queue<(double? Words, double? Meaning)>((record?["packedTurns"] as System.Text.Json.Nodes.JsonArray ?? []).OfType<System.Text.Json.Nodes.JsonObject>()
+            .Where(turn => string.IsNullOrEmpty(turn["precedes"]?.ToString()))
+            .Select(turn => (ReadNumber(turn["packWordScore"]), ReadNumber(turn["packPromptScore"]))));
         var reasons = PackedChunks(recallJson);
         var selections = new List<PackedSelection>();
         var chunks = new List<RecalledChunk>();
@@ -103,7 +121,12 @@ public sealed class PackedPromptReport
                 var parts = memory.Lines[0].Split(" · ", 3);
                 var said = DateTimeOffset.TryParse(parts[0].Replace(" UTC", string.Empty, StringComparison.Ordinal), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : (DateTimeOffset?)null;
                 var kept = reasons.FirstOrDefault(chunk => PackedMemories.OneLine(chunk.Chunk) == parts[2].Trim());
-                chunks.Add(new RecalledChunk(string.Empty, said, parts[2].Trim(), memory.Score ?? kept?.Similarity ?? 0, parts[1].Trim()) { Reason = kept?.Reason ?? string.Empty });
+                chunks.Add(new RecalledChunk(string.Empty, said, parts[2].Trim(), memory.Score ?? kept?.Similarity ?? 0, parts[1].Trim())
+                {
+                    Reason = kept?.Reason ?? string.Empty,
+                    WordScore = kept?.WordScore,
+                    PromptScore = kept?.PromptScore,
+                });
                 continue;
             }
             var rows = memory.Rows;
@@ -115,10 +138,39 @@ public sealed class PackedPromptReport
             if (pairs.Length == 0)
                 continue;
             var score = found.Count > 0 ? found.Dequeue() : null;
-            selections.Add(new PackedSelection(memory.Place, pairs[^1], pairs[..^1], score) { ListScore = memory.Score ?? score?.ListScore });
+            var (words, meaning) = bothScores.Count > 0 ? bothScores.Dequeue() : (null, null);
+            selections.Add(new PackedSelection(memory.Place, pairs[^1], pairs[..^1], score) { ListScore = memory.Score ?? score?.ListScore, WordScore = words, PromptScore = meaning });
         }
-        return new PackedPromptReport(PackedMemories.Lead(packed), selections, TurnScore.CutInOrder(recallJson), chunks, packed, memories);
+        return new PackedPromptReport(PackedMemories.Lead(packed), selections, TurnScore.CutInOrder(recallJson), chunks, packed, memories)
+        {
+            Cap = record?["packedTurnCap"] is System.Text.Json.Nodes.JsonValue cap && cap.TryGetValue(out int most) ? most : null,
+            Bar = ReadNumber(record?["similarityThreshold"]),
+            NotPackedNext = (record?["notPacked"] as System.Text.Json.Nodes.JsonArray ?? []).OfType<System.Text.Json.Nodes.JsonObject>().Select(next => new NotPackedMemory(
+                next["kind"]?.ToString() == "chunk",
+                When(next["said"]?.ToString() ?? string.Empty),
+                next["text"]?.ToString() ?? string.Empty,
+                ReadNumber(next["score"]) ?? 0,
+                ReadNumber(next["wordScore"]),
+                ReadNumber(next["promptScore"]),
+                next["why"]?.ToString() ?? string.Empty)).ToArray(),
+        };
     }
+
+    private static System.Text.Json.Nodes.JsonObject? ReadRecord(string? recallJson)
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(recallJson) ? null : System.Text.Json.Nodes.JsonNode.Parse(recallJson) as System.Text.Json.Nodes.JsonObject;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static double? ReadNumber(System.Text.Json.Nodes.JsonNode? node)
+        => node is System.Text.Json.Nodes.JsonValue value && (value.TryGetValue(out double number) || (value.TryGetValue(out string? text)
+            && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number))) ? number : null;
 
     private static IReadOnlyList<RecalledChunk> PackedChunks(string? recallJson)
     {
@@ -222,10 +274,20 @@ public sealed class PackedPromptReport
 
     // Not Sent is read only by a person, so it says how each score was made in plain arithmetic: a line per memory, then each word's part of it, best
     // first, indented; nothing is padded into columns, since a chat wraps lines where it likes.
-    public const string HowScored = "How a memory is scored: each word of the prompt finds the closest word in the memory, 0 to 1, times its weight, "
-        + "one over the percent of turns the word is found in, so a rarer word counts more, times the share of word lists that call it a noun, so a word "
-        + "they doubt counts less; those added are the Word Sum, and the Word Sum over the most "
-        + "every word could add is the Word Score. A memory's score is the better of its Word Score and how close the whole prompt is to it.";
+    // The first lines of Not Sent: how memories are picked, in plain words, with the bar and the count this run used.
+    public static IEnumerable<string> HowPicked(int? cap, double? bar)
+    {
+        string best = cap is int most ? $"the {most.ToString(CultureInfo.InvariantCulture)} best" : "the best";
+        string least = bar is double floor ? $" that scored at least {floor.ToString("0.00", CultureInfo.InvariantCulture)}" : string.Empty;
+        yield return $"How memories were picked: every past conversation and every saved fact got a score from 0 to 1, and {best}{least} were packed.";
+        yield return "Each one is scored two ways and keeps the higher score:";
+        yield return "  by its words: how well the words in your message match the words in it";
+        yield return "  by its meaning: how close your whole message is to it in meaning";
+    }
+
+    // Each word's part, said once in full so the rest can be read as numbers.
+    public const string HowWordsScore = "Each of your words was matched to the closest word in this memory, where 1.000 is an exact match, then multiplied by "
+        + "how much that word counts. A word counts more when few past conversations have it, and less when the word lists doubt it is a noun.";
 
     private string MemoriesText(bool notPacked)
     {
@@ -234,7 +296,8 @@ public sealed class PackedPromptReport
         if (Memories.Count == 0)
             lines.Add("Nothing was packed.");
         else
-            lines.Add(HowScored);
+            lines.AddRange(HowPicked(Cap, Bar));
+        bool explained = false;
         foreach (var memory in Memories)
         {
             lines.Add(string.Empty);
@@ -242,7 +305,10 @@ public sealed class PackedPromptReport
             if (memory.IsChunk)
             {
                 var chunk = Chunks.FirstOrDefault(chunk => memory.Lines[0].EndsWith(chunk.Chunk, StringComparison.Ordinal));
-                lines.Add($"{place}: a chunk, {ScoredBy(chunk?.Similarity, chunk?.Reason)}");
+                string closest = chunk?.Reason.IndexOf(" by ", StringComparison.Ordinal) is int by and > 0 ? $", closest words {chunk.Reason[(by + 4)..]}" : string.Empty;
+                lines.Add($"{place}, a saved fact: score {Number(chunk?.Similarity)}, from {Winner(chunk?.WordScore, chunk?.PromptScore, chunk?.Reason)}");
+                lines.Add($"  Its words: {Number(chunk?.WordScore)}{closest}");
+                lines.Add($"  Its meaning: {Number(chunk?.PromptScore)}");
                 continue;
             }
             if (!selections.TryGetValue(memory.Place, out var selection))
@@ -250,55 +316,66 @@ public sealed class PackedPromptReport
             string before = selection.TurnsBefore.Count switch
             {
                 0 => string.Empty,
-                1 => " with 1 Turn Before",
-                int count => $" with {count.ToString(CultureInfo.InvariantCulture)} Turns Before",
+                1 => ", with the turn before it",
+                int count => $", with the {count.ToString(CultureInfo.InvariantCulture)} turns before it",
             };
+            lines.Add($"{place}, a past conversation{before}: score {Number(selection.ListScore)}, from {Winner(selection.WordScore, selection.PromptScore, selection.Score?.Reason)}");
             var ranking = selection.Score?.Ranking;
-            bool byWords = (selection.Score?.Reason ?? string.Empty).StartsWith("Word Score", StringComparison.Ordinal);
-            if (byWords && WordSumParts(ranking) is { Whole: > 0 } parts)
+            if (WordSumParts(ranking) is { Whole: > 0 } parts)
             {
-                lines.Add($"{place}: a transcript{before}, score {Number(selection.ListScore)} = Word Sum {Number(parts.Sum)} ÷ {Number(parts.Whole)}, the most its words could add");
-                lines.AddRange((ranking?.Ordered ?? Array.Empty<TermScore>()).Select(term => "  " + Part(term)));
+                string sum = $"{Number(parts.Sum)} ÷ {Number(parts.Whole)} = {Number(selection.WordScore ?? Math.Min(1, parts.Sum / parts.Whole))}";
+                if (!explained)
+                {
+                    lines.Add($"  Its words: {HowWordsScore} Added up, the matches came to {Number(parts.Sum)} out of a possible {Number(parts.Whole)}, "
+                        + "what an exact match on every word would give.");
+                    lines.Add($"  {sum}");
+                    explained = true;
+                }
+                else
+                    lines.Add($"  Its words: {sum}");
+                lines.AddRange((ranking?.Ordered ?? Array.Empty<TermScore>()).Select(term => "    " + Part(term)));
             }
             else
-                lines.Add($"{place}: a transcript{before}, {ScoredBy(selection.ListScore, selection.Score?.Reason)}");
+                lines.Add($"  Its words: {Number(selection.WordScore)}");
+            lines.Add($"  Its meaning: {Number(selection.PromptScore)}");
         }
-        if (notPacked && NotPacked.Count > 0)
+        if (notPacked && NotPackedNext.Count > 0)
         {
             lines.Add(string.Empty);
-            lines.Add("Not Packed, closest first");
-            foreach (var (turn, ranking) in NotPacked)
-            {
-                string sum = ranking?.WordSum is double wordSum ? $", {PackRanking.WordSumName} {wordSum.ToString("0.0000", CultureInfo.InvariantCulture)}" : string.Empty;
-                lines.Add($"  {When(turn.DateTime)}{sum}: {turn.FirstLine}");
-            }
+            lines.Add($"Not packed, the next {NotPackedNext.Count.ToString(CultureInfo.InvariantCulture)}:");
+            foreach (var next in NotPackedNext)
+                lines.Add($"  {Number(next.Score)}, {(next.IsChunk ? "a saved fact" : "a past conversation")}{(next.Said.Length > 0 ? " from " + next.Said : string.Empty)}: "
+                    + $"\"{Clip(next.Text)}\"; words {Number(next.WordScore)}, meaning {Number(next.PromptScore)}; {next.Why}");
         }
         return string.Join("\n", lines).TrimEnd();
     }
 
+    private static string Clip(string text) => text.Length <= 80 ? text : text[..80].TrimEnd() + "…";
+
     private static string Number(double? value) => value is double number ? number.ToString("0.0000", CultureInfo.InvariantCulture) : "not kept";
 
-    // "score 0.5540, how close the whole prompt is to it" or "score 0.9000, its Word Score, by dogs 1": what the recall list kept of a memory
-    // whose words were not kept one by one.
-    private static string ScoredBy(double? score, string? reason)
-    {
-        string why = reason ?? string.Empty;
-        if (why.StartsWith("prompt ", StringComparison.Ordinal))
-            return $"score {Number(score)}, how close the whole prompt is to it";
-        if (why.StartsWith("Word Score ", StringComparison.Ordinal))
-            return $"score {Number(score)}, its Word Score" + (why.IndexOf(" by ", StringComparison.Ordinal) is int by and > 0 ? $", closest words {why[(by + 4)..]}" : string.Empty);
-        return $"score {Number(score)}" + (why.Length > 0 ? $", {why}" : string.Empty);
-    }
+    // Which of the two scores the memory kept, read from both where they were kept, else from what the recall list said won.
+    private static string Winner(double? words, double? meaning, string? reason)
+        => words is double w && meaning is double m ? (w >= m ? "its words" : "its meaning")
+            : (reason ?? string.Empty).StartsWith("prompt ", StringComparison.Ordinal) ? "its meaning" : "its words";
 
-    // "scoring: 0.701 to score in Prompt × 5.0000 = 3.5050": one word's part of the Word Sum.
+    // "scoring matched "score" in what you said: 0.701 × 5.0000 = 3.5050": one word's part of the words' score.
     public static string Part(TermScore term)
     {
-        string found = term.Matched.Length > 0 ? term.Matched : "the turn's words";
-        string where = term.Lane.Length > 0 ? $" in {term.Lane}" : string.Empty;
+        string found = term.Matched.Length > 0 ? $"\"{term.Matched}\"" : "the turn's words";
+        string exactly = term.Similarity >= 0.9995 ? " exactly" : string.Empty;
+        string where = term.Lane switch
+        {
+            TranscriptLanes.Prompt => " in what you said",
+            TranscriptLanes.Response => " in the reply",
+            TranscriptLanes.PromptSummary => " in the summary of what you said",
+            TranscriptLanes.ResponseSummary => " in the summary of the reply",
+            _ => string.Empty,
+        };
         string similarity = term.Similarity.ToString("0.000", CultureInfo.InvariantCulture);
         return term.Weight is double weight
-            ? $"{term.Word}: {similarity} to {found}{where} × {weight.ToString("0.0000", CultureInfo.InvariantCulture)} = {(term.Similarity * weight).ToString("0.0000", CultureInfo.InvariantCulture)}"
-            : $"{term.Word}: {similarity} to {found}{where}";
+            ? $"{term.Word} matched {found}{exactly}{where}: {similarity} × {weight.ToString("0.0000", CultureInfo.InvariantCulture)} = {(term.Similarity * weight).ToString("0.0000", CultureInfo.InvariantCulture)}"
+            : $"{term.Word} matched {found}{exactly}{where}: {similarity}";
     }
 
     // A transcript's Word Sum and the most every word could add, a word met twice counted once; the one over the other is its Word Score.
