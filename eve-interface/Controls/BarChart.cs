@@ -16,7 +16,7 @@ namespace eve.Controls;
 
 // eve's one bar chart, drawn by LiveCharts2 on white: a whole as one bar of its parts, biggest first, in shades of one blue from dark to light,
 // each part named with its amount on one line under the bar; the order says what took longest, and a part too thin to see names itself on hover.
-public sealed class BarChart : Border
+public sealed class BarChart : UserControl
 {
     public static readonly DependencyProperty PartsProperty = DependencyProperty.Register(nameof(Parts), typeof(IReadOnlyList<ChartPart>), typeof(BarChart),
         new PropertyMetadata(null, (chart, _) => ((BarChart)chart).Draw()));
@@ -30,12 +30,10 @@ public sealed class BarChart : Border
 
     private const double ChartHeight = 64;
 
-    public BarChart()
-    {
-        Background = new SolidColorBrush(Microsoft.UI.Colors.White);
-        CornerRadius = new CornerRadius(4);
-        Padding = new Thickness(8, 4, 8, 4);
-    }
+    // A UserControl draws no Background of its own, so the white is a Border round the chart.
+    private readonly Border _frame = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.White), CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 4, 8, 4) };
+
+    public BarChart() => Content = _frame;
 
     private void Draw()
     {
@@ -63,7 +61,7 @@ public sealed class BarChart : Border
                 TooltipPosition = TooltipPosition.Top,
                 AnimationsSpeed = TimeSpan.Zero,
             });
-        Child = panel;
+        _frame.Child = panel;
     }
 
     // The longest part darkest, the shortest lightest, in even steps of one blue between them.
