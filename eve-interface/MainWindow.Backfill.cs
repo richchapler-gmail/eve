@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -29,15 +29,19 @@ public sealed partial class MainWindow
         }
 
         BackfillSummariesButton.IsEnabled = false;
+        // The status bar says what is happening while it happens, reading then sending, since a read of everyone's turns takes a while.
+        int activity = BeginFooterActivity("Backfill");
         try
         {
             PurgeDataStatusTextBlock.Text = "Backfill: reading turns";
+            UpdateFooterActivity(activity, "Backfill reading turns");
             IReadOnlyCollection<string>? userIds = whose is { IsEveryone: false, Except: false, StartsWith: false } ? [whose.UserId!] : null;
             var turns = new List<TranscriptExchange>();
             for (int skip = 0; ; skip += TranscriptStore.MaxPageSize)
             {
                 var page = await _transcriptStore.QueryTurnPageAsync(skip, TranscriptStore.MaxPageSize, CancellationToken.None, userIds: userIds).ConfigureAwait(true);
                 turns.AddRange(page.Items);
+                UpdateFooterActivity(activity, $"Backfill reading turns: {turns.Count:N0} read");
                 if (!page.HasMore || page.Items.Count == 0)
                     break;
             }
@@ -48,6 +52,7 @@ public sealed partial class MainWindow
             if (everyTurn is null)
             {
                 PurgeDataStatusTextBlock.Text = "Nothing was backfilled";
+                CompleteFooterActivity(activity);
                 return;
             }
 
@@ -71,13 +76,16 @@ public sealed partial class MainWindow
                 }
                 sent += batch.Length;
                 PurgeDataStatusTextBlock.Text = SummaryBackfill.Status(sent, chosen.Count, failed, clock.Elapsed);
+                UpdateFooterActivity(activity, PurgeDataStatusTextBlock.Text);
             }
             _log.Info($"Backfill sent {sent - failed} of {chosen.Count} turns, {failed} failed");
             PurgeDataStatusTextBlock.Text = $"Backfill sent {sent - failed} of {chosen.Count}: {(failed > 0 ? $"{failed} failed, " : string.Empty)}summaries land over the next minutes";
+            CompleteFooterActivity(activity);
         }
         catch (Exception ex)
         {
             PurgeDataStatusTextBlock.Text = "Backfill failed: " + ex.Message;
+            FailFooterActivity(activity, "Backfill failed: " + ex.Message);
             _log.Error("Backfill failed: " + ex.Message);
         }
         finally
