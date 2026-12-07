@@ -417,6 +417,7 @@
     <Compile Include="..\eve-interface\Test\RunTests.cs" Link="Test\RunTests.cs" />
     <Compile Include="..\eve-interface\Test\PackageAudit.cs" Link="Test\PackageAudit.cs" />
     <Compile Include="..\eve-interface\Test\GovernanceAudit.cs" Link="Test\GovernanceAudit.cs" />
+    <Compile Include="..\eve-interface\Test\AuditReadings.cs" Link="Test\AuditReadings.cs" />
     <Compile Include="..\eve-interface\Test\TestRunSummary.cs" Link="Test\TestRunSummary.cs" />
     <Compile Include="..\eve-interface\Test\ReadTestResults.cs" Link="Test\ReadTestResults.cs" />
     <Compile Include="..\eve-interface\Test\ReadTestDescriptions.cs" Link="Test\ReadTestDescriptions.cs" />

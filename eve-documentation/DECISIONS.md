@@ -286,7 +286,7 @@ Whose memory a call reads and writes is decided by NameAskingUser from the calle
 
 ## decision-purge-is-a-shared-function-per-kind-of-record
 
-Each kind of record the Purge page empties is a function of its own in evefunctionapp, named `shared-purge-<kind>` and routed `shared/functions/purge-<kind>/invoke`, and every caller (the Purge page, a trial's purge step, an orchestration) calls it rather than running the commands itself.`shared-purge-transcripts` runs `PurgeRecordedData.Transcripts` (EventHubRecords, Transcripts and TurnConfigurations), `shared-purge-graph` runs `.Graph` (Nodes, Edges and the NodeFirstAndLastSeen view), `shared-purge-logs` runs `.Logs` and `shared-purge-costs` runs `.Costs`, each as the function app's identity, which holds admins on evedatabase. The Purge page calls one function per kind ticked, through `SharedPurgeClient.PurgeAsync`, and no longer signs in to Data Explorer for a purge.
+Each kind of record the Governance page empties is a function of its own in evefunctionapp, named `shared-purge-<kind>` and routed `shared/functions/purge-<kind>/invoke`, and every caller (the Governance page, a trial's purge step, an orchestration) calls it rather than running the commands itself.`shared-purge-transcripts` runs `PurgeRecordedData.Transcripts` (EventHubRecords, Transcripts and TurnConfigurations), `shared-purge-graph` runs `.Graph` (Nodes, Edges and the NodeFirstAndLastSeen view), `shared-purge-logs` runs `.Logs` and `shared-purge-costs` runs `.Costs`, each as the function app's identity, which holds admins on evedatabase. The Governance page calls one function per kind ticked, through `SharedPurgeClient.PurgeAsync`, and no longer signs in to Data Explorer for a purge.
 - **One implementation**: the commands are `PurgeRecordedData`'s, run by `PurgeMemory` with the groups it is given; a trial's step passes Transcripts and Graph, each shared function passes its own
 - **Transcripts and Graph apart**: the graph is built from the transcripts, so emptying it alone is for rebuilding it from the same turns, and shared-purge-memory was deleted on the owner's word
 - **All users, one user, or all but one**: each takes an optional `userId` or `exceptUserId` in its body; with neither it clears its tables, otherwise it deletes by turn: see decision-a-user-purge-deletes-by-the-turns-transcripts-says-are-theirs
@@ -299,7 +299,7 @@ Only Transcripts says whose a turn was (`Payload.UserId`); every other purgeable
 - **Transcripts goes last**: within its group, and its group after Graph, Logs and Costs, so a purge stopped part way still finds the turns when it is run again; a user whose transcripts are already gone has no graph rows that can be found
 - **The noun view is pruned after**: `NodeFirstAndLastSeen` keeps a noun after its Nodes rows go, so the nouns no remaining Nodes row holds are deleted from the view; a noun others also said keeps its first and last seen, which may still be the purged user's dates
 - **All users but one keeps that user's turns by name**: one command a table, deleting every row tied to a turn that is not theirs, so the list is the kept user's turns rather than everyone else's
-- **Costs are all users' only**. `PurgeGroup.ByUser` is false for Costs, the Purge page offers only All users while Costs is ticked, and a narrower purge of it is refused rather than widened
+- **Costs are all users' only**. `PurgeGroup.ByUser` is false for Costs, the Governance page offers only All users while Costs is ticked, and a narrower purge of it is refused rather than widened
 - **What stays for one user**: Logs rows tied to no turn, such as deploys
 
 **Breaks if undone.** Deleting by a user column needs that column on seven tables and a backfill of every old row; deleting Transcripts first leaves a half-done purge unable to find the rest.
@@ -406,11 +406,11 @@ and the dissertation and the screen call the same trial by two names.
 
 ## decision-a-trial-purge-step-runs-the-shared-purge-in-process
 
-**Superseded in 1.2026.1206 by decision-every-evaluation-asks-a-benchmarks-questions.** No evaluation has a purge step now; a trial's own users are separate from the start, and the shared purges are the Purge page's alone.
+**Superseded in 1.2026.1206 by decision-every-evaluation-asks-a-benchmarks-questions.** No evaluation has a purge step now; a trial's own users are separate from the start, and the shared purges are the Governance page's alone.
 
 A trial's `purge` step runs `PurgeMemory`, the same runner behind `shared-purge-transcripts`,
 `shared-purge-graph`, for Transcripts and Graph, in the function app's own process rather than calling those
-functions over HTTP, so it empties exactly what the Purge page does without a second sign-in to its own
+functions over HTTP, so it empties exactly what the Governance page does without a second sign-in to its own
 app. The commands are written once, in `PurgeRecordedData`. Trials happen in Azure and must not depend on
 the desktop being open. Logs and Costs are never purged by a step, and the
 authored tables never are (decision-test-telemetry-survives-the-purge). Every command is kept whole
@@ -3430,7 +3430,7 @@ packing them only in Enrich would leave Ephemeral without them and make every co
 
 ## decision-backfill-is-summarize-for-many-turns
 
-Backfill on the Purge page sends the chosen people's turns back through embed_turn, the same SentAgain record a Transcript row's Summarize
+Backfill on the Governance page sends the chosen people's turns back through embed_turn, the same SentAgain record a Transcript row's Summarize
 sends for one, four at a time, oldest first: by default only turns with no turn summary, or every turn when asked, so old turns are
 summarized under the current rules. Nothing is deleted: every Chunks row carries its turn's time as Created, so a rewrite cannot be told from
 the first by Created, and readers keep only the rows that landed within ten minutes of the turn's last write (Chunks.LatestWrite, by

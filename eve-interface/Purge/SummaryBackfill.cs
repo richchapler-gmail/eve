@@ -5,7 +5,7 @@ using eve.Data;
 
 namespace eve.Purge;
 
-// Backfill on the Purge page: the chosen people's turns sent again through embed_turn, as each Transcript row's Summarize sends one, so a turn from
+// Backfill on the Governance page: the chosen people's turns sent again through embed_turn, as each Transcript row's Summarize sends one, so a turn from
 // before the summarizer's current rules gets its summaries, chunks and turn summary now. eve-documentation/DECISIONS.md#decision-backfill-is-summarize-for-many-turns
 public static class SummaryBackfill
 {
@@ -19,7 +19,7 @@ public static class SummaryBackfill
     public static bool Needs(TranscriptExchange turn, bool everyTurn)
         => turn.Prompt.Trim().Length > 0 && (everyTurn || turn.TurnSummary.Trim().Length == 0);
 
-    // Whether a turn belongs to the people the Purge page has chosen.
+    // Whether a turn belongs to the people the Governance page has chosen.
     public static bool IsWhose(string userId, PurgeWhose whose)
         => whose.IsEveryone
             || (whose.StartsWith ? userId.StartsWith(whose.UserId!, StringComparison.Ordinal)

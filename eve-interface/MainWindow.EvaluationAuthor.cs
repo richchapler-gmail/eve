@@ -1605,7 +1605,7 @@ public sealed partial class MainWindow
     }
 
     // Every deleted evaluation's runs, trials, steps, judgments and reports, then each trial's users' transcripts, graph and logs through the shared
-    // purge functions, as the Purge page empties them.
+    // purge functions, as the Governance page empties them.
     private async Task DeleteRunsOfDeletedEvaluationsAsync()
         => await PurgeUnkeptRunsAsync(line => SetFooterPageLine(AppTab.Evaluations, line), eve.Purge.PurgeRecordedData.UserGroups).ConfigureAwait(true);
 

@@ -11,7 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace eve;
 
-// Purge page's Backfill: the chosen people's turns sent again through embed_turn, a few at a time, so their summaries are made under the current rules.
+// Governance page's Backfill: the chosen people's turns sent again through embed_turn, a few at a time, so their summaries are made under the current rules.
 public sealed partial class MainWindow
 {
     private async void BackfillSummaries_Click(object sender, RoutedEventArgs e)
