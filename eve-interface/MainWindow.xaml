@@ -936,17 +936,19 @@
             <!-- The breadcrumb over every page of the Evaluations group: the evaluation chosen in the side bar, then its run and its question, each a dropdown. -->
             <Border x:Name="EvaluationBreadcrumbBar" Grid.Row="0" Visibility="Collapsed" Background="White" RequestedTheme="Light" Padding="12,8,12,6" BorderBrush="#D8E0E8" BorderThickness="0,0,0,1">
                 <!-- The page bar: Evaluation's buttons at the left; the evaluation chosen, or the run and question, at the right. -->
-                <controls:PageBar>
-                    <StackPanel x:Name="EvaluationActionsPanel" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" />
-                    <controls:FilterField x:Name="EvaluationSelectorPanel">
-                        <ComboBox x:Name="EvaluationSelectorComboBox" Width="360" Style="{StaticResource FilterComboBoxStyle}" PlaceholderText="Choose an evaluation" SelectionChanged="EvaluationSelectorComboBox_SelectionChanged" />
-                    </controls:FilterField>
-                    <StackPanel x:Name="BreadcrumbChoicesPanel" controls:PageBar.AtRight="True" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <ComboBox x:Name="BreadcrumbRunComboBox" MinWidth="380" Style="{StaticResource FieldComboBoxStyle}" FontSize="{StaticResource BodyFontSize}" PlaceholderText="Run" SelectionChanged="BreadcrumbRunComboBox_SelectionChanged" />
-                        <TextBlock x:Name="BreadcrumbQuestionChevron" Text="›" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="Black" VerticalAlignment="Center" />
-                        <ComboBox x:Name="BreadcrumbQuestionComboBox" MinWidth="420" Style="{StaticResource FieldComboBoxStyle}" FontSize="{StaticResource BodyFontSize}" PlaceholderText="Question" SelectionChanged="BreadcrumbQuestionComboBox_SelectionChanged" />
-                    </StackPanel>
-                </controls:PageBar>
+                <Border Style="{StaticResource PageBarFrameStyle}">
+                    <controls:PageBar>
+                        <StackPanel x:Name="EvaluationActionsPanel" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" />
+                        <controls:FilterField x:Name="EvaluationSelectorPanel">
+                            <ComboBox x:Name="EvaluationSelectorComboBox" Width="360" Style="{StaticResource FilterComboBoxStyle}" PlaceholderText="Choose an evaluation" SelectionChanged="EvaluationSelectorComboBox_SelectionChanged" />
+                        </controls:FilterField>
+                        <StackPanel x:Name="BreadcrumbChoicesPanel" controls:PageBar.AtRight="True" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <ComboBox x:Name="BreadcrumbRunComboBox" MinWidth="380" Style="{StaticResource FieldComboBoxStyle}" FontSize="{StaticResource BodyFontSize}" PlaceholderText="Run" SelectionChanged="BreadcrumbRunComboBox_SelectionChanged" />
+                            <TextBlock x:Name="BreadcrumbQuestionChevron" Text="›" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="Black" VerticalAlignment="Center" />
+                            <ComboBox x:Name="BreadcrumbQuestionComboBox" MinWidth="420" Style="{StaticResource FieldComboBoxStyle}" FontSize="{StaticResource BodyFontSize}" PlaceholderText="Question" SelectionChanged="BreadcrumbQuestionComboBox_SelectionChanged" />
+                        </StackPanel>
+                    </controls:PageBar>
+                </Border>
             </Border>
             <Grid Grid.Row="1">
             <!-- Configure: a bar of groups on the left and the chosen group alone on the right, because a bar costs nothing per group where stacked boxes run below the fold.
@@ -1153,34 +1155,36 @@
                     </Grid.RowDefinitions>
                     <!-- The page bar: Copy, then Refresh with Auto in its arrow, last as on every bar, at the left, the time range, type and level at the right, labelled because both lists open on "all"; what was read is on the footer's line.
                          The type items are seeded in code from LogTypes, so a new Type appears without editing XAML. -->
-                    <controls:PageBar>
-                        <Button x:Name="CopyLogButton" Style="{StaticResource StandardButtonStyle}" Click="CopyLogButton_Click" AutomationProperties.Name="Copy">
-                            <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8C8;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Copy" VerticalAlignment="Center" /></StackPanel>
-                        </Button>
-                        <!-- Every ERROR row in the range, whole, whatever Level is set to: a failed test run's failures pasted in one press. -->
-                        <Button x:Name="CopyLogErrorsButton" Style="{StaticResource StandardButtonStyle}" Click="CopyLogErrorsButton_Click" AutomationProperties.Name="Copy Errors"
-                                ToolTipService.ToolTip="Copy every error in the range, with the Type and search on screen">
-                            <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8C8;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Copy Errors" VerticalAlignment="Center" /></StackPanel>
-                        </Button>
-                        <!-- Refresh reads once; Auto Refresh is the switch at the bottom right. -->
-                        <Button x:Name="RefreshLogsButton" Style="{StaticResource StandardButtonStyle}" Click="RefreshLogsButton_Click" AutomationProperties.Name="Refresh">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource BodyFontSize}" />
-                                <TextBlock Text="Refresh" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <!-- Cancel stops the tests Update started; Follow is what Update pulls. Both write their lines here. -->
-                        <Button x:Name="CancelTestsButton" Style="{StaticResource StandardButtonStyle}" IsEnabled="False" Click="CancelTestsButton_Click" AutomationProperties.Name="Cancel the tests">
-                            <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE711;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Cancel" VerticalAlignment="Center" /></StackPanel>
-                        </Button>
-                        <controls:FilterField>
-                            <ComboBox x:Name="UpdateTrackComboBox" MinWidth="110" Style="{StaticResource FilterComboBoxStyle}" AutomationProperties.Name="What Update follows"
-                                      Loaded="UpdateTrackComboBox_Loaded" SelectionChanged="UpdateTrackComboBox_SelectionChanged">
-                                <ComboBoxItem Content="Latest" Tag="Latest" ToolTipService.ToolTip="The newest push: the open branch when there is one, otherwise main" />
-                                <ComboBoxItem Content="Main" Tag="Main" ToolTipService.ToolTip="Main alone, what has been tested and merged; Windows installs only a newer build" />
-                            </ComboBox>
-                        </controls:FilterField>
-                    </controls:PageBar>
+                    <Border Style="{StaticResource PageBarFrameStyle}">
+                        <controls:PageBar>
+                            <Button x:Name="CopyLogButton" Style="{StaticResource StandardButtonStyle}" Click="CopyLogButton_Click" AutomationProperties.Name="Copy">
+                                <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8C8;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Copy" VerticalAlignment="Center" /></StackPanel>
+                            </Button>
+                            <!-- Every ERROR row in the range, whole, whatever Level is set to: a failed test run's failures pasted in one press. -->
+                            <Button x:Name="CopyLogErrorsButton" Style="{StaticResource StandardButtonStyle}" Click="CopyLogErrorsButton_Click" AutomationProperties.Name="Copy Errors"
+                                    ToolTipService.ToolTip="Copy every error in the range, with the Type and search on screen">
+                                <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8C8;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Copy Errors" VerticalAlignment="Center" /></StackPanel>
+                            </Button>
+                            <!-- Refresh reads once; Auto Refresh is the switch at the bottom right. -->
+                            <Button x:Name="RefreshLogsButton" Style="{StaticResource StandardButtonStyle}" Click="RefreshLogsButton_Click" AutomationProperties.Name="Refresh">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource BodyFontSize}" />
+                                    <TextBlock Text="Refresh" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <!-- Cancel stops the tests Update started; Follow is what Update pulls. Both write their lines here. -->
+                            <Button x:Name="CancelTestsButton" Style="{StaticResource StandardButtonStyle}" IsEnabled="False" Click="CancelTestsButton_Click" AutomationProperties.Name="Cancel the tests">
+                                <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE711;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Cancel" VerticalAlignment="Center" /></StackPanel>
+                            </Button>
+                            <controls:FilterField>
+                                <ComboBox x:Name="UpdateTrackComboBox" MinWidth="110" Style="{StaticResource FilterComboBoxStyle}" AutomationProperties.Name="What Update follows"
+                                          Loaded="UpdateTrackComboBox_Loaded" SelectionChanged="UpdateTrackComboBox_SelectionChanged">
+                                    <ComboBoxItem Content="Latest" Tag="Latest" ToolTipService.ToolTip="The newest push: the open branch when there is one, otherwise main" />
+                                    <ComboBoxItem Content="Main" Tag="Main" ToolTipService.ToolTip="Main alone, what has been tested and merged; Windows installs only a newer build" />
+                                </ComboBox>
+                            </controls:FilterField>
+                        </controls:PageBar>
+                    </Border>
                     <!-- The headings sit outside the list, so they stay in view while the rows scroll. -->
                     <!-- The timestamp column is wider because a collapsed row carries two dated stamps, and trimming the second would bring back the ambiguity the date removes. -->
                     <Grid Grid.Row="1" Style="{StaticResource TableHeadingStyle}" Margin="0,0,0,-8" controls:TableColumns.Widths="{StaticResource LogColumnWidths}">
@@ -1316,21 +1320,23 @@
 
                 <!-- The page bar: Copy puts the section on screen on the clipboard as tab-separated rows; Refresh, last as on every bar, reads every cost table again;
                      the range at the right, as Log's is, deciding every total on the page that is not a calendar of the month. -->
-                <controls:PageBar Grid.Row="0">
-                    <Button x:Name="CopyCostButton" Style="{StaticResource StandardButtonStyle}" Click="CopyCostButton_Click"
-                            ToolTipService.ToolTip="Copy the section on screen to the clipboard as tab-separated rows, for a spreadsheet" AutomationProperties.Name="Copy"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8C8;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Copy" VerticalAlignment="Center" /></StackPanel></Button>
-                    <Button x:Name="RefreshCostButton" Style="{StaticResource StandardButtonStyle}" Click="RefreshCostButton_Click"
-                            ToolTipService.ToolTip="Read the Costs, Rates, AzureCosts, AnthropicCosts and Transcripts tables again from Data Explorer" AutomationProperties.Name="Refresh"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE72C;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Refresh" VerticalAlignment="Center" /></StackPanel></Button>
-                    <controls:FilterField controls:PageBar.AtRight="True">
-                        <ComboBox x:Name="CostSpendRangeComboBox" MinWidth="150" Style="{StaticResource FilterComboBoxStyle}" SelectedIndex="0"
-                                  AutomationProperties.Name="Range" SelectionChanged="CostSpendRangeComboBox_SelectionChanged">
-                            <ComboBoxItem Content="Month To Date" />
-                            <ComboBoxItem Content="Last 30 Days" />
-                            <ComboBoxItem Content="Last 7 Days" />
-                            <ComboBoxItem Content="Last 2 Days" />
-                        </ComboBox>
-                    </controls:FilterField>
-                </controls:PageBar>
+                <Border Style="{StaticResource PageBarFrameStyle}" Grid.Row="0">
+                    <controls:PageBar>
+                        <Button x:Name="CopyCostButton" Style="{StaticResource StandardButtonStyle}" Click="CopyCostButton_Click"
+                                ToolTipService.ToolTip="Copy the section on screen to the clipboard as tab-separated rows, for a spreadsheet" AutomationProperties.Name="Copy"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8C8;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Copy" VerticalAlignment="Center" /></StackPanel></Button>
+                        <Button x:Name="RefreshCostButton" Style="{StaticResource StandardButtonStyle}" Click="RefreshCostButton_Click"
+                                ToolTipService.ToolTip="Read the Costs, Rates, AzureCosts, AnthropicCosts and Transcripts tables again from Data Explorer" AutomationProperties.Name="Refresh"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE72C;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Refresh" VerticalAlignment="Center" /></StackPanel></Button>
+                        <controls:FilterField controls:PageBar.AtRight="True">
+                            <ComboBox x:Name="CostSpendRangeComboBox" MinWidth="150" Style="{StaticResource FilterComboBoxStyle}" SelectedIndex="0"
+                                      AutomationProperties.Name="Range" SelectionChanged="CostSpendRangeComboBox_SelectionChanged">
+                                <ComboBoxItem Content="Month To Date" />
+                                <ComboBoxItem Content="Last 30 Days" />
+                                <ComboBoxItem Content="Last 7 Days" />
+                                <ComboBoxItem Content="Last 2 Days" />
+                            </ComboBox>
+                        </controls:FilterField>
+                    </controls:PageBar>
+                </Border>
 
                 <!-- Header: the two totals on the left, the controls on the right, so what is shown and what decides it do not read as one group. -->
                 <Grid Grid.Row="1" VerticalAlignment="Center">
@@ -1743,19 +1749,21 @@
                 </Grid.RowDefinitions>
                 <TextBlock x:Name="ConversationStatusTextBlock" FontSize="{StaticResource BodyFontSize}" Opacity="0.75" Foreground="Black" TextWrapping="Wrap" />
                 <!-- The page bar: no actions, so which turns show, how many match and the search, all at the right. -->
-                <controls:PageBar x:Name="ConversationSearchPanel" Grid.Row="1">
-                    <!-- The turns Eve was given and the turns she was not, each shown or hidden. -->
-                    <CheckBox controls:PageBar.AtRight="True" x:Name="ConversationPackedCheckBox" Content="Packed" IsChecked="True" Style="{StaticResource FieldCheckBoxStyle}" VerticalAlignment="Center"
-                              Checked="ConversationPackedCheckBox_Changed" Unchecked="ConversationPackedCheckBox_Changed" ToolTipService.ToolTip="Show the turns the run packed into the prompt" />
-                    <CheckBox controls:PageBar.AtRight="True" x:Name="ConversationNotPackedCheckBox" Content="Not packed" IsChecked="True" Style="{StaticResource FieldCheckBoxStyle}" VerticalAlignment="Center"
-                              Checked="ConversationPackedCheckBox_Changed" Unchecked="ConversationPackedCheckBox_Changed" ToolTipService.ToolTip="Show the turns the run left out of the prompt" />
-                    <TextBlock controls:PageBar.AtRight="True" x:Name="ConversationMatchesTextBlock" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource NavChildTextBrush}" VerticalAlignment="Center" />
-                    <AutoSuggestBox controls:PageBar.AtRight="True" x:Name="ConversationSearchBox" Width="320" FontSize="{StaticResource BodyFontSize}" PlaceholderText="Search" QuerySubmitted="ConversationSearchBox_QuerySubmitted" TextChanged="ConversationSearchBox_TextChanged">
-                        <AutoSuggestBox.QueryIcon>
-                            <SymbolIcon Symbol="Find" />
-                        </AutoSuggestBox.QueryIcon>
-                    </AutoSuggestBox>
-                </controls:PageBar>
+                <Border Style="{StaticResource PageBarFrameStyle}" Grid.Row="1">
+                    <controls:PageBar x:Name="ConversationSearchPanel">
+                        <!-- The turns Eve was given and the turns she was not, each shown or hidden. -->
+                        <CheckBox controls:PageBar.AtRight="True" x:Name="ConversationPackedCheckBox" Content="Packed" IsChecked="True" Style="{StaticResource FieldCheckBoxStyle}" VerticalAlignment="Center"
+                                  Checked="ConversationPackedCheckBox_Changed" Unchecked="ConversationPackedCheckBox_Changed" ToolTipService.ToolTip="Show the turns the run packed into the prompt" />
+                        <CheckBox controls:PageBar.AtRight="True" x:Name="ConversationNotPackedCheckBox" Content="Not packed" IsChecked="True" Style="{StaticResource FieldCheckBoxStyle}" VerticalAlignment="Center"
+                                  Checked="ConversationPackedCheckBox_Changed" Unchecked="ConversationPackedCheckBox_Changed" ToolTipService.ToolTip="Show the turns the run left out of the prompt" />
+                        <TextBlock controls:PageBar.AtRight="True" x:Name="ConversationMatchesTextBlock" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource NavChildTextBrush}" VerticalAlignment="Center" />
+                        <AutoSuggestBox controls:PageBar.AtRight="True" x:Name="ConversationSearchBox" Width="320" FontSize="{StaticResource BodyFontSize}" PlaceholderText="Search" QuerySubmitted="ConversationSearchBox_QuerySubmitted" TextChanged="ConversationSearchBox_TextChanged">
+                            <AutoSuggestBox.QueryIcon>
+                                <SymbolIcon Symbol="Find" />
+                            </AutoSuggestBox.QueryIcon>
+                        </AutoSuggestBox>
+                    </controls:PageBar>
+                </Border>
                 <!-- A chat's frame, so the thread reads as a chat. -->
                 <Border Grid.Row="2" Background="#F4F7FB" BorderBrush="{StaticResource ChatContainerBorderBrush}"
                         BorderThickness="{StaticResource ChatContainerBorderThickness}" CornerRadius="{StaticResource ChatContainerCornerRadius}">
@@ -1794,7 +1802,9 @@
             <!-- Its source at the top, GeoNames with Download, Import and Purge, and its places below. -->
             <Grid x:Name="LocationsPanel" Padding="12" Background="White" RequestedTheme="Light" Visibility="Collapsed" RowSpacing="8">
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                <controls:CheckedRowsBar x:Name="GeoNamesBar" />
+                <Border Style="{StaticResource PageBarFrameStyle}">
+                    <controls:CheckedRowsBar x:Name="GeoNamesBar" />
+                </Border>
                     <controls:ExpandingBox Grid.Row="1" Title="Sources" IsExpanded="True">
                         <StackPanel>
                             <!-- Its badge hangs off the corner as a lexicon's does, the last piece brought back after Sources closed the app. -->
@@ -1832,7 +1842,9 @@
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                 <!-- The lexicons at the top with Download, Import and Purge, the Venn at their right; a lexicon checked shows its words below, so no lexicon
                      needs a Words button. -->
-                <controls:CheckedRowsBar x:Name="LexiconsBar" />
+                <Border Style="{StaticResource PageBarFrameStyle}">
+                    <controls:CheckedRowsBar x:Name="LexiconsBar" />
+                </Border>
                 <TextBlock Grid.Row="1" x:Name="LexiconImportStatusTextBlock" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Visibility="Collapsed" />
                     <controls:ExpandingBox Grid.Row="2" Title="Sources" IsExpanded="True">
                         <Grid ColumnSpacing="16">
@@ -1889,13 +1901,15 @@
                         </Grid>
                     </controls:ExpandingBox>
                 <!-- The page bar: no actions, so the search and its button at the right; what was found is the footer's line. -->
-                <controls:PageBar Grid.Row="3">
-                    <TextBox controls:PageBar.AtRight="True" x:Name="WordsSearchTextBox" Width="360" PlaceholderText="A word to search for" FontSize="{StaticResource SectionHeadingFontSize}" KeyDown="WordsSearchTextBox_KeyDown" />
-                    <Button controls:PageBar.AtRight="True" Style="{StaticResource StandardAccentButtonStyle}" Click="WordsSearchButton_Click" AutomationProperties.Name="Search"
-                            ToolTipService.ToolTip="Every word holding what you typed, in the lexicons chosen">
-                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE721;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Search" VerticalAlignment="Center" /></StackPanel>
-                    </Button>
-                </controls:PageBar>
+                <Border Style="{StaticResource PageBarFrameStyle}" Grid.Row="3">
+                    <controls:PageBar>
+                        <TextBox controls:PageBar.AtRight="True" x:Name="WordsSearchTextBox" Width="360" PlaceholderText="Search" FontSize="{StaticResource SectionHeadingFontSize}" KeyDown="WordsSearchTextBox_KeyDown" />
+                        <Button controls:PageBar.AtRight="True" Style="{StaticResource StandardAccentButtonStyle}" Click="WordsSearchButton_Click" AutomationProperties.Name="Search"
+                                ToolTipService.ToolTip="Every word holding what you typed, in the lexicons chosen">
+                            <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE721;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Search" VerticalAlignment="Center" /></StackPanel>
+                        </Button>
+                    </controls:PageBar>
+                </Border>
                 <!-- Framed and held above the fold: the headings and the pager stay put and only the rows scroll. -->
                 <Grid Grid.Row="4" ColumnSpacing="12">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="180" /></Grid.ColumnDefinitions>
@@ -2236,29 +2250,31 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <!-- The page bar: Refresh at the left; the benchmark, which questions show and the search at the right. -->
-                <controls:PageBar>
-                    <Button x:Name="RefreshQuestionsButton" Style="{StaticResource StandardButtonStyle}" Click="RefreshQuestionsButton_Click" ToolTipService.ToolTip="Refresh" AutomationProperties.Name="Refresh">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource BodyFontSize}" />
-                            <TextBlock Text="Refresh" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <controls:FilterField>
-                        <ComboBox x:Name="QuestionsFlavorComboBox" Style="{StaticResource FilterComboBoxStyle}" MinWidth="190" SelectionChanged="QuestionsFlavor_SelectionChanged" AutomationProperties.Name="Benchmark" />
-                    </controls:FilterField>
-                    <CheckBox controls:PageBar.AtRight="True" x:Name="QuestionsUncontestedCheckBox" Content="Uncontested" IsChecked="True" Style="{StaticResource FieldCheckBoxStyle}"
-                              Checked="QuestionsContestedCheckBox_Changed" Unchecked="QuestionsContestedCheckBox_Changed"
-                              ToolTipService.ToolTip="Show the questions in play" />
-                    <CheckBox controls:PageBar.AtRight="True" x:Name="QuestionsContestedCheckBox" Content="Contested" IsChecked="True" Style="{StaticResource FieldCheckBoxStyle}"
-                              Checked="QuestionsContestedCheckBox_Changed" Unchecked="QuestionsContestedCheckBox_Changed"
-                              ToolTipService.ToolTip="Show the contested questions" />
-                    <AutoSuggestBox controls:PageBar.AtRight="True" x:Name="QuestionsSearchBox" Width="320" FontSize="{StaticResource BodyFontSize}" PlaceholderText="Search"
-                                    QuerySubmitted="QuestionsSearchBox_QuerySubmitted" TextChanged="QuestionsSearchBox_TextChanged">
-                        <AutoSuggestBox.QueryIcon>
-                            <SymbolIcon Symbol="Find" />
-                        </AutoSuggestBox.QueryIcon>
-                    </AutoSuggestBox>
-                </controls:PageBar>
+                <Border Style="{StaticResource PageBarFrameStyle}">
+                    <controls:PageBar>
+                        <Button x:Name="RefreshQuestionsButton" Style="{StaticResource StandardButtonStyle}" Click="RefreshQuestionsButton_Click" ToolTipService.ToolTip="Refresh" AutomationProperties.Name="Refresh">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource BodyFontSize}" />
+                                <TextBlock Text="Refresh" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <controls:FilterField>
+                            <ComboBox x:Name="QuestionsFlavorComboBox" Style="{StaticResource FilterComboBoxStyle}" MinWidth="190" SelectionChanged="QuestionsFlavor_SelectionChanged" AutomationProperties.Name="Benchmark" />
+                        </controls:FilterField>
+                        <CheckBox controls:PageBar.AtRight="True" x:Name="QuestionsUncontestedCheckBox" Content="Uncontested" IsChecked="True" Style="{StaticResource FieldCheckBoxStyle}"
+                                  Checked="QuestionsContestedCheckBox_Changed" Unchecked="QuestionsContestedCheckBox_Changed"
+                                  ToolTipService.ToolTip="Show the questions in play" />
+                        <CheckBox controls:PageBar.AtRight="True" x:Name="QuestionsContestedCheckBox" Content="Contested" IsChecked="True" Style="{StaticResource FieldCheckBoxStyle}"
+                                  Checked="QuestionsContestedCheckBox_Changed" Unchecked="QuestionsContestedCheckBox_Changed"
+                                  ToolTipService.ToolTip="Show the contested questions" />
+                        <AutoSuggestBox controls:PageBar.AtRight="True" x:Name="QuestionsSearchBox" Width="320" FontSize="{StaticResource BodyFontSize}" PlaceholderText="Search"
+                                        QuerySubmitted="QuestionsSearchBox_QuerySubmitted" TextChanged="QuestionsSearchBox_TextChanged">
+                            <AutoSuggestBox.QueryIcon>
+                                <SymbolIcon Symbol="Find" />
+                            </AutoSuggestBox.QueryIcon>
+                        </AutoSuggestBox>
+                    </controls:PageBar>
+                </Border>
                 <ScrollViewer x:Name="QuestionsScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <controls:ColumnPanel x:Name="QuestionsListPanel" Columns="3" ColumnGap="6" RowGap="6" Margin="0,0,12,8" VerticalAlignment="Top" />
                 </ScrollViewer>
@@ -2684,43 +2700,45 @@
 
 						<!-- The page bar: Deploy then Confirm at the left, and while either runs Cancel in their place; what every step is deployed against and the filter
 						     over it at the right. -->
-						<controls:PageBar>
-							<!-- First, so while a deploy runs and Deploy and Confirm are hidden, Cancel leads the bar. -->
-							<Button x:Name="CancelDeployButton" IsEnabled="False" Visibility="Collapsed" Click="CancelDeployButton_Click" Style="{StaticResource StandardButtonStyle}">
-								<StackPanel Orientation="Horizontal" Spacing="6">
-									<FontIcon Glyph="&#xE711;" FontSize="{StaticResource BodyFontSize}" />
-									<TextBlock Text="Cancel" VerticalAlignment="Center" />
-								</StackPanel>
-							</Button>
-							<Button x:Name="AutoDeployButton" IsEnabled="False" Click="AutoDeployButton_Click" Style="{StaticResource StandardButtonStyle}">
-								<StackPanel Orientation="Horizontal" Spacing="6">
-									<FontIcon Glyph="&#xE768;" FontSize="{StaticResource BodyFontSize}" />
-									<TextBlock Text="Deploy" VerticalAlignment="Center" />
-								</StackPanel>
-							</Button>
-							<Button x:Name="ConfirmDeployButton" IsEnabled="False" Click="ConfirmDeployButton_Click" Style="{StaticResource StandardButtonStyle}">
-								<StackPanel Orientation="Horizontal" Spacing="6">
-									<FontIcon Glyph="&#xE73E;" FontSize="{StaticResource BodyFontSize}" />
-									<TextBlock Text="Confirm" VerticalAlignment="Center" />
-								</StackPanel>
-							</Button>
-							<!-- The raw deploy-manifest.json that declares every row here, in a window of its own; read only, so it stays while a deploy runs. -->
-							<Button x:Name="ManifestButton" Click="DeployManifestButton_Click" Style="{StaticResource StandardButtonStyle}" ToolTipService.ToolTip="Show deploy-manifest.json">
-								<StackPanel Orientation="Horizontal" Spacing="6">
-									<FontIcon Glyph="&#xE8A5;" FontSize="{StaticResource BodyFontSize}" />
-									<TextBlock Text="Manifest" VerticalAlignment="Center" />
-								</StackPanel>
-							</Button>
-							<!-- Filters as you type, with no button to press, so it works for feeling towards a half-remembered name. -->
-							<controls:FilterField>
-								<TextBox
-									x:Name="DeployFilterTextBox"
-									Width="320"
-									Style="{StaticResource FilterTextBoxStyle}"
-									PlaceholderText="Filter by type, name, dependents or comments"
-									TextChanged="DeployFilterTextBox_TextChanged" />
-							</controls:FilterField>
-						</controls:PageBar>
+						<Border Style="{StaticResource PageBarFrameStyle}">
+						    <controls:PageBar>
+    							<!-- First, so while a deploy runs and Deploy and Confirm are hidden, Cancel leads the bar. -->
+    							<Button x:Name="CancelDeployButton" IsEnabled="False" Visibility="Collapsed" Click="CancelDeployButton_Click" Style="{StaticResource StandardButtonStyle}">
+    								<StackPanel Orientation="Horizontal" Spacing="6">
+    									<FontIcon Glyph="&#xE711;" FontSize="{StaticResource BodyFontSize}" />
+    									<TextBlock Text="Cancel" VerticalAlignment="Center" />
+    								</StackPanel>
+    							</Button>
+    							<Button x:Name="AutoDeployButton" IsEnabled="False" Click="AutoDeployButton_Click" Style="{StaticResource StandardButtonStyle}">
+    								<StackPanel Orientation="Horizontal" Spacing="6">
+    									<FontIcon Glyph="&#xE768;" FontSize="{StaticResource BodyFontSize}" />
+    									<TextBlock Text="Deploy" VerticalAlignment="Center" />
+    								</StackPanel>
+    							</Button>
+    							<Button x:Name="ConfirmDeployButton" IsEnabled="False" Click="ConfirmDeployButton_Click" Style="{StaticResource StandardButtonStyle}">
+    								<StackPanel Orientation="Horizontal" Spacing="6">
+    									<FontIcon Glyph="&#xE73E;" FontSize="{StaticResource BodyFontSize}" />
+    									<TextBlock Text="Confirm" VerticalAlignment="Center" />
+    								</StackPanel>
+    							</Button>
+    							<!-- The raw deploy-manifest.json that declares every row here, in a window of its own; read only, so it stays while a deploy runs. -->
+    							<Button x:Name="ManifestButton" Click="DeployManifestButton_Click" Style="{StaticResource StandardButtonStyle}" ToolTipService.ToolTip="Show deploy-manifest.json">
+    								<StackPanel Orientation="Horizontal" Spacing="6">
+    									<FontIcon Glyph="&#xE8A5;" FontSize="{StaticResource BodyFontSize}" />
+    									<TextBlock Text="Manifest" VerticalAlignment="Center" />
+    								</StackPanel>
+    							</Button>
+    							<!-- Filters as you type, with no button to press, so it works for feeling towards a half-remembered name. -->
+    							<controls:FilterField>
+    								<TextBox
+    									x:Name="DeployFilterTextBox"
+    									Width="320"
+    									Style="{StaticResource FilterTextBoxStyle}"
+    									PlaceholderText="Search"
+    									TextChanged="DeployFilterTextBox_TextChanged" />
+    							</controls:FilterField>
+    						</controls:PageBar>
+						</Border>
 
 						<!-- Not status: a condition that holds for every row, stated once, so rows do not each carry a truncated spelling of one refusal. -->
 						<Border
