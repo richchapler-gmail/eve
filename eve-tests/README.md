@@ -48,7 +48,7 @@ In the app, Prepare then Test: Run builds eve-functions and eve-tests and runs t
 - **LogsTabTests.cs**: The Logs tab's queries, paging and failure reporting
 - **OneLogTests.cs**: The one Logs table: every component's Type, and every line in a turn carrying its id and channel
 - **PermanentResourceTests.cs**: Permanent resources reported, never replaced
-- **PurgeMemoryTests.cs**: The purge pieces: a trial's purge step and each shared-purge function's own kind
+- **PurgeMemoryTests.cs**: The purge pieces: each shared-purge function's own kind
 - **RawBaselineTests.cs**: The Raw baseline: the bare prompt, one stateless call, nothing fed back
 - **SignedInUserAccessTests.cs**: Your access to the Foundry account, asserted on the requests sent
 - **StartupAuthenticationPolicyTests.cs**: How the desktop signs in at startup

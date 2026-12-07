@@ -288,7 +288,7 @@ public sealed class EvaluationTests
         string command = EvaluationTable.AppendCommand(Rex());
 
         Assert.StartsWith(".set-or-append Evaluations <|\ndatatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Name: string, Category: string, EvaluationSnapshotJson: string)", command.ReplaceLineEndings("\n"));
-        Assert.Contains("\"ev-dog\", int(1), datetime(2026-10-20T22:16:00.0000000Z), \"Alex\", \"Dog's name across a session break\", \"separateConversation\", ", command);
+        Assert.Contains("\"ev-dog\", int(1), datetime(2026-10-20T22:16:00.0000000Z), \"Alex\", \"Dog's name across a session break\", \"benchmark\", ", command);
         Assert.Contains(KustoText.Quote(EvaluationJson.Write(Rex())), command);
         Assert.EndsWith("| project Id, Version, SavedAt, SavedBy, Name, Category, Evaluation = parse_json(EvaluationSnapshotJson)", command);
     }
@@ -1109,7 +1109,7 @@ public sealed class TrialTests
         var row = TrialLines.Compare(trial,
         [
             Row(1, 1, "succeeded", 1, 0.0030m) with { Response = "Got it." },
-            Row(4, 1, "succeeded", 2, 0.0031m) with { Response = "Your dog is moose, I think. Rex!", ExpectedAnswer = "Rex" }
+            Row(3, 1, "succeeded", 2, 0.0031m) with { Response = "Your dog is moose, I think. Rex!", ExpectedAnswer = "Rex" }
         ], time => time.ToString("HH:mm"));
 
         Assert.Equal(("1.2026.1021.816", "Sonnet", "persistent", "Rex", "120 s", "$0.0061"), (row.Build, row.Model, row.Memory, row.Expected, row.Seconds, row.Cost));
@@ -1187,7 +1187,7 @@ public sealed class TrialTests
     {
         var none = TrialRequests.QueuedRun(Dog(), "tr-1", "cg-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start) with { Status = TrialStatuses.Succeeded, EndedAt = Start.AddMinutes(2) };
         var single = Fingerprinted() with { TrialId = "tr-9", Status = TrialStatuses.Succeeded };
-        var steps = new[] { Row(4, 1, "succeeded", 1, 0.0031m) with { Response = "Your dog is Rex.", ExpectedAnswer = "Rex" } };
+        var steps = new[] { Row(3, 1, "succeeded", 1, 0.0031m) with { Response = "Your dog is Rex.", ExpectedAnswer = "Rex" } };
 
         var group = Assert.Single(TrialLines.CompareGroups([none, single], steps, time => "when"));
 
@@ -1207,7 +1207,7 @@ public sealed class TrialTests
         var persistent = TrialRequests.NextTrial(none, "tr-3", Start.AddMinutes(4))! with { Status = TrialStatuses.Running };
         var steps = new[]
         {
-            Row(4, 1, "succeeded", 1, 0.0011m) with { Response = "I don't know your dog's name.", ExpectedAnswer = "Rex", EndedAt = Start.AddMinutes(2) }
+            Row(3, 1, "succeeded", 1, 0.0011m) with { Response = "I don't know your dog's name.", ExpectedAnswer = "Rex", EndedAt = Start.AddMinutes(2) }
         };
 
         var card = TrialLines.CardSummary(Dog(), [none, persistent], steps, time => "when");
