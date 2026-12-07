@@ -407,10 +407,12 @@ public sealed class EnrichEntryPoints
         return rows is JsonArray list ? list.OfType<JsonObject>().Select(row => (JsonObject?)row.DeepClone().AsObject()).ToList() : [];
     }
 
-    // Logs keeps WARN and ERROR only and Enrich's lines are all INFO, so this reports nothing to log.
+    // Each step's INFO line stays out of Logs, but one INFO line a call keeps the time, as transcribe's does, so a voice call's waits can be read back.
     public async Task<JsonObject> WriteLogsAsync(JsonObject result, string? channel, string? turnId, CancellationToken cancellationToken)
     {
         var lines = EnrichPrompt.WrittenOnly(EnrichPrompt.ToLogLines(result));
+        if (EnrichPrompt.TimingLine(result) is JsonObject timing)
+            lines.Add(timing);
         if (lines.Count == 0)
             return new JsonObject { ["written"] = false, ["rows"] = 0, ["error"] = NothingToLog };
 

@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.1444 · BACKLOG held to what was said
+
+A follow-up on #24, docs only. A fidelity pass over the first voice call against BACKLOG: four items added, voice turns that skip eve's tools, recall by entity and its attributes, the memory graph files' migration path, and a turn's record size and empty embed wait; #23's items lose a name, a band and a word not fit to publish, by the standard that nothing personal goes into a tracked file. Tests 2,919, unchanged.
+Substrate: unchanged.
+
+### 2026-12-07 · Build 1.2026.1207.1437 · enrich_prompt's time in Logs
+
+enrich_prompt now writes one INFO row a call to Logs, "Enriched a prompt in 2127 ms: query transcripts 1306 ms, …", its total and three slowest steps, as transcribe already does, since the first voice call showed its waits could not be read back afterwards (EnrichPrompt.TimingLine, EnrichEntryPoints.WriteLogsAsync). The per-step INFO lines still stay out. Not built here: no .NET in this session. Tests 2,918 to 2,919: the nothing-to-log theory's two cases give way to two TimingLine facts.
+Substrate: one function more in the function app, no table, no setting.
+
 ### 2026-12-07 · Build 1.2026.1207.1423 · One switch, its words before it
 
 A follow-up on #22. Auto Refresh reads its words first and its switch to their right, through LabeledSwitch, one control for every switch, in place of a ToggleSwitch whose words sat after the knob (Controls/LabeledSwitch, Controls/TableFooter); AutoRefreshSwitchStyle goes from Styles.xaml. Desktop only. Tests 2,918.
