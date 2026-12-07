@@ -83,8 +83,11 @@ public sealed class EnrichEntryPoints
         var now = new DateTimeOffset(_utcNow(), TimeSpan.Zero);
         var shown = await EnrichPromptCoreAsync(prompt, QueryRowsAsync, cancellationToken, _embed, _sendRecords, now,
             userId, JsonKinds.StringOrNull(body["turnId"]) ?? string.Empty, JsonKinds.StringOrNull(body["timeZone"]) ?? string.Empty).ConfigureAwait(false);
-        // What is kept is the report, the Packed Prompt and then why each thing in it was packed, so Transcripts shows each Word Sum beside it.
+        // What is kept is the report, the Packed Prompt and then why each thing in it was packed, then the time each step took, so Transcripts
+        // shows each Word Sum beside it and draws the turn's time bar from it.
         string kept = JsonKinds.StringOrNull(shown["report"]) is { Length: > 0 } report ? report : JsonKinds.StringOrNull(shown["enrichedPrompt"]) ?? string.Empty;
+        if (TimingLines(shown) is { Count: > 0 } timing)
+            kept += "\n" + SectionRule + "\n" + string.Join("\n", timing);
         if (await RecordPackedPromptAsync(_sendRecords, userId, prompt, kept, now, cancellationToken).ConfigureAwait(false) is { } recordError)
             shown["packedPromptError"] = recordError;
         return JsonValue.Create(ShownText(shown));
@@ -119,12 +122,7 @@ public sealed class EnrichEntryPoints
             ? new List<string> { report }
             : eve.Data.PackedTable.Holds(enriched) ? new List<string> { "Packed Prompt", eve.Data.PackedTable.AsPlainLines(enriched) }
             : new List<string> { $"{eve.Data.PackedPromptReport.SentBanner}, {enriched.Trim().Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} characters =====", enriched.Trim(), string.Empty, eve.Data.PackedPromptReport.NotSentBanner });
-        var timing = new List<string>();
-        if (shown["totalMs"] is not null)
-            timing.Add($"Took {shown["totalMs"]} ms");
-        if (JsonKinds.StringOrNull(shown["steps"]) is { Length: > 0 } steps)
-            timing.AddRange(steps.Split('\n').Select(step => Bullet + step));
-        sections.Add(timing);
+        sections.Add(TimingLines(shown));
         var made = new List<string>();
         foreach (var (key, label) in ShownLines)
             if (JsonKinds.StringOrNull(shown[key]) is { Length: > 0 } text)
@@ -133,6 +131,17 @@ public sealed class EnrichEntryPoints
             made.Add($"{Bullet}failed: {failure}");
         sections.Add(made);
         return string.Join("\n" + SectionRule + "\n", sections.Where(section => section.Count > 0).Select(section => string.Join("\n", section).Trim('\n')));
+    }
+
+    // "Took 6171 ms" and each step, slowest first, as a bullet; the Transcript row's time bar reads these lines back.
+    public static List<string> TimingLines(JsonObject shown)
+    {
+        var timing = new List<string>();
+        if (shown["totalMs"] is not null)
+            timing.Add($"Took {shown["totalMs"]} ms");
+        if (JsonKinds.StringOrNull(shown["steps"]) is { Length: > 0 } steps)
+            timing.AddRange(steps.Split('\n').Select(step => Bullet + step));
+        return timing;
     }
 
     public const string Bullet = "• ";

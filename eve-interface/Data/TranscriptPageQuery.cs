@@ -91,7 +91,7 @@ TranscriptPage
     | where TranscriptId in ((TranscriptPage | project TurnId))
     | summarize arg_max(Created, Chunk, Embedding, Kind) by TranscriptId, Author, Position
     | extend Item = bag_pack('Position', Position, 'Chunk', Chunk, 'Kind', Kind, 'VectorStart', {VectorStart("Embedding")})
-    | summarize PromptChunks = make_list_if(Item, Author == '{TranscriptLanes.UserSummaryAuthor}'),
+    | summarize PromptChunks = make_list_if(Item, Author in ('{TranscriptLanes.TurnSummaryAuthor}', '{TranscriptLanes.UserSummaryAuthor}')),
         ResponseChunks = make_list_if(Item, Author == '{TranscriptLanes.EveSummaryAuthor}') by TurnId = TranscriptId";
 
     // A vector's first two numbers as the Cache page shows them, empty where there is no vector.

@@ -204,9 +204,10 @@ public sealed class TranscriptStore
                     PromptSummaryStart = row.Text("PromptSummaryVectorStart") ?? string.Empty,
                     ResponseSummaryStart = row.Text("ResponseSummaryVectorStart") ?? string.Empty,
                 },
+                // A turn through MCP carries no timings of its own, so its bar is enrich_prompt's, read from the Packed Prompt it kept.
                 Timing = new RecordedTurnTiming(
                     WholeOrNull(row.Number("PromptToAnswerMs")),
-                    TurnTimingAnalysis.ReadSpans(row.Text("TimingSpans")))
+                    TurnTimingAnalysis.ReadSpans(row.Text("TimingSpans")) is { Count: > 0 } spans ? spans : TurnTimingAnalysis.FromEnrichSteps(row.Text("PackedPrompt")))
                 {
                     Response = row.Text("Response") ?? string.Empty,
                     Before = TurnTimingAnalysis.ReadBefore(row.Text("BeforeTheClock")),

@@ -1055,7 +1055,7 @@ public sealed class EnrichFunctionTests
             + "\nMemory 2: a transcript, score 0.7000, how close the whole prompt is to it",
             eve.Data.PackedPromptReport.Of(packed, recall.ToJsonString()).Text());
     }
-
+    // The chunk pile reads only the person's own chunks and turn summaries, never this turn's, and scores each by the prompt's words and by the whole prompt.
     // The chunk pile reads only the person's own chunks, never this turn's, and scores each by the prompt's words and by the whole prompt.
     [Fact]
     public void The_chunk_pile_reads_the_persons_own_chunks_by_words_and_by_prompt()
@@ -1063,7 +1063,7 @@ public sealed class EnrichFunctionTests
         var words = new[] { new eve.Data.PromptWord("Remender", "Noun", new JsonArray(0.5, 0.5), string.Empty) };
         string query = eve.Data.ChunkRecall.Pile([0.1, -0.2], words, "rich", "current", 0.9);
 
-        Assert.Contains("| where UserId == \"rich\" and Author == \"UserSummary\" and TranscriptId != \"current\"", query, StringComparison.Ordinal);
+        Assert.Contains("| where UserId == \"rich\" and Author in (\"UserSummary\", \"TurnSummary\") and TranscriptId != \"current\"", query, StringComparison.Ordinal);
         Assert.Contains("let PromptVector = dynamic([0.1,-0.2]);", query, StringComparison.Ordinal);
         Assert.Contains("\"Remender\", \"Noun\", dynamic([0.5,0.5])", query, StringComparison.Ordinal);
         Assert.Contains("PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)", query, StringComparison.Ordinal);

@@ -98,18 +98,19 @@ public static class Program
                 new EmbedTexts(embed.EmbedAsync),
                 embedEntitiesAfterSend: true,
                 sendMany: sender.SendAsync,
-                summarize: SummarizeThrough(provider));
+                summarize: SummarizeThrough(provider, TurnSummary.Instruction),
+                restate: SummarizeThrough(provider, TurnSummary.RestateInstruction));
         });
 
-        // A speaker's words boiled to facts through fnGenerate, so the call writes its own Costs row under the Caller "summarize".
-        static Func<string, string, CancellationToken, Task<(string Summary, string Error)>> SummarizeThrough(IServiceProvider provider)
+        // A speaker's words boiled to facts, or the whole turn restated, through fnGenerate, so the call writes its own Costs row under the Caller "summarize".
+        static Func<string, string, CancellationToken, Task<(string Summary, string Error)>> SummarizeThrough(IServiceProvider provider, string instruction)
             => async (turnId, text, token) =>
             {
                 try
                 {
                     var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
                         Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: TurnSummary.Model, MaxTokens: TurnSummary.MaxTokens,
-                        Instruction: TurnSummary.Instruction, Caller: TurnSummary.Caller, Channel: CostChannels.Automated, TurnId: turnId), token).ConfigureAwait(false);
+                        Instruction: instruction, Caller: TurnSummary.Caller, Channel: CostChannels.Automated, TurnId: turnId), token).ConfigureAwait(false);
                     return JsonKinds.IsTruthy(output["ok"])
                         ? (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty)
                         : (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the summary's model call failed");

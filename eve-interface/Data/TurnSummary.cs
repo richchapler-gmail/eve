@@ -33,6 +33,26 @@ public static class TurnSummary
         "someone likes or wants, plan for something someone means to do; such as \"opinion: Alex thinks the answers would be easier to see in bold\". " +
         "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".";
 
+    // The whole turn, both sides, restated in one line of the same shape every time, so the same question asked again is said the same way.
+    // eve-documentation/DECISIONS.md#decision-every-turn-is-restated-as-one-summary
+    public const string RestateInstruction =
+        "The text is one turn of a conversation: what a person asked or said, then eve's answer. Restate the whole turn in one plain line of this " +
+        "shape: \"Asked: <what the person asked or said, in the fewest words>. Answered: <what the answer held, its names, numbers, places and " +
+        "dates>.\" Name the person by the name given and eve as eve. Say the same thing the same way each time, so the same question asked again " +
+        "reads alike. No formatting, no lists, no filler and nothing about how the answer was made. Write nothing else. If the turn holds nothing " +
+        "worth keeping, answer " + NoFacts + ".";
+
+    // The turn to restate: who asked and what, then eve's answer.
+    public static string RestatePrompt(string prompt, string response, string person = "")
+        => $"{(person.Trim().Length > 0 ? person.Trim() : "The person")} said:\n{(prompt ?? string.Empty).Trim()}\n\neve answered:\n{(response ?? string.Empty).Trim()}";
+
+    // The model's restatement as the summary chunk: one line, and empty when it found nothing to keep.
+    public static string Restatement(string? reply)
+    {
+        string said = string.Join(' ', (reply ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim('"').Trim();
+        return said.Length == 0 || string.Equals(said.TrimEnd('.'), NoFacts, StringComparison.OrdinalIgnoreCase) ? string.Empty : said;
+    }
+
     // The words to summarize, after a line naming who said them.
     public static string Prompt(string text, string speaker = "")
     {
@@ -92,6 +112,8 @@ public static class TranscriptLanes
     public const string EveAuthor = "Eve";
     public const string UserSummaryAuthor = "UserSummary";
     public const string EveSummaryAuthor = "EveSummary";
+    // The turn's restatement, both sides in one line, filed at Position 0 beside the person's chunks.
+    public const string TurnSummaryAuthor = "TurnSummary";
 
     // An Author as the screen names its lane.
     public static string Of(string? author) => author switch
