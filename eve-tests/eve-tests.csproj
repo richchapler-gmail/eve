@@ -528,6 +528,7 @@
     <Compile Include="..\eve-interface\Data\RankTurns.cs" Link="Deploy\RankTurns.cs" />
     <Compile Include="..\eve-interface\Data\RecallQueries.cs" Link="Deploy\RecallQueries.cs" />
     <Compile Include="..\eve-interface\Data\ChunkRecall.cs" Link="Deploy\ChunkRecall.cs" />
+    <Compile Include="..\eve-interface\Data\RecallList.cs" Link="Deploy\RecallList.cs" />
     <Compile Include="..\eve-interface\Data\TranscriptQueryFunction.cs" Link="Deploy\TranscriptQueryFunction.cs" />
     <Compile Include="..\eve-interface\Data\PackOutcome.cs" Link="Deploy\PackOutcome.cs" />
     <Compile Include="..\eve-interface\Data\PackRanking.cs" Link="Deploy\PackRanking.cs" />
