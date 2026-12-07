@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-06 · Build 1.2026.1206.2050 · Update Now beside Update Later
+
+While a newer build counts down on the yellow bar, Update Now stands to the right of Update Later and installs it at once; once Update Later is pressed, the one button reads Update Now as before (MainWindow.Update, PendingWorkNowButton). Desktop only; Deploy All not needed. GitHub built and ran it. Tests 2,890.
+Substrate: unchanged from 1.2026.1206.2042 but for a dozen lines.
+
 ### 2026-12-06 · Build 1.2026.1206.2042 · The Packed Prompt box shows what was sent, and the vendor's bar is named for its model
 
 A follow-up on #5 (1.2026.1206.2009), whose chunk list still read "nothing packed" on Run 4: a trial's stored recall record never carried packedChunks, so there were none to list. The Run page's Packed Prompt box now opens with the packed prompt word for word, as the answering model was sent it, its chunks included, with the packed turns' boxes under it; the recall record keeps packedChunks from now on (Enrichment.PackedChunks), and a run stored before reads its chunks back from the Chunks block (ChunkRecall.ReadBlock). The cost chart's vendor bar is named for the answering model, Claude Sonnet 5.5, in a face of its own beside a chat mark, and its tokens say they are the whole thread; the vendor's own logo is not drawn. Deploy All needed, since run_turn's recall record changed. GitHub built and ran it. Tests 2,887 to 2,890.
