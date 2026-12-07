@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,11 +11,9 @@ namespace eve.Functions;
 // eve-documentation/DECISIONS.md#decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
 public sealed record TrialPieces(
     Func<CancellationToken, Task<TrialFingerprint>> ReadFingerprint,
-    Func<string, CancellationToken, Task<PurgeOutcome>> PurgeMemory,
     Func<LoadHistoryRequest, CancellationToken, Task<HistoryLoaded>> LoadHistory,
     Func<BenchmarkQuestionRequest, CancellationToken, Task<BenchmarkQuestionRead>> ReadBenchmarkQuestion,
     Func<string, CancellationToken, Task<bool>> CheckRecorded,
-    Func<CancellationToken, Task<string?>> ReadLastTrialTurn,
     Func<TurnArguments, CancellationToken, Task<JsonObject>> RunTurn,
     Func<JudgeResponseRequest, CancellationToken, Task<JudgeReply>>? JudgeResponse,
     Func<RunNoteRequest, CancellationToken, Task<JudgeReply>>? WriteRunNote = null,
@@ -23,7 +21,6 @@ public sealed record TrialPieces(
 {
     public static TrialPieces Local(
         ReadFingerprint readFingerprint,
-        PurgeMemory purgeMemory,
         LoadHistory loadHistory,
         ReadBenchmarkQuestion readBenchmarkQuestion,
         CheckRecorded checkRecorded,
@@ -33,7 +30,6 @@ public sealed record TrialPieces(
         CopyBenchmarkQuestions? copyBenchmarkQuestions = null)
     {
         ArgumentNullException.ThrowIfNull(readFingerprint);
-        ArgumentNullException.ThrowIfNull(purgeMemory);
         ArgumentNullException.ThrowIfNull(loadHistory);
         ArgumentNullException.ThrowIfNull(readBenchmarkQuestion);
         ArgumentNullException.ThrowIfNull(checkRecorded);
@@ -41,11 +37,9 @@ public sealed record TrialPieces(
 
         return new TrialPieces(
             readFingerprint.ReadAsync,
-            (trialId, token) => purgeMemory.PurgeAsync(eve.Purge.PurgeWhose.UsersStartingWith(trialId), token),
             (request, token) => loadHistory.LoadAsync(request.Trial, request.Read, request.StepNumber, request.Attempt, request.AlreadyLoaded, request.LastTurnId, token),
             (request, token) => readBenchmarkQuestion.ReadAsync(request.Benchmark, request.QuestionId, token),
             checkRecorded.CheckAsync,
-            checkRecorded.LastTrialTurnAsync,
             runTurn,
             judge is null ? null : (request, token) => judge(request.Request, request.Model, request.TurnId, token),
             note is null ? null : (request, token) => note(request.Prompt, request.Model, request.RunId, token),

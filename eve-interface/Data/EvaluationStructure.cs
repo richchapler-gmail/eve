@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -29,15 +29,15 @@ public static class EvaluationStructure
     public const string ConversationLevel = "Conversation";
     public const string TurnLevel = "Turn";
 
-    // Every trial asks the same questions, so the questions are built once and shared by each trial's box;
-    // a benchmark evaluation's questions are read from the benchmark and passed in, the others are built from the steps.
+    // Every trial asks the same questions, so the questions are built once and shared by each trial's box; they are read from the benchmark
+    // and passed in.
     public static EvaluationBox Build(Evaluation evaluation, IReadOnlyList<MemoryParameter> memoryParameters, IReadOnlyList<EvaluationBox>? benchmarkQuestions = null)
     {
         ArgumentNullException.ThrowIfNull(evaluation);
         ArgumentNullException.ThrowIfNull(memoryParameters);
 
-        var questions = benchmarkQuestions ?? BuildQuestions(evaluation.Steps);
-        string played = HowPlayed(evaluation, questions.Count);
+        var questions = benchmarkQuestions ?? [];
+        string played = HowPlayed(evaluation);
 
         var trials = memoryParameters
             .Select((memory, index) => new EvaluationBox(
@@ -53,41 +53,16 @@ public static class EvaluationStructure
 
     // How a trial plays, after its memory: thread, model, and where its questions come from, which is part of what the trial is. Given a run's own
     // snapshot, a benchmark's count is the questions that run played, a contested one left out at Play not counted.
-    public static string HowPlayed(Evaluation evaluation, int writtenQuestions)
+    public static string HowPlayed(Evaluation evaluation)
     {
         ArgumentNullException.ThrowIfNull(evaluation);
         string thread = string.Equals(evaluation.Thread, "Threaded", StringComparison.Ordinal) ? "Threaded" : "Unthreaded";
         string model = string.IsNullOrWhiteSpace(evaluation.Model) ? "no model" : evaluation.Model;
         string source = evaluation.Benchmark is { } benchmark
             ? $"Questions: {benchmark.Name} {benchmark.Flavor}, {Count(benchmark.QuestionIds.Count, "question")}, revision {Short(benchmark.Revision)}"
-            : $"Questions: {Count(writtenQuestions, "question")} written in the evaluation";
+            : "Questions: none, no benchmark named";
         string recall = evaluation.Recall.Words();
         return $"Thread: {thread} · Model: {model} · {source}" + (recall.Length > 0 ? " · " + recall : string.Empty);
-    }
-
-    // Each question holds every turn said before it, in the sessions and conversations they were said in, ending with the question itself,
-    // because that is the history it is asked after; prompts and earlier questions are turns, and New session and New conversation are the boundaries.
-    public static IReadOnlyList<EvaluationBox> BuildQuestions(IReadOnlyList<EvaluationStep> steps)
-    {
-        ArgumentNullException.ThrowIfNull(steps);
-
-        var questions = new List<EvaluationBox>();
-        for (int index = 0; index < steps.Count; index++)
-        {
-            var step = steps[index];
-            if (step.Kind != EvaluationStepKind.Question)
-                continue;
-
-            var sessions = Sessions(steps.Take(index + 1).ToArray());
-            string expected = string.IsNullOrWhiteSpace(step.ExpectedAnswer) ? "no expected answer" : $"Expected Answer: {step.ExpectedAnswer}";
-            questions.Add(new EvaluationBox(
-                QuestionLevel,
-                $"Question {Number(questions.Count + 1)}",
-                $"{Text(step)} · {expected}",
-                sessions) { About = Count(sessions.Count, "session") });
-        }
-
-        return questions;
     }
 
     // LongMemEval's questions as boxes, in the evaluation's order: each history session dated as the benchmark dates it, one conversation of the
@@ -140,49 +115,6 @@ public static class EvaluationStructure
 
         return boxes;
     }
-
-    private static IReadOnlyList<EvaluationBox> Sessions(IReadOnlyList<EvaluationStep> steps)
-    {
-        var sessions = new List<List<List<EvaluationStep>>> { new() { new() } };
-        foreach (var step in steps)
-        {
-            switch (step.Kind)
-            {
-                case EvaluationStepKind.NewSession:
-                    sessions.Add([[]]);
-                    break;
-                case EvaluationStepKind.NewConversation:
-                    sessions[^1].Add([]);
-                    break;
-                case EvaluationStepKind.Prompt or EvaluationStepKind.Question:
-                    sessions[^1][^1].Add(step);
-                    break;
-            }
-        }
-
-        // A boundary with nothing said after it, or before the first turn, holds no turn and draws no box.
-        return sessions
-            .Select(conversations => conversations.Where(turns => turns.Count > 0).ToArray())
-            .Where(conversations => conversations.Length > 0)
-            .Select((conversations, sessionIndex) =>
-            {
-                var conversationBoxes = conversations
-                    .Select((turns, conversationIndex) => new EvaluationBox(
-                        ConversationLevel,
-                        $"Conversation {Number(conversationIndex + 1)}",
-                        Count(turns.Count, "turn"),
-                        turns.Select((turn, turnIndex) => new EvaluationBox(
-                            TurnLevel,
-                            $"Turn {Number(turnIndex + 1)}",
-                            (turn.Kind == EvaluationStepKind.Question ? "Prompt (the question): " : "Prompt: ") + Text(turn),
-                            [])).ToArray()))
-                    .ToArray();
-                return new EvaluationBox(SessionLevel, $"Session {Number(sessionIndex + 1)}", Count(conversationBoxes.Length, "conversation"), conversationBoxes);
-            })
-            .ToArray();
-    }
-
-    private static string Text(EvaluationStep step) => string.IsNullOrWhiteSpace(step.Text) ? "(no text)" : step.Text.Trim();
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 

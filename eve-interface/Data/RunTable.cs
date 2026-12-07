@@ -196,14 +196,9 @@ public static class RunTable
         string about = questionId.Length > 0 ? " " + questionId : string.Empty;
         string doing = step.StepKind switch
         {
-            EvaluationStepKind.Prompt => "Saying a prompt",
             EvaluationStepKind.Question => "Asking" + about,
-            EvaluationStepKind.NewConversation => "Starting a new conversation",
-            EvaluationStepKind.NewSession => "Starting a new session",
             EvaluationStepKind.Wait => "Pausing",
             EvaluationStepKind.WaitUntilRecorded => "Waiting for the turn to be recorded",
-            EvaluationStepKind.SwitchChannel => "Switching channel",
-            EvaluationStepKind.Purge => "Purging memory",
             EvaluationStepKind.LoadHistory => "Loading history",
             EvaluationStepKind.Judge => "Judging" + about,
             _ => step.Kind,

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -8,8 +8,6 @@ namespace eve.Data;
 // The Evaluations tab's Trials view: one line per trial in the list, and the selected trial as a headline over one card per step of its evaluation.
 public static class TrialLines
 {
-    private const int ResponseCharacters = 80;
-
     // A trial still waiting to start says what it waits for, never how it was asked for, because "run from the Evaluations tab" under a queued trial reads as its state.
     public static string WhereItIs(TrialRow trial)
     {
@@ -26,11 +24,8 @@ public static class TrialLines
     {
         ArgumentNullException.ThrowIfNull(trial);
         var latest = TrialStepAttempts.Latest((rows ?? []).Where(row => row.TrialId == trial.TrialId));
-        var evaluation = trial.TryReadEvaluation();
-
         var probe = latest.LastOrDefault(row => row.StepKind == EvaluationStepKind.Question && row.Response.Length > 0);
-        string expected = probe is { ExpectedAnswer.Length: > 0 } ? probe.ExpectedAnswer
-            : PlayedSteps.Of(evaluation).LastOrDefault(step => step.Kind == EvaluationStepKind.Question)?.ExpectedAnswer ?? string.Empty;
+        string expected = probe?.ExpectedAnswer ?? string.Empty;
 
         // An unfinished trial shows its state, never its reason, because "run from the Evaluations tab" in the answer column reads as an answer.
         IReadOnlyList<TextSegment> answer = probe is null
@@ -214,23 +209,18 @@ public static class TrialLines
             : $"{arm}: {Step(at)} done ({What(at)}); next, {What(at + 1)}";
     }
 
-    // What a step does, said as it happens: the words a prompt or a question says, or what the step waits for or changes.
+    // What a step does, said as it happens: the question it asks, or what the step waits for.
     public static string StepInWords(EvaluationStep step)
     {
         ArgumentNullException.ThrowIfNull(step);
-        string text = Abbreviate(step.Text ?? string.Empty);
+        string about = string.IsNullOrWhiteSpace(step.QuestionId) ? string.Empty : " " + step.QuestionId.Trim();
         return step.Kind switch
         {
-            EvaluationStepKind.Prompt => text.Length > 0 ? $"saying \"{text}\"" : "saying something",
-            EvaluationStepKind.Question => text.Length > 0 ? $"asking \"{text}\"" : "asking something",
-            EvaluationStepKind.Purge => "emptying memory",
+            EvaluationStepKind.Question => "asking" + (about.Length > 0 ? about : " something"),
             EvaluationStepKind.LoadHistory => "loading the question's history",
             EvaluationStepKind.Judge => "judging the answer",
             EvaluationStepKind.WaitUntilRecorded => "waiting for the last turn to be recorded",
-            EvaluationStepKind.NewSession => "starting a new session",
-            EvaluationStepKind.NewConversation => "starting a new conversation",
-            EvaluationStepKind.Wait => step.Minutes is { } minutes ? $"waiting {minutes.ToString(CultureInfo.InvariantCulture)} minute(s)" : "waiting",
-            EvaluationStepKind.SwitchChannel => step.Channel is { } channel ? $"switching to the {channel.ToString().ToLowerInvariant()} channel" : "switching channel",
+            EvaluationStepKind.Wait => step.Seconds is > 0 and var seconds ? $"waiting {seconds.ToString(CultureInfo.InvariantCulture)} second(s)" : "waiting",
             _ => EvaluationWords.StepKind(step.Kind).ToLowerInvariant()
         };
     }
@@ -302,12 +292,6 @@ public static class TrialLines
         {
             return null;
         }
-    }
-
-    private static string Abbreviate(string text)
-    {
-        string flat = text.ReplaceLineEndings(" ").Trim();
-        return flat.Length <= ResponseCharacters ? flat : flat[..ResponseCharacters] + "…";
     }
 
     private static string Short(string value)

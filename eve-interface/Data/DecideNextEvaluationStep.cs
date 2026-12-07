@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -43,8 +43,8 @@ public static class DecideNextEvaluationStep
 
             if (last.Status == TrialStepStatuses.Started)
             {
-                // A wait, a purge waiting for the last turn to be recorded, and a history loaded a slice per call carry on across calls; any other step left started was abandoned, so it runs again.
-                next = (step.Kind is EvaluationStepKind.Wait or EvaluationStepKind.WaitUntilRecorded or EvaluationStepKind.Purge or EvaluationStepKind.LoadHistory) && sinceResume
+                // A wait and a history loaded a slice per call carry on across calls; any other step left started was abandoned, so it runs again.
+                next = (step.Kind is EvaluationStepKind.Wait or EvaluationStepKind.WaitUntilRecorded or EvaluationStepKind.LoadHistory) && sinceResume
                     ? NextEvaluationStep.Continue(number, last.Attempt, step, last)
                     : NextEvaluationStep.Run(number, last.Attempt + 1, step);
                 continue;

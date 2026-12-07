@@ -20,7 +20,6 @@ namespace eve;
 public sealed partial class MainWindow
 {
     private readonly ObservableCollection<EvaluationCard> _evaluations = new();
-    private readonly ObservableCollection<TrialStepRow> _evaluationSteps = new();
 
     // The evaluation as last read from Evaluations, whose version and save stamp the editor keeps; null while the editor holds an evaluation not yet saved.
     private Evaluation? _storedEvaluation;
@@ -30,18 +29,12 @@ public sealed partial class MainWindow
     private bool _testingControlsReady;
     private bool _evaluationsLoading;
 
-    // Judge is built for benchmark questions and never written by a person.
-    private static readonly EvaluationStepKind[] StepKinds = Enum.GetValues<EvaluationStepKind>().Where(kind => kind != EvaluationStepKind.Judge).ToArray();
-
     private void PrepareEvaluationsControls()
     {
         if (_testingControlsReady)
             return;
 
         EvaluationsListView.ItemsSource = _evaluations;
-        EvaluationStepItems.ItemsSource = _evaluationSteps;
-        EvaluationStepKindComboBox.ItemsSource = StepKinds.Select(EvaluationWords.StepKind).ToList();
-        EvaluationStepKindComboBox.SelectedIndex = 0;
 
         _testingControlsReady = true;
         ShowEvaluation(NewEvaluation(), stored: null);
@@ -218,7 +211,6 @@ public sealed partial class MainWindow
         Id = Evaluation.NewId(),
         Model = DeployManifest.Catalog().DefaultFamily,
         Runs = Evaluation.DefaultPasses,
-        Steps = [new EvaluationStep { Kind = EvaluationStepKind.Prompt }],
         Trials = Evaluation.DefaultTrials
     };
 
@@ -256,11 +248,6 @@ public sealed partial class MainWindow
         EvaluationJudgeModelComboBox.ItemsSource = judges;
         EvaluationJudgeModelComboBox.SelectedItem = judges.FirstOrDefault(family => string.Equals(family, judge, StringComparison.OrdinalIgnoreCase));
 
-        _evaluationSteps.Clear();
-        foreach (var step in evaluation.Steps)
-            _evaluationSteps.Add(new TrialStepRow(step));
-        RenumberTrialSteps();
-
         EvaluationVersionTextBlock.Text = stored is null
             ? "unsaved"
             : $"version {stored.Version} · saved {DisplayClock.Format(stored.SavedAt, "yyyy-MM-dd HH:mm")} by {stored.SavedBy}";
@@ -287,10 +274,6 @@ public sealed partial class MainWindow
         if (RecallOverrides.ReadTurnsBefore(EvaluationRecallTurnsBeforeTextBox.Text, out int? recallTurnsBefore) is { } beforeProblem)
             problems.Add(beforeProblem);
 
-        var steps = new List<EvaluationStep>();
-        foreach (var row in _evaluationSteps)
-            steps.Add(row.ToStep(problems));
-
         return new Evaluation
         {
             Id = _shownEvaluation.Id,
@@ -308,7 +291,6 @@ public sealed partial class MainWindow
             Source = _shownEvaluation.Source,
             SavedAt = _storedEvaluation?.SavedAt ?? default,
             SavedBy = _storedEvaluation?.SavedBy ?? string.Empty,
-            Steps = steps,
             Thread = EvaluationThreadedCheckBox.IsChecked == true ? ThreadModes.Threaded : null,
             RecallSimilarity = recallSimilarity,
             RecallPackedTurns = recallPackedTurns,
@@ -325,8 +307,9 @@ public sealed partial class MainWindow
         var problems = new List<string>();
         var edited = EditedEvaluation(problems);
         int? pause = EditorPauseSeconds(problems);
-        // With a source the questions come from the benchmark, so the steps are dropped; without one the benchmark is.
-        edited = ChosenEditorSource() is null ? edited with { Benchmark = null } : edited with { Steps = [] };
+        // Without a source there are no questions, which validation says rather than saving an evaluation that plays nothing.
+        if (ChosenEditorSource() is null)
+            edited = edited with { Benchmark = null };
 
         if (_graphStore is null)
         {
@@ -460,8 +443,7 @@ public sealed partial class MainWindow
         {
             Name = typed ? edited.Name : named.Name,
             Description = named.Description,
-            Benchmark = named.Benchmark,
-            Steps = []
+            Benchmark = named.Benchmark
         };
     }
 
@@ -498,7 +480,7 @@ public sealed partial class MainWindow
 
     private void EvaluationSourceComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => ShowEvaluationSourceFields();
 
-    // Size and question set only mean something once there is a source, and the steps only without one.
+    // Size and question set only mean something once there is a source.
     private void ShowEvaluationSourceFields()
     {
         bool sourced = ChosenEditorSource() is not null;
@@ -510,7 +492,6 @@ public sealed partial class MainWindow
         bool namedQuestion = sourced && ChosenEditorSize() == LongMemEvalSize.NamedQuestion;
         EvaluationQuestionIdLabel.Visibility = EvaluationQuestionIdPanel.Visibility = namedQuestion ? Visibility.Visible : Visibility.Collapsed;
         EvaluationQuestionsTextBlock.Visibility = sourced && EvaluationQuestionsTextBlock.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        EvaluationStepsPanel.Visibility = sourced ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // The pause typed, in whole seconds from 0 to a day; 0 is saved as none.
@@ -653,46 +634,6 @@ public sealed partial class MainWindow
         EvaluationProblemsTextBlock.Text = string.Join("\n", problems);
         EvaluationProblemsTextBlock.Visibility = problems.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
-
-    private void AddEvaluationStepButton_Click(object sender, RoutedEventArgs e)
-    {
-        var kind = EvaluationStepKindComboBox.SelectedIndex >= 0 ? StepKinds[EvaluationStepKindComboBox.SelectedIndex] : EvaluationStepKind.Prompt;
-        _evaluationSteps.Add(new TrialStepRow(new EvaluationStep { Kind = kind }));
-        RenumberTrialSteps();
-    }
-
-    private void RemoveEvaluationStep_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { DataContext: TrialStepRow row })
-        {
-            _evaluationSteps.Remove(row);
-            RenumberTrialSteps();
-        }
-    }
-
-    private void MoveEvaluationStepUp_Click(object sender, RoutedEventArgs e) => MoveEvaluationStep(sender, -1);
-
-    private void MoveEvaluationStepDown_Click(object sender, RoutedEventArgs e) => MoveEvaluationStep(sender, +1);
-
-    private void MoveEvaluationStep(object sender, int offset)
-    {
-        if (sender is not FrameworkElement { DataContext: TrialStepRow row })
-            return;
-
-        int from = _evaluationSteps.IndexOf(row);
-        int to = from + offset;
-        if (from < 0 || to < 0 || to >= _evaluationSteps.Count)
-            return;
-
-        _evaluationSteps.Move(from, to);
-        RenumberTrialSteps();
-    }
-
-    private void RenumberTrialSteps()
-    {
-        for (int index = 0; index < _evaluationSteps.Count; index++)
-            _evaluationSteps[index].Number = index + 1;
-    }
 }
 
 // One evaluation as its card: its name, then category, model, step count and version on one line, and how its latest Run went.
@@ -727,105 +668,4 @@ public sealed class EvaluationCard(Evaluation evaluation, EvaluationCardSummary 
 
     public string DisplayLine =>
         $"{EvaluationWords.Category(Evaluation.Category)} · {Evaluation.Model} · {LogDetail.Plural(PlayedSteps.Of(Evaluation).Count, "step")} · version {Evaluation.Version}";
-}
-
-// One step in the editor, as text boxes and combo boxes bind to it; ToStep turns it back into a EvaluationStep for the rules in eve.Data.
-// The kind is fixed when the step is added, so a row only ever shows the boxes its kind uses.
-public sealed class TrialStepRow : INotifyPropertyChanged
-{
-    private int _number;
-    private readonly string _scoringWord;
-
-    public TrialStepRow(EvaluationStep step)
-    {
-        Kind = step.Kind;
-        Text = step.Text ?? string.Empty;
-        ExpectedAnswer = step.ExpectedAnswer ?? string.Empty;
-        _scoringWord = EvaluationWords.Scoring(step.Scoring ?? QuestionScoring.Contains);
-        MustContain = string.Join(", ", step.MustContain ?? []);
-        Rubric = step.Rubric ?? string.Empty;
-        FollowUp = step.FollowUp ?? string.Empty;
-        FollowUpMaxTries = (step.FollowUpMaxTries ?? 1).ToString(CultureInfo.InvariantCulture);
-        Minutes = step.Minutes?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-        ChannelWord = EvaluationWords.Channel(step.Channel ?? EvaluationChannel.Desktop);
-    }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public EvaluationStepKind Kind { get; }
-
-    public int Number
-    {
-        get => _number;
-        set
-        {
-            _number = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayHeading)));
-        }
-    }
-
-    public string DisplayHeading => $"{Number}. {EvaluationWords.StepKind(Kind)}";
-
-    public string Text { get; set; }
-    public string ExpectedAnswer { get; set; }
-    public string MustContain { get; set; }
-    public string Rubric { get; set; }
-    public string FollowUp { get; set; }
-    public string FollowUpMaxTries { get; set; }
-    public string Minutes { get; set; }
-    public string ChannelWord { get; set; }
-
-    // Desktop is the only channel a trial can switch to; telephone is listed only so an older step still shows what it says.
-    public IReadOnlyList<string> ChannelChoices
-        => ChannelWord == EvaluationWords.Channel(EvaluationChannel.Telephone)
-            ? [EvaluationWords.Channel(EvaluationChannel.Desktop), ChannelWord]
-            : [EvaluationWords.Channel(EvaluationChannel.Desktop)];
-
-    private QuestionScoring Scoring => Enum.GetValues<QuestionScoring>().FirstOrDefault(value => EvaluationWords.Scoring(value) == _scoringWord);
-
-    public Visibility TextVisibility => Shown(Kind is EvaluationStepKind.Prompt or EvaluationStepKind.Question);
-    public Visibility QuestionVisibility => Shown(Kind == EvaluationStepKind.Question);
-    public Visibility MinutesVisibility => Shown(Kind == EvaluationStepKind.Wait);
-    public Visibility ChannelVisibility => Shown(Kind == EvaluationStepKind.SwitchChannel);
-
-    private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
-
-    // Every field is carried; EvaluationJson.Tidy keeps only the ones this kind uses.
-    public EvaluationStep ToStep(List<string> problems)
-    {
-        int? minutes = null;
-        if (Kind == EvaluationStepKind.Wait && Minutes.Trim().Length > 0)
-        {
-            if (int.TryParse(Minutes.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
-                minutes = parsed;
-            else
-                problems.Add($"Step {Number} waits \"{Minutes}\", which is not a whole number of minutes.");
-        }
-
-        int? tries = null;
-        if (Kind == EvaluationStepKind.Question && FollowUp.Trim().Length > 0)
-        {
-            if (int.TryParse(FollowUpMaxTries.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
-                tries = parsed;
-            else
-                problems.Add($"Step {Number} has follow-up tries \"{FollowUpMaxTries}\", which is not a whole number.");
-        }
-
-        return new EvaluationStep
-        {
-            Kind = Kind,
-            Text = Text,
-            ExpectedAnswer = ExpectedAnswer,
-            Scoring = Scoring,
-            // The editor no longer draws must-contain, so a contains question with none takes its expected answer, which is what the two always held.
-            MustContain = MustContain.Trim().Length == 0 && Scoring == QuestionScoring.Contains && ExpectedAnswer.Trim().Length > 0
-                ? [ExpectedAnswer.Trim()]
-                : MustContain.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-            Rubric = Rubric,
-            FollowUp = FollowUp,
-            FollowUpMaxTries = tries,
-            Minutes = minutes,
-            Channel = Enum.GetValues<EvaluationChannel>().FirstOrDefault(value => EvaluationWords.Channel(value) == ChannelWord)
-        };
-    }
 }

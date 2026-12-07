@@ -45,27 +45,6 @@
                 <Setter Property="HorizontalAlignment" Value="Center" />
                 <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
-            <!-- Each step of the Evaluations editor one point smaller than its fields, at 12. -->
-            <Style x:Key="EvaluationStepTextBoxStyle" TargetType="TextBox">
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="MinHeight" Value="0" />
-                <Setter Property="Padding" Value="6,2" />
-            </Style>
-            <Style x:Key="EvaluationStepComboBoxStyle" TargetType="ComboBox">
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="MinHeight" Value="0" />
-                <Setter Property="Padding" Value="6,2,0,2" />
-            </Style>
-            <Style x:Key="EvaluationStepLabelStyle" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="Foreground" Value="#FF374151" />
-                <Setter Property="VerticalAlignment" Value="Center" />
-            </Style>
-            <Style x:Key="EvaluationStepButtonStyle" TargetType="Button">
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="MinHeight" Value="0" />
-                <Setter Property="Padding" Value="8,1" />
-            </Style>
             <!-- Two values eve needs, side by side: a bold label with the field beside it in normal weight, one size below the box header. -->
             <DataTemplate x:Key="DeploySettingTemplate">
                 <Grid Padding="0,2" ColumnSpacing="8">
@@ -3004,71 +2983,6 @@
                                     </Grid>
 
                                     <TextBlock x:Name="EvaluationQuestionsTextBlock" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource HintBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
-                                    <StackPanel x:Name="EvaluationStepsPanel" Spacing="6">
-                                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
-                                        <TextBlock Text="Steps" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
-                                        <ComboBox x:Name="EvaluationStepKindComboBox" MinWidth="170" Style="{StaticResource FieldComboBoxStyle}" />
-                                        <Button x:Name="AddEvaluationStepButton" Style="{StaticResource StandardButtonStyle}" Click="AddEvaluationStepButton_Click" AutomationProperties.Name="Add step"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE710;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Add step" VerticalAlignment="Center" /></StackPanel></Button>
-                                    </StackPanel>
-
-                                    <!-- Each field's label sits in a fixed 104-pixel column to its left, so the boxes line up from card to card whichever fields a kind shows. -->
-                                    <ItemsControl x:Name="EvaluationStepItems">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border Background="#FFEFF6FF" BorderBrush="#FFBFDBFE" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,0,4">
-                                                    <StackPanel Spacing="3">
-                                                        <Grid ColumnSpacing="4">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="*" />
-                                                                <ColumnDefinition Width="Auto" />
-                                                                <ColumnDefinition Width="Auto" />
-                                                                <ColumnDefinition Width="Auto" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="{Binding DisplayHeading}" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" />
-                                                            <Button Grid.Column="1" Content="&#x2191;" Click="MoveEvaluationStepUp_Click" Style="{StaticResource EvaluationStepButtonStyle}" ToolTipService.ToolTip="Move up" />
-                                                            <Button Grid.Column="2" Content="&#x2193;" Click="MoveEvaluationStepDown_Click" Style="{StaticResource EvaluationStepButtonStyle}" ToolTipService.ToolTip="Move down" />
-                                                            <Button Grid.Column="3" Content="&#x2715;" Click="RemoveEvaluationStep_Click" Style="{StaticResource EvaluationStepButtonStyle}" ToolTipService.ToolTip="Remove" />
-                                                        </Grid>
-                                                        <Grid ColumnSpacing="6" Visibility="{Binding TextVisibility}">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="104" />
-                                                                <ColumnDefinition Width="*" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="Text" Style="{StaticResource EvaluationStepLabelStyle}" VerticalAlignment="Top" Margin="0,3,0,0" />
-                                                            <TextBox Grid.Column="1" Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Style="{StaticResource EvaluationStepTextBoxStyle}" />
-                                                        </Grid>
-                                                        <StackPanel Spacing="3" Visibility="{Binding QuestionVisibility}">
-                                                            <Grid ColumnSpacing="6">
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="104" />
-                                                                    <ColumnDefinition Width="*" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <TextBlock Text="Expected answer" Style="{StaticResource EvaluationStepLabelStyle}" />
-                                                                <TextBox Grid.Column="1" Text="{Binding ExpectedAnswer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource EvaluationStepTextBoxStyle}" />
-                                                            </Grid>
-                                                        </StackPanel>
-                                                        <Grid ColumnSpacing="6" Visibility="{Binding MinutesVisibility}">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="104" />
-                                                                <ColumnDefinition Width="*" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="Minutes" Style="{StaticResource EvaluationStepLabelStyle}" />
-                                                            <TextBox Grid.Column="1" Text="{Binding Minutes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left" Style="{StaticResource EvaluationStepTextBoxStyle}" />
-                                                        </Grid>
-                                                        <Grid ColumnSpacing="6" Visibility="{Binding ChannelVisibility}">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="104" />
-                                                                <ColumnDefinition Width="*" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="Channel" Style="{StaticResource EvaluationStepLabelStyle}" />
-                                                            <ComboBox Grid.Column="1" ItemsSource="{Binding ChannelChoices}" SelectedItem="{Binding ChannelWord, Mode=TwoWay}" MinWidth="140" HorizontalAlignment="Left" Style="{StaticResource EvaluationStepComboBoxStyle}" />
-                                                        </Grid>
-                                                    </StackPanel>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    </StackPanel>
                                 </StackPanel>
                             </ScrollViewer>
                             <!-- Save ends the editor at its lower right, the last step of making an evaluation. -->
