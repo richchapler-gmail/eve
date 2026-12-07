@@ -248,11 +248,11 @@ timedTurns
     public static string RealTimeTitle(RecordedTurnTiming? turn) => $"Real time: {Seconds(BarMs(turn))}";
 
     // What ran after the answer, a step once it has landed and none while it is pending.
-    public static IReadOnlyList<ChartPart> AfterSteps(DateTimeOffset said, DateTimeOffset? summarizedAt)
+    public static IReadOnlyList<ChartPart> AsyncSteps(DateTimeOffset said, DateTimeOffset? summarizedAt)
         => summarizedAt is { } done ? [new ChartPart($"summarize and embed {Seconds(Took(said, done))}", Took(said, done))] : [];
 
-    public static string AfterTitle(DateTimeOffset said, DateTimeOffset? summarizedAt)
-        => summarizedAt is { } done ? $"After the turn: {Seconds(Took(said, done))}" : "After the turn: pending";
+    public static string AsyncTitle(DateTimeOffset said, DateTimeOffset? summarizedAt)
+        => summarizedAt is { } done ? $"Async: {Seconds(Took(said, done))}" : "Async: pending";
 
     private static long Took(DateTimeOffset said, DateTimeOffset done) => (long)Math.Max(0, (done - said).TotalMilliseconds);
 
