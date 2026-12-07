@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-06 · Build 1.2026.1206.2016 · A box inside a box a point smaller, less bold, chunks that scroll, and Evaluation back to History
+
+Four asks from looking at Run 4. A box inside a box reads a point under its parent: the Run and History boxes' titles are section headings at 14, and Scores and Packed Prompt inside them 13, through a TitleSize on ExpandingBox and a new SubheadingFontSize; the verdict line and every criterion's points are no longer bold, the names alone are. The side bar follows the same rule: a group at 14, an entry in it such as Operational at 13, and a page under that such as Transcript at 11, two points under, as asked (NavPageFontSize). A turn's chunks on Transcript scroll inside their own frame past 280 pixels, as the text cells do, so a turn of 102 chunks shows them all. The Run page's Evaluation button opened the old Evaluation cards page, a second copy of History with its own buttons; it opens History now. Desktop only; Deploy All not needed. GitHub built and ran it. Tests 2,887.
+Substrate: unchanged from 1.2026.1206.2009 but for a few lines of XAML and C#.
+
 ### 2026-12-06 · Build 1.2026.1206.2009 · The Run page's Packed Prompt shows the chunks it packed
 
 Run 4 of the MemoryAgentBench Conflict Resolution Smoke Test answered Italy, scored 100% and spent 125 tokens against the vendor thread's 30,373, yet its Packed Prompt read "nothing packed": the box drew only packed turns, and chunks are packed in place of turns. Its line now reads how many chunks and the closest one, and the box lists each chunk with its day, kind and similarity (MainWindow.RunReview). Desktop only; Deploy All not needed. GitHub built and ran it. Tests 2,887.
