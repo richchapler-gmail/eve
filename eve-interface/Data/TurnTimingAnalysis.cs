@@ -105,43 +105,6 @@ timedTurns
     public static IReadOnlyList<TimingSpan> StageSpans(RecordedTurnTiming? turn)
         => (turn?.Spans ?? []).Where(span => span.Step.Length == 0).OrderBy(span => span.StartMs).ToArray();
 
-    // A step's own span, or null when the turn did not record it.
-    public static TimingSpan? StepSpan(RecordedTurnTiming? turn, string stage, string step)
-        => (turn?.Spans ?? []).FirstOrDefault(span => span.Stage == stage && span.Step == step);
-
-    // The turn's bar to scale, up to the answer reaching the person: each stage that started before it, in order, with an empty piece for any wait between two.
-    // A stage's piece ends where the next one starts, so overlapping stages show what the turn was waiting on; Deliver is after the clock stopped and is not drawn.
-    public static IReadOnlyList<TimingBarPiece> Bar(RecordedTurnTiming turn, double pixelsPerSecond)
-    {
-        var pieces = new List<TimingBarPiece>();
-        long clockStart = ClockStart(turn);
-        var spans = StageSpans(turn).Where(span => span.Stage != TurnTimings.Deliver)
-            .Select(span => span with { StartMs = span.StartMs - clockStart }).ToArray();
-        long end = AnswerMs(turn) ?? spans.Select(span => span.StartMs + span.Ms).DefaultIfEmpty(0).Max();
-        spans = spans.Where(span => span.StartMs < end).ToArray();
-        long at = 0;
-
-        for (int index = 0; index < spans.Length; index++)
-        {
-            var span = spans[index];
-            long start = Math.Max(span.StartMs, at);
-            if (start > at)
-                pieces.Add(new TimingBarPiece(string.Empty, Pixels(start - at, pixelsPerSecond), start - at));
-
-            long stop = Math.Min(span.StartMs + span.Ms, end);
-            if (index + 1 < spans.Length)
-                stop = Math.Min(stop, Math.Max(spans[index + 1].StartMs, start));
-            if (stop > start)
-                pieces.Add(new TimingBarPiece(span.Stage, Pixels(stop - start, pixelsPerSecond), stop - start) { StageMs = span.Ms });
-            at = Math.Max(at, stop);
-        }
-
-        if (end > at)
-            pieces.Add(new TimingBarPiece(string.Empty, Pixels(end - at, pixelsPerSecond), end - at));
-
-        return pieces;
-    }
-
     // Where a turn's clock really started: its first stage, so a turn whose stages were recorded on another clock and begin minutes in
     // still draws and totals as it happened; a turn timed from zero is unchanged.
     public static long ClockStart(RecordedTurnTiming? turn)
@@ -157,65 +120,9 @@ timedTurns
         => AnswerMs(turn) ?? StageSpans(turn).Where(span => span.Stage != TurnTimings.Deliver)
             .Select(span => span.StartMs - ClockStart(turn) + span.Ms).DefaultIfEmpty(0).Max();
 
-    private static double Pixels(long ms, double pixelsPerSecond) => Math.Max(0, ms / 1000.0 * pixelsPerSecond);
-
     // Where the turn's time went, in plain words, longest stage first.
     public static string Breakdown(RecordedTurnTiming turn)
         => string.Join(" · ", StageSpans(turn).OrderByDescending(span => span.Ms).Select(span => $"{span.Stage} {Seconds(span.Ms)}"));
-
-    // How fast the model wrote once it had started: the answer's tokens over the time from its first text to the end of Submit.
-    public static double? TokensPerSecond(RecordedTurnTiming turn)
-    {
-        var submit = StageSpans(turn).FirstOrDefault(span => span.Stage == TurnTimings.Submit);
-        var firstWord = StepSpan(turn, TurnTimings.Submit, TurnTimings.FirstWord);
-        if (submit is null || firstWord is null || turn.OutputTokens is not { } tokens || tokens <= 0)
-            return null;
-
-        long writingMs = submit.StartMs + submit.Ms - (firstWord.StartMs + firstWord.Ms);
-        return writingMs > 0 ? tokens / (writingMs / 1000.0) : null;
-    }
-
-    public static int Words(string? text)
-        => (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-
-    // What the turn measured beyond its stages, each under its own header: what Submit waited on, how big the prompt and answer were,
-    // the silences the caller heard, and what came before the clock. A turn recorded before these were measured has none.
-    public static IReadOnlyList<HeaderedPart> MeasureParts(RecordedTurnTiming turn)
-    {
-        var parts = new List<HeaderedPart>();
-
-        if (StepSpan(turn, TurnTimings.Submit, TurnTimings.FirstWord) is { } firstWord)
-            parts.Add(new("First word", Seconds(firstWord.Ms)));
-        if (StepSpan(turn, TurnTimings.Submit, TurnTimings.FirstSentence) is { } firstSentence)
-            parts.Add(new("First sentence", Seconds(firstSentence.Ms)));
-        if (TokensPerSecond(turn) is { } rate)
-            parts.Add(new("Writing", $"{Math.Round(rate).ToString(CultureInfo.InvariantCulture)} tokens/s"));
-        // Both counts under one header, so "tokens" is said once.
-        var tokens = new List<string>();
-        if (turn.InputTokens is { } input)
-            tokens.Add($"{Count(input)} prompt ({Count(turn.CacheReadTokens ?? 0)} cached)");
-        if (turn.OutputTokens is { } output)
-            tokens.Add($"{Count(output)} answer ({Count(Words(turn.Response))} words)");
-        if (tokens.Count > 0)
-            parts.Add(new("Tokens", string.Join(", ", tokens)));
-
-        // Silences are recorded only by a build that also records the first word, so without it "none" would be a guess.
-        if (StepSpan(turn, TurnTimings.Submit, TurnTimings.FirstWord) is not null)
-        {
-            var silences = (turn.Spans ?? []).Where(span => span.Stage == TurnTimings.Deliver && span.Step == TurnTimings.Silence).ToArray();
-            parts.Add(new("Silences", silences.Length == 0
-                ? "none"
-                : $"{silences.Length}, {Seconds(silences.Sum(span => span.Ms))} in all"));
-        }
-
-        if (turn.Before is { } before)
-        {
-            string transcribe = before.TranscribeMs is { } ms ? $", transcribe {Seconds(ms)}" : string.Empty;
-            parts.Add(new(Before, $"turn pause {Seconds(before.TurnPauseMs)}{transcribe}, queued {Seconds(before.QueuedMs)}"));
-        }
-
-        return parts;
-    }
 
     // An MCP turn's time is enrich_prompt's, read from the steps its kept Packed Prompt lists, "• query transcripts: 2329 ms (872–3201)" under
     // "Took 6171 ms": each step a piece of the bar, so where the time went is read from the bar itself; steps that ran side by side show as the
@@ -256,9 +163,6 @@ timedTurns
 
     private static long Took(DateTimeOffset said, DateTimeOffset done) => (long)Math.Max(0, (done - said).TotalMilliseconds);
 
-    public static string Measures(RecordedTurnTiming turn)
-        => string.Join(" · ", MeasureParts(turn).Select(part => $"{part.Header}: {part.Value}"));
-
     // What a reader sees a stage called: the recorded name is the verb the code and diagram use, and the screen says "Analysis".
     public static string DisplayName(string stage)
         => stage == TurnTimings.Analyze ? "Analysis" : stage;
@@ -270,31 +174,8 @@ timedTurns
         return separator > 0 ? DisplayName(line![..separator]) + line[separator..] : DisplayName(line ?? string.Empty);
     }
 
-    // About five pixels a character at the bar's 9-point labels; only used to centre a label over its piece, which it may run past.
-    public const double BarCharacterWidth = 5.0;
-
-    public static double CentredLeft(string text, double width) => (width - (text ?? string.Empty).Length * BarCharacterWidth) / 2;
-
-    // The stages the bar does not draw, said as facts of their own: Deliver, which runs after the clock stops, and any stage that began after it.
-    public static IReadOnlyList<HeaderedPart> StagesOffTheBar(RecordedTurnTiming turn)
-    {
-        var drawn = Bar(turn, pixelsPerSecond: 1).Select(piece => piece.Stage).ToHashSet(StringComparer.Ordinal);
-        return StageSpans(turn).Where(span => !drawn.Contains(span.Stage)).Select(span => new HeaderedPart(DisplayName(span.Stage), Seconds(span.Ms))).ToArray();
-    }
-
-    // Everything a row says about its time beyond the bar, each under its own header: the stages the bar does not draw, then the measures.
-    // Enrich's own steps are left to the chat bubble, which shows them; on the row they were detail nobody read.
-    public static IReadOnlyList<HeaderedPart> TimingParts(RecordedTurnTiming turn)
-    {
-        var parts = new List<HeaderedPart>(StagesOffTheBar(turn));
-        parts.AddRange(MeasureParts(turn));
-        return parts;
-    }
-
     public static string Seconds(long? ms)
         => ms is { } value ? (value / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s" : "—";
-
-    private static string Count(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
 
     // The spans as Transcribe wrote them; a missing or damaged value reads as no spans rather than failing the row.
     public static IReadOnlyList<TimingSpan> ReadSpans(string? json)
@@ -353,10 +234,10 @@ timedTurns
             : null;
 }
 
-// One fact on a transcript row's footer: a header said in bold, then its value; StartsLine puts it at the head of a new line.
-// One part of a bar chart: its label, as it reads above the bar, and its size, which orders it and sets its width.
+// One part of a bar chart: its label, as the legend reads it, and its size, which orders it and sets its width.
 public sealed record ChartPart(string Label, long Value);
 
+// One fact on a transcript row's footer: a header said in bold, then its value; StartsLine puts it at the head of a new line.
 public sealed record HeaderedPart(string Header, string Value)
 {
     public bool StartsLine { get; init; }
@@ -380,13 +261,6 @@ public sealed record RecordedTurnTiming(long? PromptToAnswerMs, IReadOnlyList<Ti
     public long? OutputTokens { get; init; }
 
     public bool HasTimings => PromptToAnswerMs is not null || Spans.Count > 0;
-}
-
-// One piece of a turn's bar: the stage it shows, or empty for a wait between stages, its width and the milliseconds it stands for.
-public sealed record TimingBarPiece(string Stage, double Width, long Ms)
-{
-    // The stage's whole length, which its piece says: longer than Ms when the next stage started before this one ended.
-    public long StageMs { get; init; }
 }
 
 // One line of the stage strip: how many turns ran the stage, and its median and 90th percentile over the range.

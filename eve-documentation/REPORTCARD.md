@@ -2,6 +2,33 @@
 
 Eve grading herself, every housekeeping round, newest first. Each card answers the same questions in the same order, so cards compare: how I audited myself, how I cleaned myself, how efficient I am (the substrate count), what is wrong with me (vulnerabilities and problems), and how the rounds that built me did (grades, each with its evidence). A grade is earned by evidence named beside it, never by effort. A card is never edited once written; the next card says what changed.
 
+## 2026-12-07 · Build 1.2026.1207.1531 · Housekeeping 13
+
+**How I audited myself.** By the checklist, against the 82 files changed since Housekeeping 12 (1.2026.1206.1817 to 1.2026.1207.1444, #3 to #24): the Still to kill list against callers, every class added today against its callers, the comments and DECISIONS sections written today, the diagram's recall boxes, each README, and today's queries for unescaped text.
+
+**How I cleaned myself.** The old time bar and its measures, about 120 lines and three tests; a misplaced comment put back over its record; the diagram and README brought to what the code does. Today's own rounds already cut the timeline bar's view and brushes, the status bar's action and the switch style as they replaced them.
+
+**How efficient I am.** Code 84,807 to 84,681, tests 28,797 to 28,707 lines and 2,919 to 2,916 cases; Azure and Data Explorer unchanged at 69 and 78. Across the day code grew 0.1% for a chart control, a filter panel, Backfill and the summaries, then gave most of it back here. A day of growth paid down.
+
+**What is wrong with me.**
+- **Recall picks badly**: weak near-matches count, "cups" against "questions" at 0.32 adding 1.67, one word claims many, and a one-noun prompt scores 1.0 everywhere; this is the dissertation's real work, and the owner has set stabilization before features.
+- **Two sessions on one repository**: another session opened #24 while I worked; one pull request at a time held only because I stopped and asked.
+- **Not built here**: no .NET; GitHub's build and the owner's Run are the compile.
+- **Branches not pruned**: deleting a branch is refused from here, so fourteen wait on the owner's line.
+- **LiveCharts2 not audited**: a new package with SkiaSharp; `dotnet list package --vulnerable` was not run here.
+- **Memory over a long session**: BarChart makes a new chart on every redraw; only a run shows whether the old ones are let go.
+
+**How the rounds did.**
+- **#10 to #19, the Packed Prompt, the scoring report, summaries, nouns by lexicon agreement and one bar chart, B**: each did what was asked, but the report grew wordier with each ask and the owner had to say so.
+- **#20, the filter panel, B+**: built as asked; the first push failed for a test project link, my miss.
+- **#21, charts on LiveCharts2, B**: right call, but the first push derived from a sealed Border.
+- **#22, Backfill, A−**: found and fixed the stale-chunk defect on the way; one test left checking old query text cost the owner a failed Run.
+- **#24, the timing row, by another session**: merged on the owner's word; not graded by me.
+
+**What changes because of it.** Before a push I search the tests for every query string I change, since the owner's Run is where a missed one lands. My grade for this round is B+, A− once the branches are pruned and the owner's Run passes.
+
+---
+
 ## 2026-12-06 · Build 1.2026.1206.1817 · Housekeeping 12, the first in the public repository
 
 **How I audited myself.** By the checklist, against what changed since Housekeeping 11 (1.2026.1206.1115 to 1.2026.1206.1805, read in the archive's history, since this repository's begins at 1739): every comment on the 36 changed files, the two DECISIONS sections those rounds wrote, the diagram's System box, the four READMEs, every test file against the Tests rules, and every Data Explorer table and function for what writes and reads it. As a reviewer who did not write it, I read the public move itself, and found it had left a test requiring a folder the public repository does not have.

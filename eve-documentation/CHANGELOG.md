@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.1531 · Housekeeping 13
+
+The old Transcript time bar is gone: TurnTimingAnalysis.Bar, Measures, MeasureParts, TimingParts, StagesOffTheBar, TokensPerSecond, Words, StepSpan and TimingBarPiece, reached only by tests once BarChart drew a turn's time, with three tests and two assertions; BACKLOG's Still to kill moves them to Killed. Found and listed, not cut: EnrichmentWalkthrough's GraphOf, Sort, Nouns and EnrichmentRunQuestion, reached only by tests. The diagram's query_chunks box and eve-interface's README say what changed today: chunks read from each turn's last summarizing, the Transcript page's one turn with its two time charts, and Backfill beside Purge. Fourteen merged dated branches are past the ten kept and could not be deleted from here; the line is in the pull request. Desktop only. Tests 2,919 to 2,916.
+Substrate: code 84,807 to 84,681 (−0.15%), tests 28,797 to 28,707 lines; Azure and Data Explorer unchanged at 69 and 78.
+
 ### 2026-12-07 · Build 1.2026.1207.1444 · BACKLOG held to what was said
 
 A follow-up on #24, docs only. A fidelity pass over the first voice call against BACKLOG: four items added, voice turns that skip eve's tools, recall by entity and its attributes, the memory graph files' migration path, and a turn's record size and empty embed wait; #23's items lose a name, a band and a word not fit to publish, by the standard that nothing personal goes into a tracked file. Tests 2,919, unchanged.
