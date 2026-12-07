@@ -278,12 +278,14 @@ public sealed class TranscribeEntryPoints
         // A chunk is dated when it was said, not when it was summarized, so a chunk's history reads in the order it was told.
         var said = DateTimeOffset.TryParse(JsonKinds.StringOrNull(row["Timestamp"]), System.Globalization.CultureInfo.InvariantCulture,
             System.Globalization.DateTimeStyles.AssumeUniversal, out var stamped) ? stamped : DateTimeOffset.UtcNow;
-        // Who spoke each side, so each chunk names the person it is about: the person by their name, and eve speaking to them.
-        string person = JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["UserDisplayName"])?.Trim() is { Length: > 0 } named ? named : string.Empty;
+        // Who spoke each side: the person by the name they signed in with, read from their own turns when this one does not carry it, and the
+        // answer as the answer, since a model wrote it and its chunks are claims, not someone's words.
+        string person = JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["UserDisplayName"])?.Trim() is { Length: > 0 } named ? named
+            : await PersonNameAsync(userId, cancellationToken).ConfigureAwait(false);
         var speakers = new Dictionary<string, string>
         {
             ["Prompt"] = person,
-            ["Response"] = person.Length > 0 ? $"eve, answering {person}" : "eve",
+            ["Response"] = TurnSummary.AnswerSpeaker,
         };
         var restated = RestateAsync(row, turnId, userId, person, said, cancellationToken);
         var sides = await Task.WhenAll(new[] { ("Prompt", "PromptSummary", TranscriptLanes.UserSummaryAuthor), ("Response", "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Select(async side =>
@@ -294,7 +296,7 @@ public sealed class TranscribeEntryPoints
             // Every piece of a long side is summarized, so chunks are made with no cap; a piece with no fact adds nothing, and the first failure is kept.
             var replies = new List<string>();
             string error = string.Empty;
-            foreach (string piece in TurnSummary.Prompts(text, speakers[side.Item1], said.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)))
+            foreach (string piece in TurnSummary.Prompts(text, speakers[side.Item1], said.UtcDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " UTC"))
             {
                 (string pieceReply, string pieceError) = await _summarize(turnId, piece, cancellationToken).ConfigureAwait(false);
                 if (pieceError.Length > 0 && error.Length == 0)
@@ -328,6 +330,22 @@ public sealed class TranscribeEntryPoints
         if (restateError.Length > 0)
             columns.Add(("TurnSummaryError", restateError));
         return (columns, chunks, clock.ElapsedMilliseconds);
+    }
+
+    // A person's name as their own turns last recorded it, empty when none did or the read fails; a missing name never stops a summary.
+    private async Task<string> PersonNameAsync(string userId, CancellationToken cancellationToken)
+    {
+        if (userId.Trim().Length == 0)
+            return string.Empty;
+        try
+        {
+            var rows = await QueryRowsAsync(TurnSummary.PersonNameQuery(userId), cancellationToken).ConfigureAwait(false);
+            return rows.Select(found => JsonKinds.StringOrNull(found["Name"])?.Trim() ?? string.Empty).FirstOrDefault(name => name.Length > 0) ?? string.Empty;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return string.Empty;
+        }
     }
 
     // restate_turn, private, no route and no tool: the whole turn in one line, a chunk of kind summary at Position 0 beside the person's own,

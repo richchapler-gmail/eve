@@ -31,22 +31,23 @@ public static class TurnSummary
         "Begin each line with its kind and a colon: fact for something that is so, opinion for something someone thinks, preference for something " +
         "someone likes or wants, plan for something someone means to do; such as \"opinion: Alex thinks the answers would be easier to see in bold\". " +
         "Something said about what someone did, is doing, plans or expects says when, from the day on the line \"On:\", in the past tense: " +
-        "\"On 2026-12-07 eve was working through a checklist\". Something one speaker asks or tells another to do is the other's to do: " +
-        "\"eve asked Alex to press Run\", never \"eve will press Run\". " +
+        "\"On 2026-12-07 14:23 UTC Alex was working through a checklist\". Something one speaker asks or tells another to do is the other's to do: " +
+        "\"Alex was asked to press Run\", never \"eve will press Run\". When the speaker is \"" + AnswerSpeaker + "\", write each chunk as the claim " +
+        "itself, without saying who made it: \"The treebank is about 250,000 words of web text\". " +
         "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".";
 
     // The whole turn, both sides, restated in one line of the same shape every time, so the same question asked again is said the same way.
     // eve-documentation/DECISIONS.md#decision-every-turn-is-restated-as-one-summary
     public const string RestateInstruction =
-        "The text is one turn of a conversation: what a person asked or said, then eve's answer. Restate the whole turn in one plain line of this " +
+        "The text is one turn of a conversation: what a person asked or said, then the answer. Restate the whole turn in one plain line of this " +
         "shape: \"Asked: <what the person asked or said, in the fewest words>. Answered: <what the answer held, its names, numbers, places and " +
-        "dates>.\" Name the person by the name given and eve as eve. Say the same thing the same way each time, so the same question asked again " +
+        "dates>.\" Name the person by the name given, and say what the answer held without saying who gave it. Say the same thing the same way each time, so the same question asked again " +
         "reads alike. No formatting, no lists, no filler and nothing about how the answer was made. Write nothing else. If the turn holds nothing " +
         "worth keeping, answer " + NoFacts + ".";
 
     // The turn to restate: who asked and what, then eve's answer.
     public static string RestatePrompt(string prompt, string response, string person = "")
-        => $"{(person.Trim().Length > 0 ? person.Trim() : "The person")} said:\n{(prompt ?? string.Empty).Trim()}\n\neve answered:\n{(response ?? string.Empty).Trim()}";
+        => $"{(person.Trim().Length > 0 ? person.Trim() : "The person")} said:\n{(prompt ?? string.Empty).Trim()}\n\nThe answer:\n{(response ?? string.Empty).Trim()}";
 
     // The model's restatement as the summary chunk: one line, and empty when it found nothing to keep.
     public static string Restatement(string? reply)
@@ -66,6 +67,17 @@ public static class TurnSummary
             asked = asked["Asked:".Length..].Trim();
         return (asked, answered < 0 ? string.Empty : said[(answered + "Answered:".Length)..].Trim());
     }
+
+    // The answer's side is said as the answer, not as eve: a model wrote it, and its chunks are claims, not someone's words.
+    public const string AnswerSpeaker = "the answer";
+
+    // The name a person's own turns last recorded, for a turn through MCP, which carries only who they are, not what they are called.
+    public static string PersonNameQuery(string userId)
+        => string.Join("\n",
+            $"{EveTables.Transcripts}",
+            $"| where {TranscriptUser.Is(KustoText.Quote(userId))} and isnotempty(tostring(Payload.UserDisplayName))",
+            "| top 1 by Timestamp desc",
+            "| project Name = tostring(Payload.UserDisplayName)");
 
     // The words to summarize, after a line naming who said them and one saying the day, so a chunk is dated where it says when.
     public static string Prompt(string text, string speaker = "", string day = "")

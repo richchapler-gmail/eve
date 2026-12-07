@@ -178,6 +178,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-transcripts-vectors-are-stored-as-vector16](#decision-transcripts-vectors-are-stored-as-vector16)
 - [decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold](#decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold)
 - [decision-instructions-are-packed-into-every-prompt](#decision-instructions-are-packed-into-every-prompt)
+- [decision-a-noun-counts-as-much-as-the-lexicons-agree](#decision-a-noun-counts-as-much-as-the-lexicons-agree)
 - [decision-every-turn-is-restated-as-one-summary](#decision-every-turn-is-restated-as-one-summary)
 - [decision-the-packed-prompt-packs-memories-in-list-order](#decision-the-packed-prompt-packs-memories-in-list-order)
 - [decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table](#decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table)
@@ -2426,7 +2427,7 @@ The summarizer is told who spoke, so a chunk names the person rather than "the s
 since a preference is what a later question most often asks after. Chunks wait on the prompt's vector, read only when it came in time; a vector
 that is late or fails, or a chunks read that fails, packs the turns and says why.
 - **Made with no cap, recalled with one**: making chunks and recalling them are separate; summarize_turn reads every piece of a long side, PieceLength at a time, each with room for all its chunks, so a document keeps every fact, while recall packs only the top few into the Packed Prompt
-- **Dated and owned**: the summarizer is told the day each side was said, so a chunk about what someone did, is doing or plans says when, in the past tense, and is told that what one speaker asks another to do is the other's, so eve's instructions to the person never read as eve's own plans
+- **Dated and owned**: the summarizer is told the day each side was said, so a chunk about what someone did, is doing or plans says when, in the past tense, and is told that what one speaker asks another to do is the other's, so eve's instructions to the person never read as eve's own plans; the person is named as they signed in, read from their own turns when a turn through MCP does not carry it, and the answer's side is said as the answer, its chunks the claims themselves, since a model wrote it
 
 ---
 
@@ -3424,6 +3425,18 @@ packing them only in Enrich would leave Ephemeral without them and make every co
 
 ---
 
+## decision-a-noun-counts-as-much-as-the-lexicons-agree
+
+A prompt's word is a noun if any lexicon calls it one, as fnParse has always said, but it counts in a Word Sum only as much as the lexicons agree:
+its Noun Share is the lexicons in Words that tag it NOUN or PROPN over the lexicons that hold it at all, read beside parse_nouns in one query
+(RecallQueries.ParseNouns). Its weight, one over the percent of turns it is found in, is multiplied by that share, on a transcript (RankTurns)
+and on a chunk (RecallList.ChunkWeights) alike. A word no lexicon holds, and a place, count whole. Each lexicon is one vote, so no one source
+decides, and a lexicon added or taken away only moves the shares. The counts the treebank and Brown keep of how often a word is each part were
+weighed and not used: two old, narrow corpora would decide alone.
+
+What breaks if undone: "think", "need" and "don", nouns to one lexicon in five, count as much as "dogs", and three unrelated turns pack at 1.0
+on a prompt that says nothing but them.
+
 ## decision-every-turn-is-restated-as-one-summary
 
 embed_turn's summarize step makes one more chunk for every turn, beside each speaker's facts: restate_turn asks Sonnet, with both sides and the
@@ -3441,7 +3454,7 @@ person's Author, would merge it with a fact where Chunks keeps the latest of eac
 
 The packed prompt Submit receives is the person's prompt, then each instruction in force and each of Analyze's when-lines a line each, then
 every memory the recall list packed, transcripts and chunks alike, highest score first, each under `----- Memory N`, blocks a blank line apart;
-the score is the report's, not the model's, and a heading that carries one, as 1.2026.1207.559 packed it, is still read. A chunk is one line, `day · kind · chunk`; a transcript is a turn's time on a line of its own and then each side, `who: said`, the time said once
+the score is the report's, not the model's, and a heading that carries one, as 1.2026.1207.559 packed it, is still read. A chunk is one line, `when · kind · chunk`, its time to the minute as a transcript's is, in ISO 8601 order, which a model reads without arithmetic as it would not a Unix timestamp; a transcript is a turn's time on a line of its own and then each side, `who: said`, the time said once
 to spend the fewest tokens that still read plainly, its turns before above it in the order said. A line is one line, so line breaks in recalled text become single spaces. `PackedMemories` writes the heading and reads the memories back,
 and a chunk's line is told from a transcript's by its day standing alone. This is `PromptPacker.Version` v9; every reader still reads a v8 table
 and Chunks block, and a v7 line.

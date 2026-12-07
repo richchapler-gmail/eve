@@ -190,7 +190,7 @@ public static class EnrichPrompt
         if (leading.Count > 0)
             memories.Add((null, leading));
         foreach (var chunk in chunks ?? [])
-            memories.Add((chunk.Similarity, [$"{eve.Data.ChunkRecall.Day(chunk.Said)} · {chunk.Kind} · {eve.Data.PackedMemories.OneLine(chunk.Chunk)}"]));
+            memories.Add((chunk.Similarity, [$"{(chunk.Said is { } at ? FormatRecalledDatetime(at.ToString("o", CultureInfo.InvariantCulture), timeZone) : "undated")} · {chunk.Kind} · {eve.Data.PackedMemories.OneLine(chunk.Chunk)}"]));
         var ranked = memories.Select((memory, index) => (memory, index))
             .OrderByDescending(item => item.memory.Score ?? double.MinValue).ThenBy(item => item.index)
             .Select((item, place) => eve.Data.PackedMemories.HeadingOf(place + 1) + "\n" + string.Join("\n", item.memory.Lines));
@@ -222,10 +222,34 @@ public static class EnrichPrompt
     // eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
     public static async Task<(IReadOnlyList<string> Nouns, string? Error)> ParseNounsAsync(QueryRows kusto, string text, CancellationToken cancellationToken)
     {
+        var (nouns, _, error) = await ParseNounSharesAsync(kusto, text, cancellationToken).ConfigureAwait(false);
+        return (nouns, error);
+    }
+
+    // The same read with each noun's Noun Share, 1 for a noun no lexicon reports on, so recall weighs a word by how sure the lexicons are it is one.
+    public static async Task<(IReadOnlyList<string> Nouns, IReadOnlyDictionary<string, double> Shares, string? Error)> ParseNounSharesAsync(
+        QueryRows kusto, string text, CancellationToken cancellationToken)
+    {
+        var shares = new Dictionary<string, double>(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(text))
-            return ([], null);
-        var (nouns, error) = await ReadColumnOrReasonAsync(kusto, eve.Data.RecallQueries.ParseNouns(text), "Noun", cancellationToken).ConfigureAwait(false);
-        return (nouns.Distinct(StringComparer.Ordinal).ToArray(), error);
+            return ([], shares, null);
+        try
+        {
+            var nouns = new List<string>();
+            foreach (var row in await kusto(eve.Data.RecallQueries.ParseNouns(text), cancellationToken).ConfigureAwait(false))
+            {
+                string noun = JsonKinds.PythonText(row["Noun"]).Trim();
+                if (noun.Length == 0 || shares.ContainsKey(noun))
+                    continue;
+                nouns.Add(noun);
+                shares[noun] = JsonKinds.TryReadPythonFloat(row["NounShare"], out double share) ? share : 1.0;
+            }
+            return (nouns, shares, null);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return ([], shares, ExceptionText.Of(exception));
+        }
     }
 
     // check_cache, private, no route and no tool: each text's cached vector, a text the cache does not hold left out; a failed read finds
@@ -354,7 +378,7 @@ public static class EnrichPrompt
             }
             entries.Add(eve.Data.RecallList.Transcript(turnId, wordScore, wordsBy, promptTurns.TryGetValue(turnId, out double close) ? close : null));
         }
-        var weights = eve.Data.RecallList.ChunkWeights(chunkCandidates, read.Words.Where(word => word.Embedding is JsonArray { Count: > 0 }).Select(word => word.Noun), read.RarityBar);
+        var weights = eve.Data.RecallList.ChunkWeights(chunkCandidates, read.Words.Where(word => word.Embedding is JsonArray { Count: > 0 }).Select(word => word.Noun), read.RarityBar, read.NounShares);
         entries.AddRange(chunkCandidates.Select(chunk => eve.Data.RecallList.Chunk(chunk, weights)));
         var packed = eve.Data.RecallList.Pack(entries, chunkCandidates, read.Threshold, read.Cap);
 
@@ -450,14 +474,14 @@ public static class EnrichPrompt
 
     // The prompt's nouns and places from parse_nouns and parse_locations, the same functions enrich_prompt calls, read at once; a word both find
     // is a place, until the winnowing after parsing decides it.
-    private static async Task<List<(string Noun, string Kind, string Location)>> ParsePromptAsync(
+    private static async Task<(List<(string Noun, string Kind, string Location)> Terms, IReadOnlyDictionary<string, double> Shares)> ParsePromptAsync(
         string original, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
     {
         long started = clock.Start(StepParse);
-        var nounsRead = ParseNounsAsync(kusto, original, cancellationToken);
+        var nounsRead = ParseNounSharesAsync(kusto, original, cancellationToken);
         var placesRead = ParseLocationsAsync(kusto, original, cancellationToken);
         var (places, placeError) = await placesRead.ConfigureAwait(false);
-        var (nouns, nounError) = await nounsRead.ConfigureAwait(false);
+        var (nouns, shares, nounError) = await nounsRead.ConfigureAwait(false);
         if (nounError is not null)
             throw new EnrichFailure(StepParse, "parse_nouns failed: " + nounError);
         if (placeError is not null)
@@ -471,7 +495,10 @@ public static class EnrichPrompt
             ["terms"] = new JsonArray(terms.Select(term => (JsonNode?)term.Noun).ToArray()),
             ["query"] = query.Length > 4000 ? query[..4000] + "…" : query,
         });
-        return terms;
+        // A place is a place whatever the lexicons call its name, so it counts whole.
+        var nounShares = terms.Where(term => term.Location.Length == 0 && shares.ContainsKey(term.Noun)).Select(term => term.Noun)
+            .Distinct(StringComparer.Ordinal).ToDictionary(noun => noun, noun => shares[noun], StringComparer.Ordinal);
+        return (terms, nounShares);
     }
 
     // parse_nouns' nouns and the prompt's places as one list: a word both find is a place, a place no noun named is added after the nouns.
@@ -587,6 +614,7 @@ public static class EnrichPrompt
         // What the recall list needs beside the ranked turns: the prompt's words with their vectors, the user's turns to pack and walk back from,
         // and the rarity bar the chunks are weighed with.
         public IReadOnlyList<eve.Data.PromptWord> Words { get; init; } = [];
+        public IReadOnlyDictionary<string, double> NounShares { get; init; } = new Dictionary<string, double>(StringComparer.Ordinal);
         public IReadOnlyDictionary<string, eve.Data.SaidTurn> Said { get; init; } = new Dictionary<string, eve.Data.SaidTurn>(StringComparer.Ordinal);
         public double RarityBar { get; init; } = eve.Data.RecallRankSetting.RarityBar.Default;
     }
@@ -728,7 +756,7 @@ public static class EnrichPrompt
         var settingsRead = Read(StepSettings, eve.Data.RecallQueries.Settings(overrides), "Reading the recall settings", rows => new JsonObject { ["rows"] = rows.Count });
         var saidRead = Read(StepSaid, eve.Data.RecallQueries.Said(userId, currentTurnId), "Reading the user's turns", rows => new JsonObject { ["turns"] = rows.Count });
         long wordsStarted = clock.Start(StepQuery);
-        var terms = await ParsePromptAsync(original, kusto, clock, cancellationToken).ConfigureAwait(false);
+        var (terms, nounShares) = await ParsePromptAsync(original, kusto, clock, cancellationToken).ConfigureAwait(false);
         var promptPlaces = terms.Where(term => term.Location.Length > 0).Select(term => term.Location).Distinct(StringComparer.Ordinal).ToList();
 
         var wordsRead = terms.Count == 0 ? Task.FromResult<IReadOnlyList<eve.Data.PromptWord>>([])
@@ -778,9 +806,10 @@ public static class EnrichPrompt
             placeRows.Where(row => Text(row, "Lane") == "within").Select(row => (Text(row, "TurnId"), Text(row, "Entity"), Text(row, "Within"))).ToList(),
             terms.Where(term => term.Location.Length > 0).Select(term => (term.Noun, term.Location)).ToList(),
             placeRows.Where(row => Text(row, "Lane") == "place").Select(row => (Text(row, "TurnId"), Text(row, "Place"))).ToList(),
-            settings);
+            settings) { NounShares = nounShares };
         var read = ReadPack(eve.Data.RankTurns.Rank(inputs)) with
         {
+            NounShares = nounShares,
             Places = terms.Where(term => term.Location.Length > 0).Select(term => (term.Noun, term.Location)).ToList(),
             Words = words,
             Said = inputs.Said.GroupBy(turn => turn.TurnId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal),

@@ -101,7 +101,7 @@ public sealed class PackedPromptReport
             if (memory.IsChunk)
             {
                 var parts = memory.Lines[0].Split(" · ", 3);
-                var said = DateTimeOffset.TryParse(parts[0], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : (DateTimeOffset?)null;
+                var said = DateTimeOffset.TryParse(parts[0].Replace(" UTC", string.Empty, StringComparison.Ordinal), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : (DateTimeOffset?)null;
                 var kept = reasons.FirstOrDefault(chunk => PackedMemories.OneLine(chunk.Chunk) == parts[2].Trim());
                 chunks.Add(new RecalledChunk(string.Empty, said, parts[2].Trim(), memory.Score ?? kept?.Similarity ?? 0, parts[1].Trim()) { Reason = kept?.Reason ?? string.Empty });
                 continue;
@@ -223,7 +223,8 @@ public sealed class PackedPromptReport
     // Not Sent is read only by a person, so it says how each score was made in plain arithmetic: a line per memory, then each word's part of it, best
     // first, indented; nothing is padded into columns, since a chat wraps lines where it likes.
     public const string HowScored = "How a memory is scored: each word of the prompt finds the closest word in the memory, 0 to 1, times its weight, "
-        + "one over the percent of turns the word is found in, so a rarer word counts more; those added are the Word Sum, and the Word Sum over the most "
+        + "one over the percent of turns the word is found in, so a rarer word counts more, times the share of word lists that call it a noun, so a word "
+        + "they doubt counts less; those added are the Word Sum, and the Word Sum over the most "
         + "every word could add is the Word Score. A memory's score is the better of its Word Score and how close the whole prompt is to it.";
 
     private string MemoriesText(bool notPacked)

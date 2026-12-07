@@ -28,14 +28,19 @@ public static class RecallQueries
             "print Bar = SimilarityBar, Cap = PackedTurnCap, EveWeight = EveWeighting, TurnsBefore = TurnsBefore, RarityBar = RarityBar, PackDeviations = PackDeviations");
 
     // parse_nouns' read, the Data Explorer function of the same name; what a word that is also a place is belongs to the step after parsing,
-    // since a parse only parses.
+    // since a parse only parses. Each noun's Noun Share is the lexicons that call it a noun over those that know it, so no one lexicon decides
+    // and one added or taken away only moves the share. eve-documentation/DECISIONS.md#decision-a-noun-counts-as-much-as-the-lexicons-agree
     public static string ParseNouns(string text)
         => string.Join("\n",
             $"let Texts = print TranscriptId = \"\", Author = \"User\", Text = {KustoText.Quote(text)};",
-            "parse_nouns(Texts)",
-            "| summarize First = min(Position) by Noun",
+            "let Nouns = materialize(parse_nouns(Texts) | summarize First = min(Position) by Noun);",
+            $"let Votes = {EveTables.Lexicon} | where Word in~ ((Nouns | project Noun))",
+            "| summarize Known = dcount(Source), Called = dcountif(Source, Tag in (\"NOUN\", \"PROPN\")) by Noun = tolower(Word);",
+            "Nouns",
+            "| join kind=leftouter Votes on Noun",
+            "| extend NounShare = iff(coalesce(Known, 0) > 0, round(todouble(Called) / Known, 4), 1.0)",
             "| order by First asc",
-            "| project Noun");
+            "| project Noun, NounShare");
 
     // parse_locations' read, the Data Explorer function of the same name, for Enrich and the Test page alike: each place the text names, as
     // said, with the place GeoNames calls it and what holds it.
