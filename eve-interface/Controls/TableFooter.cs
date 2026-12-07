@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -32,9 +32,8 @@ public sealed class TableFooter : UserControl
         _older.Click += (_, _) => OlderClick?.Invoke(this, EventArgs.Empty);
         _autoRefresh.Toggled += (_, _) => AutoRefreshToggled?.Invoke(this, EventArgs.Empty);
         HorizontalAlignment = HorizontalAlignment.Stretch;
-        // The footer is the table's last row, on the heading's bar, so the table is framed top and bottom and the footer does not float under it.
-        Background = StyleBrushes.Named("BarBrush");
-        Padding = new Thickness(6, 3, 6, 3);
+        // The footer is the table's last row, on the heading's bar under a hairline, so the table is framed top and bottom; a UserControl
+        // draws no Background of its own, so the bar is a Border round the layout.
         _pager = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _newer, _rows, _older, _autoRefresh } };
         Grid.SetColumn(_pager, 1);
         var layout = new Grid { ColumnSpacing = 12 };
@@ -42,7 +41,14 @@ public sealed class TableFooter : UserControl
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         layout.Children.Add(_facts);
         layout.Children.Add(_pager);
-        Content = layout;
+        Content = new Border
+        {
+            Background = StyleBrushes.Named("BarBrush"),
+            BorderBrush = StyleBrushes.Named("RuleBrush"),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(6, 3, 6, 3),
+            Child = layout,
+        };
     }
 
     // The table's facts, each a status part, "2,765 texts | Newest 10:02 | Read 10:58:26", set apart the way the status rules say.

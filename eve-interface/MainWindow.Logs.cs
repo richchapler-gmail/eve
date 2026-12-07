@@ -194,7 +194,7 @@ public sealed partial class MainWindow
     private void DrawLogRows()
     {
         _logs.Clear();
-        var rows = LogRowView.Flatten(_logSource).ToList();
+        var rows = LogRowView.Flatten(_logOldestFirst ? Enumerable.Reverse(_logSource) : _logSource).ToList();
         _logRowsHeld = rows.Count;
         _logPageSize = LogRowsThatFit();
         _logSkip = Math.Clamp(_logSkip, 0, Math.Max(0, rows.Count - 1));
@@ -440,22 +440,22 @@ public sealed partial class MainWindow
         await RunFooterActivityAsync("Log", "Reading filtered logs from Data Explorer", () => RefreshLogOverlayAsync(LogRead.FromScratch));
     }
 
-    // Search narrows the rows already read rather than reading again, so it answers as fast as it is typed.
-    private string _logSearch = string.Empty;
+    // Search narrows the rows already read rather than reading again, so it answers as fast as it is applied.
+    private TextFilter _logSearch = TextFilter.None;
 
-    private void LogSearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    private void LogMessageHeaderFilter_Applied(object? sender, EventArgs e)
     {
-        _logSearch = args.QueryText.Trim();
+        _logSearch = LogMessageHeaderFilter.TextFilter;
         RebuildLogRows(_logPage.Entries);
     }
 
-    // Emptying the box brings every row back without pressing search, as Questions' box does.
-    private void LogSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    // Sorting reorders the rows already read, oldest first or newest first; paging still reads by time from the newest.
+    private bool _logOldestFirst;
+
+    private void LogTimeHeaderFilter_SortRequested(object? sender, bool descending)
     {
-        if (sender.Text.Trim().Length > 0 || _logSearch.Length == 0)
-            return;
-        _logSearch = string.Empty;
-        RebuildLogRows(_logPage.Entries);
+        _logOldestFirst = !descending;
+        DrawLogRows();
     }
 
     private async void LogTypeFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

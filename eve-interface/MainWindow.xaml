@@ -1189,7 +1189,7 @@
                     <!-- The timestamp column is wider because a collapsed row carries two dated stamps, and trimming the second would bring back the ambiguity the date removes. -->
                     <Grid Grid.Row="1" Style="{StaticResource TableHeadingStyle}" Margin="0,0,0,-8" controls:TableColumns.Widths="{StaticResource LogColumnWidths}">
                         <!-- Each heading is its column's filter. -->
-                        <controls:HeaderFilter Title="Time" ShowsValueAlways="True">
+                        <controls:HeaderFilter x:Name="LogTimeHeaderFilter" Title="Time" ShowsValueAlways="True" Sortable="True" SortRequested="LogTimeHeaderFilter_SortRequested">
                             <ComboBox x:Name="LogTimeRangeComboBox" MinWidth="150"
                                       ToolTipService.ToolTip="How far back the tab reads and Copy carries" AutomationProperties.Name="Time range"
                                       SelectionChanged="LogTimeRangeComboBox_SelectionChanged" />
@@ -1203,9 +1203,9 @@
                             <ComboBox x:Name="LogLevelFilterComboBox" MinWidth="120" AutomationProperties.Name="Level"
                                       SelectionChanged="LogLevelFilterComboBox_SelectionChanged" />
                         </controls:HeaderFilter>
-                        <controls:HeaderFilter Grid.Column="4" Title="Message">
+                        <controls:HeaderFilter x:Name="LogMessageHeaderFilter" Grid.Column="4" Title="Message" Applied="LogMessageHeaderFilter_Applied">
                             <AutoSuggestBox x:Name="LogSearchBox" Width="320" FontSize="{StaticResource BodyFontSize}" PlaceholderText="Search"
-                                            AutomationProperties.Name="Search the log" QuerySubmitted="LogSearchBox_QuerySubmitted" TextChanged="LogSearchBox_TextChanged">
+                                            AutomationProperties.Name="Search the log">
                                 <AutoSuggestBox.QueryIcon>
                                     <SymbolIcon Symbol="Find" />
                                 </AutoSuggestBox.QueryIcon>
@@ -2168,9 +2168,9 @@
                 </Grid.RowDefinitions>
                 <TextBlock x:Name="CacheSummaryTextBlock" Foreground="Black" FontSize="{StaticResource BodyFontSize}" TextWrapping="Wrap" Visibility="Collapsed" />
                 <Grid Grid.Row="1" Style="{StaticResource TableHeadingStyle}" controls:TableColumns.Widths="{StaticResource CacheColumnWidths}">
-                    <controls:HeaderFilter Title="Text">
+                    <controls:HeaderFilter x:Name="CacheTextHeaderFilter" Title="Text" OffersOperators="False" Applied="CacheTextHeaderFilter_Applied">
                         <AutoSuggestBox x:Name="CacheSearchBox" Width="320" FontSize="{StaticResource BodyFontSize}" PlaceholderText="Search"
-                                        AutomationProperties.Name="Search the cached texts" QuerySubmitted="CacheSearchBox_QuerySubmitted">
+                                        AutomationProperties.Name="Search the cached texts">
                             <AutoSuggestBox.QueryIcon>
                                 <SymbolIcon Symbol="Find" />
                             </AutoSuggestBox.QueryIcon>
