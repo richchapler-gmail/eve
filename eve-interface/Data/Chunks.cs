@@ -35,6 +35,16 @@ public static class ChunkKinds
 
 public static class Chunks
 {
+    // A turn summarized again keeps only its last summarizing's chunks: every row carries the turn's own time as Created, so a rewrite is told apart
+    // by when it landed, and a row from a run more than LatestWriteWindow before the turn's last is an earlier run's. Rows with no landing time are all kept.
+    public const string LatestWriteWindow = "10m";
+
+    // The rows of a Chunks expression that extends Written = ingestion_time(), narrowed to each turn's last summarizing; the expression is written
+    // twice rather than named, so it can stand inside a lookup's parentheses.
+    public static string LatestWrite(string source)
+        => $"{source} | join kind=inner ({source} | summarize LastWritten = max(Written) by TranscriptId) on TranscriptId"
+            + $" | where isnull(LastWritten) or Written >= LastWritten - {LatestWriteWindow}";
+
     // A page's list of one speaker's chunks as Data Explorer packs it, in their place order; anything unreadable reads as none.
     public static IReadOnlyList<ChunkShown> Read(string? json)
     {

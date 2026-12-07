@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using eve.Data;
+using eve.Purge;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace eve;
+
+// Purge page's Backfill: the chosen people's turns sent again through embed_turn, a few at a time, so their summaries are made under the current rules.
+public sealed partial class MainWindow
+{
+    private async void BackfillSummaries_Click(object sender, RoutedEventArgs e)
+    {
+        var whose = ChosenPurgeWhose();
+        if (whose == UnkeptTrialUsers)
+        {
+            PurgeDataStatusTextBlock.Text = "Backfill: choose people, not the trial users no evaluation keeps";
+            return;
+        }
+        if (_transcriptStore is null || _transcribeClient is not { } client)
+        {
+            PurgeDataStatusTextBlock.Text = "Backfill: sign in first";
+            return;
+        }
+
+        BackfillSummariesButton.IsEnabled = false;
+        try
+        {
+            PurgeDataStatusTextBlock.Text = "Backfill: reading turns";
+            IReadOnlyCollection<string>? userIds = whose is { IsEveryone: false, Except: false, StartsWith: false } ? [whose.UserId!] : null;
+            var turns = new List<TranscriptExchange>();
+            for (int skip = 0; ; skip += TranscriptStore.MaxPageSize)
+            {
+                var page = await _transcriptStore.QueryTurnPageAsync(skip, TranscriptStore.MaxPageSize, CancellationToken.None, userIds: userIds).ConfigureAwait(true);
+                turns.AddRange(page.Items);
+                if (!page.HasMore || page.Items.Count == 0)
+                    break;
+            }
+
+            var missing = SummaryBackfill.Chosen(turns, whose, everyTurn: false);
+            var every = SummaryBackfill.Chosen(turns, whose, everyTurn: true);
+            bool? everyTurn = await ConfirmBackfillAsync(ChosenPurgeUsersText(), missing.Count, every.Count);
+            if (everyTurn is null)
+            {
+                PurgeDataStatusTextBlock.Text = "Nothing was backfilled";
+                return;
+            }
+
+            var chosen = everyTurn == true ? every : missing;
+            _log.Info($"Backfill started for {ChosenPurgeUsersText()}: {chosen.Count} turns");
+            var clock = Stopwatch.StartNew();
+            int sent = 0, failed = 0;
+            foreach (var batch in chosen.Chunk(SummaryBackfill.TurnsAtOnce))
+            {
+                var outcomes = await Task.WhenAll(batch.Select(turn => client.RecordAsync(TurnRecord.SentAgain(turn.Timestamp, turn.ConversationId, turn.ExchangeId, turn.TurnId,
+                    turn.Channel, turn.UserId, turn.UserDisplayName, turn.Prompt, turn.PackedPrompt, turn.Response, turn.Model, turn.AppVersion)))).ConfigureAwait(true);
+                for (int index = 0; index < batch.Length; index++)
+                {
+                    if (outcomes[index].Recorded)
+                        TranscriptRow.MarkSentToSummarize(batch[index].ExchangeId);
+                    else
+                    {
+                        failed++;
+                        _log.Error($"Backfill could not send turn {batch[index].TurnId}: {outcomes[index].Error}");
+                    }
+                }
+                sent += batch.Length;
+                PurgeDataStatusTextBlock.Text = SummaryBackfill.Status(sent, chosen.Count, failed, clock.Elapsed);
+            }
+            _log.Info($"Backfill sent {sent - failed} of {chosen.Count} turns, {failed} failed");
+            PurgeDataStatusTextBlock.Text = $"Backfill sent {sent - failed} of {chosen.Count}: {(failed > 0 ? $"{failed} failed, " : string.Empty)}summaries land over the next minutes";
+        }
+        catch (Exception ex)
+        {
+            PurgeDataStatusTextBlock.Text = "Backfill failed: " + ex.Message;
+            _log.Error("Backfill failed: " + ex.Message);
+        }
+        finally
+        {
+            BackfillSummariesButton.IsEnabled = true;
+        }
+    }
+
+    // Null when cancelled; true to send every turn again, false for only the turns never restated.
+    private async Task<bool?> ConfirmBackfillAsync(string whose, int missing, int every)
+    {
+        if (Content is not FrameworkElement { XamlRoot: not null } root)
+            return null;
+        var everyBox = new CheckBox { Content = $"Also summarize again the {every - missing:N0} turns summarized under older rules", IsEnabled = every > missing };
+        var body = new StackPanel { Spacing = 8 };
+        var line = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        void Describe()
+        {
+            int turns = everyBox.IsChecked == true ? every : missing;
+            line.Text = $"{turns:N0} turns for {whose} go back through embed_turn, about {turns * SummaryBackfill.ModelCallsPerTurn:N0} model calls. Their old chunks stay but are no longer read.";
+        }
+        everyBox.Click += (_, _) => Describe();
+        Describe();
+        body.Children.Add(line);
+        body.Children.Add(everyBox);
+        var dialog = new ContentDialog
+        {
+            Title = "Backfill summaries?",
+            Content = body,
+            PrimaryButtonText = "Backfill",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            IsPrimaryButtonEnabled = every > 0,
+            XamlRoot = root.XamlRoot,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary ? everyBox.IsChecked == true : null;
+    }
+}
