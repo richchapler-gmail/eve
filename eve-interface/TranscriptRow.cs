@@ -48,8 +48,8 @@ public sealed class TranscriptRow
         Vectors = exchange.Vectors;
         RealTimeSteps = TurnTimingAnalysis.RealTimeSteps(exchange.Timing);
         RealTimeTitle = TurnTimingAnalysis.RealTimeTitle(exchange.Timing);
-        AfterSteps = TurnTimingAnalysis.AfterSteps(exchange.Timestamp, exchange.SummarizedAt);
-        AfterTitle = TurnTimingAnalysis.AfterTitle(exchange.Timestamp, exchange.SummarizedAt);
+        AsyncSteps = TurnTimingAnalysis.AsyncSteps(exchange.Timestamp, exchange.SummarizedAt);
+        AsyncTitle = TurnTimingAnalysis.AsyncTitle(exchange.Timestamp, exchange.SummarizedAt);
         FooterParts = BuildFooterParts();
     }
 
@@ -170,8 +170,8 @@ public sealed class TranscriptRow
     // Two charts of where the time went: what the answer waited on, and what ran after it.
     public IReadOnlyList<ChartPart> RealTimeSteps { get; }
     public string RealTimeTitle { get; }
-    public IReadOnlyList<ChartPart> AfterSteps { get; }
-    public string AfterTitle { get; }
+    public IReadOnlyList<ChartPart> AsyncSteps { get; }
+    public string AsyncTitle { get; }
 
     public Visibility TimingVisibility => Timing.HasTimings ? Visibility.Visible : Visibility.Collapsed;
 

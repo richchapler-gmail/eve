@@ -814,9 +814,9 @@ public sealed class TurnRecordTests
         Assert.Equal(6165, TurnTimingAnalysis.BarMs(turn)); // no answer on its clock, so the page scales the bar to its last step's end
         Assert.Empty(TurnTimingAnalysis.FromEnrichSteps("how many dogs"));
         var said = new DateTimeOffset(2026, 12, 7, 14, 0, 0, TimeSpan.Zero);
-        Assert.Equal(("After the turn: 12.5 s", "summarize and embed 12.5 s"), (TurnTimingAnalysis.AfterTitle(said, said.AddSeconds(12.5)), Assert.Single(TurnTimingAnalysis.AfterSteps(said, said.AddSeconds(12.5))).Label));
-        Assert.Equal("After the turn: pending", TurnTimingAnalysis.AfterTitle(said, null));
-        Assert.Empty(TurnTimingAnalysis.AfterSteps(said, null));
+        Assert.Equal(("Async: 12.5 s", "summarize and embed 12.5 s"), (TurnTimingAnalysis.AsyncTitle(said, said.AddSeconds(12.5)), Assert.Single(TurnTimingAnalysis.AsyncSteps(said, said.AddSeconds(12.5))).Label));
+        Assert.Equal("Async: pending", TurnTimingAnalysis.AsyncTitle(said, null));
+        Assert.Empty(TurnTimingAnalysis.AsyncSteps(said, null));
         Assert.Equal(new[] { "query transcripts 2.3 s", "embed prompt 1.3 s", "recall turns 1.3 s", "pack prompt 0.0 s" },
             TurnTimingAnalysis.RealTimeSteps(turn).OrderByDescending(step => step.Value).Select(step => step.Label));
         Assert.Equal("Real time: 6.2 s", TurnTimingAnalysis.RealTimeTitle(turn));

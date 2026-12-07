@@ -1692,9 +1692,9 @@
                                                 <StackPanel Orientation="Horizontal" Spacing="4"><FontIcon Glyph="&#xE8A1;" FontSize="{StaticResource HintFontSize}" /><TextBlock Text="Summarize" VerticalAlignment="Center" /></StackPanel>
                                             </Button>
                                         </Grid>
-                                        <!-- Where the time went, in eve's one bar chart: what the answer waited on, then what ran after it. -->
+                                        <!-- Where the time went, in eve's one bar chart: Real time, what the answer waited on, then Async, what ran after it. -->
                                         <controls:BarChart Title="{Binding RealTimeTitle}" Parts="{Binding RealTimeSteps}" Visibility="{Binding TimingVisibility}" />
-                                        <controls:BarChart Title="{Binding AfterTitle}" Parts="{Binding AfterSteps}" />
+                                        <controls:BarChart Title="{Binding AsyncTitle}" Parts="{Binding AsyncSteps}" />
                                     </StackPanel>
                                 </Border>
                             </Grid>

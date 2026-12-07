@@ -3429,13 +3429,14 @@ packing them only in Enrich would leave Ephemeral without them and make every co
 
 ## decision-every-bar-chart-is-one-barchart
 
-Every stacked bar in the app draws through Controls/BarChart: its parts biggest first, in even shades of one blue from dark to light, each label
-above the bar on a line down to its piece and raised a row where it would run into the one before. A turn's time is two of them on its
-Transcript row, what the answer waited on and what ran after it; a lexicon's words and GeoNames' places by type draw through TypesChart, which
-only names the parts. The per-type colours and the timeline bar with labels laid over its pieces are gone.
+Every stacked bar in the app draws through Controls/BarChart, which hands the drawing to LiveCharts2 (MIT, LiveChartsCore.SkiaSharpView.WinUI)
+rather than laying out its own pieces: one bar of the parts biggest first, in even shades of one blue from dark to light, on white, with each
+part named and its amount in one legend line under the bar and on hover. The order carries the reading, what took longest and what took
+nothing, so labels are not placed over their pieces and need no lines down to them. A turn's time is two of them on its Transcript row, Real
+time and Async; a lexicon's words and GeoNames' places by type draw through TypesChart, which only names the parts.
 
-What breaks if undone: each chart would choose its own colours, order and labels again, and a narrow piece's label would run into its
-neighbour's, as the timeline bar's did.
+What breaks if undone: each chart would choose its own colours, order and labels again, and hand-placed labels climb rows over a narrow
+piece, which cost the vertical space the legend line saves.
 
 ## decision-the-question-comes-last
 
