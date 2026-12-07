@@ -1358,7 +1358,6 @@ public sealed partial class MainWindow
             name.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             var points = AuthorText(ResponseJudge.CriterionText(criterion.Score), StyleSizes.Body,
                 criterion.Score == 0 ? AuthorFailedColor : AuthorHeadingColor, selectable: false);
-            points.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
             var reason = AuthorText(criterion.Reason, StyleSizes.Body, AuthorHeadingColor);
             reason.TextWrapping = TextWrapping.Wrap;
             foreach (var (cell, column) in new (FrameworkElement, int)[] { (name, 0), (points, 1), (reason, 2) })
@@ -1374,7 +1373,6 @@ public sealed partial class MainWindow
             var name = AuthorText(last.Name, StyleSizes.Body, AuthorHeadingColor, selectable: false);
             name.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             var points = AuthorText(last.Points, StyleSizes.Body, AuthorHeadingColor, selectable: false);
-            points.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
             foreach (var (cell, column) in new (FrameworkElement, int)[] { (name, 0), (points, 1), (last.Note, 2) })
             {
                 cell.Margin = new Thickness(0, 3, 0, 0);

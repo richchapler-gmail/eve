@@ -37,6 +37,9 @@ public sealed class ExpandingBox : UserControl
 
     public string Title { get => (string)GetValue(TitleProperty); set => SetValue(TitleProperty, value); }
 
+    // A box inside another box reads a point under its parent's heading.
+    public double TitleSize { get => _title.FontSize; set => _title.FontSize = value; }
+
     public string Reference { get => (string)GetValue(ReferenceProperty); set => SetValue(ReferenceProperty, value); }
 
     public bool IsExpanded { get => (bool)GetValue(IsExpandedProperty); set => SetValue(IsExpandedProperty, value); }

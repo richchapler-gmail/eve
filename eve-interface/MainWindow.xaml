@@ -702,7 +702,7 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Operational" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" />
+                                        <TextBlock Text="Operational" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" />
                                         <TextBlock Grid.Column="1" x:Name="OperationalNavSubgroupGlyph" Text="&#xE70E;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavChildTextBrush}" VerticalAlignment="Center" />
                                     </Grid>
                                 </Button>
@@ -710,13 +710,13 @@
                                     <Button x:Name="TranscriptsTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="TranscriptsTabButton_Click">
                                         <Grid>
                                             <Border x:Name="TranscriptsTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="TranscriptsTabTextBlock" Text="Transcript" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                            <TextBlock x:Name="TranscriptsTabTextBlock" Text="Transcript" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                         </Grid>
                                     </Button>
                                     <Button x:Name="GraphTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="GraphTabButton_Click">
                                         <Grid>
                                             <Border x:Name="GraphTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="GraphTabTextBlock" Text="Graph" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                            <TextBlock x:Name="GraphTabTextBlock" Text="Graph" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                         </Grid>
                                     </Button>
                                 </StackPanel>
@@ -726,7 +726,7 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Metadata" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" />
+                                        <TextBlock Text="Metadata" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" />
                                         <TextBlock Grid.Column="1" x:Name="MetadataNavSubgroupGlyph" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavChildTextBrush}" VerticalAlignment="Center" />
                                     </Grid>
                                 </Button>
@@ -735,32 +735,32 @@
                                     <Button x:Name="WordsTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="WordsTabButton_Click">
                                         <Grid>
                                             <Border x:Name="WordsTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="WordsTabTextBlock" Text="Words" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                            <TextBlock x:Name="WordsTabTextBlock" Text="Words" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                         </Grid>
                                     </Button>
                                     <Button x:Name="LocationsTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="LocationsTabButton_Click">
                                         <Grid>
                                             <Border x:Name="LocationsTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="LocationsTabTextBlock" Text="Locations" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                            <TextBlock x:Name="LocationsTabTextBlock" Text="Locations" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                         </Grid>
                                     </Button>
                                     <Button x:Name="ExclusionsTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="ExclusionsTabButton_Click">
                                         <Grid>
                                             <Border x:Name="ExclusionsTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="ExclusionsTabTextBlock" Text="Exclusions" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                            <TextBlock x:Name="ExclusionsTabTextBlock" Text="Exclusions" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                         </Grid>
                                     </Button>
                                 </StackPanel>
                                 <Button x:Name="CacheTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="CacheTabButton_Click">
                                     <Grid>
                                         <Border x:Name="CacheTabHighlight" Background="Transparent" CornerRadius="4" />
-                                        <TextBlock x:Name="CacheTabTextBlock" Text="Cache" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                        <TextBlock x:Name="CacheTabTextBlock" Text="Cache" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                     </Grid>
                                 </Button>
                                 <Button x:Name="PurgeDataTabButton" Tag="data" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="ConfigureGroupTab_Click">
                                     <Grid>
                                         <Border x:Name="PurgeDataTabHighlight" Background="Transparent" CornerRadius="4" />
-                                        <TextBlock x:Name="PurgeDataTabTextBlock" Text="Purge" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                        <TextBlock x:Name="PurgeDataTabTextBlock" Text="Purge" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                     </Grid>
                                 </Button>
                             </StackPanel>
@@ -791,40 +791,40 @@
                                 <Button x:Name="LongMemEvalTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="LongMemEvalTabButton_Click">
                                     <Grid>
                                         <Border x:Name="LongMemEvalTabHighlight" Background="Transparent" CornerRadius="4" />
-                                        <TextBlock x:Name="LongMemEvalTabTextBlock" Text="Benchmarks" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                        <TextBlock x:Name="LongMemEvalTabTextBlock" Text="Benchmarks" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                     </Grid>
                                 </Button>
                                 <StackPanel Spacing="2" Margin="14,0,0,0">
                                     <Button x:Name="QuestionsTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="QuestionsTabButton_Click">
                                         <Grid>
                                             <Border x:Name="QuestionsTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="QuestionsTabTextBlock" Text="Questions" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                            <TextBlock x:Name="QuestionsTabTextBlock" Text="Questions" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                         </Grid>
                                     </Button>
                                     <Button x:Name="QuestionSetsTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="QuestionSetsTabButton_Click">
                                         <Grid>
                                             <Border x:Name="QuestionSetsTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="QuestionSetsTabTextBlock" Text="Question Sets" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                            <TextBlock x:Name="QuestionSetsTabTextBlock" Text="Question Sets" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                         </Grid>
                                     </Button>
                                 </StackPanel>
                                 <Button x:Name="HistoryTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="HistoryTabButton_Click">
                                     <Grid>
                                         <Border x:Name="HistoryTabHighlight" Background="Transparent" CornerRadius="4" />
-                                        <TextBlock x:Name="HistoryTabTextBlock" Text="Evaluation" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                        <TextBlock x:Name="HistoryTabTextBlock" Text="Evaluation" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                     </Grid>
                                 </Button>
                                 <StackPanel Spacing="2" Margin="14,0,0,0">
                                     <Button x:Name="RunTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="RunTabButton_Click">
                                         <Grid>
                                             <Border x:Name="RunTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="RunTabTextBlock" Text="Run" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                            <TextBlock x:Name="RunTabTextBlock" Text="Run" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                         </Grid>
                                     </Button>
                                     <Button x:Name="ConversationTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="ConversationTabButton_Click">
                                         <Grid>
                                             <Border x:Name="ConversationTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="ConversationTabTextBlock" Text="Conversation" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                            <TextBlock x:Name="ConversationTabTextBlock" Text="Conversation" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                         </Grid>
                                     </Button>
                                 </StackPanel>
@@ -833,7 +833,7 @@
                                 <Button x:Name="EvaluationsTabButton" Visibility="Collapsed" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="EvaluationsTabButton_Click">
                                     <Grid>
                                         <Border x:Name="EvaluationsTabHighlight" Background="Transparent" CornerRadius="4" />
-                                        <TextBlock x:Name="EvaluationsTabTextBlock" Text="Evaluation" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                        <TextBlock x:Name="EvaluationsTabTextBlock" Text="Evaluation" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                     </Grid>
                                 </Button>
                             </StackPanel>
@@ -1618,10 +1618,12 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ProgressRing Width="12" Height="12" MinWidth="12" MinHeight="12" IsActive="True" Margin="0,3,6,0" VerticalAlignment="Top" Visibility="{Binding PromptSummarizingVisibility}" />
-                                            <!-- The chunks, a pill each wrapping across the box, so a string of them takes the least room; each pill's hover shows its vector's first numbers.-->
-                                            <ItemsControl Grid.Column="1" Visibility="{Binding PromptChunksVisibility}" ItemsSource="{Binding PromptChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
-                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                            </ItemsControl>
+                                            <!-- The chunks, a pill each wrapping across the box and scrolling inside it past 280, as the text cells do; each pill's hover shows its vector's first numbers.-->
+                                            <ScrollViewer Grid.Column="1" Visibility="{Binding PromptChunksVisibility}" MaxHeight="280" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                                                <ItemsControl ItemsSource="{Binding PromptChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                </ItemsControl>
+                                            </ScrollViewer>
                                             <TextBlock Grid.Column="1" Visibility="{Binding PromptSummaryTextVisibility}" Text="{Binding PromptSummaryDisplay}" controls:ExpandOnPress.IsOn="True" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{Binding PromptSummaryForeground}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                                             <TextBlock Grid.Column="2" VerticalAlignment="Top" Visibility="{Binding PromptSummaryVectorVisibility}" Text="{Binding PromptSummaryCell}" FontFamily="Consolas" FontSize="{StaticResource ChartLabelFontSize}" Foreground="{StaticResource HintBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
                                         </Grid>
@@ -1643,10 +1645,12 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ProgressRing Width="12" Height="12" MinWidth="12" MinHeight="12" IsActive="True" Margin="0,3,6,0" VerticalAlignment="Top" Visibility="{Binding ResponseSummarizingVisibility}" />
-                                            <!-- The chunks, a pill each wrapping across the box, so a string of them takes the least room; each pill's hover shows its vector's first numbers.-->
-                                            <ItemsControl Grid.Column="1" Visibility="{Binding ResponseChunksVisibility}" ItemsSource="{Binding ResponseChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
-                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                            </ItemsControl>
+                                            <!-- The chunks, a pill each wrapping across the box and scrolling inside it past 280, as the text cells do; each pill's hover shows its vector's first numbers.-->
+                                            <ScrollViewer Grid.Column="1" Visibility="{Binding ResponseChunksVisibility}" MaxHeight="280" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                                                <ItemsControl ItemsSource="{Binding ResponseChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                </ItemsControl>
+                                            </ScrollViewer>
                                             <TextBlock Grid.Column="1" Visibility="{Binding ResponseSummaryTextVisibility}" Text="{Binding ResponseSummaryDisplay}" controls:ExpandOnPress.IsOn="True" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{Binding ResponseSummaryForeground}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                                             <TextBlock Grid.Column="2" VerticalAlignment="Top" Visibility="{Binding ResponseSummaryVectorVisibility}" Text="{Binding ResponseSummaryCell}" FontFamily="Consolas" FontSize="{StaticResource ChartLabelFontSize}" Foreground="{StaticResource HintBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
                                         </Grid>
