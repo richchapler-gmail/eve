@@ -531,6 +531,14 @@ public class DeploySurfaceTests
         Assert.Equal(line, audit.Line);
     }
 
+    // A LICENSE's copyright line names its holder by law, so the owner's name passes there and nowhere else, not even elsewhere in the LICENSE.
+    [Theory]
+    [InlineData("LICENSE", "Copyright (c) 2026 Alex Doe", 0)]                 // the holder, where the law puts it
+    [InlineData("LICENSE", "Alex Doe may use this", 1)]                       // the name on another line of the LICENSE
+    [InlineData("README.md", "Copyright (c) 2026 Alex Doe", 1)]               // a copyright line anywhere else
+    public void A_licenses_copyright_line_may_name_its_holder(string path, string line, int found)
+        => Assert.Equal(found, GovernanceAudit.Scan(path, line, ["Alex Doe"]).Count);
+
     // Every Run reads the tracked files for what must never be in one, each category caught by the line that breaks it and nothing else.
     [Theory]
     [InlineData("tenant = 3a3a3a3a-1111-2222-3333-444455556666", "Privacy")] // a value the local settings file holds, audit-fixture

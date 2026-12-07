@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.817 · The license may name its holder, and a Word Score never passes 1
+
+Every Run since the repository went public logged Privacy ERROR at LICENSE:3, the MIT copyright line, which names the owner. The owner has agreed his name stands there, so the Privacy audit passes a LICENSE's copyright line and nothing else, not another line of the LICENSE and not a copyright line anywhere else (GovernanceAudit.Scan, IsLicense). Found: a transcript whose every word matched exactly scored 1.0001, since each part of its Word Sum is rounded before it is added; a Word Score is now never more than 1 (EnrichPrompt.PackList). Deploy All needed for the score. Tests 2,905 before, 2,908 after.
+Substrate: unchanged from 1.2026.1207.810 but for a few lines.
+
 ### 2026-12-07 · Build 1.2026.1207.810 · A tighter page bar, and chunks dated and owned
 
 A follow-up on 1.2026.1207.804, on the same branch. The grey frame around a page's bar is one style, PageBarFrameStyle, at 2 above and below where it was 6, on Transcript, Benchmarks and Evaluations, the three pages that frame their bar. The summarizer is told the day each side was said and writes what someone did, is doing or plans with it, "On 2026-12-07 eve was working through a checklist", and what one speaker asks another to do as the other's, so "eve asked the person to press Run" rather than "eve will press Run" (TurnSummary.Instruction and Prompt, TranscribeEntryPoints). Deploy All needed for the chunks; turns already summarized keep their chunks. Tests 2,904 before, 2,905 after.
