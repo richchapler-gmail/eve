@@ -1406,20 +1406,31 @@ public sealed class EnrichFunctionTests
     public void The_instructions_are_one_line_before_the_prompt(string[] instructions, string expected, string equivalenceClass)
         => Assert.True(expected == EnrichPrompt.WithInstructions("Ask", instructions), equivalenceClass);
 
-    // Enrich's lines are all INFO and Logs keeps WARN and ERROR, so the function writes no row.
-    [Theory]
-    [InlineData(true)] // a pass that succeeded
-    [InlineData(false)] // a pass that failed
-    public async Task The_logs_outcome_is_that_there_was_nothing_to_log(bool succeeds)
+    // One INFO line a call keeps enrich_prompt's time in Logs, its total and three slowest steps, so a slow voice turn can be read back.
+    [Fact]
+    public void The_timing_line_gives_the_total_and_the_three_slowest_steps()
     {
-        var host = Host(foundryStatus: succeeds ? 200 : 403);
+        var result = new JsonObject
+        {
+            ["totalMs"] = 2127,
+            ["steps"] = new JsonArray(
+                new JsonObject { ["name"] = "parse prompt", ["ms"] = 139 },
+                new JsonObject { ["name"] = "query transcripts", ["ms"] = 1306 },
+                new JsonObject { ["name"] = "read settings", ["ms"] = 44 },
+                new JsonObject { ["name"] = "embed prompt", ["ms"] = 277 }),
+        };
 
-        var result = await host.EntryPoints.EnrichAsync(Wire("Ask about a frog"), CancellationToken.None);
+        var line = EnrichPrompt.TimingLine(result)!;
 
-        Assert.Equal(succeeds, result["ok"]!.GetValue<bool>());
-        Assert.Equal("""{"written":false,"rows":0,"error":"the enrichment produced no steps to log"}""", result["logs"]!.ToJsonString());
-        Assert.DoesNotContain(host.Kusto.Sent, request => request.Url.EndsWith("/v1/rest/mgmt", StringComparison.Ordinal));
+        Assert.Equal("Enriched a prompt in 2127 ms: query transcripts 1306 ms, embed prompt 277 ms, parse prompt 139 ms", line["message"]!.GetValue<string>());
+        Assert.Equal(EnrichPrompt.LevelInfo, line["level"]!.GetValue<string>());
+        Assert.Equal(2127, line["durationMs"]!.GetValue<long>());
     }
+
+    // A call that timed nothing has no time to keep, so no line is made.
+    [Fact]
+    public void No_timed_step_makes_no_timing_line()
+        => Assert.Null(EnrichPrompt.TimingLine(new JsonObject { ["steps"] = new JsonArray(new JsonObject { ["name"] = "parse prompt" }) }));
 
     // A refused embedding carries Foundry's own words, so the reason is not paraphrased away.
     [Fact]

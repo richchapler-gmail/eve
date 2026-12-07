@@ -1174,6 +1174,26 @@ public static class EnrichPrompt
         return lines;
     }
 
+    // One line for the whole call, its total and its three slowest steps, the way transcribe writes "Transcribed a turn in"; none when no step was timed.
+    public static JsonObject? TimingLine(JsonObject result)
+    {
+        var timed = (result["steps"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+            .Select(step => (Name: PythonValue(step["name"]), Ok: JsonKinds.TryReadInteger(step["ms"], out long ms), Ms: ms))
+            .Where(step => step.Ok)
+            .ToList();
+        if (timed.Count == 0)
+            return null;
+        long total = JsonKinds.TryReadInteger(result["totalMs"], out long whole) ? whole : timed.Max(step => step.Ms);
+        string slowest = string.Join(", ", timed.OrderByDescending(step => step.Ms).Take(3).Select(step => $"{step.Name} {step.Ms} ms"));
+        return new JsonObject
+        {
+            ["type"] = LogTypeEnrich,
+            ["level"] = LevelInfo,
+            ["message"] = $"Enriched a prompt in {total} ms: {slowest}",
+            ["durationMs"] = total,
+        };
+    }
+
     public static List<JsonObject> WrittenOnly(IEnumerable<JsonObject?>? lines)
         => (lines ?? Enumerable.Empty<JsonObject?>())
             .Where(line => JsonKinds.PythonText(line?["level"]).Trim().ToUpperInvariant() != LevelInfo)
