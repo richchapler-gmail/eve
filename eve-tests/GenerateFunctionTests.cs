@@ -2089,7 +2089,7 @@ public sealed class RunTurnTests
 
         await stages.EntryPoints().RunTurnAsync(Probe(memoryType), CancellationToken.None);
 
-        Assert.Contains("\n\nInstructions: Do not close with a question.", (string)Assert.Single(stages.Processed)["prompt"]!);
+        Assert.Contains("Instructions: Do not close with a question.\n\n", (string)Assert.Single(stages.Processed)["prompt"]!);
     }
 
     // A failed Instructions read answers the turn with the person's words alone and says why, rather than failing the turn.

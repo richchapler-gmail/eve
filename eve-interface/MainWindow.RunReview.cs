@@ -480,17 +480,12 @@ public sealed partial class MainWindow
             Grid.SetColumn(stack, index);
             chart.Children.Add(stack);
             var name = AuthorText(bar.Label, StyleSizes.Body, AuthorHeadingColor, selectable: false);
+            // eve's name in the logo's face; the vendor named plainly for its model, with no mark or face standing in for its maker's brand.
             FrameworkElement named = name;
             if (eve)
                 name.FontFamily = Controls.EveName.Font;
             else
-            {
-                // The vendor named for its model in a face of its own beside a chat mark, as eve's name stands in hers.
-                name.FontFamily = new FontFamily("Cambria");
                 name.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-                var mark = new FontIcon { Glyph = "\uE8BD", FontSize = StyleSizes.Body, Foreground = new SolidColorBrush(AuthorHeadingColor), VerticalAlignment = VerticalAlignment.Center };
-                named = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { mark, name } };
-            }
             named.HorizontalAlignment = HorizontalAlignment.Center;
             Grid.SetRow(named, 1);
             Grid.SetColumn(named, index);
