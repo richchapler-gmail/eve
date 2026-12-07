@@ -1509,7 +1509,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <!-- The page bar: Copy, then Refresh, last as on every bar, at the left; the search at the right; what was read is on the footer's line. -->
-                <Border Background="{StaticResource BarBrush}" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,6">
+                <Border Style="{StaticResource PageBarFrameStyle}">
                     <controls:PageBar>
                         <Button x:Name="CopyTranscriptsButton" Style="{StaticResource StandardButtonStyle}" Click="CopyTranscriptsButton_Click" AutomationProperties.Name="Copy">
                             <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8C8;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Copy" VerticalAlignment="Center" /></StackPanel>
@@ -2320,7 +2320,7 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <!-- First, because questions must be loaded before anything reads them: one dark rounded line per set with what Hugging Face, the folder and Data Explorer hold, and the download and import that move it along. Selecting a set shows only its questions below. -->
-                <Border Grid.Row="0" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,6">
+                <Border Grid.Row="0" Style="{StaticResource PageBarFrameStyle}">
                     <StackPanel Spacing="6">
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
@@ -2487,7 +2487,7 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <!-- The page bar: Refresh and New Evaluation at the left; a problem, when there is one, is on the footer's line. -->
-                <Border Grid.Row="0" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,6">
+                <Border Grid.Row="0" Style="{StaticResource PageBarFrameStyle}">
                     <controls:PageBar>
                         <Button x:Name="RefreshEvaluationsButton" Style="{StaticResource StandardButtonStyle}" Click="RefreshEvaluationsButton_Click" ToolTipService.ToolTip="Read the evaluations again" AutomationProperties.Name="Refresh">
                             <StackPanel Orientation="Horizontal" Spacing="6">

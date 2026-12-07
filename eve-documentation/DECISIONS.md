@@ -2426,6 +2426,7 @@ The summarizer is told who spoke, so a chunk names the person rather than "the s
 since a preference is what a later question most often asks after. Chunks wait on the prompt's vector, read only when it came in time; a vector
 that is late or fails, or a chunks read that fails, packs the turns and says why.
 - **Made with no cap, recalled with one**: making chunks and recalling them are separate; summarize_turn reads every piece of a long side, PieceLength at a time, each with room for all its chunks, so a document keeps every fact, while recall packs only the top few into the Packed Prompt
+- **Dated and owned**: the summarizer is told the day each side was said, so a chunk about what someone did, is doing or plans says when, in the past tense, and is told that what one speaker asks another to do is the other's, so eve's instructions to the person never read as eve's own plans
 
 ---
 

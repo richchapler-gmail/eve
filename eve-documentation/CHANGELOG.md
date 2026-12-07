@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.810 · A tighter page bar, and chunks dated and owned
+
+A follow-up on 1.2026.1207.804, on the same branch. The grey frame around a page's bar is one style, PageBarFrameStyle, at 2 above and below where it was 6, on Transcript, Benchmarks and Evaluations, the three pages that frame their bar. The summarizer is told the day each side was said and writes what someone did, is doing or plans with it, "On 2026-12-07 eve was working through a checklist", and what one speaker asks another to do as the other's, so "eve asked the person to press Run" rather than "eve will press Run" (TurnSummary.Instruction and Prompt, TranscribeEntryPoints). Deploy All needed for the chunks; turns already summarized keep their chunks. Tests 2,904 before, 2,905 after.
+Substrate: unchanged from 1.2026.1207.804 but for a dozen lines.
+
 ### 2026-12-07 · Build 1.2026.1207.804 · One turn a page, and the turn's summary under each side
 
 Two asks on the Transcript page, a follow-up on 1.2026.1207.751. It shows one turn a page, whole, and Newer and Older step one turn at a time; the fitting of rows to the page's height is gone from Transcript, kept for Logs (MainWindow.Transcripts, RowPaging). The turn's summary is no longer a pill among the Prompt's chunks: its "Asked:" half shows as Summary between Prompt and its chunks, and its "Answered:" half between Response and its chunks (TranscriptPageQuery's TurnSummary, TurnSummary.Halves, TranscriptRow, MainWindow.xaml). Found: the time bar and the summary come only with turns recorded after 751's Deploy All; the turn on screen at 7:56 was recorded before it. Desktop only; Deploy All not needed. Tests 2,901 before, 2,904 after.
