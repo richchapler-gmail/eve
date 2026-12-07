@@ -1,5 +1,6 @@
-﻿using System.Linq;
-using System;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace eve.Data;
 
@@ -13,10 +14,11 @@ public static class TurnSummary
     // The Costs row's Caller, so what summaries spend is read apart from what the answers spent.
     public const string Caller = "summarize";
 
-    public const int MaxTokens = 400;
+    // Chunks are made with no cap: a long side is summarized a piece at a time, each piece short enough that its chunks fit this output.
+    public const int MaxTokens = 4096;
 
-    // A side longer than this is cut before it is asked about, so one pasted document does not cost a long call.
-    public const int LongestSummarized = 12_000;
+    // The longest piece asked about at once; a side longer than this is split at a line or a space, never cut.
+    public const int PieceLength = 6_000;
 
     // What the model answers when the words hold no fact; read as no summary.
     public const string NoFacts = "NONE";
@@ -31,12 +33,35 @@ public static class TurnSummary
         "someone likes or wants, plan for something someone means to do; such as \"opinion: Alex thinks the answers would be easier to see in bold\". " +
         "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".";
 
-    // The words to summarize, cut to the longest summarized, after a line naming who said them.
+    // The words to summarize, after a line naming who said them.
     public static string Prompt(string text, string speaker = "")
     {
         string said = (text ?? string.Empty).Trim();
-        said = said.Length > LongestSummarized ? said[..LongestSummarized] : said;
         return speaker.Trim().Length == 0 ? said : $"Speaking: {speaker.Trim()}\n{said}";
+    }
+
+    // Every piece of a side to summarize, each a prompt of its own naming who spoke, together the whole text.
+    public static IReadOnlyList<string> Prompts(string text, string speaker = "")
+        => Pieces(text).Select(piece => Prompt(piece, speaker)).ToArray();
+
+    // The text in pieces of at most PieceLength, each ending at the last line break, or failing that the last space, inside the length.
+    public static IReadOnlyList<string> Pieces(string text)
+    {
+        string rest = (text ?? string.Empty).Trim();
+        var pieces = new List<string>();
+        while (rest.Length > PieceLength)
+        {
+            int cut = rest.LastIndexOf('\n', PieceLength);
+            if (cut <= 0)
+                cut = rest.LastIndexOf(' ', PieceLength);
+            if (cut <= 0)
+                cut = PieceLength;
+            pieces.Add(rest[..cut].Trim());
+            rest = rest[cut..].Trim();
+        }
+        if (rest.Length > 0)
+            pieces.Add(rest);
+        return pieces;
     }
 
     // The model's reply as the summary kept: its facts one to a line, a heading line such as "Salient facts:" left out, and empty when it found no fact.

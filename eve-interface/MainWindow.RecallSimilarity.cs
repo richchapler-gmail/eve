@@ -17,6 +17,7 @@ public sealed partial class MainWindow
     private RecallPrecedingTurns.Version? _recallPrecedingTurns;
     private RecallRankSetting.Version? _recallRarityBar;
     private RecallRankSetting.Version? _recallPackDeviations;
+    private RecallRankSetting.Version? _recallPackedChunks;
 
     // The reason every save from this page writes, since the page asks for none.
     private const string SavedOnEnrichSettings = "saved on Enrich, Settings";
@@ -52,6 +53,8 @@ public sealed partial class MainWindow
             _recallRarityBar = RecallRankSetting.RarityBar.Read(KustoTable.Read(rarityBody));
             string deviationsBody = await _graphStore.QueryAsync(RecallRankSetting.PackDeviations.LiveQuery, cancellationToken).ConfigureAwait(true);
             _recallPackDeviations = RecallRankSetting.PackDeviations.Read(KustoTable.Read(deviationsBody));
+            string chunksBody = await _graphStore.QueryAsync(RecallRankSetting.PackedChunks.LiveQuery, cancellationToken).ConfigureAwait(true);
+            _recallPackedChunks = RecallRankSetting.PackedChunks.Read(KustoTable.Read(chunksBody));
         }
         catch (Exception exception)
         {
@@ -72,6 +75,8 @@ public sealed partial class MainWindow
 
         RecallPackDeviationsSlider.Text = (_recallPackDeviations?.Value ?? RecallRankSetting.PackDeviations.Default).ToString("0.####", CultureInfo.InvariantCulture);
 
+        RecallPackedChunksSlider.Text = (_recallPackedChunks?.Value ?? RecallRankSetting.PackedChunks.Default).ToString("0", CultureInfo.InvariantCulture);
+
         RecallThresholdSlider.Text = (_recallSimilarity?.Threshold ?? RecallSimilarity.Default).ToString("0.####", CultureInfo.InvariantCulture);
 
         RecallHistoryTextBlock.Text = RecallSettingHistory.Line(
@@ -82,6 +87,7 @@ public sealed partial class MainWindow
             new("the assistant's weight", _recallEveWeight?.Timestamp, _recallEveWeight?.Source ?? string.Empty),
             new("rarity bar", _recallRarityBar?.Timestamp, _recallRarityBar?.Source ?? string.Empty),
             new("pack deviations", _recallPackDeviations?.Timestamp, _recallPackDeviations?.Source ?? string.Empty),
+            new("most chunks packed", _recallPackedChunks?.Timestamp, _recallPackedChunks?.Source ?? string.Empty),
         ], at => DisplayClock.Format(at, "yyyy-MM-dd HH:mm"));
     }
 
@@ -99,6 +105,7 @@ public sealed partial class MainWindow
         bool beforeChanged = !RecallPrecedingTurns.IsUnchanged(RecallPrecedingTurnsSlider.Text, _recallPrecedingTurns);
         bool rarityChanged = !RecallRankSetting.RarityBar.IsUnchanged(RecallRarityBarSlider.Text, _recallRarityBar);
         bool deviationsChanged = !RecallRankSetting.PackDeviations.IsUnchanged(RecallPackDeviationsSlider.Text, _recallPackDeviations);
+        bool chunksChanged = !RecallRankSetting.PackedChunks.IsUnchanged(RecallPackedChunksSlider.Text, _recallPackedChunks);
         bool thresholdChanged = !(double.TryParse(RecallThresholdSlider.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double typedThreshold)
             && Math.Abs((_recallSimilarity?.Threshold ?? RecallSimilarity.Default) - typedThreshold) < 0.0001);
 
@@ -108,14 +115,16 @@ public sealed partial class MainWindow
         int before = 0;
         double rarity = 0;
         double deviations = 0;
-        string? problem = !thresholdChanged && !capChanged && !weightChanged && !beforeChanged && !rarityChanged && !deviationsChanged
+        double chunks = 0;
+        string? problem = !thresholdChanged && !capChanged && !weightChanged && !beforeChanged && !rarityChanged && !deviationsChanged && !chunksChanged
             ? "Nothing was saved: every value is the one already live."
             : (thresholdChanged ? RecallSimilarity.Problem(RecallThresholdSlider.Text, SavedOnEnrichSettings, _recallSimilarity, out threshold) : null)
               ?? (capChanged ? RecallPackedTurns.Problem(RecallPackedTurnsSlider.Text, SavedOnEnrichSettings, out cap) : null)
               ?? (weightChanged ? RecallEveWeight.Problem(RecallEveWeightSlider.Text, SavedOnEnrichSettings, out weight) : null)
               ?? (beforeChanged ? RecallPrecedingTurns.Problem(RecallPrecedingTurnsSlider.Text, SavedOnEnrichSettings, out before) : null)
               ?? (rarityChanged ? RecallRankSetting.RarityBar.Problem(RecallRarityBarSlider.Text, SavedOnEnrichSettings, out rarity) : null)
-              ?? (deviationsChanged ? RecallRankSetting.PackDeviations.Problem(RecallPackDeviationsSlider.Text, SavedOnEnrichSettings, out deviations) : null);
+              ?? (deviationsChanged ? RecallRankSetting.PackDeviations.Problem(RecallPackDeviationsSlider.Text, SavedOnEnrichSettings, out deviations) : null)
+              ?? (chunksChanged ? RecallRankSetting.PackedChunks.Problem(RecallPackedChunksSlider.Text, SavedOnEnrichSettings, out chunks) : null);
 
         if (problem is not null)
         {
@@ -149,6 +158,10 @@ public sealed partial class MainWindow
             if (deviationsChanged)
                 await _graphStore.ExecuteCommandAsync(
                     RecallRankSetting.PackDeviations.AppendCommand(deviations, SavedOnEnrichSettings, DateTimeOffset.UtcNow),
+                    CancellationToken.None).ConfigureAwait(true);
+            if (chunksChanged)
+                await _graphStore.ExecuteCommandAsync(
+                    RecallRankSetting.PackedChunks.AppendCommand(Math.Round(chunks), SavedOnEnrichSettings, DateTimeOffset.UtcNow),
                     CancellationToken.None).ConfigureAwait(true);
 
             // Re-read so the pane shows what the table now answers with, not what was typed.

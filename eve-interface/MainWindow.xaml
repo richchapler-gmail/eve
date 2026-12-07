@@ -2100,6 +2100,15 @@
                                                 FontSize="{StaticResource HintFontSize}" Opacity="0.65" Foreground="Black" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="560" />
                                         </StackPanel>
                                     </Border>
+                                    <Border Background="{StaticResource CalloutBrush}" BorderBrush="{StaticResource CalloutBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7">
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <TextBlock Text="Most chunks packed" Width="190" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
+                                            <controls:SettingSlider x:Name="RecallPackedChunksSlider" VerticalAlignment="Center" Maximum="50" Minimum="1" Step="1" />
+                                            <TextBlock
+                                                Text="The closest chunks packed in place of transcripts. High packs more facts. Low keeps the prompt short."
+                                                FontSize="{StaticResource HintFontSize}" Opacity="0.65" Foreground="Black" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="560" />
+                                        </StackPanel>
+                                    </Border>
                                     <TextBlock x:Name="RecallHistoryTextBlock" FontSize="{StaticResource HintFontSize}" Opacity="0.65" Foreground="Black" TextWrapping="Wrap" />
                                     <TextBlock x:Name="RecallStatusTextBlock" FontSize="{StaticResource BodyFontSize}" Foreground="Black" TextWrapping="Wrap" />
                                 </StackPanel>
