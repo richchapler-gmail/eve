@@ -800,8 +800,8 @@ public sealed class TurnRecordTests
         Assert.Null(eve.Data.ActingUser.FromSaved(null));
     }
 
-    // An MCP turn's bar is enrich_prompt's, read from the steps its kept Packed Prompt lists: Enrich as one stage, its steps beside it, the three
-    // slowest said; a Packed Prompt with no timing draws no bar.
+    // An MCP turn's bar is enrich_prompt's, read from the steps its kept Packed Prompt lists, each step a piece in the order it started and the
+    // waits between them blank; a Packed Prompt with no timing draws no bar. What ran after the turn says how long it took, or that it is pending.
     [Fact]
     public void An_mcp_turns_bar_is_read_from_its_packed_prompts_steps()
     {
@@ -810,10 +810,11 @@ public sealed class TurnRecordTests
 
         var turn = new RecordedTurnTiming(null, TurnTimingAnalysis.FromEnrichSteps(kept));
 
-        var piece = Assert.Single(TurnTimingAnalysis.Bar(turn, pixelsPerSecond: 100));
-        Assert.Equal((TurnTimings.Enrich, 617.1), (piece.Stage, Math.Round(piece.Width, 1)));
-        Assert.Equal("query transcripts 2.3 s, embed prompt 1.3 s, recall turns 1.3 s", TurnTimingAnalysis.EnrichSlowest(turn));
-        Assert.Equal(6171, TurnTimingAnalysis.BarMs(turn)); // no answer on its clock, so the page scales the bar to Enrich
+        Assert.Equal(new[] { "embed prompt", "recall turns", "", "query transcripts", "", "pack prompt" }, TurnTimingAnalysis.Bar(turn, pixelsPerSecond: 100).Select(piece => piece.Stage));
+        Assert.Equal(6165, TurnTimingAnalysis.BarMs(turn)); // no answer on its clock, so the page scales the bar to its last step's end
         Assert.Empty(TurnTimingAnalysis.FromEnrichSteps("how many dogs"));
+        var said = new DateTimeOffset(2026, 12, 7, 14, 0, 0, TimeSpan.Zero);
+        Assert.Equal("summarize and embed 12.5 s", TurnTimingAnalysis.AfterTheTurn(said, said.AddSeconds(12.5)).Value);
+        Assert.Equal("summarize and embed pending", TurnTimingAnalysis.AfterTheTurn(said, null).Value);
     }
 }

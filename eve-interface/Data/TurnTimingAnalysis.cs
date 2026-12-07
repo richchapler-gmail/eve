@@ -208,9 +208,6 @@ timedTurns
                 : $"{silences.Length}, {Seconds(silences.Sum(span => span.Ms))} in all"));
         }
 
-        if (StageSpans(turn).All(span => span.Stage == TurnTimings.Enrich) && EnrichSlowest(turn) is { } slowest)
-            parts.Add(new("Slowest", slowest));
-
         if (turn.Before is { } before)
         {
             string transcribe = before.TranscribeMs is { } ms ? $", transcribe {Seconds(ms)}" : string.Empty;
@@ -221,7 +218,8 @@ timedTurns
     }
 
     // An MCP turn's time is enrich_prompt's, read from the steps its kept Packed Prompt lists, "• query transcripts: 2329 ms (872–3201)" under
-    // "Took 6171 ms": Enrich as the bar's one stage, its steps beside it, since they run side by side and a bar of them would read as a queue.
+    // "Took 6171 ms": each step a piece of the bar, so where the time went is read from the bar itself; steps that ran side by side show as the
+    // one each gave way to.
     private static readonly System.Text.RegularExpressions.Regex EnrichStep = new(@"^[•\s]*(?<name>[^:]+): (?<ms>\d+) ms \((?<start>\d+)[–-](?<end>\d+)\)$");
     private static readonly System.Text.RegularExpressions.Regex EnrichTook = new(@"^Took (?<ms>\d+) ms$");
 
@@ -237,18 +235,16 @@ timedTurns
             else if (took is not null && EnrichStep.Match(line) is { Success: true } step)
             {
                 long start = long.Parse(step.Groups["start"].Value, CultureInfo.InvariantCulture);
-                steps.Add(new TimingSpan(TurnTimings.Enrich, step.Groups["name"].Value.Trim(), start, long.Parse(step.Groups["ms"].Value, CultureInfo.InvariantCulture)));
+                steps.Add(new TimingSpan(step.Groups["name"].Value.Trim(), string.Empty, start, long.Parse(step.Groups["ms"].Value, CultureInfo.InvariantCulture)));
             }
         }
-        return took is long ms ? [new TimingSpan(TurnTimings.Enrich, string.Empty, 0, ms), .. steps] : [];
+        return took is null ? [] : steps;
     }
 
-    // enrich_prompt's three slowest steps, "query transcripts 2.3 s, embed prompt 1.3 s, recall turns 0.8 s", for a turn whose Enrich they fill.
-    public static string? EnrichSlowest(RecordedTurnTiming turn)
-    {
-        var steps = (turn.Spans ?? []).Where(span => span.Stage == TurnTimings.Enrich && span.Step.Length > 0).OrderByDescending(span => span.Ms).Take(3).ToArray();
-        return steps.Length == 0 ? null : string.Join(", ", steps.Select(span => $"{span.Step} {Seconds(span.Ms)}"));
-    }
+    // What ran after the turn without its answer waiting, fired when it was recorded: embed_turn's summaries, chunks and vectors, done when its
+    // row landed again, pending until then.
+    public static HeaderedPart AfterTheTurn(DateTimeOffset said, DateTimeOffset? summarizedAt)
+        => new("After the turn", summarizedAt is { } done ? $"summarize and embed {Seconds((long)Math.Max(0, (done - said).TotalMilliseconds))}" : "summarize and embed pending");
 
     public static string Measures(RecordedTurnTiming turn)
         => string.Join(" · ", MeasureParts(turn).Select(part => $"{part.Header}: {part.Value}"));

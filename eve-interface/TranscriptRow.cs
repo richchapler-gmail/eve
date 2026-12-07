@@ -23,6 +23,7 @@ public sealed class TranscriptRow
     private TranscriptRow(TranscriptExchange exchange, double pixelsPerSecond, TimeSpan? usual)
     {
         _usual = usual;
+        _after = TurnTimingAnalysis.AfterTheTurn(exchange.Timestamp, exchange.SummarizedAt);
         Timestamp = exchange.Timestamp;
         Prompt = exchange.Prompt;
         PackedPrompt = exchange.PackedPrompt;
@@ -172,6 +173,9 @@ public sealed class TranscriptRow
     // point and are left out.
     public IReadOnlyList<HeaderedPart> FooterParts { get; }
 
+    // What was fired after the turn and how long it took, or that it is still running.
+    private readonly HeaderedPart _after;
+
     // The footer shows only when it holds something, so a claude.ai turn with nothing to add ends at its Response Summary.
     public Visibility FooterVisibility => FooterParts.Count > 0 || Timing.HasTimings || SummarizeVisibility == Visibility.Visible
         ? Visibility.Visible : Visibility.Collapsed;
@@ -184,6 +188,7 @@ public sealed class TranscriptRow
         if (!string.IsNullOrWhiteSpace(Analyze))
             parts.Add(new(TurnTimingAnalysis.DisplayName(TurnTimings.Analyze), Analyze));
         parts.AddRange(TurnTimingAnalysis.TimingParts(Timing));
+        parts.Add(_after);
 
         return parts;
     }
