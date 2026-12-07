@@ -148,18 +148,37 @@ timedTurns
         return took is null ? [] : steps;
     }
 
-    // The steps the answer waited on, each named with its time, for the chart that orders them longest first.
-    public static IReadOnlyList<ChartPart> RealTimeSteps(RecordedTurnTiming? turn)
-        => StageSpans(turn).Where(span => span.Ms > 0).Select(span => new ChartPart($"{DisplayName(span.Stage)} {Seconds(span.Ms)}", span.Ms)).ToArray();
-
-    public static string RealTimeTitle(RecordedTurnTiming? turn) => $"Real time: {Seconds(BarMs(turn))}";
-
-    // What ran after the answer, a step once it has landed and none while it is pending.
-    public static IReadOnlyList<ChartPart> AsyncSteps(DateTimeOffset said, DateTimeOffset? summarizedAt)
-        => summarizedAt is { } done ? [new ChartPart($"summarize and embed {Seconds(Took(said, done))}", Took(said, done))] : [];
-
-    public static string AsyncTitle(DateTimeOffset said, DateTimeOffset? summarizedAt)
-        => summarizedAt is { } done ? $"Async: {Seconds(Took(said, done))}" : "Async: pending";
+    // A turn's time on one clock: what the answer waited on, then what ran after it, each step where it ran, so the two rows share their axis.
+    // Real time ends when enrich_prompt kept the Packed Prompt, or, where that is not kept apart, when the turn was recorded; a step that began
+    // inside the one before it is drawn from that one's end, so the row reads as what the turn was waiting on.
+    public static TurnTimeline Timeline(RecordedTurnTiming? turn, DateTimeOffset said, DateTimeOffset? summarizedAt, DateTimeOffset? packedPromptAt)
+    {
+        long realMs = BarMs(turn);
+        long clockStart = ClockStart(turn);
+        DateTimeOffset start = (packedPromptAt ?? said).AddMilliseconds(-realMs);
+        var real = new List<TimelineStep>();
+        long at = 0;
+        foreach (var span in StageSpans(turn).Where(span => span.Stage != TurnTimings.Deliver))
+        {
+            long from = Math.Max(span.StartMs - clockStart, at);
+            long to = Math.Min(span.StartMs - clockStart + span.Ms, realMs);
+            if (to > from)
+                real.Add(new TimelineStep(DisplayName(span.Stage), from, to - from));
+            at = Math.Max(at, to);
+        }
+        var after = new List<TimelineStep>();
+        if (summarizedAt is { } done)
+        {
+            long from = Math.Max(realMs, (long)(said - start).TotalMilliseconds);
+            long to = Math.Max(from, (long)(done - start).TotalMilliseconds);
+            after.Add(new TimelineStep("summarize and embed", from, to - from));
+        }
+        return new TurnTimeline(start,
+        [
+            new TimelineRow($"Real time: {Seconds(realMs)}", real),
+            new TimelineRow(summarizedAt is { } finished ? $"Async: {Seconds(Took(said, finished))}" : "Async: pending", after),
+        ]);
+    }
 
     private static long Took(DateTimeOffset said, DateTimeOffset done) => (long)Math.Max(0, (done - said).TotalMilliseconds);
 
@@ -233,6 +252,15 @@ timedTurns
             : owner[name] is JsonValue other && other.TryGetValue(out double real) ? (long)Math.Round(real)
             : null;
 }
+
+// A turn's time on one clock: where its axis starts, and its rows, Real time then Async.
+public sealed record TurnTimeline(DateTimeOffset Start, IReadOnlyList<TimelineRow> Rows);
+
+// One row of a turn's time: its title with its total, and its steps.
+public sealed record TimelineRow(string Title, IReadOnlyList<TimelineStep> Steps);
+
+// One step on the clock: its name, where it began after the axis' start and how long it ran, both in milliseconds.
+public sealed record TimelineStep(string Name, long StartMs, long Ms);
 
 // One part of a bar chart: its label, as the legend reads it, and its size, which orders it and sets its width.
 public sealed record ChartPart(string Label, long Value);

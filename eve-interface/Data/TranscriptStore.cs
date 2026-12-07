@@ -192,6 +192,7 @@ public sealed class TranscriptStore
                 Source = row.Text("Source") ?? string.Empty,
                 UserId = row.Text("UserId") ?? string.Empty,
                 SummarizedAt = row.Time("SummarizedAt"),
+                PackedPromptAt = row.Time("PackedPromptAt"),
                 PromptChunks = Chunks.Read(row.Raw("PromptChunks")),
                 TurnSummary = row.Text("TurnSummary") ?? string.Empty,
                 ResponseChunks = Chunks.Read(row.Raw("ResponseChunks")),
@@ -284,6 +285,9 @@ public sealed record TranscriptExchange(
     public string UserId { get; init; } = string.Empty;
     // When the row holding a summary's vector landed, so how long summarizing takes is measured from the turns themselves.
     public DateTimeOffset? SummarizedAt { get; init; }
+
+    // When enrich_prompt kept the turn's Packed Prompt, the end of its real time; null for a turn whose Packed Prompt is on its own row.
+    public DateTimeOffset? PackedPromptAt { get; init; }
 
     // Each speaker's summary a chunk a row, from Chunks; none for a turn summarized before the table, which shows its one-line summary.
     public IReadOnlyList<ChunkShown> PromptChunks { get; init; } = [];

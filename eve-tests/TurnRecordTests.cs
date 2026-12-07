@@ -714,7 +714,7 @@ public sealed class TurnRecordTests
 
     // An MCP turn's time is enrich_prompt's, read from the steps its kept Packed Prompt lists; a Packed Prompt with no timing has none. What ran after the turn says how long it took, or that it is pending.
     [Fact]
-    public void An_mcp_turns_bar_is_read_from_its_packed_prompts_steps()
+    public void An_mcp_turns_time_is_read_from_its_packed_prompts_steps_on_one_clock_with_async()
     {
         string kept = "===== Packed Prompt: sent to the model, 12 characters =====\nhow many dogs\n----------------------------\nTook 6171 ms\n"
             + "• query transcripts: 2340 ms (1319–3659)\n• embed prompt: 1293 ms (5–1298)\n• recall turns: 1279 ms (20–1299)\n• pack prompt: 40 ms (6130–6170)";
@@ -724,11 +724,16 @@ public sealed class TurnRecordTests
         Assert.Equal(6165, TurnTimingAnalysis.BarMs(turn)); // no answer on its clock, so the page scales the bar to its last step's end
         Assert.Empty(TurnTimingAnalysis.FromEnrichSteps("how many dogs"));
         var said = new DateTimeOffset(2026, 12, 7, 14, 0, 0, TimeSpan.Zero);
-        Assert.Equal(("Async: 12.5 s", "summarize and embed 12.5 s"), (TurnTimingAnalysis.AsyncTitle(said, said.AddSeconds(12.5)), Assert.Single(TurnTimingAnalysis.AsyncSteps(said, said.AddSeconds(12.5))).Label));
-        Assert.Equal("Async: pending", TurnTimingAnalysis.AsyncTitle(said, null));
-        Assert.Empty(TurnTimingAnalysis.AsyncSteps(said, null));
-        Assert.Equal(new[] { "query transcripts 2.3 s", "embed prompt 1.3 s", "recall turns 1.3 s", "pack prompt 0.0 s" },
-            TurnTimingAnalysis.RealTimeSteps(turn).OrderByDescending(step => step.Value).Select(step => step.Label));
-        Assert.Equal("Real time: 6.2 s", TurnTimingAnalysis.RealTimeTitle(turn));
+        var timeline = TurnTimingAnalysis.Timeline(turn, said, said.AddSeconds(12.5), packedPromptAt: said.AddSeconds(-1));
+
+        Assert.Equal(said.AddSeconds(-1).AddMilliseconds(-6165), timeline.Start); // real time ends when the Packed Prompt was kept
+        Assert.Equal(new[] { "Real time: 6.2 s", "Async: 12.5 s" }, timeline.Rows.Select(row => row.Title));
+        // a step that began inside the one before is drawn from its end, so recall turns keeps only what it ran past embed prompt
+        Assert.Equal(new[] { ("embed prompt", 0L, 1293L), ("recall turns", 1293L, 1L), ("query transcripts", 1314L, 2340L), ("pack prompt", 6125L, 40L) },
+            timeline.Rows[0].Steps.Select(step => (step.Name, step.StartMs, step.Ms)));
+        // Async starts when the turn was recorded, on the same clock
+        Assert.Equal(("summarize and embed", 7165L, 12500L), timeline.Rows[1].Steps.Select(step => (step.Name, step.StartMs, step.Ms)).Single());
+        var pending = TurnTimingAnalysis.Timeline(turn, said, null, null);
+        Assert.Equal(("Async: pending", 0), (pending.Rows[1].Title, pending.Rows[1].Steps.Count));
     }
 }

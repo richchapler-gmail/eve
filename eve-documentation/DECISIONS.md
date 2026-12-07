@@ -3442,10 +3442,11 @@ two runs' rows at random, so recall and the page read a mix of old and new rules
 ## decision-every-bar-chart-is-one-barchart
 
 Every stacked bar in the app draws through Controls/BarChart, which hands the drawing to LiveCharts2 (MIT, LiveChartsCore.SkiaSharpView.WinUI)
-rather than laying out its own pieces: one bar of the parts biggest first, in even shades of one blue from dark to light, on white, with each
-part named and its amount in one legend line under the bar and on hover. The order carries the reading, what took longest and what took
-nothing, so labels are not placed over their pieces and need no lines down to them. A turn's time is two of them on its Transcript row, Real
-time and Async; a lexicon's words and GeoNames' places by type draw through TypesChart, which only names the parts.
+rather than laying out its own pieces: one bar of the parts biggest first, on white, each in ChartPalette's next colour, ten muted hues far
+enough apart to tell neighbours apart, with each part named and its amount in one wrapping legend line under the bar and on hover. Shades of
+one blue were tried first and could not be told apart. A turn's time is one TimelineChart, Real time above Async on one axis of clock
+times, so what ran after the answer reads against what it waited on; Real time ends when enrich_prompt kept the Packed Prompt, or when the
+turn was recorded where that is not kept apart. A lexicon's words and GeoNames' places by type draw through TypesChart, which only names the parts.
 
 What breaks if undone: each chart would choose its own colours, order and labels again, and hand-placed labels climb rows over a narrow
 piece, which cost the vertical space the legend line saves.

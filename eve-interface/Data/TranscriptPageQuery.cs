@@ -72,18 +72,18 @@ TranscriptPage
 | project Timestamp, ConversationId, ExchangeId, TurnId, Prompt, PackedPrompt, Response, PackerVersion, PackedPromptChars, UserDisplayName, UserId, PromptInterpretationKey, Model, Channel, Analyze,
     AppVersion, Source, PromptToAnswerMs, TimingSpans, BeforeTheClock, InputTokens, CacheReadTokens, OutputTokens,
     PromptSummary, ResponseSummary, PromptVector, ResponseVector, PromptSummaryVector, ResponseSummaryVector,
-    PromptVectorStart, ResponseVectorStart, PromptSummaryVectorStart, ResponseSummaryVectorStart, SummarizedAt, PromptChunks, ResponseChunks, TurnSummary";
+    PromptVectorStart, ResponseVectorStart, PromptSummaryVectorStart, ResponseSummaryVectorStart, SummarizedAt, PromptChunks, ResponseChunks, TurnSummary, PackedPromptAt";
     }
 
     // A turn whose row has no Packed Prompt, as a claude.ai turn's never does, shows what enrich_prompt kept for the same person's same words,
-    // the latest kept before the turn; found for the page's rows only, after the page is cut.
+    // the latest kept before the turn, and when it was kept, which is when the turn's real time ended; found for the page's rows only.
     private static readonly string SavedPackedPrompts = $@"TranscriptPage
     | where isempty(PackedPrompt)
     | project ExchangeId, UserId, Prompt = trim(@'\s+', Prompt), Timestamp
     | join kind=inner ({EveTables.PackedPrompts} | project UserId, Prompt = trim(@'\s+', Prompt), SavedPackedPrompt = PackedPrompt, Created) on UserId, Prompt
     | where Created <= Timestamp + 1m
     | summarize arg_max(Created, SavedPackedPrompt) by ExchangeId
-    | project ExchangeId, SavedPackedPrompt";
+    | project ExchangeId, SavedPackedPrompt, PackedPromptAt = Created";
 
     // Each page turn's chunks, each speaker's as a list of its place, words and vector's first numbers, and the turn's summary apart; a turn
     // summarized again keeps only its last summarizing's chunks, Chunks.LatestWrite.

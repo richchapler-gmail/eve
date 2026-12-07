@@ -46,10 +46,7 @@ public sealed class TranscriptRow
         (AskedSummary, AnsweredSummary) = TurnSummary.Halves(exchange.TurnSummary);
         ResponseChunks = exchange.ResponseChunks;
         Vectors = exchange.Vectors;
-        RealTimeSteps = TurnTimingAnalysis.RealTimeSteps(exchange.Timing);
-        RealTimeTitle = TurnTimingAnalysis.RealTimeTitle(exchange.Timing);
-        AsyncSteps = TurnTimingAnalysis.AsyncSteps(exchange.Timestamp, exchange.SummarizedAt);
-        AsyncTitle = TurnTimingAnalysis.AsyncTitle(exchange.Timestamp, exchange.SummarizedAt);
+        Timeline = TurnTimingAnalysis.Timeline(exchange.Timing, exchange.Timestamp, exchange.SummarizedAt, exchange.PackedPromptAt);
         FooterParts = BuildFooterParts();
     }
 
@@ -167,11 +164,8 @@ public sealed class TranscriptRow
     // The headline and its bar beside the prompt, to the page's one scale.
     public string Headline => TurnTimingAnalysis.Seconds(TurnTimingAnalysis.AnswerMs(Timing));
 
-    // Two charts of where the time went: what the answer waited on, and what ran after it.
-    public IReadOnlyList<ChartPart> RealTimeSteps { get; }
-    public string RealTimeTitle { get; }
-    public IReadOnlyList<ChartPart> AsyncSteps { get; }
-    public string AsyncTitle { get; }
+    // Where the turn's time went on one clock: what the answer waited on, and what ran after it.
+    public TurnTimeline Timeline { get; }
 
     public Visibility TimingVisibility => Timing.HasTimings ? Visibility.Visible : Visibility.Collapsed;
 
