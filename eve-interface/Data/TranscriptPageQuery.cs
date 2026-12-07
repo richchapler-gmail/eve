@@ -72,7 +72,7 @@ TranscriptPage
 | project Timestamp, ConversationId, ExchangeId, TurnId, Prompt, PackedPrompt, Response, PackerVersion, PackedPromptChars, UserDisplayName, UserId, PromptInterpretationKey, Model, Channel, Analyze,
     AppVersion, Source, PromptToAnswerMs, TimingSpans, BeforeTheClock, InputTokens, CacheReadTokens, OutputTokens,
     PromptSummary, ResponseSummary, PromptVector, ResponseVector, PromptSummaryVector, ResponseSummaryVector,
-    PromptVectorStart, ResponseVectorStart, PromptSummaryVectorStart, ResponseSummaryVectorStart, SummarizedAt, PromptChunks, ResponseChunks";
+    PromptVectorStart, ResponseVectorStart, PromptSummaryVectorStart, ResponseSummaryVectorStart, SummarizedAt, PromptChunks, ResponseChunks, TurnSummary";
     }
 
     // A turn whose row has no Packed Prompt, as a claude.ai turn's never does, shows what enrich_prompt kept for the same person's same words,
@@ -85,14 +85,15 @@ TranscriptPage
     | summarize arg_max(Created, SavedPackedPrompt) by ExchangeId
     | project ExchangeId, SavedPackedPrompt";
 
-    // Each page turn's chunks, each speaker's as a list of its place, words and vector's first numbers; a turn summarized again keeps
-    // the latest of each place.
+    // Each page turn's chunks, each speaker's as a list of its place, words and vector's first numbers, and the turn's summary apart; a turn
+    // summarized again keeps the latest of each place.
     private static readonly string PageChunks = $@"{EveTables.Chunks}
     | where TranscriptId in ((TranscriptPage | project TurnId))
     | summarize arg_max(Created, Chunk, Embedding, Kind) by TranscriptId, Author, Position
     | extend Item = bag_pack('Position', Position, 'Chunk', Chunk, 'Kind', Kind, 'VectorStart', {VectorStart("Embedding")})
-    | summarize PromptChunks = make_list_if(Item, Author in ('{TranscriptLanes.TurnSummaryAuthor}', '{TranscriptLanes.UserSummaryAuthor}')),
-        ResponseChunks = make_list_if(Item, Author == '{TranscriptLanes.EveSummaryAuthor}') by TurnId = TranscriptId";
+    | summarize PromptChunks = make_list_if(Item, Author == '{TranscriptLanes.UserSummaryAuthor}'),
+        ResponseChunks = make_list_if(Item, Author == '{TranscriptLanes.EveSummaryAuthor}'),
+        TurnSummary = take_anyif(Chunk, Author == '{TranscriptLanes.TurnSummaryAuthor}') by TurnId = TranscriptId";
 
     // A vector's first two numbers as the Cache page shows them, empty where there is no vector.
     private static string VectorStart(string column)

@@ -1509,7 +1509,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <!-- The page bar: Copy, then Refresh, last as on every bar, at the left; the search at the right; what was read is on the footer's line. -->
-                <Border Background="{StaticResource BarBrush}" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,6">
+                <Border Style="{StaticResource PageBarFrameStyle}">
                     <controls:PageBar>
                         <Button x:Name="CopyTranscriptsButton" Style="{StaticResource StandardButtonStyle}" Click="CopyTranscriptsButton_Click" AutomationProperties.Name="Copy">
                             <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8C8;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Copy" VerticalAlignment="Center" /></StackPanel>
@@ -1594,7 +1594,7 @@
                                 </Grid>
 
                                 <!-- A box expanded past 280 scrolls inside itself, so a long Packed Prompt never pushes the page out of reach. -->
-                                <!-- Prompt and its summary, the Packed Prompt, then Response and its summary, each one line in a white box that expands when pressed, its label
+                                <!-- Prompt, what the turn's summary says was asked, its chunks, the Packed Prompt, then Response, what was answered and its chunks, each one line in a white box that expands when pressed, its label
                                      to the left and at the box's right end its vector's first numbers, or pending, for every text eve vectorizes, so each box is one line until pressed. -->
                                 <Grid Grid.Row="1" ColumnSpacing="8" RowSpacing="4">
                                     <Grid.ColumnDefinitions>
@@ -1602,6 +1602,8 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
@@ -1616,8 +1618,12 @@
                                             <TextBlock Grid.Column="1" VerticalAlignment="Top" Text="{Binding Vectors.PromptCell}" FontFamily="Consolas" FontSize="{StaticResource ChartLabelFontSize}" Foreground="{StaticResource HintBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
                                         </Grid>
                                     </Border>
-                                    <TextBlock Grid.Row="1" Text="└ Chunks" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}" Margin="4,2,0,0" ToolTipService.ToolTip="The chunks kept from the text above" />
-                                    <Border Grid.Row="1" Grid.Column="1" Background="White" CornerRadius="4" Padding="6,2,14,2" ToolTipService.ToolTip="Press to expand; press again to collapse">
+                                    <TextBlock Grid.Row="1" Text="└ Summary" Visibility="{Binding AskedSummaryVisibility}" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}" Margin="4,2,0,0" ToolTipService.ToolTip="What was asked, as the turn&#39;s summary restates it" />
+                                    <Border Grid.Row="1" Grid.Column="1" Visibility="{Binding AskedSummaryVisibility}" Background="White" CornerRadius="4" Padding="6,2,14,2">
+                                        <TextBlock Text="{Binding AskedSummary}" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="Black" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                    </Border>
+                                    <TextBlock Grid.Row="2" Text="└ Chunks" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}" Margin="4,2,0,0" ToolTipService.ToolTip="The chunks kept from the text above" />
+                                    <Border Grid.Row="2" Grid.Column="1" Background="White" CornerRadius="4" Padding="6,2,14,2" ToolTipService.ToolTip="Press to expand; press again to collapse">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ProgressRing Width="12" Height="12" MinWidth="12" MinHeight="12" IsActive="True" Margin="0,3,6,0" VerticalAlignment="Top" Visibility="{Binding PromptSummarizingVisibility}" />
@@ -1631,20 +1637,24 @@
                                             <TextBlock Grid.Column="2" VerticalAlignment="Top" Visibility="{Binding PromptSummaryVectorVisibility}" Text="{Binding PromptSummaryCell}" FontFamily="Consolas" FontSize="{StaticResource ChartLabelFontSize}" Foreground="{StaticResource HintBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
                                         </Grid>
                                     </Border>
-                                    <TextBlock Grid.Row="2" Text="Packed Prompt" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}" Margin="0,2,0,0" />
-                                    <Border Grid.Row="2" Grid.Column="1" Background="White" CornerRadius="4" Padding="6,2,14,2" ToolTipService.ToolTip="Press to expand; press again to collapse">
+                                    <TextBlock Grid.Row="3" Text="Packed Prompt" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}" Margin="0,2,0,0" />
+                                    <Border Grid.Row="3" Grid.Column="1" Background="White" CornerRadius="4" Padding="6,2,14,2" ToolTipService.ToolTip="Press to expand; press again to collapse">
                                         <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled"><TextBlock local:MarkdownBoldText.Text="{Binding PackedPromptDisplay}" controls:ExpandOnPress.IsOn="True" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{Binding PackedPromptValueForeground}" TextWrapping="Wrap" IsTextSelectionEnabled="True" /></ScrollViewer>
                                     </Border>
-                                    <TextBlock Grid.Row="3" Text="Response" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}" Margin="0,2,0,0" />
-                                    <Border Grid.Row="3" Grid.Column="1" Background="White" CornerRadius="4" Padding="6,2,14,2" ToolTipService.ToolTip="Press to expand; press again to collapse">
+                                    <TextBlock Grid.Row="4" Text="Response" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}" Margin="0,2,0,0" />
+                                    <Border Grid.Row="4" Grid.Column="1" Background="White" CornerRadius="4" Padding="6,2,14,2" ToolTipService.ToolTip="Press to expand; press again to collapse">
                                         <Grid ColumnSpacing="8">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled"><TextBlock Text="{Binding ResponseDisplay}" controls:ExpandOnPress.IsOn="True" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{Binding ResponseForeground}" TextWrapping="Wrap" IsTextSelectionEnabled="True" /></ScrollViewer>
                                             <TextBlock Grid.Column="1" VerticalAlignment="Top" Text="{Binding Vectors.ResponseCell}" FontFamily="Consolas" FontSize="{StaticResource ChartLabelFontSize}" Foreground="{StaticResource HintBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
                                         </Grid>
                                     </Border>
-                                    <TextBlock Grid.Row="4" Text="└ Chunks" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}" Margin="4,2,0,0" ToolTipService.ToolTip="The chunks kept from the text above" />
-                                    <Border Grid.Row="4" Grid.Column="1" Background="White" CornerRadius="4" Padding="6,2,14,2" ToolTipService.ToolTip="Press to expand; press again to collapse">
+                                    <TextBlock Grid.Row="5" Text="└ Summary" Visibility="{Binding AnsweredSummaryVisibility}" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}" Margin="4,2,0,0" ToolTipService.ToolTip="What was answered, as the turn&#39;s summary restates it" />
+                                    <Border Grid.Row="5" Grid.Column="1" Visibility="{Binding AnsweredSummaryVisibility}" Background="White" CornerRadius="4" Padding="6,2,14,2">
+                                        <TextBlock Text="{Binding AnsweredSummary}" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="Black" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                    </Border>
+                                    <TextBlock Grid.Row="6" Text="└ Chunks" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}" Margin="4,2,0,0" ToolTipService.ToolTip="The chunks kept from the text above" />
+                                    <Border Grid.Row="6" Grid.Column="1" Background="White" CornerRadius="4" Padding="6,2,14,2" ToolTipService.ToolTip="Press to expand; press again to collapse">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ProgressRing Width="12" Height="12" MinWidth="12" MinHeight="12" IsActive="True" Margin="0,3,6,0" VerticalAlignment="Top" Visibility="{Binding ResponseSummarizingVisibility}" />
@@ -2310,7 +2320,7 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <!-- First, because questions must be loaded before anything reads them: one dark rounded line per set with what Hugging Face, the folder and Data Explorer hold, and the download and import that move it along. Selecting a set shows only its questions below. -->
-                <Border Grid.Row="0" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,6">
+                <Border Grid.Row="0" Style="{StaticResource PageBarFrameStyle}">
                     <StackPanel Spacing="6">
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
@@ -2477,7 +2487,7 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <!-- The page bar: Refresh and New Evaluation at the left; a problem, when there is one, is on the footer's line. -->
-                <Border Grid.Row="0" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,6">
+                <Border Grid.Row="0" Style="{StaticResource PageBarFrameStyle}">
                     <controls:PageBar>
                         <Button x:Name="RefreshEvaluationsButton" Style="{StaticResource StandardButtonStyle}" Click="RefreshEvaluationsButton_Click" ToolTipService.ToolTip="Read the evaluations again" AutomationProperties.Name="Refresh">
                             <StackPanel Orientation="Horizontal" Spacing="6">

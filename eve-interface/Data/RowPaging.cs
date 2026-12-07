@@ -1,13 +1,10 @@
-using System;
+﻿using System;
 
 namespace eve.Data;
 
-// How many rows a page holds, on Transcripts and Logs alike: as many whole rows as the list's height takes, so no row runs past the fold.
+// How many rows a Logs page holds: as many whole rows as the list's height takes, so no row runs past the fold; Transcript shows one turn a page.
 public static class RowPaging
 {
-    // A transcript row's height before one has been measured: the prompt, two boxes and a footer of two or three lines.
-    public const double EstimatedTranscriptRowHeight = 240;
-
     // A log row's height before one has been measured: one line of text and its padding.
     public const double EstimatedLogRowHeight = 26;
 

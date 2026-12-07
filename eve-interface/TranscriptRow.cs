@@ -43,6 +43,7 @@ public sealed class TranscriptRow
         AppVersion = exchange.AppVersion;
         ResponseSummary = exchange.ResponseSummary;
         PromptChunks = exchange.PromptChunks;
+        (AskedSummary, AnsweredSummary) = TurnSummary.Halves(exchange.TurnSummary);
         ResponseChunks = exchange.ResponseChunks;
         Vectors = exchange.Vectors;
         Pieces = TurnTimingAnalysis.Bar(exchange.Timing, pixelsPerSecond).Select(piece => new TimingBarPieceView(piece)).ToArray();
@@ -121,6 +122,12 @@ public sealed class TranscriptRow
     // Each speaker's chunks, a pill each with its own vector on its hover, wrapping across the summary's box; a turn summarized before them shows its
     // one-line summary instead.
     public IReadOnlyList<ChunkShown> PromptChunks { get; }
+
+    // The turn's summary split under each side, what was asked under Prompt and what was answered under Response.
+    public string AskedSummary { get; }
+    public string AnsweredSummary { get; }
+    public Visibility AskedSummaryVisibility => AskedSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility AnsweredSummaryVisibility => AnsweredSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public IReadOnlyList<ChunkShown> ResponseChunks { get; }
     public Visibility PromptChunksVisibility => PromptChunks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ResponseChunksVisibility => ResponseChunks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

@@ -130,6 +130,15 @@
 
     <!-- The standard button: an icon and a word at 12, 28 high, as Refresh and New Evaluation. -->
 
+    <!-- The grey frame a page's PageBar sits in, one look on every page that frames it; tight above and below, so the bar takes no more height than its controls. -->
+    <Style x:Key="PageBarFrameStyle" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource BarBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BarBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="8,2" />
+    </Style>
+
     <!-- A table's heading row and the words of a heading that is not also a filter, one look for every table. -->
     <Style x:Key="TableHeadingStyle" TargetType="Grid">
         <Setter Property="Padding" Value="6,3" />

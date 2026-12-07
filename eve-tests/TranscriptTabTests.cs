@@ -220,4 +220,13 @@ public sealed class TranscriptTabTests
             Assert.Equal(once, eve.Data.MarkdownPlainText.Strip(once));
         }
     }
+
+    // A turn's summary shows under each side: what was asked under Prompt, what was answered under Response, each without its label; a summary
+    // not in that shape is all asked.
+    [Theory]
+    [InlineData("Asked: how many dogs. Answered: three, XOXO, Moose and Blu.", "how many dogs.", "three, XOXO, Moose and Blu.")] // the shape asked for
+    [InlineData("The person said hello.", "The person said hello.", "")]                                                         // no labels
+    [InlineData("", "", "")]                                                                                                      // a turn from before summaries
+    public void A_turns_summary_shows_under_each_side(string summary, string asked, string answered)
+        => Assert.Equal((asked, answered), eve.Data.TurnSummary.Halves(summary));
 }

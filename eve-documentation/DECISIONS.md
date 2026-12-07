@@ -2426,6 +2426,7 @@ The summarizer is told who spoke, so a chunk names the person rather than "the s
 since a preference is what a later question most often asks after. Chunks wait on the prompt's vector, read only when it came in time; a vector
 that is late or fails, or a chunks read that fails, packs the turns and says why.
 - **Made with no cap, recalled with one**: making chunks and recalling them are separate; summarize_turn reads every piece of a long side, PieceLength at a time, each with room for all its chunks, so a document keeps every fact, while recall packs only the top few into the Packed Prompt
+- **Dated and owned**: the summarizer is told the day each side was said, so a chunk about what someone did, is doing or plans says when, in the past tense, and is told that what one speaker asks another to do is the other's, so eve's instructions to the person never read as eve's own plans
 
 ---
 
@@ -3429,7 +3430,8 @@ embed_turn's summarize step makes one more chunk for every turn, beside each spe
 person's name, for the whole turn in one plain line of one shape, "Asked: … Answered: …", no formatting and nothing about how the answer was made.
 It is a Chunks row of kind `summary`, Author `TurnSummary`, at Position 0, so the person's facts keep Positions 1 on; the chunk pile reads it with
 the person's own chunks, so it competes on the recall list as a chunk does, and a summary and its own transcript are never both packed. The
-Transcript page shows it first among the Prompt's chunks.
+Transcript page shows it split under each side, what was asked between Prompt and its chunks and what was answered
+between Response and its chunks.
 
 What breaks if undone: without one line in one shape, the same question asked ten times packs ten whole transcripts, each worded its own way
 and full of what was said around it, where ten summaries read alike and pack as a line each. Filing it at a Position the facts use, or under the

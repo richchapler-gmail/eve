@@ -23,14 +23,16 @@ public static class TurnSummary
     // What the model answers when the words hold no fact; read as no summary.
     public const string NoFacts = "NONE";
 
-    // The first line says who spoke, so each fact names whom it is about, and what a person thinks or wants is a fact about them; the day is kept
-    // beside each fact, not in it. eve-documentation/DECISIONS.md#decision-recall-packs-chunks-and-falls-back-to-turns
+    // The first line says who spoke and the second the day, so each fact names whom it is about and when what was done or planned was said. eve-documentation/DECISIONS.md#decision-recall-packs-chunks-and-falls-back-to-turns
     public const string Instruction =
-        "The first line says who is speaking. Break the rest of the text into its salient chunks, one per line, each a short plain sentence: the nouns, " +
+        "A line \"Speaking:\" says who is speaking and a line \"On:\" the day it was said. Break the rest of the text into its salient chunks, one per line, each a short plain sentence: the nouns, " +
         "proper nouns, places, dates and numbers a later question might ask about, in the speaker's own words for names. Name the person each chunk " +
         "is about, the speaker by their name and never as \"the speaker\" or \"the user\", and anyone else by the name the text gives them. " +
         "Begin each line with its kind and a colon: fact for something that is so, opinion for something someone thinks, preference for something " +
         "someone likes or wants, plan for something someone means to do; such as \"opinion: Alex thinks the answers would be easier to see in bold\". " +
+        "Something said about what someone did, is doing, plans or expects says when, from the day on the line \"On:\", in the past tense: " +
+        "\"On 2026-12-07 eve was working through a checklist\". Something one speaker asks or tells another to do is the other's to do: " +
+        "\"eve asked Alex to press Run\", never \"eve will press Run\". " +
         "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".";
 
     // The whole turn, both sides, restated in one line of the same shape every time, so the same question asked again is said the same way.
@@ -53,16 +55,29 @@ public static class TurnSummary
         return said.Length == 0 || string.Equals(said.TrimEnd('.'), NoFacts, StringComparison.OrdinalIgnoreCase) ? string.Empty : said;
     }
 
-    // The words to summarize, after a line naming who said them.
-    public static string Prompt(string text, string speaker = "")
+    // A summary's two halves, what was asked and what was answered, each without its label, so each shows under its own side; a summary not in
+    // that shape is all Asked.
+    public static (string Asked, string Answered) Halves(string? summary)
     {
-        string said = (text ?? string.Empty).Trim();
-        return speaker.Trim().Length == 0 ? said : $"Speaking: {speaker.Trim()}\n{said}";
+        string said = (summary ?? string.Empty).Trim();
+        int answered = said.IndexOf("Answered:", StringComparison.Ordinal);
+        string asked = (answered < 0 ? said : said[..answered]).Trim();
+        if (asked.StartsWith("Asked:", StringComparison.Ordinal))
+            asked = asked["Asked:".Length..].Trim();
+        return (asked, answered < 0 ? string.Empty : said[(answered + "Answered:".Length)..].Trim());
     }
 
-    // Every piece of a side to summarize, each a prompt of its own naming who spoke, together the whole text.
-    public static IReadOnlyList<string> Prompts(string text, string speaker = "")
-        => Pieces(text).Select(piece => Prompt(piece, speaker)).ToArray();
+    // The words to summarize, after a line naming who said them and one saying the day, so a chunk is dated where it says when.
+    public static string Prompt(string text, string speaker = "", string day = "")
+    {
+        string said = (text ?? string.Empty).Trim();
+        string head = (speaker.Trim().Length > 0 ? $"Speaking: {speaker.Trim()}\n" : string.Empty) + (day.Trim().Length > 0 ? $"On: {day.Trim()}\n" : string.Empty);
+        return head + said;
+    }
+
+    // Every piece of a side to summarize, each a prompt of its own naming who spoke and when, together the whole text.
+    public static IReadOnlyList<string> Prompts(string text, string speaker = "", string day = "")
+        => Pieces(text).Select(piece => Prompt(piece, speaker, day)).ToArray();
 
     // The text in pieces of at most PieceLength, each ending at the last line break, or failing that the last space, inside the length.
     public static IReadOnlyList<string> Pieces(string text)

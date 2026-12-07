@@ -193,6 +193,7 @@ public sealed class TranscriptStore
                 UserId = row.Text("UserId") ?? string.Empty,
                 SummarizedAt = row.Time("SummarizedAt"),
                 PromptChunks = Chunks.Read(row.Raw("PromptChunks")),
+                TurnSummary = row.Text("TurnSummary") ?? string.Empty,
                 ResponseChunks = Chunks.Read(row.Raw("ResponseChunks")),
                 PromptSummary = row.Text("PromptSummary") ?? string.Empty,
                 ResponseSummary = row.Text("ResponseSummary") ?? string.Empty,
@@ -286,6 +287,9 @@ public sealed record TranscriptExchange(
 
     // Each speaker's summary a chunk a row, from Chunks; none for a turn summarized before the table, which shows its one-line summary.
     public IReadOnlyList<ChunkShown> PromptChunks { get; init; } = [];
+
+    // The whole turn restated in one line, "Asked: … Answered: …"; empty for a turn from before summaries.
+    public string TurnSummary { get; init; } = string.Empty;
     public IReadOnlyList<ChunkShown> ResponseChunks { get; init; } = [];
 
     // A turn this young with no summary is still being summarized; one older was never sent, or failed.

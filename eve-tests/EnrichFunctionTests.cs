@@ -1187,6 +1187,11 @@ public sealed class EnrichFunctionTests
     public void The_summarizer_is_told_who_spoke(string speaker, string expected)
         => Assert.Equal(expected, eve.Data.TurnSummary.Prompt("My favorite band is the Beatles.", speaker));
 
+    // The day a side was said goes on its own line after who said it, so a chunk about what someone did or planned can say when.
+    [Fact]
+    public void The_summarizer_is_told_the_day_it_was_said()
+        => Assert.Equal("Speaking: Alex\nOn: 2026-12-07\nI am working through a checklist.", eve.Data.TurnSummary.Prompt("I am working through a checklist.", "Alex", "2026-12-07"));
+
     // Chunks are made with no cap: a long side is summarized in pieces that together hold every word, each ending at a line or a space and each
     // naming who spoke; a short side is one piece.
     [Theory]
