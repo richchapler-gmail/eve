@@ -649,12 +649,15 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <FontIcon Glyph="&#xE7BA;" FontSize="{StaticResource BodyFontSize}" Foreground="#9D5D00" VerticalAlignment="Center" />
                 <TextBlock x:Name="PendingWorkTitle" Grid.Column="1" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
                 <TextBlock x:Name="PendingWorkMessage" Grid.Column="2" FontSize="{StaticResource BodyFontSize}" Foreground="Black" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <Button x:Name="PendingWorkButton" Grid.Column="3" Style="{StaticResource StandardButtonStyle}" Height="22" Padding="8,0" FontSize="{StaticResource HintFontSize}" VerticalAlignment="Center" Click="PendingWorkButton_Click" />
-                <Button Grid.Column="4" Style="{StaticResource StandardButtonStyle}" Height="22" Padding="6,0" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                <!-- Beside Update Later while a build counts down, so it can be installed at once rather than waited for. -->
+                <Button x:Name="PendingWorkNowButton" Grid.Column="4" Content="Update Now" AutomationProperties.Name="Update Now" Visibility="Collapsed" Style="{StaticResource StandardButtonStyle}" Height="22" Padding="8,0" FontSize="{StaticResource HintFontSize}" VerticalAlignment="Center" Click="PendingWorkNowButton_Click" />
+                <Button Grid.Column="5" Style="{StaticResource StandardButtonStyle}" Height="22" Padding="6,0" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
                         Click="PendingWorkClose_Click" ToolTipService.ToolTip="Hide until there is something new" AutomationProperties.Name="Close">
                     <FontIcon Glyph="&#xE711;" FontSize="{StaticResource HintFontSize}" />
                 </Button>

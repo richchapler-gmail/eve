@@ -76,6 +76,7 @@ public sealed partial class MainWindow
         string action = work.Kind == PendingKind.Update && _updatePutOff == work.Message ? PendingWork.UpdateNow : work.Action;
         PendingWorkButton.Content = action;
         AutomationProperties.SetName(PendingWorkButton, action);
+        PendingWorkNowButton.Visibility = action == PendingWork.UpdateLater ? Visibility.Visible : Visibility.Collapsed;
         PendingWorkBar.Visibility = work.Kind != PendingKind.None ? Visibility.Visible : Visibility.Collapsed;
         CountDownToUpdate(work);
         return work.Kind;
@@ -157,6 +158,16 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) { _log.Error("Update: what the bar offered could not finish: " + ex.Message, eve.Data.LogTypes.Update); }
         await ShowPendingWorkAsync(look: false);
+    }
+
+    // Update Now beside Update Later installs the counting build at once.
+    private async void PendingWorkNowButton_Click(object sender, RoutedEventArgs e)
+    {
+        _autoUpdateTimer?.Stop();
+        _autoUpdateBuild = null;
+        PendingWorkBar.Visibility = Visibility.Collapsed;
+        try { await RunUpdateAsync(); }
+        catch (Exception ex) { _log.Error("Update: the update pressed now could not finish: " + ex.Message, eve.Data.LogTypes.Update); }
     }
 
     // Closing the bar puts a waiting build off too, so nothing installs behind a bar the owner sent away.
