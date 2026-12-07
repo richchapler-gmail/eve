@@ -10,6 +10,8 @@ namespace eve.Data;
 public sealed record RecalledChunk(string TurnId, DateTimeOffset? Said, string Chunk, double Similarity, string Kind = ChunkKinds.Fact)
 {
     public string Reason { get; init; } = string.Empty;
+    public double? WordScore { get; init; }
+    public double? PromptScore { get; init; }
 }
 
 // The chunk pile, and the Chunks block of a Packed Prompt packed before v9: each of the person's chunks scored by the prompt's words and by the whole prompt, for the
@@ -114,7 +116,7 @@ public static class ChunkRecall
                 DateTimeOffset.TryParse(chunk["said"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null,
                 chunk["chunk"]?.ToString() ?? string.Empty,
                 chunk["similarity"] is JsonValue value && value.TryGetValue(out double similarity) ? similarity : 0,
-                chunk["kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact) { Reason = chunk["reason"]?.ToString() ?? string.Empty })
+                chunk["kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact) { Reason = chunk["reason"]?.ToString() ?? string.Empty, WordScore = Score(chunk["wordScore"]), PromptScore = Score(chunk["promptScore"]) })
             .Where(chunk => chunk.Chunk.Length > 0).ToArray();
 
     public static JsonObject ToJson(RecalledChunk chunk) => new()
@@ -125,5 +127,9 @@ public static class ChunkRecall
         ["kind"] = chunk.Kind,
         ["reason"] = chunk.Reason,
         ["similarity"] = Math.Round(chunk.Similarity, 4),
+        ["wordScore"] = chunk.WordScore,
+        ["promptScore"] = chunk.PromptScore,
     };
+
+    private static double? Score(JsonNode? node) => node is JsonValue value && value.TryGetValue(out double score) ? score : null;
 }

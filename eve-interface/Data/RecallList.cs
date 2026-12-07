@@ -16,6 +16,10 @@ public sealed record ChunkCandidate(string TurnId, int Position, DateTimeOffset?
 public sealed record RecallEntry(string TurnId, int? Position, double Score, string By)
 {
     public bool IsChunk => Position is not null;
+
+    // Both comparisons it was scored by, so a reader sees the one it lost as well as the one it won.
+    public double WordScore { get; init; }
+    public double PromptScore { get; init; }
 }
 
 // What the list packed: the transcripts' turn ids in order, the chunks, and every entry over the bar with whether it was packed and why not.
@@ -65,9 +69,10 @@ public static class RecallList
         => Best(turnId, null, wordScore ?? 0, wordsBy, promptSimilarity ?? 0);
 
     private static RecallEntry Best(string turnId, int? position, double words, string wordsBy, double prompt)
-        => words >= prompt
+        => (words >= prompt
             ? new RecallEntry(turnId, position, words, $"Word Score {Text(words)}{(wordsBy.Length > 0 ? " by " + wordsBy : string.Empty)}")
-            : new RecallEntry(turnId, position, Math.Round(prompt, 4), $"prompt {Text(prompt)}");
+            : new RecallEntry(turnId, position, Math.Round(prompt, 4), $"prompt {Text(prompt)}"))
+            with { WordScore = Math.Round(words, 4), PromptScore = Math.Round(prompt, 4) };
 
     // The words that found a candidate, closest first, three at most.
     public static string WordsBy(IEnumerable<(string Noun, double Similarity)> terms)
@@ -89,7 +94,10 @@ public static class RecallList
                      .OrderByDescending(entry => entry.Score).ThenBy(entry => entry.IsChunk ? 0 : 1).ThenBy(entry => entry.TurnId, StringComparer.Ordinal))
         {
             if (entry.Score < bar)
+            {
+                listed.Add((entry, false, $"under the {Text(bar)} bar"));
                 continue;
+            }
             if (turnIds.Count + packedChunks.Count >= cap)
             {
                 listed.Add((entry, false, $"past the {cap} packed"));
@@ -103,7 +111,7 @@ public static class RecallList
                     continue;
                 }
                 var chunk = byKey[(entry.TurnId, entry.Position!.Value)];
-                packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind) { Reason = entry.By });
+                packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind) { Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore });
                 chunkTurns.Add(chunk.TurnId);
                 listed.Add((entry, true, string.Empty));
                 continue;
