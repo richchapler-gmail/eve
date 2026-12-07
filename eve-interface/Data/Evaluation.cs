@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Serialization;
@@ -32,7 +32,6 @@ public sealed record Evaluation
     [JsonPropertyOrder(10)] public string? Source { get; init; }
     [JsonPropertyOrder(11)] public DateTimeOffset SavedAt { get; init; }
     [JsonPropertyOrder(12)] public string SavedBy { get; init; } = string.Empty;
-    [JsonPropertyOrder(13)] public IReadOnlyList<EvaluationStep> Steps { get; init; } = [];
     // "Threaded" or absent, which is Unthreaded; every trial plays the evaluation the same way: eve-documentation/DECISIONS.md#decision-a-test-case-says-whether-its-turns-are-threaded
     [JsonPropertyOrder(14)] public string? Thread { get; init; }
     // Present when the questions come from a published benchmark rather than from the steps: eve-documentation/DECISIONS.md#decision-evaluations-are-data-made-in-the-app
@@ -86,27 +85,18 @@ public static class EvaluationTrials
     }
 }
 
-// One step of an evaluation. Which fields a step carries depends on its kind; the rest stay null and are not written.
+// One step a trial plays, built by PlayedSteps from a benchmark evaluation's question ids and never saved.
 public sealed record EvaluationStep
 {
     [JsonPropertyOrder(0)] public EvaluationStepKind Kind { get; init; }
-    [JsonPropertyOrder(1)] public string? Text { get; init; }
-    [JsonPropertyOrder(2)] public string? ExpectedAnswer { get; init; }
-    [JsonPropertyOrder(3)] public QuestionScoring? Scoring { get; init; }
-    [JsonPropertyOrder(4)] public IReadOnlyList<string>? MustContain { get; init; }
-    [JsonPropertyOrder(5)] public string? Rubric { get; init; }
-    [JsonPropertyOrder(6)] public string? FollowUp { get; init; }
-    [JsonPropertyOrder(7)] public int? FollowUpMaxTries { get; init; }
-    [JsonPropertyOrder(8)] public int? Minutes { get; init; }
-    [JsonPropertyOrder(9)] public EvaluationChannel? Channel { get; init; }
 
-    // The benchmark question a step plays, set only on the steps PlayedSteps builds from a benchmark evaluation, which are never saved.
-    [JsonPropertyOrder(10)] public string? QuestionId { get; init; }
+    // The benchmark question the step plays.
+    [JsonPropertyOrder(1)] public string? QuestionId { get; init; }
 
-    // Seconds a Wait holds as well as its minutes, as a benchmark's pause is set; a step written in the editor uses minutes alone.
-    [JsonPropertyOrder(11)] public int? Seconds { get; init; }
+    // Seconds a Wait holds, the evaluation's pause before a question is asked.
+    [JsonPropertyOrder(2)] public int? Seconds { get; init; }
 
-    [JsonIgnore] public TimeSpan WaitFor => TimeSpan.FromMinutes(Math.Max(0, Minutes ?? 0)) + TimeSpan.FromSeconds(Math.Max(0, Seconds ?? 0));
+    [JsonIgnore] public TimeSpan WaitFor => TimeSpan.FromSeconds(Math.Max(0, Seconds ?? 0));
 }
 
 // The memory failures an evaluation is written to provoke, plus control: a question the graph cannot answer.
@@ -133,37 +123,18 @@ public enum MemoryParameter
     Persistent
 }
 
+// A stored step of a kind no longer played, such as a hand-written evaluation's Prompt, reads as no kind (EvaluationStepKinds.Parse).
 public enum EvaluationStepKind
 {
-    Prompt,
     Question,
-    NewConversation,
-    NewSession,
     Wait,
     WaitUntilRecorded,
-    SwitchChannel,
-
-    // Empties what turns recorded, the desktop Purge's Transcripts and Graph boxes, in the function app; meant as an evaluation's first step.
-    Purge,
 
     // Writes a benchmark question's history into memory as the benchmark gives it, with no model call: eve-documentation/DECISIONS.md#decision-longmemeval-is-played-as-its-studies-play-it
     LoadHistory,
 
     // Grades the question step before it against its expected answer, one model call, after the answer is in: eve-documentation/DECISIONS.md#decision-the-response-judge-grades-each-benchmark-answer-once
     Judge
-}
-
-public enum QuestionScoring
-{
-    Exact,
-    Contains,
-    Rubric
-}
-
-public enum EvaluationChannel
-{
-    Desktop,
-    Telephone
 }
 
 // The words the Evaluations tab and the review show for each choice, in the owner's phrasing rather than the
@@ -231,31 +202,11 @@ public static class EvaluationWords
 
     public static string StepKind(EvaluationStepKind kind) => kind switch
     {
-        EvaluationStepKind.Prompt => "Prompt",
         EvaluationStepKind.Question => "Question",
-        EvaluationStepKind.NewConversation => "New conversation",
-        EvaluationStepKind.NewSession => "New session",
         EvaluationStepKind.Wait => "Wait",
         EvaluationStepKind.WaitUntilRecorded => "Wait until recorded",
-        EvaluationStepKind.SwitchChannel => "Switch channel",
-        EvaluationStepKind.Purge => "Purge",
         EvaluationStepKind.LoadHistory => "Load history",
         EvaluationStepKind.Judge => "Judge",
         _ => kind.ToString()
-    };
-
-    public static string Scoring(QuestionScoring scoring) => scoring switch
-    {
-        QuestionScoring.Exact => "exact",
-        QuestionScoring.Contains => "contains",
-        QuestionScoring.Rubric => "rubric",
-        _ => scoring.ToString()
-    };
-
-    public static string Channel(EvaluationChannel channel) => channel switch
-    {
-        EvaluationChannel.Desktop => "desktop",
-        EvaluationChannel.Telephone => "telephone",
-        _ => channel.ToString()
     };
 }

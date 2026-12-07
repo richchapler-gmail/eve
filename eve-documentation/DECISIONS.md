@@ -400,6 +400,8 @@ and the dissertation and the screen call the same trial by two names.
 
 ## decision-a-trial-purge-step-runs-the-shared-purge-in-process
 
+**Superseded in 1.2026.1206 by decision-every-evaluation-asks-a-benchmarks-questions.** No evaluation has a purge step now; a trial's own users are separate from the start, and the shared purges are the Purge page's alone.
+
 A trial's `purge` step runs `PurgeMemory`, the same runner behind `shared-purge-transcripts`,
 `shared-purge-graph`, for Transcripts and Graph, in the function app's own process rather than calling those
 functions over HTTP, so it empties exactly what the Purge page does without a second sign-in to its own
@@ -3774,6 +3776,8 @@ its length; caching Unthreaded calls raises their cost by a quarter for no reade
 
 ## decision-a-test-case-says-whether-its-turns-are-threaded
 
+**Narrowed in 1.2026.1206 by decision-every-evaluation-asks-a-benchmarks-questions.** Thread still says how every trial plays; with no written steps, a Threaded trial sends its question's whole benchmark history as the thread, and the reading of a trial's own earlier turns went with the Prompt step.
+
 A test case carries `Thread`: "Threaded" when the Testing tab's Threaded box is ticked, absent when it
 is not, which is Unthreaded. Every arm a Run plays, Ephemeral and PMA, plays the case the same way. A
 Threaded test turn is sent its own answered turns in the same conversation, Prompt and Probe steps that
@@ -3960,13 +3964,20 @@ one smaller per level; the owner wanted the evaluation on the left and its detai
 **Breaks if undone.** Run results back on the setup page mix what an evaluation is with how one run of it went, and a flat list of
 evaluations hides the nesting the dissertation's measures depend.
 
+## decision-every-evaluation-asks-a-benchmarks-questions
+
+An evaluation names a benchmark and the questions drawn from it, and nothing else; the hand-written steps that came before benchmarks, Prompt, Question with an expected answer, New conversation, New session, Switch channel, Purge and a Wait in minutes, are gone from the editor, the JSON, the rules and the function app. A trial plays four or five steps per question, built by PlayedSteps from the ids: load the history, wait until it is recorded, the pause, ask, judge. Memory lives in Data Explorer and evaluation data comes from benchmarks, so nothing about what is tested is written in code.
+- **Old rows still read**: a stored evaluation with `steps` reads with them ignored and plays nothing, which validation says; a stored TrialSteps row of a retired kind reads as no kind (EvaluationStepKinds.Parse), so an old run still draws
+- **EvaluationCategory keeps its old members**: the written categories are stored in old Evaluations rows, and the JSON reader refuses an unknown enum value, so only Benchmark is made now and the rest stay readable
+
+**Breaks if undone.** Written steps bring back a second way to say what a trial asks, one only the editor and the function app understood, with its own validation, its own turn path through run_turn and a purge inside a trial.
+
 ## decision-evaluations-are-data-made-in-the-app
 
 An evaluation is data: it is made, edited and deleted in the app, on Author, and lives only as rows in `Evaluations`. No file in
 the repository declares one and Deploy writes none; the Evaluations deploy row creates the table and checks its columns, nothing
 more. Choosing to replace decision-test-cases-are-declared-in-the-repository-and-deployed.
-- **New and Edit are one editor**: the source, empty for an evaluation
- built from steps or a LongMemEval set, then its size: Smoke Test, one question at random, run while watching; A/B Test, one of the
+- **New and Edit are one editor**: the source, a LongMemEval set or another benchmark converted to its shape, then its size: Smoke Test, one question at random, run while watching; A/B Test, one of the
  ten frozen question sets, run overnight; Full, all 500, over a weekend; then the trials, the name, the model and the thread. Save
  draws the questions when the source, size or question set is new or changed, and keeps them otherwise; the benchmark records the
  size and question set, so Edit shows how it was drawn. An evaluation drawn before sizes has none, and keeps its questions until a

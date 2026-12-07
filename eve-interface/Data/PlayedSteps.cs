@@ -1,10 +1,10 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace eve.Data;
 
-// The steps a trial plays: an evaluation's own steps, or, for a benchmark evaluation, four per question built from the question ids.
+// The steps a trial plays, four or five per question built from a benchmark evaluation's question ids.
 // Built rather than saved, so the evaluation stays the benchmark's ids and a trial still decides every step from its snapshot alone:
 // eve-documentation/DECISIONS.md#decision-longmemeval-is-played-as-its-studies-play-it
 public static class PlayedSteps
@@ -14,7 +14,7 @@ public static class PlayedSteps
         if (evaluation is null)
             return [];
 
-        return evaluation.Benchmark is { } benchmark ? ForBenchmark(benchmark) : evaluation.Steps ?? [];
+        return evaluation.Benchmark is { } benchmark ? ForBenchmark(benchmark) : [];
     }
 
     // Per question: load its history into memory, wait until the last loaded turn reaches Transcripts, pause for the evaluation's pause where it
@@ -38,7 +38,5 @@ public static class PlayedSteps
     }
 
     public static int QuestionCount(Evaluation? evaluation)
-        => evaluation?.Benchmark is { } benchmark
-            ? (benchmark.QuestionIds ?? []).Count(id => !string.IsNullOrWhiteSpace(id))
-            : (evaluation?.Steps ?? []).Count(step => step.Kind == EvaluationStepKind.Question);
+        => (evaluation?.Benchmark?.QuestionIds ?? []).Count(id => !string.IsNullOrWhiteSpace(id));
 }

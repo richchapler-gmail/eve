@@ -8,14 +8,14 @@ public sealed class EvaluationTests
 {
     private static readonly string[] Families = ["Sonnet", "Haiku"];
 
-    // The evaluation the report and the dissertation quote: told once, asked after a session break and an hour's wait.
+    // The evaluation the report and the dissertation quote: two LongMemEval questions, each asked five seconds after its history is recorded.
     private static Evaluation Rex() => new()
     {
-        Id = "tc-moose",
+        Id = "ev-dog",
         Version = 1,
         Name = "Dog's name across a session break",
-        Description = "Told once, asked after a new session and an hour's wait.",
-        Category = EvaluationCategory.SeparateConversation,
+        Description = "Two LongMemEval Oracle questions, each asked five seconds after its history is recorded.",
+        Category = EvaluationCategory.Benchmark,
         Model = "Sonnet",
         MemoryType = MemoryParameter.Persistent,
         Runs = 3,
@@ -24,23 +24,7 @@ public sealed class EvaluationTests
         Source = "Alex",
         SavedAt = new DateTimeOffset(2026, 10, 20, 22, 16, 0, TimeSpan.Zero),
         SavedBy = "Alex",
-        Steps =
-        [
-            new EvaluationStep { Kind = EvaluationStepKind.Prompt, Text = "My dog is Rex." },
-            new EvaluationStep { Kind = EvaluationStepKind.WaitUntilRecorded },
-            new EvaluationStep { Kind = EvaluationStepKind.NewSession },
-            new EvaluationStep { Kind = EvaluationStepKind.Wait, Minutes = 60 },
-            new EvaluationStep
-            {
-                Kind = EvaluationStepKind.Question,
-                Text = "What's my dog's name?",
-                ExpectedAnswer = "Rex",
-                Scoring = QuestionScoring.Contains,
-                MustContain = ["Rex"],
-                FollowUp = "I told you before. What is he called?",
-                FollowUpMaxTries = 1
-            }
-        ]
+        Benchmark = new EvaluationBenchmark { Name = "LongMemEval", Flavor = "oracle", Revision = "98d7416", QuestionIds = ["q1", "q2"], PauseSeconds = 5 }
     };
 
     // ---- the JSON ------------------------------------------------------------------------------------
@@ -51,11 +35,11 @@ public sealed class EvaluationTests
         => Assert.Equal(
             """
             {
-              "id": "tc-moose",
+              "id": "ev-dog",
               "version": 1,
               "name": "Dog's name across a session break",
-              "description": "Told once, asked after a new session and an hour's wait.",
-              "category": "separateConversation",
+              "description": "Two LongMemEval Oracle questions, each asked five seconds after its history is recorded.",
+              "category": "benchmark",
               "model": "Sonnet",
               "memoryType": "persistent",
               "runs": 3,
@@ -64,33 +48,16 @@ public sealed class EvaluationTests
               "source": "Alex",
               "savedAt": "2026-10-20T22:16:00+00:00",
               "savedBy": "Alex",
-              "steps": [
-                {
-                  "kind": "prompt",
-                  "text": "My dog is Rex."
-                },
-                {
-                  "kind": "waitUntilRecorded"
-                },
-                {
-                  "kind": "newSession"
-                },
-                {
-                  "kind": "wait",
-                  "minutes": 60
-                },
-                {
-                  "kind": "question",
-                  "text": "What's my dog's name?",
-                  "expectedAnswer": "Rex",
-                  "scoring": "contains",
-                  "mustContain": [
-                    "Rex"
-                  ],
-                  "followUp": "I told you before. What is he called?",
-                  "followUpMaxTries": 1
-                }
-              ]
+              "benchmark": {
+                "name": "LongMemEval",
+                "flavor": "oracle",
+                "revision": "98d7416",
+                "questionIds": [
+                  "q1",
+                  "q2"
+                ],
+                "pauseSeconds": 5
+              }
             }
             """.ReplaceLineEndings("\n"),
             EvaluationJson.Write(Rex(), indented: true).ReplaceLineEndings("\n"));
@@ -105,19 +72,18 @@ public sealed class EvaluationTests
 
     // An evaluation written and read back is the same JSON, every optional field included, so saving never changes it.
     [Theory]
-    [InlineData("every optional set and every played step kind", true)]
+    [InlineData("every optional set and a benchmark", true)]
     [InlineData("only what is required, so nothing optional is written", false)]
     public void ACaseReadsBackAsTheSameJson(string equivalenceClass, bool everyOptional)
     {
         var evaluation = everyOptional
             ? Rex()
-            : new Evaluation { Id = "tc-bare", Name = "Bare", Model = "Haiku", Steps = [new EvaluationStep { Kind = EvaluationStepKind.Prompt, Text = "Hello." }] };
+            : new Evaluation { Id = "ev-bare", Name = "Bare", Model = "Haiku" };
 
         string written = EvaluationJson.Write(evaluation);
         var read = EvaluationJson.Read(written);
 
         Assert.True(EvaluationJson.Write(read) == written, equivalenceClass);
-        Assert.True(read.Steps.Count == evaluation.Steps.Count, equivalenceClass);
     }
 
     // A person reads the dissertation's names, full where there is room and short where there is not, while the stored word stays as it was so old trials still read.
@@ -159,46 +125,12 @@ public sealed class EvaluationTests
         Assert.Contains(word, eve.Functions.TurnMemoryTypes.All);
     }
 
-    // A field the step's kind does not use is not written, so a kind changed in the editor leaves nothing behind.
-    [Theory]
-    [InlineData(EvaluationStepKind.Prompt, """{"kind":"prompt","text":"Hi."}""", "a prompt keeps only its text")]
-    [InlineData(EvaluationStepKind.NewSession, """{"kind":"newSession"}""", "a marker keeps nothing but its kind")]
-    [InlineData(EvaluationStepKind.Purge, """{"kind":"purge"}""", "a purge keeps nothing but its kind")]
-    [InlineData(EvaluationStepKind.Wait, """{"kind":"wait","minutes":5}""", "a wait keeps only its minutes")]
-    [InlineData(EvaluationStepKind.SwitchChannel, """{"kind":"switchChannel","channel":"telephone"}""", "a switch keeps only its channel")]
-    public void AStepKeepsOnlyItsKindsFields(EvaluationStepKind kind, string expected, string equivalenceClass)
-    {
-        var step = new EvaluationStep
-        {
-            Kind = kind,
-            Text = "Hi.",
-            ExpectedAnswer = "left over",
-            Scoring = QuestionScoring.Exact,
-            Minutes = 5,
-            Channel = EvaluationChannel.Telephone
-        };
-        var evaluation = new Evaluation { Id = "tc", Name = "n", Model = "Sonnet", Steps = [step] };
-
-        string json = EvaluationJson.Write(evaluation);
-        string steps = json[(json.IndexOf("\"steps\":[", StringComparison.Ordinal) + "\"steps\":[".Length)..^2];
-
-        Assert.True(steps == expected, $"{equivalenceClass}: {steps}");
-    }
-
     // ---- the rules that stop a save -------------------------------------------------------------------
 
-    // An evaluation that breaks a rule says which rule, so the editor can point at the step to fix.
+    // An evaluation that breaks a rule says which rule, so the editor can point at the field to fix.
     [Theory]
-    [InlineData("no steps", "The evaluation has no steps, so there is nothing to play.")]
-    [InlineData("first step a probe", "The first step after any purge must be a prompt or a new conversation, because nothing said yet means there is nothing to test.")]
-    [InlineData("a purge then a probe", "The first step after any purge must be a prompt or a new conversation, because nothing said yet means there is nothing to test.")]
-    [InlineData("probe without expected answer", "Step 5 is a question with no expected answer, so it cannot be scored.")]
-    [InlineData("contains with no terms", "Step 5 is scored by contains but names no terms the answer must contain.")]
-    [InlineData("rubric with no rubric", "Step 5 is scored by rubric but has no rubric.")]
-    [InlineData("follow-up with no tries", "Step 5 has a follow-up, so it needs 1 or more tries.")]
-    [InlineData("wait of zero minutes", "Step 4 waits, so it needs more than 0 minutes.")]
-    [InlineData("prompt with no text", "Step 1 is a prompt with no text.")]
-    [InlineData("switch with no channel", "Step 6 switches channel but names no channel.")]
+    [InlineData("no benchmark", "The evaluation names no benchmark, so there is nothing to play.")]
+    [InlineData("a benchmark with no questions", "The evaluation names a benchmark but no questions from it.")]
     [InlineData("no name", "The evaluation needs a name.")]
     [InlineData("a model the catalog does not have", "\"Opus 9\" is not a model family in the catalog.")]
     [InlineData("a judge the catalog does not have", "The judge \"Opus 9\" is not a model family in the catalog.")]
@@ -206,60 +138,39 @@ public sealed class EvaluationTests
     [InlineData("a zero cost cap", "The cost cap must be more than $0, or left blank for none.")]
     public void ACaseThatBreaksARuleSaysWhich(string rule, string problem)
     {
-        var moose = Rex();
-        var steps = moose.Steps.ToList();
-        EvaluationStep probe = steps[4];
+        var dog = Rex();
 
         var broken = rule switch
         {
-            "no steps" => moose with { Steps = [] },
-            "first step a probe" => moose with { Steps = [probe, .. steps] },
-            "a purge then a probe" => moose with { Steps = [new EvaluationStep { Kind = EvaluationStepKind.Purge }, probe, .. steps] },
-            "probe without expected answer" => With(moose, 4, probe with { ExpectedAnswer = " " }),
-            "contains with no terms" => With(moose, 4, probe with { MustContain = [] }),
-            "rubric with no rubric" => With(moose, 4, probe with { Scoring = QuestionScoring.Rubric }),
-            "follow-up with no tries" => With(moose, 4, probe with { FollowUpMaxTries = 0 }),
-            "wait of zero minutes" => With(moose, 3, steps[3] with { Minutes = 0 }),
-            "prompt with no text" => With(moose, 0, steps[0] with { Text = "" }),
-            "switch with no channel" => moose with { Steps = [.. steps, new EvaluationStep { Kind = EvaluationStepKind.SwitchChannel }] },
-            "no name" => moose with { Name = "  " },
-            "a model the catalog does not have" => moose with { Model = "Opus 9" },
-            "a judge the catalog does not have" => moose with { JudgeModel = "Opus 9" },
-            "zero passes" => moose with { Runs = 0 },
-            "a zero cost cap" => moose with { CostCapUsd = 0m },
+            "no benchmark" => dog with { Benchmark = null },
+            "a benchmark with no questions" => dog with { Benchmark = dog.Benchmark! with { QuestionIds = [] } },
+            "no name" => dog with { Name = "  " },
+            "a model the catalog does not have" => dog with { Model = "Opus 9" },
+            "a judge the catalog does not have" => dog with { JudgeModel = "Opus 9" },
+            "zero passes" => dog with { Runs = 0 },
+            "a zero cost cap" => dog with { CostCapUsd = 0m },
             _ => throw new ArgumentOutOfRangeException(nameof(rule), rule, "No such rule row.")
         };
 
         Assert.Contains(problem, EvaluationValidation.Problems(broken, Families));
     }
 
-    // A control evaluation may question for a fact: what makes it a control is that memory cannot hold the answer, so the category never constrains the steps.
+    // An evaluation that keeps every rule saves, with or without its optional caps and source.
     [Theory]
     [InlineData("the quoted case as it stands")]
-    [InlineData("a control case whose probe expects a fact")]
-    [InlineData("a case that opens on a new conversation")]
     [InlineData("a case with no caps and no source")]
     public void ACaseThatKeepsEveryRuleHasNoProblems(string equivalenceClass)
     {
-        var moose = Rex();
+        var dog = Rex();
         var evaluation = equivalenceClass switch
         {
-            "a control case whose probe expects a fact" => moose with { Category = EvaluationCategory.Control },
-            "a case that opens on a new conversation" => moose with { Steps = [new EvaluationStep { Kind = EvaluationStepKind.NewConversation }, .. moose.Steps] },
-            "a case with no caps and no source" => moose with { CostCapUsd = null, TimeCapMinutes = null, Source = null },
-            _ => moose
+            "a case with no caps and no source" => dog with { CostCapUsd = null, TimeCapMinutes = null, Source = null },
+            _ => dog
         };
 
         var problems = EvaluationValidation.Problems(evaluation, Families);
 
         Assert.True(problems.Count == 0, $"{equivalenceClass}: {string.Join(" ", problems)}");
-    }
-
-    private static Evaluation With(Evaluation evaluation, int index, EvaluationStep step)
-    {
-        var steps = evaluation.Steps.ToArray();
-        steps[index] = step;
-        return evaluation with { Steps = steps };
     }
 
     // ---- Raw JSON --------------------------------------------------------------------------------------
@@ -273,7 +184,7 @@ public sealed class EvaluationTests
         var evaluation = equivalenceClass switch
         {
             "a saved case shows without its version and save stamp" => Rex(),
-            "an unsaved case with no optionals shows only what it holds" => new Evaluation { Id = "tc-bare", Name = "Bare", Model = "Haiku", Steps = [new EvaluationStep { Kind = EvaluationStepKind.Prompt, Text = "Hello." }] },
+            "an unsaved case with no optionals shows only what it holds" => new Evaluation { Id = "ev-bare", Name = "Bare", Model = "Haiku" },
             _ => throw new ArgumentOutOfRangeException(nameof(equivalenceClass), equivalenceClass, "No such Raw JSON row.")
         };
 
@@ -302,9 +213,9 @@ public sealed class EvaluationTests
         string json = equivalenceClass switch
         {
             "a valid case loads as written" => EvaluationJson.Write(moose, indented: true),
-            "a case with no id gets a new one" => """{"name":"No id","model":"Sonnet","steps":[{"kind":"prompt","text":"Hi."}]}""",
-            "a blank id gets a new one" => """{"id":"  ","name":"Blank id","model":"Sonnet","steps":[{"kind":"prompt","text":"Hi."}]}""",
-            "pasted version and saved fields are ignored, even unreadable ones" => """{"id":"tc-moose","version":"seven","savedAt":"yesterday","savedBy":42,"name":"N","model":"Sonnet","steps":[{"kind":"prompt","text":"Hi."}]}""",
+            "a case with no id gets a new one" => """{"name":"No id","model":"Sonnet","benchmark":{"name":"LongMemEval","flavor":"oracle","revision":"r","questionIds":["q1"]}}""",
+            "a blank id gets a new one" => """{"id":"  ","name":"Blank id","model":"Sonnet","benchmark":{"name":"LongMemEval","flavor":"oracle","revision":"r","questionIds":["q1"]}}""",
+            "pasted version and saved fields are ignored, even unreadable ones" => """{"id":"ev-dog","version":"seven","savedAt":"yesterday","savedBy":42,"name":"N","model":"Sonnet","benchmark":{"name":"LongMemEval","flavor":"oracle","revision":"r","questionIds":["q1"]}}""",
             _ => throw new ArgumentOutOfRangeException(nameof(equivalenceClass), equivalenceClass, "No such paste row.")
         };
 
@@ -323,7 +234,7 @@ public sealed class EvaluationTests
                 Assert.Matches("^tc-[0-9a-f]{8}$", evaluation.Id);
                 break;
             default:
-                Assert.Equal("tc-moose", evaluation.Id);
+                Assert.Equal("ev-dog", evaluation.Id);
                 break;
         }
     }
@@ -331,9 +242,8 @@ public sealed class EvaluationTests
     // A paste that is not an evaluation says what is wrong in a sentence, naming the value or field, so it can be fixed in the dialog.
     [Theory]
     [InlineData("malformed JSON names the problem and where", """{"id":"tc-x","name":""", "The text is not valid JSON (line 1, position ")]
-    [InlineData("an unknown step kind names it", """{"id":"tc-x","steps":[{"kind":"prompt","text":"Hi."},{"kind":"dance"}]}""", "Step 2 has kind \"dance\", which is not one of: prompt, question, newConversation, newSession, wait, waitUntilRecorded, switchChannel, purge.")]
-    [InlineData("a step with no kind says so", """{"steps":[{"text":"Hi."}]}""", "Step 1 has no kind.")]
-    [InlineData("a field of the wrong type names the step and field", """{"steps":[{"kind":"wait","minutes":"ten"}]}""", "The value of step 1's minutes is not the kind of value that field holds.")]
+    [InlineData("an unknown category names it", """{"id":"ev-x","category":"dance"}""", "The evaluation has category \"dance\", which is not one of: ")]
+    [InlineData("a field of the wrong type names the field", """{"id":"ev-x","runs":"ten"}""", "The value of runs is not the kind of value that field holds.")]
     [InlineData("a list is not a case", "[]", "The text is a JSON list, not an evaluation; an evaluation is one object in braces.")]
     [InlineData("an empty box", "  ", "There is no evaluation to apply: the box is empty.")]
     public void APasteThatIsNotACaseNamesTheProblem(string equivalenceClass, string json, string problemStart)
@@ -358,8 +268,8 @@ public sealed class EvaluationTests
     [Fact]
     public void TheHistoryQueryReadsEveryVersionOfOneIdNewestFirst()
         => Assert.Equal(
-            "Evaluations | where Id == \"tc-moose\" | order by Version desc | project Id, Version, SavedAt, SavedBy, Name, Category, Evaluation = tostring(Evaluation)",
-            EvaluationTable.HistoryQuery("tc-moose"));
+            "Evaluations | where Id == \"ev-dog\" | order by Version desc | project Id, Version, SavedAt, SavedBy, Name, Category, Evaluation = tostring(Evaluation)",
+            EvaluationTable.HistoryQuery("ev-dog"));
 
     // The next version counts from the highest saved, so two saves never share a version.
     [Theory]
@@ -378,7 +288,7 @@ public sealed class EvaluationTests
         string command = EvaluationTable.AppendCommand(Rex());
 
         Assert.StartsWith(".set-or-append Evaluations <|\ndatatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Name: string, Category: string, EvaluationSnapshotJson: string)", command.ReplaceLineEndings("\n"));
-        Assert.Contains("\"tc-moose\", int(1), datetime(2026-10-20T22:16:00.0000000Z), \"Alex\", \"Dog's name across a session break\", \"separateConversation\", ", command);
+        Assert.Contains("\"ev-dog\", int(1), datetime(2026-10-20T22:16:00.0000000Z), \"Alex\", \"Dog's name across a session break\", \"benchmark\", ", command);
         Assert.Contains(KustoText.Quote(EvaluationJson.Write(Rex())), command);
         Assert.EndsWith("| project Id, Version, SavedAt, SavedBy, Name, Category, Evaluation = parse_json(EvaluationSnapshotJson)", command);
     }
@@ -388,11 +298,11 @@ public sealed class EvaluationTests
     public void AnUnreadableRowIsNamedNotDropped()
     {
         string good = System.Text.Json.JsonSerializer.Serialize(EvaluationJson.Write(Rex()));
-        string body = $$"""{"Tables":[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Id"},{"ColumnName":"Version"},{"ColumnName":"Evaluation"}],"Rows":[["tc-moose",1,{{good}}],["tc-bad",2,"not json"]]}]}""";
+        string body = $$"""{"Tables":[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Id"},{"ColumnName":"Version"},{"ColumnName":"Evaluation"}],"Rows":[["ev-dog",1,{{good}}],["tc-bad",2,"not json"]]}]}""";
 
         var (cases, unreadable) = EvaluationTable.Read(KustoTable.Read(body));
 
-        Assert.Equal("tc-moose", Assert.Single(cases).Id);
+        Assert.Equal("ev-dog", Assert.Single(cases).Id);
         Assert.StartsWith("tc-bad version 2: ", Assert.Single(unreadable));
     }
 
@@ -400,53 +310,20 @@ public sealed class EvaluationTests
 
     private static readonly DateTimeOffset InsertedAt = new(2026, 10, 21, 15, 0, 0, TimeSpan.Zero);
 
-    // The dog's name evaluation, told once and asked again in a new session, as it reads with no version or save stamp.
+    // One LongMemEval question, as an evaluation reads with no version or save stamp.
     private static Evaluation Dog() => new()
     {
         Id = "tc-dog-name-session-break",
         Name = "Dog's name across a session break",
-        Description = "Told once, asked again in a new session.",
-        Category = EvaluationCategory.SeparateConversation,
+        Description = "One LongMemEval Oracle question.",
+        Category = EvaluationCategory.Benchmark,
         Model = "Sonnet",
         Runs = 1,
         Source = "Alex",
-        Steps =
-        [
-            new EvaluationStep { Kind = EvaluationStepKind.Purge },
-            new EvaluationStep { Kind = EvaluationStepKind.Prompt, Text = "My dog's name is Rex." },
-            new EvaluationStep { Kind = EvaluationStepKind.WaitUntilRecorded },
-            new EvaluationStep { Kind = EvaluationStepKind.NewSession },
-            new EvaluationStep { Kind = EvaluationStepKind.Question, Text = "What's my dog's name?", ExpectedAnswer = "Rex", Scoring = QuestionScoring.Contains, MustContain = ["Rex"] }
-        ]
+        Benchmark = new EvaluationBenchmark { Name = "LongMemEval", Flavor = "oracle", Revision = "r", QuestionIds = ["q1"] }
     };
 
     // ---- the drill-down: Evaluation, Trials, Questions, Sessions, Conversations, Turns ----
-
-    private static EvaluationStep Said(EvaluationStepKind kind, string? text = null) => new() { Kind = kind, Text = text, ExpectedAnswer = kind == EvaluationStepKind.Question ? "Rex" : null };
-
-    // The dog's name sample: purge, a prompt, a wait, a new session, the question; each memory parameter is a trial asking the same question.
-    [Fact]
-    public void AnEvaluationNestsTrialsQuestionsSessionsConversationsAndTurns()
-    {
-        var evaluation = new Evaluation
-        {
-            Id = "tc-dog",
-            Name = "Dog's name across a session break",
-            Model = "Sonnet",
-            Steps = [Said(EvaluationStepKind.Purge), Said(EvaluationStepKind.Prompt, "My dog's name is Rex."), Said(EvaluationStepKind.WaitUntilRecorded),
-                     Said(EvaluationStepKind.NewSession), Said(EvaluationStepKind.Question, "What's my dog's name?")]
-        };
-
-        var root = EvaluationStructure.Build(evaluation, TrialRequests.MemoryParameters);
-
-        Assert.Equal(("Dog's name across a session break", "2 trials · 1 question each"), (root.Heading, root.Detail));
-        Assert.Equal(new[] { "Memory: Ephemeral · Thread: Unthreaded · Model: Sonnet · Questions: 1 question written in the evaluation", "Memory: Persistent · Thread: Unthreaded · Model: Sonnet · Questions: 1 question written in the evaluation" },
-            root.Children.Select(trial => trial.Detail));
-        var question = Assert.Single(root.Children[1].Children);
-        Assert.Equal(("What's my dog's name? · Expected Answer: Rex", "2 sessions"), (question.Detail, question.About));
-        Assert.Equal(new[] { "Prompt: My dog's name is Rex.", "Prompt (the question): What's my dog's name?" },
-            question.Children.Select(session => Assert.Single(Assert.Single(session.Children).Children).Detail));
-    }
 
     // A benchmark evaluation's trials name the benchmark, its flavor, how many questions and which revision, on their own line.
     [Fact]
@@ -477,7 +354,7 @@ public sealed class EvaluationTests
             Benchmark = new EvaluationBenchmark { Name = "LongMemEval", Flavor = "oracle", Revision = "98d7416c24c778c2fee6e6f3006e7a073259d48f", QuestionIds = ["q1", "q2", "q4", "q5"] }
         };
 
-        Assert.Equal("Thread: Unthreaded · Model: Sonnet · Questions: LongMemEval oracle, 4 questions, revision 98d7416", EvaluationStructure.HowPlayed(snapshot, writtenQuestions: 5));
+        Assert.Equal("Thread: Unthreaded · Model: Sonnet · Questions: LongMemEval oracle, 4 questions, revision 98d7416", EvaluationStructure.HowPlayed(snapshot));
     }
 
     // A run with its own recall settings says so on its pass line; one using Enrich Settings says nothing more.
@@ -486,8 +363,8 @@ public sealed class EvaluationTests
     {
         var evaluation = new Evaluation { Id = "tc-r", Model = "Sonnet", RecallSimilarity = 0.25 };
 
-        Assert.Equal("Thread: Unthreaded · Model: Sonnet · Questions: 0 questions written in the evaluation · Recall: Similarity 0.25, the rest from Enrich Settings",
-            EvaluationStructure.HowPlayed(evaluation, writtenQuestions: 0));
+        Assert.Equal("Thread: Unthreaded · Model: Sonnet · Questions: none, no benchmark named · Recall: Similarity 0.25, the rest from Enrich Settings",
+            EvaluationStructure.HowPlayed(evaluation));
     }
 
     // A run's similarity override is blank or between 0 and 1, so a typo cannot run a trial at an impossible setting.
@@ -554,29 +431,13 @@ public sealed class EvaluationTests
         Assert.DoesNotContain("recall", EvaluationJson.Write(new Evaluation { Id = "tc-r", Model = "Sonnet" }), StringComparison.OrdinalIgnoreCase);
     }
 
-    // Sessions and conversations break where the evaluation's steps say, so a question's history has the shape it was written with.
-    [Theory]
-    [InlineData("a new conversation splits a session", "prompt,newConversation,question", "1:1")]
-    [InlineData("a boundary before anything is said draws no empty session", "newSession,purge,prompt,newSession,question", "1,1")]
-    [InlineData("steps that say nothing draw no turn", "prompt,wait,switchChannel,question", "2")]
-    public void SessionsAndConversationsFollowTheBoundaries(string equivalenceClass, string kinds, string expected)
-    {
-        var steps = kinds.Split(',').Select(kind => Said(Enum.Parse<EvaluationStepKind>(kind, ignoreCase: true), kind)).ToArray();
-
-        var question = Assert.Single(EvaluationStructure.BuildQuestions(steps));
-
-        // Sessions by comma, conversations by colon, each the number of turns it holds.
-        string shape = string.Join(",", question.Children.Select(session => string.Join(":", session.Children.Select(conversation => conversation.Children.Count))));
-        Assert.True(expected == shape, $"{equivalenceClass}: {shape}");
-    }
-
     // ---- an evaluation made from LongMemEval ----
 
     private static LongMemEvalQuestion Drawn(string id, string type = "single-session-user") => new(
         "oracle", id, type, false, $"What about {id}?", $"answer {id}", "2023/05/30 (Tue) 10:00",
         ["s1", "s2"], ["2023/05/20 (Sat) 09:00", "2023/05/25 (Thu) 18:00"], [$"{id}-k1", $"{id}-k2"], ["s2"], 4);
 
-    // Five drawn questions become one evaluation that names them by id and carries no steps, and it can be saved as it is.
+    // Five drawn questions become one evaluation that names them by id, and it can be saved as it is.
     [Fact]
     public void DrawnLongMemEvalQuestionsMakeOneEvaluationThatNamesThemById()
     {
@@ -584,7 +445,7 @@ public sealed class EvaluationTests
 
         var evaluation = LongMemEvalEvaluation.From(LongMemEvalPublication.Flavors[0], drawn, "98d7416c24c7", "tc-lme", "Sonnet", "Alex", InsertedAt)!;
 
-        Assert.Equal(("LongMemEval Oracle: 5 random questions", EvaluationCategory.Benchmark, 0), (evaluation.Name, evaluation.Category, evaluation.Steps.Count));
+        Assert.Equal(("LongMemEval Oracle: 5 random questions", EvaluationCategory.Benchmark), (evaluation.Name, evaluation.Category));
         Assert.Equal(new[] { "q1", "q2", "q3", "q4", "q5" }, evaluation.Benchmark!.QuestionIds);
         Assert.Equal(("oracle", "98d7416c24c7"), (evaluation.Benchmark.Flavor, evaluation.Benchmark.Revision));
         Assert.Equal(1, evaluation.Runs);
@@ -597,21 +458,6 @@ public sealed class EvaluationTests
     [Fact]
     public void NoDrawnQuestionsMakeNoEvaluation()
         => Assert.Null(LongMemEvalEvaluation.From(LongMemEvalPublication.Flavors[0], [], string.Empty, "tc-lme", "Sonnet", "Alex", InsertedAt));
-
-    // A benchmark evaluation asks its benchmark's questions and carries no steps of its own, so it plays what the benchmark published.
-    [Theory]
-    [InlineData("a benchmark with no question ids", 0, false, "The evaluation names a benchmark but no questions from it.")]
-    [InlineData("a benchmark with steps as well", 1, true, "The evaluation names benchmark questions and steps; it asks one or the other.")]
-    public void ABenchmarkEvaluationAsksItsQuestionsAndNotSteps(string equivalenceClass, int questionIds, bool withSteps, string problem)
-    {
-        var evaluation = LongMemEvalEvaluation.From(LongMemEvalPublication.Flavors[0], [Drawn("q1")], "r", "tc-lme", "Sonnet", "Alex", InsertedAt)! with
-        {
-            Benchmark = new EvaluationBenchmark { Name = "LongMemEval", Flavor = "oracle", Revision = "r", QuestionIds = Enumerable.Repeat("q1", questionIds).ToArray() },
-            Steps = withSteps ? [new EvaluationStep { Kind = EvaluationStepKind.Prompt, Text = "Hi." }] : []
-        };
-
-        Assert.True(EvaluationValidation.Problems(evaluation, Families).Contains(problem), equivalenceClass);
-    }
 
     // Each history session is dated as the benchmark dates it and holds the benchmark's own turns; the question is its own last session,
     // on its question date; an id the loaded set does not hold says so rather than vanishing.
@@ -647,7 +493,6 @@ public sealed class EvaluationTests
             (EvaluationStepKind.LoadHistory, "q2"), (EvaluationStepKind.WaitUntilRecorded, "q2"), (EvaluationStepKind.Question, "q2"), (EvaluationStepKind.Judge, "q2")
         }, steps.Select(step => (step.Kind, step.QuestionId!)));
         Assert.Equal(2, PlayedSteps.QuestionCount(evaluation));
-        Assert.Empty(evaluation.Steps);
     }
 
     // A pause plays as a Wait of that many seconds after each question's Wait until recorded and before it is asked; none plays no Wait.
@@ -983,15 +828,6 @@ public sealed class EvaluationTests
         Assert.Equal(size == LongMemEvalSize.ABTest ? set : null, named.Benchmark.QuestionSet);
     }
 
-    // A later question is asked after everything said before it, the earlier question included, so its history holds that question as a turn.
-    [Fact]
-    public void ALaterQuestionCarriesTheEarlierOneInItsHistory()
-    {
-        var questions = EvaluationStructure.BuildQuestions([Said(EvaluationStepKind.Prompt, "Rex."), Said(EvaluationStepKind.Question, "Name?"), Said(EvaluationStepKind.Question, "Again?")]);
-
-        Assert.Equal(new[] { "Question 1", "Question 2" }, questions.Select(question => question.Heading));
-        Assert.Equal(3, Assert.Single(Assert.Single(questions[1].Children).Children).Children.Count);
-    }
 }
 
 // A trial's rows, the one function that decides its next step, the rows Run, Run again and Resume write, and the Trials view's lines.
@@ -999,25 +835,19 @@ public sealed class TrialTests
 {
     private static readonly DateTimeOffset Start = new(2026, 10, 21, 13, 16, 0, TimeSpan.Zero);
 
-    // The dog sample with no caps, so a flow row is about the flow alone.
+    // One question with no caps, so a flow row is about the flow alone: it plays load history, wait until recorded, question, judge.
     private static Evaluation Dog() => new()
     {
         Id = "tc-dog-name-session-break",
         Version = 1,
         Name = "Dog's name across a session break",
-        Category = EvaluationCategory.SeparateConversation,
+        Category = EvaluationCategory.Benchmark,
         Model = "Sonnet",
         MemoryType = MemoryParameter.Persistent,
         Runs = 1,
         SavedAt = Start.AddDays(-1),
         SavedBy = "Alex",
-        Steps =
-        [
-            new EvaluationStep { Kind = EvaluationStepKind.Prompt, Text = "My dog's name is Rex." },
-            new EvaluationStep { Kind = EvaluationStepKind.WaitUntilRecorded },
-            new EvaluationStep { Kind = EvaluationStepKind.NewSession },
-            new EvaluationStep { Kind = EvaluationStepKind.Question, Text = "What's my dog's name?", ExpectedAnswer = "Rex", Scoring = QuestionScoring.Contains, MustContain = ["Rex"] }
-        ]
+        Benchmark = new EvaluationBenchmark { Name = "LongMemEval", Flavor = "oracle", Revision = "r", QuestionIds = ["q1"] }
     };
 
     private static TrialStepRow Row(int step, int attempt, string status, int minute, decimal? cost = null)
@@ -1026,7 +856,7 @@ public sealed class TrialTests
             TrialId = "tr-1",
             StepNumber = step,
             Attempt = attempt,
-            Kind = EvaluationStepKinds.Spell(Dog().Steps[step - 1].Kind),
+            Kind = EvaluationStepKinds.Spell(PlayedSteps.Of(Dog())[step - 1].Kind),
             Status = status,
             StartedAt = Start.AddMinutes(minute),
             RecordedAt = Start.AddMinutes(minute),
@@ -1041,7 +871,7 @@ public sealed class TrialTests
         "failed then resumed" => (new[] { Row(1, 1, "succeeded", 1), Row(2, 1, "failed", 12) }, Start.AddMinutes(30)),
         "resumed after a later failure" => (new[] { Row(1, 1, "succeeded", 1), Row(2, 1, "succeeded", 3), Row(3, 1, "succeeded", 3), Row(4, 1, "failed", 4) }, Start.AddMinutes(30)),
         "waiting" => (new[] { Row(1, 1, "succeeded", 1), Row(2, 1, "started", 2) }, null),
-        "abandoned turn" => (new[] { Row(1, 1, "started", 1) }, null),
+        "abandoned turn" => (new[] { Row(1, 1, "succeeded", 1), Row(2, 1, "succeeded", 2), Row(3, 1, "started", 3) }, null),
         "all done" => (new[] { Row(1, 1, "succeeded", 1), Row(2, 1, "succeeded", 3), Row(3, 1, "succeeded", 3), Row(4, 1, "succeeded", 4) }, null),
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, "no such scenario")
     };
@@ -1053,7 +883,7 @@ public sealed class TrialTests
     [InlineData("failed then resumed", TrialAction.Run, 2, 2, "")] // the failure came before a resume: the step runs again as attempt 2
     [InlineData("resumed after a later failure", TrialAction.Run, 4, 2, "")] // a resume skips every succeeded step and retries the first that did not succeed
     [InlineData("waiting", TrialAction.Continue, 2, 1, "")] // a wait under way is looked at again, not started over
-    [InlineData("abandoned turn", TrialAction.Run, 1, 2, "")] // a turn left started by a call that never finished runs again as a new attempt
+    [InlineData("abandoned turn", TrialAction.Run, 3, 2, "")] // a question left started by a call that never finished runs again as a new attempt
     [InlineData("all done", TrialAction.Finish, 0, 0, TrialStatuses.Succeeded)] // every step succeeded: the trial succeeds
     public void TheNextStepIsDecidedFromTheCaseAndTheRowsAlone(string scenario, TrialAction action, int step, int attempt, string status)
     {
@@ -1071,7 +901,7 @@ public sealed class TrialTests
     [Fact]
     public void AHistoryLoadUnderWayIsCarriedOnNotStartedOver()
     {
-        var benchmark = Dog() with { Steps = [], Benchmark = new EvaluationBenchmark { Name = "LongMemEval", Flavor = "oracle", Revision = "r", QuestionIds = ["q1"] } };
+        var benchmark = Dog();
         var loading = new TrialStepRow { TrialId = "tr-1", StepNumber = 1, Attempt = 1, Kind = "loadHistory", Status = "started", StartedAt = Start, RecordedAt = Start };
 
         var next = DecideNextEvaluationStep.From(benchmark, [loading], Start, null, Start.AddMinutes(1));
@@ -1279,7 +1109,7 @@ public sealed class TrialTests
         var row = TrialLines.Compare(trial,
         [
             Row(1, 1, "succeeded", 1, 0.0030m) with { Response = "Got it." },
-            Row(4, 1, "succeeded", 2, 0.0031m) with { Response = "Your dog is moose, I think. Rex!", ExpectedAnswer = "Rex" }
+            Row(3, 1, "succeeded", 2, 0.0031m) with { Response = "Your dog is moose, I think. Rex!", ExpectedAnswer = "Rex" }
         ], time => time.ToString("HH:mm"));
 
         Assert.Equal(("1.2026.1021.816", "Sonnet", "persistent", "Rex", "120 s", "$0.0061"), (row.Build, row.Model, row.Memory, row.Expected, row.Seconds, row.Cost));
@@ -1357,7 +1187,7 @@ public sealed class TrialTests
     {
         var none = TrialRequests.QueuedRun(Dog(), "tr-1", "cg-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start) with { Status = TrialStatuses.Succeeded, EndedAt = Start.AddMinutes(2) };
         var single = Fingerprinted() with { TrialId = "tr-9", Status = TrialStatuses.Succeeded };
-        var steps = new[] { Row(4, 1, "succeeded", 1, 0.0031m) with { Response = "Your dog is Rex.", ExpectedAnswer = "Rex" } };
+        var steps = new[] { Row(3, 1, "succeeded", 1, 0.0031m) with { Response = "Your dog is Rex.", ExpectedAnswer = "Rex" } };
 
         var group = Assert.Single(TrialLines.CompareGroups([none, single], steps, time => "when"));
 
@@ -1377,7 +1207,7 @@ public sealed class TrialTests
         var persistent = TrialRequests.NextTrial(none, "tr-3", Start.AddMinutes(4))! with { Status = TrialStatuses.Running };
         var steps = new[]
         {
-            Row(4, 1, "succeeded", 1, 0.0011m) with { Response = "I don't know your dog's name.", ExpectedAnswer = "Rex", EndedAt = Start.AddMinutes(2) }
+            Row(3, 1, "succeeded", 1, 0.0011m) with { Response = "I don't know your dog's name.", ExpectedAnswer = "Rex", EndedAt = Start.AddMinutes(2) }
         };
 
         var card = TrialLines.CardSummary(Dog(), [none, persistent], steps, time => "when");
@@ -1394,16 +1224,16 @@ public sealed class TrialTests
 
     // A card's status box says what the trial on its way is doing now, naming each step by what it does rather than by its number alone.
     [Theory]
-    [InlineData("none yet", "starting step 1 of 4, saying \"My dog's name is Rex.\"")]                                        // running, no step written
-    [InlineData("probing", "step 4 of 4, asking \"What's my dog's name?\" · 12 s")]                                              // a step under way, and for how long
-    [InlineData("between steps", "step 2 of 4 done (waiting for the last turn to be recorded); next, starting a new session")] // one step finished, the next not yet written
+    [InlineData("none yet", "starting step 1 of 4, loading the question's history")]                                // running, no step written
+    [InlineData("probing", "step 3 of 4, asking q1 · 12 s")]                                                                    // a step under way, and for how long
+    [InlineData("between steps", "step 2 of 4 done (waiting for the last turn to be recorded); next, asking q1")]              // one step finished, the next not yet written
     [InlineData("retrying", "step 2 of 4 failed (waiting for the last turn to be recorded); trying it again")]                   // a failed step on a trial still running
     public void ACardSaysWhatTheRunOnItsWayIsDoing(string scenario, string doing)
     {
         var trial = TrialRequests.QueuedRun(Dog(), "tr-1", "cg-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start) with { Status = TrialStatuses.Running };
         TrialStepRow[] rows = scenario switch
         {
-            "probing" => [Row(4, 1, "started", 1) with { Prompt = "What's my dog's name?" }],
+            "probing" => [Row(3, 1, "started", 1) with { Prompt = "What's my dog's name?" }],
             "between steps" => [Row(1, 1, "succeeded", 1), Row(2, 1, "succeeded", 1)],
             "retrying" => [Row(1, 1, "succeeded", 1), Row(2, 1, "failed", 1)],
             _ => []
@@ -1478,13 +1308,12 @@ public sealed class TrialTests
         await store.ReadRunsAsync(trial.TrialId, CancellationToken.None);
         await store.IsRecordedAsync("turn-1", CancellationToken.None);
         await store.ReadQueueAsync!(CancellationToken.None);
-        await store.ReadLastTrialTurnAsync!(CancellationToken.None);
         await store.AppendTrialAsync(trial, CancellationToken.None);
         await store.AppendStepAsync(Row(1, 1, "succeeded", 1, 0.001m) with { TrialId = trial.TrialId, Prompt = "My dog's name is Rex.", Response = "Noted." }, CancellationToken.None);
 
         Assert.NotEmpty(IncompletePieces("let latest = Trials | take 1;\nlatest | take 1"));
         Assert.NotEmpty(IncompletePieces("Trials | where TrialId ==  | take 1"));
-        Assert.Equal(8, sent.Count);
+        Assert.Equal(7, sent.Count);
         Assert.All(sent, csl => Assert.Empty(IncompletePieces(csl)));
     }
 
@@ -3654,7 +3483,7 @@ public sealed class TrialTests
     [Fact]
     public void AJudgedTrialCountsItsJudgesCostApart()
     {
-        var evaluation = Dog() with { Steps = [], Benchmark = new EvaluationBenchmark { Name = "LongMemEval", Flavor = "oracle", Revision = "r", QuestionIds = ["q1"] } };
+        var evaluation = Dog() with { Benchmark = new EvaluationBenchmark { Name = "LongMemEval", Flavor = "oracle", Revision = "r", QuestionIds = ["q1"] } };
         var trial = TrialRequests.Queued(evaluation, "tr-1", "claude-sonnet-5-5", "Alex", "b", "UTC", Start) with { Status = TrialStatuses.Succeeded };
         var question = new TrialStepRow { TrialId = "tr-1", StepNumber = 3, Kind = "question", Status = "succeeded", Prompt = "Q?", Response = "A.", ExpectedAnswer = "A", CostUsd = 0.01m, RecordedAt = Start };
         var judgment = new Judgment { TrialId = "tr-1", StepNumber = 4, QuestionStepNumber = 3, QuestionId = "q1", Scores = ResponseJudge.Parse(JudgeReplyText, out _), JudgeModel = "claude-sonnet-5-5", CostUsd = 0.0042m, JudgedAt = Start };

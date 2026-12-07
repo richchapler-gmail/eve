@@ -1428,8 +1428,8 @@ public sealed class RunStepTests
         public List<TrialStepRow> Steps { get; } = new();
         public HashSet<string> Recorded { get; } = new(StringComparer.Ordinal);
         public List<TurnArguments> Turns { get; } = new();
-        public List<string> Purged { get; } = new();
-        public Dictionary<string, BenchmarkQuestion> Benchmark { get; } = new(StringComparer.Ordinal);
+        // One question of one exchange is held from the start, so a trial of Played() has something to ask.
+        public Dictionary<string, BenchmarkQuestion> Benchmark { get; } = new(StringComparer.Ordinal) { ["q1"] = BenchmarkQuestion("q1", 1) };
         public List<TurnRecord> Loaded { get; } = new();
         public List<Judgment> Judgments { get; } = new();
         public List<(JudgeRequest Request, string Model, string TurnId)> Judged { get; } = new();
@@ -1453,7 +1453,6 @@ public sealed class RunStepTests
                 (row, _) => { Trials.Add(row); return Task.CompletedTask; },
                 (row, _) => { Steps.Add(row); return Task.CompletedTask; },
                 _ => Task.FromResult(TrialQueue.Entries(Trials)),
-                _ => Task.FromResult(LastTestTurnSincePurge()),
                 (flavor, questionId, _) => Task.FromResult(Benchmark.TryGetValue(questionId, out var question) ? question : null),
                 (judgment, _) => { Judgments.Add(judgment); return Task.CompletedTask; },
                 ReadRunTrialsAsync: (runId, _) => Task.FromResult<IReadOnlyList<TrialRow>>(Trials.GroupBy(row => row.TrialId).Select(group => group.OrderBy(row => row.RecordedAt).Last()).Where(row => row.RunId == runId).ToArray()),
@@ -1477,16 +1476,6 @@ public sealed class RunStepTests
             "source 1a2b",
             () => Now,
             () => $"id-{++_ids}",
-            (command, _) =>
-            {
-                Purged.Add(command);
-                if (command.StartsWith(".delete table Nodes", StringComparison.Ordinal) && ViewBusyFor > 0)
-                {
-                    ViewBusyFor--;
-                    throw new InvalidOperationException("Azure Data Explorer refused it (400): An extents operation cannot be completed since it conflicts with materialized view 'mvNodes'.");
-                }
-                return Task.CompletedTask;
-            },
             (record, _) =>
             {
                 Loaded.Add(record);
@@ -1498,29 +1487,17 @@ public sealed class RunStepTests
                 Judged.Add((request, model, turnId));
                 return Task.FromResult(JudgeAnswer);
             },
-            (query, _) =>
-            {
-                PurgeQueries.Add(query);
-                return Task.FromResult<IReadOnlyList<string>>(query == eve.Purge.PurgeRecordedData.OrphanedNodesQuery ? [] : TrialTurnIds);
-            },
             (prompt, model, runId, _) =>
             {
                 Noted.Add((prompt, model, runId));
                 return Task.FromResult(new JudgeReply(true, "Pass 2 named the date; pass 1 did not.", "claude-opus-5-5", "{}", 0.0021m, string.Empty));
             });
 
-        // What the trial's own users said, as a purge reads them; the view's orphaned nouns are none.
-        public IReadOnlyList<string> TrialTurnIds { get; set; } = ["turn-a"];
-        public List<string> PurgeQueries { get; } = new();
-
-        // How many times NodeFirstAndLastSeen is still behind when Nodes is emptied.
-        public int ViewBusyFor { get; set; }
-
         // As many trials running as the queue lets play at once, each its own run.
         public void FillQueue()
         {
             for (int index = 0; index < TrialQueue.MostAtOnce; index++)
-                Trials.Add(TrialRequests.QueuedRun(Evaluation(Say), $"tr-full-{index}", $"cg-full-{index}", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start.AddSeconds(index)) with { Status = TrialStatuses.Running });
+                Trials.Add(TrialRequests.QueuedRun(Played(), $"tr-full-{index}", $"cg-full-{index}", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start.AddSeconds(index)) with { Status = TrialStatuses.Running });
         }
 
         public void Queue(Evaluation evaluation, string trialId = "tr-1")
@@ -1537,29 +1514,12 @@ public sealed class RunStepTests
 
         public IReadOnlyList<TrialStepRow> Latest(string trialId = "tr-1") => TrialStepAttempts.Latest(Steps.Where(row => row.TrialId == trialId));
 
-        // What LastTrialTurnSincePurgeQuery asks of TrialSteps, asked of the list.
-        private string? LastTestTurnSincePurge()
-        {
-            var lastPurge = Steps.Where(row => row.Kind == "purge" && row.Status == TrialStepStatuses.Succeeded).Select(row => row.EndedAt).Max();
-            return Steps
-                .Where(row => row.Kind is "prompt" or "question" && row.Status == TrialStepStatuses.Succeeded && row.TurnId.Length > 0)
-                .Where(row => lastPurge is null || row.EndedAt > lastPurge)
-                .OrderByDescending(row => row.EndedAt)
-                .FirstOrDefault()?.TurnId;
-        }
     }
 
-    private static Evaluation Evaluation(params EvaluationStep[] steps) => new()
-    {
-        Id = "tc-dog-name-session-break",
-        Version = 1,
-        Name = "Dog's name across a session break",
-        Model = "Sonnet",
-        MemoryType = MemoryParameter.Persistent,
-        Steps = steps
-    };
+    // An Ephemeral trial of one question: its history is not loaded and its wait has nothing to wait for, so the third call asks and the fourth judges.
+    private static Evaluation Played() => Benchmark(MemoryParameter.None);
 
-    private static readonly EvaluationStep Say = new() { Kind = EvaluationStepKind.Prompt, Text = "My dog's name is Rex." };
+    private const int CallsToAsk = 3;
 
     // One LongMemEval question whose single session holds the given number of exchanges.
     private static BenchmarkQuestion BenchmarkQuestion(string id, int exchanges)
@@ -1584,26 +1544,6 @@ public sealed class RunStepTests
         Thread = thread,
         Benchmark = new EvaluationBenchmark { Name = "LongMemEval", Flavor = "oracle", Revision = "r", QuestionIds = ["q1"] }
     };
-
-    // Persistent loads the question's history into Transcripts a slice per call, as the question's own user at the benchmark's dates,
-    // waits until the last loaded turn is recorded, then asks the question as of its date, in UTC, as that user.
-    // A trial's turn follows the last one it answered in the same conversation; a conversation's first, or one with only failures, follows none.
-    [Theory]
-    [InlineData("c1", "t2")] // the latest succeeded turn in the conversation
-    [InlineData("c2", "")]   // a conversation with nothing succeeded yet
-    public void ATrialTurnRecordsTheTurnItFollows(string conversationId, string expected)
-    {
-        TrialStepRow Turn(int step, string conversation, string turnId, string status)
-            => new() { StepNumber = step, Kind = EvaluationStepKinds.Spell(EvaluationStepKind.Prompt), ConversationId = conversation, TurnId = turnId, Status = status };
-        var rows = new[]
-        {
-            Turn(1, "c1", "t1", TrialStepStatuses.Succeeded),
-            Turn(2, "c1", "t2", TrialStepStatuses.Succeeded),
-            Turn(3, "c2", "u1", TrialStepStatuses.Failed),
-        };
-
-        Assert.Equal(expected, TrialEntryPoints.PreviousTurnId(rows, conversationId));
-    }
 
     // A persistent trial loads the history in slices under the question's user, then asks the question.
     [Fact]
@@ -1749,6 +1689,7 @@ public sealed class RunStepTests
     public async Task AQuestionTheSetDoesNotHoldFailsItsStep()
     {
         var trial = new FakeRun();
+        trial.Benchmark.Clear();
         trial.Queue(Benchmark(MemoryParameter.Persistent));
 
         await trial.AdvanceAsync();
@@ -1758,79 +1699,12 @@ public sealed class RunStepTests
         Assert.Contains("import the set on its page under Data", load.Error, StringComparison.Ordinal);
     }
 
-    // Each advance does the next step by its kind.
-    [Theory]
-    [InlineData("prompt", TrialStepStatuses.Succeeded, 0)] // a prompt is one run_turn, recorded started and then succeeded
-    [InlineData("newConversation", TrialStepStatuses.Succeeded, 0)] // a new conversation mints an id and moves straight on
-    [InlineData("newSession", TrialStepStatuses.Succeeded, 0)] // a new session mints a session and a conversation
-    [InlineData("wait", TrialStepStatuses.Started, 60)] // a 90-minute wait is started and the pipeline waits one 60-minute slice
-    [InlineData("switchToDesktop", TrialStepStatuses.Succeeded, 0)] // desktop is the one channel a test may switch to
-    public async Task AnAdvanceDoesTheNextStepByItsKind(string kind, string status, int waitMinutes)
-    {
-        var step = kind switch
-        {
-            "prompt" => Say,
-            "newConversation" => new EvaluationStep { Kind = EvaluationStepKind.NewConversation },
-            "newSession" => new EvaluationStep { Kind = EvaluationStepKind.NewSession },
-            "wait" => new EvaluationStep { Kind = EvaluationStepKind.Wait, Minutes = 90 },
-            "switchToDesktop" => new EvaluationStep { Kind = EvaluationStepKind.SwitchChannel, Channel = EvaluationChannel.Desktop },
-            _ => new EvaluationStep { Kind = EvaluationStepKind.SwitchChannel, Channel = EvaluationChannel.Telephone }
-        };
-
-        var trial = new FakeRun();
-        trial.Queue(Evaluation(Say, step));
-        trial.Steps.Add(new TrialStepRow { TrialId = "tr-1", StepNumber = 1, Attempt = 1, Kind = "prompt", Status = "succeeded", ConversationId = "c1", SessionId = "s1", TurnId = "turn-1", RecordedAt = Start });
-        if (kind == "prompt")
-            trial.Steps.Clear();
-
-        var answer = await trial.AdvanceAsync();
-        var row = trial.Latest().Last();
-
-        Assert.Equal((false, status, waitMinutes), ((bool)answer["done"]!, row.Status, (int)answer["waitMinutes"]!));
-        Assert.Equal(kind == "prompt" ? 1 : 2, row.StepNumber);
-    }
-
-    // A turn runs on channel automated as its trial's own user, and carries which trial, evaluation and step it belongs to and the computer that started the trial.
-    [Fact]
-    public async Task ATestTurnIsSaidByEveOnChannelTest()
-    {
-        var trial = new FakeRun();
-        trial.Queue(Evaluation(Say));
-
-        await trial.AdvanceAsync();
-
-        var turn = Assert.Single(trial.Turns);
-        Assert.Equal((CostChannels.Automated, "tr-1", "eve", "claude-sonnet-5-5", "persistent", "America/Chicago", "WORKSTATION"),
-            (turn.Channel, turn.UserId, turn.UserDisplayName, turn.Model, turn.MemoryType, turn.TimeZone, turn.Source));
-        Assert.Equal(new TrialOrigin("tr-1", "tc-dog-name-session-break", 1, 1, 1, turn.SessionId), turn.Test);
-        Assert.Equal(new[] { "started", "succeeded" }, trial.Steps.Select(row => row.Status).ToArray());
-    }
-
-    // New conversation keeps the session and mints a conversation; new session mints both; the next turn runs in what was minted.
-    [Theory]
-    [InlineData(EvaluationStepKind.NewConversation, true)] // the same session, a new conversation
-    [InlineData(EvaluationStepKind.NewSession, false)] // a new session, and a new conversation with it
-    public async Task ABreakMintsTheIdsTheNextTurnRunsIn(EvaluationStepKind kind, bool sameSession)
-    {
-        var trial = new FakeRun();
-        trial.Queue(Evaluation(Say, new EvaluationStep { Kind = kind }, Say));
-
-        await trial.AdvanceAsync();
-        await trial.AdvanceAsync();
-        await trial.AdvanceAsync();
-
-        var latest = trial.Latest();
-        Assert.NotEqual(latest[0].ConversationId, latest[1].ConversationId);
-        Assert.Equal(sameSession, latest[0].SessionId == latest[1].SessionId);
-        Assert.Equal((latest[1].ConversationId, latest[1].SessionId), (trial.Turns[1].ConversationId, trial.Turns[1].SessionId));
-    }
-
-    // Wait until recorded checks again soon at first and once a minute after, for the last turn, and fails cleanly when it never lands.
+    // Wait until recorded checks again soon at first and once a minute after, for the last loaded turn, and fails cleanly when it never lands.
     [Fact]
     public async Task WaitUntilRecordedPollsThenTimesOutCleanly()
     {
         var trial = new FakeRun();
-        trial.Queue(Evaluation(Say, new EvaluationStep { Kind = EvaluationStepKind.WaitUntilRecorded }, Say));
+        trial.Queue(Benchmark(MemoryParameter.Persistent));
         await trial.AdvanceAsync();
 
         var first = await trial.AdvanceAsync();
@@ -1845,22 +1719,7 @@ public sealed class RunStepTests
         Assert.Equal(TrialStepStatuses.Failed, wait.Status);
         Assert.Contains($"was not in Transcripts within {TrialEntryPoints.RecordedWaitMinutes} minute(s)", wait.Error);
         Assert.Equal((true, TrialStatuses.Failed), ((bool)last["done"]!, trial.Trials.Last().Status));
-        Assert.Single(trial.Turns);
-    }
-
-    // The turn lands, so the wait succeeds and the next step runs.
-    [Fact]
-    public async Task WaitUntilRecordedEndsWhenTheTurnLands()
-    {
-        var trial = new FakeRun();
-        trial.Queue(Evaluation(Say, new EvaluationStep { Kind = EvaluationStepKind.WaitUntilRecorded }));
-        await trial.AdvanceAsync();
-        trial.Recorded.Add(trial.Turns[0].TurnId);
-
-        await trial.AdvanceAsync();
-
-        var wait = trial.Latest()[1];
-        Assert.Equal((TrialStepStatuses.Succeeded, trial.Turns[0].TurnId), (wait.Status, wait.TurnId));
+        Assert.Empty(trial.Turns);
     }
 
     // Ephemeral recalls nothing, so its wait succeeds at once without the turn landing, and the Persistent trial still waits.
@@ -1870,7 +1729,7 @@ public sealed class RunStepTests
     public async Task OnlyAnArmThatRecallsWaitsForTheTurnToBeRecorded(MemoryParameter memoryType, string status)
     {
         var trial = new FakeRun();
-        trial.Queue(Evaluation(Say, new EvaluationStep { Kind = EvaluationStepKind.WaitUntilRecorded }) with { MemoryType = memoryType });
+        trial.Queue(Benchmark(memoryType));
         await trial.AdvanceAsync();
 
         await trial.AdvanceAsync();
@@ -1884,7 +1743,7 @@ public sealed class RunStepTests
     {
         var trial = new FakeRun();
         int ids = 1;
-        var first = TrialRequests.QueuedRun(Evaluation(Say), "tr-1", "cg-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start);
+        var first = TrialRequests.QueuedRun(Played(), "tr-1", "cg-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start);
         trial.Trials.AddRange(TrialRequests.EveryTrial(first, () => $"tr-{++ids}", Start));
         int queued = trial.Trials.Count;
 
@@ -1904,7 +1763,7 @@ public sealed class RunStepTests
     public async Task StartingAFreeTrialStampsItRunningAndPlaysNothing()
     {
         var trial = new FakeRun();
-        trial.Queue(Evaluation(Say));
+        trial.Queue(Played());
 
         var answer = await trial.StartAsync();
         var row = trial.Trials.Last();
@@ -1922,7 +1781,7 @@ public sealed class RunStepTests
     {
         var trial = new FakeRun();
         trial.FillQueue();
-        trial.Trials.Add(TrialRequests.QueuedRun(Evaluation(Say), "tr-late", "cg-late", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start.AddMinutes(1)));
+        trial.Trials.Add(TrialRequests.QueuedRun(Played(), "tr-late", "cg-late", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start.AddMinutes(1)));
 
         var answer = await trial.StartAsync("tr-late");
 
@@ -1939,7 +1798,7 @@ public sealed class RunStepTests
     {
         var trial = new FakeRun();
         if (equivalenceClass == "finished")
-            trial.Trials.Add(TrialRequests.Queued(Evaluation(Say), "tr-1", "claude-sonnet-5-5", "Alex", "build", "UTC", Start) with { Status = TrialStatuses.Succeeded });
+            trial.Trials.Add(TrialRequests.Queued(Played(), "tr-1", "claude-sonnet-5-5", "Alex", "build", "UTC", Start) with { Status = TrialStatuses.Succeeded });
 
         var answer = await trial.StartAsync("tr-1");
 
@@ -1951,14 +1810,14 @@ public sealed class RunStepTests
     public async Task AStartedTrialAdvancesWithoutStartingAgain()
     {
         var trial = new FakeRun();
-        trial.Queue(Evaluation(Say));
+        trial.Queue(Played());
         await trial.StartAsync();
         int rows = trial.Trials.Count;
 
         await trial.AdvanceAsync();
 
         Assert.Equal(rows, trial.Trials.Count);
-        Assert.Single(trial.Turns);
+        Assert.Single(trial.Latest());
     }
 
     // Run pressed twice plays the second run beside the first, because the queue has room for both.
@@ -1966,15 +1825,15 @@ public sealed class RunStepTests
     public async Task ASecondRunPlaysBesideTheFirst()
     {
         var trial = new FakeRun();
-        trial.Trials.Add(TrialRequests.QueuedRun(Evaluation(Say), "tr-1", "cg-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start));
-        trial.Trials.Add(TrialRequests.QueuedRun(Evaluation(Say), "tr-2", "cg-2", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start.AddSeconds(39)));
+        trial.Trials.Add(TrialRequests.QueuedRun(Played(), "tr-1", "cg-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start));
+        trial.Trials.Add(TrialRequests.QueuedRun(Played(), "tr-2", "cg-2", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start.AddSeconds(39)));
         trial.Now = Start.AddMinutes(1);
 
         await trial.AdvanceAsync("tr-1");
         await trial.AdvanceAsync("tr-2");
 
         Assert.All(new[] { "tr-1", "tr-2" }, id => Assert.Equal(TrialStatuses.Running, trial.Trials.Last(row => row.TrialId == id).Status));
-        Assert.Equal(2, trial.Turns.Count);
+        Assert.All(new[] { "tr-1", "tr-2" }, id => Assert.Single(trial.Latest(id)));
     }
 
     // A waiting trial records why it waits once, not on every poll.
@@ -1983,7 +1842,7 @@ public sealed class RunStepTests
     {
         var trial = new FakeRun();
         trial.FillQueue();
-        trial.Trials.Add(TrialRequests.QueuedRun(Evaluation(Say), "tr-late", "cg-late", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start.AddMinutes(1)));
+        trial.Trials.Add(TrialRequests.QueuedRun(Played(), "tr-late", "cg-late", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start.AddMinutes(1)));
         trial.Now = Start.AddMinutes(2);
 
         await trial.AdvanceAsync("tr-late");
@@ -1999,114 +1858,28 @@ public sealed class RunStepTests
     {
         var trial = new FakeRun();
         int ids = 1;
-        var first = TrialRequests.QueuedRun(Evaluation(Say, Say) with { CostCapUsd = 0.001m }, "tr-1", "cg-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start);
+        var first = TrialRequests.QueuedRun(Played() with { CostCapUsd = 0.001m }, "tr-1", "cg-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start);
         trial.Trials.AddRange(TrialRequests.EveryTrial(first, () => $"tr-{++ids}", Start));
 
-        await trial.AdvanceAsync("tr-1");
-        await trial.AdvanceAsync("tr-1");
+        for (int call = 0; call <= CallsToAsk; call++)
+            await trial.AdvanceAsync("tr-1");
 
         Assert.Equal(TrialStatuses.StoppedCap, trial.Trials.Last(row => row.TrialId == "tr-1").Status);
         Assert.Equal(TrialStatuses.StoppedCap, trial.Trials.Last(row => row.TrialId == "tr-2").Status);
         Assert.Single(trial.Turns);
     }
 
-    // A Purge step empties Transcripts and Graph for the trial's own users alone, every user whose id begins with the trial id, and keeps each command whole in its row.
-    [Fact]
-    public async Task APurgeStepEmptiesTranscriptsAndGraphForTheTrialsOwnUsers()
-    {
-        var trial = new FakeRun();
-        trial.Queue(Evaluation(new EvaluationStep { Kind = EvaluationStepKind.Purge }, Say));
-
-        await trial.AdvanceAsync();
-        var row = trial.Latest()[0];
-
-        var expected = eve.Purge.PurgeRecordedData.UserCommands(TrialEntryPoints.PurgeStepGroups, trial.TrialTurnIds).Select(command => command.Command).ToArray();
-        Assert.Equal(expected, trial.Purged);
-        Assert.Equal(eve.Purge.PurgeRecordedData.UsersStartingWithTurnsQuery("tr-1"), trial.PurgeQueries[0]);
-        Assert.DoesNotContain(trial.Purged, command => command.StartsWith(".clear", StringComparison.Ordinal));
-        Assert.DoesNotContain(trial.Purged, command => command.Contains($" {EveTables.Logs} ") || command.Contains($" {EveTables.Costs} "));
-        Assert.Equal((TrialStepStatuses.Succeeded, "purge"), (row.Status, row.Kind));
-        Assert.Equal(expected, System.Text.Json.Nodes.JsonNode.Parse(row.StagesJson)!["commands"]!.AsArray().Select(command => (string)command!["command"]!).ToArray());
-        Assert.Empty(trial.Turns);
-    }
-
-    // A Purge step waits for the last turn any test answered to reach Transcripts before it empties anything, so the trial before cannot leak into this one;
-    // a turn that never lands is waited for only to the bound, and the purge then runs and says so.
-    [Theory]
-    [InlineData("recorded before the purge", true, 0)]   // the arm before has landed: purge at once
-    [InlineData("lands a minute later", false, 1)]      // still in the Event Hub: wait one poll, then purge
-    [InlineData("never lands", false, 11)]              // past the ten-minute bound: purge anyway, noting it was not recorded
-    public async Task APurgeWaitsForTheArmBeforeToBeRecorded(string equivalenceClass, bool recordedFirst, int minutesLater)
-    {
-        var trial = new FakeRun();
-        trial.Steps.Add(new TrialStepRow { TrialId = "tr-0", StepNumber = 4, Attempt = 1, Kind = "question", Status = TrialStepStatuses.Succeeded, TurnId = "turn-ephemeral", StartedAt = Start.AddSeconds(-20), EndedAt = Start.AddSeconds(-5), RecordedAt = Start.AddSeconds(-5) });
-        if (recordedFirst)
-            trial.Recorded.Add("turn-ephemeral");
-        trial.Queue(Evaluation(new EvaluationStep { Kind = EvaluationStepKind.Purge }, Say));
-
-        var first = await trial.AdvanceAsync();
-        if (!recordedFirst)
-        {
-            Assert.Empty(trial.Purged);
-            Assert.Equal((TrialStepStatuses.Started, 1), (trial.Latest()[0].Status, (int)first["waitMinutes"]!));
-            trial.Now = Start.AddMinutes(minutesLater);
-            if (minutesLater < TrialEntryPoints.RecordedWaitMinutes)
-                trial.Recorded.Add("turn-ephemeral");
-            await trial.AdvanceAsync();
-        }
-
-        var purge = trial.Latest()[0];
-        var stages = System.Text.Json.Nodes.JsonNode.Parse(purge.StagesJson)!;
-        Assert.True(TrialStepStatuses.Succeeded == purge.Status, equivalenceClass);
-        Assert.NotEmpty(trial.Purged);
-        Assert.Equal(("turn-ephemeral", minutesLater <= TrialEntryPoints.RecordedWaitMinutes), ((string)stages["waitedFor"]!, (bool)stages["turnRecorded"]!));
-    }
-
-    // NodeFirstAndLastSeen refusing to let Nodes go until it has caught up is a wait, not a failure: the step polls and purges again, to the same ten-minute bound.
-    [Theory]
-    [InlineData("caught up after one poll", 1, TrialStepStatuses.Succeeded)] // refused once, then emptied on the next poll
-    [InlineData("never catches up", 99, TrialStepStatuses.Failed)]          // still refused at the bound: the step fails and says why
-    public async Task APurgeWaitsForTheViewToCatchUp(string equivalenceClass, int busyFor, string status)
-    {
-        var trial = new FakeRun { ViewBusyFor = busyFor };
-        trial.Queue(Evaluation(new EvaluationStep { Kind = EvaluationStepKind.Purge }, Say));
-
-        var first = await trial.AdvanceAsync();
-        Assert.Equal((TrialStepStatuses.Started, 1), (trial.Latest()[0].Status, (int)first["waitMinutes"]!));
-
-        for (int minute = 1; minute <= TrialEntryPoints.RecordedWaitMinutes + 1 && trial.Latest()[0].Status == TrialStepStatuses.Started; minute++)
-        {
-            trial.Now = Start.AddMinutes(minute);
-            await trial.AdvanceAsync();
-        }
-
-        Assert.True(status == trial.Latest()[0].Status, equivalenceClass);
-    }
-
-    // A telephone switch fails the step with a sentence saying why, and the trial ends failed on the next call.
-    [Fact]
-    public async Task ATelephoneSwitchIsRefusedInWords()
-    {
-        var trial = new FakeRun();
-        trial.Queue(Evaluation(new EvaluationStep { Kind = EvaluationStepKind.SwitchChannel, Channel = EvaluationChannel.Telephone }));
-
-        await trial.AdvanceAsync();
-        var last = await trial.AdvanceAsync();
-
-        Assert.Equal(TrialEntryPoints.TelephoneRefused, trial.Latest()[0].Error);
-        Assert.Equal((true, TrialStatuses.Failed), ((bool)last["done"]!, (string)last["status"]!));
-    }
-
     // A cost or time cap stops the trial.
     [Theory]
-    [InlineData("cost")] // the first turn spent more than the cap, so the second never runs
-    [InlineData("time")] // the time cap passed between calls, so the second never runs
+    [InlineData("cost")] // the question spent more than the cap, so the judge never runs
+    [InlineData("time")] // the time cap passed between calls, so the judge never runs
     public async Task ACapStopsTheRun(string cap)
     {
         var trial = new FakeRun();
-        trial.Queue(Evaluation(Say, Say) with { CostCapUsd = cap == "cost" ? 0.001m : null, TimeCapMinutes = cap == "time" ? 30 : null });
+        trial.Queue(Played() with { CostCapUsd = cap == "cost" ? 0.001m : null, TimeCapMinutes = cap == "time" ? 30 : null });
 
-        await trial.AdvanceAsync();
+        for (int call = 0; call < CallsToAsk; call++)
+            await trial.AdvanceAsync();
         trial.Now = Start.AddMinutes(31);
         var last = await trial.AdvanceAsync();
 
@@ -2119,7 +1892,7 @@ public sealed class RunStepTests
     public async Task TheFirstAdvanceRecordsWhichEveTheRunPlays()
     {
         var trial = new FakeRun();
-        trial.Queue(Evaluation(Say));
+        trial.Queue(Played());
 
         await trial.AdvanceAsync();
 
@@ -2133,55 +1906,20 @@ public sealed class RunStepTests
     public async Task ARepeatRunIsQueuedWithTheFirstAndPlaysUnderIt()
     {
         var trial = new FakeRun();
-        trial.Queue(Evaluation(Say) with { Runs = 2 });
+        trial.Queue(Played() with { Runs = 2 });
         var every = TrialRequests.EveryTrial(trial.Trials[0], () => "tr-2", Start);
         trial.Trials.Add(every[1]);
 
-        await trial.AdvanceAsync("tr-1");
-        var first = await trial.AdvanceAsync("tr-1");
-        await trial.AdvanceAsync("tr-2");
-        var second = await trial.AdvanceAsync("tr-2");
+        JsonObject first = new(), second = new();
+        for (int call = 0; call <= CallsToAsk + 1; call++)
+            first = await trial.AdvanceAsync("tr-1");
+        for (int call = 0; call <= CallsToAsk + 1; call++)
+            second = await trial.AdvanceAsync("tr-2");
 
         var repeat = trial.Trials.Last(row => row.TrialId == "tr-2");
         Assert.Equal((true, "tr-1", true), ((bool)first["done"]!, (string)first["trialId"]!, (bool)second["done"]!));
         Assert.Equal(("tr-1", 2, TrialStatuses.Succeeded), (repeat.ParentTrialId, repeat.RunNumber, repeat.Status));
         Assert.Equal(2, trial.Turns.Count);
-    }
-
-    // A threaded test turn is sent its own answered turns in the same conversation, in step order, each with the packed prompt it was sent.
-    [Fact]
-    public void A_threaded_test_turn_is_sent_its_answered_turns_in_the_same_conversation()
-    {
-        TrialStepRow Row(int step, string kind, string status, string conversation, string packed)
-            => new() { TrialId = "tr-1", StepNumber = step, Kind = kind, Status = status, ConversationId = conversation, PackedPrompt = packed, Response = "answer " + step };
-
-        var rows = new[]
-        {
-            Row(3, "question", TrialStepStatuses.Succeeded, "c-1", "packed 3"),
-            Row(1, "prompt", TrialStepStatuses.Succeeded, "c-1", "packed 1"),
-            Row(2, "prompt", TrialStepStatuses.Failed, "c-1", "packed 2"),
-            Row(4, "prompt", TrialStepStatuses.Succeeded, "c-2", "packed 4"),
-            Row(5, "wait", TrialStepStatuses.Succeeded, "c-1", "")
-        };
-
-        var thread = TrialEntryPoints.EarlierTurns(rows, "c-1");
-
-        Assert.Equal(new[] { ("packed 1", "answer 1"), ("packed 3", "answer 3") }, thread.Select(turn => (turn.Prompt, turn.Response)));
-    }
-
-    // A question's finished row copies what it expected to hear and records that it was not scored, and a follow-up that it was not asked.
-    [Fact]
-    public void AProbesFinishedRowCarriesTheExpectedAnswerUnscored()
-    {
-        var question = new EvaluationStep { Kind = EvaluationStepKind.Question, Text = "What's my dog's name?", ExpectedAnswer = "Rex", Scoring = QuestionScoring.Contains, MustContain = ["Rex"], FollowUp = "What is he called?", FollowUpMaxTries = 1 };
-        var started = new TrialStepRow { TrialId = "tr-1", StepNumber = 4, Attempt = 1, Kind = "question", Status = "started", ExpectedAnswer = "Rex", Model = "claude-sonnet-5-5", StartedAt = Start };
-        var result = new System.Text.Json.Nodes.JsonObject { ["ok"] = true, ["response"] = "He is Rex.", ["model"] = "claude-sonnet-5-5", ["costUsd"] = 0.0031m, ["stages"] = new System.Text.Json.Nodes.JsonObject() };
-
-        var row = TrialEntryPoints.TurnRow(started, question, result, string.Empty, Start.AddSeconds(4));
-        var stages = System.Text.Json.Nodes.JsonNode.Parse(row.StagesJson)!;
-
-        Assert.Equal(("Rex", "He is Rex.", TrialStepStatuses.Succeeded, 0.0031m), (row.ExpectedAnswer, row.Response, row.Status, row.CostUsd));
-        Assert.Equal(("contains", false, false), ((string)stages["scoring"]!["rule"]!, (bool)stages["scoring"]!["scored"]!, (bool)stages["followUp"]!["evaluated"]!));
     }
 
     // Slices of a long wait: never less than a minute, so the loop cannot spin, and never more than one slice.
@@ -2724,15 +2462,6 @@ public sealed class CheckRecordedTests
         Assert.Equal(expected, await check.CheckAsync(turnId, CancellationToken.None));
     }
 
-    // With no way to read the last trial turn it names none, rather than inventing one.
-    [Fact]
-    public async Task WithoutAWayToReadItNamesNoLastTrialTurn()
-        => Assert.Null(await new CheckRecorded((_, _) => Task.FromResult(true)).LastTrialTurnAsync(CancellationToken.None));
-
-    // The last trial turn is the one it read, so the next step waits on the right turn.
-    [Fact]
-    public async Task ItNamesTheLastTrialTurnItReads()
-        => Assert.Equal("turn-9", await new CheckRecorded((_, _) => Task.FromResult(true), _ => Task.FromResult<string?>("turn-9")).LastTrialTurnAsync(CancellationToken.None));
 }
 
 // judge_response on its own: one call through fnGenerate with the judge's own instruction, and its reply read into scores the one way every caller reads it.

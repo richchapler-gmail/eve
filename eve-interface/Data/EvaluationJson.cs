@@ -1,18 +1,17 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 
 using ThreadModes = eve.Providers.ThreadModes;
 
 namespace eve.Data;
 
 // The one JSON shape of an evaluation, written and read here only, because it is quoted in the dissertation and stored in Evaluations.
-// camelCase names and enum values, declared order, and nothing written that a step's kind does not use.
+// camelCase names and enum values, declared order, and nothing blank written.
 public static class EvaluationJson
 {
     private static readonly JsonSerializerOptions Compact = Options(indented: false);
@@ -51,7 +50,7 @@ public static class EvaluationJson
         => Tidy(JsonSerializer.Deserialize<Evaluation>(json, Compact)
             ?? throw new JsonException("The text is JSON null, not an evaluation."));
 
-    // Blank optionals become absent and each step keeps only its kind's fields, so a kind changed in the editor leaves nothing behind.
+    // Blank optionals become absent, so two saves of the same wording write the same JSON.
     public static Evaluation Tidy(Evaluation evaluation) => evaluation with
     {
         Id = evaluation.Id?.Trim() ?? string.Empty,
@@ -61,7 +60,6 @@ public static class EvaluationJson
         JudgeModel = Optional(evaluation.JudgeModel),
         Source = Optional(evaluation.Source),
         SavedBy = evaluation.SavedBy?.Trim() ?? string.Empty,
-        Steps = (evaluation.Steps ?? []).Select(Tidy).ToArray(),
         // Unthreaded is written as nothing, so every evaluation saved before threads keeps its exact JSON.
         Thread = ThreadModes.IsThreaded(evaluation.Thread) ? ThreadModes.Threaded : null,
         Benchmark = evaluation.Benchmark is { } benchmark
@@ -77,33 +75,6 @@ public static class EvaluationJson
             : null,
         Trials = evaluation.Trials is { Count: > 0 } trials ? EvaluationTrials.Ordered(trials) : null
     };
-
-    public static EvaluationStep Tidy(EvaluationStep step) => step.Kind switch
-    {
-        EvaluationStepKind.Prompt => new EvaluationStep { Kind = step.Kind, Text = Optional(step.Text) },
-        EvaluationStepKind.Question => TidyQuestion(step),
-        EvaluationStepKind.Wait => new EvaluationStep { Kind = step.Kind, Minutes = step.Minutes },
-        EvaluationStepKind.SwitchChannel => new EvaluationStep { Kind = step.Kind, Channel = step.Channel },
-        _ => new EvaluationStep { Kind = step.Kind }
-    };
-
-    private static EvaluationStep TidyQuestion(EvaluationStep step)
-    {
-        string? followUp = Optional(step.FollowUp);
-        var terms = (step.MustContain ?? []).Select(term => term?.Trim() ?? string.Empty).Where(term => term.Length > 0).ToArray();
-
-        return new EvaluationStep
-        {
-            Kind = EvaluationStepKind.Question,
-            Text = Optional(step.Text),
-            ExpectedAnswer = Optional(step.ExpectedAnswer),
-            Scoring = step.Scoring,
-            MustContain = step.Scoring == QuestionScoring.Contains && terms.Length > 0 ? terms : null,
-            Rubric = step.Scoring == QuestionScoring.Rubric ? Optional(step.Rubric) : null,
-            FollowUp = followUp,
-            FollowUpMaxTries = followUp is null ? null : step.FollowUpMaxTries
-        };
-    }
 
     private static string? Optional(string? text)
         => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
@@ -166,35 +137,10 @@ public static class EvaluationJson
 
         string? problem = ChoiceProblem<EvaluationCategory>(root, "category", "The evaluation", required: false, nullable: false)
             ?? ChoiceProblem<MemoryParameter>(root, "memoryType", "The evaluation", required: false, nullable: false);
-        if (problem is not null)
-            return problem;
-
-        if (!root.TryGetProperty("steps", out var steps) || steps.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (steps.ValueKind != JsonValueKind.Array)
-            return $"The evaluation's steps are a JSON {Word(steps.ValueKind)}; they must be a list in square brackets.";
-
-        int number = 0;
-        foreach (var step in steps.EnumerateArray())
-        {
-            number++;
-            string subject = $"Step {number}";
-            if (step.ValueKind != JsonValueKind.Object)
-                return $"{subject} is a JSON {Word(step.ValueKind)}; each step must be an object in braces.";
-
-            problem = ChoiceProblem<EvaluationStepKind>(step, "kind", subject, required: true, nullable: false, notWritten: [nameof(EvaluationStepKind.LoadHistory), nameof(EvaluationStepKind.Judge)])
-                ?? ChoiceProblem<QuestionScoring>(step, "scoring", subject, required: false, nullable: true)
-                ?? ChoiceProblem<EvaluationChannel>(step, "channel", subject, required: false, nullable: true);
-            if (problem is not null)
-                return problem;
-        }
-
-        return null;
+        return problem;
     }
 
-    // A choice in notWritten is one the app builds and never saves, such as Load history, so a pasted evaluation may not name it.
-    private static string? ChoiceProblem<TChoice>(JsonElement owner, string property, string subject, bool required, bool nullable, IReadOnlyCollection<string>? notWritten = null)
+    private static string? ChoiceProblem<TChoice>(JsonElement owner, string property, string subject, bool required, bool nullable)
         where TChoice : struct, Enum
     {
         if (!owner.TryGetProperty(property, out var value))
@@ -203,7 +149,7 @@ public static class EvaluationJson
         if (value.ValueKind == JsonValueKind.Null && nullable)
             return null;
 
-        string[] names = Enum.GetNames<TChoice>().Where(name => notWritten?.Contains(name) != true).ToArray();
+        string[] names = Enum.GetNames<TChoice>();
         if (value.ValueKind == JsonValueKind.String && names.Any(name => string.Equals(name, value.GetString(), StringComparison.OrdinalIgnoreCase)))
             return null;
 
@@ -222,20 +168,12 @@ public static class EvaluationJson
         return (cut >= 0 ? message[..cut] : message).Trim();
     }
 
-    // "$.steps[1].minutes" reads as "step 2's minutes", so the sentence points at the field as the owner
-    // sees it.
+    // "$.benchmark.pauseSeconds" reads as "benchmark.pauseSeconds", so the sentence points at the field as the owner sees it.
     private static string FieldProblem(string? path)
     {
         string field = (path ?? string.Empty).TrimStart('$').TrimStart('.');
         if (field.Length == 0)
             return "The text could not be read as an evaluation.";
-
-        var step = Regex.Match(field, @"^steps\[(\d+)\]\.?(.*)$");
-        if (step.Success)
-        {
-            int number = int.Parse(step.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + 1;
-            field = step.Groups[2].Value.Length == 0 ? $"step {number}" : $"step {number}'s {step.Groups[2].Value}";
-        }
 
         return $"The value of {field} is not the kind of value that field holds.";
     }

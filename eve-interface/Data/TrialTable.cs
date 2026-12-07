@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -83,19 +83,6 @@ LatestTrials
 
     public static bool ReadRecorded(IReadOnlyList<KustoRow> rows)
         => rows.Count > 0 && rows[0].Int("Recorded") > 0;
-
-    // The last turn any test answered since the last purge that finished, which a Purge step waits to see recorded before it empties anything.
-    // A turn still on its way through the Event Hub would land after the purge and become the next trial's memory.
-    public static string LastTrialTurnSincePurgeQuery()
-        => $@"let lastPurge = toscalar({EveTables.TrialSteps} | where Kind == '{EvaluationStepKinds.Spell(EvaluationStepKind.Purge)}' and Status == '{TrialStepStatuses.Succeeded}' | summarize max(EndedAt));
-{EveTables.TrialSteps}
-| where Kind in ('{EvaluationStepKinds.Spell(EvaluationStepKind.Prompt)}', '{EvaluationStepKinds.Spell(EvaluationStepKind.Question)}') and Status == '{TrialStepStatuses.Succeeded}' and isnotempty(TurnId)
-| where isnull(lastPurge) or EndedAt > lastPurge
-| top 1 by EndedAt desc
-| project TurnId";
-
-    public static string? ReadLastTurnId(IReadOnlyList<KustoRow> rows)
-        => rows.Count > 0 && rows[0].Text("TurnId") is { Length: > 0 } turnId ? turnId : null;
 
     public static string AppendTrialCommand(TrialRow row)
     {
@@ -279,7 +266,6 @@ public sealed record TrialStore(
     Func<TrialRow, CancellationToken, Task> AppendTrialAsync,
     Func<TrialStepRow, CancellationToken, Task> AppendStepAsync,
     Func<CancellationToken, Task<IReadOnlyList<TrialQueueEntry>>>? ReadQueueAsync = null,
-    Func<CancellationToken, Task<string?>>? ReadLastTrialTurnAsync = null,
     Func<string, string, CancellationToken, Task<BenchmarkQuestion?>>? ReadBenchmarkQuestionAsync = null,
     Func<Judgment, CancellationToken, Task>? AppendJudgmentAsync = null,
     Func<string, CancellationToken, Task<IReadOnlyList<TrialRow>>>? ReadRunTrialsAsync = null,
@@ -300,7 +286,6 @@ public sealed record TrialStore(
             (row, token) => command(TrialTable.AppendTrialCommand(row), token),
             (row, token) => command(TrialTable.AppendStepCommand(row), token),
             async token => TrialTable.ReadQueue(await query(TrialTable.QueueQuery(), token).ConfigureAwait(false)),
-            async token => TrialTable.ReadLastTurnId(await query(TrialTable.LastTrialTurnSincePurgeQuery(), token).ConfigureAwait(false)),
             async (flavor, questionId, token) =>
             {
                 var question = LongMemEvalPublication.ReadQuestions(await query(LongMemEvalPublication.QuestionsByIdQuery(flavor, [questionId]), token).ConfigureAwait(false))

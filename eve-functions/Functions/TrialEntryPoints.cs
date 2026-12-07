@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -26,10 +26,6 @@ public sealed class TrialEntryPoints
 
     public const int PollMinutes = 1;
 
-    // An evaluation saved when Eve had a phone may still switch to it, so the step is refused in words rather than run.
-    public const string TelephoneRefused =
-        "Switch channel to telephone is refused: eve has no phone, so only desktop can be switched to. Change the step to desktop or remove it.";
-
     public static readonly TimeSpan KustoTimeout = TimeSpan.FromSeconds(60);
 
     private readonly TrialStore _store;
@@ -42,28 +38,23 @@ public sealed class TrialEntryPoints
 
     public const int HistoryExchangesPerCall = LoadHistory.ExchangesPerCall;
 
-    public static IReadOnlyList<eve.Purge.PurgeGroup> PurgeStepGroups => PurgeMemory.Groups;
-
     public TrialEntryPoints(
         TrialStore store,
         Func<TurnArguments, CancellationToken, Task<JsonObject>> runTurn,
         string functionBuild,
         Func<DateTimeOffset>? utcNow = null,
         Func<string>? newId = null,
-        Func<string, CancellationToken, Task>? purge = null,
         Func<TurnRecord, CancellationToken, Task<TranscribeOutcome>>? recordTurn = null,
         Func<string, CancellationToken, Task<IReadOnlyList<double>?>>? embed = null,
         Func<JudgeRequest, string, string, CancellationToken, Task<JudgeReply>>? judge = null,
-        Func<string, CancellationToken, Task<IReadOnlyList<string>>>? readIds = null,
         Func<string, string, string, CancellationToken, Task<JudgeReply>>? note = null)
         : this(
             store,
             TrialPieces.Local(
                 new ReadFingerprint(functionBuild),
-                new PurgeMemory(purge, null, readIds),
                 new LoadHistory(recordTurn, embed),
                 new ReadBenchmarkQuestion(store?.ReadBenchmarkQuestionAsync),
-                new CheckRecorded(store?.IsRecordedAsync ?? throw new ArgumentNullException(nameof(store)), store.ReadLastTrialTurnAsync),
+                new CheckRecorded(store?.IsRecordedAsync ?? throw new ArgumentNullException(nameof(store))),
                 runTurn ?? throw new ArgumentNullException(nameof(runTurn)),
                 judge,
                 note),
@@ -114,7 +105,7 @@ public sealed class TrialEntryPoints
         ArgumentNullException.ThrowIfNull(turns);
         ArgumentNullException.ThrowIfNull(transcribe);
         ArgumentNullException.ThrowIfNull(judge);
-        // One way to run a command and one to read ids, shared by the purge and the kept history's copy.
+        // One way to run a command and one to read ids, shared by the history's load and its kept copy.
         async Task Command(string command, CancellationToken token)
         {
             var reply = await KustoThrottle.SendAsync(attempt => kusto.CommandAsync(command, KustoTimeout, attempt), token).ConfigureAwait(false);
@@ -146,10 +137,9 @@ public sealed class TrialEntryPoints
         }
         return TrialPieces.Local(
             new ReadFingerprint(functionBuild),
-            new PurgeMemory(Command, null, ReadIds),
             new LoadHistory(turns.RecordAsync, async (text, token) => (await transcribe.Embed([text], token).ConfigureAwait(false))[0].Vector, ReadIds, Command),
             new ReadBenchmarkQuestion(store.ReadBenchmarkQuestionAsync),
-            new CheckRecorded(store.IsRecordedAsync, store.ReadLastTrialTurnAsync),
+            new CheckRecorded(store.IsRecordedAsync),
             turns.RunTurnAsync,
             judge.JudgeAsync,
             judge.NoteAsync,
@@ -363,44 +353,11 @@ public sealed class TrialEntryPoints
             case EvaluationStepKind.Question when step.QuestionId is { Length: > 0 }:
                 return (0, await BenchmarkQuestionAsync(trial, evaluation, step, started, now, cancellationToken));
 
-            case EvaluationStepKind.Prompt:
-            case EvaluationStepKind.Question:
-                return (0, await TurnAsync(trial, evaluation, rows, step, started, cancellationToken));
-
             case EvaluationStepKind.LoadHistory:
                 return (0, await LoadHistoryAsync(trial, evaluation, step, next, started, now, cancellationToken));
 
             case EvaluationStepKind.Judge:
                 return (0, await JudgeAsync(trial, evaluation, rows, step, started, now, cancellationToken));
-
-            case EvaluationStepKind.NewConversation:
-            {
-                var row = started with
-                {
-                    Status = TrialStepStatuses.Succeeded,
-                    EndedAt = now,
-                    ConversationId = _newId(),
-                    SessionId = context.SessionId ?? _newId(),
-                    StagesJson = new JsonObject { ["minted"] = "conversation" }.ToJsonString()
-                };
-                await AppendStepAsync(row, cancellationToken);
-                return (0, row);
-            }
-
-            case EvaluationStepKind.NewSession:
-            {
-                // A new session starts a new conversation as well, as a fresh window on the desktop does.
-                var row = started with
-                {
-                    Status = TrialStepStatuses.Succeeded,
-                    EndedAt = now,
-                    ConversationId = _newId(),
-                    SessionId = _newId(),
-                    StagesJson = new JsonObject { ["minted"] = "session and conversation" }.ToJsonString()
-                };
-                await AppendStepAsync(row, cancellationToken);
-                return (0, row);
-            }
 
             case EvaluationStepKind.Wait:
                 return await WaitAsync(step, next, started, now, cancellationToken);
@@ -421,27 +378,6 @@ public sealed class TrialEntryPoints
             case EvaluationStepKind.WaitUntilRecorded:
                 return await WaitUntilRecordedAsync(next, started, context, now, cancellationToken);
 
-            case EvaluationStepKind.SwitchChannel:
-            {
-                bool desktop = step.Channel == EvaluationChannel.Desktop;
-                var row = started with
-                {
-                    Status = desktop ? TrialStepStatuses.Succeeded : TrialStepStatuses.Failed,
-                    EndedAt = now,
-                    Error = desktop ? string.Empty : TelephoneRefused,
-                    StagesJson = new JsonObject
-                    {
-                        ["channel"] = step.Channel is { } channel ? EvaluationWords.Channel(channel) : null,
-                        ["turnsRunOn"] = CostChannels.Automated
-                    }.ToJsonString()
-                };
-                await AppendStepAsync(row, cancellationToken);
-                return (0, row);
-            }
-
-            case EvaluationStepKind.Purge:
-                return await PurgeAsync(next, started, now, cancellationToken);
-
             default:
             {
                 var row = started with { Status = TrialStepStatuses.Failed, EndedAt = now, Error = $"step kind {step.Kind} is not one a trial can play" };
@@ -449,131 +385,6 @@ public sealed class TrialEntryPoints
                 return (0, row);
             }
         }
-    }
-
-    // purge_memory runs the desktop Purge's Memory commands, so a trial in Azure needs nothing from the desktop; each command is in the row whole.
-    // It first waits, through check_recorded, for the last turn any trial answered to reach Transcripts, so nothing lands after it and leaks into the next trial.
-    private async Task<(int, TrialStepRow)> PurgeAsync(NextEvaluationStep next, TrialStepRow started, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var inProgress = next.InProgress;
-        string? turnId = inProgress is not null
-            ? ReadText(inProgress.StagesJson, "waitingFor")
-            : await _pieces.ReadLastTrialTurn(cancellationToken);
-        bool? recorded = null;
-
-        if (turnId is not null)
-        {
-            var deadline = ReadTime(inProgress?.StagesJson, "deadline") ?? now.AddMinutes(RecordedWaitMinutes);
-            recorded = await _pieces.CheckRecorded(turnId, cancellationToken);
-            if (recorded == false && now < deadline)
-            {
-                if (inProgress is not null)
-                    return (PollMinutes, inProgress);
-
-                var waiting = started with
-                {
-                    Status = TrialStepStatuses.Started,
-                    StagesJson = new JsonObject { ["waitingFor"] = turnId, ["deadline"] = Iso(deadline) }.ToJsonString()
-                };
-                await AppendStepAsync(waiting, cancellationToken);
-                return (PollMinutes, waiting);
-            }
-        }
-
-        var purged = await _pieces.PurgeMemory(started.TrialId, cancellationToken);
-        var failures = purged.Failures;
-        var sent = new JsonArray(purged.Sent.Select(item => (JsonNode?)new JsonObject { ["description"] = item.Description, ["command"] = item.Command }).ToArray());
-
-        // Refused only because NodeFirstAndLastSeen has not caught up with the last turns: wait a poll and purge again, to the same bound as the wait for a turn.
-        var retryDeadline = ReadTime(inProgress?.StagesJson, "deadline") ?? now.AddMinutes(RecordedWaitMinutes);
-        if (purged.WaitingOnTheView && now < retryDeadline)
-        {
-            var waitingOnTheView = (inProgress ?? started) with
-            {
-                Status = TrialStepStatuses.Started,
-                RecordedAt = now,
-                StagesJson = new JsonObject
-                {
-                    ["waitingFor"] = turnId,
-                    ["deadline"] = Iso(retryDeadline),
-                    ["waitingOnTheView"] = string.Join("; ", failures)
-                }.ToJsonString()
-            };
-            await AppendStepAsync(waitingOnTheView, cancellationToken);
-            return (PollMinutes, waitingOnTheView);
-        }
-
-        var row = (inProgress ?? started) with
-        {
-            Status = failures.Count == 0 ? TrialStepStatuses.Succeeded : TrialStepStatuses.Failed,
-            EndedAt = _utcNow(),
-            Error = string.Join("; ", failures),
-            RecordedAt = now,
-            StagesJson = new JsonObject
-            {
-                ["waitedFor"] = turnId,
-                ["turnRecorded"] = recorded,
-                ["purged"] = new JsonArray(PurgeStepGroups.Select(group => (JsonNode?)JsonValue.Create(group.Label)).ToArray()),
-                ["commands"] = sent,
-                ["failures"] = new JsonArray(failures.Select(failure => (JsonNode?)JsonValue.Create(failure)).ToArray())
-            }.ToJsonString()
-        };
-        await AppendStepAsync(row, cancellationToken);
-        return (0, row);
-    }
-
-    // A prompt or a question is one run_turn on channel automated, said by the automated persona; a question's expected answer is copied and never compared.
-    private async Task<TrialStepRow> TurnAsync(
-        TrialRow trial, Evaluation evaluation, IReadOnlyList<TrialStepRow> rows, EvaluationStep step, TrialStepRow started, CancellationToken cancellationToken)
-    {
-        using var source = AppLog.From(trial.Source);
-        var turn = started with
-        {
-            Status = TrialStepStatuses.Started,
-            ConversationId = started.ConversationId.Length > 0 ? started.ConversationId : _newId(),
-            SessionId = started.SessionId.Length > 0 ? started.SessionId : _newId(),
-            TurnId = _newId(),
-            Prompt = step.Text ?? string.Empty,
-            ExpectedAnswer = step.Kind == EvaluationStepKind.Question ? step.ExpectedAnswer ?? string.Empty : string.Empty,
-            Model = trial.Model
-        };
-        await AppendStepAsync(turn, cancellationToken);
-
-        var arguments = new TurnArguments(
-            turn.Prompt,
-            CostChannels.Automated,
-            turn.ConversationId,
-            turn.SessionId,
-            turn.TurnId,
-            trial.Model,
-            TurnMemoryTypes.Normalize(trial.MemoryType),
-            trial.TimeZone,
-            AutomatedPersona.UserIdFor(trial.TrialId),
-            AutomatedPersona.UserDisplayName,
-            new TrialOrigin(trial.TrialId, trial.EvaluationId, trial.EvaluationVersion, turn.StepNumber, turn.Attempt, turn.SessionId))
-        {
-            Source = trial.Source,
-            Recall = evaluation.Recall,
-            PreviousTurnId = PreviousTurnId(rows, turn.ConversationId),
-            ThreadMode = ThreadModes.IsThreaded(evaluation.Thread) ? ThreadModes.Threaded : ThreadModes.Unthreaded,
-            Thread = ThreadModes.IsThreaded(evaluation.Thread) ? EarlierTurns(rows, turn.ConversationId) : Array.Empty<ConversationTurn>()
-        };
-
-        JsonObject? result = null;
-        string error = string.Empty;
-        try
-        {
-            result = await _pieces.RunTurn(arguments, cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            error = "run_turn failed: " + ExceptionText.Of(exception);
-        }
-
-        var ended = _utcNow();
-        var finished = TurnRow(turn, step, result, error, ended);
-        await AppendStepAsync(finished, cancellationToken);
-        return finished;
     }
 
     // A benchmark question's history written into Transcripts as the question's own user, at the benchmark's dates, with no model call.
@@ -869,30 +680,6 @@ public sealed class TrialEntryPoints
         return failed;
     }
 
-    // A test's thread is its own answered turns in the same conversation, read from its TrialSteps rows, which are written directly and so are there at once.
-    // Each carries the packed prompt run_turn sent: eve-documentation/DECISIONS.md#decision-a-test-case-says-whether-its-turns-are-threaded
-    // The last turn the trial answered in this conversation, the one this turn follows; empty when it is the conversation's first.
-    public static string PreviousTurnId(IReadOnlyList<TrialStepRow> rows, string conversationId)
-        => (rows ?? [])
-            .Where(row => row.ConversationId == conversationId
-                && row.Status == TrialStepStatuses.Succeeded
-                && row.TurnId.Length > 0
-                && (row.Kind == EvaluationStepKinds.Spell(EvaluationStepKind.Prompt) || row.Kind == EvaluationStepKinds.Spell(EvaluationStepKind.Question)))
-            .OrderBy(row => row.StepNumber)
-            .ThenBy(row => row.Attempt)
-            .Select(row => row.TurnId)
-            .LastOrDefault() ?? string.Empty;
-
-    public static IReadOnlyList<ConversationTurn> EarlierTurns(IReadOnlyList<TrialStepRow> rows, string conversationId)
-        => (rows ?? [])
-            .Where(row => row.ConversationId == conversationId
-                && row.Status == TrialStepStatuses.Succeeded
-                && (row.Kind == EvaluationStepKinds.Spell(EvaluationStepKind.Prompt) || row.Kind == EvaluationStepKinds.Spell(EvaluationStepKind.Question)))
-            .OrderBy(row => row.StepNumber)
-            .ThenBy(row => row.Attempt)
-            .Select(row => new ConversationTurn(row.PackedPrompt, row.Response))
-            .ToArray();
-
     // What a turn's finished row carries: run_turn's result whole in Stages, and the columns a scorer reads without opening it.
     public static TrialStepRow TurnRow(TrialStepRow started, EvaluationStep step, JsonObject? result, string error, DateTimeOffset ended)
     {
@@ -909,26 +696,6 @@ public sealed class TrialEntryPoints
             ["costReason"] = JsonKinds.Copy(result?["costReason"]),
             ["instructionSha256"] = JsonKinds.Copy(result?["instructionSha256"])
         };
-
-        if (step.Kind == EvaluationStepKind.Question)
-        {
-            stages["scoring"] = new JsonObject
-            {
-                ["rule"] = step.Scoring is { } scoring ? EvaluationWords.Scoring(scoring) : null,
-                ["mustContain"] = step.MustContain is { } terms ? new JsonArray(terms.Select(term => (JsonNode?)JsonValue.Create(term)).ToArray()) : null,
-                ["rubric"] = step.Rubric,
-                ["scored"] = false
-            };
-
-            if (step.FollowUp is not null)
-                stages["followUp"] = new JsonObject
-                {
-                    ["text"] = step.FollowUp,
-                    ["maxTries"] = step.FollowUpMaxTries,
-                    ["evaluated"] = false,
-                    ["note"] = "follow-ups are not evaluated yet, so this one was recorded and not asked"
-                };
-        }
 
         decimal? cost = null;
         if (result?["costUsd"] is JsonValue costValue && costValue.TryGetValue(out decimal usd))
@@ -960,7 +727,7 @@ public sealed class TrialEntryPoints
             var waiting = started with
             {
                 Status = TrialStepStatuses.Started,
-                StagesJson = new JsonObject { ["minutes"] = step.Minutes ?? 0, ["seconds"] = step.Seconds ?? 0, ["waitUntil"] = Iso(until) }.ToJsonString()
+                StagesJson = new JsonObject { ["seconds"] = step.Seconds ?? 0, ["waitUntil"] = Iso(until) }.ToJsonString()
             };
             await AppendStepAsync(waiting, cancellationToken);
             // A short wait is held inside this call, so a 5-second pause takes 5 seconds rather than whatever the pipeline's own loop adds.
