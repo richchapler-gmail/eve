@@ -24,10 +24,11 @@ public static class TurnSummary
     public const string NoFacts = "NONE";
 
     // The first line says who spoke and the second the day, so each fact names whom it is about and when what was done or planned was said. eve-documentation/DECISIONS.md#decision-recall-packs-chunks-and-falls-back-to-turns
-    // A line read alone, as recall reads it, has nothing before it for "it" to point back to, so every thing is named outright.
+    // A line read alone, as recall reads it, has nothing before it for "it" or "agreed" to point back to, so every thing is named outright.
     public const string NamesEveryThing =
         "Never stand a pronoun such as it, this, that, they or them in for a thing; name the thing every time, so each line reads alone: " +
-        "\"Alex thinks the Purge page should be named Governance\", never \"Alex thinks it should be Governance\". ";
+        "\"Alex thinks the Purge page should be named Governance\", never \"Alex thinks it should be Governance\". " +
+        "A reply word such as agreed, yes, okay or no says what it answers: \"agreed the page should be named Governance\", never \"Agreed\" alone. ";
 
     public const string Instruction =
         "A line \"Speaking:\" says who is speaking and a line \"On:\" the day it was said. Break the rest of the text into its salient chunks, one per line, each a short plain sentence: the nouns, " +
