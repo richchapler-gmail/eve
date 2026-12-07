@@ -144,10 +144,11 @@
         <Setter Property="Padding" Value="6,3" />
         <Setter Property="Background" Value="{StaticResource BarBrush}" />
     </Style>
-    <!-- A table's row: a hairline of white smoke under it, with TableColumns drawing the same line between its columns, so a table reads as a grid. -->
+    <!-- A table's row: a hairline in RuleBrush under it, with TableColumns drawing the same line between its columns, so a table reads as a grid;
+         RuleBrush is the lightest grey a one-pixel line still shows on white, where white smoke did not. -->
     <Style x:Key="TableRowStyle" TargetType="Grid">
         <Setter Property="Padding" Value="6,2" />
-        <Setter Property="BorderBrush" Value="WhiteSmoke" />
+        <Setter Property="BorderBrush" Value="{StaticResource RuleBrush}" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
     </Style>
     <Style x:Key="ColumnHeadingTextStyle" TargetType="TextBlock">

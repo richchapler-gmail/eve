@@ -178,6 +178,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-transcripts-vectors-are-stored-as-vector16](#decision-transcripts-vectors-are-stored-as-vector16)
 - [decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold](#decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold)
 - [decision-instructions-are-packed-into-every-prompt](#decision-instructions-are-packed-into-every-prompt)
+- [decision-the-question-comes-last](#decision-the-question-comes-last)
 - [decision-a-noun-counts-as-much-as-the-lexicons-agree](#decision-a-noun-counts-as-much-as-the-lexicons-agree)
 - [decision-every-turn-is-restated-as-one-summary](#decision-every-turn-is-restated-as-one-summary)
 - [decision-the-packed-prompt-packs-memories-in-list-order](#decision-the-packed-prompt-packs-memories-in-list-order)
@@ -3425,6 +3426,21 @@ packing them only in Enrich would leave Ephemeral without them and make every co
 
 ---
 
+## decision-the-question-comes-last
+
+pack_prompt puts what was recalled first, each memory under its heading, then the instructions in force and Analyze's when-lines, then the
+person's prompt last, and a prompt that recalls nothing is the instructions then the prompt. This follows Anthropic's long-context prompting
+guidance, which puts long inputs above the query and instructions and reports answers up to 30% better with the query at the end on complex,
+multi-document inputs (docs.claude.com, Long context prompting tips). A memory ends at its blank line, so the instructions and prompt after
+the last memory are never read as part of it. Packer v10.
+
+- **Question last in the Packed Prompt**: eve places recalled memories first and the user's question last, following Anthropic's documented long-context practice, rather than leading with the question
+  - COMPLETE: pack_prompt reordered in build 1.2026.1207 (packer v10); its effect on answers is to be measured on the next Smoke Test
+
+What breaks if undone: with the question first, the model reads the memories after the question it is answering and the instructions in
+between, the order the guidance says does worse as packs grow; and a reader that ran a memory to the end of the text would take the
+instructions and prompt into the last memory.
+
 ## decision-a-noun-counts-as-much-as-the-lexicons-agree
 
 A prompt's word is a noun if any lexicon calls it one, as fnParse has always said, but it counts in a Word Sum only as much as the lexicons agree:
@@ -3452,8 +3468,7 @@ person's Author, would merge it with a fact where Chunks keeps the latest of eac
 
 ## decision-the-packed-prompt-packs-memories-in-list-order
 
-The packed prompt Submit receives is the person's prompt, then each instruction in force and each of Analyze's when-lines a line each, then
-every memory the recall list packed, transcripts and chunks alike, highest score first, each under `----- Memory N`, blocks a blank line apart;
+The packed prompt Submit receives is every memory the recall list packed, transcripts and chunks alike, highest score first, each under `----- Memory N`, blocks a blank line apart, then each instruction and when-line, then the prompt last (decision-the-question-comes-last);
 the score is the report's, not the model's, and a heading that carries one, as 1.2026.1207.559 packed it, is still read. A chunk is one line, `when · kind · chunk`, its time to the minute as a transcript's is, in ISO 8601 order, which a model reads without arithmetic as it would not a Unix timestamp; a transcript is a turn's time on a line of its own and then each side, `who: said`, the time said once
 to spend the fewest tokens that still read plainly, its turns before above it in the order said. A line is one line, so line breaks in recalled text become single spaces. `PackedMemories` writes the heading and reads the memories back,
 and a chunk's line is told from a transcript's by its day standing alone. This is `PromptPacker.Version` v9; every reader still reads a v8 table
