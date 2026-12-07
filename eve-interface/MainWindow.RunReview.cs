@@ -231,7 +231,7 @@ public sealed partial class MainWindow
                 // run started.
                 string answering = run.Run.Trials.Select(trial => trial.Model).FirstOrDefault(id => id.Length > 0) ?? string.Empty;
                 decimal? inputRate = _rates?.Resolve(answering, run.Run.StartedAt)?.InputPerMillion;
-                var costs = RunReviewCostChart(TokenReduction.RunCostBars(run.TokenPairs(), inputRate, BenchmarkAccuracy.ModelName(answering)),
+                var costs = RunReviewCostChart(TokenReduction.RunCostBars(run.TokenPairs(), inputRate, AccuracyRanking.ModelName(answering)),
                     string.Join(" · ", new[] { TokenReduction.ReductionLine(run.TokenPairs()), TokenReduction.RunSavedLine(run.TokenPairs(), inputRate) }.Where(part => part.Length > 0)));
                 var ranked = RunReviewBars(card, run);
                 if (ranked is not null || costs is not null)
@@ -605,11 +605,9 @@ public sealed partial class MainWindow
         // The turns alone: the date, the question and the instructions above them are the question's own heading or Copy All's, not a page to read.
         // What was packed and why, read by PackedPromptReport, the one reader enrich_prompt's output uses too, so the two never disagree.
         var report = PackedPromptReport.Of(packedPrompt, recallJson);
-        // Chunks are packed in place of turns, closest first, each with the day it was said, its kind and how close it came.
-        foreach (var chunk in report.Chunks)
-            panel.Children.Add(RunReviewNamed(
-                chunk.Similarity > 0 ? $"{ChunkRecall.Day(chunk.Said)} · {chunk.Kind} · {chunk.Similarity.ToString("0.0000", CultureInfo.InvariantCulture)}"
-                    : $"{ChunkRecall.Day(chunk.Said)} · {chunk.Kind}", chunk.Chunk, StyleSizes.Hint));
+        // The Packed Prompt itself first, word for word as the answering model was sent it; the turns' boxes under it say why each was packed.
+        if (packedPrompt.Trim().Length > 0)
+            panel.Children.Add(RunReviewText(packedPrompt.Trim()));
         var packed = new List<(double Score, FrameworkElement Box, TextBlock Place, string When)>();
         foreach (var selection in report.Selections)
         {
