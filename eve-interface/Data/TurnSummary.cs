@@ -24,6 +24,12 @@ public static class TurnSummary
     public const string NoFacts = "NONE";
 
     // The first line says who spoke and the second the day, so each fact names whom it is about and when what was done or planned was said. eve-documentation/DECISIONS.md#decision-recall-packs-chunks-and-falls-back-to-turns
+    // A line read alone, as recall reads it, has nothing before it for "it" or "agreed" to point back to, so every thing is named outright.
+    public const string NamesEveryThing =
+        "Never stand a pronoun such as it, this, that, they or them in for a thing; name the thing every time, so each line reads alone: " +
+        "\"Alex thinks the Purge page should be named Governance\", never \"Alex thinks it should be Governance\". " +
+        "A reply word such as agreed, yes, okay or no says what it answers: \"agreed the page should be named Governance\", never \"Agreed\" alone. ";
+
     public const string Instruction =
         "A line \"Speaking:\" says who is speaking and a line \"On:\" the day it was said. Break the rest of the text into its salient chunks, one per line, each a short plain sentence: the nouns, " +
         "proper nouns, places, dates and numbers a later question might ask about, in the speaker's own words for names. Name the person each chunk " +
@@ -35,7 +41,7 @@ public static class TurnSummary
         "\"On 2026-12-07 14:23 UTC Alex was working through a checklist\". Something one speaker asks or tells another to do is the other's to do: " +
         "\"Alex was asked to press Run\", never \"eve will press Run\". When the speaker is \"" + AnswerSpeaker + "\", write each chunk as the claim " +
         "itself, without saying who made it: \"The treebank is about 250,000 words of web text\". " +
-        "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".";
+        NamesEveryThing + "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".";
 
     // The whole turn, both sides, restated in one line of the same shape every time, so the same question asked again is said the same way.
     // eve-documentation/DECISIONS.md#decision-every-turn-is-restated-as-one-summary
@@ -43,7 +49,7 @@ public static class TurnSummary
         "The text is one turn of a conversation: what a person asked or said, then the answer. Restate the whole turn in one plain line of this " +
         "shape: \"Asked: <what the person asked or said, in the fewest words>. Answered: <what the answer held, its names, numbers, places and " +
         "dates>.\" Name the person by the name given, and say what the answer held without saying who gave it. Say the same thing the same way each time, so the same question asked again " +
-        "reads alike. No formatting, no lists, no filler and nothing about how the answer was made. Write nothing else. If the turn holds nothing " +
+        "reads alike. " + NamesEveryThing + "No formatting, no lists, no filler and nothing about how the answer was made. Write nothing else. If the turn holds nothing " +
         "worth keeping, answer " + NoFacts + ".";
 
     // The turn to restate: who asked and what, then eve's answer.
