@@ -629,7 +629,14 @@
                         </MenuFlyout>
                     </Button.Flyout>
             </Button>
-            <TextBlock x:Name="BuildTextBlock" Grid.Column="1" Grid.Row="2" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            <!-- Check for Updates sits on the build line, since what it looks for is a newer build than the one named beside it. -->
+            <StackPanel Grid.Column="1" Grid.Row="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="CheckForUpdatesButton" Click="CheckForUpdatesButton_Click" Background="Transparent" BorderThickness="0" Padding="4,2" MinWidth="0" MinHeight="0"
+                        ToolTipService.ToolTip="Check for Updates: look now for a newer build on what Update follows" AutomationProperties.Name="Check for Updates">
+                    <FontIcon Glyph="&#xE895;" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" />
+                </Button>
+                <TextBlock x:Name="BuildTextBlock" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
+            </StackPanel>
             <!-- Only a real photo: initials beside the name repeat it. -->
             <PersonPicture x:Name="SignedInPersonPicture" Grid.Column="2" Grid.RowSpan="3" Width="36" Height="36" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Signed In" Visibility="Collapsed" />
             <!-- The header holds Eve alone, the name and the build; every page's controls are on its own bar. -->
@@ -3013,13 +3020,7 @@
 
         <!-- The footer is the app's progress and nothing else: the canvas's width below it and 12 under it; StatusBar draws it in the state's colours. -->
         <Border Grid.Row="3" Grid.Column="1" Padding="12">
-            <!-- Check for Updates at the bar's right end, beside the news it brings. -->
-            <controls:StatusBar
-                x:Name="AppStatusBar"
-                ActionText="Check for Updates"
-                ActionGlyph="&#xE895;"
-                ActionToolTip="Look now for a newer build on what Update follows; the bar offers it if there is one"
-                ActionClick="CheckForUpdatesButton_Click" />
+            <controls:StatusBar x:Name="AppStatusBar" />
         </Border>
     </Grid>
 </Window>
