@@ -2063,10 +2063,10 @@
                                     </Border>
                                     <Border Background="{StaticResource CalloutBrush}" BorderBrush="{StaticResource CalloutBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7">
                                         <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <TextBlock Text="Most transcripts packed" Width="190" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
+                                            <TextBlock Text="Most packed" Width="190" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
                                             <controls:SettingSlider x:Name="RecallPackedTurnsSlider" VerticalAlignment="Center" Maximum="20" Minimum="1" Step="1" />
                                             <TextBlock
-                                                Text="High packs more transcripts. Low keeps the prompt short."
+                                                Text="The best transcripts and chunks on the recall list, together. High packs more. Low keeps the prompt short."
                                                 FontSize="{StaticResource HintFontSize}" Opacity="0.65" Foreground="Black" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="560" />
                                         </StackPanel>
                                     </Border>
@@ -2104,15 +2104,6 @@
                                             <controls:SettingSlider x:Name="RecallPackDeviationsSlider" VerticalAlignment="Center" Maximum="3" Minimum="0" Step="0.25" />
                                             <TextBlock
                                                 Text="Packs only a Word Sum this many standard deviations over the mean. Zero packs by the cap alone."
-                                                FontSize="{StaticResource HintFontSize}" Opacity="0.65" Foreground="Black" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="560" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Background="{StaticResource CalloutBrush}" BorderBrush="{StaticResource CalloutBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7">
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <TextBlock Text="Most chunks packed" Width="190" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
-                                            <controls:SettingSlider x:Name="RecallPackedChunksSlider" VerticalAlignment="Center" Maximum="50" Minimum="1" Step="1" />
-                                            <TextBlock
-                                                Text="The closest chunks packed in place of transcripts. High packs more facts. Low keeps the prompt short."
                                                 FontSize="{StaticResource HintFontSize}" Opacity="0.65" Foreground="Black" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="560" />
                                         </StackPanel>
                                     </Border>

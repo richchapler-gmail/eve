@@ -68,6 +68,26 @@ public static class RecallQueries
             $"{TranscriptQueryFunction.Name}(Words, {Users(userId)}, {KustoText.Quote(currentTurnId)}, {Real(eveWeight)})");
     }
 
+    // By transcript: the whole prompt against each of the user's turns, the best of its four texts, the Response's and its summary's weighed by
+    // the Eve weight as the pile weighs them; the closest MostTranscriptsShown, for the recall list.
+    public const int MostTranscriptsShown = 50;
+
+    public static string PromptTurns(IReadOnlyList<double> promptVector, string userId, string currentTurnId, double eveWeight)
+        => string.Join("\n",
+            $"let userIds = {Users(userId)};",
+            $"let currentTurnId = {KustoText.Quote(currentTurnId)};",
+            $"let PromptVector = dynamic({Shortened(new System.Text.Json.Nodes.JsonArray(promptVector.Select(value => (System.Text.Json.Nodes.JsonNode?)System.Text.Json.Nodes.JsonValue.Create(value)).ToArray()))});",
+            TranscriptQueryFunction.SaidKql("PromptEmbedding, ResponseEmbedding, PromptSummaryEmbedding, ResponseSummaryEmbedding, Answered"),
+            "| where isnull(Answered) or Answered == true",
+            "| extend PromptLane = iff(array_length(PromptEmbedding) > 0, series_cosine_similarity(PromptEmbedding, PromptVector), -1.0),",
+            "    PromptSummaryLane = iff(array_length(PromptSummaryEmbedding) > 0, series_cosine_similarity(PromptSummaryEmbedding, PromptVector), -1.0),",
+            $"    ResponseLane = iff(array_length(ResponseEmbedding) > 0, series_cosine_similarity(ResponseEmbedding, PromptVector) * {Real(eveWeight)}, -1.0),",
+            $"    ResponseSummaryLane = iff(array_length(ResponseSummaryEmbedding) > 0, series_cosine_similarity(ResponseSummaryEmbedding, PromptVector) * {Real(eveWeight)}, -1.0)",
+            "| extend PromptSimilarity = max_of(PromptLane, PromptSummaryLane, ResponseLane, ResponseSummaryLane)",
+            "| where PromptSimilarity > 0",
+            $"| top {MostTranscriptsShown.ToString(Invariant)} by PromptSimilarity desc",
+            "| project TurnId, PromptSimilarity = round(PromptSimilarity, 4)");
+
     // A vector as a short JSON array, each number to VectorPlaces places, close enough that a cosine moves in its fourth place at most.
     public static string Shortened(System.Text.Json.Nodes.JsonArray vector)
         => "[" + string.Join(",", vector.Select(value => value is System.Text.Json.Nodes.JsonValue number && number.TryGetValue(out double read)

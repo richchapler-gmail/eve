@@ -1029,15 +1029,74 @@ public sealed class EnrichFunctionTests
         Assert.DoesNotContain(eve.Data.ChunkRecall.Label, EnrichPrompt.PackPrompt("what is my favorite band?", null), StringComparison.Ordinal);
     }
 
-    // query_chunks reads only the person's own chunks, never this turn's, and only those at least as close as the bar.
+    // The chunk pile reads only the person's own chunks, never this turn's, and scores each by the prompt's words and by the whole prompt.
     [Fact]
-    public void Query_chunks_reads_the_persons_own_chunks_above_the_bar()
+    public void The_chunk_pile_reads_the_persons_own_chunks_by_words_and_by_prompt()
     {
-        string query = eve.Data.ChunkRecall.Query([0.1, -0.2], "rich", "current");
+        var words = new[] { new eve.Data.PromptWord("Remender", "Noun", new JsonArray(0.5, 0.5), string.Empty) };
+        string query = eve.Data.ChunkRecall.Pile([0.1, -0.2], words, "rich", "current", 0.9);
 
         Assert.Contains("| where UserId == \"rich\" and Author == \"UserSummary\" and TranscriptId != \"current\"", query, StringComparison.Ordinal);
-        Assert.Contains("| where Similarity >= 0.45", query, StringComparison.Ordinal);
         Assert.Contains("let PromptVector = dynamic([0.1,-0.2]);", query, StringComparison.Ordinal);
+        Assert.Contains("\"Remender\", \"Noun\", dynamic([0.5,0.5])", query, StringComparison.Ordinal);
+        Assert.Contains("PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)", query, StringComparison.Ordinal);
+        Assert.Contains("| where Chunk contains Entity", query, StringComparison.Ordinal);
+    }
+
+    // A Word Score is the Word Sum over what every prompt word could add, so it reads on a cosine's 0 to 1.
+    [Theory]
+    [InlineData(1.0, 1.0, 1.0, "every word found exactly")]
+    [InlineData(1.0, 0.0, 0.8, "the rarer word found, the common one not")]
+    [InlineData(0.0, 1.0, 0.2, "the common word found, the rarer one not")]
+    public void A_word_score_is_its_word_sum_over_every_words_weight(double rare, double common, double expected, string equivalenceClass)
+    {
+        var weights = new Dictionary<string, double>(StringComparer.Ordinal) { ["remender"] = 0.8, ["citizen"] = 0.2 };
+
+        double score = eve.Data.RecallList.WordScore([("remender", rare), ("citizen", common)], weights);
+
+        Assert.True(Math.Abs(score - expected) < 0.0001, $"{equivalenceClass}: {score}");
+    }
+
+    // One list, transcripts and chunks alike, each by its best comparison, the best Cap packed; nothing under the bar, and a chunk whose transcript
+    // is packed passed over.
+    [Fact]
+    public void The_recall_list_packs_the_best_of_transcripts_and_chunks_together()
+    {
+        var chunks = new[]
+        {
+            new eve.Data.ChunkCandidate("t1", 1, null, "Rick Remender is a citizen of Italy.", "fact", 0.62, []),
+            new eve.Data.ChunkCandidate("t2", 4, null, "Hal Erickson is a citizen of the United States.", "fact", 0.40, []),
+        };
+        var entries = new List<eve.Data.RecallEntry>
+        {
+            eve.Data.RecallList.Transcript("t1", 0.70, "remender 0.9", 0.30),
+            eve.Data.RecallList.Transcript("t3", null, string.Empty, 0.55),
+            eve.Data.RecallList.Transcript("t4", 0.51, "citizen 0.6", null),
+            eve.Data.RecallList.Transcript("t5", 0.20, "citizen 0.3", 0.10),
+        };
+        entries.AddRange(chunks.Select(chunk => eve.Data.RecallList.Chunk(chunk, new Dictionary<string, double>())));
+
+        var packed = eve.Data.RecallList.Pack(entries, chunks, 0.5, 2);
+
+        Assert.Equal(["t1", "t3"], packed.TurnIds);
+        Assert.Empty(packed.Chunks);
+        Assert.Equal("past the 2 packed", packed.Entries.Single(item => item.Entry.TurnId == "t4").Why);
+        Assert.DoesNotContain(packed.Entries, item => item.Entry.TurnId is "t2" or "t5");
+    }
+
+    // A chunk closer than its transcript is packed in its place, and its transcript passed over, so the fact goes in without the turn around it.
+    [Fact]
+    public void A_chunk_closer_than_its_transcript_is_packed_in_its_place()
+    {
+        var chunks = new[] { new eve.Data.ChunkCandidate("t1", 1, null, "Rick Remender is a citizen of Italy.", "fact", 0.62, []) };
+        var entries = new List<eve.Data.RecallEntry> { eve.Data.RecallList.Transcript("t1", 0.52, "remender 0.9", 0.30) };
+        entries.AddRange(chunks.Select(chunk => eve.Data.RecallList.Chunk(chunk, new Dictionary<string, double>())));
+
+        var packed = eve.Data.RecallList.Pack(entries, chunks, 0.5, 5);
+
+        Assert.Empty(packed.TurnIds);
+        Assert.Equal(("Rick Remender is a citizen of Italy.", "prompt 0.62"), (Assert.Single(packed.Chunks).Chunk, packed.Chunks[0].Reason));
+        Assert.Equal("its chunk is packed", packed.Entries.Single(item => !item.Entry.IsChunk).Why);
     }
 
     // A run stored before its recall record kept its chunks still shows them, read back from the Packed Prompt's Chunks block.
@@ -1051,18 +1110,6 @@ public sealed class EnrichFunctionTests
         Assert.Equal(new[] { ("fact", "Rick Remender is a citizen of Italy.", "2026-12-06"), ("fact", "Rick Remender was born in California.", "2026-12-05") },
             report.Chunks.Select(chunk => (chunk.Kind, chunk.Chunk, eve.Data.ChunkRecall.Day(chunk.Said))));
         Assert.Empty(eve.Data.ChunkRecall.ReadBlock("no chunks here"));
-    }
-
-    // query_chunks packs as many as Most Chunks Packed on Enrich Settings says, five until a version is saved, the closest first.
-    [Fact]
-    public void Query_chunks_packs_as_many_as_the_setting_says()
-    {
-        string query = eve.Data.ChunkRecall.Query([0.1, -0.2], "rich", "current");
-
-        Assert.Equal((5.0, 1.0, 50.0), (eve.Data.RecallRankSetting.PackedChunks.Default, eve.Data.RecallRankSetting.PackedChunks.Least, eve.Data.RecallRankSetting.PackedChunks.Most));
-        Assert.Contains("let MostPacked = max_of(1, toint(round(" + eve.Data.RecallRankSetting.PackedChunks.LiveValueKql + ")));", query, StringComparison.Ordinal);
-        Assert.Contains("where Id == \"recallPackedChunks\"", query, StringComparison.Ordinal);
-        Assert.True(query.IndexOf("| order by Similarity desc", StringComparison.Ordinal) < query.IndexOf("| where row_number() <= MostPacked", StringComparison.Ordinal));
     }
 
     // The report names each packed chunk with how close it came and its kind, and says nothing was packed only when neither chunks nor turns were.
