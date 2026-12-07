@@ -668,14 +668,20 @@ public sealed class LogsTabDetailTests
     // The collapsing of repeats the tab and Copy both draw from, with no selector.
     // Log's search finds a row by any text it holds, in any case, and an empty search keeps every row.
     [Theory]
-    [InlineData("", true)]                // no search: every row
-    [InlineData("enrich failed", true)]   // the message, in another case
-    [InlineData("turn-42", true)]         // the TurnId
-    [InlineData("timeout", true)]         // the detail
-    [InlineData("gamepad", false)]        // text the row does not hold
-    public void LogSearchFindsARowByAnyTextItHolds(string search, bool found)
+    [InlineData(TextOperator.Contains, "", true)]                    // no search: every row
+    [InlineData(TextOperator.Contains, "enrich failed", true)]       // the message, in another case
+    [InlineData(TextOperator.Contains, "turn-42", true)]             // the TurnId
+    [InlineData(TextOperator.Contains, "timeout", true)]             // the detail
+    [InlineData(TextOperator.Contains, "gamepad", false)]            // text the row does not hold
+    [InlineData(TextOperator.DoesNotContain, "timeout", false)]      // does not contain hides a row any of whose texts holds it
+    [InlineData(TextOperator.DoesNotContain, "gamepad", true)]       // and keeps a row none of whose texts does
+    [InlineData(TextOperator.IsEqualTo, "enrich failed", true)]      // is equal to, one whole text in another case
+    [InlineData(TextOperator.IsEqualTo, "enrich", false)]            // is equal to, part of a text is not enough
+    [InlineData(TextOperator.StartsWith, "enrich", true)]            // starts with, the front of a text
+    [InlineData(TextOperator.StartsWith, "failed", false)]           // starts with, the middle of a text is not enough
+    public void LogSearchFindsARowByAnyTextItHolds(TextOperator op, string search, bool found)
         => Assert.Equal(found, LogRowView.Matches(
-            new LogEntry(DateTimeOffset.UnixEpoch, "id", "Error", "Enrich Failed", TurnId: "turn-42", Detail: "{\"error\":\"Timeout\"}"), search));
+            new LogEntry(DateTimeOffset.UnixEpoch, "id", "Error", "Enrich Failed", TurnId: "turn-42", Detail: "{\"error\":\"Timeout\"}"), new TextFilter(op, search)));
 
     private static LogRow[] CollapseRepeats(params LogEntry[] entries) => [.. LogRowView.CollapseRepeats(entries, null, null)];
 

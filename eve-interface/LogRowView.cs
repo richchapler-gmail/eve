@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -12,7 +12,7 @@ public static class LogRowView
 {
     // The rows the tab draws from a read: newest run first and within a run in the order it did things, narrowed by
     // the selectors, with consecutive repeats collapsed into one. Copy calls it too, so a paste and the screen cannot disagree on order.
-    public static List<LogRow> CollapseRepeats(IReadOnlyList<LogEntry> entries, string? typeFilter, string? levelFilter, string search = "")
+    public static List<LogRow> CollapseRepeats(IReadOnlyList<LogEntry> entries, string? typeFilter, string? levelFilter, TextFilter? search = null)
     {
         var rows = new List<LogRow>();
         LogRow? previous = null;
@@ -41,9 +41,8 @@ public static class LogRowView
 
     // The local buffer is filtered here because it cannot be filtered in KQL, so the selectors mean the same on the fallback. Search reads what a row
     // says and what it carries, so a TurnId or an error's text finds its rows.
-    public static bool Matches(LogEntry entry, string search)
-        => search.Length == 0
-            || new[] { entry.Message, entry.Activity, entry.Outcome, entry.TurnId, entry.Detail, entry.Source }.Any(text => text?.Contains(search, StringComparison.OrdinalIgnoreCase) == true);
+    public static bool Matches(LogEntry entry, TextFilter? search)
+        => (search ?? TextFilter.None).MatchesAny(new[] { entry.Message, entry.Activity, entry.Outcome, entry.TurnId, entry.Detail, entry.Source });
 
     private static bool Admits(LogEntry entry, string? typeFilter, string? levelFilter)
         => (typeFilter == null || string.Equals(entry.Type, typeFilter, StringComparison.Ordinal))
@@ -77,7 +76,7 @@ public static class LogRowView
         return rows.Count > limit ? rows.GetRange(0, limit) : rows;
     }
 
-    public static async Task<(string Text, int Count)> CopyAsync(Func<Task<IReadOnlyList<LogEntry>>> read, string? typeFilter, string? levelFilter, string search = "")
+    public static async Task<(string Text, int Count)> CopyAsync(Func<Task<IReadOnlyList<LogEntry>>> read, string? typeFilter, string? levelFilter, TextFilter? search = null)
     {
         var entries = (await read())
             .Where(entry => Admits(entry, typeFilter, levelFilter) && Matches(entry, search))

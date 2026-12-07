@@ -94,9 +94,9 @@ public sealed partial class MainWindow
     }
 
     // The search reads every cached text and starts again at the newest page.
-    private async void CacheSearchBox_QuerySubmitted(Microsoft.UI.Xaml.Controls.AutoSuggestBox sender, Microsoft.UI.Xaml.Controls.AutoSuggestBoxQuerySubmittedEventArgs args)
+    private async void CacheTextHeaderFilter_Applied(object? sender, EventArgs e)
     {
-        _cacheSearch = (args.QueryText ?? string.Empty).Trim();
+        _cacheSearch = CacheTextHeaderFilter.TextFilter.Value;
         _cacheSkip = 0;
         await RefreshCacheAsync();
     }

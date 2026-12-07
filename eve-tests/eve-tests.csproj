@@ -687,6 +687,7 @@
     -->
     <Compile Include="..\eve-interface\LogDetail.cs" Link="Deploy\LogDetail.cs" />
     <Compile Include="..\eve-interface\LogRowView.cs" Link="Deploy\LogRowView.cs" />
+    <Compile Include="..\eve-interface\Data\TextFilter.cs" Link="Deploy\TextFilter.cs" />
 
     <!--
       LogDisplayResult, linked because whether a page of the Logs tab is a FAILED page is now a
