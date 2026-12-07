@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before the consolidation are in the archive files beside this one, in eve-interface/_history, one per month, each under a heading named for the file it used to be. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-06 · Build 1.2026.1206.1805 · eve-public is where eve is built from now on
+
+The first round in eve-public, which began as one squashed commit of the private eve repository at 1.2026.1206.1739 after its governance audit read clean. The private repository stays as the archive: its history, its branches and pull requests, and the monthly reports written before 2026-10-15 are kept there and not copied here, since they hold what the public copy was cleaned of. CLAUDE.md no longer points at an archive folder this repository does not have. The owner's clone moves to eve-public, and his untracked appsettings.local.json and deploy records come with it. Desktop only; Deploy All not needed. Tests 2,929.
+Substrate: unchanged from 1.2026.1206.1739.
+
 ### 2026-12-06 · Build 1.2026.1206.1739 · A newer build installs after three minutes unless Update Later is pressed
 
 A follow-up on #397 (1.2026.1206.1731). The yellow bar's Update Now is Update Later: a newer build counts down on the bar, "Build 1.2026.1206.1731: updating in 2:41", and installs at zero, or waits while a test, deploy or update is running. Update Later puts that build off and the button becomes Update Now; closing the bar puts it off too, so nothing installs behind a bar sent away (PendingWork.Countdown, MainWindow.Update). Desktop only; Deploy All not needed. Not compiled here. Tests 2,925 to 2,929.
