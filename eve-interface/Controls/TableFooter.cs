@@ -13,7 +13,7 @@ public sealed class TableFooter : UserControl
     private readonly Button _newer = StandardButtons.Create("", "Newer", "Newer");
     private readonly Button _older = StandardButtons.Onward("Older", "Older");
     private readonly TextBlock _rows = new() { MinWidth = 80, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    private readonly ToggleSwitch _autoRefresh = new() { Visibility = Visibility.Collapsed };
+    private readonly LabeledSwitch _autoRefresh = new() { Label = "Auto Refresh", Visibility = Visibility.Collapsed };
     private readonly StackPanel _pager;
 
     public event EventHandler? NewerClick;
@@ -26,7 +26,6 @@ public sealed class TableFooter : UserControl
         _facts.Foreground = StyleBrushes.Named("LabelTextBrush");
         _rows.FontSize = StyleSizes.Body;
         _rows.Foreground = StyleBrushes.Named("LabelTextBrush");
-        _autoRefresh.Style = (Style)Application.Current.Resources["AutoRefreshSwitchStyle"];
         _autoRefresh.Margin = new Thickness(6, 0, 0, 0);
         _newer.Click += (_, _) => NewerClick?.Invoke(this, EventArgs.Empty);
         _older.Click += (_, _) => OlderClick?.Invoke(this, EventArgs.Empty);
@@ -74,5 +73,5 @@ public sealed class TableFooter : UserControl
 
     public bool IsAutoRefreshOn { get => _autoRefresh.IsOn; set => _autoRefresh.IsOn = value; }
 
-    public bool IsAutoRefreshLoaded => _autoRefresh.IsLoaded;
+    public bool IsAutoRefreshLoaded => _autoRefresh.IsSwitchLoaded;
 }

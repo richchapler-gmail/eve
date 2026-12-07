@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.1423 · One switch, its words before it
+
+A follow-up on #22. Auto Refresh reads its words first and its switch to their right, through LabeledSwitch, one control for every switch, in place of a ToggleSwitch whose words sat after the knob (Controls/LabeledSwitch, Controls/TableFooter); AutoRefreshSwitchStyle goes from Styles.xaml. Desktop only. Tests 2,918.
+Substrate: one control more, one style fewer.
+
 ### 2026-12-07 · Build 1.2026.1207.1418 · Check for Updates on the build line
 
 A follow-up on #22, the Backfill branch. Check for Updates moves from the status bar's right end to an icon beside the build in the header, since what it looks for is a newer build than the one named there (MainWindow.xaml, MainWindow.Update). The status bar loses its one action, its properties and their button style, which nothing else used (Controls/StatusBar, Themes/Generic.xaml). Also fixed for #22: the Transcript page's chunk test checks the last-summarizing query, and BACKLOG quotes the owner without swearing, as the Language audit asks. Desktop only. Tests 2,918.
