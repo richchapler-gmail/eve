@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.655 · The Packed Prompt as cheap as it reads, Not Sent laid out for reading
+
+A follow-up on 1.2026.1207.559 to .630, on the same branch. The Packed Prompt says a turn's time once, on a line of its own, then each side as "who: said", rather than the time again on every side, so it spends fewer tokens and still reads plainly (PackPrompt, PackedMemories.Side and Rows, which read .559's lines too). Not Sent, read only by a person, lays out each memory as a block: its name in a column of its own, its score, what packed it, its Word Sum, each word's match and each summary fact a line, wrapped under itself (PackedPromptReport.Columns). Found: the turns line said "1 chunk packed, no turns" while two transcripts were packed beside it; it now reads "2 packed, 0 Turn Before, 1 chunk". Deploy All needed. Tests 2,896 before, 2,899 after.
+Substrate: unchanged from 1.2026.1207.630 but for about seventy lines.
+
 ### 2026-12-07 · Build 1.2026.1207.630 · Scores only where the model does not see them, and the Word Sum shown
 
 A follow-up on 1.2026.1207.559 and .624, on the same branch. A memory's heading in the Packed Prompt is "----- Memory N" alone, so the model is not sent its score; the score is in Not Sent, read from the recall record (PackPrompt, PackedMemories.HeadingOf, TurnScore.ListScore). Each transcript in Not Sent adds its Word Sum over what every word could add, "Word Sum 0.5653 of a possible 0.6530", the two numbers its Word Score divides (PackedPromptReport.WordSumLine). Deploy All needed. Tests 2,895 before, 2,896 after.

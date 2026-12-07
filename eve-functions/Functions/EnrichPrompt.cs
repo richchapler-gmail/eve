@@ -158,7 +158,8 @@ public static class EnrichPrompt
     }
 
     // pack_prompt, private, no route and no tool. The prompt, then each instruction and when-line on a line of its own, then each memory the recall
-    // list packed, transcripts and chunks alike, best score first under "----- Memory N", its score left to the report; a transcript's turns before go with it, in the
+    // list packed, transcripts and chunks alike, best score first under "----- Memory N", its score left to the report; a turn's time on a line once,
+    // then each side, so the fewest tokens still read plainly; a transcript's turns before go with it, in the
     // order said, and a benchmark whose speakers are named says them. eve-documentation/DECISIONS.md#decision-the-packed-prompt-packs-memories-in-list-order
     public static string PackPrompt(
         string prompt, IEnumerable<JsonObject>? turns, IEnumerable<JsonObject?>? findings = null, string? timeZone = "", IEnumerable<string>? instructions = null,
@@ -178,8 +179,9 @@ public static class EnrichPrompt
         foreach (var turn in turns ?? Enumerable.Empty<JsonObject>())
         {
             string when = FormatRecalledDatetime(JsonKinds.FirstText(turn["dateTime"], turn["timestamp"]), timeZone);
-            leading.Add(eve.Data.PackedMemories.Line(when, user, JsonKinds.PythonText(turn["prompt"])));
-            leading.Add(eve.Data.PackedMemories.Line(when, assistant, JsonKinds.PythonText(turn["response"])));
+            leading.Add(eve.Data.PackedMemories.OneLine(when));
+            leading.Add(eve.Data.PackedMemories.Side(user, JsonKinds.PythonText(turn["prompt"])));
+            leading.Add(eve.Data.PackedMemories.Side(assistant, JsonKinds.PythonText(turn["response"])));
             if ((JsonKinds.StringOrNull(turn["precedes"]) ?? string.Empty).Length > 0)
                 continue;
             memories.Add((Similarity(turn["packScore"]), leading));

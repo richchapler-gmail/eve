@@ -213,7 +213,7 @@ public sealed class EnrichFunctionTests
 
         var result = await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "", "America/Chicago", userId: User, embed: kusto.EmbedAsync);
 
-        Assert.Contains("2026-10-12 19:27 · you: A frog visited", result["enrichedPrompt"]!.GetValue<string>());
+        Assert.Contains("2026-10-12 19:27\nyou: A frog visited", result["enrichedPrompt"]!.GetValue<string>());
     }
 
     // A zone id converts a stored instant for the Packed Prompt.
@@ -234,7 +234,7 @@ public sealed class EnrichFunctionTests
     {
         var turn = new JsonObject { ["dateTime"] = "2026-10-13T00:27:27.5147925Z", ["prompt"] = "A frog", ["response"] = "I remember it" };
 
-        Assert.Contains("2026-10-13 00:27 UTC · you: A frog", EnrichPrompt.PackPrompt("Ask", [turn], timeZone: zone));
+        Assert.Contains("2026-10-13 00:27 UTC\nyou: A frog", EnrichPrompt.PackPrompt("Ask", [turn], timeZone: zone));
     }
 
     // A time that is not an ISO instant is kept as written, rather than lost.
@@ -267,7 +267,7 @@ public sealed class EnrichFunctionTests
         Assert.Equal(
             "Ask\n\n**when**: 2026-10-12 14:00\n**when, happens**: Mon 2026-10-19 09:00\n\n"
                 + "----- Memory 1\n"
-                + "2026-10-10 18:00 UTC · you: A frog and moose\n2026-10-10 18:00 UTC · eve: They were in the yard",
+                + "2026-10-10 18:00 UTC\nyou: A frog and moose\neve: They were in the yard",
             EnrichPrompt.PackPrompt("Ask", [turn], findings));
     }
 
@@ -830,8 +830,8 @@ public sealed class EnrichFunctionTests
 
     // A benchmark's turns are headed with its speakers' names, so a recalled turn says who spoke.
     [Theory]
-    [InlineData(null, null, "when · you: hello\nwhen · eve: hi")]     // chat, or a benchmark that names nobody
-    [InlineData("Evan", "Sam", "when · Evan: hello\nwhen · Sam: hi")]  // LoCoMo names both speakers
+    [InlineData(null, null, "when\nyou: hello\neve: hi")]     // chat, or a benchmark that names nobody
+    [InlineData("Evan", "Sam", "when\nEvan: hello\nSam: hi")]  // LoCoMo names both speakers
     public void A_named_benchmark_heads_each_side_with_its_speaker(string? user, string? assistant, string expected)
     {
         var turn = new JsonObject { ["dateTime"] = "when", ["prompt"] = "hello", ["response"] = "hi" };
@@ -848,7 +848,7 @@ public sealed class EnrichFunctionTests
 
         string packed = EnrichPrompt.PackPrompt("Ask", [turn]);
 
-        Assert.Contains("when · eve: line one line two", packed);
+        Assert.Contains("\neve: line one line two", packed);
         Assert.Equal(new[] { ("when", "a | b", "line one line two") }, eve.Data.EnrichmentWalkthrough.ReadPackedItems(packed));
     }
 
@@ -1029,7 +1029,7 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal("what is my favorite band?\n\n"
             + "----- Memory 1\n2026-11-01 · preference · Alex's favorite band is Queen.\n\n"
-            + "----- Memory 2\nwhen · you: I like music\nwhen · eve: Noted\nwhen · you: Concert tonight\nwhen · eve: Enjoy\n\n"
+            + "----- Memory 2\nwhen\nyou: I like music\neve: Noted\nwhen\nyou: Concert tonight\neve: Enjoy\n\n"
             + "----- Memory 3\n2026-12-06 · preference · Alex's favorite band is the Beatles.", packed);
         Assert.False(eve.Data.PackedMemories.Holds(EnrichPrompt.PackPrompt("what is my favorite band?", null)));
     }
@@ -1050,8 +1050,8 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal(
             $"===== Packed Prompt: sent to the model, {packed.Length:N0} characters =====\n" + packed + "\n\n===== Not sent to the model =====\n"
-            + "Memory 1 (score: 0.9000), chunk: Word Score 0.9000 by dogs 1\n"
-            + "Memory 2 (score: 0.7000), transcript: prompt 0.7000",
+            + "\nMemory 1    score 0.9000, chunk\n            Word Score 0.9000 by dogs 1\n"
+            + "\nMemory 2    score 0.7000, transcript\n            prompt 0.7000",
             eve.Data.PackedPromptReport.Of(packed, recall.ToJsonString()).Text());
     }
 
@@ -1149,6 +1149,29 @@ public sealed class EnrichFunctionTests
 
         Assert.Contains("  0.5812 · 2026-12-06 · fact · Alex's favorite band is the Beatles.", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Nothing was packed.", text, StringComparison.Ordinal);
+    }
+
+    // A transcript's sides read back with the turn's time, whether the time stands on its own line, as packed now, or leads each side, as 559 packed.
+    [Theory]
+    [InlineData("2026-12-04 01:11 UTC\nyou: How many?\neve: Three: two hounds · one husky")] // the time once, then each side
+    [InlineData("2026-12-04 01:11 UTC · you: How many?\n2026-12-04 01:11 UTC · eve: Three: two hounds · one husky")] // 1.2026.1207.559's lines
+    public void A_transcripts_sides_read_back_with_their_time(string lines)
+    {
+        var memory = Assert.Single(eve.Data.PackedMemories.Read("Ask\n\n----- Memory 1\n" + lines));
+
+        Assert.Equal(new[] { ("2026-12-04 01:11 UTC", "you", "How many?"), ("2026-12-04 01:11 UTC", "eve", "Three: two hounds · one husky") }, memory.Rows);
+    }
+
+    // Not Sent's blocks put the name in a column of its own and wrap the rest under itself, so a long line stays readable in a chat.
+    [Fact]
+    public void A_block_wraps_under_its_own_column()
+    {
+        var lines = eve.Data.PackedPromptReport.Columns("Memory 1", [string.Join(' ', Enumerable.Repeat("word", 30))]).ToList();
+
+        Assert.Equal(2, lines.Count);
+        Assert.StartsWith("Memory 1    word", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith(new string(' ', 12) + "word", lines[1], StringComparison.Ordinal);
+        Assert.All(lines, line => Assert.True(line.Length <= 100));
     }
 
     // A transcript's Word Sum is shown over what every word could have added, so its Word Score is read, not guessed; a word met twice counts its

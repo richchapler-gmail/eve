@@ -12,12 +12,35 @@ public sealed record PackedMemory(int Place, double? Score, IReadOnlyList<string
     // A chunk's line starts with the day alone, "2026-12-06 · preference · …"; a transcript's with the minute it was said.
     public bool IsChunk => Lines.Count == 1 && Lines[0].Split(" · ", 3) is { Length: 3 } parts && (parts[0] == "undated" || parts[0].Trim().Length == 10);
 
-    // A transcript's lines as when, who and what was said.
-    public IReadOnlyList<(string When, string Who, string Said)> Rows => IsChunk ? []
-        : Lines.Select(line => line.Split(" · ", 2) is { Length: 2 } parts && parts[1].IndexOf(": ", StringComparison.Ordinal) is int colon and > 0
-                ? (parts[0], parts[1][..colon], parts[1][(colon + 2)..])
-                : (string.Empty, string.Empty, line))
-            .ToArray();
+    // A transcript's sides as when, who and what was said: a turn's time stands on a line of its own above its sides, "who: said"; the
+    // "when · who: said" lines 1.2026.1207.559 packed are read too.
+    public IReadOnlyList<(string When, string Who, string Said)> Rows
+    {
+        get
+        {
+            if (IsChunk)
+                return [];
+            var rows = new List<(string, string, string)>();
+            string when = string.Empty;
+            foreach (string line in Lines)
+            {
+                string side = line;
+                int dot = line.IndexOf(" · ", StringComparison.Ordinal);
+                int colon = line.IndexOf(": ", StringComparison.Ordinal);
+                if (dot > 0 && (colon < 0 || dot < colon))
+                {
+                    when = line[..dot];
+                    side = line[(dot + 3)..];
+                    colon = side.IndexOf(": ", StringComparison.Ordinal);
+                }
+                if (colon > 0 && colon <= PackedMemories.LongestName)
+                    rows.Add((when, side[..colon], side[(colon + 2)..]));
+                else
+                    when = line;
+            }
+            return rows;
+        }
+    }
 }
 
 // The recalled memories of a Packed Prompt, transcripts and chunks alike, in the order the recall list ranked them, each under a heading with its
@@ -29,8 +52,11 @@ public static class PackedMemories
     // The score is the report's, not the model's, so the heading is the place alone; a heading with a score is still read, as 1.2026.1207.559 packed it.
     public static string HeadingOf(int place) => $"----- Memory {place.ToString(CultureInfo.InvariantCulture)}";
 
-    // A recalled line is one line, so line breaks in what was said become single spaces.
-    public static string Line(string when, string who, string said) => $"{OneLine(when)} · {OneLine(who)}: {OneLine(said)}";
+    // A speaker's name is short, so "who: said" is told from a time by how near its colon comes.
+    public const int LongestName = 40;
+
+    // One side of a turn on one line, so line breaks in what was said become single spaces.
+    public static string Side(string who, string said) => $"{OneLine(who)}: {OneLine(said)}";
 
     public static string OneLine(string? text) => string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
