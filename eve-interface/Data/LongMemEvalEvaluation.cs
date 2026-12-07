@@ -40,7 +40,6 @@ public static class LongMemEvalEvaluation
             Source = flavor.Title,
             SavedAt = savedAt,
             SavedBy = savedBy,
-            Steps = [],
             Benchmark = new EvaluationBenchmark { Name = flavor.Benchmark, Flavor = flavor.Id, Revision = revision, QuestionIds = ids }
         };
     }
