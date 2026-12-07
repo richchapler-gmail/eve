@@ -14,7 +14,6 @@ public static class FunctionAppRoutes
     public const string PrepareItem = "prepare";
 
     public const string RunTurnFunction = "run_turn";
-    public const string StartEvaluationFunction = "start_evaluation";
 
     // The evaluation flow's functions: named evaluate-<verb>-<object>, routed evaluate/functions/<verb>-<object>/invoke.
     public const string EvaluateItem = "evaluate";

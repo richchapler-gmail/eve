@@ -1050,4 +1050,18 @@ public sealed class TranscribeFunctionTests
         host = new TranscribeHost { EntryPoints = entryPoints, Kusto = kusto, Foundry = foundry, Hub = hub, Credential = credential };
         return host;
     }
+
+    // Transcribe reports the response embedding beside the record; each shape it can send reads as one plain phrase on the desktop.
+    [Theory]
+    [InlineData("""{"embedded": true, "dimensions": 3072}""", "response embedded, 3072 dimensions")] // Embedded
+    [InlineData("""{"embedded": false, "error": "429 Too Many Requests"}""", "response not embedded: 429 Too Many Requests")] // Refused by the model
+    [InlineData("""{"embedded": false, "reason": "the turn has no response to embed"}""", "response not embedded: the turn has no response to embed")] // Nothing to embed
+    [InlineData(null, "")] // An older Transcribe that does not report it
+    public void TheResponseEmbeddingTranscribeReportsIsReadAsOnePhrase(string? embedding, string expected)
+    {
+        string json = embedding is null ? "{}" : "{\"responseEmbedding\": " + embedding + "}";
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+
+        Assert.Equal(expected, eve.Providers.TranscribeClient.DescribeResponseEmbedding(document.RootElement));
+    }
 }

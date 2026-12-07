@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -24,9 +24,8 @@ public sealed record GovernanceResult(string Category, int FilesRead, IReadOnlyL
               + (Findings.Count > FindingsNamed ? $", and {Findings.Count - FindingsNamed} more" : string.Empty);
 }
 
-// The repository read for what should never be in a tracked file: a person's details, a secret, a quote of who said what, and language not fit
-// to publish. What is private is read from appsettings.local.json, the one place it may live, so the audit knows the real values without them
-// ever being written down anywhere else.
+// The repository read for what should never be in a tracked file: a person's details, a secret, a quote of who said what, unfit language.
+// Private values are read from appsettings.local.json, so the audit knows them without their being written anywhere else.
 public static class GovernanceAudit
 {
     public const string Privacy = "Privacy";
@@ -36,8 +35,8 @@ public static class GovernanceAudit
 
     public static readonly IReadOnlyList<string> Categories = [Privacy, Secrets, Attribution, Language];
 
-    // Kept out of the public copy, or third-party data whose words are not ours: a corpus lexicon holds strangers' addresses as words.
-    private static readonly string[] SkippedFolders = ["eve-documentation/archive/", "eve-interface/Import/PosLexicon/"];
+    // Third-party data whose words are not ours: a corpus lexicon holds strangers' addresses as words.
+    private static readonly string[] SkippedFolders = ["eve-interface/Import/PosLexicon/"];
 
     // Addresses that are placeholders by convention, or a service's own.
     private static readonly string[] PlaceholderDomains = ["example.com", "example.org", "example.net", "contoso.com", "contoso.onmicrosoft.com", "anthropic.com", "users.noreply.github.com"];

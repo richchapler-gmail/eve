@@ -1,10 +1,9 @@
-using System.Text.RegularExpressions;
-using eve.Deploy;
+﻿using eve.Deploy;
 
 namespace eve.Tests;
 
 // A tripwire on eve-documentation, which nothing compiles or references, so a stray file or an emptied record leaves no other trace.
-public sealed class AgentInstructionsTests
+public sealed class DocumentationLayoutTests
 {
     private static readonly string[] TopLevelFiles = ["CHANGELOG.md", "DECISIONS.md", "BACKLOG.md", "REPORTCARD.md", "eveDiagram.drawio", "eve-documentation.csproj"];
 
@@ -18,9 +17,9 @@ public sealed class AgentInstructionsTests
         return documentation;
     }
 
-    // Well-named files rather than folders, and one archive for what must be kept but is not read day to day.
+    // Well-named files rather than folders; the history before this repository is the private archive's, so no folder holds it here.
     [Fact]
-    public void TheDocumentationFolderHoldsItsNamedFilesAndOneArchive()
+    public void TheDocumentationFolderHoldsItsNamedFilesAndNoFolders()
     {
         var documentation = DocumentationFolder();
 
@@ -28,15 +27,7 @@ public sealed class AgentInstructionsTests
         Assert.Equal(TopLevelFiles.OrderBy(name => name, StringComparer.Ordinal).ToArray(), files);
 
         string[] folders = documentation.GetDirectories().Select(folder => folder.Name).Where(name => !BuildFolders.Contains(name)).ToArray();
-        Assert.Equal(["archive"], folders);
-
-        // A kept document is named for what it holds and the month it was written, as CLAUDE.md allows any file kept but not read day to day.
-        var archived = new Regex(@"^([A-Z0-9]+(-[A-Z0-9]+)*-\d{4}-\d{2}\.md|[a-z0-9-]+\.drawio)$");
-        string[] stray = documentation.GetDirectories("archive")[0].GetFiles()
-            .Select(file => file.Name)
-            .Where(name => !archived.IsMatch(name))
-            .ToArray();
-        Assert.True(stray.Length == 0, $"Only dated kept documents and retired diagrams belong in archive/: {string.Join(", ", stray)}");
+        Assert.Empty(folders);
     }
 
     // An empty record reads as a round that was done and not written up rather than as a file nobody finished.

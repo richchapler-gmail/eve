@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -13,9 +13,8 @@ public enum EveAccessLevel
     Administrator
 }
 
-// Who sees what, until roles are thought through: an administrator sees every page, anyone else signed in sees no page, since a conversation reaches Eve through MCP,
-// and nobody signed out sees anything. Administrators are people, so they are listed in the local settings file, never in a tracked one;
-// with no list, the person signed in on this clone is its administrator, so eve never opens to nothing.
+// An administrator sees every page and anyone else none, since a conversation reaches Eve through MCP. Administrators are listed in the local
+// settings file, never a tracked one; with no list, the person signed in on this clone is its administrator, so eve never opens to nothing.
 public static class EveAccess
 {
     public static IReadOnlyList<string> Administrators()
