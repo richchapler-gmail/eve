@@ -18,7 +18,7 @@ public sealed class BarChart : StackPanel
         new PropertyMetadata(null, (chart, _) => ((BarChart)chart).Draw()));
 
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(BarChart),
-        new PropertyMetadata(string.Empty, (chart, _) => ((StepsChart)chart).Draw()));
+        new PropertyMetadata(string.Empty, (chart, _) => ((BarChart)chart).Draw()));
 
     public IReadOnlyList<ChartPart>? Parts { get => (IReadOnlyList<ChartPart>?)GetValue(PartsProperty); set => SetValue(PartsProperty, value); }
 
