@@ -158,7 +158,7 @@ public static class EnrichPrompt
     }
 
     // pack_prompt, private, no route and no tool. The prompt, then each instruction and when-line on a line of its own, then each memory the recall
-    // list packed, transcripts and chunks alike, best score first under "----- Memory N (score: X)"; a transcript's turns before go with it, in the
+    // list packed, transcripts and chunks alike, best score first under "----- Memory N", its score left to the report; a transcript's turns before go with it, in the
     // order said, and a benchmark whose speakers are named says them. eve-documentation/DECISIONS.md#decision-the-packed-prompt-packs-memories-in-list-order
     public static string PackPrompt(
         string prompt, IEnumerable<JsonObject>? turns, IEnumerable<JsonObject?>? findings = null, string? timeZone = "", IEnumerable<string>? instructions = null,
@@ -191,7 +191,7 @@ public static class EnrichPrompt
             memories.Add((chunk.Similarity, [$"{eve.Data.ChunkRecall.Day(chunk.Said)} · {chunk.Kind} · {eve.Data.PackedMemories.OneLine(chunk.Chunk)}"]));
         var ranked = memories.Select((memory, index) => (memory, index))
             .OrderByDescending(item => item.memory.Score ?? double.MinValue).ThenBy(item => item.index)
-            .Select((item, place) => eve.Data.PackedMemories.HeadingOf(place + 1, item.memory.Score) + "\n" + string.Join("\n", item.memory.Lines));
+            .Select((item, place) => eve.Data.PackedMemories.HeadingOf(place + 1) + "\n" + string.Join("\n", item.memory.Lines));
         blocks.AddRange(ranked);
 
         return string.Join("\n\n", blocks);

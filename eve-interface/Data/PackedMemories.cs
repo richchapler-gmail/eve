@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace eve.Data;
 
-// One memory as packed: its place on the recall list, the score that put it there, and its lines, a chunk's one or a transcript's sides.
+// One memory as packed: its place on the recall list, the score its heading carried where it carried one, and its lines, a chunk's one or a transcript's sides.
 public sealed record PackedMemory(int Place, double? Score, IReadOnlyList<string> Lines)
 {
     // A chunk's line starts with the day alone, "2026-12-06 · preference · …"; a transcript's with the minute it was said.
@@ -21,13 +21,13 @@ public sealed record PackedMemory(int Place, double? Score, IReadOnlyList<string
 }
 
 // The recalled memories of a Packed Prompt, transcripts and chunks alike, in the order the recall list ranked them, each under a heading with its
-// place and score, written by Enrich and read back by the screens. eve-documentation/DECISIONS.md#decision-the-packed-prompt-packs-memories-in-list-order
+// place, written by Enrich and read back by the screens. eve-documentation/DECISIONS.md#decision-the-packed-prompt-packs-memories-in-list-order
 public static class PackedMemories
 {
     private static readonly Regex Heading = new(@"^----- Memory (?<place>\d+)(?: \(score: (?<score>[0-9.]+)\))?$", RegexOptions.Compiled);
 
-    public static string HeadingOf(int place, double? score)
-        => $"----- Memory {place.ToString(CultureInfo.InvariantCulture)}" + (score is double scored ? $" (score: {scored.ToString("0.0000", CultureInfo.InvariantCulture)})" : string.Empty);
+    // The score is the report's, not the model's, so the heading is the place alone; a heading with a score is still read, as 1.2026.1207.559 packed it.
+    public static string HeadingOf(int place) => $"----- Memory {place.ToString(CultureInfo.InvariantCulture)}";
 
     // A recalled line is one line, so line breaks in what was said become single spaces.
     public static string Line(string when, string who, string said) => $"{OneLine(when)} · {OneLine(who)}: {OneLine(said)}";

@@ -102,8 +102,8 @@ public sealed class PackedPromptReport
             {
                 var parts = memory.Lines[0].Split(" · ", 3);
                 var said = DateTimeOffset.TryParse(parts[0], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : (DateTimeOffset?)null;
-                string reason = reasons.FirstOrDefault(chunk => PackedMemories.OneLine(chunk.Chunk) == parts[2].Trim())?.Reason ?? string.Empty;
-                chunks.Add(new RecalledChunk(string.Empty, said, parts[2].Trim(), memory.Score ?? 0, parts[1].Trim()) { Reason = reason });
+                var kept = reasons.FirstOrDefault(chunk => PackedMemories.OneLine(chunk.Chunk) == parts[2].Trim());
+                chunks.Add(new RecalledChunk(string.Empty, said, parts[2].Trim(), memory.Score ?? kept?.Similarity ?? 0, parts[1].Trim()) { Reason = kept?.Reason ?? string.Empty });
                 continue;
             }
             var rows = memory.Rows;
@@ -114,7 +114,8 @@ public sealed class PackedPromptReport
             }).ToArray();
             if (pairs.Length == 0)
                 continue;
-            selections.Add(new PackedSelection(memory.Place, pairs[^1], pairs[..^1], found.Count > 0 ? found.Dequeue() : null) { ListScore = memory.Score });
+            var score = found.Count > 0 ? found.Dequeue() : null;
+            selections.Add(new PackedSelection(memory.Place, pairs[^1], pairs[..^1], score) { ListScore = memory.Score ?? score?.ListScore });
         }
         return new PackedPromptReport(PackedMemories.Lead(packed), selections, TurnScore.CutInOrder(recallJson), chunks, packed, memories);
     }
@@ -225,18 +226,19 @@ public sealed class PackedPromptReport
         var selections = Selections.ToDictionary(selection => selection.Place);
         if (Memories.Count == 0)
             lines.Add("Nothing was packed.");
+        static string Heading(int place, double? score) => $"Memory {place.ToString(CultureInfo.InvariantCulture)}"
+            + (score is double scored ? $" (score: {scored.ToString("0.0000", CultureInfo.InvariantCulture)})" : string.Empty);
         foreach (var memory in Memories)
         {
-            string heading = $"Memory {memory.Place.ToString(CultureInfo.InvariantCulture)}"
-                + (memory.Score is double score ? $" (score: {score.ToString("0.0000", CultureInfo.InvariantCulture)})" : string.Empty);
             if (memory.IsChunk)
             {
                 var chunk = Chunks.FirstOrDefault(chunk => memory.Lines[0].EndsWith(chunk.Chunk, StringComparison.Ordinal));
-                lines.Add($"{heading}, chunk: {(chunk?.Reason is { Length: > 0 } reason ? reason : "no reason kept")}");
+                lines.Add($"{Heading(memory.Place, chunk?.Similarity)}, chunk: {(chunk?.Reason is { Length: > 0 } reason ? reason : "no reason kept")}");
                 continue;
             }
             if (!selections.TryGetValue(memory.Place, out var selection))
                 continue;
+            string heading = Heading(memory.Place, selection.ListScore);
             string why = selection.Score?.Reason is { Length: > 0 } given ? given : "no reason kept";
             string before = selection.TurnsBefore.Count switch
             {
@@ -245,6 +247,8 @@ public sealed class PackedPromptReport
                 int count => $", with {count.ToString(CultureInfo.InvariantCulture)} Turns Before",
             };
             lines.Add($"{heading}, transcript{before}: {why}");
+            if (WordSumLine(selection.Score?.Ranking) is { } wordSum)
+                lines.Add("  " + wordSum);
             foreach (var term in selection.Score?.Ranking?.Ordered ?? Array.Empty<TermScore>())
                 lines.Add("  " + LookingFor(term));
             if (selection.Score?.PromptSummary is { Length: > 0 } promptSummary)
@@ -263,6 +267,17 @@ public sealed class PackedPromptReport
             }
         }
         return string.Join("\n", lines).TrimEnd();
+    }
+
+    // "Word Sum 0.5653 of a possible 0.6530": what the words found over what every word could add, which is the Word Score.
+    public static string? WordSumLine(PackRanking? ranking)
+    {
+        if (ranking?.WordSum is not double sum)
+            return null;
+        double whole = ranking.Terms.Where(term => term.Weight is not null).GroupBy(term => term.Word, StringComparer.Ordinal).Sum(group => group.Max(term => term.Weight!.Value));
+        return whole > 0
+            ? $"{PackRanking.WordSumName} {sum.ToString("0.0000", CultureInfo.InvariantCulture)} of a possible {whole.ToString("0.0000", CultureInfo.InvariantCulture)}"
+            : $"{PackRanking.WordSumName} {sum.ToString("0.0000", CultureInfo.InvariantCulture)}";
     }
 
     // "looking for dog, found dogs in Prompt, 0.822 × 1.3889 (in 0.72% of turns)": what one prompt word looked for and how much it added.

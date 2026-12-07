@@ -1015,7 +1015,7 @@ public sealed class EnrichFunctionTests
         Assert.True(eve.Data.RecallQueries.Pile([word], userId, "current", 1.0).Contains($"query_transcript(Words, {users},", StringComparison.Ordinal), equivalenceClass);
     }
 
-    // Transcripts and chunks are packed as one list, best score first, each under its place and score and a chunk dated and kinded, a transcript's
+    // Transcripts and chunks are packed as one list, best score first, each under its place alone, the score left to the report, a chunk dated and kinded, a transcript's
     // turn before inside its memory; with nothing recalled the Packed Prompt has no memory.
     [Fact]
     public void Memories_are_packed_best_score_first_transcripts_and_chunks_together()
@@ -1028,9 +1028,9 @@ public sealed class EnrichFunctionTests
         string packed = EnrichPrompt.PackPrompt("what is my favorite band?", [before, turn], chunks: [older, newer]);
 
         Assert.Equal("what is my favorite band?\n\n"
-            + "----- Memory 1 (score: 0.6200)\n2026-11-01 · preference · Alex's favorite band is Queen.\n\n"
-            + "----- Memory 2 (score: 0.6000)\nwhen · you: I like music\nwhen · eve: Noted\nwhen · you: Concert tonight\nwhen · eve: Enjoy\n\n"
-            + "----- Memory 3 (score: 0.5800)\n2026-12-06 · preference · Alex's favorite band is the Beatles.", packed);
+            + "----- Memory 1\n2026-11-01 · preference · Alex's favorite band is Queen.\n\n"
+            + "----- Memory 2\nwhen · you: I like music\nwhen · eve: Noted\nwhen · you: Concert tonight\nwhen · eve: Enjoy\n\n"
+            + "----- Memory 3\n2026-12-06 · preference · Alex's favorite band is the Beatles.", packed);
         Assert.False(eve.Data.PackedMemories.Holds(EnrichPrompt.PackPrompt("what is my favorite band?", null)));
     }
 
@@ -1149,6 +1149,22 @@ public sealed class EnrichFunctionTests
 
         Assert.Contains("  0.5812 · 2026-12-06 · fact · Alex's favorite band is the Beatles.", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Nothing was packed.", text, StringComparison.Ordinal);
+    }
+
+    // A transcript's Word Sum is shown over what every word could have added, so its Word Score is read, not guessed; a word met twice counts its
+    // weight once.
+    [Fact]
+    public void A_word_sum_is_shown_over_what_every_word_could_add()
+    {
+        var ranking = new eve.Data.PackRanking(
+        [
+            new eve.Data.TermScore("dogs", 1.0, "Noun>Noun") { Weight = 0.4975 },
+            new eve.Data.TermScore("how", 0.436, "Noun>Noun") { Weight = 0.1555 },
+            new eve.Data.TermScore("how", 0.2, "Noun>Noun") { Weight = 0.1555 },
+        ], 1, 2, null, 0.5) { WordSum = 0.5653 };
+
+        Assert.Equal("Word Sum 0.5653 of a possible 0.6530", eve.Data.PackedPromptReport.WordSumLine(ranking));
+        Assert.Null(eve.Data.PackedPromptReport.WordSumLine(null));
     }
 
     // The summarizer is told who spoke, so a fact names the person rather than "the speaker"; with no name the words go alone.
