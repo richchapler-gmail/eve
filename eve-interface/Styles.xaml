@@ -10,6 +10,10 @@
     <x:Double x:Key="PageTitleFontSize">20</x:Double>
     <x:Double x:Key="DialogTitleFontSize">18</x:Double>
     <x:Double x:Key="SectionHeadingFontSize">14</x:Double>
+    <!-- One point under its parent's heading: a box inside a box, and a side bar entry inside a group. -->
+    <x:Double x:Key="SubheadingFontSize">13</x:Double>
+    <!-- A side bar page two levels into its group, two points under the entry it sits in. -->
+    <x:Double x:Key="NavPageFontSize">11</x:Double>
     <x:Double x:Key="BodyFontSize">12</x:Double>
     <x:Double x:Key="HintFontSize">11</x:Double>
     <x:Double x:Key="FigureFontSize">26</x:Double>

@@ -287,12 +287,13 @@ public sealed partial class MainWindow
         ConversationThreadScrollViewer.ChangeView(null, 0, null, disableAnimation: true);
     }
 
-    // Every box on History and Run: dark blue, its title at 13 with what it reports at the right, and what it holds on white at 12.
+    // Every box on History and Run: dark blue, its title a section heading with what it reports under it, and what it holds on white at 12, a box
+    // inside it a point smaller.
     // A heading line pressed calls pressed, where the box expands and collapses; with no body it shows the heading alone. An action, such as Detail,
     // stands at the heading's right, outside what a press expands, so it takes no width from the body.
     private static Border RunReviewBox(string title, string? right, FrameworkElement? body, Action? pressed = null, FrameworkElement? action = null)
     {
-        var heading = AuthorText(title, StyleSizes.Body, Colors.White, selectable: false);
+        var heading = AuthorText(title, StyleSizes.SectionHeading, Colors.White, selectable: false);
         heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         FrameworkElement line = heading;
         if (right is { Length: > 0 })

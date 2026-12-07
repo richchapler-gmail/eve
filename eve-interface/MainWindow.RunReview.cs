@@ -368,7 +368,7 @@ public sealed partial class MainWindow
             copy.Click += (sender, _) => CopyTextToClipboard(RunReview.CopyText(shown, answer => TokensLine(run, shown.QuestionId, answer)), "all of this question", sender);
             // Evaluation back, then Conversation, in Copy All's own style, each with its icon.
             var toEvaluation = AuthorWordButton("\uE9D5", "Evaluation", "Back to this run's evaluation");
-            toEvaluation.Click += (sender, _) => EvaluationsTabButton_Click(sender, new RoutedEventArgs());
+            toEvaluation.Click += (sender, _) => HistoryTabButton_Click(sender, new RoutedEventArgs());
             var toConversation = AuthorWordButton("\uE8BD", "Conversation", "Open the conversation this question was asked after");
             toConversation.Click += (_, _) => OpenConversation(questionId);
             open.Children.Add(toEvaluation);
@@ -516,7 +516,6 @@ public sealed partial class MainWindow
         // Partial Credit beside the verdict, so the page says what was missed as well as that it was.
         string said = RunReview.Verdict(answer.MemoryLabel, answer.BenchmarkPassed, answer.Composite, answer.Judgment);
         var verdict = RunReviewText(answer.Partial is { } partial ? $"{said} · {partial.Line}" : said);
-        verdict.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         FrameworkElement note = verdict;
         if (answer.Criteria.Count == 0 || answer.Composite is not { } composite)
         {
@@ -533,6 +532,7 @@ public sealed partial class MainWindow
         => new Controls.ExpandingBox
         {
             Title = title,
+            TitleSize = StyleSizes.Subheading,
             Reference = line.ReplaceLineEndings(" "),
             IsExpanded = false,
             Body = Controls.HeadedFrame.Create(null, content, Controls.FrameTone.Light),

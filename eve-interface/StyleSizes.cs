@@ -1,4 +1,4 @@
-using Microsoft.UI.Xaml;
+﻿using Microsoft.UI.Xaml;
 
 namespace eve;
 
@@ -10,6 +10,7 @@ public static class StyleSizes
     public static double PageTitle => Named("PageTitleFontSize");
     public static double DialogTitle => Named("DialogTitleFontSize");
     public static double SectionHeading => Named("SectionHeadingFontSize");
+    public static double Subheading => Named("SubheadingFontSize");
     public static double Body => Named("BodyFontSize");
     public static double Hint => Named("HintFontSize");
     public static double Figure => Named("FigureFontSize");
