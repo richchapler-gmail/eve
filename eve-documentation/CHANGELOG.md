@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-06 · Build 1.2026.1206.2009 · The Run page's Packed Prompt shows the chunks it packed
+
+Run 4 of the MemoryAgentBench Conflict Resolution Smoke Test answered Italy, scored 100% and spent 125 tokens against the vendor thread's 30,373, yet its Packed Prompt read "nothing packed": the box drew only packed turns, and chunks are packed in place of turns. Its line now reads how many chunks and the closest one, and the box lists each chunk with its day, kind and similarity (MainWindow.RunReview). Desktop only; Deploy All not needed. GitHub built and ran it. Tests 2,887.
+Substrate: unchanged from 1.2026.1206.1940 but for nine lines in eve-interface.
+
 ### 2026-12-06 · Build 1.2026.1206.1940 · Chunks made with no cap, and the top Most Chunks Packed recalled
 
 Making chunks and recalling them are two things, and this round treats them so. Made: summarize_turn no longer cuts a side at 12,000 characters or stops at 400 tokens; a long side is split at a line or a space into pieces of 6,000 characters, each summarized with 4,096 tokens of room, so a benchmark document keeps every fact (TurnSummary.Pieces, Prompts, TranscribeEntryPoints). Recalled: query_chunks packs the closest chunks over the 0.45 bar up to Most Chunks Packed, a new Enrich Settings slider, 5 by default and 1 to 50, read live from Heuristics on every channel's next turn, in place of the constant 8 (RecallRankSetting.PackedChunks, ChunkRecall.Query). Both BACKLOG items leave; the chunks item is rewritten to what is left, and DECISIONS' chunk section says the two apart. Deploy All needed, the function app changed. GitHub built and ran it, 2,887 of 2,887. Tests 2,884 to 2,887.

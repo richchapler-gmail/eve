@@ -570,12 +570,16 @@ public sealed partial class MainWindow
     private FrameworkElement RunPackedPrompt(string packedPrompt, string recallJson, string enrichError = "")
         => RunReviewSection("Packed Prompt", RunPackedPromptFirstLine(packedPrompt, recallJson, enrichError), RunFoldScroller(RunPackedPromptBody(packedPrompt, recallJson, enrichError)));
 
-    // The first line the collapsed Packed Prompt shows: the first turn that scored, the Prompt or else the Response, or why nothing was packed.
+    // The first line the collapsed Packed Prompt shows: the closest chunk packed, else the first turn that scored, the Prompt or else the Response,
+    // or why nothing was packed.
     private static string RunPackedPromptFirstLine(string packedPrompt, string recallJson, string enrichError)
     {
         if (enrichError.Length > 0)
             return "Enrich failed, nothing packed";
-        if (PackedPromptReport.Of(packedPrompt, recallJson).Selections.FirstOrDefault()?.Turn is not { } first)
+        var report = PackedPromptReport.Of(packedPrompt, recallJson);
+        if (report.Chunks.Count > 0)
+            return $"{LogDetail.Plural(report.Chunks.Count, "chunk")}: {report.Chunks[0].Chunk}";
+        if (report.Selections.FirstOrDefault()?.Turn is not { } first)
             return "nothing packed";
         return first.You.Trim().Length > 0 ? first.You : first.Eve;
     }
@@ -592,6 +596,10 @@ public sealed partial class MainWindow
         // The turns alone: the date, the question and the instructions above them are the question's own heading or Copy All's, not a page to read.
         // What was packed and why, read by PackedPromptReport, the one reader enrich_prompt's output uses too, so the two never disagree.
         var report = PackedPromptReport.Of(packedPrompt, recallJson);
+        // Chunks are packed in place of turns, closest first, each with the day it was said, its kind and how close it came.
+        foreach (var chunk in report.Chunks)
+            panel.Children.Add(RunReviewNamed(
+                $"{ChunkRecall.Day(chunk.Said)} · {chunk.Kind} · {chunk.Similarity.ToString("0.0000", CultureInfo.InvariantCulture)}", chunk.Chunk, StyleSizes.Hint));
         var packed = new List<(double Score, FrameworkElement Box, TextBlock Place, string When)>();
         foreach (var selection in report.Selections)
         {
