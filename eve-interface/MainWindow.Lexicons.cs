@@ -466,18 +466,9 @@ public sealed partial class MainWindow
 
     private IReadOnlyList<string> SelectedWordsLexicons() => LexiconSources.Keys.Where(_wordsLexicons.Contains).ToArray();
 
-    private async void WordsSearchButton_Click(object sender, RoutedEventArgs e)
+    // Enter or the magnifier searches.
+    private async void WordsSearchTextBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        _wordsPage = 0;
-        await RunFooterActivityAsync("Words", "Searching the lexicons' words", () => RefreshWordsAsync());
-    }
-
-    // Enter searches.
-    private async void WordsSearchTextBox_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
-    {
-        if (e.Key != Windows.System.VirtualKey.Enter)
-            return;
-        e.Handled = true;
         _wordsPage = 0;
         await RunFooterActivityAsync("Words", "Searching the lexicons' words", () => RefreshWordsAsync());
     }
