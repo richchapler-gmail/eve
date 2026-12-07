@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace eve.Data;
+
+// One memory as packed: its place on the recall list, the score that put it there, and its lines, a chunk's one or a transcript's sides.
+public sealed record PackedMemory(int Place, double? Score, IReadOnlyList<string> Lines)
+{
+    // A chunk's line starts with the day alone, "2026-12-06 · preference · …"; a transcript's with the minute it was said.
+    public bool IsChunk => Lines.Count == 1 && Lines[0].Split(" · ", 3) is { Length: 3 } parts && (parts[0] == "undated" || parts[0].Trim().Length == 10);
+
+    // A transcript's lines as when, who and what was said.
+    public IReadOnlyList<(string When, string Who, string Said)> Rows => IsChunk ? []
+        : Lines.Select(line => line.Split(" · ", 2) is { Length: 2 } parts && parts[1].IndexOf(": ", StringComparison.Ordinal) is int colon and > 0
+                ? (parts[0], parts[1][..colon], parts[1][(colon + 2)..])
+                : (string.Empty, string.Empty, line))
+            .ToArray();
+}
+
+// The recalled memories of a Packed Prompt, transcripts and chunks alike, in the order the recall list ranked them, each under a heading with its
+// place and score, written by Enrich and read back by the screens. eve-documentation/DECISIONS.md#decision-the-packed-prompt-packs-memories-in-list-order
+public static class PackedMemories
+{
+    private static readonly Regex Heading = new(@"^----- Memory (?<place>\d+)(?: \(score: (?<score>[0-9.]+)\))?$", RegexOptions.Compiled);
+
+    public static string HeadingOf(int place, double? score)
+        => $"----- Memory {place.ToString(CultureInfo.InvariantCulture)}" + (score is double scored ? $" (score: {scored.ToString("0.0000", CultureInfo.InvariantCulture)})" : string.Empty);
+
+    // A recalled line is one line, so line breaks in what was said become single spaces.
+    public static string Line(string when, string who, string said) => $"{OneLine(when)} · {OneLine(who)}: {OneLine(said)}";
+
+    public static string OneLine(string? text) => string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    public static bool Holds(string? packedPrompt)
+        => (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n').Any(line => Heading.IsMatch(line.Trim()));
+
+    // Each memory in the order packed, its lines up to the next heading or blank line.
+    public static IReadOnlyList<PackedMemory> Read(string? packedPrompt)
+    {
+        var memories = new List<PackedMemory>();
+        (int Place, double? Score, List<string> Lines)? open = null;
+        foreach (string raw in (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n'))
+        {
+            string line = raw.Trim();
+            var heading = Heading.Match(line);
+            if (heading.Success)
+            {
+                if (open is { } done)
+                    memories.Add(new PackedMemory(done.Place, done.Score, done.Lines));
+                open = (int.Parse(heading.Groups["place"].Value, CultureInfo.InvariantCulture),
+                    heading.Groups["score"].Success && double.TryParse(heading.Groups["score"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double score) ? score : null,
+                    new List<string>());
+                continue;
+            }
+            if (open is { } reading && line.Length > 0)
+                reading.Lines.Add(line);
+        }
+        if (open is { } last)
+            memories.Add(new PackedMemory(last.Place, last.Score, last.Lines));
+        return memories;
+    }
+
+    // The packed prompt above its first memory: the question and the instructions in force.
+    public static string Lead(string? packedPrompt)
+    {
+        var lines = (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n');
+        int first = Array.FindIndex(lines, line => Heading.IsMatch(line.Trim()));
+        return (first < 0 ? string.Join("\n", lines) : string.Join("\n", lines.Take(first))).TrimEnd();
+    }
+}

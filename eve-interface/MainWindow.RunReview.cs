@@ -586,6 +586,8 @@ public sealed partial class MainWindow
         if (enrichError.Length > 0)
             return "Enrich failed, nothing packed";
         var report = PackedPromptReport.Of(packedPrompt, recallJson);
+        if (report.Memories.Count > 0)
+            return $"{report.Memories.Count.ToString(CultureInfo.InvariantCulture)} {(report.Memories.Count == 1 ? "memory" : "memories")}: {report.Memories[0].Lines[^1]}";
         if (report.Chunks.Count > 0)
             return $"{LogDetail.Plural(report.Chunks.Count, "chunk")}: {report.Chunks[0].Chunk}";
         if (report.Selections.FirstOrDefault()?.Turn is not { } first)
@@ -607,8 +609,12 @@ public sealed partial class MainWindow
         var report = PackedPromptReport.Of(packedPrompt, recallJson);
         // The Packed Prompt itself first, word for word as the answering model was sent it; the turns' boxes under it say why each was packed.
         if (packedPrompt.Trim().Length > 0)
+        {
+            panel.Children.Add(RunReviewBanner($"Sent to the model, {packedPrompt.Trim().Length.ToString("N0", CultureInfo.InvariantCulture)} characters"));
             panel.Children.Add(RunReviewText(packedPrompt.Trim()));
-        var packed = new List<(double Score, FrameworkElement Box, TextBlock Place, string When)>();
+            panel.Children.Add(RunReviewBanner("Not sent to the model"));
+        }
+        var packed = new List<(double Score, FrameworkElement Box, TextBlock Place, string When, int? Memory)>();
         foreach (var selection in report.Selections)
         {
             var (when, you, eve) = (selection.Turn.When, selection.Turn.You, selection.Turn.Eve);
@@ -637,7 +643,7 @@ public sealed partial class MainWindow
             var whole = Controls.PackedTurnBoxes.OneLineUntilPressed(RunPackedFirstLine(you, eve, $"{TranscriptLanes.Prompt} · {when}"), said);
             whole.Margin = new Thickness(0, 4, 0, 0);
             body.Children.Add(whole);
-            // "Selection #1", set once the turns are in order, and its score at the right of the heading, where it stands out.
+            // "Memory 1", its place in the Packed Prompt, set once the turns are in order, and its score at the right of the heading, where it stands out.
             var heading = new Grid { ColumnSpacing = 14 };
             heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -645,7 +651,7 @@ public sealed partial class MainWindow
             heading.Children.Add(place);
             double similarity = selection.Ranked ?? double.MinValue;
             string scoreText = similarity == double.MinValue ? string.Empty : similarity.ToString("0.0000", CultureInfo.InvariantCulture);
-            string scoreLine = score is null ? string.Empty : scoreText.Length > 0 ? $"Score {scoreText}" : score.BadgeText;
+            string scoreLine = scoreText.Length > 0 ? $"score: {scoreText}" : score?.BadgeText ?? string.Empty;
             if (scoreLine.Length > 0)
             {
                 var scored = AuthorText(scoreLine, StyleSizes.Body, Microsoft.UI.Colors.White, selectable: false);
@@ -654,16 +660,17 @@ public sealed partial class MainWindow
                 heading.Children.Add(scored);
             }
             var box = Controls.PackedTurnBoxes.Packed(heading, body);
-            packed.Add((similarity, box, place, when));
+            packed.Add((similarity, box, place, when, selection.ListScore is null ? null : selection.Place));
         }
         // The best-scoring turn first, each with its lead-ins.
         var cut = report.NotPacked;
-        // Ranked by Word Sum, the highest first, as RankTurns packed them.
+        // Highest score first, as the recall list packed them.
         var ranked = packed.OrderByDescending(turn => turn.Score).ToArray();
         for (int index = 0; index < ranked.Length; index++)
         {
             var place = ranked[index].Place;
-            place.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"Selection #{(index + 1).ToString(CultureInfo.InvariantCulture)}", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            int memory = ranked[index].Memory ?? index + 1;
+            place.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"Memory {memory.ToString(CultureInfo.InvariantCulture)}", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             panel.Children.Add(ranked[index].Box);
         }
         // The closest turns left out, each on one line with how it ranked, so a turn that should have been packed shows why it was not.
@@ -699,6 +706,15 @@ public sealed partial class MainWindow
             });
         }
         return panel;
+    }
+
+    // A line that says which side of the boundary what follows is on: sent to the model, or only shown here.
+    private static TextBlock RunReviewBanner(string text)
+    {
+        var banner = RunReviewText(text);
+        banner.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        banner.Margin = new Thickness(0, 6, 0, 0);
+        return banner;
     }
 
     // A packed turn's first line, "Prompt (Maria): what's the deal with that note?", until pressed.

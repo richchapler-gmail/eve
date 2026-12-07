@@ -342,6 +342,9 @@ public sealed record TurnScore(string Score, bool Packed, bool TurnBefore)
     public string PromptSummary { get; init; } = string.Empty;
     public string ResponseSummary { get; init; } = string.Empty;
 
+    // What on the recall list packed it, "Word Score 0.6400 by dogs 1" or "prompt 0.5800", as recall kept it.
+    public string Reason { get; init; } = string.Empty;
+
     // A benchmark turn is recorded a second after the one before it in its session: LongMemEvalExchange.Time.
     public static DateTimeOffset TimeOf(DateTimeOffset sessionAt, int exchangeNumber) => sessionAt.AddSeconds(exchangeNumber - 1);
 
@@ -404,6 +407,7 @@ public sealed record TurnScore(string Score, bool Packed, bool TurnBefore)
             Ranking = PackRanking.Of(packed, bar),
             PromptSummary = packed.PromptSummary,
             ResponseSummary = packed.ResponseSummary,
+            Reason = packed.Reason,
         }).ToArray();
     }
 
@@ -634,8 +638,9 @@ public static class RunReview
     {
         string text = packedPrompt ?? string.Empty;
         bool table = PackedTable.Holds(text);
+        bool lines = table || PackedMemories.Holds(text);
         var heads = text
-            .Split(table ? ["\r\n", "\n"] : ["\r\n", "\n", " | "], StringSplitOptions.None)
+            .Split(lines ? ["\r\n", "\n"] : ["\r\n", "\n", " | "], StringSplitOptions.None)
             .Select(part => part.Trim())
             .Where(part => part.Length > 0 && !(table && PackedTable.IsTableLine(part)));
         return table ? heads.Concat(PackedTable.Rows(text).Select(PackedTable.AsLine)) : heads;
