@@ -322,7 +322,7 @@ public sealed class TranscribeFunctionTests
         await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "who is my father", ["response"] = "Harold." }, "claude", CancellationToken.None);
 
         Assert.Contains("who is my father", asked, StringComparison.Ordinal);
-        Assert.Contains("eve answered:\nHarold.", asked, StringComparison.Ordinal);
+        Assert.Contains("The answer:\nHarold.", asked, StringComparison.Ordinal);
         var summaries = host.Sent.Select(sent => JsonNode.Parse(sent)!).Where(sent => sent["RecordKind"]?.GetValue<string>() == eve.Data.SendEvent.ChunkKind).ToArray();
         Assert.Equal(made, summaries.Length);
         if (made > 0)

@@ -40,14 +40,16 @@ public static class RecallList
     }
 
     // Each word's rarity among the chunks, as RankTurns weighs it among turns: one over the share of chunks, as a percent, it clears the rarity bar in.
-    public static IReadOnlyDictionary<string, double> ChunkWeights(IReadOnlyList<ChunkCandidate> chunks, IEnumerable<string> nouns, double rarityBar)
+    public static IReadOnlyDictionary<string, double> ChunkWeights(IReadOnlyList<ChunkCandidate> chunks, IEnumerable<string> nouns, double rarityBar,
+        IReadOnlyDictionary<string, double>? nounShares = null)
     {
         int total = Math.Max(chunks.Count, 1);
         return (nouns ?? []).Distinct(StringComparer.Ordinal).ToDictionary(noun => noun, noun =>
         {
             int found = chunks.Count(chunk => chunk.Terms.Any(term => term.Noun == noun && term.Similarity >= rarityBar));
             double share = Math.Round(100.0 * Math.Max(found, 1) / total, 2);
-            return Math.Round(1.0 / share, 6);
+            double agreement = nounShares is not null && nounShares.TryGetValue(noun, out double agreed) ? agreed : 1.0;
+            return Math.Round(agreement / share, 6);
         }, StringComparer.Ordinal);
     }
 

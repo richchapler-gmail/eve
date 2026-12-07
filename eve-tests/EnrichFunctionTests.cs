@@ -95,6 +95,25 @@ public sealed class EnrichFunctionTests
         => eve.Data.RankTurns.Rank(new eve.Data.RankInputs([], ["maria", "european"], said, pile, within ?? [], [("european", "europe")], [],
             new eve.Data.RankSettings(0.3, cap, 1.0, before, rarityBar, deviations)));
 
+    // A noun counts as much as the lexicons agree it is one: a word one lexicon in five calls a noun weighs a fifth of one all five do, on a
+    // transcript and on a chunk alike; a word with no share counts whole.
+    [Fact]
+    public void A_noun_counts_as_much_as_the_lexicons_agree()
+    {
+        var pile = new List<eve.Data.PileScore> { new("t1", "Noun>Noun", "maria", "maria", 1.0, null, null), new("t1", "Noun>Noun", "european", "europe", 1.0, null, null) };
+        var inputs = new eve.Data.RankInputs([], ["maria", "european"], [Turn("t1", 1)], pile, [], [], [], new eve.Data.RankSettings(0.3, 5, 1.0, 0))
+        {
+            NounShares = new Dictionary<string, double> { ["maria"] = 0.2 },
+        };
+
+        var terms = eve.Data.RankTurns.Rank(inputs).First(row => row["TurnId"]?.ToString() == "t1")["Terms"]!.AsArray().OfType<JsonObject>()
+            .ToDictionary(term => term["Word"]!.GetValue<string>(), term => term["Weight"]!.GetValue<double>());
+        var chunkWeights = eve.Data.RecallList.ChunkWeights([], ["maria", "european"], 0.9, new Dictionary<string, double> { ["maria"] = 0.2 });
+
+        Assert.Equal(0.2, terms["maria"] / terms["european"], 6);
+        Assert.Equal(0.2, chunkWeights["maria"] / chunkWeights["european"], 6);
+    }
+
     // The record's defaults are Enrich Settings' defaults, so a caller that names neither ranks as a turn with nothing saved does.
     [Fact]
     public void The_rank_settings_defaults_are_the_saved_settings_defaults()
@@ -1028,9 +1047,9 @@ public sealed class EnrichFunctionTests
         string packed = EnrichPrompt.PackPrompt("what is my favorite band?", [before, turn], chunks: [older, newer]);
 
         Assert.Equal("what is my favorite band?\n\n"
-            + "----- Memory 1\n2026-11-01 · preference · Alex's favorite band is Queen.\n\n"
+            + "----- Memory 1\n2026-11-01 09:00 UTC · preference · Alex's favorite band is Queen.\n\n"
             + "----- Memory 2\nwhen\nyou: I like music\neve: Noted\nwhen\nyou: Concert tonight\neve: Enjoy\n\n"
-            + "----- Memory 3\n2026-12-06 · preference · Alex's favorite band is the Beatles.", packed);
+            + "----- Memory 3\n2026-12-06 09:00 UTC · preference · Alex's favorite band is the Beatles.", packed);
         Assert.False(eve.Data.PackedMemories.Holds(EnrichPrompt.PackPrompt("what is my favorite band?", null)));
     }
 

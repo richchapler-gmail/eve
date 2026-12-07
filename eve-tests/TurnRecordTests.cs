@@ -813,6 +813,7 @@ public sealed class TurnRecordTests
         var piece = Assert.Single(TurnTimingAnalysis.Bar(turn, pixelsPerSecond: 100));
         Assert.Equal((TurnTimings.Enrich, 617.1), (piece.Stage, Math.Round(piece.Width, 1)));
         Assert.Equal("query transcripts 2.3 s, embed prompt 1.3 s, recall turns 1.3 s", TurnTimingAnalysis.EnrichSlowest(turn));
+        Assert.Equal(6171, TurnTimingAnalysis.BarMs(turn)); // no answer on its clock, so the page scales the bar to Enrich
         Assert.Empty(TurnTimingAnalysis.FromEnrichSteps("how many dogs"));
     }
 }

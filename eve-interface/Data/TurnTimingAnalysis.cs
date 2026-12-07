@@ -151,6 +151,12 @@ timedTurns
     public static long? AnswerMs(RecordedTurnTiming? turn)
         => turn?.PromptToAnswerMs is { } ms ? Math.Max(0, ms - ClockStart(turn)) : null;
 
+    // How long the bar stands for: to the answer where the turn timed it, else to the end of its last stage, as an MCP turn's Enrich, so a turn
+    // with no answer on its clock still draws to scale.
+    public static long BarMs(RecordedTurnTiming? turn)
+        => AnswerMs(turn) ?? StageSpans(turn).Where(span => span.Stage != TurnTimings.Deliver)
+            .Select(span => span.StartMs - ClockStart(turn) + span.Ms).DefaultIfEmpty(0).Max();
+
     private static double Pixels(long ms, double pixelsPerSecond) => Math.Max(0, ms / 1000.0 * pixelsPerSecond);
 
     // Where the turn's time went, in plain words, longest stage first.

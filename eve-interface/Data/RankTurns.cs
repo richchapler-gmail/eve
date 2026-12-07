@@ -36,7 +36,13 @@ public sealed record RankInputs(
     IReadOnlyList<(string TurnId, string Entity, string Within)> Within,
     IReadOnlyList<(string Noun, string Within)> PromptWithin,
     IReadOnlyList<(string TurnId, string Place)> Places,
-    RankSettings Settings);
+    RankSettings Settings)
+{
+    // Each noun's Noun Share, the lexicons calling it a noun over those that know it; a word not in it, a place among them, counts whole.
+    public IReadOnlyDictionary<string, double> NounShares { get; init; } = new Dictionary<string, double>(System.StringComparer.Ordinal);
+
+    public double ShareOf(string noun) => NounShares.TryGetValue(noun, out double share) ? share : 1.0;
+}
 
 // rank_turns: which past turns a prompt packs and why, ranked by each turn's Word Sum, in C# beside the steps that read for it rather than inside one
 // Data Explorer query. It writes the rows fnPack wrote, so everything that read fnPack reads it. eve-documentation/DECISIONS.md#decision-orchestration-lives-in-the-function-app
@@ -75,7 +81,8 @@ public static class RankTurns
         {
             int found = group.Where(score => score.Similarity >= settings.RarityBar).Select(score => score.TurnId).Distinct(StringComparer.Ordinal).Count();
             double share = Math.Round(100.0 * Math.Max(found, 1) / Math.Max(turnCount, 1), 2);
-            return (Share: share, Weight: Math.Round(1.0 / share, 6));
+            // Rarer counts more, and a word the lexicons doubt is a noun counts less: eve-documentation/DECISIONS.md#decision-a-noun-counts-as-much-as-the-lexicons-agree
+            return (Share: share, Weight: Math.Round(inputs.ShareOf(group.Key) / share, 6));
         }, StringComparer.Ordinal);
         var sentence = inputs.Pile.Where(score => score.Match.EndsWith(">" + TranscriptQueryFunction.SentenceMatch, StringComparison.Ordinal))
             .GroupBy(score => score.TurnId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Max(score => score.Similarity), StringComparer.Ordinal);

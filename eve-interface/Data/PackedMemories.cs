@@ -9,8 +9,8 @@ namespace eve.Data;
 // One memory as packed: its place on the recall list, the score its heading carried where it carried one, and its lines, a chunk's one or a transcript's sides.
 public sealed record PackedMemory(int Place, double? Score, IReadOnlyList<string> Lines)
 {
-    // A chunk's line starts with the day alone, "2026-12-06 · preference · …"; a transcript's with the minute it was said.
-    public bool IsChunk => Lines.Count == 1 && Lines[0].Split(" · ", 3) is { Length: 3 } parts && (parts[0] == "undated" || parts[0].Trim().Length == 10);
+    // A chunk is one line, "2026-12-06 17:06 UTC · preference · …"; a transcript is its time and then a line for each side.
+    public bool IsChunk => Lines.Count == 1 && Lines[0].Split(" · ", 3).Length == 3;
 
     // A transcript's sides as when, who and what was said: a turn's time stands on a line of its own above its sides, "who: said"; the
     // "when · who: said" lines 1.2026.1207.559 packed are read too.

@@ -265,7 +265,7 @@ public sealed partial class MainWindow
                 page = await _transcriptStore.QueryTurnPageAsync(0, _transcriptsPageSize, search: _transcriptSearch, channel: channel, userIds: userIds);
             }
 
-            long longest = page.Items.Select(turn => TurnTimingAnalysis.AnswerMs(turn.Timing) ?? 0).DefaultIfEmpty(0).Max();
+            long longest = page.Items.Select(turn => TurnTimingAnalysis.BarMs(turn.Timing)).DefaultIfEmpty(0).Max();
             _transcriptsReadWidth = TranscriptsListView.ActualWidth;
             double pixelsPerSecond = longest > 0 ? TranscriptBarWidth() / (longest / 1000.0) : 0;
 
