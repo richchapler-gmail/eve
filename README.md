@@ -15,9 +15,9 @@ The current architecture and deployment paths are drawn in `eve-documentation/ev
 ## Project layout
 
 - `eve-interface/` - WinUI desktop app, the live memory runtime, and every Azure deploy step
-- `eve-functions/` - the function app `evefunctionapp`: Prepare, enrich_prompt, fnGenerate, Transcribe, the turn, a trial's start and steps, and the shared purges, the stages every caller shares. The phone it once answered was removed on 2026-10-30; `eve-documentation/archive/PHONE-2026-10.md` says how to bring it back
+- `eve-functions/` - the function app `evefunctionapp`: Prepare, enrich_prompt, fnGenerate, Transcribe, the turn, a trial's start and steps, and the shared purges, the stages every caller shares. The phone it once answered was removed on 2026-10-30; the private archive repository's `PHONE-2026-10.md` says how to bring it back
 - `eve-tests/` - xUnit tests for memory behavior and for architectural invariants that would otherwise break silently
-- `eve-documentation/` - the changelog, decisions, backlog and diagram; about building Eve, never read at runtime
+- `eve-documentation/` - the changelog, decisions, backlog, report card and diagram; about building Eve, never read at runtime
 - `tools/` - hand-run helpers: `tools/kusto/query.ps1` for ad hoc KQL
 - `test.ps1` - builds every project and runs the C# suite from a terminal; before a merge the owner runs the same suite from Test under System, and a new build runs it on its own, so this is for a day the app does not build
 - `appsettings.json` - Shared non-secret deployment defaults: region, resource name prefixes, and the model deployments to create

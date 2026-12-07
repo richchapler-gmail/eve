@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -104,9 +104,6 @@ public sealed class PackedPromptReport
             .ToArray();
     }
 
-    // The report as plain text, a chat's tool output: the Packed Prompt, every row exactly as packed and nothing else in it, a rule, then why each
-    // turn was packed, and the closest left out where asked for. A chat draws a table as raw pipes, so each row is one line, "when · who: said".
-    // enrich_prompt leaves the turns not packed out.
     // The saved report without its first heading, for a page whose box is already labelled Packed Prompt.
     public static string WithoutHeading(string? text)
     {
@@ -116,6 +113,8 @@ public sealed class PackedPromptReport
 
     public const string Heading = "Packed Prompt";
 
+    // The report as plain text, a chat's tool output: every row exactly as packed, then why each turn was packed, and the closest left out where
+    // asked for; enrich_prompt leaves those out. A chat draws a table as raw pipes, so each row is one line, "when · who: said".
     public string Text(bool notPacked = true)
     {
         var packed = new List<string> { Heading, Lead };

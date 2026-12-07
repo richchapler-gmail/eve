@@ -10,6 +10,8 @@ using Xunit;
 using eve.Data;
 using eve.Deploy;
 using eve.Import;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace eve.Tests;
 
@@ -1212,4 +1214,127 @@ public sealed class DesktopUpdateTests
     [Fact]
     public void BuildPartsCompareAsNumbersNotText()
         => Assert.True(DesktopPackage.IsNewer("1.2026.1202.1012", "1.2026.1202.905"));
+}
+
+// Every name the engine composes must be one Azure accepts for its resource type.
+public sealed class DeployNamingAndCascadeTests
+{
+    // Every name the engine composes is checked against its type's rule, so an illegal prefix fails in the suite and not minutes into a deploy.
+    // The storage account is not here, because a person creates it and declares the name.
+    public static TheoryData<AzureResourceKind, string> EveryComposedName()
+    {
+        var context = DeployContexts.Create();
+
+        return new TheoryData<AzureResourceKind, string>
+        {
+            { AzureResourceKind.ResourceGroup, context.PermanentResourceGroupName },
+
+            // The factory, whose name is globally unique and takes single hyphens only between letters and digits.
+            { AzureResourceKind.DataFactory, context.DataFactoryName }
+        };
+    }
+
+    // A name Azure would refuse fails here rather than halfway through Deploy All.
+    [Theory]
+    [MemberData(nameof(EveryComposedName))]
+    public void EveryNameIsLegalForItsResourceType(AzureResourceKind kind, string name)
+    {
+        Assert.True(
+            AzureResourceNaming.IsLegal(kind, name, out string? problem),
+            $"{kind} name '{name}' would be rejected by Azure: {problem}");
+    }
+
+    // Every permanent name comes from the one prefix, so changing it changes them all.
+    [Fact]
+    public void ChangingThePrefixChangesBothPermanentNames()
+    {
+        var renamed = DeployContexts.Create() with { PermanentPrefix = "atlas" };
+
+        Assert.Equal("atlas", renamed.PermanentResourceGroupName);
+        Assert.Equal("atlasfunctionapp", renamed.CallHandlerName);
+    }
+
+    // A name too short for its type is a configuration error; asserted against Compose directly, since the appended suffix makes even a one-character prefix legal.
+    [Fact]
+    public void ANameTooShortForItsTypeIsRejectedHereRatherThanByAzure()
+    {
+        var tooShort = Assert.Throws<InvalidOperationException>(
+            () => AzureResourceNaming.Compose(AzureResourceKind.DataFactory, "ab"));
+
+        Assert.Contains("Microsoft.DataFactory/factories", tooShort.Message);
+        Assert.Contains("appsettings.json", tooShort.Message);
+
+        // A one-character permanent prefix is still fine, because the group allows one character
+        // and the factory name carries its own suffix.
+        var shortPrefix = DeployContexts.Create() with { PermanentPrefix = "e" };
+
+        Assert.Equal("e", shortPrefix.PermanentResourceGroupName);
+        Assert.Equal("edatafactory", shortPrefix.DataFactoryName);
+    }
+}
+
+// What opening a tab does on the UI thread, through TabOpenWork because MainWindow cannot be constructed by a test.
+public class DeployToolbarTests
+{
+    // Deploy shows first and then does only local work, completing synchronously so no read or confirmation can start on open.
+    [Fact]
+    public async Task OpeningDeployOnlyShowsAndSeedsKnownValuesWithoutExternalWork()
+    {
+        var events = new List<string>();
+
+        Task open = TabOpenWork.OpenDeployAsync(
+            () => events.Add("shown"),
+            () => events.Add("known values filled"),
+            () => events.Add("known rows seeded"));
+
+        Assert.True(open.IsCompletedSuccessfully);
+        await open;
+        Assert.Equal(["shown", "known values filled", "known rows seeded"], events);
+    }
+
+    // Tabs that read after opening must make the panel visible before the unfinished read can hold the continuation.
+    [Theory]
+    [InlineData("Configure")] // any tab: the name is only a label to ShowThenRunAsync
+    public void A_tab_open_seam_shows_the_tab_before_work_that_has_not_finished(string tab)
+    {
+        using var singleThread = new SingleThreadSynchronizationContext();
+        var unfinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var events = new List<string>();
+        Task open = Task.CompletedTask;
+
+        singleThread.Run(() =>
+        {
+            open = TabOpenWork.ShowThenRunAsync(
+                () => events.Add($"{tab} shown"),
+                () =>
+                {
+                    events.Add($"{tab} work started");
+                    return unfinished.Task;
+                });
+        });
+
+        Assert.False(open.IsCompleted);
+        Assert.Equal([$"{tab} shown", $"{tab} work started"], events);
+    }
+
+    private sealed class SingleThreadSynchronizationContext : SynchronizationContext, IDisposable
+    {
+        private SynchronizationContext? _previous;
+
+        public void Run(Action action)
+        {
+            _previous = Current;
+            SetSynchronizationContext(this);
+            try
+            {
+                action();
+            }
+            finally
+            {
+                SetSynchronizationContext(_previous);
+            }
+        }
+
+        public void Dispose() => SetSynchronizationContext(_previous);
+    }
 }

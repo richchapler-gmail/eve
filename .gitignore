@@ -399,7 +399,3 @@ tools/request-capture/out/
 # They belong here rather than in %TEMP% so they are visible while the round is running and
 # gone before the report is written, and they are ignored so a stray one cannot be committed.
 .scratch/
-
-# Hand-written evaluation cases and their runs hold a real person's memory, so the folder is never committed;
-# the page that read it is gone, and the rule stays while copies may remain on disk.
-eve-evaluate/private/

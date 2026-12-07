@@ -197,4 +197,27 @@ public sealed class TranscriptTabTests
         Assert.Contains("Chunks\n    | where TranscriptId in ((TranscriptPage | project TurnId))", query.Replace("\r\n", "\n"), StringComparison.Ordinal);
         Assert.Contains("PromptChunks, ResponseChunks", query, StringComparison.Ordinal);
     }
+
+    // Stripping markdown a second time changes nothing, so text that passes through twice is not damaged.
+    [Fact]
+    public void StrippingTwiceIsTheSameAsStrippingOnce()
+    {
+        string[] cases =
+        [
+            "**Robin** and **Sam**", // bold, twice on one line
+            "***both***",                // bold and italic together
+            "`**not bold**`",            // markers inside code stay
+            "- **bold bullet**",         // a list item carrying bold
+            "[label](http://x)",         // a link keeps its label
+            "snake_case_name",           // underscores inside a word are not italics
+            "text with ** stray",        // an unpaired marker
+            "**a\nb**"                   // a span across a line break
+        ];
+
+        foreach (string original in cases)
+        {
+            string once = eve.Data.MarkdownPlainText.Strip(original);
+            Assert.Equal(once, eve.Data.MarkdownPlainText.Strip(once));
+        }
+    }
 }

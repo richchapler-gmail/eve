@@ -2,6 +2,29 @@
 
 Eve grading herself, every housekeeping round, newest first. Each card answers the same questions in the same order, so cards compare: how I audited myself, how I cleaned myself, how efficient I am (the substrate count), what is wrong with me (vulnerabilities and problems), and how the rounds that built me did (grades, each with its evidence). A grade is earned by evidence named beside it, never by effort. A card is never edited once written; the next card says what changed.
 
+## 2026-12-06 · Build 1.2026.1206.1817 · Housekeeping 12, the first in the public repository
+
+**How I audited myself.** By the checklist, against what changed since Housekeeping 11 (1.2026.1206.1115 to 1.2026.1206.1805, read in the archive's history, since this repository's begins at 1739): every comment on the 36 changed files, the two DECISIONS sections those rounds wrote, the diagram's System box, the four READMEs, every test file against the Tests rules, and every Data Explorer table and function for what writes and reads it. As a reviewer who did not write it, I read the public move itself, and found it had left a test requiring a folder the public repository does not have.
+
+**How I cleaned myself.** Eight small test files folded into their areas and one test file's dead fixtures removed, 128 lines; one dead constant; one ignore rule for a folder that cannot exist here; one comment back above its own method and three cut to two lines; every pointer to the archive folder rewritten to the archive repository; BACKLOG's done items out and its Data Explorer drops gathered into one item for the owner.
+
+**How efficient I am.** Code 84,591 to 84,587, tests 29,060 to 28,932 lines with 2,929 cases kept, test files 47 to 39, Azure and Data Explorer carried at 69 and 78. A thinning round, small, as a housekeeping in a clean repository should be.
+
+**What is wrong with me.**
+- **Not built here**: no .NET in this session; the folds moved whole classes with their usings, and the owner's Run is the compile.
+- **Data Explorer holds what nothing reads**: four leftovers of the chunk renamings, TurnConfigurations, and Learn's three tables, each waiting on a word.
+- **The hand-written evaluations live on**: the owner asked for them to go, and they reach the function app, so they are the next pull request, not this one.
+- **Slow spots not reread**: Logs' timings were not read this round; BACKLOG's vitals item is how they get read without me.
+- **83 hand-drawn rounded borders**: listed for the talk, none changed.
+
+**How the rounds did.**
+- **#395 to #397, public readiness, the status bar and the audits, A**: the owner's Run on 1.2026.1206.1739 passed 2,929 of 2,929 with all five audits clean.
+- **#1 in the public repository, B**: the move was right, but it left a test that requires the archive folder, found here rather than by the owner's Run.
+
+**What changes because of it.** A move between repositories is followed by reading every test that names a path, not only the documents. My grade for this round is A−, and A when the owner's Run passes.
+
+---
+
 ## 2026-12-06 · Build 1.2026.1206.1115 · Housekeeping 11, and making eve fit to be public
 
 **How I audited myself.** For what a stranger would read: every tracked file outside the archive searched for the owner's names, accounts, tenant, subscription, machines, household names, quoted words and profanity; the query builders that take a person's or a model's text read for unescaped literals; tracked files searched for keys, tokens and certificates; the branches counted against the ten kept.
