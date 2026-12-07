@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-07 · Build 1.2026.1207.844 · Not Sent explains itself, both scores on every memory, and the next five left out
+### 2026-12-07 · Build 1.2026.1207.848 · Not Sent explains itself, both scores on every memory, and the next five left out
 
 enrich_prompt's Not Sent part is written for someone who has never seen the code. It opens with how memories were picked, the count and the least score this run used, and that each memory keeps the higher of two scores, by its words and by its meaning. Each memory now shows both and which it kept; the first found by its words spells out how that score is made, and each word's line reads "example matched "example" exactly in what you said: 1.000 × 5.2632 = 5.2632". After the memories come the next five that just missed, transcripts and saved facts alike, each with both scores and why it was left out, under the bar or past the count (RecallEntry.WordScore and PromptScore, RecallList.Pack listing those under the bar, EnrichPrompt.PackList's notPacked, PackedPromptReport.HowPicked, HowWordsScore, Part, NotPackedNext). Deploy All needed. Tests 2,909 before, 2,909 after: the report and list tests rewritten for the new form.
 Substrate: unchanged from 1.2026.1207.833 but for about a hundred lines.

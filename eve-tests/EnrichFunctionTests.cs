@@ -677,7 +677,7 @@ public sealed class EnrichFunctionTests
         var result = await EnrichPrompt.EnrichCoreAsync("Ask", null, new ScriptedKusto().QueryAsync, userId: User, embed: new ScriptedKusto().EmbedAsync);
 
         Assert.Equal(
-            ["ok", "prompt", "promptEmbedding", "lookup", "nounEmbeddings", "similarTurns", "similarCandidates", "similarityThreshold", "packedTurnCap", "eveWeight", "turnsBefore", "packedTurns", "packedChunks", "cutTurns", "enrichedPrompt", "steps", "totalMs", "instructionsStartMs", "instructionsMs"],
+            ["ok", "prompt", "promptEmbedding", "lookup", "nounEmbeddings", "similarTurns", "similarCandidates", "similarityThreshold", "packedTurnCap", "eveWeight", "turnsBefore", "packedTurns", "packedChunks", "cutTurns", "notPacked", "enrichedPrompt", "steps", "totalMs", "instructionsStartMs", "instructionsMs"],
             result.Select(property => property.Key).ToArray());
         Assert.Empty(result["nounEmbeddings"]!.AsArray());
     }
