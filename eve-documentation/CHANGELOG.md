@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.900 · Words searches as every page does
+
+The Words page's search was a text box with a Search button beside it; it is now the bar's one search box with its magnifier, run by Enter or the magnifier, as Transcript's is (MainWindow.xaml, MainWindow.Lexicons). Found, and not a defect: the Words page's Venn showed Wiktionary and Brown at zero only while it counted from this machine's downloads; once Data Explorer's Words is read the counts are what is imported. Desktop only; Deploy All not needed. Tests 2,909, unchanged.
+Substrate: unchanged from 1.2026.1207.855 but for a few lines fewer.
+
 ### 2026-12-07 · Build 1.2026.1207.855 · Every page bar framed alike, Search everywhere, and an MCP turn's bar in its steps
 
 Every page's bar now sits in the one PageBarFrameStyle frame, ten more pages than the three that had it, Words, Locations, Logs, Costs, Evaluation, Question Sets, Deploy among them (MainWindow.xaml); every search box's placeholder reads Search. An MCP turn's Transcript bar is drawn from enrich_prompt's own steps, each a piece of its own colour in the order it started, the waits between them blank, rather than one Enrich block, and the Slowest line is gone, since the bar says it (TurnTimingAnalysis.FromEnrichSteps, TimingBrushes). The row's footer adds what ran after the turn without the answer waiting, "After the turn: summarize and embed 12.5 s", or pending until it lands (TurnTimingAnalysis.AfterTheTurn, TranscriptRow). Desktop only; Deploy All not needed. Tests 2,909 before, 2,909 after: the bar test rewritten.

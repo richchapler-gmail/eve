@@ -1903,11 +1903,14 @@
                 <!-- The page bar: no actions, so the search and its button at the right; what was found is the footer's line. -->
                 <Border Style="{StaticResource PageBarFrameStyle}" Grid.Row="3">
                     <controls:PageBar>
-                        <TextBox controls:PageBar.AtRight="True" x:Name="WordsSearchTextBox" Width="360" PlaceholderText="Search" FontSize="{StaticResource SectionHeadingFontSize}" KeyDown="WordsSearchTextBox_KeyDown" />
-                        <Button controls:PageBar.AtRight="True" Style="{StaticResource StandardAccentButtonStyle}" Click="WordsSearchButton_Click" AutomationProperties.Name="Search"
-                                ToolTipService.ToolTip="Every word holding what you typed, in the lexicons chosen">
-                            <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE721;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Search" VerticalAlignment="Center" /></StackPanel>
-                        </Button>
+                        <!-- The bar's one search, as Transcript's: the box with its magnifier, run by Enter or the magnifier, no button beside it. -->
+                        <AutoSuggestBox controls:PageBar.AtRight="True" x:Name="WordsSearchTextBox" Width="320" FontSize="{StaticResource BodyFontSize}" VerticalAlignment="Center"
+                                        PlaceholderText="Search" AutomationProperties.Name="Search the words" QuerySubmitted="WordsSearchTextBox_QuerySubmitted"
+                                        ToolTipService.ToolTip="Every word holding what you typed, in the lexicons chosen">
+                            <AutoSuggestBox.QueryIcon>
+                                <SymbolIcon Symbol="Find" />
+                            </AutoSuggestBox.QueryIcon>
+                        </AutoSuggestBox>
                     </controls:PageBar>
                 </Border>
                 <!-- Framed and held above the fold: the headings and the pager stay put and only the rows scroll. -->
