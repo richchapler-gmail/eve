@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.1735 · Backfill in the owner's hands: how many, what it costs, and Stop
+
+A follow-up on #28. The Backfill confirmation asks how many turns, oldest first, 25 by default, and says about what they cost, "25 turns, about $0.50", at two cents a turn for its three summarizing calls; while it runs, its button reads Stop backfill and stops after the turns already sent; the line after says how many were sent and that Costs shows what they cost (SummaryBackfill.Estimate, FirstBatch, MainWindow.Backfill). Desktop only. Tests 2,919, two added.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-07 · Build 1.2026.1207.1730 · Backfill says what it is doing
 
 A follow-up on #28. Backfill puts its progress on the status bar while it runs, "Backfill reading turns: 300 read" as it reads a person's turns a hundred at a time, then "Backfilling 23 of 312: elapsed 1:41s" as it sends them, where before only a line under the page said it was reading, and nothing moved (MainWindow.Backfill). Desktop only. Tests 2,917.
