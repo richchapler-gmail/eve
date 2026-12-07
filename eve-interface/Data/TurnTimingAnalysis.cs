@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -202,6 +202,9 @@ timedTurns
                 : $"{silences.Length}, {Seconds(silences.Sum(span => span.Ms))} in all"));
         }
 
+        if (StageSpans(turn).All(span => span.Stage == TurnTimings.Enrich) && EnrichSlowest(turn) is { } slowest)
+            parts.Add(new("Slowest", slowest));
+
         if (turn.Before is { } before)
         {
             string transcribe = before.TranscribeMs is { } ms ? $", transcribe {Seconds(ms)}" : string.Empty;
@@ -209,6 +212,36 @@ timedTurns
         }
 
         return parts;
+    }
+
+    // An MCP turn's time is enrich_prompt's, read from the steps its kept Packed Prompt lists, "• query transcripts: 2329 ms (872–3201)" under
+    // "Took 6171 ms": Enrich as the bar's one stage, its steps beside it, since they run side by side and a bar of them would read as a queue.
+    private static readonly System.Text.RegularExpressions.Regex EnrichStep = new(@"^[•\s]*(?<name>[^:]+): (?<ms>\d+) ms \((?<start>\d+)[–-](?<end>\d+)\)$");
+    private static readonly System.Text.RegularExpressions.Regex EnrichTook = new(@"^Took (?<ms>\d+) ms$");
+
+    public static IReadOnlyList<TimingSpan> FromEnrichSteps(string? packedPrompt)
+    {
+        long? took = null;
+        var steps = new List<TimingSpan>();
+        foreach (string raw in (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n'))
+        {
+            string line = raw.Trim();
+            if (EnrichTook.Match(line) is { Success: true } total)
+                took = long.Parse(total.Groups["ms"].Value, CultureInfo.InvariantCulture);
+            else if (took is not null && EnrichStep.Match(line) is { Success: true } step)
+            {
+                long start = long.Parse(step.Groups["start"].Value, CultureInfo.InvariantCulture);
+                steps.Add(new TimingSpan(TurnTimings.Enrich, step.Groups["name"].Value.Trim(), start, long.Parse(step.Groups["ms"].Value, CultureInfo.InvariantCulture)));
+            }
+        }
+        return took is long ms ? [new TimingSpan(TurnTimings.Enrich, string.Empty, 0, ms), .. steps] : [];
+    }
+
+    // enrich_prompt's three slowest steps, "query transcripts 2.3 s, embed prompt 1.3 s, recall turns 0.8 s", for a turn whose Enrich they fill.
+    public static string? EnrichSlowest(RecordedTurnTiming turn)
+    {
+        var steps = (turn.Spans ?? []).Where(span => span.Stage == TurnTimings.Enrich && span.Step.Length > 0).OrderByDescending(span => span.Ms).Take(3).ToArray();
+        return steps.Length == 0 ? null : string.Join(", ", steps.Select(span => $"{span.Step} {Seconds(span.Ms)}"));
     }
 
     public static string Measures(RecordedTurnTiming turn)

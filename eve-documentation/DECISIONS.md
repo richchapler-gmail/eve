@@ -178,6 +178,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-transcripts-vectors-are-stored-as-vector16](#decision-transcripts-vectors-are-stored-as-vector16)
 - [decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold](#decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold)
 - [decision-instructions-are-packed-into-every-prompt](#decision-instructions-are-packed-into-every-prompt)
+- [decision-every-turn-is-restated-as-one-summary](#decision-every-turn-is-restated-as-one-summary)
 - [decision-the-packed-prompt-packs-memories-in-list-order](#decision-the-packed-prompt-packs-memories-in-list-order)
 - [decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table](#decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table)
 - [decision-packing-caps-recalled-turns-in-merge-order](#decision-packing-caps-recalled-turns-in-merge-order)
@@ -3421,6 +3422,18 @@ What breaks if undone: moving them to the system text hides them from the Packed
 packing them only in Enrich would leave Ephemeral without them and make every comparison measure two things at once.
 
 ---
+
+## decision-every-turn-is-restated-as-one-summary
+
+embed_turn's summarize step makes one more chunk for every turn, beside each speaker's facts: restate_turn asks Sonnet, with both sides and the
+person's name, for the whole turn in one plain line of one shape, "Asked: … Answered: …", no formatting and nothing about how the answer was made.
+It is a Chunks row of kind `summary`, Author `TurnSummary`, at Position 0, so the person's facts keep Positions 1 on; the chunk pile reads it with
+the person's own chunks, so it competes on the recall list as a chunk does, and a summary and its own transcript are never both packed. The
+Transcript page shows it first among the Prompt's chunks.
+
+What breaks if undone: without one line in one shape, the same question asked ten times packs ten whole transcripts, each worded its own way
+and full of what was said around it, where ten summaries read alike and pack as a line each. Filing it at a Position the facts use, or under the
+person's Author, would merge it with a fact where Chunks keeps the latest of each place.
 
 ## decision-the-packed-prompt-packs-memories-in-list-order
 

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 
 namespace eve.Data;
@@ -25,8 +25,10 @@ public static class ChunkKinds
     public const string Opinion = "opinion";
     public const string Preference = "preference";
     public const string Plan = "plan";
+    // The whole turn restated in one plain line, so a question asked again reads, and matches, as it did before.
+    public const string Summary = "summary";
 
-    public static readonly IReadOnlyList<string> All = [Fact, Opinion, Preference, Plan];
+    public static readonly IReadOnlyList<string> All = [Fact, Opinion, Preference, Plan, Summary];
 }
 
 public static class Chunks

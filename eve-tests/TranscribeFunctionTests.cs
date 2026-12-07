@@ -308,6 +308,28 @@ public sealed class TranscribeFunctionTests
         Assert.NotEmpty(fact["Embedding"]!.AsArray());
     }
 
+    // embed_turn restates the whole turn in one line, a summary chunk at Position 0 beside the person's own, told both sides; a model that
+    // finds nothing to keep makes none.
+    [Theory]
+    [InlineData("Asked: who is my father. Answered: Harold.", 1)] // a restatement
+    [InlineData("NONE", 0)]                                       // nothing worth keeping
+    public async Task Embed_turn_restates_the_whole_turn_as_one_summary(string reply, int made)
+    {
+        string? asked = null;
+        var host = Host(summarize: (_, _, _) => Task.FromResult((string.Empty, string.Empty)),
+            restate: (_, text, _) => { asked = text; return Task.FromResult((reply, string.Empty)); });
+
+        await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "who is my father", ["response"] = "Harold." }, "claude", CancellationToken.None);
+
+        Assert.Contains("who is my father", asked, StringComparison.Ordinal);
+        Assert.Contains("eve answered:\nHarold.", asked, StringComparison.Ordinal);
+        var summaries = host.Sent.Select(sent => JsonNode.Parse(sent)!).Where(sent => sent["RecordKind"]?.GetValue<string>() == eve.Data.SendEvent.ChunkKind).ToArray();
+        Assert.Equal(made, summaries.Length);
+        if (made > 0)
+            Assert.Equal((eve.Data.TranscriptLanes.TurnSummaryAuthor, 0, eve.Data.ChunkKinds.Summary, reply),
+                (summaries[0]["Author"]!.GetValue<string>(), summaries[0]["Position"]!.GetValue<int>(), summaries[0]["Kind"]!.GetValue<string>(), summaries[0]["Chunk"]!.GetValue<string>()));
+    }
+
     // embed_turn reads every record on the hub, so it acts only on a turn record and never on its own Transcripts rows, which would loop.
     [Theory]
     [InlineData("""{"RecordKind":"transcript","TranscriptId":"t1"}""", "a Transcripts row, its own output")]
@@ -1021,7 +1043,8 @@ public sealed class TranscribeFunctionTests
         ScopeEchoCredential? credential = null,
         Exception? sendFailure = null,
         ScriptedFoundry? foundry = null,
-        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null)
+        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
+        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null)
     {
         kusto ??= new FunctionHttpScript().Reply(200, EmbeddingFrames("[0.25, -0.5, 0.125]", ""));
         hub ??= new FunctionHttpScript();
@@ -1045,7 +1068,8 @@ public sealed class TranscribeFunctionTests
                 return sendFailure is null ? Task.CompletedTask : Task.FromException(sendFailure);
             },
             foundry.Embed(credential),
-            summarize: summarize);
+            summarize: summarize,
+            restate: restate);
 
         host = new TranscribeHost { EntryPoints = entryPoints, Kusto = kusto, Foundry = foundry, Hub = hub, Credential = credential };
         return host;

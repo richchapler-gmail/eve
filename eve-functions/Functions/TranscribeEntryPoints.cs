@@ -50,9 +50,11 @@ public sealed class TranscribeEntryPoints
         EmbedTexts? embed = null,
         bool embedEntitiesAfterSend = false,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendMany = null,
-        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null)
+        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
+        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null)
     {
         _summarize = summarize;
+        _restate = restate;
         _kusto = kusto ?? throw new ArgumentNullException(nameof(kusto));
         _credential = credential ?? throw new ArgumentNullException(nameof(credential));
         _http = http ?? throw new ArgumentNullException(nameof(http));
@@ -66,6 +68,9 @@ public sealed class TranscribeEntryPoints
 
     // A speaker's words and the turn's id to the model that boils them to chunks; null where no model is reached, as in tests that need none.
     private readonly Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? _summarize;
+
+    // The turn's two sides and its id to the model that restates the whole turn in one line; null where no model is reached.
+    private readonly Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? _restate;
 
     // The record send_event puts on the hub: the completed turn, its channel and whether its nouns and places are embedded after, which embed_turn
     // reads; Data Explorer routes no table from it.
@@ -280,6 +285,7 @@ public sealed class TranscribeEntryPoints
             ["Prompt"] = person,
             ["Response"] = person.Length > 0 ? $"eve, answering {person}" : "eve",
         };
+        var restated = RestateAsync(row, turnId, userId, person, said, cancellationToken);
         var sides = await Task.WhenAll(new[] { ("Prompt", "PromptSummary", TranscriptLanes.UserSummaryAuthor), ("Response", "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Select(async side =>
         {
             string text = JsonKinds.StringOrNull(row[side.Item1]) ?? string.Empty;
@@ -317,7 +323,27 @@ public sealed class TranscribeEntryPoints
                 columns.Add((side.Item1 + "Error", side.Error));
             chunks.AddRange(side.Chunks);
         }
+        var (summaryChunks, restateError) = await restated.ConfigureAwait(false);
+        chunks.AddRange(summaryChunks);
+        if (restateError.Length > 0)
+            columns.Add(("TurnSummaryError", restateError));
         return (columns, chunks, clock.ElapsedMilliseconds);
+    }
+
+    // restate_turn, private, no route and no tool: the whole turn in one line, a chunk of kind summary at Position 0 beside the person's own,
+    // so recall finds it as it finds a chunk. eve-documentation/DECISIONS.md#decision-every-turn-is-restated-as-one-summary
+    private async Task<(IReadOnlyList<ChunkRecord> Chunks, string Error)> RestateAsync(
+        JsonObject row, string turnId, string userId, string person, DateTimeOffset said, CancellationToken cancellationToken)
+    {
+        string prompt = JsonKinds.StringOrNull(row["Prompt"]) ?? string.Empty;
+        if (_restate is null || string.IsNullOrWhiteSpace(prompt))
+            return ([], string.Empty);
+        var (reply, error) = await _restate(turnId, TurnSummary.RestatePrompt(prompt, JsonKinds.StringOrNull(row["Response"]) ?? string.Empty, person), cancellationToken).ConfigureAwait(false);
+        string line = TurnSummary.Restatement(reply);
+        if (line.Length == 0)
+            return ([], error);
+        var (made, chunkError) = await EmbedChunksAsync(turnId, userId, TranscriptLanes.TurnSummaryAuthor, $"{ChunkKinds.Summary}: {line}", said, cancellationToken).ConfigureAwait(false);
+        return (made.Select(chunk => chunk with { Position = 0 }).ToArray(), string.Join("; ", new[] { error, chunkError }.Where(reason => reason.Length > 0)));
     }
 
     // embed_chunks, private, no route and no tool: each chunk of one speaker's summary with its own vector, in one embed_text call; a
