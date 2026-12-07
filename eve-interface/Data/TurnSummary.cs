@@ -29,7 +29,8 @@ public static class TurnSummary
         "proper nouns, places, dates and numbers a later question might ask about, in the speaker's own words for names. Name the person each chunk " +
         "is about, the speaker by their name and never as \"the speaker\" or \"the user\", and anyone else by the name the text gives them. " +
         "Begin each line with its kind and a colon: fact for something that is so, opinion for something someone thinks, preference for something " +
-        "someone likes or wants, plan for something someone means to do; such as \"opinion: Alex thinks the answers would be easier to see in bold\". " +
+        "someone likes or wants, plan for something someone means to do, question for something someone asked; such as \"opinion: Alex thinks the " +
+        "answers would be easier to see in bold\" or \"question: Alex asked whether instructions should come before the prompt\". " +
         "Something said about what someone did, is doing, plans or expects says when, from the day on the line \"On:\", in the past tense: " +
         "\"On 2026-12-07 14:23 UTC Alex was working through a checklist\". Something one speaker asks or tells another to do is the other's to do: " +
         "\"Alex was asked to press Run\", never \"eve will press Run\". When the speaker is \"" + AnswerSpeaker + "\", write each chunk as the claim " +

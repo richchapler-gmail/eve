@@ -76,25 +76,6 @@
     <SolidColorBrush x:Key="WindowBrush" Color="#FF071A2F" />
     <!-- The pale panel a pressed row's detail opens in. -->
     <SolidColorBrush x:Key="DetailPanelBrush" Color="#FFF9FAFB" />
-    <!-- A word type's colour, the same on every lexicon's bar and on Words, named for the type's first tag in WordTypes. -->
-    <SolidColorBrush x:Key="TypeNOUNBrush" Color="#FF1F4E79" />
-    <SolidColorBrush x:Key="TypePROPNBrush" Color="#FF5B9BD5" />
-    <SolidColorBrush x:Key="TypeVERBBrush" Color="#FFC0504D" />
-    <SolidColorBrush x:Key="TypeAUXBrush" Color="#FFE6A5A3" />
-    <SolidColorBrush x:Key="TypeADJBrush" Color="#FF70AD47" />
-    <SolidColorBrush x:Key="TypeADVBrush" Color="#FFB5D99C" />
-    <SolidColorBrush x:Key="TypePRONBrush" Color="#FF7F5FA8" />
-    <SolidColorBrush x:Key="TypeDETBrush" Color="#FFBFAED8" />
-    <SolidColorBrush x:Key="TypeADPBrush" Color="#FFED7D31" />
-    <SolidColorBrush x:Key="TypeCCONJBrush" Color="#FFF4B183" />
-    <SolidColorBrush x:Key="TypePARTBrush" Color="#FF8C6D46" />
-    <SolidColorBrush x:Key="TypeNUMBrush" Color="#FF2E9C9C" />
-    <SolidColorBrush x:Key="TypeINTJBrush" Color="#FFD4A017" />
-    <SolidColorBrush x:Key="TypeXBrush" Color="#FF9E9E9E" />
-    <!-- GeoNames' kinds of place on its box's bar on Sources, apart from the word types' colours. -->
-    <SolidColorBrush x:Key="LevelcontinentBrush" Color="#FF0B3954" />
-    <SolidColorBrush x:Key="LevelcountryBrush" Color="#FF3E7CB1" />
-    <SolidColorBrush x:Key="LevelregionBrush" Color="#FF9CC3E4" />
     <!-- A lexicon's ellipse on the Venn diagram, see-through so the overlaps show. -->
     <SolidColorBrush x:Key="LexiconTreebankBrush" Color="#401F4E79" />
     <SolidColorBrush x:Key="LexiconWordNetBrush" Color="#40C0504D" />

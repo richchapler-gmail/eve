@@ -18,17 +18,19 @@ public sealed record ChunkShown(int Position, string Chunk, string VectorStart, 
 // One line of a summary as the summarizer marks it: what kind of chunk it is and what it says.
 public sealed record ChunkLine(string Kind, string Text);
 
-// What a chunk is: something so, something thought, something liked or wanted, or something meant to be done.
+// What a chunk is: something so, something thought, something liked or wanted, something meant to be done, or something asked.
 public static class ChunkKinds
 {
     public const string Fact = "fact";
     public const string Opinion = "opinion";
     public const string Preference = "preference";
     public const string Plan = "plan";
+    // A question asked is neither so nor thought, and filed as an opinion it would answer a later question as if it were one.
+    public const string Question = "question";
     // The whole turn restated in one plain line, so a question asked again reads, and matches, as it did before.
     public const string Summary = "summary";
 
-    public static readonly IReadOnlyList<string> All = [Fact, Opinion, Preference, Plan, Summary];
+    public static readonly IReadOnlyList<string> All = [Fact, Opinion, Preference, Plan, Question, Summary];
 }
 
 public static class Chunks

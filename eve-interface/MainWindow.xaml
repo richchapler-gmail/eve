@@ -1676,8 +1676,7 @@
                                     </Border>
                                 </Grid>
 
-                                <!-- The footer: every fact under its header, wrapping so it always holds all of them, then at the very bottom the bar across the row.
-                                     The labels are a layer over the colours, each centred on its piece and free to run past a narrow one. See HeaderedText and TimingBarPieceView. -->
+                                <!-- The footer: every fact under its header, wrapping so it always holds all of them, then the turn's two time charts. -->
                                 <Border Grid.Row="2" BorderBrush="{StaticResource BoxRuleBrush}" BorderThickness="0,1,0,0" Padding="0,4,0,0" Visibility="{Binding FooterVisibility}">
                                     <StackPanel Spacing="5">
                                         <Grid ColumnSpacing="8">
@@ -1693,37 +1692,9 @@
                                                 <StackPanel Orientation="Horizontal" Spacing="4"><FontIcon Glyph="&#xE8A1;" FontSize="{StaticResource HintFontSize}" /><TextBlock Text="Summarize" VerticalAlignment="Center" /></StackPanel>
                                             </Button>
                                         </Grid>
-                                        <StackPanel Orientation="Horizontal" Visibility="{Binding TimingVisibility}">
-                                            <Grid VerticalAlignment="Center">
-                                                <ItemsControl ItemsSource="{Binding Pieces}">
-                                                    <ItemsControl.ItemsPanel>
-                                                        <ItemsPanelTemplate>
-                                                            <StackPanel Orientation="Horizontal" />
-                                                        </ItemsPanelTemplate>
-                                                    </ItemsControl.ItemsPanel>
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Border Width="{Binding Width}" Height="26" Background="{Binding Brush}" ToolTipService.ToolTip="{Binding Label}" />
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                                <ItemsControl ItemsSource="{Binding Pieces}" IsHitTestVisible="False">
-                                                    <ItemsControl.ItemsPanel>
-                                                        <ItemsPanelTemplate>
-                                                            <StackPanel Orientation="Horizontal" />
-                                                        </ItemsPanelTemplate>
-                                                    </ItemsControl.ItemsPanel>
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Canvas Width="{Binding Width}" Height="26">
-                                                                <TextBlock Canvas.Left="{Binding NameLeft}" Canvas.Top="2" Text="{Binding Name}" FontSize="{StaticResource ChartLabelFontSize}" LineHeight="11" Foreground="White" FontWeight="SemiBold" TextWrapping="NoWrap" />
-                                                                <TextBlock Canvas.Left="{Binding SecondsLeft}" Canvas.Top="13" Text="{Binding Seconds}" FontSize="{StaticResource ChartLabelFontSize}" LineHeight="11" Foreground="White" TextWrapping="NoWrap" />
-                                                            </Canvas>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                            </Grid>
-                                        </StackPanel>
+                                        <!-- Where the time went, in eve's one bar chart: what the answer waited on, then what ran after it. -->
+                                        <controls:BarChart Title="{Binding RealTimeTitle}" Parts="{Binding RealTimeSteps}" Visibility="{Binding TimingVisibility}" />
+                                        <controls:BarChart Title="{Binding AfterTitle}" Parts="{Binding AfterSteps}" />
                                     </StackPanel>
                                 </Border>
                             </Grid>

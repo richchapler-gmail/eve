@@ -23,7 +23,6 @@ public sealed class TranscriptRow
     private TranscriptRow(TranscriptExchange exchange, double pixelsPerSecond, TimeSpan? usual)
     {
         _usual = usual;
-        _after = TurnTimingAnalysis.AfterTheTurn(exchange.Timestamp, exchange.SummarizedAt);
         Timestamp = exchange.Timestamp;
         Prompt = exchange.Prompt;
         PackedPrompt = exchange.PackedPrompt;
@@ -47,7 +46,10 @@ public sealed class TranscriptRow
         (AskedSummary, AnsweredSummary) = TurnSummary.Halves(exchange.TurnSummary);
         ResponseChunks = exchange.ResponseChunks;
         Vectors = exchange.Vectors;
-        Pieces = TurnTimingAnalysis.Bar(exchange.Timing, pixelsPerSecond).Select(piece => new TimingBarPieceView(piece)).ToArray();
+        RealTimeSteps = TurnTimingAnalysis.RealTimeSteps(exchange.Timing);
+        RealTimeTitle = TurnTimingAnalysis.RealTimeTitle(exchange.Timing);
+        AfterSteps = TurnTimingAnalysis.AfterSteps(exchange.Timestamp, exchange.SummarizedAt);
+        AfterTitle = TurnTimingAnalysis.AfterTitle(exchange.Timestamp, exchange.SummarizedAt);
         FooterParts = BuildFooterParts();
     }
 
@@ -165,7 +167,11 @@ public sealed class TranscriptRow
     // The headline and its bar beside the prompt, to the page's one scale.
     public string Headline => TurnTimingAnalysis.Seconds(TurnTimingAnalysis.AnswerMs(Timing));
 
-    public IReadOnlyList<TimingBarPieceView> Pieces { get; }
+    // Two charts of where the time went: what the answer waited on, and what ran after it.
+    public IReadOnlyList<ChartPart> RealTimeSteps { get; }
+    public string RealTimeTitle { get; }
+    public IReadOnlyList<ChartPart> AfterSteps { get; }
+    public string AfterTitle { get; }
 
     public Visibility TimingVisibility => Timing.HasTimings ? Visibility.Visible : Visibility.Collapsed;
 
@@ -173,8 +179,6 @@ public sealed class TranscriptRow
     // point and are left out.
     public IReadOnlyList<HeaderedPart> FooterParts { get; }
 
-    // What was fired after the turn and how long it took, or that it is still running.
-    private readonly HeaderedPart _after;
 
     // The footer shows only when it holds something, so a claude.ai turn with nothing to add ends at its Response Summary.
     public Visibility FooterVisibility => FooterParts.Count > 0 || Timing.HasTimings || SummarizeVisibility == Visibility.Visible
@@ -187,8 +191,6 @@ public sealed class TranscriptRow
         // Analysis and Timing only where the turn recorded them: a turn that never will is not told it is waiting.
         if (!string.IsNullOrWhiteSpace(Analyze))
             parts.Add(new(TurnTimingAnalysis.DisplayName(TurnTimings.Analyze), Analyze));
-        parts.AddRange(TurnTimingAnalysis.TimingParts(Timing));
-        parts.Add(_after);
 
         return parts;
     }
