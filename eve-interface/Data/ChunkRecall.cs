@@ -39,6 +39,26 @@ public static class ChunkRecall
             : Label + "\n" + string.Join("\n", chunks.OrderByDescending(chunk => chunk.Said ?? DateTimeOffset.MinValue)
                 .Select(chunk => $"{Day(chunk.Said)} · {chunk.Kind} · {chunk.Chunk}"));
 
+    // The chunks a Packed Prompt's Chunks block holds, read back from its lines, for a run whose stored recall kept none; how close each came is
+    // not in the block, so it reads as 0.
+    public static IReadOnlyList<RecalledChunk> ReadBlock(string? packedPrompt)
+    {
+        var lines = (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n');
+        int start = Array.FindIndex(lines, line => line.Trim() == Label);
+        if (start < 0)
+            return [];
+        var chunks = new List<RecalledChunk>();
+        foreach (string line in lines.Skip(start + 1))
+        {
+            var parts = line.Split(" · ", 3);
+            if (parts.Length < 3)
+                break;
+            var said = DateTimeOffset.TryParse(parts[0], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : (DateTimeOffset?)null;
+            chunks.Add(new RecalledChunk(string.Empty, said, parts[2].Trim(), 0, parts[1].Trim()));
+        }
+        return chunks;
+    }
+
     public static string Day(DateTimeOffset? said)
         => said is { } at ? at.ToUniversalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "undated";
 

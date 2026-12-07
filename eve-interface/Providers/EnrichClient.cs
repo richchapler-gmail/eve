@@ -281,6 +281,7 @@ public sealed class EnrichClient
                 ? threshold.GetDouble()
                 : null,
             PackedTurns = ReadArray(output, "packedTurns", ReadPackedTurn),
+            PackedChunks = ReadChunks(output),
             CutTurns = ReadArray(output, "cutTurns", ReadPackedTurn),
             PackedTurnCap = output.TryGetProperty("packedTurnCap", out var cap) && cap.ValueKind == JsonValueKind.Number
                 ? cap.GetInt32()
@@ -303,9 +304,15 @@ public sealed class EnrichClient
             SimilarCandidates = ReadArray(record, "similarCandidates", ReadSimilarTurn),
             SimilarityThreshold = ReadOptionalDouble(record, "similarityThreshold"),
             PackedTurns = ReadArray(record, "packedTurns", ReadPackedTurn),
+            PackedChunks = ReadChunks(record),
             CutTurns = ReadArray(record, "cutTurns", ReadPackedTurn),
             PackedTurnCap = record.ValueKind == JsonValueKind.Object && record.TryGetProperty("packedTurnCap", out var cap) && cap.ValueKind == JsonValueKind.Number ? cap.GetInt32() : null,
         };
+
+    private static IReadOnlyList<eve.Data.RecalledChunk> ReadChunks(JsonElement owner)
+        => owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty("packedChunks", out var chunks) && chunks.ValueKind == JsonValueKind.Array
+            ? eve.Data.ChunkRecall.Read(JsonNode.Parse(chunks.GetRawText()))
+            : [];
 
     private static MatchedTurn ReadMatchedTurn(JsonElement turn)
         => new(
@@ -582,6 +589,8 @@ public sealed record Enrichment(
 
     // The turns Enrich packed, in its order, the ones the cap cut, and the cap; an Enrich from before the cap returns none of them.
     public IReadOnlyList<PackedTurn> PackedTurns { get; init; } = [];
+    // The chunks packed in place of turns, as enrich_prompt sent them, so a trial's stored record names them.
+    public IReadOnlyList<eve.Data.RecalledChunk> PackedChunks { get; init; } = [];
 
     public IReadOnlyList<PackedTurn> CutTurns { get; init; } = [];
 
@@ -643,6 +652,7 @@ public sealed record Enrichment(
                 ["packed"] = turn.Packed,
             }),
             ["packedTurns"] = Each(PackedTurns, Packed),
+            ["packedChunks"] = Each(PackedChunks, eve.Data.ChunkRecall.ToJson),
             ["cutTurns"] = Each(CutTurns, Packed),
         };
     }

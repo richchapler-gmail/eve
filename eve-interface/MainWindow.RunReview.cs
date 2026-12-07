@@ -231,7 +231,7 @@ public sealed partial class MainWindow
                 // run started.
                 string answering = run.Run.Trials.Select(trial => trial.Model).FirstOrDefault(id => id.Length > 0) ?? string.Empty;
                 decimal? inputRate = _rates?.Resolve(answering, run.Run.StartedAt)?.InputPerMillion;
-                var costs = RunReviewCostChart(TokenReduction.RunCostBars(run.TokenPairs(), inputRate),
+                var costs = RunReviewCostChart(TokenReduction.RunCostBars(run.TokenPairs(), inputRate, BenchmarkAccuracy.ModelName(answering)),
                     string.Join(" · ", new[] { TokenReduction.ReductionLine(run.TokenPairs()), TokenReduction.RunSavedLine(run.TokenPairs(), inputRate) }.Where(part => part.Length > 0)));
                 var ranked = RunReviewBars(card, run);
                 if (ranked is not null || costs is not null)
@@ -480,12 +480,21 @@ public sealed partial class MainWindow
             Grid.SetColumn(stack, index);
             chart.Children.Add(stack);
             var name = AuthorText(bar.Label, StyleSizes.Body, AuthorHeadingColor, selectable: false);
+            FrameworkElement named = name;
             if (eve)
                 name.FontFamily = Controls.EveName.Font;
-            name.HorizontalAlignment = HorizontalAlignment.Center;
-            Grid.SetRow(name, 1);
-            Grid.SetColumn(name, index);
-            chart.Children.Add(name);
+            else
+            {
+                // The vendor named for its model in a face of its own beside a chat mark, as eve's name stands in hers.
+                name.FontFamily = new FontFamily("Cambria");
+                name.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                var mark = new FontIcon { Glyph = "\uE8BD", FontSize = StyleSizes.Body, Foreground = new SolidColorBrush(AuthorHeadingColor), VerticalAlignment = VerticalAlignment.Center };
+                named = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { mark, name } };
+            }
+            named.HorizontalAlignment = HorizontalAlignment.Center;
+            Grid.SetRow(named, 1);
+            Grid.SetColumn(named, index);
+            chart.Children.Add(named);
             var tokens = AuthorText(bar.TokensText, StyleSizes.Hint, AuthorDetailColor, selectable: false);
             tokens.HorizontalAlignment = HorizontalAlignment.Center;
             Grid.SetRow(tokens, 2);
@@ -599,7 +608,8 @@ public sealed partial class MainWindow
         // Chunks are packed in place of turns, closest first, each with the day it was said, its kind and how close it came.
         foreach (var chunk in report.Chunks)
             panel.Children.Add(RunReviewNamed(
-                $"{ChunkRecall.Day(chunk.Said)} · {chunk.Kind} · {chunk.Similarity.ToString("0.0000", CultureInfo.InvariantCulture)}", chunk.Chunk, StyleSizes.Hint));
+                chunk.Similarity > 0 ? $"{ChunkRecall.Day(chunk.Said)} · {chunk.Kind} · {chunk.Similarity.ToString("0.0000", CultureInfo.InvariantCulture)}"
+                    : $"{ChunkRecall.Day(chunk.Said)} · {chunk.Kind}", chunk.Chunk, StyleSizes.Hint));
         var packed = new List<(double Score, FrameworkElement Box, TextBlock Place, string When)>();
         foreach (var selection in report.Selections)
         {

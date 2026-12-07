@@ -71,7 +71,9 @@ public sealed class PackedPromptReport
             else
                 selections[^1] = selections[^1] with { TurnsBefore = selections[^1].TurnsBefore.Concat(before).ToArray() };
         }
-        return new PackedPromptReport(PackedTable.WithoutTable(packed), selections, TurnScore.CutInOrder(recallJson), PackedChunks(recallJson));
+        var chunks = PackedChunks(recallJson);
+        return new PackedPromptReport(PackedTable.WithoutTable(packed), selections, TurnScore.CutInOrder(recallJson),
+            chunks.Count > 0 ? chunks : ChunkRecall.ReadBlock(packed));
     }
 
     private static IReadOnlyList<RecalledChunk> PackedChunks(string? recallJson)

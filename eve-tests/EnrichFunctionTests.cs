@@ -1040,6 +1040,19 @@ public sealed class EnrichFunctionTests
         Assert.Contains("let PromptVector = dynamic([0.1,-0.2]);", query, StringComparison.Ordinal);
     }
 
+    // A run stored before its recall record kept its chunks still shows them, read back from the Packed Prompt's Chunks block.
+    [Fact]
+    public void A_packed_prompts_chunks_are_read_back_from_its_chunks_block()
+    {
+        string packed = "What is the country of citizenship of Rick Remender?\n\nChunks:\n2026-12-06 · fact · Rick Remender is a citizen of Italy.\n2026-12-05 · fact · Rick Remender was born in California.";
+
+        var report = eve.Data.PackedPromptReport.Of(packed, string.Empty);
+
+        Assert.Equal(new[] { ("fact", "Rick Remender is a citizen of Italy.", "2026-12-06"), ("fact", "Rick Remender was born in California.", "2026-12-05") },
+            report.Chunks.Select(chunk => (chunk.Kind, chunk.Chunk, eve.Data.ChunkRecall.Day(chunk.Said))));
+        Assert.Empty(eve.Data.ChunkRecall.ReadBlock("no chunks here"));
+    }
+
     // query_chunks packs as many as Most Chunks Packed on Enrich Settings says, five until a version is saved, the closest first.
     [Fact]
     public void Query_chunks_packs_as_many_as_the_setting_says()
