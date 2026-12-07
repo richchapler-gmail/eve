@@ -42,7 +42,7 @@ public sealed class SharedPurgeClient
         return new SharedPurgeClient(sibling.Host, tokenProvider);
     }
 
-    // The shared function that empties a kind of record; every kind the Purge page offers has one.
+    // The shared function that empties a kind of record; every kind the Governance page offers has one.
     public static string FunctionFor(eve.Purge.PurgeGroup group)
     {
         ArgumentNullException.ThrowIfNull(group);

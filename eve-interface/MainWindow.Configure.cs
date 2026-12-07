@@ -53,7 +53,7 @@ public sealed partial class MainWindow
             },
             () => RunFooterActivityAsync("Configure", "Reading the users the purge can choose", async () =>
             {
-                await LoadPurgeUsersAsync().ConfigureAwait(true);
+                await Task.WhenAll(LoadPurgeUsersAsync(), LoadAuditReadingsAsync()).ConfigureAwait(true);
             }));
     }
 

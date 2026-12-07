@@ -6,7 +6,7 @@ using eve.Data;
 
 namespace eve.Purge;
 
-// What a trial user is on the Purge page: every trial plays as users of its own, all recorded as "eve", so each is named here by the evaluation,
+// What a trial user is on the Governance page: every trial plays as users of its own, all recorded as "eve", so each is named here by the evaluation,
 // run, memory, pass and question it played, read from the trial's own rows.
 public sealed record TrialUserOrigin(string TrialId, string Evaluation, int Run, string MemoryType, int Pass);
 

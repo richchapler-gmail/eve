@@ -126,7 +126,7 @@ public static class PurgeRecordedData
     public const string OrphanedNodesQuery =
         $"{NodesView} | project Id | join kind=leftanti ({EveTables.Nodes} | summarize by NodeId) on $left.Id == $right.NodeId";
 
-    // Every person who has spoken, most recent first, for the Purge page's choice of whose rows go.
+    // Every person who has spoken, most recent first, for the Governance page's choice of whose rows go.
     public const string UsersQuery =
         $"{EveTables.Transcripts} | extend UserId = {TranscriptUser.Id}, UserDisplayName = tostring(Payload.UserDisplayName)" +
         " | where isnotempty(UserId) | summarize Turns = count(), Name = take_any(UserDisplayName), Last = max(Timestamp) by UserId | order by Last desc";
@@ -318,7 +318,7 @@ public sealed record PurgeWhose(string? UserId, bool Except, bool StartsWith = f
     public bool IsEveryone => string.IsNullOrWhiteSpace(UserId);
 }
 
-// One person the Purge page can empty the rows of: who, as the transcripts record them, and how many turns they have.
+// One person the Governance page can empty the rows of: who, as the transcripts record them, and how many turns they have.
 public sealed record PurgeUser(string UserId, string Name, int Turns)
 {
     public static IReadOnlyList<PurgeUser> Read(IReadOnlyList<KustoRow> rows)

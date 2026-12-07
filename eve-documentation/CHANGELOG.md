@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.1644 · Purge becomes Governance, with the audits on it
+
+The side bar's Purge is now Governance: an Audits box at its top shows each of the five audits every Run writes, Packages, Privacy, Secrets, Attribution and Language, its newest reading from Logs, a finding in the failed colour and when it was written, above Purge and Backfill (Test/AuditReadings, MainWindow.Governance, MainWindow.xaml). One page now holds what governance means here, forgetting, summarizing again and auditing, and Sanitize joins it when it is built; the word names one place, as the one-term rule asks. Comments, DECISIONS and the diagram say the Governance page where they said the Purge page; the code's Purge namespace keeps its name, since it still purges. Desktop only. Tests 2,917, one added.
+Substrate: one desktop reader and one page box more.
+
 ### 2026-12-07 · Build 1.2026.1207.1531 · Housekeeping 13
 
 The old Transcript time bar is gone: TurnTimingAnalysis.Bar, Measures, MeasureParts, TimingParts, StagesOffTheBar, TokensPerSecond, Words, StepSpan and TimingBarPiece, reached only by tests once BarChart drew a turn's time, with three tests and two assertions; BACKLOG's Still to kill moves them to Killed. Found and listed, not cut: EnrichmentWalkthrough's GraphOf, Sort, Nouns and EnrichmentRunQuestion, reached only by tests. The diagram's query_chunks box and eve-interface's README say what changed today: chunks read from each turn's last summarizing, the Transcript page's one turn with its two time charts, and Backfill beside Purge. Fourteen merged dated branches are past the ten kept and could not be deleted from here; the line is in the pull request. Desktop only. Tests 2,919 to 2,916.

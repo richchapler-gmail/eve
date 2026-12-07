@@ -770,7 +770,7 @@
                                 <Button x:Name="PurgeDataTabButton" Tag="data" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="ConfigureGroupTab_Click">
                                     <Grid>
                                         <Border x:Name="PurgeDataTabHighlight" Background="Transparent" CornerRadius="4" />
-                                        <TextBlock x:Name="PurgeDataTabTextBlock" Text="Purge" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                        <TextBlock x:Name="PurgeDataTabTextBlock" Text="Governance" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                     </Grid>
                                 </Button>
                             </StackPanel>
@@ -1125,8 +1125,14 @@
                     </ScrollViewer>
 
 
-                    <!-- Empties what turns recorded in Azure Data Explorer; the tables, policies and seeds stay, so no redeploy follows. -->
+                    <!-- Governance: what the audits last found, then Purge, which empties what turns recorded, and Backfill, which summarizes them again. -->
                     <StackPanel x:Name="ConfigureDataPane" Spacing="8" Visibility="Collapsed">
+                        <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Audits" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
+                                <Grid x:Name="GovernanceAuditsGrid" ColumnSpacing="12" RowSpacing="2" />
+                            </StackPanel>
+                        </Border>
                         <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
                             <StackPanel Spacing="8">
                                 <!-- The kinds of record first, then whose rows go beneath them; a kind kept whole for everyone narrows the users to All users. -->
