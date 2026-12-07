@@ -411,6 +411,13 @@ public sealed class PurgeMemoryTests
         Assert.Equal(["a", "b", "e"], eve.Purge.SummaryBackfill.Chosen(turns, eve.Purge.PurgeWhose.Everyone, everyTurn: false).Select(turn => turn.ExchangeId));
     }
 
+    // The confirmation says how many turns and about what they cost, one turn said in the singular.
+    [Theory]
+    [InlineData(25, "25 turns, about $0.50")] // the first batch offered
+    [InlineData(1, "1 turn, about $0.02")]    // one turn
+    public void BackfillEstimatesTheTurnsAndTheirCost(int turns, string expected)
+        => Assert.Equal(expected, eve.Purge.SummaryBackfill.Estimate(turns));
+
     // The status line follows the status standard: a count as n of m, a failure only when there is one, then the time taken.
     [Theory]
     [InlineData(0, "Backfilling 23 of 312: elapsed 1:41s")]   // nothing failed: no failure part

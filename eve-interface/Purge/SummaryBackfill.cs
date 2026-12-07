@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using eve.Data;
@@ -12,8 +12,18 @@ public static class SummaryBackfill
     // Sent this many at a time, so the summarizer is kept busy without the hub or the model being asked for hundreds at once.
     public const int TurnsAtOnce = 4;
 
-    // About what one turn costs to summarize again: each speaker's summary and the turn's restatement.
+    // About what one turn costs to summarize again: each speaker's summary and the turn's restatement, three short Sonnet calls.
     public const int ModelCallsPerTurn = 3;
+
+    // About what those three calls cost together, read from Costs' summarize rows; the confirmation says "about", and Costs has the real figure after.
+    public const decimal DollarsPerTurn = 0.02m;
+
+    // How many turns a first backfill offers, so a person sees the cost of a few before sending the rest.
+    public const int FirstBatch = 25;
+
+    // "25 turns, about $0.50", the confirmation's line for the turns chosen.
+    public static string Estimate(int turns)
+        => $"{turns:N0} turn{(turns == 1 ? "" : "s")}, about ${turns * DollarsPerTurn:N2}";
 
     // A turn is sent when it has never been restated, or, when every turn is asked for, whenever it has words to summarize.
     public static bool Needs(TranscriptExchange turn, bool everyTurn)

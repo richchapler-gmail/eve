@@ -1133,24 +1133,29 @@
                                 <Grid x:Name="GovernanceAuditsGrid" ColumnSpacing="12" RowSpacing="2" />
                             </StackPanel>
                         </Border>
+                        <!-- One question at a time: what to do, whose turns, which records when purging, then one button that says what it will do. -->
                         <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
                             <StackPanel Spacing="8">
-                                <!-- The kinds of record first, then whose rows go beneath them; a kind kept whole for everyone narrows the users to All users. -->
-                                <TextBlock Text="Content" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
-                                <StackPanel x:Name="PurgeGroupsPanel" />
-                                <StackPanel Spacing="2" Margin="0,8,0,0">
-                                    <TextBlock x:Name="PurgeUsersHeaderTextBlock" Text="Users" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
+                                <TextBlock Text="1. What do you want to do?" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
+                                <RadioButton x:Name="GovernanceBackfillOption" GroupName="GovernanceAction" Foreground="Black" Checked="GovernanceAction_Checked"
+                                             Content="Backfill: summarize turns again under the current rules" />
+                                <RadioButton x:Name="GovernancePurgeOption" GroupName="GovernanceAction" Foreground="Black" Checked="GovernanceAction_Checked"
+                                             Content="Purge: forget records for good" />
+                                <StackPanel x:Name="GovernanceWhoseStep" Spacing="2" Margin="0,8,0,0" Visibility="Collapsed">
+                                    <TextBlock x:Name="PurgeUsersHeaderTextBlock" Text="2. Whose turns?" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
                                     <!-- Until the users are read, so an empty list never reads as broken.-->
                                     <TextBlock x:Name="PurgeUsersReadingTextBlock" Text="Reading users…" FontSize="{StaticResource BodyFontSize}" Opacity="0.65" Foreground="Black" />
                                     <StackPanel x:Name="PurgeUsersPanel" />
                                 </StackPanel>
-                                <TextBlock x:Name="PurgeDataScopeTextBlock" FontSize="{StaticResource HintFontSize}" Opacity="0.75" Foreground="Black" TextWrapping="Wrap" />
-                                <!-- Backfill sends the chosen people's turns back through embed_turn, as Summarize does one turn on Transcript. -->
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button x:Name="PurgeDataButton" Content="Purge" Style="{StaticResource AccentButtonStyle}" Click="PurgeData_Click" IsEnabled="False" />
-                                    <Button x:Name="BackfillSummariesButton" Content="Backfill" Style="{StaticResource StandardButtonStyle}" Click="BackfillSummaries_Click"
-                                            ToolTipService.ToolTip="Summarize the chosen people's turns again under the current rules" AutomationProperties.Name="Backfill summaries" />
+                                <!-- Purge alone asks which records; a kind kept whole for everyone, Costs, narrows the people to All users. -->
+                                <StackPanel x:Name="GovernanceWhatStep" Spacing="2" Margin="0,8,0,0" Visibility="Collapsed">
+                                    <TextBlock Text="3. Which records?" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
+                                    <StackPanel x:Name="PurgeGroupsPanel" />
+                                    <TextBlock x:Name="PurgeDataScopeTextBlock" FontSize="{StaticResource HintFontSize}" Opacity="0.75" Foreground="Black" TextWrapping="Wrap" />
                                 </StackPanel>
+                                <Button x:Name="PurgeDataButton" Content="Purge" Style="{StaticResource AccentButtonStyle}" Click="PurgeData_Click" IsEnabled="False" Visibility="Collapsed" Margin="0,8,0,0" />
+                                <Button x:Name="BackfillSummariesButton" Content="Backfill" Style="{StaticResource AccentButtonStyle}" Click="BackfillSummaries_Click" Visibility="Collapsed" Margin="0,8,0,0"
+                                        AutomationProperties.Name="Backfill summaries" />
                             </StackPanel>
                         </Border>
 
