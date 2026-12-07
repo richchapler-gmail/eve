@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.1707 · Governance asks one question at a time
+
+The Governance page asked for records, people and an action all at once, and choosing Costs quietly locked the people to All users. It now asks in order: 1, what to do, Backfill or Purge; 2, whose turns; 3, for a purge only, which records; then one button that says what it will do, "Backfill Rich Chapler" or "Purge Transcripts for all users" (MainWindow.xaml, MainWindow.Governance, MainWindow.PurgeData). A backfill never offers the trial runs no evaluation keeps, and Costs narrows the people only when purging. Desktop only. Tests 2,917.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-07 · Build 1.2026.1207.1651 · A turn's time on one clock, colours that read, summaries that name things
 
 The Transcript page's two time charts are one TimelineChart: Real time above Async on a shared axis of clock times, each step where it ran, so the summarizing that follows the answer reads against what the answer waited on (TurnTimingAnalysis.Timeline, TurnTimeline, Controls/TimelineChart). Real time ends when enrich_prompt kept the Packed Prompt, which the page now reads beside it (TranscriptPageQuery, TranscriptStore.PackedPromptAt). Found: the Real time chart drew empty, its legend taking the chart's height; legends are now a wrapping line under each chart (ChartPalette.Legend). Every chart's colours are ten muted hues given biggest first in place of shades of one blue, which could not be told apart (Controls/ChartPalette, BarChart). The summarizer and the turn restatement name every thing outright, never "it" or "this", and a reply word says what it answers, never "Agreed" alone, so a line read alone by recall says what it is about (TurnSummary.NamesEveryThing). Deploy All needed for the summarizer. Tests 2,917, the time test rewritten for the timeline.

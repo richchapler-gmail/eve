@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -123,7 +123,7 @@ public sealed partial class MainWindow
         if (_purgeUserOptions.All(option => option.IsChecked != true))
             _purgeUserOptions[0].IsChecked = true;
 
-        PurgeUsersHeaderTextBlock.Text = failure is null ? $"Users ({users.Count})" : "Users";
+        PurgeUsersHeaderTextBlock.Text = "2. Whose turns?";
         PurgeChoiceChanged();
         if (failure is not null)
             PurgeDataStatusTextBlock.Text = "Only All users and Me can be chosen: the users could not be read. " + failure;
@@ -140,7 +140,7 @@ public sealed partial class MainWindow
             Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Black),
             IsChecked = whose == kept
         };
-        option.Checked += (_, _) => _ = ReadPurgeCountsAsync();
+        option.Checked += (_, _) => { GovernanceStepsChanged(); _ = ReadPurgeCountsAsync(); };
         _purgeUserOptions.Add(option);
         return option;
     }
@@ -260,7 +260,7 @@ public sealed partial class MainWindow
     // A ticked kind kept whole for everyone, such as Costs, leaves All users as the only choice.
     private void PurgeChoiceChanged()
     {
-        bool everyoneOnly = ChosenPurgeGroups().Any(group => !group.ByUser);
+        bool everyoneOnly = GovernancePurgeOption.IsChecked == true && ChosenPurgeGroups().Any(group => !group.ByUser);
         foreach (var option in _purgeUserOptions.Skip(1))
             option.IsEnabled = !everyoneOnly;
         if (everyoneOnly && _purgeUserOptions.Count > 0)
@@ -270,6 +270,7 @@ public sealed partial class MainWindow
         if (_purgeAllBox is not null)
             _purgeAllBox.IsChecked = ticked == _purgeBoxes.Count ? true : ticked == 0 ? false : null;
         PurgeDataButton.IsEnabled = ticked > 0;
+        GovernanceStepsChanged();
     }
 
     private async void PurgeData_Click(object sender, RoutedEventArgs e)
