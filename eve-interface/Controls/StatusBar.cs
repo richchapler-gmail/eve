@@ -1,21 +1,17 @@
-using Microsoft.UI.Xaml;
+﻿using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace eve.Controls;
 
-// The one status bar: a state, one line, the progress of what is running and the bar's one action, all drawn in the state's colours so
-// nothing on it, its button included, keeps a colour of its own; the one progress bar in the app is its top edge. The shape lives in Themes/Generic.xaml.
+// The one status bar: a state, one line and the progress of what is running, all drawn in the state's colours so
+// nothing on it keeps a colour of its own; the one progress bar in the app is its top edge. The shape lives in Themes/Generic.xaml.
 public sealed class StatusBar : Control
 {
-    private Button? _action;
-
     public StatusBar()
     {
         DefaultStyleKey = typeof(StatusBar);
         Apply();
     }
-
-    public event RoutedEventHandler? ActionClick;
 
     public static readonly DependencyProperty StateProperty = Register(nameof(State), typeof(string), StateTheme.Resting);
 
@@ -61,40 +57,6 @@ public sealed class StatusBar : Control
         set => SetValue(PercentProperty, value);
     }
 
-    public static readonly DependencyProperty ActionTextProperty = Register(nameof(ActionText), typeof(string), string.Empty);
-
-    public string ActionText
-    {
-        get => (string)GetValue(ActionTextProperty);
-        set => SetValue(ActionTextProperty, value);
-    }
-
-    public static readonly DependencyProperty ActionGlyphProperty = DependencyProperty.Register(
-        nameof(ActionGlyph), typeof(string), typeof(StatusBar), new PropertyMetadata(string.Empty));
-
-    public string ActionGlyph
-    {
-        get => (string)GetValue(ActionGlyphProperty);
-        set => SetValue(ActionGlyphProperty, value);
-    }
-
-    public static readonly DependencyProperty ActionToolTipProperty = Register(nameof(ActionToolTip), typeof(string), string.Empty);
-
-    public string ActionToolTip
-    {
-        get => (string)GetValue(ActionToolTipProperty);
-        set => SetValue(ActionToolTipProperty, value);
-    }
-
-    public static readonly DependencyProperty IsActionEnabledProperty = DependencyProperty.Register(
-        nameof(IsActionEnabled), typeof(bool), typeof(StatusBar), new PropertyMetadata(true));
-
-    public bool IsActionEnabled
-    {
-        get => (bool)GetValue(IsActionEnabledProperty);
-        set => SetValue(IsActionEnabledProperty, value);
-    }
-
     // Set from the properties above, so the template binds to plain values rather than converting them.
     public static readonly DependencyProperty LineVisibilityProperty = DependencyProperty.Register(
         nameof(LineVisibility), typeof(Visibility), typeof(StatusBar), new PropertyMetadata(Visibility.Collapsed));
@@ -117,15 +79,8 @@ public sealed class StatusBar : Control
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        if (_action is not null)
-            _action.Click -= OnActionClick;
-        _action = GetTemplateChild("PART_Action") as Button;
-        if (_action is not null)
-            _action.Click += OnActionClick;
         Apply();
     }
-
-    private void OnActionClick(object sender, RoutedEventArgs e) => ActionClick?.Invoke(this, e);
 
     private static DependencyProperty Register(string name, System.Type type, object fallback)
         => DependencyProperty.Register(name, type, typeof(StatusBar), new PropertyMetadata(fallback, (d, _) => ((StatusBar)d).Apply()));
@@ -145,11 +100,6 @@ public sealed class StatusBar : Control
             line.Foreground = Foreground;
             line.Visibility = LineVisibility;
             ToolTipService.SetToolTip(line, string.IsNullOrEmpty(Line) ? null : Line);
-        }
-        if (_action is not null)
-        {
-            ToolTipService.SetToolTip(_action, string.IsNullOrEmpty(ActionToolTip) ? null : ActionToolTip);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_action, ActionText);
         }
     }
 }

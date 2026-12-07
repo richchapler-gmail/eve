@@ -178,6 +178,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-transcripts-vectors-are-stored-as-vector16](#decision-transcripts-vectors-are-stored-as-vector16)
 - [decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold](#decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold)
 - [decision-instructions-are-packed-into-every-prompt](#decision-instructions-are-packed-into-every-prompt)
+- [decision-backfill-is-summarize-for-many-turns](#decision-backfill-is-summarize-for-many-turns)
 - [decision-every-bar-chart-is-one-barchart](#decision-every-bar-chart-is-one-barchart)
 - [decision-the-question-comes-last](#decision-the-question-comes-last)
 - [decision-a-noun-counts-as-much-as-the-lexicons-agree](#decision-a-noun-counts-as-much-as-the-lexicons-agree)
@@ -3426,6 +3427,17 @@ What breaks if undone: moving them to the system text hides them from the Packed
 packing them only in Enrich would leave Ephemeral without them and make every comparison measure two things at once.
 
 ---
+
+## decision-backfill-is-summarize-for-many-turns
+
+Backfill on the Purge page sends the chosen people's turns back through embed_turn, the same SentAgain record a Transcript row's Summarize
+sends for one, four at a time, oldest first: by default only turns with no turn summary, or every turn when asked, so old turns are
+summarized under the current rules. Nothing is deleted: every Chunks row carries its turn's time as Created, so a rewrite cannot be told from
+the first by Created, and readers keep only the rows that landed within ten minutes of the turn's last write (Chunks.LatestWrite, by
+ingestion_time()), in the recall pile and on the Transcript page. The shared purge functions stay the only delete.
+
+What breaks if undone: a turn summarized again into fewer chunks keeps its earlier run's extra chunks, and arg_max over Created picks between
+two runs' rows at random, so recall and the page read a mix of old and new rules.
 
 ## decision-every-bar-chart-is-one-barchart
 

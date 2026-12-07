@@ -86,10 +86,12 @@ TranscriptPage
     | project ExchangeId, SavedPackedPrompt";
 
     // Each page turn's chunks, each speaker's as a list of its place, words and vector's first numbers, and the turn's summary apart; a turn
-    // summarized again keeps the latest of each place.
-    private static readonly string PageChunks = $@"{EveTables.Chunks}
-    | where TranscriptId in ((TranscriptPage | project TurnId))
-    | summarize arg_max(Created, Chunk, Embedding, Kind) by TranscriptId, Author, Position
+    // summarized again keeps only its last summarizing's chunks, Chunks.LatestWrite.
+    private static readonly string PageChunkRows = Chunks.LatestWrite(
+        "(" + EveTables.Chunks + " | where TranscriptId in ((TranscriptPage | project TurnId)) | extend Written = ingestion_time())");
+
+    private static readonly string PageChunks = $@"{PageChunkRows}
+    | summarize arg_max(Written, Chunk, Embedding, Kind) by TranscriptId, Author, Position
     | extend Item = bag_pack('Position', Position, 'Chunk', Chunk, 'Kind', Kind, 'VectorStart', {VectorStart("Embedding")})
     | summarize PromptChunks = make_list_if(Item, Author == '{TranscriptLanes.UserSummaryAuthor}'),
         ResponseChunks = make_list_if(Item, Author == '{TranscriptLanes.EveSummaryAuthor}'),

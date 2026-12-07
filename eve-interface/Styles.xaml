@@ -139,15 +139,6 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <!-- Auto Refresh, one switch for every page that has one, in the buttons' type size so it reads as one of them. -->
-    <Style x:Key="AutoRefreshSwitchStyle" TargetType="ToggleSwitch">
-        <Setter Property="OnContent" Value="Auto Refresh" />
-        <Setter Property="OffContent" Value="Auto Refresh" />
-        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
-        <Setter Property="MinWidth" Value="0" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="AutomationProperties.Name" Value="Auto Refresh" />
-    </Style>
     <Style x:Key="StandardButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
         <Setter Property="Height" Value="28" />
         <Setter Property="MinWidth" Value="0" />

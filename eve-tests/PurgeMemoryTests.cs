@@ -1,4 +1,6 @@
-﻿using eve.Functions;
+﻿using System;
+using System.Linq;
+using eve.Functions;
 using Xunit;
 
 namespace eve.Tests;
@@ -386,4 +388,41 @@ public sealed class PurgeMemoryTests
     [InlineData("oid-1", false)] // a person
     public void ATrialUserIsKnownByItsPrefix(string userId, bool trial)
         => Assert.Equal(trial, eve.Purge.TrialUserNames.IsTrialUser(userId));
+
+    // Backfill sends only turns never restated unless every turn is asked for, never one with no prompt, and each turn once, oldest first.
+    [Fact]
+    public void BackfillSendsTheChosenPeoplesUnrestatedTurnsOldestFirst()
+    {
+        static eve.Data.TranscriptExchange Turn(string exchange, string user, int minute, string prompt = "hello", string summary = "")
+            => new(DateTimeOffset.UnixEpoch.AddMinutes(minute), "c", exchange, "t" + exchange, prompt, "", "hi", "", 0, "Test Person", "", "model") { UserId = user, TurnSummary = summary };
+        var turns = new[]
+        {
+            Turn("b", "oid-1", 2),
+            Turn("a", "oid-1", 1),
+            Turn("a", "oid-1", 1),                       // the same turn read twice: sent once
+            Turn("c", "oid-1", 3, summary: "Asked: x"),  // restated already
+            Turn("d", "oid-1", 4, prompt: " "),          // nothing to summarize
+            Turn("e", "oid-2", 5),                       // someone else's
+        };
+
+        Assert.Equal(["a", "b"], eve.Purge.SummaryBackfill.Chosen(turns, eve.Purge.PurgeWhose.Only("oid-1"), everyTurn: false).Select(turn => turn.ExchangeId));
+        Assert.Equal(["a", "b", "c"], eve.Purge.SummaryBackfill.Chosen(turns, eve.Purge.PurgeWhose.Only("oid-1"), everyTurn: true).Select(turn => turn.ExchangeId));
+        Assert.Equal(["e"], eve.Purge.SummaryBackfill.Chosen(turns, eve.Purge.PurgeWhose.AllBut("oid-1"), everyTurn: false).Select(turn => turn.ExchangeId));
+        Assert.Equal(["a", "b", "e"], eve.Purge.SummaryBackfill.Chosen(turns, eve.Purge.PurgeWhose.Everyone, everyTurn: false).Select(turn => turn.ExchangeId));
+    }
+
+    // The status line follows the status standard: a count as n of m, a failure only when there is one, then the time taken.
+    [Theory]
+    [InlineData(0, "Backfilling 23 of 312: elapsed 1:41s")]   // nothing failed: no failure part
+    [InlineData(1, "Backfilling 23 of 312: 1 failed, elapsed 1:41s")] // a failure named before the time
+    public void BackfillStatusReadsAsEveryStatusDoes(int failed, string expected)
+        => Assert.Equal(expected, eve.Purge.SummaryBackfill.Status(23, 312, failed, TimeSpan.FromSeconds(101)));
+
+    // A turn summarized again is read from its last summarizing alone, since every rewrite carries the turn's own time as Created.
+    [Fact]
+    public void ChunksAreReadFromEachTurnsLastSummarizing()
+    {
+        string rows = eve.Data.Chunks.LatestWrite("Mine");
+        Assert.Equal("Mine | join kind=inner (Mine | summarize LastWritten = max(Written) by TranscriptId) on TranscriptId | where isnull(LastWritten) or Written >= LastWritten - 10m", rows);
+    }
 }

@@ -536,6 +536,7 @@
     <Compile Include="..\eve-interface\Data\Chunks.cs" Link="Deploy\Chunks.cs" />
     <Compile Include="..\eve-interface\Data\RecallTreeLayout.cs" Link="Deploy\RecallTreeLayout.cs" />
     <Compile Include="..\eve-interface\Purge\PurgeRecordedData.cs" Link="Purge\PurgeRecordedData.cs" />
+    <Compile Include="..\eve-interface\Purge\SummaryBackfill.cs" Link="Purge\SummaryBackfill.cs" />
     <Compile Include="..\eve-interface\Purge\TrialUserNames.cs" Link="Purge\TrialUserNames.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployDataExplorerTable.cs" Link="Deploy\DeployDataExplorerTable.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployDataExplorerFunction.cs" Link="Deploy\DeployDataExplorerFunction.cs" />

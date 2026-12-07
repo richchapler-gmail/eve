@@ -2,6 +2,21 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.1423 · One switch, its words before it
+
+A follow-up on #22. Auto Refresh reads its words first and its switch to their right, through LabeledSwitch, one control for every switch, in place of a ToggleSwitch whose words sat after the knob (Controls/LabeledSwitch, Controls/TableFooter); AutoRefreshSwitchStyle goes from Styles.xaml. Desktop only. Tests 2,918.
+Substrate: one control more, one style fewer.
+
+### 2026-12-07 · Build 1.2026.1207.1418 · Check for Updates on the build line
+
+A follow-up on #22, the Backfill branch. Check for Updates moves from the status bar's right end to an icon beside the build in the header, since what it looks for is a newer build than the one named there (MainWindow.xaml, MainWindow.Update). The status bar loses its one action, its properties and their button style, which nothing else used (Controls/StatusBar, Themes/Generic.xaml). Also fixed for #22: the Transcript page's chunk test checks the last-summarizing query, and BACKLOG quotes the owner without swearing, as the Language audit asks. Desktop only. Tests 2,918.
+Substrate: about sixty lines fewer.
+
+### 2026-12-07 · Build 1.2026.1207.1321 · Backfill summaries from the Purge page
+
+Backfill, beside Purge, sends the chosen people's turns back through embed_turn four at a time, oldest first, as a Transcript row's Summarize does one: by default the turns with no turn summary, or every turn when the confirmation's box is ticked, with the model calls counted before it starts and "Backfilling 23 of 312: elapsed 1:41s" while it runs (Purge/SummaryBackfill, MainWindow.Backfill, decision-backfill-is-summarize-for-many-turns). Found: a turn summarized again kept its first run's chunks beside the new ones, since every Chunks row carries the turn's own time as Created; recall's chunk pile and the Transcript page now read only each turn's last summarizing, told by when its rows landed (Chunks.LatestWrite), so nothing is deleted. BACKLOG's recall item loses its backfill; Not Sent as a report for analysis is added. Deploy All needed for the recall pile's query. Tests 2,918, three added.
+Substrate: one desktop page action and one shared query piece more; no Azure resource, function or table.
+
 ### 2026-12-07 · Build 1.2026.1207.1252 · Charts drawn by LiveCharts2 on white, labels on one line
 
 BarChart now hands its drawing to LiveCharts2, an MIT chart control for WinUI, rather than laying out its own pieces: one stacked bar on white, biggest part first in shades of one blue, each part and its amount in one legend line under it and on hover (Controls/BarChart, eve-interface.csproj, decision-every-bar-chart-is-one-barchart rewritten). The labels above the bar, raised a row on collision, and their lines down to the pieces are gone, since the order already says what took longest. The Transcript's second chart is Async, as asked, in place of After the turn (TurnTimingAnalysis.AsyncTitle, AsyncSteps). Desktop only; Deploy All not needed. Tests 2,915, the time chart test's words changed.

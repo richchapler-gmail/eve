@@ -188,7 +188,7 @@ public sealed partial class MainWindow
             ReportFooterResult("Check for Updates: Visual Studio's copy updates by Run");
             return;
         }
-        AppStatusBar.IsActionEnabled = false;
+        CheckForUpdatesButton.IsEnabled = false;
         try
         {
             if (await ShowPendingWorkAsync(look: true) != PendingKind.Update)
@@ -203,7 +203,7 @@ public sealed partial class MainWindow
         }
         finally
         {
-            AppStatusBar.IsActionEnabled = true;
+            CheckForUpdatesButton.IsEnabled = true;
         }
     }
 

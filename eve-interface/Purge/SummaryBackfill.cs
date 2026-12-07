@@ -1,0 +1,45 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using eve.Data;
+
+namespace eve.Purge;
+
+// Backfill on the Purge page: the chosen people's turns sent again through embed_turn, as each Transcript row's Summarize sends one, so a turn from
+// before the summarizer's current rules gets its summaries, chunks and turn summary now. eve-documentation/DECISIONS.md#decision-backfill-is-summarize-for-many-turns
+public static class SummaryBackfill
+{
+    // Sent this many at a time, so the summarizer is kept busy without the hub or the model being asked for hundreds at once.
+    public const int TurnsAtOnce = 4;
+
+    // About what one turn costs to summarize again: each speaker's summary and the turn's restatement.
+    public const int ModelCallsPerTurn = 3;
+
+    // A turn is sent when it has never been restated, or, when every turn is asked for, whenever it has words to summarize.
+    public static bool Needs(TranscriptExchange turn, bool everyTurn)
+        => turn.Prompt.Trim().Length > 0 && (everyTurn || turn.TurnSummary.Trim().Length == 0);
+
+    // Whether a turn belongs to the people the Purge page has chosen.
+    public static bool IsWhose(string userId, PurgeWhose whose)
+        => whose.IsEveryone
+            || (whose.StartsWith ? userId.StartsWith(whose.UserId!, StringComparison.Ordinal)
+                : whose.Except ? !string.Equals(userId, whose.UserId, StringComparison.Ordinal)
+                : string.Equals(userId, whose.UserId, StringComparison.Ordinal));
+
+    // The turns to send, oldest first, so a backfill stopped part way leaves the history filled from its start.
+    public static IReadOnlyList<TranscriptExchange> Chosen(IEnumerable<TranscriptExchange> turns, PurgeWhose whose, bool everyTurn)
+        => turns.Where(turn => IsWhose(turn.UserId, whose) && Needs(turn, everyTurn))
+            .GroupBy(turn => turn.ExchangeId).Select(group => group.First())
+            .OrderBy(turn => turn.Timestamp)
+            .ToArray();
+
+    // The status line, as the status standard writes one: "Backfilling 23 of 312: 1 failed, elapsed 1:41s".
+    public static string Status(int sent, int total, int failed, TimeSpan elapsed)
+    {
+        var details = new List<string>();
+        if (failed > 0)
+            details.Add($"{failed} failed");
+        details.Add($"elapsed {eve.Deploy.DeployRunProgress.ElapsedClock(elapsed)}s");
+        return $"Backfilling {sent} of {total}: {string.Join(", ", details)}";
+    }
+}

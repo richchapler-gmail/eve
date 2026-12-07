@@ -189,12 +189,12 @@ public sealed class TranscriptTabTests
     public void APagesChunksReadInTheirPlaceOrder(string json, string expected)
         => Assert.Equal(expected, string.Join("|", eve.Data.Chunks.Read(json).Select(chunk => chunk.Chunk)));
 
-    // The page reads each turn's chunks from Chunks for the page's turns only, after the page is cut.
+    // The page reads each turn's chunks from Chunks for the page's turns only, after the page is cut, each from its last summarizing.
     [Fact]
     public void ThePageReadsEachTurnsChunks()
     {
         string query = eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 25);
-        Assert.Contains("Chunks\n    | where TranscriptId in ((TranscriptPage | project TurnId))", query.Replace("\r\n", "\n"), StringComparison.Ordinal);
+        Assert.Contains("(Chunks | where TranscriptId in ((TranscriptPage | project TurnId)) | extend Written = ingestion_time())", query, StringComparison.Ordinal);
         Assert.Contains("PromptChunks, ResponseChunks", query, StringComparison.Ordinal);
     }
 

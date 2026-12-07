@@ -37,9 +37,11 @@ public static class ChunkRecall
             rows.Length == 0
                 ? "let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [];"
                 : $"let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [{string.Join(", ", rows)}];",
-            $"let Latest = materialize({EveTables.Chunks}",
+            $"let Mine = materialize({EveTables.Chunks}",
             $"| where UserId == {KustoText.Quote(userId)} and Author in (\"{TranscriptLanes.UserSummaryAuthor}\", \"{TranscriptLanes.TurnSummaryAuthor}\") and TranscriptId != {KustoText.Quote(currentTurnId)}",
-            "| summarize arg_max(Created, Chunk, Embedding, Kind) by TranscriptId, Position);",
+            "| extend Written = ingestion_time());",
+            $"let Latest = materialize({Chunks.LatestWrite("Mine")}",
+            "| summarize arg_max(Written, Created, Chunk, Embedding, Kind) by TranscriptId, Position);",
             "let Sentences = Latest | extend Join = 1",
             "| join kind=inner hint.strategy=broadcast (Words | extend Join = 1 | project Join, Noun, WordVector = Embedding) on Join",
             "| project TranscriptId, Position, Noun, Similarity = series_cosine_similarity(Embedding, WordVector), Matched = \"\";",
