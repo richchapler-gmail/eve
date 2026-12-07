@@ -3794,7 +3794,14 @@ public class QuestionSetTests
     // Under Eve's bar its tokens say what share of the vendor thread's they are; under the vendor thread's, the tokens alone.
     [Fact]
     public void EvesBarSaysItsShareOfTheVendorThread()
-        => Assert.Equal(["1,500 tokens", "150 tokens (10.0%)"], TokenReduction.RunCostBars([(true, 50, 1000), (false, 100, 500)], null).Select(bar => bar.TokensText));
+        => Assert.Equal(["1,500 tokens, threaded", "150 tokens (10.0%)"], TokenReduction.RunCostBars([(true, 50, 1000), (false, 100, 500)], null).Select(bar => bar.TokensText));
+
+    // The vendor's bar is named for the model that answered, as eve's is named for her, and Vendor Threaded when the model is not known.
+    [Theory]
+    [InlineData("Claude Sonnet 5.5", "Claude Sonnet 5.5")] // the answering model, named
+    [InlineData("", TokenReduction.VendorThreaded)] // no model known
+    public void TheVendorsBarIsNamedForItsModel(string vendor, string expected)
+        => Assert.Equal(expected, TokenReduction.RunCostBars([(true, 50, 1000)], null, vendor)[0].Label);
 
     // The packed prompt and the history are counted by one rule, whitespace words times 1.33, so the two are alike.
     [Fact]

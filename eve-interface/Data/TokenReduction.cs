@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -58,8 +58,9 @@ public static class TokenReduction
     }
 
     // The run's cost chart: what Eve packed against what full context would have sent, over every question with a history, each priced at the
-    // answering model's input rate when there is one. Empty when no question had a history to compare with.
-    public static IReadOnlyList<CostBar> RunCostBars(IReadOnlyList<(bool? Accurate, int Packed, int History)> questions, decimal? inputPerMillion)
+    // answering model's input rate when there is one. The vendor's bar is named for the answering model, as eve's is named for her, and Vendor
+    // Threaded when it is not known. Empty when no question had a history to compare with.
+    public static IReadOnlyList<CostBar> RunCostBars(IReadOnlyList<(bool? Accurate, int Packed, int History)> questions, decimal? inputPerMillion, string vendor = "")
     {
         var compared = (questions ?? []).Where(question => question.History > 0).ToArray();
         if (compared.Length == 0)
@@ -68,7 +69,8 @@ public static class TokenReduction
         long full = compared.Sum(question => (long)question.History);
         decimal? Price(long tokens) => inputPerMillion is decimal rate && rate > 0 ? tokens * rate / 1_000_000m : null;
         // What it is measured against stands first.
-        return [new CostBar(VendorThreaded, full, Price(full)), new CostBar("eve", packed, Price(packed)) { ShareOfVendor = (double)packed / full }];
+        string named = string.IsNullOrWhiteSpace(vendor) ? VendorThreaded : vendor.Trim();
+        return [new CostBar(named, full, Price(full)), new CostBar("eve", packed, Price(packed)) { ShareOfVendor = (double)packed / full }];
     }
 
     // The cost chart's name for the whole thread sent with every question, the dissertation's vendor-managed memory.
@@ -93,8 +95,8 @@ public sealed record CostBar(string Label, long Tokens, decimal? Dollars)
     // Eve's tokens as a share of the vendor thread's, null for the vendor thread itself.
     public double? ShareOfVendor { get; init; }
 
-    // "1,046 tokens (4.3%)" under Eve's bar, the tokens alone under the vendor thread's.
+    // "1,046 tokens (4.3%)" under Eve's bar; under the vendor's, its tokens and that they are the whole thread.
     public string TokensText => ShareOfVendor is double share
         ? string.Create(CultureInfo.InvariantCulture, $"{Tokens:N0} tokens ({share * 100:0.0}%)")
-        : string.Create(CultureInfo.InvariantCulture, $"{Tokens:N0} tokens");
+        : string.Create(CultureInfo.InvariantCulture, $"{Tokens:N0} tokens, threaded");
 }
