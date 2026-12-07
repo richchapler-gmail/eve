@@ -39,7 +39,8 @@ namespace eve;
 public sealed partial class MainWindow
 {
     // Set from the list's height on every read, so a page never runs past the fold; Older and Newer page through the rest.
-    private int _transcriptsPageSize = RowPaging.UnmeasuredPageSize;
+    // One turn a page, whole, so a long turn is never split or crowded and Newer and Older step one turn at a time.
+    private const int _transcriptsPageSize = 1;
     private int _transcriptsSkip;
     private bool _transcriptsHasMore;
     // Set after InitializeComponent because markup initial values raise events mid-parse, while later controls are still null.
@@ -138,41 +139,12 @@ public sealed partial class MainWindow
         await RunFooterActivityAsync("Transcript", "Searching all transcript turns", () => RefreshTranscriptsAsync());
     }
 
-    // The row height last measured on screen, the tallest row on the page; zero until a page has been drawn.
-    private double _transcriptRowHeight;
-
-    private int TranscriptsRowsThatFit()
-        => RowPaging.RowsThatFit(
-            TranscriptsListView.ActualHeight - 4,
-            _transcriptRowHeight > 0 ? _transcriptRowHeight : RowPaging.EstimatedTranscriptRowHeight,
-            TranscriptStore.MaxPageSize);
-
-    // After a page is drawn, its tallest row sets the page size; one more read follows only if the rows ran past the fold or left room for another.
-    private void FitTranscriptsToTheList(bool afterRefit)
-    {
-        double tallest = Enumerable.Range(0, _transcripts.Count)
-            .Select(index => (TranscriptsListView.ContainerFromIndex(index) as FrameworkElement)?.ActualHeight ?? 0)
-            .DefaultIfEmpty(0)
-            .Max();
-
-        if (tallest <= 0)
-            return;
-
-        _transcriptRowHeight = tallest + 6;
-        int fits = TranscriptsRowsThatFit();
-        bool overflows = _transcripts.Count > fits;
-        bool roomForMore = _transcripts.Count < fits && _transcriptsHasMore;
-
-        if (!afterRefit && (overflows || roomForMore))
-            _ = RunFooterActivityAsync("Transcript", "Fitting transcript rows to the page", () => RefreshTranscriptsAsync(quiet: true, refit: true));
-    }
-
     private DispatcherQueueTimer? _transcriptsResizeTimer;
 
     // The list's width when the page was last drawn, so a resize that changes the bars' scale draws them again.
     private double _transcriptsReadWidth;
 
-    // A resized window changes how many rows fit; the page is read again once the resizing has settled.
+    // A resized window changes the bar's scale; the page is read again once the resizing has settled.
     private void TranscriptsListView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!_transcriptsControlsReady || TranscriptsPanel.Visibility != Visibility.Visible)
@@ -188,10 +160,8 @@ public sealed partial class MainWindow
 
     private async void TranscriptsResizeTimer_Tick(DispatcherQueueTimer sender, object? args)
     {
-        // A new height changes how many rows fit; a new width changes the bars' scale.
-        bool rowsChanged = TranscriptsRowsThatFit() != _transcriptsPageSize;
         bool widthChanged = Math.Abs(TranscriptsListView.ActualWidth - _transcriptsReadWidth) > 40;
-        if ((rowsChanged || widthChanged) && !_transcriptsLoading)
+        if (widthChanged && !_transcriptsLoading)
             await RefreshTranscriptsAsync(quiet: true);
     }
 
@@ -253,7 +223,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task RefreshTranscriptsAsync(bool quiet = false, bool refit = false)
+    private async Task RefreshTranscriptsAsync(bool quiet = false)
     {
         string? waitLine = PageWaitLine("Transcript", _transcriptStore is not null, () => RefreshTranscriptsAsync(),
                 "Transcripts are not configured: no Data Explorer query URI is recorded or found live. Deploy Azure Data Explorer from the Deploy page.", out string statusLine);
@@ -270,7 +240,6 @@ public sealed partial class MainWindow
             return;
 
         _transcriptsLoading = true;
-        _transcriptsPageSize = TranscriptsRowsThatFit();
         TranscriptSearchBox.IsEnabled = false;
         RefreshTranscriptsButton.IsEnabled = false;
         TranscriptsFooter.CanGoNewer = false;
@@ -332,8 +301,6 @@ public sealed partial class MainWindow
             RefreshTranscriptsButton.IsEnabled = true;
             UpdateTranscriptsPagingButtons();
         }
-
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => FitTranscriptsToTheList(refit));
     }
 
     private void UpdateTranscriptsPagingButtons()

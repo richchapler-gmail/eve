@@ -53,6 +53,18 @@ public static class TurnSummary
         return said.Length == 0 || string.Equals(said.TrimEnd('.'), NoFacts, StringComparison.OrdinalIgnoreCase) ? string.Empty : said;
     }
 
+    // A summary's two halves, what was asked and what was answered, each without its label, so each shows under its own side; a summary not in
+    // that shape is all Asked.
+    public static (string Asked, string Answered) Halves(string? summary)
+    {
+        string said = (summary ?? string.Empty).Trim();
+        int answered = said.IndexOf("Answered:", StringComparison.Ordinal);
+        string asked = (answered < 0 ? said : said[..answered]).Trim();
+        if (asked.StartsWith("Asked:", StringComparison.Ordinal))
+            asked = asked["Asked:".Length..].Trim();
+        return (asked, answered < 0 ? string.Empty : said[(answered + "Answered:".Length)..].Trim());
+    }
+
     // The words to summarize, after a line naming who said them.
     public static string Prompt(string text, string speaker = "")
     {
