@@ -1040,6 +1040,18 @@ public sealed class EnrichFunctionTests
         Assert.Contains("let PromptVector = dynamic([0.1,-0.2]);", query, StringComparison.Ordinal);
     }
 
+    // query_chunks packs as many as Most Chunks Packed on Enrich Settings says, five until a version is saved, the closest first.
+    [Fact]
+    public void Query_chunks_packs_as_many_as_the_setting_says()
+    {
+        string query = eve.Data.ChunkRecall.Query([0.1, -0.2], "rich", "current");
+
+        Assert.Equal((5.0, 1.0, 50.0), (eve.Data.RecallRankSetting.PackedChunks.Default, eve.Data.RecallRankSetting.PackedChunks.Least, eve.Data.RecallRankSetting.PackedChunks.Most));
+        Assert.Contains("let MostPacked = max_of(1, toint(round(" + eve.Data.RecallRankSetting.PackedChunks.LiveValueKql + ")));", query, StringComparison.Ordinal);
+        Assert.Contains("where Id == \"recallPackedChunks\"", query, StringComparison.Ordinal);
+        Assert.True(query.IndexOf("| order by Similarity desc", StringComparison.Ordinal) < query.IndexOf("| where row_number() <= MostPacked", StringComparison.Ordinal));
+    }
+
     // The report names each packed chunk with how close it came and its kind, and says nothing was packed only when neither chunks nor turns were.
     [Fact]
     public void The_report_says_why_each_chunk_was_packed()
@@ -1059,6 +1071,26 @@ public sealed class EnrichFunctionTests
     [InlineData("", "My favorite band is the Beatles.")] // no name known
     public void The_summarizer_is_told_who_spoke(string speaker, string expected)
         => Assert.Equal(expected, eve.Data.TurnSummary.Prompt("My favorite band is the Beatles.", speaker));
+
+    // Chunks are made with no cap: a long side is summarized in pieces that together hold every word, each ending at a line or a space and each
+    // naming who spoke; a short side is one piece.
+    [Theory]
+    [InlineData(1, "a short side")]
+    [InlineData(5, "a side five pieces long")]
+    public void A_long_side_is_summarized_in_pieces_that_keep_every_word(int pieceCount, string equivalenceClass)
+    {
+        string line = new string('x', 99);
+        int lines = pieceCount == 1 ? 3 : (eve.Data.TurnSummary.PieceLength / 100) * pieceCount - 1;
+        string text = string.Join("\n", Enumerable.Repeat(line, lines));
+
+        var prompts = eve.Data.TurnSummary.Prompts(text, "Alex");
+        var pieces = eve.Data.TurnSummary.Pieces(text);
+
+        Assert.True(prompts.Count == pieceCount, $"{equivalenceClass}: {prompts.Count}");
+        Assert.All(prompts, prompt => Assert.StartsWith("Speaking: Alex\n", prompt, StringComparison.Ordinal));
+        Assert.All(pieces, piece => Assert.True(piece.Length <= eve.Data.TurnSummary.PieceLength));
+        Assert.Equal(text.Replace("\n", string.Empty), string.Concat(pieces).Replace("\n", string.Empty));
+    }
 
     // A long prompt's pile stays under Data Explorer's request size: at most MostWordsSearched words, each vector's numbers cut to five places.
     [Fact]

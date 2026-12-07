@@ -285,7 +285,18 @@ public sealed class TranscribeEntryPoints
             string text = JsonKinds.StringOrNull(row[side.Item1]) ?? string.Empty;
             if (string.IsNullOrWhiteSpace(text))
                 return (side.Item2, Summary: string.Empty, Error: string.Empty, Vector: (JsonNode?)null, Chunks: (IReadOnlyList<ChunkRecord>)[]);
-            (string reply, string error) = await _summarize(turnId, TurnSummary.Prompt(text, speakers[side.Item1]), cancellationToken).ConfigureAwait(false);
+            // Every piece of a long side is summarized, so chunks are made with no cap; a piece with no fact adds nothing, and the first failure is kept.
+            var replies = new List<string>();
+            string error = string.Empty;
+            foreach (string piece in TurnSummary.Prompts(text, speakers[side.Item1]))
+            {
+                (string pieceReply, string pieceError) = await _summarize(turnId, piece, cancellationToken).ConfigureAwait(false);
+                if (pieceError.Length > 0 && error.Length == 0)
+                    error = pieceError;
+                if (TurnSummary.Clean(pieceReply).Length > 0)
+                    replies.Add(pieceReply.Trim());
+            }
+            string reply = string.Join("\n", replies);
             // The summary column keeps the words alone; the chunks are read from the reply, each with the kind the model marked it with.
             string summary = TurnSummary.Clean(reply);
             if (summary.Length == 0)

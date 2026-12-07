@@ -2415,13 +2415,13 @@ read Enrich's header as what the person said.
 ## decision-recall-packs-chunks-and-falls-back-to-turns
 
 enrich_prompt reads the person's own chunks beside the turns' recall: query_chunks matches the prompt's vector against each chunk's in Chunks,
-the latest of each place in each turn, and keeps up to eight at 0.45 or closer. When any chunk clears that bar the Packed Prompt carries a Chunks
+the latest of each place in each turn, and keeps the closest at 0.45 or closer, as many as Most Chunks Packed on Enrich Settings says, five by default. When any chunk clears that bar the Packed Prompt carries a Chunks
 block, one chunk a line with the day it was said and its kind, newest first, and no turns; when none does, the turns recall ranked are packed as
 before. Only the person's side is read, UserSummary, because eve's chunks are her reading of them and fill with build numbers and status lines.
 The summarizer is told who spoke, so a chunk names the person rather than "the speaker", and keeps what the person thinks, wants, likes or plans,
 since a preference is what a later question most often asks after. Chunks wait on the prompt's vector, read only when it came in time; a vector
 that is late or fails, or a chunks read that fails, packs the turns and says why.
-be used 90% of the time over full transcripts. Of course we can always fall back to transcript".
+- **Made with no cap, recalled with one**: making chunks and recalling them are separate; summarize_turn reads every piece of a long side, PieceLength at a time, each with room for all its chunks, so a document keeps every fact, while recall packs only the top few into the Packed Prompt
 
 ---
 

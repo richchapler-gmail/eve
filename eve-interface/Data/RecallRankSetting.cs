@@ -1,11 +1,11 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 
 namespace eve.Data;
 
-// One recall number kept as a Heuristics row in its Threshold column, read by Enrich on the next turn; the shape the rarity bar and the
-// pack deviations share, so a third such setting is an instance rather than a class.
+// One recall number kept as a Heuristics row in its Threshold column, read by Enrich on the next turn; the shape the rarity bar, the
+// pack deviations and the most chunks packed share, so another such setting is an instance rather than a class.
 public sealed class RecallRankSetting
 {
     // The share of turns a word is found in counts only near-exact matches, since at the pack bar every word is in every turn and every weight is the same.
@@ -19,6 +19,11 @@ public sealed class RecallRankSetting
         "recallPackDeviations", "pack deviations", 1.0, 0.0, 3.0,
         "How far over the mean Word Sum of every scored turn, in standard deviations, a turn must stand to be packed. Zero packs by Most " +
         "Transcripts Packed alone; the cap still applies above zero.");
+
+    // The most chunks recall packs, the closest first, five until a version is saved; a chunk is one fact, so five is a short prompt.
+    public static RecallRankSetting PackedChunks { get; } = new(
+        "recallPackedChunks", "most chunks packed", 5, 1, 50,
+        "The most chunks Enrich packs into one prompt, the closest to the prompt first, each at least the chunk bar; the rest are left out.");
 
     public string HeuristicId { get; }
     public string Noun { get; }
@@ -38,6 +43,10 @@ public sealed class RecallRankSetting
     }
 
     public string LiveQuery => RecallSetting.LiveQuery(HeuristicId);
+
+    // The live value inside a query, or the default when none is saved.
+    public string LiveValueKql
+        => $"toreal(coalesce(toscalar({EveTables.Heuristics} | where Id == {KustoText.Quote(HeuristicId)} | summarize arg_max(Timestamp, Threshold, Retired) | where Retired == false | project Threshold), real({Default.ToString("0.0###", CultureInfo.InvariantCulture)})))";
 
     public sealed record Version(double Value, DateTimeOffset? Timestamp, string Reason, string Source);
 
