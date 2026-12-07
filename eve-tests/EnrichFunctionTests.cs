@@ -1050,8 +1050,9 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal(
             $"===== Packed Prompt: sent to the model, {packed.Length:N0} characters =====\n" + packed + "\n\n===== Not sent to the model =====\n"
-            + "\nMemory 1    score 0.9000, chunk\n            Word Score 0.9000 by dogs 1\n"
-            + "\nMemory 2    score 0.7000, transcript\n            prompt 0.7000",
+            + eve.Data.PackedPromptReport.HowScored + "\n"
+            + "\nMemory 1: a chunk, score 0.9000, its Word Score, closest words dogs 1\n"
+            + "\nMemory 2: a transcript, score 0.7000, how close the whole prompt is to it",
             eve.Data.PackedPromptReport.Of(packed, recall.ToJsonString()).Text());
     }
 
@@ -1162,20 +1163,8 @@ public sealed class EnrichFunctionTests
         Assert.Equal(new[] { ("2026-12-04 01:11 UTC", "you", "How many?"), ("2026-12-04 01:11 UTC", "eve", "Three: two hounds · one husky") }, memory.Rows);
     }
 
-    // Not Sent's blocks put the name in a column of its own and wrap the rest under itself, so a long line stays readable in a chat.
-    [Fact]
-    public void A_block_wraps_under_its_own_column()
-    {
-        var lines = eve.Data.PackedPromptReport.Columns("Memory 1", [string.Join(' ', Enumerable.Repeat("word", 30))]).ToList();
-
-        Assert.Equal(2, lines.Count);
-        Assert.StartsWith("Memory 1    word", lines[0], StringComparison.Ordinal);
-        Assert.StartsWith(new string(' ', 12) + "word", lines[1], StringComparison.Ordinal);
-        Assert.All(lines, line => Assert.True(line.Length <= 100));
-    }
-
-    // A transcript's Word Sum is shown over what every word could have added, so its Word Score is read, not guessed; a word met twice counts its
-    // weight once.
+    // A transcript's Word Sum is shown over what every word could have added, and each word's part as the sum it adds, so its Word Score is read,
+    // not guessed; a word met twice counts its weight once.
     [Fact]
     public void A_word_sum_is_shown_over_what_every_word_could_add()
     {
@@ -1186,8 +1175,9 @@ public sealed class EnrichFunctionTests
             new eve.Data.TermScore("how", 0.2, "Noun>Noun") { Weight = 0.1555 },
         ], 1, 2, null, 0.5) { WordSum = 0.5653 };
 
-        Assert.Equal("Word Sum 0.5653 of a possible 0.6530", eve.Data.PackedPromptReport.WordSumLine(ranking));
-        Assert.Null(eve.Data.PackedPromptReport.WordSumLine(null));
+        Assert.Equal((0.5653, 0.653), eve.Data.PackedPromptReport.WordSumParts(ranking)!.Value with { Whole = Math.Round(eve.Data.PackedPromptReport.WordSumParts(ranking)!.Value.Whole, 4) });
+        Assert.Equal("how: 0.436 to details in Prompt × 0.1555 = 0.0678", eve.Data.PackedPromptReport.Part(new eve.Data.TermScore("how", 0.436, "Noun>Noun") { Weight = 0.1555, Matched = "details", Lane = "Prompt" }));
+        Assert.Null(eve.Data.PackedPromptReport.WordSumParts(null));
     }
 
     // The summarizer is told who spoke, so a fact names the person rather than "the speaker"; with no name the words go alone.

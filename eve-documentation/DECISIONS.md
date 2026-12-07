@@ -3433,8 +3433,9 @@ and Chunks block, and a v7 line.
 
 Every report of a Packed Prompt, enrich_prompt's text and the Run page, shows it word for word under `===== Packed Prompt: sent to the model,
 N characters =====`, and what is only shown about it, why each memory was packed, the closest left out and the timings, under
-`===== Not sent to the model =====`, a blank line above it, where each memory is a block laid out for reading, its name in a column of its
-own and beside it its score, what packed it and, for a transcript, its Word Sum over what every word could add, wrapped under itself. A chat that calls enrich_prompt reads the whole of the tool's text, so there everything under both banners
+`===== Not sent to the model =====`, a blank line above it, which opens with how a memory is scored and then gives each memory a line, its
+score as plain arithmetic, a transcript's "score = Word Sum ÷ the most its words could add", and under it each word's part, "word: similarity to
+match × weight = what it adds", best first; nothing is padded into columns, since a chat wraps lines where it likes. A chat that calls enrich_prompt reads the whole of the tool's text, so there everything under both banners
 is in its context; the banner says what the answering model of a run was sent, which is the Packed Prompt alone.
 
 What breaks if undone: memories in two places, a table and a Chunks block, sorted two ways, hide the one list recall sorted, and the score that
