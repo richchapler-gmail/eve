@@ -3442,7 +3442,7 @@ longer newest first, so where two disagree the later is known by its day, not it
 
 ## decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table
 
-**Superseded in 1.2026.1207.550 by decision-the-packed-prompt-packs-memories-in-list-order.** Packer v8; still read for turns packed before v9.
+**Superseded in 1.2026.1207.559 by decision-the-packed-prompt-packs-memories-in-list-order.** Packer v8; still read for turns packed before v9.
 
 
 The packed prompt Submit receives is Markdown in three blocks a blank line apart: the person's prompt as it was said; then each
