@@ -284,32 +284,111 @@ public static class EnrichPrompt
         }
     }
 
-    // query_chunks, private, no route and no tool: the person's chunks closest to the prompt's vector; none, and why, when the vector is missing or
-    // the read fails, so the turns are packed instead. eve-documentation/DECISIONS.md#decision-recall-packs-chunks-and-falls-back-to-turns
-    private static async Task<(IReadOnlyList<eve.Data.RecalledChunk> Chunks, string? Error)> QueryChunksAsync(
-        IReadOnlyList<double> promptVector, string userId, string currentTurnId, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
+    // query_chunks, private, no route and no tool: by words and by chunk, every chunk of the person scored by the prompt's words and by the whole
+    // prompt; and by transcript, the whole prompt against each of the person's turns; none, and why, when the read fails, so the list is the words'
+    // transcripts alone. eve-documentation/DECISIONS.md#decision-recall-is-one-list-of-transcripts-and-chunks
+    private static async Task<(IReadOnlyList<eve.Data.ChunkCandidate> Chunks, IReadOnlyDictionary<string, double> PromptTurns, string? Error)> QueryChunksAsync(
+        IReadOnlyList<double> promptVector, IReadOnlyList<eve.Data.PromptWord> words, double rarityBar, double eveWeight, string userId, string currentTurnId,
+        QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
     {
+        var none = (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal);
         if (promptVector.Count == 0)
-            return ([], "the prompt has no vector");
+            return ([], none, "the prompt has no vector");
         long started = clock.Start(StepQueryChunks);
         try
         {
-            var rows = await kusto(eve.Data.ChunkRecall.Query(promptVector, userId, currentTurnId), cancellationToken).ConfigureAwait(false);
-            var chunks = rows.Select(row => new eve.Data.RecalledChunk(
-                    JsonKinds.PythonText(row["TurnId"]).Trim(),
-                    DateTimeOffset.TryParse(JsonKinds.PythonText(row["Created"]), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null,
-                    JsonKinds.PythonText(row["Chunk"]).Trim(),
-                    JsonKinds.TryReadPythonFloat(row["Similarity"], out double similarity) ? similarity : 0,
-                    JsonKinds.PythonText(row["Kind"]).Trim() is { Length: > 0 } kind ? kind : eve.Data.ChunkKinds.Fact))
-                .Where(chunk => chunk.Chunk.Length > 0).ToArray();
-            clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = chunks.Length });
-            return (chunks, null);
+            var chunkRows = kusto(eve.Data.ChunkRecall.Pile(promptVector, words, userId, currentTurnId, rarityBar), cancellationToken);
+            var turnRows = kusto(eve.Data.RecallQueries.PromptTurns(promptVector, userId, currentTurnId, eveWeight), cancellationToken);
+            var chunks = eve.Data.ChunkRecall.ReadPile(await chunkRows.ConfigureAwait(false));
+            var promptTurns = (await turnRows.ConfigureAwait(false))
+                .Select(row => (TurnId: JsonKinds.PythonText(row["TurnId"]).Trim(), Similarity: JsonKinds.TryReadPythonFloat(row["PromptSimilarity"], out double similarity) ? similarity : 0))
+                .Where(row => row.TurnId.Length > 0)
+                .GroupBy(row => row.TurnId, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.Max(row => row.Similarity), StringComparer.Ordinal);
+            clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = chunks.Count, ["transcripts"] = promptTurns.Count });
+            return (chunks, promptTurns, null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = 0, ["error"] = ExceptionText.Of(exception) });
-            return ([], ExceptionText.Of(exception));
+            return ([], none, ExceptionText.Of(exception));
         }
+    }
+
+    // The recall list packed: the words' Word Score of each ranked turn and the prompt's closeness to each turn and chunk, one list, the best Cap of
+    // it packed; each packed transcript with its turns before, in the order they were said, and the transcripts it passed over as cut.
+    public static (List<JsonObject> Packed, List<JsonObject> Cut, List<eve.Data.RecalledChunk> Chunks, int LeadIns) PackList(
+        PackRead read, IReadOnlyList<eve.Data.ChunkCandidate> chunkCandidates, IReadOnlyDictionary<string, double> promptTurns)
+    {
+        var candidates = read.SimilarCandidates.Concat(read.Packed.Where(turn => (JsonKinds.StringOrNull(turn["precedes"]) ?? string.Empty).Length == 0))
+            .GroupBy(turn => JsonKinds.StringOrNull(turn["turnId"]) ?? string.Empty, StringComparer.Ordinal)
+            .Where(group => group.Key.Length > 0)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        var entries = new List<eve.Data.RecallEntry>();
+        foreach (string turnId in candidates.Keys.Concat(promptTurns.Keys).Distinct(StringComparer.Ordinal))
+        {
+            double? wordScore = null;
+            string wordsBy = string.Empty;
+            if (candidates.TryGetValue(turnId, out var turn) && turn["terms"] is JsonArray terms && Similarity(turn["wordSum"]) is double wordSum)
+            {
+                var weighed = terms.OfType<JsonObject>()
+                    .Select(term => (Noun: JsonKinds.PythonText(term["word"]).Trim(), Similarity: Similarity(term["similarity"]) ?? 0, Weight: Similarity(term["weight"]) ?? 0))
+                    .ToList();
+                double whole = weighed.GroupBy(term => term.Noun, StringComparer.Ordinal).Sum(group => group.Max(term => term.Weight));
+                wordScore = whole > 0 ? Math.Round(wordSum / whole, 4) : 0;
+                wordsBy = eve.Data.RecallList.WordsBy(weighed.Select(term => (term.Noun, term.Similarity)));
+            }
+            entries.Add(eve.Data.RecallList.Transcript(turnId, wordScore, wordsBy, promptTurns.TryGetValue(turnId, out double close) ? close : null));
+        }
+        var weights = eve.Data.RecallList.ChunkWeights(chunkCandidates, read.Words.Where(word => word.Embedding is JsonArray { Count: > 0 }).Select(word => word.Noun), read.RarityBar);
+        entries.AddRange(chunkCandidates.Select(chunk => eve.Data.RecallList.Chunk(chunk, weights)));
+        var packed = eve.Data.RecallList.Pack(entries, chunkCandidates, read.Threshold, read.Cap);
+
+        JsonObject TurnOf(string turnId, string reason)
+        {
+            var turn = candidates.TryGetValue(turnId, out var known) ? (JsonObject)known.DeepClone()
+                : read.Said.TryGetValue(turnId, out var said) ? new JsonObject
+                {
+                    ["turnId"] = said.TurnId,
+                    ["timestamp"] = said.TimestampText,
+                    ["dateTime"] = said.TimestampText,
+                    ["prompt"] = said.Prompt,
+                    ["response"] = said.Response,
+                    ["promptSummary"] = said.PromptSummary,
+                    ["responseSummary"] = said.ResponseSummary,
+                }
+                : new JsonObject { ["turnId"] = turnId };
+            turn["packReason"] = reason;
+            return turn;
+        }
+        var packedTurns = new List<JsonObject>();
+        var packedIds = new HashSet<string>(StringComparer.Ordinal);
+        int leadIns = 0;
+        var byEntry = packed.Entries.Where(item => item.Packed && !item.Entry.IsChunk).ToDictionary(item => item.Entry.TurnId, item => item.Entry, StringComparer.Ordinal);
+        foreach (string turnId in packed.TurnIds)
+        {
+            foreach (var (before, _) in eve.Data.RankTurns.WalkBack(turnId, read.Said, read.TurnsBefore).Reverse())
+            {
+                if (!packedIds.Add(before))
+                    continue;
+                var leadIn = TurnOf(before, eve.Data.PrecedingPairs.Reason(turnId));
+                leadIn["precedes"] = turnId;
+                leadIn["packScore"] = string.Empty;
+                packedTurns.Add(leadIn);
+                leadIns++;
+            }
+            if (packedIds.Add(turnId))
+            {
+                var entry = byEntry[turnId];
+                var turn = TurnOf(turnId, entry.By);
+                turn["packScore"] = entry.Score.ToString("0.000", CultureInfo.InvariantCulture);
+                packedTurns.Add(turn);
+            }
+        }
+        var cut = packed.Entries.Where(item => !item.Packed && !item.Entry.IsChunk)
+            .Select(item => TurnOf(item.Entry.TurnId, $"{item.Entry.By}; {item.Why}"))
+            .ToList();
+        return (packedTurns, cut, packed.Chunks.ToList(), leadIns);
     }
 
     // Line breaks and runs of space inside an instruction or a speaker's name become one space, so each stays on its line.
@@ -490,6 +569,12 @@ public static class EnrichPrompt
 
         // The prompt's words parse_locations found as places, each with the place GeoNames matched, so the record says them apart from the nouns.
         public IReadOnlyList<(string Name, string Location)> Places { get; init; } = [];
+
+        // What the recall list needs beside the ranked turns: the prompt's words with their vectors, the user's turns to pack and walk back from,
+        // and the rarity bar the chunks are weighed with.
+        public IReadOnlyList<eve.Data.PromptWord> Words { get; init; } = [];
+        public IReadOnlyDictionary<string, eve.Data.SaidTurn> Said { get; init; } = new Dictionary<string, eve.Data.SaidTurn>(StringComparer.Ordinal);
+        public double RarityBar { get; init; } = eve.Data.RecallRankSetting.RarityBar.Default;
     }
 
     public static PackRead ReadPack(IEnumerable<JsonObject?>? rows)
@@ -680,7 +765,13 @@ public static class EnrichPrompt
             terms.Where(term => term.Location.Length > 0).Select(term => (term.Noun, term.Location)).ToList(),
             placeRows.Where(row => Text(row, "Lane") == "place").Select(row => (Text(row, "TurnId"), Text(row, "Place"))).ToList(),
             settings);
-        var read = ReadPack(eve.Data.RankTurns.Rank(inputs)) with { Places = terms.Where(term => term.Location.Length > 0).Select(term => (term.Noun, term.Location)).ToList() };
+        var read = ReadPack(eve.Data.RankTurns.Rank(inputs)) with
+        {
+            Places = terms.Where(term => term.Location.Length > 0).Select(term => (term.Noun, term.Location)).ToList(),
+            Words = words,
+            Said = inputs.Said.GroupBy(turn => turn.TurnId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal),
+            RarityBar = settings.RarityBar,
+        };
         clock.Mark(StepSimilar, ranked, new JsonObject
         {
             ["turns"] = new JsonArray(read.SimilarCandidates.Take(MaxSimilarTurns).Select(turn => (JsonNode?)turn.DeepClone()).ToArray()),
@@ -788,19 +879,22 @@ public static class EnrichPrompt
             }, cancellationToken);
             var embedTask = Task.Run(() => EmbedAsync(original, kusto, embed, send, clock, cancellationToken), cancellationToken);
             var pack = Task.Run(() => PackAsync(original, turnId, user, kusto, embed, clock, cancellationToken, overrides, send), cancellationToken);
-            // query_chunks needs the prompt's vector, so it waits on it and runs beside the turns' recall; a chunk read that fails packs turns as before.
+            // query_chunks needs the prompt's vector and the words recall embedded, so it waits on both; a read that fails leaves the list to the
+            // words' transcripts.
             var chunksTask = Task.Run(async () =>
             {
                 IReadOnlyList<double> vector;
+                PackRead ranked;
                 try
                 {
                     vector = await embedTask.ConfigureAwait(false);
+                    ranked = (await pack.ConfigureAwait(false)).Read;
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
-                    return ((IReadOnlyList<eve.Data.RecalledChunk>)[], (string?)ExceptionText.Of(exception));
+                    return ((IReadOnlyList<eve.Data.ChunkCandidate>)[], (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal), (string?)ExceptionText.Of(exception));
                 }
-                return await QueryChunksAsync(vector, user, turnId, kusto, clock, cancellationToken).ConfigureAwait(false);
+                return await QueryChunksAsync(vector, ranked.Words, ranked.RarityBar, ranked.EveWeight, user, turnId, kusto, clock, cancellationToken).ConfigureAwait(false);
             }, cancellationToken);
             var (instructions, instructionError) = await instructionsTask.ConfigureAwait(false);
 
@@ -826,13 +920,14 @@ public static class EnrichPrompt
             else
                 embedding = await embedTask.ConfigureAwait(false);
             var (read, packQuery) = await pack.ConfigureAwait(false);
-            // Chunks are read only when the prompt's vector came in time; one still coming leaves them unread rather than holding the answer for it.
-            var (chunks, chunksError) = embedding.Count > 0 ? await chunksTask.ConfigureAwait(false) : ((IReadOnlyList<eve.Data.RecalledChunk>)[], (string?)"the prompt's vector was not ready");
+            // Chunks and the prompt's closeness are read only when the prompt's vector came in time; one still coming leaves the list to the words'
+            // transcripts rather than holding the answer for it.
+            var (chunkCandidates, promptTurns, chunksError) = embedding.Count > 0 ? await chunksTask.ConfigureAwait(false)
+                : ((IReadOnlyList<eve.Data.ChunkCandidate>)[], (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal), (string?)"the prompt's vector was not ready");
 
             long started = clock.Start(StepEnrich);
-            // Chunks close enough to the prompt are packed in place of whole turns; with none, the turns recall ranked are packed as before.
-            var packed = chunks.Count > 0 ? new List<JsonObject>() : read.Packed;
-            var cut = read.Cut;
+            // One list of transcripts and chunks, each by its best of the three comparisons, the best Cap of it packed.
+            var (packed, cut, chunks, listLeadIns) = PackList(read, chunkCandidates, promptTurns);
             var nouns = read.Nouns;
             var similarCandidates = read.SimilarCandidates;
             var similar = similarCandidates.Take(MaxSimilarTurns).Select(turn => (JsonObject)turn.DeepClone()).ToList();
@@ -853,7 +948,7 @@ public static class EnrichPrompt
                 ["cutCount"] = cut.Count,
                 ["instructionCount"] = instructions.Count,
                 ["instructionError"] = instructionError,
-                ["precedingCount"] = read.LeadIns,
+                ["precedingCount"] = listLeadIns,
                 ["precedingError"] = null,
             });
 

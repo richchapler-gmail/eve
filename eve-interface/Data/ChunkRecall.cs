@@ -6,32 +6,83 @@ using System.Text.Json.Nodes;
 
 namespace eve.Data;
 
-// One chunk recall found for a prompt: the turn it came from, when it was said, the chunk and how close it is to the prompt.
-public sealed record RecalledChunk(string TurnId, DateTimeOffset? Said, string Chunk, double Similarity, string Kind = ChunkKinds.Fact);
+// One chunk recall packed for a prompt: the turn it came from, when it was said, the chunk, the score the recall list sorted it by and what earned it.
+public sealed record RecalledChunk(string TurnId, DateTimeOffset? Said, string Chunk, double Similarity, string Kind = ChunkKinds.Fact)
+{
+    public string Reason { get; init; } = string.Empty;
+}
 
-// query_chunks and the Chunks block of a Packed Prompt: the person's own chunks closest to the prompt, packed in place of whole turns whenever any is
-// close enough, the turns being the fallback. eve-documentation/DECISIONS.md#decision-recall-packs-chunks-and-falls-back-to-turns
+// The chunk pile and the Chunks block of a Packed Prompt: each of the person's chunks scored by the prompt's words and by the whole prompt, for the
+// recall list to sort beside the transcripts. eve-documentation/DECISIONS.md#decision-recall-is-one-list-of-transcripts-and-chunks
 public static class ChunkRecall
 {
-    // How close a chunk must be to the prompt to be packed; text-embedding-3-large puts a chunk that answers near 0.5 and an unrelated one near 0.2.
-    public const double Bar = 0.45;
-
     public const string Label = "Chunks:";
 
-    // The person's chunks, the latest of each place in each turn, closest first above the bar, as many as Most Chunks Packed on Enrich Settings;
-    // only their own side, since eve's chunks are her reading.
-    public static string Query(IReadOnlyList<double> promptVector, string userId, string currentTurnId)
-        => string.Join("\n",
+    // The chunk pile: every chunk of the person's own side, the latest of each place in each turn, the turn being asked left out; how close the whole
+    // prompt came, and each prompt word's best match against the chunk's vector or against a noun or place the chunk says, as the transcripts' pile
+    // scores a turn. The chunks no word or the prompt comes near are left out, MostShown at most.
+    public const int MostShown = 200;
+
+    public static string Pile(IReadOnlyList<double> promptVector, IEnumerable<PromptWord> words, string userId, string currentTurnId, double rarityBar)
+    {
+        var rows = (words ?? []).Where(word => word.Embedding is JsonArray { Count: > 0 })
+            .Take(RecallQueries.MostWordsSearched)
+            .Select(word => $"{KustoText.Quote(word.Noun)}, {KustoText.Quote(word.Kind)}, dynamic({RecallQueries.Shortened((JsonArray)word.Embedding!)})")
+            .ToArray();
+        string near = (rarityBar * 0.5).ToString("0.00##", CultureInfo.InvariantCulture);
+        return string.Join("\n",
             $"let PromptVector = dynamic({RecallQueries.Shortened(new JsonArray(promptVector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()))});",
-            $"let MostPacked = max_of(1, toint(round({RecallRankSetting.PackedChunks.LiveValueKql})));",
-            $"{EveTables.Chunks}",
+            rows.Length == 0
+                ? "let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [];"
+                : $"let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [{string.Join(", ", rows)}];",
+            $"let Latest = materialize({EveTables.Chunks}",
             $"| where UserId == {KustoText.Quote(userId)} and Author == \"{TranscriptLanes.UserSummaryAuthor}\" and TranscriptId != {KustoText.Quote(currentTurnId)}",
-            "| summarize arg_max(Created, Chunk, Embedding, Kind) by TranscriptId, Position",
-            "| extend Similarity = series_cosine_similarity(Embedding, PromptVector)",
-            $"| where Similarity >= {Bar.ToString("0.00", CultureInfo.InvariantCulture)}",
-            "| order by Similarity desc",
-            "| where row_number() <= MostPacked",
-            "| project TurnId = TranscriptId, Created, Chunk, Similarity, Kind");
+            "| summarize arg_max(Created, Chunk, Embedding, Kind) by TranscriptId, Position);",
+            "let Sentences = Latest | extend Join = 1",
+            "| join kind=inner hint.strategy=broadcast (Words | extend Join = 1 | project Join, Noun, WordVector = Embedding) on Join",
+            "| project TranscriptId, Position, Noun, Similarity = series_cosine_similarity(Embedding, WordVector), Matched = \"\";",
+            $"let Said = materialize({EveTables.TranscriptEntities} | where TranscriptId in ((Latest | distinct TranscriptId)) and Author == \"{TranscriptLanes.UserSummaryAuthor}\"",
+            "| distinct TranscriptId, Entity, Kind",
+            "| join kind=inner (Latest | project TranscriptId, Position, Chunk) on TranscriptId",
+            "| where Chunk contains Entity",
+            "| project TranscriptId, Position, Entity, Kind);",
+            "let Nouns = Said",
+            $"| join kind=inner ({EveTables.EntityVectors} | where Entity in ((Said | distinct Entity)) | summarize arg_max(Created, Embedding) by Entity) on Entity",
+            "| join kind=inner hint.strategy=broadcast (Words | project Noun, Kind, WordVector = Embedding) on Kind",
+            "| project TranscriptId, Position, Noun, Similarity = series_cosine_similarity(Embedding, WordVector), Matched = Entity;",
+            "let Hits = union Sentences, Nouns | summarize arg_max(Similarity, Matched) by TranscriptId, Position, Noun;",
+            "Latest",
+            "| extend PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)",
+            "| join kind=leftouter (Hits | summarize Terms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", round(Similarity, 4), \"Matched\", Matched)), Nearest = max(Similarity) by TranscriptId, Position) on TranscriptId, Position",
+            $"| where PromptSimilarity >= {near} or Nearest >= {near}",
+            "| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0))",
+            $"| top {MostShown.ToString(CultureInfo.InvariantCulture)} by Closest desc",
+            "| project TurnId = TranscriptId, Position, Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms");
+    }
+
+    // The chunk pile's rows as candidates.
+    public static IReadOnlyList<ChunkCandidate> ReadPile(IReadOnlyList<JsonObject> rows)
+        => (rows ?? []).Select(row => new ChunkCandidate(
+                row["TurnId"]?.ToString() ?? string.Empty,
+                row["Position"] is JsonValue position && position.TryGetValue(out int at) ? at : int.TryParse(row["Position"]?.ToString(), out int parsed) ? parsed : 0,
+                DateTimeOffset.TryParse(row["Created"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var said) ? said : null,
+                (row["Chunk"]?.ToString() ?? string.Empty).Trim(),
+                row["Kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact,
+                Number(row["PromptSimilarity"]),
+                (Terms(row["Terms"]))))
+            .Where(chunk => chunk.Chunk.Length > 0).ToArray();
+
+    private static IReadOnlyList<ChunkTerm> Terms(JsonNode? terms)
+    {
+        var array = terms as JsonArray ?? (terms is JsonValue text && text.TryGetValue(out string? json) && json.TrimStart().StartsWith('[') ? JsonNode.Parse(json) as JsonArray : null);
+        return (array ?? []).OfType<JsonObject>()
+            .Select(term => new ChunkTerm(term["Noun"]?.ToString() ?? string.Empty, Number(term["Similarity"]), term["Matched"]?.ToString() ?? string.Empty))
+            .Where(term => term.Noun.Length > 0).ToArray();
+    }
+
+    private static double Number(JsonNode? node)
+        => node is JsonValue value && value.TryGetValue(out double number) ? number
+            : double.TryParse(node?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) ? parsed : 0;
 
     // The Chunks block as packed: one chunk a line, the day it was said first, newest first, so where two disagree the later reads as the later.
     public static string Block(IReadOnlyList<RecalledChunk> chunks)
@@ -69,7 +120,7 @@ public static class ChunkRecall
                 DateTimeOffset.TryParse(chunk["said"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null,
                 chunk["chunk"]?.ToString() ?? string.Empty,
                 chunk["similarity"] is JsonValue value && value.TryGetValue(out double similarity) ? similarity : 0,
-                chunk["kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact))
+                chunk["kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact) { Reason = chunk["reason"]?.ToString() ?? string.Empty })
             .Where(chunk => chunk.Chunk.Length > 0).ToArray();
 
     public static JsonObject ToJson(RecalledChunk chunk) => new()
@@ -78,6 +129,7 @@ public static class ChunkRecall
         ["said"] = chunk.Said?.ToString("o", CultureInfo.InvariantCulture),
         ["chunk"] = chunk.Chunk,
         ["kind"] = chunk.Kind,
+        ["reason"] = chunk.Reason,
         ["similarity"] = Math.Round(chunk.Similarity, 4),
     };
 }

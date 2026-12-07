@@ -1,10 +1,10 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 
 namespace eve.Data;
 
-// The most past turns Enrich packs into one prompt, kept as the Heuristics row "recallPackedTurns" in its Threshold column,
+// The most transcripts and chunks Enrich packs into one prompt, together, kept as the Heuristics row "recallPackedTurns" in its Threshold column,
 // so it is versioned, explained and read by Enrich on every channel the next turn, with nothing republished.
 public static class RecallPackedTurns
 {
@@ -16,8 +16,8 @@ public static class RecallPackedTurns
     public const int Most = 20;
 
     public const string Text =
-        "The most past turns Enrich packs into one prompt. Noun matches come first, by how many of the prompt's nouns they share, " +
-        "then turns close in meaning, by similarity; the rest are cut and shown as cut.";
+        "The most transcripts and chunks Enrich packs into one prompt: the best of the recall list, each scored by its words, by the whole prompt " +
+        "against it, or both; the rest are cut and shown as cut.";
 
     public static string LiveQuery { get; } = RecallSetting.LiveQuery(HeuristicId);
 

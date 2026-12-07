@@ -132,9 +132,10 @@ public sealed class PackedPromptReport
         var why = new List<string> { "Why Packed" };
         if (Chunks.Count > 0)
         {
-            why.Add($"Chunks, closest first, each at least {ChunkRecall.Bar.ToString("0.00", CultureInfo.InvariantCulture)} like the prompt");
+            why.Add("Chunks, best first, each scored on the recall list by its words or the whole prompt");
             foreach (var chunk in Chunks.OrderByDescending(chunk => chunk.Similarity))
-                why.Add($"  {chunk.Similarity.ToString("0.0000", CultureInfo.InvariantCulture)} · {ChunkRecall.Day(chunk.Said)} · {chunk.Kind} · {chunk.Chunk}");
+                why.Add($"  {chunk.Similarity.ToString("0.0000", CultureInfo.InvariantCulture)} · {ChunkRecall.Day(chunk.Said)} · {chunk.Kind} · {chunk.Chunk}"
+                    + (chunk.Reason.Length > 0 ? $" · {chunk.Reason}" : string.Empty));
         }
         foreach (var selection in Selections)
         {
