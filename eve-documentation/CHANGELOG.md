@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.1204 · The question comes last in the Packed Prompt
+
+pack_prompt now packs the recalled memories first, then the instructions and when-lines, then the person's prompt last, following Anthropic's long-context guidance that the query goes after its material (EnrichPrompt.PackPrompt, packer v10). A memory now ends at its blank line, so what follows the last memory is never read into it, and the prompt's lead is read from wherever it stands (PackedMemories.Read and Lead). The decision is recorded for the dissertation as decision-the-question-comes-last. Deploy All needed; the next Smoke Test measures it. Tests 2,909, five rewritten for the new order.
+Substrate: unchanged from 1.2026.1207.900 but for a few lines.
+
 ### 2026-12-07 · Build 1.2026.1207.900 · Words searches as every page does
 
 The Words page's search was a text box with a Search button beside it; it is now the bar's one search box with its magnifier, run by Enter or the magnifier, as Transcript's is (MainWindow.xaml, MainWindow.Lexicons). Found, and not a defect: the Words page's Venn showed Wiktionary and Brown at zero only while it counted from this machine's downloads; once Data Explorer's Words is read the counts are what is imported. Desktop only; Deploy All not needed. Tests 2,909, unchanged.

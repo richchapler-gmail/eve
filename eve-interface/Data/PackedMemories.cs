@@ -63,7 +63,7 @@ public static class PackedMemories
     public static bool Holds(string? packedPrompt)
         => (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n').Any(line => Heading.IsMatch(line.Trim()));
 
-    // Each memory in the order packed, its lines up to the next heading or blank line.
+    // Each memory in the order packed, its lines up to the next heading or blank line, so what follows the last memory is not read as part of it.
     public static IReadOnlyList<PackedMemory> Read(string? packedPrompt)
     {
         var memories = new List<PackedMemory>();
@@ -81,19 +81,37 @@ public static class PackedMemories
                     new List<string>());
                 continue;
             }
-            if (open is { } reading && line.Length > 0)
-                reading.Lines.Add(line);
+            if (open is { } reading)
+            {
+                if (line.Length > 0)
+                {
+                    reading.Lines.Add(line);
+                    continue;
+                }
+                memories.Add(new PackedMemory(reading.Place, reading.Score, reading.Lines));
+                open = null;
+            }
         }
         if (open is { } last)
             memories.Add(new PackedMemory(last.Place, last.Score, last.Lines));
         return memories;
     }
 
-    // The packed prompt above its first memory: the question and the instructions in force.
+    // The packed prompt without its memories: the instructions in force and the question, wherever they stand.
     public static string Lead(string? packedPrompt)
     {
-        var lines = (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n');
-        int first = Array.FindIndex(lines, line => Heading.IsMatch(line.Trim()));
-        return (first < 0 ? string.Join("\n", lines) : string.Join("\n", lines.Take(first))).TrimEnd();
+        var kept = new List<string>();
+        bool inMemory = false;
+        foreach (string raw in (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n'))
+        {
+            string line = raw.Trim();
+            if (Heading.IsMatch(line))
+                inMemory = true;
+            else if (line.Length == 0)
+                inMemory = false;
+            if (!inMemory)
+                kept.Add(raw);
+        }
+        return string.Join("\n", kept).Trim();
     }
 }

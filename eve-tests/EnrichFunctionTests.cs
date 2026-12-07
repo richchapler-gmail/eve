@@ -263,9 +263,9 @@ public sealed class EnrichFunctionTests
     public void Text_that_is_not_an_iso_instant_is_kept_as_it_is(string text)
         => Assert.Equal(text, EnrichPrompt.FormatRecalledDatetime(text, "America/Chicago"));
 
-    // The Packed Prompt is the prompt, Analyze's time lines, then each memory under its heading, so the model reads memory as memory.
+    // The Packed Prompt is each memory under its heading, then Analyze's time lines, then the prompt last, so the model reads the question after its material.
     [Fact]
-    public void The_prompt_is_its_time_lines_then_each_memory_under_its_heading()
+    public void Each_memory_comes_first_then_the_time_lines_then_the_prompt()
     {
         var findings = new JsonObject?[]
         {
@@ -284,9 +284,9 @@ public sealed class EnrichFunctionTests
         };
 
         Assert.Equal(
-            "Ask\n\n**when**: 2026-10-12 14:00\n**when, happens**: Mon 2026-10-19 09:00\n\n"
-                + "----- Memory 1\n"
-                + "2026-10-10 18:00 UTC\nyou: A frog and moose\neve: They were in the yard",
+            "----- Memory 1\n"
+                + "2026-10-10 18:00 UTC\nyou: A frog and moose\neve: They were in the yard\n\n"
+                + "**when**: 2026-10-12 14:00\n**when, happens**: Mon 2026-10-19 09:00\n\nAsk",
             EnrichPrompt.PackPrompt("Ask", [turn], findings));
     }
 
@@ -302,7 +302,7 @@ public sealed class EnrichFunctionTests
         var result = await EnrichPrompt.EnrichCoreAsync("Ask about a frog", [Finding("when, said", "2026-10-12 14:00")], kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
 
         Assert.Equal(
-            "Ask about a frog\n\nInstructions: Do not close with a question.",
+            "Instructions: Do not close with a question.\n\nAsk about a frog",
             result["enrichedPrompt"]!.GetValue<string>());
     }
 
@@ -855,7 +855,7 @@ public sealed class EnrichFunctionTests
         var turn = new JsonObject { ["dateTime"] = "when", ["prompt"] = "hello", ["response"] = "hi" };
         var speakers = user is null ? null : new eve.Data.SpeakerNames(user, assistant!);
 
-        Assert.Equal("Ask\n\n----- Memory 1\n" + expected, EnrichPrompt.PackPrompt("Ask", [turn], speakers: speakers));
+        Assert.Equal("----- Memory 1\n" + expected + "\n\nAsk", EnrichPrompt.PackPrompt("Ask", [turn], speakers: speakers));
     }
 
     // A line break in what was said stays inside its line, and the screens read it back as it was said, spacing evened.
@@ -1033,7 +1033,8 @@ public sealed class EnrichFunctionTests
         Assert.True(eve.Data.RecallQueries.Pile([word], userId, "current", 1.0).Contains($"query_transcript(Words, {users},", StringComparison.Ordinal), equivalenceClass);
     }
 
-    // Transcripts and chunks are packed as one list, best score first, each under its place alone, the score left to the report, a chunk dated and kinded, a transcript's
+    // The memories come first and the prompt last, as long-context practice puts the question after its material, and the last memory ends at
+    // its blank line, so the prompt is not read into it. Transcripts and chunks are packed as one list, best score first, each under its place alone, the score left to the report, a chunk dated and kinded, a transcript's
     // turn before inside its memory; with nothing recalled the Packed Prompt has no memory.
     [Fact]
     public void Memories_are_packed_best_score_first_transcripts_and_chunks_together()
@@ -1045,10 +1046,12 @@ public sealed class EnrichFunctionTests
 
         string packed = EnrichPrompt.PackPrompt("what is my favorite band?", [before, turn], chunks: [older, newer]);
 
-        Assert.Equal("what is my favorite band?\n\n"
-            + "----- Memory 1\n2026-11-01 09:00 UTC · preference · Alex's favorite band is Queen.\n\n"
+        Assert.Equal("----- Memory 1\n2026-11-01 09:00 UTC · preference · Alex's favorite band is Queen.\n\n"
             + "----- Memory 2\nwhen\nyou: I like music\neve: Noted\nwhen\nyou: Concert tonight\neve: Enjoy\n\n"
-            + "----- Memory 3\n2026-12-06 09:00 UTC · preference · Alex's favorite band is the Beatles.", packed);
+            + "----- Memory 3\n2026-12-06 09:00 UTC · preference · Alex's favorite band is the Beatles.\n\n"
+            + "what is my favorite band?", packed);
+        Assert.Equal(3, eve.Data.PackedMemories.Read(packed).Count);
+        Assert.Equal("what is my favorite band?", eve.Data.PackedMemories.Lead(packed));
         Assert.False(eve.Data.PackedMemories.Holds(EnrichPrompt.PackPrompt("what is my favorite band?", null)));
     }
 
@@ -1396,11 +1399,11 @@ public sealed class EnrichFunctionTests
             EnrichEntryPoints.ShownText(shown));
     }
 
-    // The instructions in force go on one line after the prompt, the label sent once; none in force packs no line.
+    // The instructions in force go on one line before the prompt, the label sent once, so the question is last; none in force packs no line.
     [Theory]
-    [InlineData(new[] { "Be brief.", "Answer first." }, "Ask\n\nInstructions: Be brief. | Answer first.", "two instructions, one line")]
+    [InlineData(new[] { "Be brief.", "Answer first." }, "Instructions: Be brief. | Answer first.\n\nAsk", "two instructions, one line")]
     [InlineData(new string[0], "Ask", "none in force, no line")]
-    public void The_instructions_are_one_line_after_the_prompt(string[] instructions, string expected, string equivalenceClass)
+    public void The_instructions_are_one_line_before_the_prompt(string[] instructions, string expected, string equivalenceClass)
         => Assert.True(expected == EnrichPrompt.WithInstructions("Ask", instructions), equivalenceClass);
 
     // Enrich's lines are all INFO and Logs keeps WARN and ERROR, so the function writes no row.

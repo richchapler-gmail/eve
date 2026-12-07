@@ -157,8 +157,8 @@ public static class EnrichPrompt
         }
     }
 
-    // pack_prompt, private, no route and no tool. The prompt, then each instruction and when-line on a line of its own, then each memory the recall
-    // list packed, transcripts and chunks alike, best score first under "----- Memory N", its score left to the report; a turn's time on a line once,
+    // pack_prompt, private, no route and no tool. Each memory the recall list packed, then each instruction and when-line on a line of its own,
+    // then the prompt last: eve-documentation/DECISIONS.md#decision-the-question-comes-last; each memory the recall list packed is transcripts and chunks alike, best score first under "----- Memory N", its score left to the report; a turn's time on a line once,
     // then each side, so the fewest tokens still read plainly; a transcript's turns before go with it, in the
     // order said, and a benchmark whose speakers are named says them. eve-documentation/DECISIONS.md#decision-the-packed-prompt-packs-memories-in-list-order
     public static string PackPrompt(
@@ -167,11 +167,8 @@ public static class EnrichPrompt
     {
         string user = speakers?.User is { Length: > 0 } named ? OneLine(named) : "you";
         string assistant = speakers?.Assistant is { Length: > 0 } answering ? OneLine(answering) : "eve";
-        var blocks = new List<string> { prompt };
-
+        var blocks = new List<string>();
         var heads = InstructionParts(instructions).Concat(WhenLines(findings)).ToList();
-        if (heads.Count > 0)
-            blocks.Add(string.Join("\n", heads));
 
         // Each transcript with the turns before that lead into it, then each chunk, one list sorted by score; a tie keeps the order given.
         var memories = new List<(double? Score, List<string> Lines)>();
@@ -195,6 +192,10 @@ public static class EnrichPrompt
             .OrderByDescending(item => item.memory.Score ?? double.MinValue).ThenBy(item => item.index)
             .Select((item, place) => eve.Data.PackedMemories.HeadingOf(place + 1) + "\n" + string.Join("\n", item.memory.Lines));
         blocks.AddRange(ranked);
+        // What was recalled first, then the instructions, then the prompt last, as long-context practice puts the question after its material.
+        if (heads.Count > 0)
+            blocks.Add(string.Join("\n", heads));
+        blocks.Add(prompt);
 
         return string.Join("\n\n", blocks);
     }
