@@ -221,7 +221,7 @@ public sealed class PackedPromptReport
 
     private string MemoriesText(bool notPacked)
     {
-        var lines = new List<string> { $"{SentBanner}, {Packed.Trim().Length.ToString("N0", CultureInfo.InvariantCulture)} characters =====", Packed.Trim(), NotSentBanner };
+        var lines = new List<string> { $"{SentBanner}, {Packed.Trim().Length.ToString("N0", CultureInfo.InvariantCulture)} characters =====", Packed.Trim(), string.Empty, NotSentBanner };
         var selections = Selections.ToDictionary(selection => selection.Place);
         if (Memories.Count == 0)
             lines.Add("Nothing was packed.");

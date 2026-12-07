@@ -1049,7 +1049,7 @@ public sealed class EnrichFunctionTests
         };
 
         Assert.Equal(
-            $"===== Packed Prompt: sent to the model, {packed.Length:N0} characters =====\n" + packed + "\n===== Not sent to the model =====\n"
+            $"===== Packed Prompt: sent to the model, {packed.Length:N0} characters =====\n" + packed + "\n\n===== Not sent to the model =====\n"
             + "Memory 1 (score: 0.9000), chunk: Word Score 0.9000 by dogs 1\n"
             + "Memory 2 (score: 0.7000), transcript: prompt 0.7000",
             eve.Data.PackedPromptReport.Of(packed, recall.ToJsonString()).Text());

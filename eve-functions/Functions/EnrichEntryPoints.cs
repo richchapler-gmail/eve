@@ -118,7 +118,7 @@ public sealed class EnrichEntryPoints
         sections.Add(JsonKinds.StringOrNull(shown["report"]) is { Length: > 0 } report
             ? new List<string> { report }
             : eve.Data.PackedTable.Holds(enriched) ? new List<string> { "Packed Prompt", eve.Data.PackedTable.AsPlainLines(enriched) }
-            : new List<string> { $"{eve.Data.PackedPromptReport.SentBanner}, {enriched.Trim().Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} characters =====", enriched.Trim(), eve.Data.PackedPromptReport.NotSentBanner });
+            : new List<string> { $"{eve.Data.PackedPromptReport.SentBanner}, {enriched.Trim().Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} characters =====", enriched.Trim(), string.Empty, eve.Data.PackedPromptReport.NotSentBanner });
         var timing = new List<string>();
         if (shown["totalMs"] is not null)
             timing.Add($"Took {shown["totalMs"]} ms");

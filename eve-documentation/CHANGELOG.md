@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.624 · A blank line before Not Sent
+
+A follow-up on 1.2026.1207.559, on the same branch: the "===== Not sent to the model =====" banner stands a blank line under the Packed Prompt, in enrich_prompt's text and its instructions-only form (PackedPromptReport, EnrichEntryPoints.ShownText). Deploy All needed with 559's. Tests 2,895, one rewritten.
+Substrate: unchanged from 1.2026.1207.559 but for two lines.
+
 ### 2026-12-07 · Build 1.2026.1207.559 · The Packed Prompt packs each memory under its place and score, and says what the model was sent
 
 Follows #9 (1.2026.1206.2134), which made recall one list of transcripts and chunks but still packed them two ways, chunks as a Chunks block newest first and transcripts as a table, and showed each turn's old Word Sum rather than the score the list packed it by. pack_prompt now writes every memory the list packed, best score first, each under "----- Memory N (score: X)", a chunk as one dated, kinded line and a transcript as a line per side with its turns before above it (EnrichPrompt.PackPrompt, PackedMemories, packer v9). enrich_prompt's text and the Run page show the Packed Prompt word for word under "===== Packed Prompt: sent to the model, N characters =====", and everything else, why each memory was packed, the closest left out and the timings, under "===== Not sent to the model =====" (PackedPromptReport, EnrichEntryPoints.ShownText, MainWindow.RunReview, whose boxes now read Memory N and score). Every reader still reads v8 and v7 prompts; ChunkRecall.Block, which nothing writes now, is gone. Found: in a chat that calls enrich_prompt the whole tool text is in the chat's context, so there the banner marks what a run's model is sent, not what the chat pays for. Deploy All needed. Tests: one added and one replaced, five rewritten for the new form; 2,894 before, 2,895 after, GitHub built and ran them.
