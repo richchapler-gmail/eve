@@ -90,6 +90,8 @@ public static class GovernanceAudit
         return values.Where(value => !value.All(character => character is '0' or '-')).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
+    public static bool IsLicense(string path) => System.IO.Path.GetFileNameWithoutExtension(path.Replace('\\', '/')).Equals("LICENSE", StringComparison.OrdinalIgnoreCase);
+
     public static bool IsSkipped(string path) => SkippedFolders.Any(folder => path.Replace('\\', '/').StartsWith(folder, StringComparison.OrdinalIgnoreCase));
 
     // One file's findings in every category; a private value is matched without regard to case and named only by its kind.
@@ -105,8 +107,10 @@ public static class GovernanceAudit
             if (line.Contains(FixtureMark, StringComparison.Ordinal))
                 continue;
 
+            // A license names its copyright holder by law, and the owner has agreed his name stands there.
+            bool copyright = IsLicense(path) && line.TrimStart().StartsWith("Copyright", StringComparison.OrdinalIgnoreCase);
             foreach (string value in privateValues)
-                if (line.Contains(value, StringComparison.OrdinalIgnoreCase))
+                if (!copyright && line.Contains(value, StringComparison.OrdinalIgnoreCase))
                     findings.Add(new(Privacy, where, "a value from appsettings.local.json"));
 
             foreach (Match match in Email.Matches(line))

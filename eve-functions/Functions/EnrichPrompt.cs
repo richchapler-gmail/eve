@@ -348,7 +348,8 @@ public static class EnrichPrompt
                     .Select(term => (Noun: JsonKinds.PythonText(term["word"]).Trim(), Similarity: Similarity(term["similarity"]) ?? 0, Weight: Similarity(term["weight"]) ?? 0))
                     .ToList();
                 double whole = weighed.GroupBy(term => term.Noun, StringComparer.Ordinal).Sum(group => group.Max(term => term.Weight));
-                wordScore = whole > 0 ? Math.Round(wordSum / whole, 4) : 0;
+                // Each part was rounded before it was added, so the sum can pass the whole by a hair; a Word Score is never more than 1.
+                wordScore = whole > 0 ? Math.Round(Math.Min(1, wordSum / whole), 4) : 0;
                 wordsBy = eve.Data.RecallList.WordsBy(weighed.Select(term => (term.Noun, term.Similarity)));
             }
             entries.Add(eve.Data.RecallList.Transcript(turnId, wordScore, wordsBy, promptTurns.TryGetValue(turnId, out double close) ? close : null));
