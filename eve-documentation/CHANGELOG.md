@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-08 · Build 1.2026.1208.1005 · ⚠️ get_citation: the exact exchange behind a memory, on demand
+### 2026-12-08 · Build 1.2026.1208.1010 · ⚠️ get_citation: the exact exchange behind a memory, on demand
 
 A big change, alone: a new function and a new MCP tool. get_citation takes a memory's words as the Packed Prompt gave them, or a turn's id, and returns the caller's own exchanges that hold them, newest first, at most three, each with its turn, time, what was asked and what eve answered; the person is named from the token, never the body, and the words are quoted into the query, never spliced (Data/Citations, eve-functions GetCitation and GetCitationFunctions, Program). The gateway's template gains its schema, operation and tool, and the MCP step checks for it (Deploy/azure-api-management-mcp-server.json, DeployApiManagementMcpServer.ToolNames). DECISIONS gains decision-a-citation-is-asked-for-never-packed; BACKLOG's get_citation item leaves the list. Needs Deploy All. Tests 2,946 to 2,947.
 Substrate: Azure, one function and one MCP tool more.
