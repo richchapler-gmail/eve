@@ -1007,7 +1007,8 @@ public static class EnrichPrompt
             string lookupQuery = packQuery;
             // The prompt's metadata, Analyze's when-lines, is not packed: the turns carry their own times. eve-documentation/DECISIONS.md#decision-enrich-prompt-is-the-one-enrichment
             // The person's own name on their side of each memory, read from their turns, since a chat sends no name with the prompt.
-            string? personName = read.Said.Values.Select(turn => turn.UserName).FirstOrDefault(name => name.Length > 0);
+            // A recorded name can carry the sign-in after it, "Alex Doe (alex@example.com)"; the name alone is what a memory needs.
+            string? personName = read.Said.Values.Select(turn => eve.Data.PackedMemories.NameOnly(turn.UserName)).FirstOrDefault(name => name.Length > 0);
             string enriched = PackPrompt(original, packed, null, timeZone, instructions, speakers, chunks, personName);
             clock.Mark(StepEnrich, started, new JsonObject
             {

@@ -11,10 +11,11 @@
                  carries a bool rather than a Brush. -->
             <local:AlternateRowBackgroundConverter x:Key="AlternateRowBackground" />
             <local:ChunkKindBrushConverter x:Key="ChunkKindBrush" />
-            <!-- One chunk as a pill, its kind written small before it and its fill by kind, its vector on its hover; one template for both speakers. -->
+            <!-- One chunk as a pill, its kind written small before it and its fill by kind, its vector on its hover; one template for both speakers.
+                 One line, cut with an ellipsis where its column ends, the whole chunk in the box's overlay. -->
             <DataTemplate x:Key="ChunkPillTemplate">
                 <Border Background="{Binding Kind, Converter={StaticResource ChunkKindBrush}}" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="9" Padding="7,0" ToolTipService.ToolTip="{Binding Tip}">
-                    <TextBlock FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="Black" TextWrapping="Wrap">
+                    <TextBlock FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="Black" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
                         <Run Text="{Binding Kind}" Foreground="{StaticResource HintBrush}" /><Run Text=" " /><Run Text="{Binding Chunk}" />
                     </TextBlock>
                 </Border>
@@ -1653,7 +1654,7 @@
                                             <!-- The chunks, a pill each wrapping across the box and scrolling inside it past 280; each pill's hover shows its vector's first numbers. -->
                                             <ScrollViewer Grid.Column="1" Visibility="{Binding PromptChunksVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
                                                 <ItemsControl ItemsSource="{Binding PromptChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
-                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
                                             </ScrollViewer>
                                             <ScrollViewer Grid.Column="1" Visibility="{Binding PromptSummaryTextVisibility}" Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding PromptSummaryDisplay}" Foreground="{Binding PromptSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
@@ -1721,7 +1722,7 @@
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding ResponseSummarizingVisibility}" />
                                             <ScrollViewer Grid.Column="1" Visibility="{Binding ResponseChunksVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
                                                 <ItemsControl ItemsSource="{Binding ResponseChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
-                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
                                             </ScrollViewer>
                                             <ScrollViewer Grid.Column="1" Visibility="{Binding ResponseSummaryTextVisibility}" Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding ResponseSummaryDisplay}" Foreground="{Binding ResponseSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>

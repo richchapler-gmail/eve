@@ -430,6 +430,16 @@ public sealed class ConfigureTabTests
         Assert.Equal((expected, width), (string.Join("|", arranged.X), arranged.Width));
     }
 
+    // In columns every pill is the same width, two to a line, the third starting the next line, however short or long each is.
+    [Fact]
+    public void PillsInColumnsAreTheSameWidthTwoToALine()
+    {
+        var placed = WrapLayout.InColumns([15, 15, 15], available: 104, columns: 2, columnGap: 4, rowGap: 3);
+
+        Assert.Equal(new[] { (0.0, 0.0, 50.0), (54.0, 0.0, 50.0), (0.0, 18.0, 50.0) }, placed.Items.Select(item => (item.X, item.Y, item.Width)));
+        Assert.Equal(33, placed.Height);
+    }
+
     // An empty list of pills takes no room.
     [Fact]
     public void AnEmptyListTakesNoRoom()

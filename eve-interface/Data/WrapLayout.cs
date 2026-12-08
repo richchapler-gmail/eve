@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace eve.Data;
@@ -42,5 +42,28 @@ public static class WrapLayout
         }
 
         return new Arrangement(placed, widest, items.Count == 0 ? 0 : y + lineHeight);
+    }
+
+    // The same width for every item, columns of them across the line, so items read as a grid and a long one is cut rather than given a line.
+    public static double ColumnWidth(double available, int columns, double columnGap)
+        => Math.Max(0, (available - columnGap * (columns - 1)) / columns);
+
+    public static Arrangement InColumns(IReadOnlyList<double> heights, double available, int columns, double columnGap, double rowGap)
+    {
+        double width = ColumnWidth(available, columns, columnGap);
+        var placed = new List<ItemPlacement>(heights.Count);
+        double y = 0, lineHeight = 0;
+        for (int index = 0; index < heights.Count; index++)
+        {
+            int column = index % columns;
+            if (column == 0 && index > 0)
+            {
+                y += lineHeight + rowGap;
+                lineHeight = 0;
+            }
+            placed.Add(new ItemPlacement(index, column * (width + columnGap), y, width, heights[index]));
+            lineHeight = Math.Max(lineHeight, heights[index]);
+        }
+        return new Arrangement(placed, available, heights.Count == 0 ? 0 : y + lineHeight);
     }
 }

@@ -857,6 +857,13 @@ public sealed class EnrichFunctionTests
         Assert.Equal("----- Memory 1 " + expected + "\n\nAsk", EnrichPrompt.PackPrompt("Ask", [turn], speakers: speakers));
     }
 
+    // A recorded name that carries its sign-in in parentheses is packed as the name alone.
+    [Theory]
+    [InlineData("Alex Doe (alex@example.com)", "Alex Doe")] // a name with its sign-in
+    [InlineData("Alex Doe", "Alex Doe")] // a name alone
+    public void A_name_is_packed_without_its_sign_in(string recorded, string packed)
+        => Assert.Equal(packed, eve.Data.PackedMemories.NameOnly(recorded));
+
     // A chat sends no name, so the person's side of each memory carries the name their turns were recorded with, where one was.
     [Fact]
     public void A_memory_names_the_person_from_their_turns()

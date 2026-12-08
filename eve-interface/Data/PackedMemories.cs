@@ -64,6 +64,14 @@ public static class PackedMemories
     // One side of a turn on one line, so line breaks in what was said become single spaces.
     public static string Side(string who, string said) => $"{OneLine(who)}: {OneLine(said)}";
 
+    // A display name without the sign-in some carry after it in parentheses.
+    public static string NameOnly(string? name)
+    {
+        string text = OneLine(name);
+        int open = text.IndexOf(" (", StringComparison.Ordinal);
+        return open > 0 && text.EndsWith(')') ? text[..open] : text;
+    }
+
     public static string OneLine(string? text) => string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     public static bool Holds(string? packedPrompt)
