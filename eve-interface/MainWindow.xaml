@@ -1101,6 +1101,24 @@
                         </controls:ColumnPanel>
                         <TextBlock Text="App" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" Margin="0,10,0,4" />
                         <controls:ColumnPanel ColumnGap="8">
+                        <Border Background="{StaticResource CalloutBrush}" BorderBrush="{StaticResource CalloutBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,6">
+                            <Grid ColumnSpacing="10" RowSpacing="2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" MinWidth="170" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Assistant Name" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" x:Name="AssistantNameTextBox" HorizontalAlignment="Stretch" PlaceholderText="eve" MaxLength="24" LostFocus="AssistantNameTextBox_LostFocus" />
+                                <TextBlock
+                                    Grid.Row="1" Grid.ColumnSpan="2"
+                                    Text="The name the header shows above memory-as-a-service. Blank is eve."
+                                    FontSize="{StaticResource HintFontSize}" Opacity="0.65" Foreground="Black" TextWrapping="Wrap" />
+                            </Grid>
+                        </Border>
                         <!-- On or off is the only choice, so a check box rather than a typed field; it travels with the next desktop turn. -->
                         <Border Background="{StaticResource CalloutBrush}" BorderBrush="{StaticResource CalloutBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,6">
                             <StackPanel Spacing="2">

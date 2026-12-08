@@ -81,6 +81,7 @@ public sealed partial class MainWindow : Window
         this.InitializeComponent();
         LogDetailResizeBar.Target = LogDetailBorder;
         ShowLogDetailHeading(LogDetailEmpty, chosen: false);
+        ShowAssistantName();
 
         // Held until the log's sink is attached, then sent with the rest.
         if (eve.Diagnostics.CrashRecord.TakeLast() is { } crash)
