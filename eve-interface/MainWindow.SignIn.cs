@@ -206,6 +206,9 @@ public sealed partial class MainWindow
             case AppTab.Cache:
                 await RunFooterActivityAsync("Cache", "Reading the embedding cache", () => RefreshCacheAsync());
                 break;
+            case AppTab.Chunks:
+                await RunFooterActivityAsync("Chunks", "Reading the chunks", () => RefreshChunksAsync());
+                break;
             case AppTab.Questions:
                 await RunFooterActivityAsync("Questions", "Reading the questions", () => RefreshQuestionsAsync());
                 break;
