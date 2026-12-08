@@ -418,6 +418,15 @@ public sealed class PurgeMemoryTests
     public void BackfillEstimatesTheTurnsAndTheirCost(int turns, string expected)
         => Assert.Equal(expected, eve.Purge.SummaryBackfill.Estimate(turns));
 
+    // A backfill's progress counts what was sent and what has landed, and the landed count reads only summaries written since it began.
+    [Fact]
+    public void BackfillProgressCountsSentAndSummarized()
+    {
+        Assert.Equal("Sent 25 of 25 | Summarized 7 of 25: elapsed 1:12s", eve.Purge.SummaryBackfill.Progress(25, 7, 25, TimeSpan.FromSeconds(72)));
+        string query = eve.Purge.SummaryBackfill.LandedQuery(["t1", "t2"], new DateTimeOffset(2026, 12, 7, 18, 0, 0, TimeSpan.FromHours(-6)));
+        Assert.Contains("TranscriptId in (\"t1\", \"t2\") and Author == \"TurnSummary\" and ingestion_time() >= datetime(2026-12-08T00:00:00Z)", query, StringComparison.Ordinal);
+    }
+
     // The status line follows the status standard: a count as n of m, a failure only when there is one, then the time taken.
     [Theory]
     [InlineData(0, "Backfilling 23 of 312: elapsed 1:41s")]   // nothing failed: no failure part

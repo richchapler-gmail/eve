@@ -49,6 +49,16 @@ public static class SummaryBackfill
             .OrderBy(turn => turn.Timestamp)
             .ToArray();
 
+    // How many of the sent turns have their turn summary yet: rows landed since the backfill began, so an old summary does not count.
+    public static string LandedQuery(IEnumerable<string> turnIds, DateTimeOffset since)
+        => $"{EveTables.Chunks} | where TranscriptId in ({string.Join(", ", turnIds.Select(KustoText.Quote))})"
+            + $" and Author == {KustoText.Quote(TranscriptLanes.TurnSummaryAuthor)} and ingestion_time() >= datetime({since.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ})"
+            + " | summarize Landed = dcount(TranscriptId)";
+
+    // "Sent 25 of 25 | Summarized 7 of 25: elapsed 1:12s", the line under the progress bar.
+    public static string Progress(int sent, int landed, int total, TimeSpan elapsed)
+        => $"Sent {sent} of {total} | Summarized {landed} of {total}: elapsed {eve.Deploy.DeployRunProgress.ElapsedClock(elapsed)}s";
+
     // The status line, as the status standard writes one: "Backfilling 23 of 312: 1 failed, elapsed 1:41s".
     public static string Status(int sent, int total, int failed, TimeSpan elapsed)
     {

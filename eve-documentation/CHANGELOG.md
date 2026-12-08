@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.1825 · Backfill's progress where it was started, with Cancel
+
+A follow-up on #31. A backfill shows a progress bar under its button with "Sent 25 of 25 | Summarized 7 of 25: elapsed 1:12s" and a Cancel button beside it: sending fills the first half, and the second half fills as each turn's summary lands, read every five seconds from Chunks since the backfill began, until all are in, Cancel is pressed or ten minutes pass. Before, it said "sent" in seconds and nothing more while the summarizing ran on for minutes (SummaryBackfill.LandedQuery, Progress, MainWindow.Backfill, MainWindow.xaml). Desktop only. Tests 2,920, one added.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-07 · Build 1.2026.1207.1820 · Check for Updates turns while it looks
 
 The status bar said "Checking for updates", but far from the icon pressed; the icon now turns, once a second, from the press until the look answers, so the answer to the press is where the press was (MainWindow.xaml, MainWindow.Update). Desktop only. Tests 2,919.
