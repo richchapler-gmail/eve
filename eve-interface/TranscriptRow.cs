@@ -202,7 +202,7 @@ public sealed class TranscriptRow
     public string ScoresDisplay => ScoreRows.Count > 0 ? string.Empty : TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
     public Visibility ScoresVisibility => ScoreRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ScoresEmptyVisibility => ScoreRows.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
-    public string ScoresText => string.Join("\n", ScoreRows.Select(row => $"{row.Name}  {row.Kind}: {row.Pulled}  {row.Text}"));
+    public string ScoresText => string.Join("\n", ScoreRows.Select(row => $"{row.Name}  {(row.Tier.Length > 0 ? row.Tier + " " : string.Empty)}{row.Kind}: {row.Pulled}  {row.Text}"));
 
     // Each side's chunks as text, a line each, for the box's overlay.
     public string PromptChunksText => string.Join("\n", PromptChunks.Select(chunk => $"{chunk.Kind}  {chunk.Chunk}"));
@@ -251,6 +251,11 @@ public sealed class TranscriptRow
 // what it pulled, its kind and its first words.
 public sealed record ScoreRowView(string Name, double BarWidth, Brush Bar, string Text, string Kind, string Pulled)
 {
+    // Recall reads Bronze chunks alone until it reads Silver, so every chunk it weighs is Bronze; a transcript has no tier.
+    public string Tier => Kind == "transcript" ? string.Empty : ChunkTiers.Bronze;
+    public Microsoft.UI.Xaml.Visibility TierVisibility => Tier.Length > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+    public Brush TierBrush => ChunkTierBrushConverter.Of(Tier);
+
     public const double FullBar = 160;
     private const int PulledLength = 60;
 
