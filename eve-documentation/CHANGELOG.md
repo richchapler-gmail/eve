@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-08 · Build 1.2026.1208.717 · Chunks counted on their label, the legend in the order steps ran, and plain step names
+### 2026-12-08 · Build 1.2026.1208.722 · Chunks counted on their label, the legend in the order steps ran, and plain step names
 
 A follow-up on #34, on its branch. A chunks box's count moves to its label, "└ Chunks (11)", so the box keeps its width (TranscriptRow, MainWindow.xaml). The timeline's legend lists each lane's steps in the order they ran, as the chart draws them, so a name is found without telling colours apart, and its second lane is named Async, about as wide as Real-Time (Controls/TimelineChart, TurnTimingAnalysis). Two enrich_prompt steps are renamed to say what they do: "recall similar turns" is the ranking, now "rank turns", as the rank_turns function is named, and "recall turns", which parses the prompt and embeds its words, is now "parse and embed words" (eve-functions EnrichPrompt, Providers/EnrichClient); turns kept before keep their old names. BACKLOG gains four of the owner's asks: Deploy All and Run told what changed, Governance statistics, and a backfill leaving a Logs record. Needs Deploy All. Tests 2,935.
 Substrate: unchanged but for a few lines.

@@ -544,7 +544,7 @@ public class EnrichClientTests
 
         Assert.Equal(2, lines.Count);
 
-        Assert.StartsWith("Enrich 1. recall turns", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("Enrich 1. parse and embed words", lines[0], StringComparison.Ordinal);
         Assert.StartsWith("Enrich 2. pack prompt", lines[1], StringComparison.Ordinal);
 
         Assert.Contains("past-1 score=2 shared=[frog, moose]", lines[0], StringComparison.Ordinal);
