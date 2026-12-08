@@ -171,6 +171,18 @@ public sealed class TranscriptRow
     // Says which of the two empty cases this is, rather than leaving a blank where a value goes.
     public string PackedPromptEmptyText => TranscriptPlaceholders.PackedPromptMissing(!string.IsNullOrEmpty(PackerVersion));
 
+    // Each memory recall weighed, packed or the next left out, a bar its score long beside what it scored by words and by meaning; read from the
+    // Why text the turn keeps, so the scores are seen at a glance and the arithmetic is in Why.
+    public IReadOnlyList<ScoreRowView> ScoreRows => RecallScoreLines.Read(Halves.NotSent).Select(ScoreRowView.Of).ToList();
+    public string ScoresDisplay => ScoreRows.Count > 0 ? string.Empty : TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
+    public Visibility ScoresVisibility => ScoreRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ScoresEmptyVisibility => ScoreRows.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+    public string ScoresText => string.Join("\n", ScoreRows.Select(row => $"{row.Name}  {row.Text}"));
+
+    // Each side's chunks as text, a line each, for the box's overlay.
+    public string PromptChunksText => string.Join("\n", PromptChunks.Select(chunk => $"{chunk.Kind}  {chunk.Chunk}"));
+    public string ResponseChunksText => string.Join("\n", ResponseChunks.Select(chunk => $"{chunk.Kind}  {chunk.Chunk}"));
+
     public string WhyPackedDisplay => Halves.NotSent is { Length: > 0 } why ? why : TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
     public Brush WhyPackedForeground => Halves.NotSent.Length > 0 ? PackedBrush : LabelBrush;
 
@@ -208,4 +220,25 @@ public sealed class TranscriptRow
     // pixelsPerSecond is the page's one scale, so two rows' bars compare by eye.
     public static TranscriptRow From(TranscriptExchange exchange, double pixelsPerSecond, TimeSpan? usualSummarizing = null) =>
         new(exchange, pixelsPerSecond, usualSummarizing);
+}
+
+// One score line on the Transcript page: whose it is, a bar its score long, packed in the box blue and left out in grey, and its numbers.
+public sealed record ScoreRowView(string Name, double BarWidth, Brush Bar, string Text)
+{
+    public const double FullBar = 160;
+
+    public static ScoreRowView Of(RecallScoreLine line) => new(
+        line.Name,
+        System.Math.Clamp(line.Score, 0, 1) * FullBar,
+        line.Packed ? StyleBrushes.Named("BoxBrush") : StyleBrushes.Named("BarBorderBrush"),
+        string.Join(" · ", new[]
+        {
+            line.Score.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+            line.Packed ? $"from {line.Won}" : line.Won,
+            $"words {Score(line.Words)}",
+            $"meaning {Score(line.Meaning)}",
+            line.What,
+        }));
+
+    private static string Score(double? value) => value is double number ? number.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "not kept";
 }

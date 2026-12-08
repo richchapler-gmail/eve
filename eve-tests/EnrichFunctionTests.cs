@@ -1163,6 +1163,35 @@ public sealed class EnrichFunctionTests
     public void A_kept_report_reads_back_as_what_was_sent_and_why(string kept, string sent, string notSent)
         => Assert.Equal((sent, notSent), eve.Data.PackedPromptReport.Halves(kept));
 
+    // Not Sent's scores read back from the kept text, each memory packed and each left out a line, so the Transcript page draws them.
+    [Fact]
+    public void Each_memorys_scores_are_read_back_from_not_sent()
+    {
+        string notSent = "How memories were picked: every past conversation and every saved fact got a score from 0 to 1.\n\n"
+            + "Memory 1, a past conversation: score 0.5963, from its words\n"
+            + "  Its words: Each of your words was matched to the closest word in this memory. Added up, the matches came to 14.0343 out of a possible 23.5339.\n"
+            + "  14.0343 ÷ 23.5339 = 0.5963\n"
+            + "    diagonal matched \"diagonal\" exactly in what you said: 1.000 × 3.9218 = 3.9218\n"
+            + "  Its meaning: 0.5242\n\n"
+            + "Memory 2, a past conversation: score 0.5783, from its words\n"
+            + "  Its words: 13.6091 ÷ 23.5339 = 0.5783\n"
+            + "  Its meaning: 0.4457\n\n"
+            + "Memory 3, a saved fact: score 0.5800, from its words\n"
+            + "  Its words: 0.5800, closest words times 1\n"
+            + "  Its meaning: 0.1521\n\n"
+            + "Not packed, the next 1:\n"
+            + "  0.5421, a saved fact from 2026-12-08 12:46 UTC: \"Alex wants the legend aligned.\"; words 0.3755, meaning 0.5421; past the 3 packed\n"
+            + "----------------------------\nTook 11069 ms";
+
+        Assert.Equal(new[]
+        {
+            new eve.Data.RecallScoreLine("Memory 1", true, 0.5963, 0.5963, 0.5242, "its words", "a past conversation"),
+            new eve.Data.RecallScoreLine("Memory 2", true, 0.5783, 0.5783, 0.4457, "its words", "a past conversation"), // a sum on its own line
+            new eve.Data.RecallScoreLine("Memory 3", true, 0.58, 0.58, 0.1521, "its words", "a saved fact"),
+            new eve.Data.RecallScoreLine("Not packed", false, 0.5421, 0.3755, 0.5421, "past the 3 packed", "Alex wants the legend aligned."),
+        }, eve.Data.RecallScoreLines.Read(notSent));
+    }
+
     // A run stored before its recall record kept its chunks still shows them, read back from the Packed Prompt's Chunks block.
     [Fact]
     public void A_packed_prompts_chunks_are_read_back_from_its_chunks_block()

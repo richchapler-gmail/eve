@@ -29,21 +29,22 @@ public sealed class TimelineChart : UserControl
     private static readonly SKColor RuleColour = new(0xE5, 0xE7, 0xEB);
 
     // A UserControl draws no Background of its own, so the white is a Border round the chart.
-    private readonly Border _frame = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.White), CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 6, 8, 6) };
+    private const double FramePadding = 6;
+    private readonly Border _frame = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.White), CornerRadius = new CornerRadius(4), Padding = new Thickness(8, FramePadding, 8, FramePadding) };
 
     public TimelineChart() => Content = _frame;
 
-    // The lanes' names in a column of their own, then each stretch of the clock as a chart at its own scale, a comic's double slash and the time
-    // cut out between them; under them a legend line per lane, starting where the charts start.
+    // Each stretch of the clock as a chart at its own scale, a comic's double slash and the time cut out between them, and under each chart, on one
+    // line, the legend of the steps it draws in the order they ran; the lanes' names are TimelineLaneNames', beside the box as every label is.
     private void Draw()
     {
         if (Timeline is not { } timeline || timeline.Rows.All(row => row.Steps.Count == 0))
         {
             _frame.Child = new TextBlock
             {
-                Text = string.Join(" | ", (Timeline?.Rows ?? []).Select(row => row.Title)),
-                FontSize = StyleSizes.Hint,
-                Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black),
+                Text = "nothing timed",
+                FontSize = StyleSizes.ChartLabel,
+                Foreground = new SolidColorBrush(Microsoft.UI.Colors.DimGray),
             };
             return;
         }
@@ -54,7 +55,6 @@ public sealed class TimelineChart : UserControl
             colours[step] = index;
         var stretches = timeline.Stretches();
         var grid = new Grid { ColumnSpacing = 0, RowSpacing = 2 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         for (int index = 0; index < stretches.Count; index++)
         {
             if (index > 0)
@@ -62,56 +62,35 @@ public sealed class TimelineChart : UserControl
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         }
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        grid.Children.Add(LaneNames(timeline.Rows));
         for (int index = 0; index < stretches.Count; index++)
         {
-            int column = 1 + index * 2;
+            int column = index * 2;
+            var stretch = stretches[index];
             if (index > 0)
             {
-                var slash = DoubleSlash(TurnTimingAnalysis.Short(stretches[index].FromMs - stretches[index - 1].ToMs));
+                var slash = DoubleSlash(TurnTimingAnalysis.Short(stretch.FromMs - stretches[index - 1].ToMs));
                 Grid.SetColumn(slash, column - 1);
                 grid.Children.Add(slash);
             }
-            var chart = Stretch(timeline, stretches[index], colours);
+            var chart = Stretch(timeline, stretch, colours);
             Grid.SetColumn(chart, column);
             grid.Children.Add(chart);
-        }
 
-        // A legend line per lane with steps, in the lanes' order, its swatches starting where the charts start and in the order the steps ran, so
-        // each name is found where its piece is without telling colours apart.
-        int line = 1;
-        foreach (var row in timeline.Rows.Where(row => row.Steps.Count > 0))
-        {
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var legend = ChartPalette.Legend(row.Steps.OrderBy(step => step.StartMs)
+            var legend = ChartPalette.Legend(timeline.Rows.SelectMany(row => row.Steps)
+                .Where(step => step.StartMs >= stretch.FromMs && step.StartMs < stretch.ToMs).OrderBy(step => step.StartMs)
                 .Select(step => ($"{step.Name} {TurnTimingAnalysis.Seconds(step.Ms)}", colours[step])), StyleSizes.ChartLabel);
-            Grid.SetRow(legend, line);
-            Grid.SetColumn(legend, 1);
-            Grid.SetColumnSpan(legend, grid.ColumnDefinitions.Count - 1);
+            Grid.SetRow(legend, 1);
+            Grid.SetColumn(legend, column);
             grid.Children.Add(legend);
-            line++;
         }
         _frame.Child = grid;
     }
 
-    // The lanes' names, right-aligned against the charts, each the height of its lane, with the axis' height left under them.
-    private static FrameworkElement LaneNames(IReadOnlyList<TimelineRow> rows)
-    {
-        var names = new StackPanel { Margin = new Thickness(0, 0, 8, AxisHeight) };
-        foreach (var row in rows)
-            names.Children.Add(new TextBlock
-            {
-                Text = row.Title,
-                Height = RowHeight,
-                FontSize = StyleSizes.ChartLabel,
-                Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black),
-                HorizontalAlignment = HorizontalAlignment.Right,
-                TextAlignment = TextAlignment.Right,
-                Padding = new Thickness(0, 3, 0, 0),
-            });
-        return names;
-    }
+    // Where the first lane starts inside the white box and how tall each is, so TimelineLaneNames sets each name level with its lane.
+    public const double LanesTop = FramePadding;
+    public const double LaneHeight = RowHeight;
 
     // A comic's double slash across the lanes, and under it how much of the clock was cut out.
     private static FrameworkElement DoubleSlash(string cut)
@@ -167,7 +146,7 @@ public sealed class TimelineChart : UserControl
                 {
                     MinLimit = 0,
                     MaxLimit = Math.Max(1, stretch.ToMs - stretch.FromMs),
-                    Labeler = ms => Tick(start, stretch, ms),
+                    Labeler = ms => Tick(start, ms),
                     LabelsPaint = new SolidColorPaint(SKColors.DimGray),
                     TextSize = StyleSizes.ChartLabel - 1,
                     SeparatorsPaint = new SolidColorPaint(RuleColour),
@@ -190,14 +169,9 @@ public sealed class TimelineChart : UserControl
         };
     }
 
-    // A tick on a stretch's axis as a plain clock, 6:53; a stretch under two minutes long has one clock at its start and seconds after it, +2 s,
-    // since every tick would read the same minute.
-    private static string Tick(DateTimeOffset start, TimelineStretch stretch, double ms)
-    {
-        if (stretch.ToMs - stretch.FromMs >= 120_000 || ms <= 0)
-            return DisplayClock.InZone(start.AddMilliseconds(ms)).ToString("h:mm", System.Globalization.CultureInfo.InvariantCulture);
-        return "+" + TurnTimingAnalysis.Short((long)ms).Replace(".0 s", " s");
-    }
+    // A tick on a stretch's axis as minutes and seconds of the clock, 51:29.
+    private static string Tick(DateTimeOffset start, double ms)
+        => DisplayClock.InZone(start.AddMilliseconds(ms)).ToString("mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
     // One piece of one row: its length on that row and nothing on the other, so every row stacks only its own pieces; a wait is unfilled and unnamed.
     private static ISeries Piece(int rowCount, int row, long ms, SKColor? colour, string name)
