@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.1156 · The assistant's name, chosen on Configure
+
+Configure's App group has an Assistant Name box; the header shows the name chosen there above memory-as-a-service, eve until one is chosen, and a blank box goes back to eve (Providers/ConfigureSettingsStore, MainWindow.Configure, MainWindow.xaml). The name is this computer's setting and changes the header alone; what eve calls herself in a chat is left in BACKLOG. The standard "Her name is eve" now says the header shows the chosen name. Desktop only. Tests 2,947 to 2,948.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-08 · Build 1.2026.1208.1148 · A Chunks page under Data, showing the medallion
 
 Chunks sits beside Transcript and Graph under Operational: every chunk a row on the standard table, its tier a badge in the tier's colour, Bronze as each turn made it and Silver as Fold chunks folded it, with its kind, words, how many times and when it was last said and how many turns it came from, newest first; Chunk's heading is the search and the footer counts each tier, "Bronze 1,087 | Silver 640 | Gold 0" (Data/ChunkTiers, MainWindow.Chunks, MainWindow.xaml, AppTab). Pressing a chunk for its exchanges and Confirm to Gold are left in BACKLOG. Desktop only. Tests 2,945 to 2,947.

@@ -25,6 +25,11 @@ public sealed class ConfigureSettingsStore
     // Minutes without a turn that end the app's thread: eve-documentation/DECISIONS.md#decision-a-thread-ends-after-an-idle-gap-that-defaults-to-thirty-minutes
     public const string ThreadIdleMinutesKey = "configure:threadIdleMinutes";
 
+    // The name the console's header shows; blank is eve, so a cleared box never leaves the header empty.
+    public const string AssistantNameKey = "configure:assistantName";
+    public const string DefaultAssistantName = "eve";
+    public const int MostAssistantNameCharacters = 24;
+
     // A day is the longest gap a thread may span, so a forgotten window cannot carry a thread for weeks.
     public const int MinimumThreadIdleMinutes = 1;
     public const int MaximumThreadIdleMinutes = 1440;
@@ -56,6 +61,17 @@ public sealed class ConfigureSettingsStore
     }
 
     public string SpeakerTimeZoneText => SpeakerTimeZone;
+
+    public string AssistantName => Trimmed(_read(AssistantNameKey)) ?? DefaultAssistantName;
+
+    public SettingSaveResult SaveAssistantName(string raw)
+    {
+        string name = Trimmed(raw) ?? DefaultAssistantName;
+        if (name.Length > MostAssistantNameCharacters)
+            return SettingSaveResult.Refused($"A name is at most {MostAssistantNameCharacters} characters; {name.Length} was not saved.");
+        _write(AssistantNameKey, name);
+        return SettingSaveResult.Saved(name);
+    }
 
     public string DisplayTimeZone
     {

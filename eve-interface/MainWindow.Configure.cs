@@ -50,6 +50,7 @@ public sealed partial class MainWindow
                 ShowConfigureGroup(id);
                 DescribePurgeScope();
                 AppThinkingCheckBox.IsChecked = ConfigureSettings.AppThinking == ModelThinking.On;
+                AssistantNameTextBox.Text = ConfigureSettings.AssistantName;
             },
             () => RunFooterActivityAsync("Configure", "Reading the users the purge can choose", async () =>
             {
@@ -62,6 +63,22 @@ public sealed partial class MainWindow
         bool on = AppThinkingCheckBox.IsChecked == true;
         ConfigureSettings.SaveAppThinking(on);
         _log.Info($"Configure: the app's thinking turned {(on ? "on" : "off")}; it travels with the next desktop turn.");
+    }
+
+    // Saved when the box is left, and the header follows at once; a refused name puts the saved one back.
+    private void AssistantNameTextBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        var result = ConfigureSettings.SaveAssistantName(AssistantNameTextBox.Text);
+        if (!result.Accepted)
+            _log.Warn($"Configure: {result.Reason}");
+        ShowAssistantName();
+    }
+
+    private void ShowAssistantName()
+    {
+        string name = ConfigureSettings.AssistantName;
+        HeaderTitleTextBlock.Text = name;
+        AssistantNameTextBox.Text = name;
     }
 
     // One group is shown and the others are collapsed, rather than one pane being rebuilt, so a half-typed price is still there when a person
