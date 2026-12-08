@@ -193,6 +193,7 @@ public sealed class TranscriptStore
                 UserId = row.Text("UserId") ?? string.Empty,
                 SummarizedAt = row.Time("SummarizedAt"),
                 PackedPromptAt = row.Time("PackedPromptAt"),
+                Pasted = row.Text("Pasted") ?? string.Empty,
                 PromptChunks = Chunks.Read(row.Raw("PromptChunks")),
                 TurnSummary = row.Text("TurnSummary") ?? string.Empty,
                 ResponseChunks = Chunks.Read(row.Raw("ResponseChunks")),
@@ -285,6 +286,9 @@ public sealed record TranscriptExchange(
     public string UserId { get; init; } = string.Empty;
     // When the row holding a summary's vector landed, so how long summarizing takes is measured from the turns themselves.
     public DateTimeOffset? SummarizedAt { get; init; }
+
+    // What was pasted or attached with the prompt, as send_event was given it; empty when nothing was.
+    public string Pasted { get; init; } = string.Empty;
 
     // When enrich_prompt kept the turn's Packed Prompt, the end of its real time; null for a turn whose Packed Prompt is on its own row.
     public DateTimeOffset? PackedPromptAt { get; init; }

@@ -25,6 +25,7 @@ public sealed class TranscriptRow
         _usual = usual;
         Timestamp = exchange.Timestamp;
         Prompt = exchange.Prompt;
+        PromptDisplay = TranscriptPlaceholders.Prompt(exchange.Prompt, exchange.Pasted);
         PackedPrompt = exchange.PackedPrompt;
         Response = exchange.Response;
         PackerVersion = exchange.PackerVersion;
@@ -53,6 +54,10 @@ public sealed class TranscriptRow
     public DateTimeOffset Timestamp { get; }
 
     public string Prompt { get; }
+
+    // What was typed and what was attached, as the Prompt box shows it; a prompt with no words has no vector, so its cell is hidden.
+    public string PromptDisplay { get; }
+    public Visibility PromptVectorVisibility => Prompt.Trim().Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public string PackedPrompt { get; }
 

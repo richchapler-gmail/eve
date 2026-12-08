@@ -53,6 +53,33 @@ public sealed partial class MainWindow
         }
     }
 
+    // Each count as its name and its number, on one line that wraps, read again whenever the page opens.
+    private async Task LoadTurnStatisticsAsync()
+    {
+        GovernanceStatisticsPanel.Children.Clear();
+        if (_graphStore is null)
+            return;
+        try
+        {
+            var black = new SolidColorBrush(Microsoft.UI.Colors.Black);
+            foreach (var (name, value) in TurnStatistics.Read(KustoTable.Read(await _graphStore.QueryAsync(TurnStatistics.Query, CancellationToken.None).ConfigureAwait(true))))
+                GovernanceStatisticsPanel.Children.Add(new TextBlock
+                {
+                    FontSize = StyleSizes.Body,
+                    Foreground = black,
+                    Inlines =
+                    {
+                        new Microsoft.UI.Xaml.Documents.Run { Text = name + " ", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                        new Microsoft.UI.Xaml.Documents.Run { Text = value },
+                    },
+                });
+        }
+        catch (Exception exception)
+        {
+            _log.Warn("Governance could not count the turns: " + exception.Message);
+        }
+    }
+
     private void AddAuditCell(TextBlock text, int row, int column)
     {
         text.FontSize = StyleSizes.Body;

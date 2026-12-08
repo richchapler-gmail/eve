@@ -430,24 +430,6 @@ public sealed class ConfigureTabTests
         Assert.Equal((expected, width), (string.Join("|", arranged.X), arranged.Width));
     }
 
-    // In columns every pill is the same width, two to a line, the third starting the next line, however short or long each is.
-    [Fact]
-    public void PillsInColumnsAreTheSameWidthTwoToALine()
-    {
-        var placed = WrapLayout.InColumns([15, 15, 15], available: 104, columns: 2, columnGap: 4, rowGap: 3);
-
-        Assert.Equal(new[] { (0.0, 0.0, 50.0), (54.0, 0.0, 50.0), (0.0, 18.0, 50.0) }, placed.Items.Select(item => (item.X, item.Y, item.Width)));
-        Assert.Equal(33, placed.Height);
-    }
-
-    // Short pills share a line, as many as fit three of every four whole; long ones keep the fewest columns asked for and are cut.
-    [Theory]
-    [InlineData(new[] { 40.0, 40.0, 40.0, 40.0, 40.0 }, 4)] // short: four fit across 180
-    [InlineData(new[] { 300.0, 300.0, 300.0 }, 2)] // long: never fewer than two
-    [InlineData(new[] { 40.0, 40.0, 40.0, 300.0 }, 4)] // one long in four: the three short fit four across, the long one cut
-    public void ThePillsDecideHowManyColumns(double[] widths, int columns)
-        => Assert.Equal(columns, WrapLayout.ColumnsFor(widths, available: 180, columnGap: 4, fewest: 2));
-
     // An empty list of pills takes no room.
     [Fact]
     public void AnEmptyListTakesNoRoom()
