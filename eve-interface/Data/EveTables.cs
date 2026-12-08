@@ -32,6 +32,9 @@ public static class EveTables
     // Each fact of each speaker's summary, a row each with its own vector.
     public const string Chunks = "Chunks";
 
+    // Silver chunks: each set of near-identical Bronze chunks folded into one, how often and when it was said, and every turn behind it.
+    public const string SilverChunks = "SilverChunks";
+
     // One row per verb occurrence with the nearest noun on either side in its sentence.
     public const string Edges = "Edges";
 

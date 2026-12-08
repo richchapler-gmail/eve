@@ -584,11 +584,20 @@ public class DeploySurfaceTests
     [Fact]
     public void TheGovernancePageCountsTurnsAndWhatTheyLack()
     {
-        string frames = RoutedKustoScript.Frames(["Turns", "Chunks", "NoSummary", "NoChunks", "NoVectors"], [[12, 1087, 2, 3, 0]]);
+        string frames = RoutedKustoScript.Frames(["Turns", "Chunks", "NoSummary", "NoChunks", "NoVectors", "Silver"], [[12, 1087, 2, 3, 0, 640]]);
 
-        Assert.Equal(new[] { ("Turns", "12"), ("Chunks", "1,087"), ("Without a summary", "2"), ("Without chunks", "3"), ("Without vectors", "0") },
+        Assert.Equal(new[] { ("Turns", "12"), ("Bronze chunks", "1,087"), ("Silver chunks", "640"), ("Without a summary", "2"), ("Without chunks", "3"), ("Without vectors", "0") },
             TurnStatistics.Read(eve.Data.KustoTable.Read(frames)));
         Assert.All(TurnStatistics.Read([]), count => Assert.Equal("0", count.Value));
+    }
+
+    // A Silver chunk goes with any turn behind it, and a purge of everyone but some keeps only the Silver chunks wholly theirs.
+    [Fact]
+    public void ASilverChunkIsPurgedWithAnyTurnBehindIt()
+    {
+        Assert.Equal("array_length(set_intersect(TranscriptIds, dynamic([\"t1\"]))) > 0", eve.Purge.PurgeRecordedData.TurnPredicate(eve.Data.EveTables.SilverChunks, "\"t1\""));
+        Assert.Equal("true", eve.Purge.PurgeRecordedData.OtherTurnsPredicate(eve.Data.EveTables.SilverChunks, []));
+        Assert.Contains(eve.Data.EveTables.SilverChunks, eve.Purge.PurgeRecordedData.Transcripts.Tables);
     }
 
     // The audit's own examples say so, and a line that does is never a finding.

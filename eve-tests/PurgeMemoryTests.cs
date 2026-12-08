@@ -145,6 +145,7 @@ public sealed class PurgeMemoryTests
                 ".delete table EventHubRecords records <| EventHubRecords | where tostring(Record.TranscriptId) in (\"turn-1\", \"turn-2\") or tostring(Record.TurnId) in (\"turn-1\", \"turn-2\")",
                 ".delete table TurnConfigurations records <| TurnConfigurations | where TurnId in (\"turn-1\", \"turn-2\")",
                 ".delete table Chunks records <| Chunks | where TranscriptId in (\"turn-1\", \"turn-2\")",
+                ".delete table SilverChunks records <| SilverChunks | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table Nodes records <| Nodes | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table Edges records <| Edges | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table TranscriptEntities records <| TranscriptEntities | where TranscriptId in (\"turn-1\", \"turn-2\")",
@@ -157,7 +158,7 @@ public sealed class PurgeMemoryTests
     // Graph alone for one user prunes the view after its rows go; Transcripts alone leaves the graph and the view as they are.
     [Theory]
     [InlineData("graph", "Nodes,Edges,TranscriptEntities,NodeFirstAndLastSeen")] // the graph and its entities; the vectors are shared by text, so they stay
-    [InlineData("transcripts", "EventHubRecords,TurnConfigurations,Chunks,Transcripts")] // the turns and their summary chunks, and nothing of the graph
+    [InlineData("transcripts", "EventHubRecords,TurnConfigurations,Chunks,SilverChunks,Transcripts")] // the turns, their chunks and the Silver chunks made from them, and nothing of the graph
     public async Task AUsersGraphAndTranscriptsGoApart(string kind, string tables)
     {
         var group = kind == "graph" ? eve.Purge.PurgeRecordedData.Graph : eve.Purge.PurgeRecordedData.Transcripts;

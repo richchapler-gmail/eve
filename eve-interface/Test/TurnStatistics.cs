@@ -15,7 +15,8 @@ public static class TurnStatistics
         "| summarize arg_max(Timestamp, PromptEmbedding) by TurnId = TranscriptId",
         $"| lookup kind=leftouter ({EveTables.Chunks} | summarize Summaries = countif(Author == '{TranscriptLanes.TurnSummaryAuthor}'), Pieces = countif(Author != '{TranscriptLanes.TurnSummaryAuthor}') by TurnId = TranscriptId) on TurnId",
         "| summarize Turns = count(), Chunks = sum(coalesce(Pieces, 0)), NoSummary = countif(coalesce(Summaries, 0) == 0),",
-        "    NoChunks = countif(coalesce(Pieces, 0) == 0), NoVectors = countif(array_length(PromptEmbedding) == 0)");
+        "    NoChunks = countif(coalesce(Pieces, 0) == 0), NoVectors = countif(array_length(PromptEmbedding) == 0)",
+        $"| extend Silver = toscalar({ChunkFolding.SilverCountQuery})");
 
     // Each count under its name, in the order a reader asks: how much there is, then what is missing.
     public static IReadOnlyList<(string Name, string Value)> Read(IReadOnlyList<KustoRow> rows)
@@ -25,7 +26,8 @@ public static class TurnStatistics
         return
         [
             ("Turns", Count("Turns")),
-            ("Chunks", Count("Chunks")),
+            ("Bronze chunks", Count("Chunks")),
+            ("Silver chunks", Count("Silver")),
             ("Without a summary", Count("NoSummary")),
             ("Without chunks", Count("NoChunks")),
             ("Without vectors", Count("NoVectors")),

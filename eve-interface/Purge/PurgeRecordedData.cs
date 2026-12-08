@@ -22,6 +22,7 @@ public static class PurgeRecordedData
             EveTables.Transcripts,
             EveTables.TurnConfigurations,
             EveTables.Chunks,
+            EveTables.SilverChunks,
             // Keyed by person and words, not by turn, so a purge for everyone empties it and a purge for one person does not reach it yet.
             EveTables.PackedPrompts
         ]);
@@ -137,6 +138,8 @@ public static class PurgeRecordedData
         EveTables.EventHubRecords => $"tostring(Record.TranscriptId) in ({quotedIds}) or tostring(Record.TurnId) in ({quotedIds})",
         EveTables.Transcripts or EveTables.Nodes or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks => $"TranscriptId in ({quotedIds})",
         EveTables.TurnConfigurations or EveTables.Logs or EveTables.Costs => $"TurnId in ({quotedIds})",
+        // A Silver chunk goes when any turn behind it goes, since its words came from that turn too; the next fold makes it again from what is left.
+        EveTables.SilverChunks => $"array_length(set_intersect(TranscriptIds, dynamic([{quotedIds}]))) > 0",
         _ => null
     };
 
@@ -151,6 +154,7 @@ public static class PurgeRecordedData
                 + (any ? $" and not(tostring(Record.TranscriptId) in ({kept}) or tostring(Record.TurnId) in ({kept}))" : string.Empty),
             EveTables.Transcripts or EveTables.Nodes or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks => "isnotempty(TranscriptId)" + (any ? $" and TranscriptId !in ({kept})" : string.Empty),
             EveTables.TurnConfigurations or EveTables.Logs or EveTables.Costs => "isnotempty(TurnId)" + (any ? $" and TurnId !in ({kept})" : string.Empty),
+            EveTables.SilverChunks => any ? $"array_length(set_difference(TranscriptIds, dynamic([{kept}]))) > 0" : "true",
             _ => null
         };
     }

@@ -4382,3 +4382,8 @@ Recall compares and packs only a turn's summary and its chunks; a whole transcri
 ## decision-a-citation-is-asked-for-never-packed
 
 get_citation returns the exact exchange behind a memory only when a chat calls it, and the Packed Prompt never carries the exchange or its turn's id. A chat names the memory by its words as packed, since an id would cost tokens on every memory to serve the rare one asked about. Only the caller's own turns are read, the person named from the token by NameAskingUser, so one person cannot cite another's words. Packing the exchange instead would undo decision-recall-packs-chunks-not-transcripts.
+
+## decision-silver-chunks-are-folded-whole-in-data-explorer
+
+Silver chunks are made by one Data Explorer command, ChunkFolding.Command, that replaces SilverChunks whole from Chunks: every person's near-identical chunks, the same words or a cosine of 0.95 or more, folded into one row with the newest words, how many times and when it was said, and every turn behind it. Replacing rather than appending keeps Silver from ever holding what Chunks no longer does, so a purge needs only to delete the Silver rows of the turns it removes. Near-identical is decided without a model, since Data Explorer cannot call out; closer calls are left Bronze until a model step judges them. A nightly Data Factory trigger is to run the same command; until then Governance's Fold chunks runs it.
+
