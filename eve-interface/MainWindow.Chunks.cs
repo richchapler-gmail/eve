@@ -1,0 +1,116 @@
+﻿using System;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using eve.Data;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+
+namespace eve;
+
+// Data's Chunks page: the medallion, every chunk with its tier, newest said first, a page at a time.
+public sealed partial class MainWindow
+{
+    private const int ChunksPageSize = 50;
+
+    private readonly ObservableCollection<ChunkRowView> _chunkRows = new();
+    private bool _chunksControlsReady;
+    private int _chunksSkip;
+    private string _chunksSearch = string.Empty;
+
+    private async void ChunksTabButton_Click(object sender, RoutedEventArgs e)
+    {
+        PrepareChunksControls();
+        await TabOpenWork.ShowThenRunAsync(
+            () => ShowTab(AppTab.Chunks),
+            () => RunFooterActivityAsync("Chunks", "Reading the chunks", () => RefreshChunksAsync()));
+    }
+
+    private void PrepareChunksControls()
+    {
+        if (_chunksControlsReady)
+            return;
+        ChunksListView.ItemsSource = _chunkRows;
+        _chunksControlsReady = true;
+    }
+
+    private async Task RefreshChunksAsync()
+    {
+        PrepareChunksControls();
+        string? waitLine = PageWaitLine("Chunks", _graphStore is not null, () => RefreshChunksAsync(),
+            "Chunks are not configured: no Data Explorer query URI is recorded or found live. Deploy Azure Data Explorer from the Deploy page.", out string statusLine);
+        if (waitLine is not null || _graphStore is null)
+        {
+            ChunksSummaryTextBlock.Text = statusLine;
+            ChunksSummaryTextBlock.Visibility = Visibility.Visible;
+            return;
+        }
+
+        try
+        {
+            var counts = KustoTable.Read(await _graphStore.QueryAsync(ChunkTiers.CountQuery, CancellationToken.None).ConfigureAwait(true))
+                .ToDictionary(row => row.Text("Tier") ?? string.Empty, row => (long)(row.Number("Chunks") ?? 0), StringComparer.Ordinal);
+            var page = KustoTable.Read(await _graphStore.QueryAsync(ChunkTiers.PageQuery(_chunksSkip, ChunksPageSize, _chunksSearch), CancellationToken.None).ConfigureAwait(true));
+
+            ChunksFooter.ShowFacts(
+                ChunkTiers.CountsLine(counts),
+                string.IsNullOrEmpty(_chunksSearch) ? null : $"Search: {_chunksSearch}",
+                LogQuery.UpdatedLine(DateTimeOffset.Now));
+            SetFooterPageLine(AppTab.Chunks, string.Empty);
+            ChunksSummaryTextBlock.Visibility = Visibility.Collapsed;
+
+            _chunkRows.Clear();
+            foreach (var row in page.Take(ChunksPageSize))
+                _chunkRows.Add(new ChunkRowView(row.Text("Tier") ?? string.Empty, row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
+                    (long)(row.Number("Said") ?? 0), row.Time("LastSaid"), (long)(row.Number("Turns") ?? 0)) { IsAlternate = _chunkRows.Count % 2 == 1 });
+            ChunksFooter.RowsText = RowPaging.RowsShown(_chunksSkip, _chunkRows.Count);
+            ChunksFooter.CanGoNewer = _chunksSkip > 0;
+            ChunksFooter.CanGoOlder = page.Count > ChunksPageSize;
+        }
+        catch (Exception ex)
+        {
+            string? reason = ReadFailureLine("Chunks", ex, () => RefreshChunksAsync());
+            ChunksSummaryTextBlock.Text = reason is null ? string.Empty : "Unable to read the chunks from Data Explorer. " + reason;
+            ChunksSummaryTextBlock.Visibility = Visibility.Visible;
+            if (reason is not null)
+                ReportFooterActivityFailure("Unable to read the chunks from Data Explorer. " + reason);
+        }
+    }
+
+    private async void ChunksFooter_NewerClick(object? sender, EventArgs e)
+    {
+        _chunksSkip = Math.Max(0, _chunksSkip - ChunksPageSize);
+        await RefreshChunksAsync();
+    }
+
+    private async void ChunksFooter_OlderClick(object? sender, EventArgs e)
+    {
+        _chunksSkip += ChunksPageSize;
+        await RefreshChunksAsync();
+    }
+
+    private async void ChunksTextHeaderFilter_Applied(object? sender, EventArgs e)
+    {
+        _chunksSearch = ChunksTextHeaderFilter.TextFilter.Value;
+        _chunksSkip = 0;
+        await RefreshChunksAsync();
+    }
+}
+
+// One chunk on the Chunks page: its tier as a badge in the tier's colour, its kind and words, how often and when it was said, and its turns.
+public sealed class ChunkRowView(string tier, string kind, string chunk, long said, DateTimeOffset? lastSaid, long turns)
+{
+    private static readonly Brush BronzeBrush = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xF1, 0xD8, 0xC2));
+    private static readonly Brush SilverBrush = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xE2, 0xE5, 0xEA));
+    private static readonly Brush GoldBrush = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xF6, 0xE7, 0xA8));
+
+    public string Tier { get; } = tier;
+    public Brush TierBrush { get; } = tier switch { ChunkTiers.Silver => SilverBrush, ChunkTiers.Gold => GoldBrush, _ => BronzeBrush };
+    public string Kind { get; } = kind;
+    public string Chunk { get; } = chunk;
+    public string Said { get; } = said.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    public string LastSaid { get; } = lastSaid is { } at ? DisplayClock.Format(at, "yyyy-MM-dd HH:mm") : string.Empty;
+    public string Turns { get; } = turns.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    public bool IsAlternate { get; init; }
+}

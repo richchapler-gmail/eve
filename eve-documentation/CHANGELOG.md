@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.1148 · A Chunks page under Data, showing the medallion
+
+Chunks sits beside Transcript and Graph under Operational: every chunk a row on the standard table, its tier a badge in the tier's colour, Bronze as each turn made it and Silver as Fold chunks folded it, with its kind, words, how many times and when it was last said and how many turns it came from, newest first; Chunk's heading is the search and the footer counts each tier, "Bronze 1,087 | Silver 640 | Gold 0" (Data/ChunkTiers, MainWindow.Chunks, MainWindow.xaml, AppTab). Pressing a chunk for its exchanges and Confirm to Gold are left in BACKLOG. Desktop only. Tests 2,945 to 2,947.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-08 · Build 1.2026.1208.1126 · ⚠️ Silver chunks: near-identical chunks folded into one
 
 A big change, alone: a new table. SilverChunks holds each set of a person's near-identical chunks, the same words or a cosine of 0.95 or more, as one row with its newest words, how many times and when it was said, and every turn behind it; one Data Explorer command makes it, replacing the table whole from Chunks, with no model (Deploy/eve-graph-schema.kql, Data/ChunkFolding, DECISIONS decision-silver-chunks-are-folded-whole-in-data-explorer). Governance counts Bronze and Silver chunks and has a Fold chunks button that runs the fold now (Test/TurnStatistics, MainWindow.Governance). A purge deletes the Silver chunks of the turns it removes (Purge/PurgeRecordedData). The nightly schedule, the model step and recall reading Silver are left in BACKLOG. Needs Deploy All for the table. Tests 2,944 to 2,945.

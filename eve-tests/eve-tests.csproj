@@ -421,6 +421,7 @@
     <Compile Include="..\eve-interface\Test\AuditReadings.cs" Link="Test\AuditReadings.cs" />
     <Compile Include="..\eve-interface\Test\TurnStatistics.cs" Link="Test\TurnStatistics.cs" />
     <Compile Include="..\eve-interface\Data\ChunkFolding.cs" Link="Test\ChunkFolding.cs" />
+    <Compile Include="..\eve-interface\Data\ChunkTiers.cs" Link="Test\ChunkTiers.cs" />
     <Compile Include="..\eve-interface\Test\TestRunSummary.cs" Link="Test\TestRunSummary.cs" />
     <Compile Include="..\eve-interface\Test\ReadTestResults.cs" Link="Test\ReadTestResults.cs" />
     <Compile Include="..\eve-interface\Test\ReadTestDescriptions.cs" Link="Test\ReadTestDescriptions.cs" />
