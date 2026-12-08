@@ -113,7 +113,7 @@ public sealed partial class MainWindow
                 each.Children.Add(PurgeUserOption(TrialUserNames.Label(user, origins), PurgeWhose.Only(user.UserId), kept));
             PurgeUsersPanel.Children.Add(new Expander
             {
-                Header = $"Each trial user ({trialUsers.Length})",
+                Header = new TextBlock { Text = $"Each trial user ({trialUsers.Length})", FontSize = StyleSizes.Body },
                 Content = each,
                 IsExpanded = each.Children.OfType<RadioButton>().Any(option => option.IsChecked == true),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -137,6 +137,7 @@ public sealed partial class MainWindow
             Content = label,
             Tag = whose,
             GroupName = "PurgeUsers",
+            FontSize = StyleSizes.Body,
             Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Black),
             IsChecked = whose == kept
         };
@@ -198,10 +199,11 @@ public sealed partial class MainWindow
         {
             Text = label,
             Foreground = black,
+            FontSize = StyleSizes.Body,
             FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
             VerticalAlignment = VerticalAlignment.Center
         };
-        var what = new TextBlock { Text = detail, Foreground = black, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        var what = new TextBlock { Text = detail, Foreground = black, FontSize = StyleSizes.Body, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
 
         Grid.SetRow(box, row);
         Grid.SetRow(name, row);
@@ -211,6 +213,7 @@ public sealed partial class MainWindow
         var count = new TextBlock
         {
             Foreground = black,
+            FontSize = StyleSizes.Body,
             FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center

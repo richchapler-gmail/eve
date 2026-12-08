@@ -411,10 +411,10 @@ public sealed class PurgeMemoryTests
         Assert.Equal(["a", "b", "e"], eve.Purge.SummaryBackfill.Chosen(turns, eve.Purge.PurgeWhose.Everyone, everyTurn: false).Select(turn => turn.ExchangeId));
     }
 
-    // The confirmation says how many turns and about what they cost, one turn said in the singular.
+    // The confirmation says how many turns, about what they cost and about how long they take, one of each said in the singular.
     [Theory]
-    [InlineData(25, "25 turns, about $0.50")] // the first batch offered
-    [InlineData(1, "1 turn, about $0.02")]    // one turn
+    [InlineData(25, "25 turns, about $0.50 and 3 minutes")] // the first batch offered
+    [InlineData(1, "1 turn, about $0.02 and 1 minute")]      // one turn, never under a minute
     public void BackfillEstimatesTheTurnsAndTheirCost(int turns, string expected)
         => Assert.Equal(expected, eve.Purge.SummaryBackfill.Estimate(turns));
 

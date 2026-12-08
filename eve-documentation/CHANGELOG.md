@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.1812 · Backfill says how long, and Governance in one type size
+
+A follow-up on #30. The Backfill confirmation says about how long as well as about how much, "25 turns, about $0.50 and 3 minutes", at twenty seconds a turn, four at once, as the Transcript page's Async row shows them taking (SummaryBackfill.SecondsPerTurn, Estimate). Every line on the Governance page is in the body size, its choices, people, records and buttons, where the choices ran a size larger than the audits (MainWindow.xaml, MainWindow.PurgeData). Desktop only. Tests 2,919.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-07 · Build 1.2026.1207.1807 · The audits without a heading, and a name out of the changelog
+
+The Governance page's audit lines stand without their "Audits" heading, which said nothing the five names do not (MainWindow.xaml). Found by the Privacy audit, on that page: two changelog entries of this day named the owner where an invented name belongs; both now read Alex, as the nothing-personal standard requires over the rule that an entry is never edited. Desktop only. Tests 2,919.
+Substrate: unchanged.
+
 ### 2026-12-07 · Build 1.2026.1207.1749 · Check for Updates says it is looking
 
 Check for Updates looked as if it did nothing: the look fetches the clone first, which takes seconds, and nothing on screen moved until its answer. The status bar now says "Checking for updates" from the press on, ends that before it says what it found, so the answer is what stays, and the icon is disabled while it looks (MainWindow.Update). Desktop only. Tests 2,919.
@@ -19,7 +29,7 @@ Substrate: unchanged but for a few lines.
 
 ### 2026-12-07 · Build 1.2026.1207.1707 · Governance asks one question at a time
 
-The Governance page asked for records, people and an action all at once, and choosing Costs quietly locked the people to All users. It now asks in order: 1, what to do, Backfill or Purge; 2, whose turns; 3, for a purge only, which records; then one button that says what it will do, "Backfill Rich Chapler" or "Purge Transcripts for all users" (MainWindow.xaml, MainWindow.Governance, MainWindow.PurgeData). A backfill never offers the trial runs no evaluation keeps, and Costs narrows the people only when purging. Desktop only. Tests 2,917.
+The Governance page asked for records, people and an action all at once, and choosing Costs quietly locked the people to All users. It now asks in order: 1, what to do, Backfill or Purge; 2, whose turns; 3, for a purge only, which records; then one button that says what it will do, "Backfill Alex Doe" or "Purge Transcripts for all users" (MainWindow.xaml, MainWindow.Governance, MainWindow.PurgeData). A backfill never offers the trial runs no evaluation keeps, and Costs narrows the people only when purging. Desktop only. Tests 2,917.
 Substrate: unchanged but for a few lines.
 
 ### 2026-12-07 · Build 1.2026.1207.1651 · A turn's time on one clock, colours that read, summaries that name things
@@ -74,7 +84,7 @@ Substrate: unchanged from 1.2026.1207.1219 but for about ninety lines more, Text
 
 ### 2026-12-07 · Build 1.2026.1207.1219 · One bar chart for the app, two time charts per turn, and questions as questions
 
-Every stacked bar now draws through one control, BarChart: its parts biggest first in shades of one blue, each label above the bar on a line down to its piece and raised a row where it would collide (Controls/BarChart, decision-every-bar-chart-is-one-barchart). TypesChart, on Words and Locations, only names its parts for it; the per-type colours are gone from Styles.xaml. The Transcript row's time is two of them: Real time, the steps the answer waited on, and After the turn, summarize and embed, or pending (TurnTimingAnalysis.RealTimeSteps, RealTimeTitle, AfterSteps, AfterTitle; TranscriptRow); the timeline bar's view and colours are gone (TimingBarPieceView, TimingBrushes), and what only tests now reach is in BACKLOG's Still to kill. A chunk can be a question, so "Rich asked whether…" is no longer filed as an opinion (ChunkKinds.Question, the summarizer's instruction, a pale blue pill). BACKLOG's "A chunk names whom it is about" leaves, done by 1.2026.1207.833. Deploy All needed for the summarizer. Tests 2,909, the time chart test rewritten.
+Every stacked bar now draws through one control, BarChart: its parts biggest first in shades of one blue, each label above the bar on a line down to its piece and raised a row where it would collide (Controls/BarChart, decision-every-bar-chart-is-one-barchart). TypesChart, on Words and Locations, only names its parts for it; the per-type colours are gone from Styles.xaml. The Transcript row's time is two of them: Real time, the steps the answer waited on, and After the turn, summarize and embed, or pending (TurnTimingAnalysis.RealTimeSteps, RealTimeTitle, AfterSteps, AfterTitle; TranscriptRow); the timeline bar's view and colours are gone (TimingBarPieceView, TimingBrushes), and what only tests now reach is in BACKLOG's Still to kill. A chunk can be a question, so "Alex asked whether…" is no longer filed as an opinion (ChunkKinds.Question, the summarizer's instruction, a pale blue pill). BACKLOG's "A chunk names whom it is about" leaves, done by 1.2026.1207.833. Deploy All needed for the summarizer. Tests 2,909, the time chart test rewritten.
 Substrate: unchanged from 1.2026.1207.1209 but for about sixty lines fewer.
 
 ### 2026-12-07 · Build 1.2026.1207.1209 · The question comes last in the Packed Prompt; table lines that show; the vendor named plainly

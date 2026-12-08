@@ -21,9 +21,15 @@ public static class SummaryBackfill
     // How many turns a first backfill offers, so a person sees the cost of a few before sending the rest.
     public const int FirstBatch = 25;
 
-    // "25 turns, about $0.50", the confirmation's line for the turns chosen.
+    // About how long one turn's summarizing takes once sent, read from the Transcript page's Async row; TurnsAtOnce of them run together.
+    public const int SecondsPerTurn = 20;
+
+    // "25 turns, about $0.50 and 3 minutes", the confirmation's line for the turns chosen.
     public static string Estimate(int turns)
-        => $"{turns:N0} turn{(turns == 1 ? "" : "s")}, about ${turns * DollarsPerTurn:N2}";
+    {
+        int minutes = Math.Max(1, (int)Math.Ceiling(turns * (double)SecondsPerTurn / TurnsAtOnce / 60));
+        return $"{turns:N0} turn{(turns == 1 ? "" : "s")}, about ${turns * DollarsPerTurn:N2} and {minutes} minute{(minutes == 1 ? "" : "s")}";
+    }
 
     // A turn is sent when it has never been restated, or, when every turn is asked for, whenever it has words to summarize.
     public static bool Needs(TranscriptExchange turn, bool everyTurn)
