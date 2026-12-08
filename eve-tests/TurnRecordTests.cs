@@ -739,6 +739,8 @@ public sealed class TurnRecordTests
         Assert.Equal(new[] { new TimelineStretch(0, 6165), new TimelineStretch(7165, 19665) }, timeline.Stretches());
         // with nothing after the turn yet, one stretch to the last step
         Assert.Equal(new[] { new TimelineStretch(0, 6165) }, pending.Stretches());
+        // a turn whose enrich_prompt record never landed says so rather than 0.0 s
+        Assert.Equal("Real-Time: not recorded", TurnTimingAnalysis.Timeline(new RecordedTurnTiming(null, []), said, null, null).Rows[0].Title);
     }
 
     // The time cut at the timeline's double slash fits a narrow gap in full: seconds under a minute, then whole minutes, then hours.
