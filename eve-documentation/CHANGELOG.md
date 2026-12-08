@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.1745 · Chunks without dates, and each score's equation
+
+A chunk's words no longer open with the day: the summarizer is told no "On:" line and to write no date the text did not name, since the day is the chunk's Created and dated words made every chunk of one minute alike, filled the pills with dates and would fold chunks by their date (Data/TurnSummary, Functions/TranscribeEntryPoints, DECISIONS decision-a-chunk-holds-no-date); chunks already made keep their dates until a purge or Backfill. Each Scores line on Transcript carries its score as its sum, W = (s·ρ + …) / Σρ beside P, the prompt's cosine, and S = max(W, P), the score set large and bold; enrich_prompt writes the equation into Not Sent under each memory, packed or left out, and the page reads it back (Data/RecallList.Equation, Data/ChunkRecall, Data/PackedPromptReport, Data/RecallScoreLines, TranscriptRow, MainWindow.xaml). Both items leave BACKLOG. Tests 2,947 to 2,948.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-08 · Build 1.2026.1208.1736 · Fold chunks within Data Explorer's memory
 
 Fold chunks was refused with LowMemoryCondition: its self-join carried both whole 3,072-dimension vectors on every pair of a person's chunks. The pairs now carry the first 256 dimensions, joined within one person and one kind with a shuffle, and the bar of 0.95 is judged on them (Data/ChunkFolding, DECISIONS platform-a-self-join-carrying-whole-vectors-runs-data-explorer-out-of-memory). Desktop only; the command runs from the console. Tests 2,947.

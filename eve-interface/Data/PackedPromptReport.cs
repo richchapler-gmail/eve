@@ -24,7 +24,10 @@ public sealed record PackedSelection(int Place, PackedTurnRows Turn, IReadOnlyLi
 }
 
 // One memory that just missed: what it is, when it was said, its first words, its scores and why it was left out.
-public sealed record NotPackedMemory(bool IsChunk, string Said, string Text, double Score, double? WordScore, double? PromptScore, string Why);
+public sealed record NotPackedMemory(bool IsChunk, string Said, string Text, double Score, double? WordScore, double? PromptScore, string Why)
+{
+    public string Equation { get; init; } = string.Empty;
+}
 
 // What a packed prompt holds and why, read once from the packed prompt and the recall record, for every screen that shows it: Run draws it and
 // enrich_prompt writes it, so fixing one fixes the other. What was packed is kept apart from why, so a reader never mistakes a score for memory.
@@ -126,6 +129,7 @@ public sealed class PackedPromptReport
                     Reason = kept?.Reason ?? string.Empty,
                     WordScore = kept?.WordScore,
                     PromptScore = kept?.PromptScore,
+                    Equation = kept?.Equation ?? string.Empty,
                 });
                 continue;
             }
@@ -152,7 +156,7 @@ public sealed class PackedPromptReport
                 ReadNumber(next["score"]) ?? 0,
                 ReadNumber(next["wordScore"]),
                 ReadNumber(next["promptScore"]),
-                next["why"]?.ToString() ?? string.Empty)).ToArray(),
+                next["why"]?.ToString() ?? string.Empty) { Equation = next["equation"]?.ToString() ?? string.Empty }).ToArray(),
         };
     }
 
@@ -301,6 +305,9 @@ public sealed class PackedPromptReport
         yield return "  by its meaning: how close your whole message is to it in meaning";
     }
 
+    // The line under a memory that writes its score as its sum, read back by RecallScoreLines.
+    public const string EquationLabel = "Equation:";
+
     // Each word's part, said once in full so the rest can be read as numbers.
     public const string HowWordsScore = "Each of your words was matched to the closest word in this memory, where 1.000 is an exact match, then multiplied by "
         + "how much that word counts. A word counts more when few past conversations have it, and less when the word lists doubt it is a noun.";
@@ -325,6 +332,8 @@ public sealed class PackedPromptReport
                 lines.Add($"{place}, a saved fact: score {Number(chunk?.Similarity)}, from {Winner(chunk?.WordScore, chunk?.PromptScore, chunk?.Reason)}");
                 lines.Add($"  Its words: {Number(chunk?.WordScore)}{closest}");
                 lines.Add($"  Its meaning: {Number(chunk?.PromptScore)}");
+                if (chunk?.Equation is { Length: > 0 } equation)
+                    lines.Add($"  {EquationLabel} {equation}");
                 continue;
             }
             if (!selections.TryGetValue(memory.Place, out var selection))
@@ -360,8 +369,12 @@ public sealed class PackedPromptReport
             lines.Add(string.Empty);
             lines.Add($"Not packed, the next {NotPackedNext.Count.ToString(CultureInfo.InvariantCulture)}:");
             foreach (var next in NotPackedNext)
+            {
                 lines.Add($"  {Number(next.Score)}, {(next.IsChunk ? "a saved fact" : "a past conversation")}{(next.Said.Length > 0 ? " from " + next.Said : string.Empty)}: "
                     + $"\"{Clip(next.Text)}\"; words {Number(next.WordScore)}, meaning {Number(next.PromptScore)}; {next.Why}");
+                if (next.Equation.Length > 0)
+                    lines.Add($"    {EquationLabel} {next.Equation}");
+            }
         }
         return string.Join("\n", lines).TrimEnd();
     }

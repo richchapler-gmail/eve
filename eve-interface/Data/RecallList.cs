@@ -20,6 +20,9 @@ public sealed record RecallEntry(string TurnId, int? Position, double Score, str
     // Both comparisons it was scored by, so a reader sees the one it lost as well as the one it won.
     public double WordScore { get; init; }
     public double PromptScore { get; init; }
+
+    // How its score was made, with its own numbers in: see RecallList.Equation.
+    public string Equation { get; init; } = string.Empty;
 }
 
 // What the list packed: the transcripts' turn ids in order, the chunks, and every entry over the bar with whether it was packed and why not.
@@ -61,7 +64,21 @@ public static class RecallList
     public static RecallEntry Chunk(ChunkCandidate chunk, IReadOnlyDictionary<string, double> weights)
     {
         double words = WordScore(chunk.Terms.Select(term => (term.Noun, term.Similarity)), weights);
-        return Best(chunk.TurnId, chunk.Position, words, WordsBy(chunk.Terms.Select(term => (term.Noun, term.Similarity))), chunk.PromptSimilarity);
+        return Best(chunk.TurnId, chunk.Position, words, WordsBy(chunk.Terms.Select(term => (term.Noun, term.Similarity))), chunk.PromptSimilarity)
+            with { Equation = Equation(chunk.Terms.Select(term => (term.Noun, term.Similarity)), weights, chunk.PromptSimilarity) };
+    }
+
+    // The score written as its sum, each matched word's best similarity s times its rarity ρ over every word's ρ, beside the prompt's cosine P, so a
+    // reader can redo it: "W = (0.8200·3.1000 + 0.4000·0.9000) / 4.0000 = 0.7255 | P = 0.6100 | S = max(W, P) = 0.7255". A word that matched nothing adds 0.
+    public static string Equation(IEnumerable<(string Noun, double Similarity)> terms, IReadOnlyDictionary<string, double> weights, double prompt)
+    {
+        double whole = weights.Values.Sum();
+        var best = (terms ?? []).GroupBy(term => term.Noun, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Max(term => term.Similarity), StringComparer.Ordinal);
+        var parts = weights.Where(weight => best.ContainsKey(weight.Key)).OrderByDescending(weight => best[weight.Key] * weight.Value)
+            .Select(weight => $"{Text(best[weight.Key])}·{Text(weight.Value)}").ToList();
+        double words = WordScore(best.Select(pair => (pair.Key, pair.Value)), weights);
+        string sum = parts.Count == 0 ? "0" : parts.Count == 1 ? parts[0] : $"({string.Join(" + ", parts)})";
+        return $"W = {sum} / {Text(whole)} = {Text(words)} | P = {Text(prompt)} | S = max(W, P) = {Text(Math.Max(words, prompt))}";
     }
 
     // A transcript's entry: the better of its Word Score, read from the Word Sum RankTurns gave it, and how close the whole prompt came.
@@ -111,7 +128,7 @@ public static class RecallList
                     continue;
                 }
                 var chunk = byKey[(entry.TurnId, entry.Position!.Value)];
-                packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind) { Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore });
+                packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind) { Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore, Equation = entry.Equation });
                 chunkTurns.Add(chunk.TurnId);
                 listed.Add((entry, true, string.Empty));
                 continue;

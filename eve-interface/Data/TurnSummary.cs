@@ -23,7 +23,7 @@ public static class TurnSummary
     // What the model answers when the words hold no fact; read as no summary.
     public const string NoFacts = "NONE";
 
-    // The first line says who spoke and the second the day, so each fact names whom it is about and when what was done or planned was said. eve-documentation/DECISIONS.md#decision-recall-packs-chunks-and-falls-back-to-turns
+    // The first line says who spoke, so each fact names whom it is about; the day is kept beside the chunk, never in its words. eve-documentation/DECISIONS.md#decision-a-chunk-holds-no-date
     // A line read alone, as recall reads it, has nothing before it for "it" or "agreed" to point back to, so every thing is named outright.
     public const string NamesEveryThing =
         "Never stand a pronoun such as it, this, that, they or them in for a thing; name the thing every time, so each line reads alone: " +
@@ -31,14 +31,14 @@ public static class TurnSummary
         "A reply word such as agreed, yes, okay or no says what it answers: \"agreed the page should be named Governance\", never \"Agreed\" alone. ";
 
     public const string Instruction =
-        "A line \"Speaking:\" says who is speaking and a line \"On:\" the day it was said. Break the rest of the text into its salient chunks, one per line, each a short plain sentence: the nouns, " +
+        "A line \"Speaking:\" says who is speaking. Break the rest of the text into its salient chunks, one per line, each a short plain sentence: the nouns, " +
         "proper nouns, places, dates and numbers a later question might ask about, in the speaker's own words for names. Name the person each chunk " +
         "is about, the speaker by their name and never as \"the speaker\" or \"the user\", and anyone else by the name the text gives them. " +
         "Begin each line with its kind and a colon: fact for something that is so, opinion for something someone thinks, preference for something " +
         "someone likes or wants, plan for something someone means to do, question for something someone asked; such as \"opinion: Alex thinks the " +
         "answers would be easier to see in bold\" or \"question: Alex asked whether instructions should come before the prompt\". " +
-        "Something said about what someone did, is doing, plans or expects says when, from the day on the line \"On:\", in the past tense: " +
-        "\"On 2026-12-07 14:23 UTC Alex was working through a checklist\". Something one speaker asks or tells another to do is the other's to do: " +
+        "Write no date or time into a chunk unless the text itself names one: \"Alex was working through a checklist\", never " +
+        "\"On 2026-12-07 Alex was working through a checklist\". Something one speaker asks or tells another to do is the other's to do: " +
         "\"Alex was asked to press Run\", never \"eve will press Run\". When the speaker is \"" + AnswerSpeaker + "\", write each chunk as the claim " +
         "itself, without saying who made it: \"The treebank is about 250,000 words of web text\". " +
         NamesEveryThing + "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".";

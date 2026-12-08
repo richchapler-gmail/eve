@@ -1175,6 +1175,25 @@ public sealed class EnrichFunctionTests
     public void A_kept_report_reads_back_as_what_was_sent_and_why(string kept, string sent, string notSent)
         => Assert.Equal((sent, notSent), eve.Data.PackedPromptReport.Halves(kept));
 
+    // A score written as its sum, each matched word's similarity times its rarity over every word's rarity, beside the prompt's cosine, and read
+    // back onto the memory it sits under, packed or left out, so the Transcript page shows how each score was made.
+    [Fact]
+    public void Each_score_is_written_as_its_equation_and_read_back()
+    {
+        var weights = new Dictionary<string, double>(StringComparer.Ordinal) { ["remender"] = 0.8, ["citizen"] = 0.2, ["unmatched"] = 1.0 };
+        string equation = eve.Data.RecallList.Equation([("citizen", 0.5), ("remender", 0.9)], weights, 0.61);
+        Assert.Equal("W = (0.9·0.8 + 0.5·0.2) / 2 = 0.41 | P = 0.61 | S = max(W, P) = 0.61", equation);
+
+        string notSent = "Memory 1, a saved fact: score 0.6100, from its meaning\n"
+            + "  Its words: 0.4100\n  Its meaning: 0.6100\n  Equation: " + equation + "\n\n"
+            + "Not packed, the next 1:\n"
+            + "  0.3000, a saved fact: \"Alex has a husky.\"; words 0.3000, meaning 0.2000; past the 3 packed\n"
+            + "    Equation: W = 0.6·0.5 / 1 = 0.3 | P = 0.2 | S = max(W, P) = 0.3\n";
+        var lines = eve.Data.RecallScoreLines.Read(notSent);
+        Assert.Equal(equation, lines[0].Equation);
+        Assert.Equal("W = 0.6·0.5 / 1 = 0.3 | P = 0.2 | S = max(W, P) = 0.3", lines[1].Equation);
+    }
+
     // Not Sent's scores read back from the kept text, each memory packed and each left out a line, so the Transcript page draws them.
     [Fact]
     public void Each_memorys_scores_are_read_back_from_not_sent()
