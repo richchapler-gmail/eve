@@ -440,6 +440,14 @@ public sealed class ConfigureTabTests
         Assert.Equal(33, placed.Height);
     }
 
+    // Short pills share a line, as many as fit three of every four whole; long ones keep the fewest columns asked for and are cut.
+    [Theory]
+    [InlineData(new[] { 40.0, 40.0, 40.0, 40.0, 40.0 }, 4)] // short: four fit across 180
+    [InlineData(new[] { 300.0, 300.0, 300.0 }, 2)] // long: never fewer than two
+    [InlineData(new[] { 40.0, 40.0, 40.0, 300.0 }, 4)] // one long in four: the three short fit four across, the long one cut
+    public void ThePillsDecideHowManyColumns(double[] widths, int columns)
+        => Assert.Equal(columns, WrapLayout.ColumnsFor(widths, available: 180, columnGap: 4, fewest: 2));
+
     // An empty list of pills takes no room.
     [Fact]
     public void AnEmptyListTakesNoRoom()

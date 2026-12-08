@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.855 · Chunks as many to a line as fit
+
+A follow-up on #34, on its branch. Two chunks to a line wasted the line when chunks are short; the columns are now as many as fit three of every four chunks whole, never fewer than two, each pill still the same width and cut where its column ends (WrapLayout.ColumnsFor, Controls/WrapPanel). Tests 2,942 to 2,945.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-08 · Build 1.2026.1208.850 · Chunks two to a line, and the person's name without the sign-in
 
 A follow-up on #34, on its branch. A turn's chunks are drawn two to a line, each pill the same width and cut with an ellipsis where its column ends, the whole of each in the box's overlay; WrapPanel gains Columns for it, its arithmetic WrapLayout.InColumns (Controls/WrapPanel, Data/WrapLayout, MainWindow.xaml). A memory's heading read "Rich Chapler (rchapler@…)", the recorded name carrying the sign-in after it; it is packed as the name alone (PackedMemories.NameOnly, EnrichPrompt). Needs Deploy All. Tests 2,939 to 2,942.
