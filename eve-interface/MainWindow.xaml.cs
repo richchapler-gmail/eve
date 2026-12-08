@@ -110,7 +110,7 @@ public sealed partial class MainWindow : Window
         PopulateConfigureSettingsBoxes();
 
         // ShowTab starts and stops the timer, so it follows what is visible rather than the markup default.
-        TranscriptsListView.ItemsSource = _transcripts;
+        _transcripts.CollectionChanged += (_, _) => TranscriptTurnView.Content = _transcripts.FirstOrDefault();
         PrepareTranscriptTimingControls();
 
         _transcriptsControlsReady = true;

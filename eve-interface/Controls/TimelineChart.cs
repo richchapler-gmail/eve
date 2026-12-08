@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using eve.Data;
@@ -73,7 +73,7 @@ public sealed class TimelineChart : UserControl
                     MinLimit = 0,
                     Labeler = ms => DisplayClock.Format(start.AddMilliseconds(ms), "h:mm:ss"),
                     LabelsPaint = new SolidColorPaint(SKColors.DimGray),
-                    TextSize = StyleSizes.Hint,
+                    TextSize = StyleSizes.ChartLabel,
                     SeparatorsPaint = new SolidColorPaint(new SKColor(0xE5, 0xE7, 0xEB)),
                 },
             ],
@@ -93,8 +93,26 @@ public sealed class TimelineChart : UserControl
             TooltipPosition = TooltipPosition.Top,
             AnimationsSpeed = TimeSpan.Zero,
         };
-        var legend = ChartPalette.Legend(timeline.Rows.SelectMany(row => row.Steps).OrderByDescending(step => step.Ms)
-            .Select(step => ($"{step.Name} {TurnTimingAnalysis.Seconds(step.Ms)}", colours[step])));
+        // One legend line per row, under that row's name, so each colour is read against the lane it is drawn in; a lane too short for its
+        // pieces to be seen at the turn's scale says so rather than leaving its colours unfound.
+        double span = Math.Max(1, timeline.Rows.SelectMany(row => row.Steps).Select(step => step.StartMs + step.Ms).DefaultIfEmpty(0).Max());
+        var legend = new StackPanel { Spacing = 2 };
+        foreach (var row in timeline.Rows.Where(row => row.Steps.Count > 0))
+        {
+            long rowMs = row.Steps.Sum(step => step.Ms);
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            line.Children.Add(new TextBlock
+            {
+                Text = rowMs / span < 0.01 ? $"{row.Title}, too short to see at this scale" : row.Title,
+                FontSize = StyleSizes.Hint,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            line.Children.Add(ChartPalette.Legend(row.Steps.OrderByDescending(step => step.Ms)
+                .Select(step => ($"{step.Name} {TurnTimingAnalysis.Seconds(step.Ms)}", colours[step]))));
+            legend.Children.Add(line);
+        }
         _frame.Child = new StackPanel { Spacing = 2, Children = { chart, legend } };
     }
 

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.559 · A standard transcript, a page tall, every section always shown
+
+The Transcript page draws its one turn the height of the page: the sections scroll inside the turn and the timeline stays under them, so nothing runs past the page's foot (MainWindow.xaml, MainWindow.Transcripts). Every section is always shown: a summary not yet made reads pending or summarizing in grey with a spinner, an empty Packed Prompt says whether enrich_prompt never finished or the packer added nothing, and a new └ Why box under Packed Prompt holds the place for each memory's scores, which the turn does not keep yet, a big change in BACKLOG (Data/TranscriptPlaceholders, TranscriptRow). The look is now named styles, TranscriptLabelStyle and its sub styles, in place of the same seven attributes written on every box (Styles.xaml). The timeline's clock labels are a size smaller, and its legend is a line per row under the row's name, saying when a row is too short to see at the turn's scale (Controls/TimelineChart). The rule above the timeline is gone, and the empty facts line that widened the gap above it shows only when it holds something. Desktop only. Tests 2,920 to 2,925.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-07 · Build 1.2026.1207.1833 · The timeline's rows in lanes, under the owner's names
 
 The Transcript page's timeline draws the lightest grey rule between its rows, so each row's steps read as their own lane, with a little more height to each; its rows are named Real-Time and Asynchronous Processing, as the owner calls them (Controls/TimelineChart, TurnTimingAnalysis.Timeline). Desktop only. Tests 2,920, the timeline test's titles changed.

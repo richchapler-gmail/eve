@@ -126,8 +126,12 @@ public sealed class TranscriptRow
     // The turn's summary split under each side, what was asked under Prompt and what was answered under Response.
     public string AskedSummary { get; }
     public string AnsweredSummary { get; }
-    public Visibility AskedSummaryVisibility => AskedSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility AnsweredSummaryVisibility => AnsweredSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    // Each side's summary box is always shown, a placeholder in grey with a spinner while it is made, so the turn's shape never changes as it fills.
+    private bool TurnSummarized => AskedSummary.Length > 0 || AnsweredSummary.Length > 0 || Summarized;
+    public string AskedSummaryDisplay => TranscriptPlaceholders.Summary(AskedSummary, TurnSummarized, Summarizing);
+    public string AnsweredSummaryDisplay => TranscriptPlaceholders.Summary(AnsweredSummary, TurnSummarized, Summarizing);
+    public Brush TurnSummaryForeground => AskedSummary.Length > 0 || AnsweredSummary.Length > 0 ? StyleBrushes.Named("TextBrush") : LabelBrush;
+    public Visibility TurnSummarizingVisibility => AskedSummary.Length == 0 && AnsweredSummary.Length == 0 ? SummarizingVisibility : Visibility.Collapsed;
     public IReadOnlyList<ChunkShown> ResponseChunks { get; }
     public Visibility PromptChunksVisibility => PromptChunks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ResponseChunksVisibility => ResponseChunks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -157,9 +161,9 @@ public sealed class TranscriptRow
     public Brush PackedPromptValueForeground => HasPackedPrompt ? PackedBrush : LabelBrush;
 
     // Says which of the two empty cases this is, rather than leaving a blank where a value goes.
-    public string PackedPromptEmptyText => string.IsNullOrEmpty(PackerVersion)
-        ? "none saved with this turn"
-        : "empty, the composer ran and added nothing";
+    public string PackedPromptEmptyText => TranscriptPlaceholders.PackedPromptMissing(!string.IsNullOrEmpty(PackerVersion));
+
+    public string WhyPackedDisplay => TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
 
     // The headline and its bar beside the prompt, to the page's one scale.
     public string Headline => TurnTimingAnalysis.Seconds(TurnTimingAnalysis.AnswerMs(Timing));
@@ -173,10 +177,9 @@ public sealed class TranscriptRow
     // point and are left out.
     public IReadOnlyList<HeaderedPart> FooterParts { get; }
 
+    // The facts line shows only when it holds something, so the gap above the timeline is the sections' gap and no wider.
+    public Visibility FooterPartsVisibility => FooterParts.Count > 0 || SummarizeVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
 
-    // The footer shows only when it holds something, so a claude.ai turn with nothing to add ends at its Response Summary.
-    public Visibility FooterVisibility => FooterParts.Count > 0 || Timing.HasTimings || SummarizeVisibility == Visibility.Visible
-        ? Visibility.Visible : Visibility.Collapsed;
 
     private IReadOnlyList<HeaderedPart> BuildFooterParts()
     {

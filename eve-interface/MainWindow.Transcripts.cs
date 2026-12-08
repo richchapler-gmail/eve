@@ -51,7 +51,7 @@ public sealed partial class MainWindow
     private readonly ObservableCollection<TranscriptRow> _transcripts = new();
 
     // The longest headline on a page is drawn across the row, less its margins, and every other row's bar to the same scale.
-    private double TranscriptBarWidth() => Math.Max(300, TranscriptsListView.ActualWidth - 44);
+    private double TranscriptBarWidth() => Math.Max(300, TranscriptTurnView.ActualWidth - 44);
 
 
     // Every channel's turns:
@@ -145,7 +145,7 @@ public sealed partial class MainWindow
     private double _transcriptsReadWidth;
 
     // A resized window changes the bar's scale; the page is read again once the resizing has settled.
-    private void TranscriptsListView_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void TranscriptTurnView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!_transcriptsControlsReady || TranscriptsPanel.Visibility != Visibility.Visible)
             return;
@@ -160,7 +160,7 @@ public sealed partial class MainWindow
 
     private async void TranscriptsResizeTimer_Tick(DispatcherQueueTimer sender, object? args)
     {
-        bool widthChanged = Math.Abs(TranscriptsListView.ActualWidth - _transcriptsReadWidth) > 40;
+        bool widthChanged = Math.Abs(TranscriptTurnView.ActualWidth - _transcriptsReadWidth) > 40;
         if (widthChanged && !_transcriptsLoading)
             await RefreshTranscriptsAsync(quiet: true);
     }
@@ -266,7 +266,7 @@ public sealed partial class MainWindow
             }
 
             long longest = page.Items.Select(turn => TurnTimingAnalysis.BarMs(turn.Timing)).DefaultIfEmpty(0).Max();
-            _transcriptsReadWidth = TranscriptsListView.ActualWidth;
+            _transcriptsReadWidth = TranscriptTurnView.ActualWidth;
             double pixelsPerSecond = longest > 0 ? TranscriptBarWidth() / (longest / 1000.0) : 0;
 
             var usualSummarizing = TranscriptExchange.UsualSummarizing(page.Items);
@@ -314,10 +314,7 @@ public sealed partial class MainWindow
     {
         args.Handled = true;
 
-        if (TranscriptsListView.SelectedItem is TranscriptRow row)
-            CopyTextToClipboard(row.ToClipboardLine(), "the selected transcript row");
-        else
-            CopyTranscriptsRun(null);
+        CopyTranscriptsRun(null);
     }
 
     private void CopyTranscriptsButton_Click(object sender, RoutedEventArgs e)

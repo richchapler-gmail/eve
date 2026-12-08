@@ -28,6 +28,24 @@ public sealed class TranscriptTabTests
         Assert.Equal((promptCell, promptSummaryCell), (vectors.PromptCell, vectors.PromptSummaryCell));
     }
 
+    // A side of the turn's summary is always shown: its words, else what is happening instead, so the turn keeps its shape as it fills.
+    [Theory]
+    [InlineData("Alex asked about the dog.", true, false, "Alex asked about the dog.")] // made: its words
+    [InlineData("", false, true, "summarizing")] // being made now
+    [InlineData("", true, false, "no summary made")] // made, with nothing on this side
+    [InlineData("", false, false, "pending")] // not run yet
+    public void ASummarySideReadsItsWordsOrWhatIsHappening(string half, bool summarized, bool summarizing, string shown)
+        => Assert.Equal(shown, eve.Data.TranscriptPlaceholders.Summary(half, summarized, summarizing));
+
+    // An empty Packed Prompt and its missing scores each say why, so a failed enrich_prompt is read on the page rather than guessed.
+    [Fact]
+    public void AnEmptyPackedPromptSaysWhyAndSoDoesItsScore()
+    {
+        Assert.StartsWith("none saved: enrich_prompt", eve.Data.TranscriptPlaceholders.PackedPromptMissing(packerRan: false));
+        Assert.StartsWith("empty: the packer ran", eve.Data.TranscriptPlaceholders.PackedPromptMissing(packerRan: true));
+        Assert.Equal("nothing packed, so nothing scored", eve.Data.TranscriptPlaceholders.WhyPacked(hasPackedPrompt: false));
+    }
+
     // A summary's facts, one to a line as the model writes them, read on one line set apart by pipes.
     [Fact]
     public void ASummaryReadsOnOneLineSetApartByPipes()
