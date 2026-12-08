@@ -25,8 +25,8 @@ public static class EnrichPrompt
     public const string FingerprintSha256 = "e8ef17ac1e6bc22832e9d2d79007bf0adda5ef39749d2368efbb917ad361b7f3";
 
     public const string StepEmbed = "embed prompt";
-    public const string StepQuery = "recall turns";
-    public const string StepSimilar = "recall similar turns";
+    public const string StepQuery = "parse and embed words";
+    public const string StepSimilar = "rank turns";
     public const string StepEnrich = "pack prompt";
     // The reads enrich_prompt makes before ranking, each its own step so each says when it ran and how long it took.
     public const string StepParse = "parse prompt";

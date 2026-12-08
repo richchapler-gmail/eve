@@ -1643,7 +1643,7 @@
                                             <ScrollViewer Grid.Column="1" Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding AskedSummaryDisplay}" Foreground="{Binding TurnSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                         </Grid>
                                     </Border>
-                                    <TextBlock Grid.Row="2" Text="└ Chunks" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The chunks kept from the text above" />
+                                    <TextBlock Grid.Row="2" Text="{Binding PromptChunksLabel}" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The chunks kept from the text above" />
                                     <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -1683,7 +1683,7 @@
                                             <ScrollViewer Grid.Column="1" Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding AnsweredSummaryDisplay}" Foreground="{Binding TurnSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                         </Grid>
                                     </Border>
-                                    <TextBlock Grid.Row="7" Text="└ Chunks" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The chunks kept from the text above" />
+                                    <TextBlock Grid.Row="7" Text="{Binding ResponseChunksLabel}" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The chunks kept from the text above" />
                                     <Border Grid.Row="7" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>

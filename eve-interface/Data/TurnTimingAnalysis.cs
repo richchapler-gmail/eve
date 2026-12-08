@@ -176,7 +176,7 @@ timedTurns
         return new TurnTimeline(start,
         [
             new TimelineRow($"Real-Time: {Seconds(realMs)}", real),
-            new TimelineRow(summarizedAt is { } finished ? $"Asynchronous Processing: {Seconds(Took(said, finished))}" : "Asynchronous Processing: pending", after),
+            new TimelineRow(summarizedAt is { } finished ? $"Async: {Seconds(Took(said, finished))}" : "Async: pending", after),
         ]);
     }
 

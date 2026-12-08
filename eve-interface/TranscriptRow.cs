@@ -111,13 +111,17 @@ public sealed class TranscriptRow
     public string ResponseSummaryDisplay => ResponseSummary.Length > 0 ? SummaryLine(ResponseSummary) : Missing;
     public Visibility PromptSummarizingVisibility => PromptSummary.Length == 0 ? SummarizingVisibility : Visibility.Collapsed;
     public Visibility ResponseSummarizingVisibility => ResponseSummary.Length == 0 ? SummarizingVisibility : Visibility.Collapsed;
-    // A summary with no text has no vector to show, and its box already says why, so the cell beside it would only repeat it; a summary shown as its facts
-    // says how many there are, each fact's own vector being on its pill.
-    public Visibility PromptSummaryVectorVisibility => PromptSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ResponseSummaryVectorVisibility => ResponseSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string PromptSummaryCell => PromptChunks.Count > 0 ? ChunksCount(PromptChunks.Count) : Vectors.PromptSummaryCell;
-    public string ResponseSummaryCell => ResponseChunks.Count > 0 ? ChunksCount(ResponseChunks.Count) : Vectors.ResponseSummaryCell;
-    private static string ChunksCount(int count) => count == 1 ? "1 chunk" : $"{count} chunks";
+    // A summary with no text has no vector to show, and its box already says why, so the cell beside it would only repeat it; a summary shown as its
+    // chunks needs no cell, its count being on its label and each chunk's vector on its pill.
+    public Visibility PromptSummaryVectorVisibility => PromptSummary.Length > 0 && PromptChunks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ResponseSummaryVectorVisibility => ResponseSummary.Length > 0 && ResponseChunks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    // How many chunks, on the label, "└ Chunks (11)", so the box keeps its width for the chunks.
+    public string PromptChunksLabel => ChunksLabel(PromptChunks.Count);
+    public string ResponseChunksLabel => ChunksLabel(ResponseChunks.Count);
+    private static string ChunksLabel(int count) => count > 0 ? $"└ Chunks ({count})" : "└ Chunks";
+    public string PromptSummaryCell => Vectors.PromptSummaryCell;
+    public string ResponseSummaryCell => Vectors.ResponseSummaryCell;
 
     // Each speaker's chunks, a pill each with its own vector on its hover, wrapping across the summary's box; a turn summarized before them shows its
     // one-line summary instead.

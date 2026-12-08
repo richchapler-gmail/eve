@@ -14,7 +14,7 @@ using SkiaSharp;
 
 namespace eve.Controls;
 
-// A turn's time, drawn by LiveCharts2 on white: Real-Time above Asynchronous Processing, each step where it ran on the clock, each lane's stretch
+// A turn's time, drawn by LiveCharts2 on white: Real-Time above Async, each step where it ran on the clock, each lane's stretch
 // at its own scale with the time between them cut out. Colours go biggest step first, as every chart's do.
 public sealed class TimelineChart : UserControl
 {
@@ -78,12 +78,13 @@ public sealed class TimelineChart : UserControl
             grid.Children.Add(chart);
         }
 
-        // A legend line per lane with steps, in the lanes' order, its swatches starting where the charts start.
+        // A legend line per lane with steps, in the lanes' order, its swatches starting where the charts start and in the order the steps ran, so
+        // each name is found where its piece is without telling colours apart.
         int line = 1;
         foreach (var row in timeline.Rows.Where(row => row.Steps.Count > 0))
         {
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var legend = ChartPalette.Legend(row.Steps.OrderByDescending(step => step.Ms)
+            var legend = ChartPalette.Legend(row.Steps.OrderBy(step => step.StartMs)
                 .Select(step => ($"{step.Name} {TurnTimingAnalysis.Seconds(step.Ms)}", colours[step])), StyleSizes.ChartLabel);
             Grid.SetRow(legend, line);
             Grid.SetColumn(legend, 1);
@@ -138,7 +139,7 @@ public sealed class TimelineChart : UserControl
     // One stretch of the clock as its own chart: each lane's steps inside it, a wait before a step unfilled, its axis its own clock times.
     private static CartesianChart Stretch(TurnTimeline timeline, TimelineStretch stretch, IReadOnlyDictionary<TimelineStep, int> colours)
     {
-        // The bottom row is the axis' first, so the rows are laid in reverse to read Real-Time above Asynchronous Processing.
+        // The bottom row is the axis' first, so the rows are laid in reverse to read Real-Time above Async.
         var rows = timeline.Rows.Reverse().ToArray();
         var series = new List<ISeries>();
         for (int row = 0; row < rows.Length; row++)
