@@ -240,8 +240,9 @@ public sealed partial class MainWindow
                     // The bars take what the cost chart leaves, so a narrow window trims their names rather than pushing the cost chart out of view.
                     var charts = new Grid { ColumnSpacing = 16, ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }, new ColumnDefinition { Width = GridLength.Auto } } };
                     // Each chart in a frame of its own, since they measure different things.
+                    // The bars need no heading of their own, their rows name what they score; framed only beside the cost chart, to part the two.
                     if (ranked is not null)
-                        charts.Children.Add(Controls.HeadedFrame.Create("Accuracy", ranked, Controls.FrameTone.Light));
+                        charts.Children.Add(costs is null ? ranked : Controls.HeadedFrame.Create(null, ranked, Controls.FrameTone.Light));
                     if (costs is not null)
                     {
                         var costFrame = Controls.HeadedFrame.Create("Cost Comparison", costs, Controls.FrameTone.Light);
@@ -424,6 +425,13 @@ public sealed partial class MainWindow
             };
             panel.Children.Add(heading);
             panel.Children.Add(table);
+        }
+        else
+        {
+            // Said rather than left out, so a missing comparison reads as none held and not as something broken.
+            var none = AuthorText($"{AccuracyRanking.Aggregated}: none held for {PublishedResults.BenchmarkOf(setting)} yet", StyleSizes.Hint, AuthorDetailColor, selectable: false);
+            none.Margin = new Thickness(0, 6, 0, 2);
+            panel.Children.Add(none);
         }
         return panel;
     }

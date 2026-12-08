@@ -1030,7 +1030,7 @@ public sealed partial class MainWindow
     // 100 and its accuracy; Eve's rows in her colour and bold.
     private static Grid AuthorRankingTable(IReadOnlyList<RankedResult> rows) => AuthorRankingTable([new ChartGroup(string.Empty, rows)]);
 
-    // The same table in headed groups, Aggregated and Question-Specific on a run; a group with no name draws no heading.
+    // The same table in groups, eve's own unheaded and Aggregated headed on a run; a group with no name draws no heading.
     private static Grid AuthorRankingTable(IReadOnlyList<ChartGroup> groups)
     {
         // One line a row, the name and then its model, index, setting and n small after it.
