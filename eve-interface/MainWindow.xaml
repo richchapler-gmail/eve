@@ -1163,17 +1163,9 @@
                                 <Grid x:Name="GovernanceAuditsGrid" ColumnSpacing="12" RowSpacing="2" />
                             </StackPanel>
                         </Border>
-                        <!-- What there is, counted: turns, their chunks, and how many lack what recall needs. -->
+                        <!-- What there is, counted: turns and how many lack what recall needs. -->
                         <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <controls:WrapPanel x:Name="GovernanceStatisticsPanel" ColumnGap="24" RowGap="2" VerticalAlignment="Center" />
-                                <!-- Sleep's first step by hand: near-identical Bronze chunks folded into Silver, until a nightly schedule runs it. -->
-                                <Button x:Name="FoldChunksButton" Grid.Column="1" Style="{StaticResource StandardButtonStyle}" Click="FoldChunksButton_Click"
-                                        ToolTipService.ToolTip="Fold near-identical Bronze chunks into Silver now">
-                                    <TextBlock Text="Fold chunks" />
-                                </Button>
-                            </Grid>
+                            <controls:WrapPanel x:Name="GovernanceStatisticsPanel" ColumnGap="24" RowGap="2" VerticalAlignment="Center" />
                         </Border>
                         <!-- One question at a time: what to do, whose turns, which records when purging, then one button that says what it will do. -->
                         <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
@@ -2315,7 +2307,15 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock x:Name="ChunksSummaryTextBlock" Foreground="Black" FontSize="{StaticResource BodyFontSize}" TextWrapping="Wrap" Visibility="Collapsed" />
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <TextBlock x:Name="ChunksSummaryTextBlock" Foreground="Black" FontSize="{StaticResource BodyFontSize}" TextWrapping="Wrap" VerticalAlignment="Center" Visibility="Collapsed" />
+                    <!-- Sleep's first step by hand: near-identical Bronze chunks folded into Silver, until a nightly schedule runs it. -->
+                    <Button x:Name="FoldChunksButton" Grid.Column="1" Style="{StaticResource StandardButtonStyle}" Click="FoldChunksButton_Click"
+                            ToolTipService.ToolTip="Fold near-identical Bronze chunks into Silver now">
+                        <TextBlock Text="Fold chunks" />
+                    </Button>
+                </Grid>
                 <Grid Grid.Row="1" Style="{StaticResource TableHeadingStyle}" controls:TableColumns.Widths="{StaticResource ChunkColumnWidths}">
                     <TextBlock Text="Tier" Style="{StaticResource ColumnHeadingTextStyle}" />
                     <TextBlock Grid.Column="1" Text="Kind" Style="{StaticResource ColumnHeadingTextStyle}" />

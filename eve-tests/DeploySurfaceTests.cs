@@ -586,7 +586,7 @@ public class DeploySurfaceTests
     {
         string frames = RoutedKustoScript.Frames(["Turns", "Chunks", "NoSummary", "NoChunks", "NoVectors", "Silver"], [[12, 1087, 2, 3, 0, 640]]);
 
-        Assert.Equal(new[] { ("Turns", "12"), ("Bronze chunks", "1,087"), ("Silver chunks", "640"), ("Without a summary", "2"), ("Without chunks", "3"), ("Without vectors", "0") },
+        Assert.Equal(new[] { ("Turns", "12"), ("Without a summary", "2"), ("Without chunks", "3"), ("Without vectors", "0") },
             TurnStatistics.Read(eve.Data.KustoTable.Read(frames)));
         Assert.All(TurnStatistics.Read([]), count => Assert.Equal("0", count.Value));
     }

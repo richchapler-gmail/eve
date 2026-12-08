@@ -35,6 +35,31 @@ public sealed partial class MainWindow
         _chunksControlsReady = true;
     }
 
+    // Folds every person's Bronze chunks into Silver in Data Explorer, then reads the page again, so the change is seen where it was pressed.
+    private async void FoldChunksButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_graphStore is null)
+            return;
+        FoldChunksButton.IsEnabled = false;
+        int activity = BeginFooterActivity("Folding chunks");
+        try
+        {
+            await _graphStore.ExecuteCommandAsync(ChunkFolding.Command, CancellationToken.None).ConfigureAwait(true);
+            _log.Info("Folded Bronze chunks into Silver");
+            CompleteFooterActivity(activity);
+            await RefreshChunksAsync().ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            _log.Error("Folding chunks failed: " + exception.Message);
+            FailFooterActivity(activity, "Folding chunks failed: " + exception.Message);
+        }
+        finally
+        {
+            FoldChunksButton.IsEnabled = true;
+        }
+    }
+
     private async Task RefreshChunksAsync()
     {
         PrepareChunksControls();
