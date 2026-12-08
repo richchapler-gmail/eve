@@ -47,16 +47,39 @@ public sealed record PackedMemory(int Place, double? Score, IReadOnlyList<string
 // place, written by Enrich and read back by the screens. eve-documentation/DECISIONS.md#decision-the-packed-prompt-packs-memories-in-list-order
 public static class PackedMemories
 {
-    private static readonly Regex Heading = new(@"^----- Memory (?<place>\d+)(?: \(score: (?<score>[0-9.]+)\))?(?: (?<first>\(.+))?$", RegexOptions.Compiled);
+    private static readonly Regex Heading = new(@"^(?:----- Memory (?<place>\d+)(?: \(score: (?<score>[0-9.]+)\))?(?: (?<first>\(.+))?|(?<first>#(?<place>\d+), [A-Za-z]+ \([^()]*\): .*))$", RegexOptions.Compiled);
 
-    // "(2026-12-08 06:46, Alex): what was said": when and who, or when and a chunk's kind, before what was said.
+    // "(2026-12-08 06:46, Alex): what was said", as 1.2026.1208.804 packed a memory's lines; read still.
     private static readonly Regex SaidLine = new(@"^\((?<when>[^,()]+), (?<who>[^()]+)\): (?<said>.*)$", RegexOptions.Compiled);
 
-    // A line said, "(when, who): said", the first of a memory on its heading; a chunk's kind stands where a turn's speaker does.
-    public static string Said(string when, string who, string said) => $"({OneLine(when)}, {OneLine(who)}): {OneLine(said)}";
+    // "#1, Preference (202612061706): what was said", a memory's heading and first line as packed now.
+    private static readonly Regex TightHeading = new(@"^#(?<place>\d+), (?<kind>[A-Za-z]+) \((?<when>[^()]*)\): (?<said>.*)$", RegexOptions.Compiled);
 
-    // The score is the report's, not the model's, so the heading is the place alone; a heading with a score is still read, as 1.2026.1207.559 packed it.
-    public static string HeadingOf(int place) => $"----- Memory {place.ToString(CultureInfo.InvariantCulture)}";
+    // "(202612061706): Alex: what was said", a turn after the first inside a transcript's memory.
+    private static readonly Regex TightTurn = new(@"^\((?<when>[^(),]*)\): (?<said>.+)$", RegexOptions.Compiled);
+
+    public const string TranscriptKind = "Transcript";
+
+    // A transcript's turn, "(202612061706): Alex: said"; its place and kind are put before it when it leads its memory.
+    public static string Said(string when, string who, string said) => $"({Stamp(when)}): {OneLine(who)}: {OneLine(said)}";
+
+    // A chunk, "(202612061706): said", its kind on its heading.
+    public static string Chunk(string when, string said) => $"({Stamp(when)}): {OneLine(said)}";
+
+    // "#1, Preference", a memory's place and what it is, a kind in Proper Case.
+    public static string HeadingOf(int place, string kind)
+        => $"#{place.ToString(CultureInfo.InvariantCulture)}, {(kind.Length > 0 ? char.ToUpperInvariant(kind[0]) + kind[1..] : TranscriptKind)}";
+
+    // A time as twelve digits, 202612061706, the zone left off; text that is not a time is kept as it is.
+    private static readonly Regex Clock = new(@"^(?<y>\d{4})-(?<mo>\d{2})-(?<d>\d{2}) (?<h>\d{2}):(?<mi>\d{2})", RegexOptions.Compiled);
+    public static string Stamp(string when)
+        => Clock.Match(OneLine(when)) is { Success: true } at ? at.Groups["y"].Value + at.Groups["mo"].Value + at.Groups["d"].Value + at.Groups["h"].Value + at.Groups["mi"].Value : OneLine(when);
+
+    // Twelve digits read back as the clock the screens show, 2026-12-06 17:06.
+    private static string Unstamp(string when)
+        => when.Length == 12 && when.All(char.IsDigit) ? $"{when[..4]}-{when[4..6]}-{when[6..8]} {when[8..10]}:{when[10..]}" : when;
+
+    // The "----- Memory N" headings packed before 1.2026.1208.855 are still read, with a score as 1.2026.1207.559 packed them.
 
     // A speaker's name is short, so "who: said" is told from a time by how near its colon comes.
     public const int LongestName = 40;
@@ -85,6 +108,25 @@ public static class PackedMemories
 
     private static IReadOnlyList<string> AsLines(IReadOnlyList<string> lines)
     {
+        if (lines.Count > 0 && lines[0].StartsWith("#", StringComparison.Ordinal) && TightHeading.Match(lines[0]) is { Success: true } tight)
+        {
+            string when = Unstamp(tight.Groups["when"].Value);
+            string kind = tight.Groups["kind"].Value;
+            if (kind != TranscriptKind)
+                return [$"{when} · {kind.ToLowerInvariant()} · {tight.Groups["said"].Value}"];
+            var turns = new List<string> { when, tight.Groups["said"].Value };
+            foreach (string line in lines.Skip(1))
+            {
+                if (TightTurn.Match(line) is { Success: true } before)
+                {
+                    turns.Add(Unstamp(before.Groups["when"].Value));
+                    turns.Add(before.Groups["said"].Value);
+                }
+                else
+                    turns.Add(line);
+            }
+            return turns;
+        }
         if (lines.Count == 1 && SaidLine.Match(lines[0]) is { Success: true } only && ChunkKinds.All.Contains(only.Groups["who"].Value))
             return [$"{only.Groups["when"].Value} · {only.Groups["who"].Value} · {only.Groups["said"].Value}"];
         var read = new List<string>();

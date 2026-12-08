@@ -88,7 +88,7 @@ public sealed class EnrichEntryPoints
         string kept = ShownText(shown);
         if (await RecordPackedPromptAsync(_sendRecords, userId, prompt, kept, now, cancellationToken).ConfigureAwait(false) is { } recordError)
             shown["packedPromptError"] = recordError;
-        return JsonValue.Create(ShownText(shown));
+        return JsonValue.Create(ChatText(shown));
     }
 
     // record_packed_prompt, private, no route and no tool: what was packed for a person's prompt, sent to the records hub for PackedPrompts, since
@@ -144,6 +144,18 @@ public sealed class EnrichEntryPoints
 
     public const string Bullet = "• ";
     public const string SectionRule = eve.Data.PackedPromptReport.SectionRule;
+
+    // What a chat is handed: the Packed Prompt alone, since every token of it is paid for and the scores, times and what was found are kept with
+    // the turn for the Transcript page; only what failed follows it, so the answering model can say recall did not run.
+    public static string ChatText(JsonObject shown)
+    {
+        string enriched = (JsonKinds.StringOrNull(shown["enrichedPrompt"]) ?? string.Empty).Trim();
+        var failed = ShownLines.Where(line => line.Key.EndsWith("Error", StringComparison.Ordinal))
+            .Select(line => JsonKinds.StringOrNull(shown[line.Key]) is { Length: > 0 } text ? $"{line.Label}: {text}" : null)
+            .Append(JsonKinds.StringOrNull(shown["failure"]?["message"]) is { Length: > 0 } failure ? $"failed: {failure}" : null)
+            .OfType<string>().ToList();
+        return failed.Count == 0 ? enriched : enriched + "\n" + SectionRule + "\n" + string.Join("\n", failed);
+    }
 
     private static readonly (string Key, string Label)[] ShownLines =
     [

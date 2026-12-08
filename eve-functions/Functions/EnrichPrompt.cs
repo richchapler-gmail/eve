@@ -171,7 +171,7 @@ public static class EnrichPrompt
         var heads = InstructionParts(instructions).Concat(WhenLines(findings)).ToList();
 
         // Each transcript with the turns before that lead into it, then each chunk, one list sorted by score; a tie keeps the order given.
-        var memories = new List<(double? Score, List<string> Lines)>();
+        var memories = new List<(double? Score, string Kind, List<string> Lines)>();
         var leading = new List<string>();
         foreach (var turn in turns ?? Enumerable.Empty<JsonObject>())
         {
@@ -180,17 +180,17 @@ public static class EnrichPrompt
             leading.Add(eve.Data.PackedMemories.Side(assistant, JsonKinds.PythonText(turn["response"])));
             if ((JsonKinds.StringOrNull(turn["precedes"]) ?? string.Empty).Length > 0)
                 continue;
-            memories.Add((Similarity(turn["packScore"]), leading));
+            memories.Add((Similarity(turn["packScore"]), eve.Data.PackedMemories.TranscriptKind, leading));
             leading = [];
         }
         if (leading.Count > 0)
-            memories.Add((null, leading));
+            memories.Add((null, eve.Data.PackedMemories.TranscriptKind, leading));
         foreach (var chunk in chunks ?? [])
-            memories.Add((chunk.Similarity, [eve.Data.PackedMemories.Said(chunk.Said is { } at ? FormatRecalledDatetime(at.ToString("o", CultureInfo.InvariantCulture), timeZone) : "undated", chunk.Kind, chunk.Chunk)]));
-        // Each memory's first line on its heading, "----- Memory 1 (2026-12-08 06:46, Alex): …", so a memory's when and who cost no line of their own.
+            memories.Add((chunk.Similarity, chunk.Kind, [eve.Data.PackedMemories.Chunk(chunk.Said is { } at ? FormatRecalledDatetime(at.ToString("o", CultureInfo.InvariantCulture), timeZone) : "undated", chunk.Chunk)]));
+        // Each memory's place, kind and stamp lead its first line, "#1, Preference (202612061706): …", the fewest tokens that still say what and when.
         var ranked = memories.Select((memory, index) => (memory, index))
             .OrderByDescending(item => item.memory.Score ?? double.MinValue).ThenBy(item => item.index)
-            .Select((item, place) => string.Join("\n", item.memory.Lines.Select((line, at) => at == 0 ? eve.Data.PackedMemories.HeadingOf(place + 1) + " " + line : line)));
+            .Select((item, place) => string.Join("\n", item.memory.Lines.Select((line, at) => at == 0 ? eve.Data.PackedMemories.HeadingOf(place + 1, item.memory.Kind) + " " + line : line)));
         blocks.AddRange(ranked);
         // What was recalled first, then the instructions, then the prompt last, as long-context practice puts the question after its material.
         if (heads.Count > 0)

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.902 · The chat is handed the Packed Prompt alone, each memory headed tight
+
+A follow-up on #34, on its branch. enrich_prompt hands the chat only the Packed Prompt, and a line for each thing that failed, so the model can say recall did not run; the banners, the scores, the times and what was found are no longer sent, since a chat reads and pays for every token of its tool's output, and all of it is still kept with the turn for the Transcript page (EnrichEntryPoints.ChatText). Each memory is headed by its place, its kind and a twelve-digit stamp, "#1, Preference (202612061706): …" and "#2, Transcript (202612032233): Alex: …", in place of "----- Memory 1 (2026-12-06 17:06 UTC, preference): …"; the zone is left off the stamp, and the readers read every earlier heading too (EnrichPrompt.PackPrompt, Data/PackedMemories). Needs Deploy All. Tests 2,945 to 2,947.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-08 · Build 1.2026.1208.855 · Chunks as many to a line as fit
 
 A follow-up on #34, on its branch. Two chunks to a line wasted the line when chunks are short; the columns are now as many as fit three of every four chunks whole, never fewer than two, each pill still the same width and cut where its column ends (WrapLayout.ColumnsFor, Controls/WrapPanel). Tests 2,942 to 2,945.
