@@ -633,7 +633,12 @@
             <StackPanel Grid.Column="1" Grid.Row="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button x:Name="CheckForUpdatesButton" Click="CheckForUpdatesButton_Click" Background="Transparent" BorderThickness="0" Padding="4,2" MinWidth="0" MinHeight="0"
                         ToolTipService.ToolTip="Check for Updates: look now for a newer build on what Update follows" AutomationProperties.Name="Check for Updates">
-                    <FontIcon Glyph="&#xE895;" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" />
+                    <!-- The icon turns while the look runs, so the press answers where it was made. -->
+                    <FontIcon x:Name="CheckForUpdatesIcon" Glyph="&#xE895;" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" RenderTransformOrigin="0.5,0.5">
+                        <FontIcon.RenderTransform>
+                            <RotateTransform x:Name="CheckForUpdatesSpin" />
+                        </FontIcon.RenderTransform>
+                    </FontIcon>
                 </Button>
                 <TextBlock x:Name="BuildTextBlock" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
             </StackPanel>
