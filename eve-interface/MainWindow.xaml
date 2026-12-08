@@ -1129,7 +1129,6 @@
                     <StackPanel x:Name="ConfigureDataPane" Spacing="8" Visibility="Collapsed">
                         <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
                             <StackPanel Spacing="4">
-                                <TextBlock Text="Audits" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
                                 <Grid x:Name="GovernanceAuditsGrid" ColumnSpacing="12" RowSpacing="2" />
                             </StackPanel>
                         </Border>
