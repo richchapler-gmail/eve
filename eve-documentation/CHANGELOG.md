@@ -4,7 +4,7 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 ### 2026-12-08 · Build 1.2026.1208.1313 · The timeline's clock across the middle
 
-The timeline's minutes and seconds sit across the middle of each stretch, between Real-Time and Async, where both lanes read them, rather than under Async; each lane is its own chart on the same scale, the rules fall on the ticks and the ticks fall on whole round seconds, four at most (Controls/TimelineChart, Controls/TimelineLaneNames, Data/TurnTimingAnalysis.TickOffsets). BACKLOG gains each score's equation on Scores and the chunks that open with their date. Desktop only. Tests 2,948, two cases more in an existing test.
+The timeline's minutes and seconds sit across the middle of each stretch, between Real-Time and Async, where both lanes read them, rather than under Async; each lane is its own chart on the same scale, the rules fall on the ticks and the ticks fall on whole round seconds, four at most (Controls/TimelineChart, Controls/TimelineLaneNames, Data/TurnTimingAnalysis.TickOffsets). Evaluation's accuracy table no longer breaks its Question-Specific heading letter by letter or trims every name to five letters in a narrow window: the heading spans the table and the bar narrows before a name is trimmed (MainWindow.EvaluationAuthor). BACKLOG gains each score's equation on Scores, the chunks that open with their date, and a standard ranking bar for the accuracy table. Desktop only. Tests 2,948, two cases more in an existing test.
 Substrate: unchanged but for a few lines.
 
 ### 2026-12-08 · Build 1.2026.1208.1156 · The assistant's name, chosen on Configure

@@ -1036,9 +1036,10 @@ public sealed partial class MainWindow
         // One line a row, the name and then its model, index, setting and n small after it.
         var table = new Grid { ColumnSpacing = 12, RowSpacing = 1 };
         // The names take what is left, up to 480, so a narrow window trims them rather than pushing what sits beside the table out of view.
-        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 480 });
-        foreach (double width in new[] { AuthorRankBarWidth, 48 })
-            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
+        // Names and bars share what is left, the bar never wider than AuthorRankBarWidth, so a narrow window narrows the bar before it trims a name.
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 120, MaxWidth = 480 });
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = AuthorRankBarWidth });
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
 
         void Cell(int row, int column, FrameworkElement element)
         {
@@ -1057,6 +1058,8 @@ public sealed partial class MainWindow
                 var groupHeading = AuthorText(group.Name, StyleSizes.Body, AuthorDetailColor, selectable: false);
                 groupHeading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
                 groupHeading.Margin = new Thickness(0, row == 0 ? 0 : 6, 0, 2);
+                // Across the whole table, so a heading wider than the name column is never broken letter by letter.
+                Grid.SetColumnSpan(groupHeading, 3);
                 Cell(row, 0, groupHeading);
             }
             var rows = group.Rows;
@@ -1086,29 +1089,21 @@ public sealed partial class MainWindow
                 name.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  " + AccuracyRanking.Detail(result), FontSize = StyleSizes.Hint, Foreground = new SolidColorBrush(AuthorDetailColor) });
                 Cell(row, 0, name);
 
-                var track = new Grid { Width = AuthorRankBarWidth, Height = 10, VerticalAlignment = VerticalAlignment.Center, Background = new SolidColorBrush(AuthorRankTrackColor), CornerRadius = new CornerRadius(3) };
-                track.Children.Add(new Border
-                {
-                    Width = AuthorRankBarWidth * (double)Math.Clamp(result.Accuracy, 0m, 100m) / 100,
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    CornerRadius = new CornerRadius(3),
-                    Background = new SolidColorBrush(result.IsEve ? AuthorRankEveColor : AuthorRankStudyColor)
-                });
+                double accuracy = (double)Math.Clamp(result.Accuracy, 0m, 100m);
+                var track = new Grid { Height = 10, VerticalAlignment = VerticalAlignment.Center, Background = new SolidColorBrush(AuthorRankTrackColor), CornerRadius = new CornerRadius(3) };
+                track.Children.Add(AuthorRankSpan(0, accuracy, new Border { CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(result.IsEve ? AuthorRankEveColor : AuthorRankStudyColor) }));
                 // The ±2 SD band over the bar, the range inside which no difference is claimed.
                 if (result.StandardDeviation is { } deviation && deviation > 0)
                 {
                     double low = (double)Math.Clamp(result.Accuracy - 2 * deviation, 0m, 100m);
                     double high = (double)Math.Clamp(result.Accuracy + 2 * deviation, 0m, 100m);
-                    track.Children.Add(new Border
+                    track.Children.Add(AuthorRankSpan(low, high - low, new Border
                     {
-                        Width = AuthorRankBarWidth * (high - low) / 100,
                         Height = 4,
-                        Margin = new Thickness(AuthorRankBarWidth * low / 100, 0, 0, 0),
-                        HorizontalAlignment = HorizontalAlignment.Left,
                         VerticalAlignment = VerticalAlignment.Center,
                         CornerRadius = new CornerRadius(2),
                         Background = new SolidColorBrush(AuthorRankBandColor)
-                    });
+                    }));
                 }
                 Cell(row, 1, track);
 
@@ -1124,6 +1119,17 @@ public sealed partial class MainWindow
             }
         }
         return table;
+    }
+
+    // A piece of a 0 to 100 track from start for width, laid by star columns so it scales with whatever width the track is given.
+    private static Grid AuthorRankSpan(double start, double width, Border piece)
+    {
+        var span = new Grid();
+        foreach (double share in new[] { start, width, Math.Max(0, 100 - start - width) })
+            span.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(share, GridUnitType.Star) });
+        Grid.SetColumn(piece, 1);
+        span.Children.Add(piece);
+        return span;
     }
 
     // Re-Run plays a new run in parallel; its dropdown chooses Parallel or Serial outright, Serial playing one trial at a time so a later pass starts after an earlier
