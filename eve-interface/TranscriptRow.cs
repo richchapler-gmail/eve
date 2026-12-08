@@ -150,7 +150,11 @@ public sealed class TranscriptRow
 
     public bool HasPackedPrompt => !string.IsNullOrEmpty(PackedPrompt);
 
-    public string PackedPromptDisplay => HasPackedPrompt ? RunReview.PackedMarkdown(eve.Data.PackedPromptReport.WithoutHeading(PackedPrompt)) : PackedPromptEmptyText;
+    // The kept report in its two halves: what the model was sent in the Packed Prompt box, and why each memory was packed, the times and what
+    // failed in the Why box under it.
+    private (string Sent, string NotSent) Halves => eve.Data.PackedPromptReport.Halves(eve.Data.PackedPromptReport.WithoutHeading(PackedPrompt));
+
+    public string PackedPromptDisplay => HasPackedPrompt ? RunReview.PackedMarkdown(Halves.Sent) : PackedPromptEmptyText;
 
     // Markdown comes off for display only, so the stored response stays the evidence of what the model returned.
     private string ResponseText => MarkdownPlainText.Strip(Response);
@@ -163,7 +167,8 @@ public sealed class TranscriptRow
     // Says which of the two empty cases this is, rather than leaving a blank where a value goes.
     public string PackedPromptEmptyText => TranscriptPlaceholders.PackedPromptMissing(!string.IsNullOrEmpty(PackerVersion));
 
-    public string WhyPackedDisplay => TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
+    public string WhyPackedDisplay => Halves.NotSent is { Length: > 0 } why ? why : TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
+    public Brush WhyPackedForeground => Halves.NotSent.Length > 0 ? PackedBrush : LabelBrush;
 
     // The headline and its bar beside the prompt, to the page's one scale.
     public string Headline => TurnTimingAnalysis.Seconds(TurnTimingAnalysis.AnswerMs(Timing));

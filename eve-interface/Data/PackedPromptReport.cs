@@ -272,6 +272,22 @@ public sealed class PackedPromptReport
     public const string SentBanner = "===== Packed Prompt: sent to the model";
     public const string NotSentBanner = "===== Not sent to the model =====";
 
+    // A kept report read back in its two halves: what the model was sent, without its banner, and everything after Not Sent's banner, why each
+    // memory was packed, the times and what failed; a report kept before the banners is all Sent and has no Not Sent.
+    public static (string Sent, string NotSent) Halves(string? kept)
+    {
+        string text = (kept ?? string.Empty).Replace("\r\n", "\n");
+        int notSent = text.IndexOf(NotSentBanner, StringComparison.Ordinal);
+        string sent = notSent < 0 ? text : text[..notSent];
+        string why = notSent < 0 ? string.Empty : text[(notSent + NotSentBanner.Length)..];
+        if (sent.StartsWith(SentBanner, StringComparison.Ordinal))
+        {
+            int lineEnd = sent.IndexOf('\n');
+            sent = lineEnd < 0 ? string.Empty : sent[(lineEnd + 1)..];
+        }
+        return (sent.Trim(), why.Trim('\n', ' '));
+    }
+
     // Not Sent is read only by a person, so it says how each score was made in plain arithmetic: a line per memory, then each word's part of it, best
     // first, indented; nothing is padded into columns, since a chat wraps lines where it likes.
     // The first lines of Not Sent: how memories are picked, in plain words, with the bar and the count this run used.

@@ -15,8 +15,8 @@ public static class TranscriptPlaceholders
         ? "empty: the packer ran and added nothing"
         : "none saved: enrich_prompt did not run for this turn or did not finish";
 
-    // Why each memory was packed lives on enrich_prompt's output alone until the turn keeps its recall record.
+    // A turn whose report has no Not Sent half was packed before the scores were kept with it, or was never packed.
     public static string WhyPacked(bool hasPackedPrompt) => hasPackedPrompt
-        ? "scores not kept with the turn yet"
+        ? "not kept: this turn was packed before its scores were kept"
         : "nothing packed, so nothing scored";
 }

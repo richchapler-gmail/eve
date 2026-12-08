@@ -1155,6 +1155,14 @@ public sealed class EnrichFunctionTests
         Assert.Equal("its chunk is packed", packed.Entries.Single(item => !item.Entry.IsChunk).Why);
     }
 
+    // A kept report reads back in two halves, so the Transcript page shows what the model was sent apart from why, the times and what failed.
+    [Theory]
+    [InlineData("===== Packed Prompt: sent to the model, 9 characters =====\nmy dogs?\n\n===== Not sent to the model =====\nMemory 1: score 0.62\n----\nTook 80 ms\n• recall failed: 400", "my dogs?", "Memory 1: score 0.62\n----\nTook 80 ms\n• recall failed: 400")] // both halves, failures kept
+    [InlineData("my dogs?", "my dogs?", "")] // kept before the banners: all sent, no why
+    [InlineData("", "", "")] // nothing kept
+    public void A_kept_report_reads_back_as_what_was_sent_and_why(string kept, string sent, string notSent)
+        => Assert.Equal((sent, notSent), eve.Data.PackedPromptReport.Halves(kept));
+
     // A run stored before its recall record kept its chunks still shows them, read back from the Packed Prompt's Chunks block.
     [Fact]
     public void A_packed_prompts_chunks_are_read_back_from_its_chunks_block()

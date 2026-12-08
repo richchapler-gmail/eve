@@ -1662,10 +1662,10 @@
                                     <Border Grid.Row="3" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" ToolTipService.ToolTip="Press to expand; press again to collapse">
                                         <ScrollViewer Style="{StaticResource TranscriptValueScrollStyle}"><TextBlock local:MarkdownBoldText.Text="{Binding PackedPromptDisplay}" controls:ExpandOnPress.IsOn="True" Foreground="{Binding PackedPromptValueForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                     </Border>
-                                    <!-- Why each memory was packed: a placeholder until the turn keeps its recall record, so the gap is seen rather than missed. -->
-                                    <TextBlock Grid.Row="4" Text="└ Why" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="How each memory was scored and why it was packed" />
-                                    <Border Grid.Row="4" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}">
-                                        <TextBlock Text="{Binding WhyPackedDisplay}" Style="{StaticResource TranscriptPlaceholderTextStyle}" />
+                                    <!-- What enrich_prompt showed the chat but did not send the model: how each memory scored, the next left out, the times and what failed. -->
+                                    <TextBlock Grid.Row="4" Text="└ Why" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="How each memory was scored and why it was packed, the times and what failed" />
+                                    <Border Grid.Row="4" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" ToolTipService.ToolTip="Press to expand; press again to collapse">
+                                        <ScrollViewer Style="{StaticResource TranscriptValueScrollStyle}"><TextBlock Text="{Binding WhyPackedDisplay}" controls:ExpandOnPress.IsOn="True" Foreground="{Binding WhyPackedForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                     </Border>
                                     <TextBlock Grid.Row="5" Text="Response" Style="{StaticResource TranscriptLabelStyle}" />
                                     <Border Grid.Row="5" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" ToolTipService.ToolTip="Press to expand; press again to collapse">
