@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-08 · Build 1.2026.1208.941 · BACKLOG: recall on chunks, citations, sleep, medallion tiers and a chosen name
+### 2026-12-08 · Build 1.2026.1208.948 · BACKLOG: recall on chunks, citations, sleep, medallion tiers and a chosen name
 
 A follow-up on #34, on its branch, documentation only. Five of the owner's asks from a call go to the top of BACKLOG with his words: purge and recall on summaries and chunks alone, a get_citation MCP tool, nightly consolidation of near-identical chunks, Bronze, Silver and Gold tiers on chunks, and a name each person chooses with memory-as-a-service under the logo. The three marked big each ship alone. Tests 2,947.
 Substrate: unchanged.
