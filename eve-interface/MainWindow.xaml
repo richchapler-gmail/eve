@@ -1140,7 +1140,15 @@
                         </Border>
                         <!-- What there is, counted: turns, their chunks, and how many lack what recall needs. -->
                         <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
-                            <controls:WrapPanel x:Name="GovernanceStatisticsPanel" ColumnGap="24" RowGap="2" />
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <controls:WrapPanel x:Name="GovernanceStatisticsPanel" ColumnGap="24" RowGap="2" VerticalAlignment="Center" />
+                                <!-- Sleep's first step by hand: near-identical Bronze chunks folded into Silver, until a nightly schedule runs it. -->
+                                <Button x:Name="FoldChunksButton" Grid.Column="1" Style="{StaticResource StandardButtonStyle}" Click="FoldChunksButton_Click"
+                                        ToolTipService.ToolTip="Fold near-identical Bronze chunks into Silver now">
+                                    <TextBlock Text="Fold chunks" />
+                                </Button>
+                            </Grid>
                         </Border>
                         <!-- One question at a time: what to do, whose turns, which records when purging, then one button that says what it will do. -->
                         <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">

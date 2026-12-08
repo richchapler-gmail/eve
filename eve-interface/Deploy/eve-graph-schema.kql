@@ -51,6 +51,20 @@
 	Kind: string
 )
 
+// Silver chunks: each set of near-identical chunks folded into one by ChunkFolding, its newest words, how many times and when it was said, and
+// every turn behind it; replaced whole each time it is folded, so it never holds what Chunks no longer does.
+.create-merge table SilverChunks (
+	UserId: string,
+	Chunk: string,
+	Kind: string,
+	Embedding: dynamic,
+	Count: long,
+	FirstSaid: datetime,
+	LastSaid: datetime,
+	TranscriptIds: dynamic,
+	Folded: datetime
+)
+
 // What enrich_prompt packed for each prompt, kept for the record and shown beside the turn that prompt became.
 .create-merge table PackedPrompts (
 	UserId: string,
