@@ -742,6 +742,12 @@
                                             <TextBlock x:Name="ChunksTabTextBlock" Text="Chunks" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                         </Grid>
                                     </Button>
+                                    <Button x:Name="CacheTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="CacheTabButton_Click">
+                                        <Grid>
+                                            <Border x:Name="CacheTabHighlight" Background="Transparent" CornerRadius="4" />
+                                            <TextBlock x:Name="CacheTabTextBlock" Text="Cache" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                        </Grid>
+                                    </Button>
                                 </StackPanel>
                                 <Button x:Name="MetadataNavSubgroupButton" Tag="Metadata" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="NavSubgroupButton_Click">
                                     <Grid ColumnSpacing="6" Margin="17,7,12,7">
@@ -774,12 +780,6 @@
                                         </Grid>
                                     </Button>
                                 </StackPanel>
-                                <Button x:Name="CacheTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="CacheTabButton_Click">
-                                    <Grid>
-                                        <Border x:Name="CacheTabHighlight" Background="Transparent" CornerRadius="4" />
-                                        <TextBlock x:Name="CacheTabTextBlock" Text="Cache" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
-                                    </Grid>
-                                </Button>
                                 <Button x:Name="PurgeDataTabButton" Tag="data" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="ConfigureGroupTab_Click">
                                     <Grid>
                                         <Border x:Name="PurgeDataTabHighlight" Background="Transparent" CornerRadius="4" />

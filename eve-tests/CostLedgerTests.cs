@@ -499,6 +499,7 @@ public sealed class CostLedgerTests
     [InlineData(AppTab.Words, "Metadata")] // what parse_nouns reads, beside the locations
     [InlineData(AppTab.Transcripts, "Operational")] // what a turn leaves behind, beside the graph built from it
     [InlineData(AppTab.Chunks, "Operational")] // the medallion, beside the turns its chunks came from
+    [InlineData(AppTab.Cache, "Operational")] // the vectors each turn's words were embedded to, written as turns run
     [InlineData(AppTab.History, null)] // a group with no level beneath it
     public void A_page_sits_in_its_kind(AppTab tab, string? subgroup)
         => Assert.Equal(subgroup, AppTabDisplay.NavSubgroupOf(tab));
