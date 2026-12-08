@@ -47,7 +47,13 @@ public sealed record PackedMemory(int Place, double? Score, IReadOnlyList<string
 // place, written by Enrich and read back by the screens. eve-documentation/DECISIONS.md#decision-the-packed-prompt-packs-memories-in-list-order
 public static class PackedMemories
 {
-    private static readonly Regex Heading = new(@"^----- Memory (?<place>\d+)(?: \(score: (?<score>[0-9.]+)\))?$", RegexOptions.Compiled);
+    private static readonly Regex Heading = new(@"^----- Memory (?<place>\d+)(?: \(score: (?<score>[0-9.]+)\))?(?: (?<first>\(.+))?$", RegexOptions.Compiled);
+
+    // "(2026-12-08 06:46, Alex): what was said": when and who, or when and a chunk's kind, before what was said.
+    private static readonly Regex SaidLine = new(@"^\((?<when>[^,()]+), (?<who>[^()]+)\): (?<said>.*)$", RegexOptions.Compiled);
+
+    // A line said, "(when, who): said", the first of a memory on its heading; a chunk's kind stands where a turn's speaker does.
+    public static string Said(string when, string who, string said) => $"({OneLine(when)}, {OneLine(who)}): {OneLine(said)}";
 
     // The score is the report's, not the model's, so the heading is the place alone; a heading with a score is still read, as 1.2026.1207.559 packed it.
     public static string HeadingOf(int place) => $"----- Memory {place.ToString(CultureInfo.InvariantCulture)}";
@@ -64,7 +70,30 @@ public static class PackedMemories
         => (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n').Any(line => Heading.IsMatch(line.Trim()));
 
     // Each memory in the order packed, its lines up to the next heading or blank line, so what follows the last memory is not read as part of it.
+    // A memory packed "(when, who): said" is read as the lines packed before it, "when" then "who: said", or a chunk's "when · kind · said", so
+    // every reader reads both.
     public static IReadOnlyList<PackedMemory> Read(string? packedPrompt)
+        => ReadAsPacked(packedPrompt).Select(memory => memory with { Lines = AsLines(memory.Lines) }).ToList();
+
+    private static IReadOnlyList<string> AsLines(IReadOnlyList<string> lines)
+    {
+        if (lines.Count == 1 && SaidLine.Match(lines[0]) is { Success: true } only && ChunkKinds.All.Contains(only.Groups["who"].Value))
+            return [$"{only.Groups["when"].Value} · {only.Groups["who"].Value} · {only.Groups["said"].Value}"];
+        var read = new List<string>();
+        foreach (string line in lines)
+        {
+            if (SaidLine.Match(line) is { Success: true } said)
+            {
+                read.Add(said.Groups["when"].Value);
+                read.Add($"{said.Groups["who"].Value}: {said.Groups["said"].Value}");
+            }
+            else
+                read.Add(line);
+        }
+        return read;
+    }
+
+    private static IReadOnlyList<PackedMemory> ReadAsPacked(string? packedPrompt)
     {
         var memories = new List<PackedMemory>();
         (int Place, double? Score, List<string> Lines)? open = null;
@@ -78,7 +107,7 @@ public static class PackedMemories
                     memories.Add(new PackedMemory(done.Place, done.Score, done.Lines));
                 open = (int.Parse(heading.Groups["place"].Value, CultureInfo.InvariantCulture),
                     heading.Groups["score"].Success && double.TryParse(heading.Groups["score"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double score) ? score : null,
-                    new List<string>());
+                    heading.Groups["first"].Success ? new List<string> { heading.Groups["first"].Value } : new List<string>());
                 continue;
             }
             if (open is { } reading)

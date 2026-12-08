@@ -1651,7 +1651,7 @@
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding PromptSummarizingVisibility}" />
                                             <!-- The chunks, a pill each wrapping across the box and scrolling inside it past 280; each pill's hover shows its vector's first numbers. -->
-                                            <ScrollViewer Grid.Column="1" Visibility="{Binding PromptChunksVisibility}" Style="{StaticResource TranscriptBoxScrollStyle}">
+                                            <ScrollViewer Grid.Column="1" Visibility="{Binding PromptChunksVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
                                                 <ItemsControl ItemsSource="{Binding PromptChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
@@ -1668,17 +1668,23 @@
                                     <TextBlock Grid.Row="4" Text="└ Scores" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="Each memory's score, the higher of its words' and its meaning's" />
                                     <Border Grid.Row="4" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding ScoresText}">
                                         <Grid>
-                                            <ScrollViewer Visibility="{Binding ScoresVisibility}" MaxHeight="128" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                                            <ScrollViewer Visibility="{Binding ScoresVisibility}" MaxHeight="112" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
                                                 <ItemsControl ItemsSource="{Binding ScoreRows}">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <Grid ColumnSpacing="8" Height="16">
-                                                                <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="160" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                                                <TextBlock Text="{Binding Name}" Style="{StaticResource TranscriptValueTextStyle}" TextWrapping="NoWrap" />
+                                                            <Grid ColumnSpacing="8" Height="18">
+                                                                <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="160" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                                <TextBlock Text="{Binding Name}" Style="{StaticResource TranscriptValueTextStyle}" TextWrapping="NoWrap" VerticalAlignment="Center" />
                                                                 <Border Grid.Column="1" Background="{StaticResource BarBrush}" Height="9" CornerRadius="2" VerticalAlignment="Center">
                                                                     <Border Width="{Binding BarWidth}" Background="{Binding Bar}" HorizontalAlignment="Left" CornerRadius="2" />
                                                                 </Border>
-                                                                <TextBlock Grid.Column="2" Text="{Binding Text}" Style="{StaticResource TranscriptValueTextStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                                                <!-- What it pulled as a chunk's pill is drawn, its kind small before its first words. -->
+                                                                <Border Grid.Column="2" Background="{Binding Kind, Converter={StaticResource ChunkKindBrush}}" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="6,0" MaxWidth="420" VerticalAlignment="Center">
+                                                                    <TextBlock FontSize="{StaticResource HintFontSize}" Foreground="Black" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                                                                        <Run Text="{Binding Kind}" Foreground="{StaticResource HintBrush}" /><Run Text=" " /><Run Text="{Binding Pulled}" />
+                                                                    </TextBlock>
+                                                                </Border>
+                                                                <TextBlock Grid.Column="3" Text="{Binding Text}" Style="{StaticResource TranscriptValueTextStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                                             </Grid>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
@@ -1690,7 +1696,7 @@
                                     <!-- What enrich_prompt showed the chat but did not send the model: how each memory scored, the next left out, the times and what failed. -->
                                     <TextBlock Grid.Row="5" Text="└ Why" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="How each memory was scored and why it was packed, the times and what failed" />
                                     <Border Grid.Row="5" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding WhyPackedDisplay}">
-                                        <ScrollViewer Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding WhyPackedDisplay}" Foreground="{Binding WhyPackedForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
+                                        <ScrollViewer Style="{StaticResource TranscriptTallBoxScrollStyle}"><TextBlock Text="{Binding WhyPackedDisplay}" Foreground="{Binding WhyPackedForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                     </Border>
                                     <TextBlock Grid.Row="6" Text="Response" Style="{StaticResource TranscriptLabelStyle}" />
                                     <Border Grid.Row="6" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding ResponseDisplay}">
@@ -1713,7 +1719,7 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding ResponseSummarizingVisibility}" />
-                                            <ScrollViewer Grid.Column="1" Visibility="{Binding ResponseChunksVisibility}" Style="{StaticResource TranscriptBoxScrollStyle}">
+                                            <ScrollViewer Grid.Column="1" Visibility="{Binding ResponseChunksVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
                                                 <ItemsControl ItemsSource="{Binding ResponseChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>

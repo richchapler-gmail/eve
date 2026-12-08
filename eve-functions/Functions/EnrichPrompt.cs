@@ -163,9 +163,9 @@ public static class EnrichPrompt
     // order said, and a benchmark whose speakers are named says them. eve-documentation/DECISIONS.md#decision-the-packed-prompt-packs-memories-in-list-order
     public static string PackPrompt(
         string prompt, IEnumerable<JsonObject>? turns, IEnumerable<JsonObject?>? findings = null, string? timeZone = "", IEnumerable<string>? instructions = null,
-        eve.Data.SpeakerNames? speakers = null, IReadOnlyList<eve.Data.RecalledChunk>? chunks = null)
+        eve.Data.SpeakerNames? speakers = null, IReadOnlyList<eve.Data.RecalledChunk>? chunks = null, string? personName = null)
     {
-        string user = speakers?.User is { Length: > 0 } named ? OneLine(named) : "you";
+        string user = speakers?.User is { Length: > 0 } named ? OneLine(named) : personName is { Length: > 0 } person ? OneLine(person) : "you";
         string assistant = speakers?.Assistant is { Length: > 0 } answering ? OneLine(answering) : "eve";
         var blocks = new List<string>();
         var heads = InstructionParts(instructions).Concat(WhenLines(findings)).ToList();
@@ -176,8 +176,7 @@ public static class EnrichPrompt
         foreach (var turn in turns ?? Enumerable.Empty<JsonObject>())
         {
             string when = FormatRecalledDatetime(JsonKinds.FirstText(turn["dateTime"], turn["timestamp"]), timeZone);
-            leading.Add(eve.Data.PackedMemories.OneLine(when));
-            leading.Add(eve.Data.PackedMemories.Side(user, JsonKinds.PythonText(turn["prompt"])));
+            leading.Add(eve.Data.PackedMemories.Said(when, user, JsonKinds.PythonText(turn["prompt"])));
             leading.Add(eve.Data.PackedMemories.Side(assistant, JsonKinds.PythonText(turn["response"])));
             if ((JsonKinds.StringOrNull(turn["precedes"]) ?? string.Empty).Length > 0)
                 continue;
@@ -187,10 +186,11 @@ public static class EnrichPrompt
         if (leading.Count > 0)
             memories.Add((null, leading));
         foreach (var chunk in chunks ?? [])
-            memories.Add((chunk.Similarity, [$"{(chunk.Said is { } at ? FormatRecalledDatetime(at.ToString("o", CultureInfo.InvariantCulture), timeZone) : "undated")} · {chunk.Kind} · {eve.Data.PackedMemories.OneLine(chunk.Chunk)}"]));
+            memories.Add((chunk.Similarity, [eve.Data.PackedMemories.Said(chunk.Said is { } at ? FormatRecalledDatetime(at.ToString("o", CultureInfo.InvariantCulture), timeZone) : "undated", chunk.Kind, chunk.Chunk)]));
+        // Each memory's first line on its heading, "----- Memory 1 (2026-12-08 06:46, Alex): …", so a memory's when and who cost no line of their own.
         var ranked = memories.Select((memory, index) => (memory, index))
             .OrderByDescending(item => item.memory.Score ?? double.MinValue).ThenBy(item => item.index)
-            .Select((item, place) => eve.Data.PackedMemories.HeadingOf(place + 1) + "\n" + string.Join("\n", item.memory.Lines));
+            .Select((item, place) => string.Join("\n", item.memory.Lines.Select((line, at) => at == 0 ? eve.Data.PackedMemories.HeadingOf(place + 1) + " " + line : line)));
         blocks.AddRange(ranked);
         // What was recalled first, then the instructions, then the prompt last, as long-context practice puts the question after its material.
         if (heads.Count > 0)
@@ -453,7 +453,7 @@ public static class EnrichPrompt
     }
 
     // How many of the memories that just missed enrich_prompt shows.
-    public const int MostNotPackedShown = 5;
+    public const int MostNotPackedShown = 3;
 
     // Line breaks and runs of space inside an instruction or a speaker's name become one space, so each stays on its line.
     public static string OneLine(string? text)
@@ -826,6 +826,7 @@ public static class EnrichPrompt
             {
                 PromptSummary = JsonKinds.PythonText(row["PromptSummary"]),
                 ResponseSummary = JsonKinds.PythonText(row["ResponseSummary"]),
+                UserName = Text(row, "UserDisplayName"),
             }).ToList(),
             pileRows.Select(row => new eve.Data.PileScore(Text(row, "TurnId"), Text(row, "Match"), Text(row, "Noun"), Text(row, "Matched"),
                 Number(row, "Similarity") ?? 0, Number(row, "PromptSimilarity"), Number(row, "ResponseSimilarity"), Text(row, "Lane"))).ToList(),
@@ -1005,7 +1006,9 @@ public static class EnrichPrompt
             double eveWeight = read.EveWeight;
             string lookupQuery = packQuery;
             // The prompt's metadata, Analyze's when-lines, is not packed: the turns carry their own times. eve-documentation/DECISIONS.md#decision-enrich-prompt-is-the-one-enrichment
-            string enriched = PackPrompt(original, packed, null, timeZone, instructions, speakers, chunks);
+            // The person's own name on their side of each memory, read from their turns, since a chat sends no name with the prompt.
+            string? personName = read.Said.Values.Select(turn => turn.UserName).FirstOrDefault(name => name.Length > 0);
+            string enriched = PackPrompt(original, packed, null, timeZone, instructions, speakers, chunks, personName);
             clock.Mark(StepEnrich, started, new JsonObject
             {
                 ["packedPrompt"] = enriched,

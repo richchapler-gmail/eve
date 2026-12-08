@@ -173,11 +173,31 @@ public sealed class TranscriptRow
 
     // Each memory recall weighed, packed or the next left out, a bar its score long beside what it scored by words and by meaning; read from the
     // Why text the turn keeps, so the scores are seen at a glance and the arithmetic is in Why.
-    public IReadOnlyList<ScoreRowView> ScoreRows => RecallScoreLines.Read(Halves.NotSent).Select(ScoreRowView.Of).ToList();
+    public IReadOnlyList<ScoreRowView> ScoreRows
+    {
+        get
+        {
+            var memories = PackedMemories.Read(Halves.Sent);
+            return RecallScoreLines.Read(Halves.NotSent).Select(line => ScoreRowView.Of(line, What(line, memories))).ToList();
+        }
+    }
+
+    // What a score line pulled, as a pill reads it: a chunk's kind or transcript, and its first words.
+    private static (string Kind, string Text) What(RecallScoreLine line, IReadOnlyList<PackedMemory> memories)
+    {
+        if (!line.Packed)
+            return (line.IsFact ? "fact" : "transcript", line.Text);
+        int place = int.TryParse(line.Name.Replace("Memory ", string.Empty, StringComparison.Ordinal), out int number) ? number : 0;
+        if (memories.FirstOrDefault(memory => memory.Place == place) is not { } memory)
+            return (line.IsFact ? "fact" : "transcript", string.Empty);
+        if (memory.IsChunk && memory.Lines[0].Split(" · ", 3) is { Length: 3 } parts)
+            return (parts[1], parts[2]);
+        return ("transcript", memory.Rows.FirstOrDefault().Said ?? string.Empty);
+    }
     public string ScoresDisplay => ScoreRows.Count > 0 ? string.Empty : TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
     public Visibility ScoresVisibility => ScoreRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ScoresEmptyVisibility => ScoreRows.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
-    public string ScoresText => string.Join("\n", ScoreRows.Select(row => $"{row.Name}  {row.Text}"));
+    public string ScoresText => string.Join("\n", ScoreRows.Select(row => $"{row.Name}  {row.Kind}: {row.Pulled}  {row.Text}"));
 
     // Each side's chunks as text, a line each, for the box's overlay.
     public string PromptChunksText => string.Join("\n", PromptChunks.Select(chunk => $"{chunk.Kind}  {chunk.Chunk}"));
@@ -222,23 +242,31 @@ public sealed class TranscriptRow
         new(exchange, pixelsPerSecond, usualSummarizing);
 }
 
-// One score line on the Transcript page: whose it is, a bar its score long, packed in the box blue and left out in grey, and its numbers.
-public sealed record ScoreRowView(string Name, double BarWidth, Brush Bar, string Text)
+// One score line on the Transcript page: whose it is, a bar its score long, packed in the box blue and left out in grey, its numbers, and a pill of
+// what it pulled, its kind and its first words.
+public sealed record ScoreRowView(string Name, double BarWidth, Brush Bar, string Text, string Kind, string Pulled)
 {
     public const double FullBar = 160;
+    private const int PulledLength = 60;
 
-    public static ScoreRowView Of(RecallScoreLine line) => new(
+    public static ScoreRowView Of(RecallScoreLine line, (string Kind, string Text) pulled) => new(
         line.Name,
         System.Math.Clamp(line.Score, 0, 1) * FullBar,
         line.Packed ? StyleBrushes.Named("BoxBrush") : StyleBrushes.Named("BarBorderBrush"),
-        string.Join(" · ", new[]
-        {
-            line.Score.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
-            line.Packed ? $"from {line.Won}" : line.Won,
-            $"words {Score(line.Words)}",
-            $"meaning {Score(line.Meaning)}",
-            line.What,
-        }));
+        Numbers(line),
+        pulled.Kind,
+        pulled.Text.Length <= PulledLength ? pulled.Text : pulled.Text[..PulledLength].TrimEnd() + "…");
+
+    // Its two scores, the bigger first, the words' as the sum that made it, "words 5.84 ÷ 7.42 = 0.79 · meaning 0.40"; a memory left out says why last.
+    private static string Numbers(RecallScoreLine line)
+    {
+        string words = line.WordsSum.Length > 0 ? $"words {line.WordsSum} = {Score(line.Words)}" : $"words {Score(line.Words)}";
+        string meaning = $"meaning {Score(line.Meaning)}";
+        var parts = (line.Words ?? 0) >= (line.Meaning ?? 0) ? new List<string> { words, meaning } : new List<string> { meaning, words };
+        if (!line.Packed)
+            parts.Add(line.Won);
+        return string.Join(" · ", parts);
+    }
 
     private static string Score(double? value) => value is double number ? number.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "not kept";
 }

@@ -55,8 +55,9 @@ public static class RecallQueries
         => string.Join("\n",
             $"let userIds = {Users(userId)};",
             $"let currentTurnId = {KustoText.Quote(currentTurnId)};",
-            TranscriptQueryFunction.SaidKql("ConversationId, PreviousTurnId, Prompt, Response, Answered, PromptSummary, ResponseSummary"),
-            "| project TurnId, Timestamp, ConversationId, PreviousTurnId, Prompt, Response, Answered, PromptSummary, ResponseSummary");
+            TranscriptQueryFunction.SaidKql("ConversationId, PreviousTurnId, Prompt, Response, Answered, PromptSummary, ResponseSummary, UserDisplayName",
+                "UserDisplayName = tostring(Payload.UserDisplayName)"),
+            "| project TurnId, Timestamp, ConversationId, PreviousTurnId, Prompt, Response, Answered, PromptSummary, ResponseSummary, UserDisplayName");
 
     // query_transcript's pile for the embedded words: every pair that can find each turn, scored. Each vector is written inline, so the words are
     // capped and each number cut to five places: 35 words at full precision made a query over 2 MB, which Data Explorer refused with a 400.

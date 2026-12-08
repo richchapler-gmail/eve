@@ -284,8 +284,7 @@ public sealed class EnrichFunctionTests
         };
 
         Assert.Equal(
-            "----- Memory 1\n"
-                + "2026-10-10 18:00 UTC\nyou: A frog and moose\neve: They were in the yard\n\n"
+            "----- Memory 1 (2026-10-10 18:00 UTC, you): A frog and moose\neve: They were in the yard\n\n"
                 + "**when**: 2026-10-12 14:00\n**when, happens**: Mon 2026-10-19 09:00\n\nAsk",
             EnrichPrompt.PackPrompt("Ask", [turn], findings));
     }
@@ -848,14 +847,23 @@ public sealed class EnrichFunctionTests
 
     // A benchmark's turns are headed with its speakers' names, so a recalled turn says who spoke.
     [Theory]
-    [InlineData(null, null, "when\nyou: hello\neve: hi")]     // chat, or a benchmark that names nobody
-    [InlineData("Evan", "Sam", "when\nEvan: hello\nSam: hi")]  // LoCoMo names both speakers
+    [InlineData(null, null, "(when, you): hello\neve: hi")]     // chat, or a benchmark that names nobody
+    [InlineData("Evan", "Sam", "(when, Evan): hello\nSam: hi")]  // LoCoMo names both speakers
     public void A_named_benchmark_heads_each_side_with_its_speaker(string? user, string? assistant, string expected)
     {
         var turn = new JsonObject { ["dateTime"] = "when", ["prompt"] = "hello", ["response"] = "hi" };
         var speakers = user is null ? null : new eve.Data.SpeakerNames(user, assistant!);
 
-        Assert.Equal("----- Memory 1\n" + expected + "\n\nAsk", EnrichPrompt.PackPrompt("Ask", [turn], speakers: speakers));
+        Assert.Equal("----- Memory 1 " + expected + "\n\nAsk", EnrichPrompt.PackPrompt("Ask", [turn], speakers: speakers));
+    }
+
+    // A chat sends no name, so the person's side of each memory carries the name their turns were recorded with, where one was.
+    [Fact]
+    public void A_memory_names_the_person_from_their_turns()
+    {
+        var turn = new JsonObject { ["dateTime"] = "when", ["prompt"] = "hello", ["response"] = "hi" };
+
+        Assert.Equal("----- Memory 1 (when, Alex Doe): hello\neve: hi\n\nAsk", EnrichPrompt.PackPrompt("Ask", [turn], personName: "Alex Doe"));
     }
 
     // A line break in what was said stays inside its line, and the screens read it back as it was said, spacing evened.
@@ -1046,11 +1054,11 @@ public sealed class EnrichFunctionTests
 
         string packed = EnrichPrompt.PackPrompt("what is my favorite band?", [before, turn], chunks: [older, newer]);
 
-        Assert.Equal("----- Memory 1\n2026-11-01 09:00 UTC · preference · Alex's favorite band is Queen.\n\n"
-            + "----- Memory 2\nwhen\nyou: I like music\neve: Noted\nwhen\nyou: Concert tonight\neve: Enjoy\n\n"
-            + "----- Memory 3\n2026-12-06 09:00 UTC · preference · Alex's favorite band is the Beatles.\n\n"
+        Assert.Equal("----- Memory 1 (2026-11-01 09:00 UTC, preference): Alex's favorite band is Queen.\n\n"
+            + "----- Memory 2 (when, you): I like music\neve: Noted\n(when, you): Concert tonight\neve: Enjoy\n\n"
+            + "----- Memory 3 (2026-12-06 09:00 UTC, preference): Alex's favorite band is the Beatles.\n\n"
             + "what is my favorite band?", packed);
-        Assert.Equal(3, eve.Data.PackedMemories.Read(packed).Count);
+        Assert.Equal(new[] { true, false, true }, eve.Data.PackedMemories.Read(packed).Select(memory => memory.IsChunk)); // a chunk reads back as one
         Assert.Equal("what is my favorite band?", eve.Data.PackedMemories.Lead(packed));
         Assert.False(eve.Data.PackedMemories.Holds(EnrichPrompt.PackPrompt("what is my favorite band?", null)));
     }
@@ -1185,10 +1193,10 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal(new[]
         {
-            new eve.Data.RecallScoreLine("Memory 1", true, 0.5963, 0.5963, 0.5242, "its words", "a past conversation"),
-            new eve.Data.RecallScoreLine("Memory 2", true, 0.5783, 0.5783, 0.4457, "its words", "a past conversation"), // a sum on its own line
+            new eve.Data.RecallScoreLine("Memory 1", true, 0.5963, 0.5963, 0.5242, "its words", "a past conversation", WordsSum: "14.0343 ÷ 23.5339"),
+            new eve.Data.RecallScoreLine("Memory 2", true, 0.5783, 0.5783, 0.4457, "its words", "a past conversation", WordsSum: "13.6091 ÷ 23.5339"), // a sum on its heading's line
             new eve.Data.RecallScoreLine("Memory 3", true, 0.58, 0.58, 0.1521, "its words", "a saved fact"),
-            new eve.Data.RecallScoreLine("Not packed", false, 0.5421, 0.3755, 0.5421, "past the 3 packed", "Alex wants the legend aligned."),
+            new eve.Data.RecallScoreLine("Not packed", false, 0.5421, 0.3755, 0.5421, "past the 3 packed", "a saved fact", "Alex wants the legend aligned."),
         }, eve.Data.RecallScoreLines.Read(notSent));
     }
 
@@ -1222,6 +1230,7 @@ public sealed class EnrichFunctionTests
     [Theory]
     [InlineData("2026-12-04 01:11 UTC\nyou: How many?\neve: Three: two hounds · one husky")] // the time once, then each side
     [InlineData("2026-12-04 01:11 UTC · you: How many?\n2026-12-04 01:11 UTC · eve: Three: two hounds · one husky")] // 1.2026.1207.559's lines
+    [InlineData("(2026-12-04 01:11 UTC, you): How many?\neve: Three: two hounds · one husky")] // when and who before what was said, as packed now
     public void A_transcripts_sides_read_back_with_their_time(string lines)
     {
         var memory = Assert.Single(eve.Data.PackedMemories.Read("Ask\n\n----- Memory 1\n" + lines));
