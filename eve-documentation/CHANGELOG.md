@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.952 · Recall on summaries and chunks alone, and memory-as-a-service under the logo
+
+Recall no longer compares or packs whole transcripts: each turn's summary and its chunks are the only candidates, so a Packed Prompt holds what was said without the words around it, and a turn that only repeated the prompt can no longer outscore the fact that answers it (EnrichPrompt.PacksTranscripts, DECISIONS decision-recall-packs-chunks-not-transcripts). A turn with no chunks cannot be recalled; the owner purges and starts clean. The tagline under the logo reads memory-as-a-service (MainWindow.xaml). BACKLOG's item for recall on chunks alone leaves the list, its purge the owner's. Needs Deploy All.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-08 · Build 1.2026.1208.948 · BACKLOG: recall on chunks, citations, sleep, medallion tiers and a chosen name
 
 A follow-up on #34, on its branch, documentation only. Five of the owner's asks from a call go to the top of BACKLOG with his words: purge and recall on summaries and chunks alone, a get_citation MCP tool, nightly consolidation of near-identical chunks, Bronze, Silver and Gold tiers on chunks, and a name each person chooses with memory-as-a-service under the logo. The three marked big each ship alone. Tests 2,947.
