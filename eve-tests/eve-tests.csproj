@@ -649,6 +649,7 @@
     -->
     <Compile Include="..\eve-interface\Data\RecallResult.cs" Link="Providers\RecallResult.cs" />
     <Compile Include="..\eve-interface\Data\TranscriptStore.cs" Link="Providers\TranscriptStore.cs" />
+    <Compile Include="..\eve-interface\Data\TranscriptPlaceholders.cs" Link="Providers\TranscriptPlaceholders.cs" />
     <Compile Include="..\eve-interface\Data\KustoRequest.cs" Link="Providers\KustoRequest.cs" />
     <Compile Include="..\eve-interface\Data\TranscriptContextBlock.cs" Link="Providers\TranscriptContextBlock.cs" />
     <Compile Include="..\eve-interface\Data\TranscriptArmPrompt.cs" Link="Providers\TranscriptArmPrompt.cs" />

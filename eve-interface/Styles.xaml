@@ -109,6 +109,59 @@
         <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
 
+    <!-- The standard transcript: a turn's labels on the blue at the left, each value in a white box at the right, one size for all of it. -->
+    <Style x:Key="TranscriptLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource HintFontSize}" />
+        <Setter Property="LineHeight" Value="15" />
+        <Setter Property="Foreground" Value="{StaticResource BoxDetailBrush}" />
+        <Setter Property="Margin" Value="0,2,0,0" />
+    </Style>
+    <!-- A label under another, its └ set in a step, as Summary and Chunks sit under Prompt and Response. -->
+    <Style x:Key="TranscriptSubLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource TranscriptLabelStyle}">
+        <Setter Property="Margin" Value="4,2,0,0" />
+    </Style>
+    <Style x:Key="TranscriptValueFrameStyle" TargetType="Border">
+        <Setter Property="Background" Value="White" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="6,2,14,2" />
+    </Style>
+    <Style x:Key="TranscriptValueTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource HintFontSize}" />
+        <Setter Property="LineHeight" Value="15" />
+        <Setter Property="Foreground" Value="Black" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="IsTextSelectionEnabled" Value="True" />
+    </Style>
+    <!-- A value not made yet, or one that says why it is empty, in grey so it never reads as a value. -->
+    <Style x:Key="TranscriptPlaceholderTextStyle" TargetType="TextBlock" BasedOn="{StaticResource TranscriptValueTextStyle}">
+        <Setter Property="Foreground" Value="{StaticResource HintBrush}" />
+    </Style>
+    <!-- A vector's first numbers, or how many chunks, at a value box's right end. -->
+    <Style x:Key="TranscriptVectorCellStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Consolas" />
+        <Setter Property="FontSize" Value="{StaticResource ChartLabelFontSize}" />
+        <Setter Property="Foreground" Value="{StaticResource HintBrush}" />
+        <Setter Property="Margin" Value="0,2,0,0" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <!-- A value expanded past 280 scrolls inside its box, so one long value never pushes the rest of the turn out of reach. -->
+    <Style x:Key="TranscriptValueScrollStyle" TargetType="ScrollViewer">
+        <Setter Property="MaxHeight" Value="280" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="HorizontalScrollMode" Value="Disabled" />
+    </Style>
+    <!-- The spinner beside a value being made. -->
+    <Style x:Key="TranscriptWorkingRingStyle" TargetType="ProgressRing">
+        <Setter Property="Width" Value="12" />
+        <Setter Property="Height" Value="12" />
+        <Setter Property="MinWidth" Value="12" />
+        <Setter Property="MinHeight" Value="12" />
+        <Setter Property="IsActive" Value="True" />
+        <Setter Property="Margin" Value="0,3,6,0" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+
     <!-- The standard button: an icon and a word at 12, 28 high, as Refresh and New Evaluation. -->
 
     <!-- The grey frame a page's PageBar sits in, one look on every page that frames it; tight above and below, so the bar takes no more height than its controls. -->
