@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.1313 · The timeline's clock across the middle
+
+The timeline's minutes and seconds sit across the middle of each stretch, between Real-Time and Async, where both lanes read them, rather than under Async; each lane is its own chart on the same scale, the rules fall on the ticks and the ticks fall on whole round seconds, four at most (Controls/TimelineChart, Controls/TimelineLaneNames, Data/TurnTimingAnalysis.TickOffsets). BACKLOG gains each score's equation on Scores and the chunks that open with their date. Desktop only. Tests 2,948, two cases more in an existing test.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-08 · Build 1.2026.1208.1156 · The assistant's name, chosen on Configure
 
 Configure's App group has an Assistant Name box; the header shows the name chosen there above memory-as-a-service, eve until one is chosen, and a blank box goes back to eve (Providers/ConfigureSettingsStore, MainWindow.Configure, MainWindow.xaml). The name is this computer's setting and changes the header alone; what eve calls herself in a chat is left in BACKLOG. The standard "Her name is eve" now says the header shows the chosen name. Desktop only. Tests 2,947 to 2,948.

@@ -739,6 +739,11 @@ public sealed class TurnRecordTests
         Assert.Equal(new[] { new TimelineStretch(0, 6165), new TimelineStretch(7165, 19665) }, timeline.Stretches());
         // with nothing after the turn yet, one stretch to the last step
         Assert.Equal(new[] { new TimelineStretch(0, 6165) }, pending.Stretches());
+        // the clock across the middle ticks on whole round seconds, four at most: 2.6 s from 12:53:59.4 ticks 12:54:00, 12:54:01 and 12:54:02
+        var clock = new DateTimeOffset(2026, 12, 8, 12, 53, 59, 400, TimeSpan.Zero);
+        Assert.Equal(new double[] { 600, 1600, 2600 }, TurnTimingAnalysis.TickOffsets(clock, 2600));
+        // and a 40 s stretch steps by 15 s, so it never crowds
+        Assert.Equal(new double[] { 600, 15600, 30600 }, TurnTimingAnalysis.TickOffsets(clock, 40000));
         // a turn whose enrich_prompt record never landed says so rather than 0.0 s
         Assert.Equal("Real-Time: none", TurnTimingAnalysis.Timeline(new RecordedTurnTiming(null, []), said, null, null).Rows[0].Title);
     }

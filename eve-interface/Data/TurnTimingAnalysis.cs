@@ -197,6 +197,19 @@ timedTurns
     public static string Seconds(long? ms)
         => ms is { } value ? (value / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s" : "—";
 
+    // Ticks on whole clock seconds, a round step chosen so a stretch carries four at most.
+    public static IReadOnlyList<double> TickOffsets(DateTimeOffset start, long length)
+    {
+        long[] steps = [1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000];
+        long step = steps.FirstOrDefault(candidate => length / candidate <= 3, steps[^1]);
+        long startMs = start.ToUnixTimeMilliseconds();
+        long first = (startMs + step - 1) / step * step - startMs;
+        var ticks = new List<double>();
+        for (long at = first; at <= length; at += step)
+            ticks.Add(at);
+        return ticks;
+    }
+
     // A span short enough to fit a narrow gap: seconds under a minute, whole minutes under an hour, then hours and minutes.
     public static string Short(long ms)
     {
