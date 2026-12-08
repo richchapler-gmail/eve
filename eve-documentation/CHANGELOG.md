@@ -34,7 +34,7 @@ Substrate: unchanged but for a few lines.
 
 ### 2026-12-08 · Build 1.2026.1208.850 · Chunks two to a line, and the person's name without the sign-in
 
-A follow-up on #34, on its branch. A turn's chunks are drawn two to a line, each pill the same width and cut with an ellipsis where its column ends, the whole of each in the box's overlay; WrapPanel gains Columns for it, its arithmetic WrapLayout.InColumns (Controls/WrapPanel, Data/WrapLayout, MainWindow.xaml). A memory's heading read "Rich Chapler (rchapler@…)", the recorded name carrying the sign-in after it; it is packed as the name alone (PackedMemories.NameOnly, EnrichPrompt). Needs Deploy All. Tests 2,939 to 2,942.
+A follow-up on #34, on its branch. A turn's chunks are drawn two to a line, each pill the same width and cut with an ellipsis where its column ends, the whole of each in the box's overlay; WrapPanel gains Columns for it, its arithmetic WrapLayout.InColumns (Controls/WrapPanel, Data/WrapLayout, MainWindow.xaml). A memory's heading read "Alex Doe (alex@…)", the recorded name carrying the sign-in after it; it is packed as the name alone (PackedMemories.NameOnly, EnrichPrompt). Needs Deploy All. Tests 2,939 to 2,942.
 Substrate: unchanged but for a few lines.
 
 ### 2026-12-08 · Build 1.2026.1208.810 · Each memory's when and who on its heading, pills for what scored, and boxes as tall as their text
