@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-08 · Build 1.2026.1208.747 · Scores drawn as bars, boxes that open over the page, and the timeline among the boxes
+### 2026-12-08 · Build 1.2026.1208.751 · Scores drawn as bars, boxes that open over the page, and the timeline among the boxes
 
 A follow-up on #34, on its branch. A └ Scores box under Packed Prompt draws each memory recall weighed, packed in blue and the next left out in grey, as a bar its score long with its words and meaning scores beside it, read from the Not Sent text the turn keeps (Data/RecallScoreLines, TranscriptRow.ScoreRows, MainWindow.xaml). Every box, pressed, shows all its text over the page as wide as the box, closing on a press outside, so nothing on the page moves (Controls/OverlayOnPress). The timeline sits among the boxes, as wide as they are, its lanes named Real-Time and Async in the label column at the left (Controls/TimelineLaneNames), its legend on one line under each chart for the steps that chart draws, in the order they ran, and its ticks minutes and seconds of the clock, 51:29 (Controls/TimelineChart). Needs Deploy All, for #34's function change. Tests 2,935 to 2,936.
 Substrate: unchanged but for a few lines.
