@@ -295,7 +295,7 @@ public sealed class PackedPromptReport
     {
         string best = cap is int most ? $"the {most.ToString(CultureInfo.InvariantCulture)} best" : "the best";
         string least = bar is double floor ? $" that scored at least {floor.ToString("0.00", CultureInfo.InvariantCulture)}" : string.Empty;
-        yield return $"How memories were picked: every past conversation and every saved fact got a score from 0 to 1, and {best}{least} were packed.";
+        yield return $"How memories were picked: every saved fact and summary got a score from 0 to 1, and {best}{least} were packed.";
         yield return "Each one is scored two ways and keeps the higher score:";
         yield return "  by its words: how well the words in your message match the words in it";
         yield return "  by its meaning: how close your whole message is to it in meaning";

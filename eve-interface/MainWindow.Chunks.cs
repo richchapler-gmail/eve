@@ -32,7 +32,34 @@ public sealed partial class MainWindow
         if (_chunksControlsReady)
             return;
         ChunksListView.ItemsSource = _chunkRows;
+        ChunksTierComboBox.ItemsSource = ChunkTiers.Choices;
+        ChunksTierComboBox.SelectedIndex = 0;
         _chunksControlsReady = true;
+    }
+
+    // Folds every person's Bronze chunks into Silver in Data Explorer, then reads the page again, so the change is seen where it was pressed.
+    private async void FoldChunksButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_graphStore is null)
+            return;
+        FoldChunksButton.IsEnabled = false;
+        int activity = BeginFooterActivity("Folding chunks");
+        try
+        {
+            await _graphStore.ExecuteCommandAsync(ChunkFolding.Command, CancellationToken.None).ConfigureAwait(true);
+            _log.Info("Folded Bronze chunks into Silver");
+            CompleteFooterActivity(activity);
+            await RefreshChunksAsync().ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            _log.Error("Folding chunks failed: " + exception.Message);
+            FailFooterActivity(activity, "Folding chunks failed: " + exception.Message);
+        }
+        finally
+        {
+            FoldChunksButton.IsEnabled = true;
+        }
     }
 
     private async Task RefreshChunksAsync()
@@ -51,7 +78,7 @@ public sealed partial class MainWindow
         {
             var counts = KustoTable.Read(await _graphStore.QueryAsync(ChunkTiers.CountQuery, CancellationToken.None).ConfigureAwait(true))
                 .ToDictionary(row => row.Text("Tier") ?? string.Empty, row => (long)(row.Number("Chunks") ?? 0), StringComparer.Ordinal);
-            var page = KustoTable.Read(await _graphStore.QueryAsync(ChunkTiers.PageQuery(_chunksSkip, ChunksPageSize, _chunksSearch), CancellationToken.None).ConfigureAwait(true));
+            var page = KustoTable.Read(await _graphStore.QueryAsync(ChunkTiers.PageQuery(_chunksSkip, ChunksPageSize, _chunksSearch, _chunksTier), CancellationToken.None).ConfigureAwait(true));
 
             ChunksFooter.ShowFacts(
                 ChunkTiers.CountsLine(counts),
@@ -62,8 +89,8 @@ public sealed partial class MainWindow
 
             _chunkRows.Clear();
             foreach (var row in page.Take(ChunksPageSize))
-                _chunkRows.Add(new ChunkRowView(row.Text("Tier") ?? string.Empty, row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
-                    (long)(row.Number("Said") ?? 0), row.Time("LastSaid"), (long)(row.Number("Turns") ?? 0)) { IsAlternate = _chunkRows.Count % 2 == 1 });
+                _chunkRows.Add(new ChunkRowView(row.Text("Tier") ?? string.Empty, row.Text("Who") ?? string.Empty, row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
+                    (long)(row.Number("Folded") ?? 0), row.Time("LastTurn"), (long)(row.Number("Turns") ?? 0)) { IsAlternate = _chunkRows.Count % 2 == 1 });
             ChunksFooter.RowsText = RowPaging.RowsShown(_chunksSkip, _chunkRows.Count);
             ChunksFooter.CanGoNewer = _chunksSkip > 0;
             ChunksFooter.CanGoOlder = page.Count > ChunksPageSize;
@@ -90,6 +117,18 @@ public sealed partial class MainWindow
         await RefreshChunksAsync();
     }
 
+    private string _chunksTier = ChunkTiers.Everyone;
+
+    private async void ChunksTierComboBox_SelectionChanged(object sender, Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs e)
+    {
+        string chosen = ChunksTierComboBox.SelectedItem as string ?? ChunkTiers.Everyone;
+        if (!_chunksControlsReady || chosen == _chunksTier)
+            return;
+        _chunksTier = chosen;
+        _chunksSkip = 0;
+        await RunFooterActivityAsync("Chunks", "Reading the chunks", () => RefreshChunksAsync());
+    }
+
     private async void ChunksTextHeaderFilter_Applied(object? sender, EventArgs e)
     {
         _chunksSearch = ChunksTextHeaderFilter.TextFilter.Value;
@@ -98,19 +137,17 @@ public sealed partial class MainWindow
     }
 }
 
-// One chunk on the Chunks page: its tier as a badge in the tier's colour, its kind and words, how often and when it was said, and its turns.
-public sealed class ChunkRowView(string tier, string kind, string chunk, long said, DateTimeOffset? lastSaid, long turns)
+// One chunk on the Chunks page: its tier as a badge in the tier's colour, whose words it reads, its kind and words, how many Bronze chunks it
+// stands for, its newest turn, and its turns.
+public sealed class ChunkRowView(string tier, string who, string kind, string chunk, long folded, DateTimeOffset? lastTurn, long turns)
 {
-    private static readonly Brush BronzeBrush = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xF1, 0xD8, 0xC2));
-    private static readonly Brush SilverBrush = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xE2, 0xE5, 0xEA));
-    private static readonly Brush GoldBrush = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xF6, 0xE7, 0xA8));
-
     public string Tier { get; } = tier;
-    public Brush TierBrush { get; } = tier switch { ChunkTiers.Silver => SilverBrush, ChunkTiers.Gold => GoldBrush, _ => BronzeBrush };
+    public Brush TierBrush { get; } = ChunkTierBrushConverter.Of(tier);
+    public string Who { get; } = who;
     public string Kind { get; } = kind;
     public string Chunk { get; } = chunk;
-    public string Said { get; } = said.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
-    public string LastSaid { get; } = lastSaid is { } at ? DisplayClock.Format(at, "yyyy-MM-dd HH:mm") : string.Empty;
+    public string Folded { get; } = folded.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    public string LastTurn { get; } = lastTurn is { } at ? DisplayClock.Format(at, "yyyy-MM-dd HH:mm") : string.Empty;
     public string Turns { get; } = turns.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
     public bool IsAlternate { get; init; }
 }

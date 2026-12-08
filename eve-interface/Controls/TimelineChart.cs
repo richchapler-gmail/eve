@@ -14,8 +14,8 @@ using SkiaSharp;
 
 namespace eve.Controls;
 
-// A turn's time, drawn by LiveCharts2 on white: Real-Time above Async, each step where it ran on the clock, each lane's stretch
-// at its own scale with the time between them cut out. Colours go biggest step first, as every chart's do.
+// A turn's time, drawn by LiveCharts2 on white: Real-Time above Async with the clock between them, each step where it ran, each
+// stretch at its own scale with the time between them cut out. Colours go biggest step first, as every chart's do.
 public sealed class TimelineChart : UserControl
 {
     public static readonly DependencyProperty TimelineProperty = DependencyProperty.Register(nameof(Timeline), typeof(TurnTimeline), typeof(TimelineChart),
@@ -26,6 +26,7 @@ public sealed class TimelineChart : UserControl
     private const double RowHeight = 22;
     private const double AxisHeight = 16;
     private const double BreakWidth = 52;
+    private const float RightMargin = 6;
     private static readonly SKColor RuleColour = new(0xE5, 0xE7, 0xEB);
 
     // A UserControl draws no Background of its own, so the white is a Border round the chart.
@@ -88,14 +89,16 @@ public sealed class TimelineChart : UserControl
         _frame.Child = grid;
     }
 
-    // Where the first lane starts inside the white box and how tall each is, so TimelineLaneNames sets each name level with its lane.
+    // Where the first lane starts inside the white box, how tall each is and the clock's strip after the first, so TimelineLaneNames sets each
+    // name level with its lane.
     public const double LanesTop = FramePadding;
     public const double LaneHeight = RowHeight;
+    public const double TickStripHeight = AxisHeight;
 
     // A comic's double slash across the lanes, and under it how much of the clock was cut out.
     private static FrameworkElement DoubleSlash(string cut)
     {
-        double height = RowHeight * 2;
+        double height = RowHeight * 2 + AxisHeight;
         var canvas = new Canvas { Width = BreakWidth, Height = height };
         foreach (double x in new[] { BreakWidth / 2 - 4, BreakWidth / 2 + 3 })
             canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Line
@@ -115,72 +118,97 @@ public sealed class TimelineChart : UserControl
         };
     }
 
-    // One stretch of the clock as its own chart: each lane's steps inside it, a wait before a step unfilled, its axis its own clock times.
-    private static CartesianChart Stretch(TurnTimeline timeline, TimelineStretch stretch, IReadOnlyDictionary<TimelineStep, int> colours)
+    // One stretch of the clock: each lane its own chart on the same scale, Real-Time above Async, a wait before a step unfilled, and the clock's
+    // minutes and seconds across the middle between the first lane and the rest, where both read them.
+    private static FrameworkElement Stretch(TurnTimeline timeline, TimelineStretch stretch, IReadOnlyDictionary<TimelineStep, int> colours)
     {
-        // The bottom row is the axis' first, so the rows are laid in reverse to read Real-Time above Async.
-        var rows = timeline.Rows.Reverse().ToArray();
-        var series = new List<ISeries>();
-        for (int row = 0; row < rows.Length; row++)
+        long length = Math.Max(1, stretch.ToMs - stretch.FromMs);
+        DateTimeOffset start = timeline.Start.AddMilliseconds(stretch.FromMs);
+        var ticks = TurnTimingAnalysis.TickOffsets(start, length);
+        var panel = new StackPanel();
+        for (int row = 0; row < timeline.Rows.Count; row++)
         {
-            long at = 0;
-            foreach (var step in rows[row].Steps.Where(step => step.StartMs >= stretch.FromMs && step.StartMs < stretch.ToMs))
-            {
-                long startsAt = step.StartMs - stretch.FromMs;
-                if (startsAt > at)
-                    series.Add(Piece(rows.Length, row, startsAt - at, null, string.Empty));
-                series.Add(Piece(rows.Length, row, step.Ms, ChartPalette.Sk(colours[step]), $"{step.Name} {TurnTimingAnalysis.Seconds(step.Ms)}"));
-                at = Math.Max(at, startsAt) + step.Ms;
-            }
+            if (row == 1)
+                panel.Children.Add(TickStrip(start, length, ticks));
+            panel.Children.Add(Lane(timeline.Rows[row], stretch, length, ticks, colours));
+        }
+        return panel;
+    }
+
+    private static CartesianChart Lane(TimelineRow lane, TimelineStretch stretch, long length, IReadOnlyList<double> ticks, IReadOnlyDictionary<TimelineStep, int> colours)
+    {
+        var series = new List<ISeries>();
+        long at = 0;
+        foreach (var step in lane.Steps.Where(step => step.StartMs >= stretch.FromMs && step.StartMs < stretch.ToMs))
+        {
+            long startsAt = step.StartMs - stretch.FromMs;
+            if (startsAt > at)
+                series.Add(Piece(startsAt - at, null, string.Empty));
+            series.Add(Piece(step.Ms, ChartPalette.Sk(colours[step]), $"{step.Name} {TurnTimingAnalysis.Seconds(step.Ms)}"));
+            at = Math.Max(at, startsAt) + step.Ms;
         }
 
-        DateTimeOffset start = timeline.Start.AddMilliseconds(stretch.FromMs);
         return new CartesianChart
         {
-            Height = RowHeight * rows.Length + AxisHeight,
+            Height = RowHeight,
             Series = series,
-            DrawMargin = new Margin(0, 0, 6, (float)AxisHeight),
+            DrawMargin = new Margin(0, 0, RightMargin, 0),
             XAxes =
             [
                 new Axis
                 {
                     MinLimit = 0,
-                    MaxLimit = Math.Max(1, stretch.ToMs - stretch.FromMs),
-                    Labeler = ms => Tick(start, ms),
-                    LabelsPaint = new SolidColorPaint(SKColors.DimGray),
-                    TextSize = StyleSizes.ChartLabel - 1,
+                    MaxLimit = length,
+                    LabelsPaint = null,
+                    CustomSeparators = ticks,
                     SeparatorsPaint = new SolidColorPaint(RuleColour),
                 },
             ],
-            YAxes =
-            [
-                new Axis
-                {
-                    Labels = rows.Select(_ => string.Empty).ToArray(),
-                    LabelsPaint = null,
-                    // The lightest rule between the rows, so each row's steps read as its own lane.
-                    SeparatorsPaint = new SolidColorPaint(RuleColour) { StrokeThickness = 1 },
-                    SeparatorsAtCenter = false,
-                },
-            ],
+            YAxes = [new Axis { Labels = [string.Empty], LabelsPaint = null, SeparatorsPaint = null }],
             LegendPosition = LegendPosition.Hidden,
             TooltipPosition = TooltipPosition.Top,
             AnimationsSpeed = TimeSpan.Zero,
         };
     }
 
-    // A tick on a stretch's axis as minutes and seconds of the clock, 51:29.
+    // The ticks' clock times laid where the lanes' rules fall, each centred on its rule and kept inside the strip.
+    private static FrameworkElement TickStrip(DateTimeOffset start, long length, IReadOnlyList<double> ticks)
+    {
+        var strip = new Grid { Height = AxisHeight };
+        var labels = ticks.Select(ms => new TextBlock
+        {
+            Text = Tick(start, ms),
+            FontSize = StyleSizes.ChartLabel - 1,
+            Foreground = new SolidColorBrush(Microsoft.UI.Colors.DimGray),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.NoWrap,
+        }).ToArray();
+        foreach (var label in labels)
+            strip.Children.Add(label);
+        strip.SizeChanged += (_, args) =>
+        {
+            double width = Math.Max(0, args.NewSize.Width - RightMargin);
+            for (int index = 0; index < labels.Length; index++)
+            {
+                labels[index].Measure(new Windows.Foundation.Size(double.PositiveInfinity, AxisHeight));
+                double half = labels[index].DesiredSize.Width / 2;
+                double x = Math.Clamp(width * ticks[index] / length - half, 0, Math.Max(0, args.NewSize.Width - half * 2));
+                labels[index].Margin = new Thickness(x, 0, 0, 0);
+            }
+        };
+        return strip;
+    }
+
+    // A tick as minutes and seconds of the clock, 51:29.
     private static string Tick(DateTimeOffset start, double ms)
         => DisplayClock.InZone(start.AddMilliseconds(ms)).ToString("mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
-    // One piece of one row: its length on that row and nothing on the other, so every row stacks only its own pieces; a wait is unfilled and unnamed.
-    private static ISeries Piece(int rowCount, int row, long ms, SKColor? colour, string name)
-    {
-        var values = new double[rowCount];
-        values[row] = ms;
-        return new StackedRowSeries<double>
+    // One piece of a lane, a wait unfilled and unnamed.
+    private static ISeries Piece(long ms, SKColor? colour, string name)
+        => new StackedRowSeries<double>
         {
-            Values = values,
+            Values = [ms],
             Name = name,
             Fill = colour is { } fill ? new SolidColorPaint(fill) : null,
             Stroke = null,
@@ -188,5 +216,4 @@ public sealed class TimelineChart : UserControl
             IsHoverable = colour is not null,
             IsVisibleAtLegend = false,
         };
-    }
 }

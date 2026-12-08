@@ -26,7 +26,7 @@
             <!-- Each table's columns, written once and read by its heading and its rows alike (controls:TableColumns). -->
             <x:String x:Key="LogColumnWidths">160,80,*,60,4*</x:String>
             <x:String x:Key="CacheColumnWidths">*,150,260</x:String>
-            <x:String x:Key="ChunkColumnWidths">70,90,*,50,140,50</x:String>
+            <x:String x:Key="ChunkColumnWidths">90,160,90,*,60,140,50</x:String>
             <x:String x:Key="CostColumnWidths">*,130,130,2*</x:String>
             <!-- A badge on a box's blue, MANUAL and the one hanging off each row's corner alike: on white, at 10, with the corner badge's padding, as
                  CornerBadge draws the Trials page's in code. -->
@@ -742,6 +742,12 @@
                                             <TextBlock x:Name="ChunksTabTextBlock" Text="Chunks" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                         </Grid>
                                     </Button>
+                                    <Button x:Name="CacheTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="CacheTabButton_Click">
+                                        <Grid>
+                                            <Border x:Name="CacheTabHighlight" Background="Transparent" CornerRadius="4" />
+                                            <TextBlock x:Name="CacheTabTextBlock" Text="Cache" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                        </Grid>
+                                    </Button>
                                 </StackPanel>
                                 <Button x:Name="MetadataNavSubgroupButton" Tag="Metadata" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="NavSubgroupButton_Click">
                                     <Grid ColumnSpacing="6" Margin="17,7,12,7">
@@ -774,12 +780,6 @@
                                         </Grid>
                                     </Button>
                                 </StackPanel>
-                                <Button x:Name="CacheTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="CacheTabButton_Click">
-                                    <Grid>
-                                        <Border x:Name="CacheTabHighlight" Background="Transparent" CornerRadius="4" />
-                                        <TextBlock x:Name="CacheTabTextBlock" Text="Cache" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
-                                    </Grid>
-                                </Button>
                                 <Button x:Name="PurgeDataTabButton" Tag="data" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="ConfigureGroupTab_Click">
                                     <Grid>
                                         <Border x:Name="PurgeDataTabHighlight" Background="Transparent" CornerRadius="4" />
@@ -1156,25 +1156,8 @@
                     </ScrollViewer>
 
 
-                    <!-- Governance: what the audits last found, then Purge, which empties what turns recorded, and Backfill, which summarizes them again. -->
+                    <!-- Governance: Purge, which empties what turns recorded, and Backfill, which summarizes them again. -->
                     <StackPanel x:Name="ConfigureDataPane" Spacing="8" Visibility="Collapsed">
-                        <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
-                            <StackPanel Spacing="4">
-                                <Grid x:Name="GovernanceAuditsGrid" ColumnSpacing="12" RowSpacing="2" />
-                            </StackPanel>
-                        </Border>
-                        <!-- What there is, counted: turns, their chunks, and how many lack what recall needs. -->
-                        <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <controls:WrapPanel x:Name="GovernanceStatisticsPanel" ColumnGap="24" RowGap="2" VerticalAlignment="Center" />
-                                <!-- Sleep's first step by hand: near-identical Bronze chunks folded into Silver, until a nightly schedule runs it. -->
-                                <Button x:Name="FoldChunksButton" Grid.Column="1" Style="{StaticResource StandardButtonStyle}" Click="FoldChunksButton_Click"
-                                        ToolTipService.ToolTip="Fold near-identical Bronze chunks into Silver now">
-                                    <TextBlock Text="Fold chunks" />
-                                </Button>
-                            </Grid>
-                        </Border>
                         <!-- One question at a time: what to do, whose turns, which records when purging, then one button that says what it will do. -->
                         <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
                             <StackPanel Spacing="8">
@@ -1711,18 +1694,21 @@
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
                                                             <Grid ColumnSpacing="8" Height="18">
-                                                                <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="160" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                                <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="160" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                                                 <TextBlock Text="{Binding Name}" Style="{StaticResource TranscriptValueTextStyle}" TextWrapping="NoWrap" VerticalAlignment="Center" />
                                                                 <Border Grid.Column="1" Background="{StaticResource BarBrush}" Height="9" CornerRadius="2" VerticalAlignment="Center">
                                                                     <Border Width="{Binding BarWidth}" Background="{Binding Bar}" HorizontalAlignment="Left" CornerRadius="2" />
                                                                 </Border>
-                                                                <!-- What it pulled as a chunk's pill is drawn, its kind small before its first words. -->
-                                                                <Border Grid.Column="2" Background="{Binding Kind, Converter={StaticResource ChunkKindBrush}}" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="6,0" MaxWidth="420" VerticalAlignment="Center">
+                                                                <!-- Its tier as the Chunks page badges it, then what it pulled as a chunk's pill is drawn, its kind small before its first words. -->
+                                                                <Border Grid.Column="2" Background="{Binding TierBrush}" CornerRadius="8" Padding="6,0" VerticalAlignment="Center" Visibility="{Binding TierVisibility}">
+                                                                    <TextBlock Text="{Binding Tier}" FontSize="{StaticResource HintFontSize}" Foreground="Black" />
+                                                                </Border>
+                                                                <Border Grid.Column="3" Background="{Binding Kind, Converter={StaticResource ChunkKindBrush}}" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="6,0" MaxWidth="420" VerticalAlignment="Center">
                                                                     <TextBlock FontSize="{StaticResource HintFontSize}" Foreground="Black" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
                                                                         <Run Text="{Binding Kind}" Foreground="{StaticResource HintBrush}" /><Run Text=" " /><Run Text="{Binding Pulled}" />
                                                                     </TextBlock>
                                                                 </Border>
-                                                                <TextBlock Grid.Column="3" Text="{Binding Text}" Style="{StaticResource TranscriptValueTextStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                <TextBlock Grid.Column="4" Text="{Binding Text}" Style="{StaticResource TranscriptValueTextStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                                             </Grid>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
@@ -2315,20 +2301,31 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock x:Name="ChunksSummaryTextBlock" Foreground="Black" FontSize="{StaticResource BodyFontSize}" TextWrapping="Wrap" Visibility="Collapsed" />
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <TextBlock x:Name="ChunksSummaryTextBlock" Foreground="Black" FontSize="{StaticResource BodyFontSize}" TextWrapping="Wrap" VerticalAlignment="Center" Visibility="Collapsed" />
+                    <!-- Sleep's first step by hand: near-identical Bronze chunks folded into Silver, until a nightly schedule runs it. -->
+                    <Button x:Name="FoldChunksButton" Grid.Column="1" Style="{StaticResource StandardButtonStyle}" Click="FoldChunksButton_Click"
+                            ToolTipService.ToolTip="Fold near-identical Bronze chunks into Silver now">
+                        <TextBlock Text="Fold chunks" />
+                    </Button>
+                </Grid>
                 <Grid Grid.Row="1" Style="{StaticResource TableHeadingStyle}" controls:TableColumns.Widths="{StaticResource ChunkColumnWidths}">
-                    <TextBlock Text="Tier" Style="{StaticResource ColumnHeadingTextStyle}" />
-                    <TextBlock Grid.Column="1" Text="Kind" Style="{StaticResource ColumnHeadingTextStyle}" />
-                    <controls:HeaderFilter Grid.Column="2" x:Name="ChunksTextHeaderFilter" Title="Chunk" OffersOperators="False" Applied="ChunksTextHeaderFilter_Applied">
+                    <controls:HeaderFilter Title="Tier">
+                        <ComboBox x:Name="ChunksTierComboBox" MinWidth="120" AutomationProperties.Name="Tier" SelectionChanged="ChunksTierComboBox_SelectionChanged" />
+                    </controls:HeaderFilter>
+                    <TextBlock Grid.Column="1" Text="Who" Style="{StaticResource ColumnHeadingTextStyle}" ToolTipService.ToolTip="Whose words the chunk reads: the person, eve, or both for a turn's summary" />
+                    <TextBlock Grid.Column="2" Text="Kind" Style="{StaticResource ColumnHeadingTextStyle}" />
+                    <controls:HeaderFilter Grid.Column="3" x:Name="ChunksTextHeaderFilter" Title="Chunk" OffersOperators="False" Applied="ChunksTextHeaderFilter_Applied">
                         <AutoSuggestBox Width="320" FontSize="{StaticResource BodyFontSize}" PlaceholderText="Search" AutomationProperties.Name="Search the chunks">
                             <AutoSuggestBox.QueryIcon>
                                 <SymbolIcon Symbol="Find" />
                             </AutoSuggestBox.QueryIcon>
                         </AutoSuggestBox>
                     </controls:HeaderFilter>
-                    <TextBlock Grid.Column="3" Text="Said" Style="{StaticResource ColumnHeadingTextStyle}" ToolTipService.ToolTip="How many times it was said" />
-                    <TextBlock Grid.Column="4" Text="Last Said" Style="{StaticResource ColumnHeadingTextStyle}" />
-                    <TextBlock Grid.Column="5" Text="Turns" Style="{StaticResource ColumnHeadingTextStyle}" ToolTipService.ToolTip="How many turns it came from" />
+                    <TextBlock Grid.Column="4" Text="Folded" Style="{StaticResource ColumnHeadingTextStyle}" ToolTipService.ToolTip="How many Bronze chunks this one stands for; a Bronze chunk is one" />
+                    <TextBlock Grid.Column="5" Text="Last Turn" Style="{StaticResource ColumnHeadingTextStyle}" ToolTipService.ToolTip="When the newest turn behind it happened" />
+                    <TextBlock Grid.Column="6" Text="Turns" Style="{StaticResource ColumnHeadingTextStyle}" ToolTipService.ToolTip="How many turns it came from" />
                 </Grid>
                 <ListView x:Name="ChunksListView" Grid.Row="2" Background="White" Foreground="Black" FontSize="{StaticResource BodyFontSize}" SelectionMode="None">
                     <ListView.ItemContainerStyle>
@@ -2345,11 +2342,12 @@
                                 <Border Background="{Binding TierBrush}" CornerRadius="8" Padding="7,0" HorizontalAlignment="Left" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Tier}" FontSize="{StaticResource HintFontSize}" Foreground="Black" />
                                 </Border>
-                                <TextBlock Grid.Column="1" Text="{Binding Kind}" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource DimTextBrush}" TextWrapping="NoWrap" />
-                                <TextBlock Grid.Column="2" Text="{Binding Chunk}" FontSize="{StaticResource BodyFontSize}" Foreground="Black" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" ToolTipService.ToolTip="{Binding Chunk}" />
-                                <TextBlock Grid.Column="3" Text="{Binding Said}" FontSize="{StaticResource BodyFontSize}" Foreground="Black" TextWrapping="NoWrap" />
-                                <TextBlock Grid.Column="4" Text="{Binding LastSaid}" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource DimTextBrush}" TextWrapping="NoWrap" />
-                                <TextBlock Grid.Column="5" Text="{Binding Turns}" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource DimTextBrush}" TextWrapping="NoWrap" />
+                                <TextBlock Grid.Column="1" Text="{Binding Who}" FontSize="{StaticResource BodyFontSize}" Foreground="Black" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Who}" />
+                                <TextBlock Grid.Column="2" Text="{Binding Kind}" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource DimTextBrush}" TextWrapping="NoWrap" />
+                                <TextBlock Grid.Column="3" Text="{Binding Chunk}" FontSize="{StaticResource BodyFontSize}" Foreground="Black" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" ToolTipService.ToolTip="{Binding Chunk}" />
+                                <TextBlock Grid.Column="4" Text="{Binding Folded}" FontSize="{StaticResource BodyFontSize}" Foreground="Black" TextWrapping="NoWrap" />
+                                <TextBlock Grid.Column="5" Text="{Binding LastTurn}" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource DimTextBrush}" TextWrapping="NoWrap" />
+                                <TextBlock Grid.Column="6" Text="{Binding Turns}" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource DimTextBrush}" TextWrapping="NoWrap" />
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>

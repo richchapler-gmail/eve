@@ -235,10 +235,11 @@ public static class AccuracyRanking
     }
 
     public const string Aggregated = "Comparable Scores";
-    public const string QuestionSpecific = "Question-Specific";
+    // eve's own rows carry no heading: they are what a run is read for, and their names already say which memory and which score.
+    public const string Own = "";
 
-    // The bars as Evaluation draws them, in two groups: the studies' totals under Aggregated, and under Question-Specific each of Eve's memories as
-    // its Benchmark Score and its Partial Credit, a ghost row, faded and empty, for either not yet judged.
+    // The bars as Evaluation draws them, in two groups: each of eve's memories first, unheaded, as its Benchmark Score and its Partial Credit, a
+    // ghost row, faded and empty, for either not yet judged, then the studies' totals under Aggregated.
     public static IReadOnlyList<ChartGroup> Grouped(IReadOnlyList<RankedResult> ranked, IReadOnlyList<string> memories, IEnumerable<(string Name, PassAccuracy Accuracy)> partialCredit)
     {
         var rows = ranked ?? [];
@@ -257,7 +258,7 @@ public static class AccuracyRanking
                 : ghost with { Name = $"{memory} · Partial Credit" });
         }
         if (mine.Count > 0)
-            groups.Add(new ChartGroup(QuestionSpecific, mine));
+            groups.Add(new ChartGroup(Own, mine));
         // The studies after Eve's own, since they never change and her scores are what a run is read for.
         if (studies.Length > 0)
             groups.Add(new ChartGroup(Aggregated, studies));

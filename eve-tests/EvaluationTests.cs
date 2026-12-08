@@ -3661,7 +3661,7 @@ public class QuestionSetTests
         Assert.Equal(expected, RunReview.Headline("Persistent", [answer], ranked));
     }
 
-    // The chart's two groups: Eve's Benchmark Score and Partial Credit under Question-Specific first, then the studies' totals under Comparable Scores.
+    // The chart's two groups: eve's Benchmark Score and Partial Credit first, unheaded, then the studies' totals under Comparable Scores.
     [Fact]
     public void TheChartGroupsTheStudiesTotalsApartFromEvesQuestions()
     {
@@ -3673,7 +3673,7 @@ public class QuestionSetTests
 
         var groups = AccuracyRanking.Grouped(ranked, ["Persistent"], [("Persistent", new PassAccuracy(75m, 2, 1))]);
 
-        Assert.Equal("Question-Specific: Persistent · Benchmark Score 50, Persistent · Partial Credit 75|Comparable Scores: Full context · Chhikara et al. 72.9",
+        Assert.Equal(": Persistent · Benchmark Score 50, Persistent · Partial Credit 75|Comparable Scores: Full context · Chhikara et al. 72.9",
             string.Join("|", groups.Select(group => $"{group.Name}: " + string.Join(", ", group.Rows.Select(row => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{row.Name} {row.Accuracy:0.#}"))))));
     }
 
@@ -3725,7 +3725,7 @@ public class QuestionSetTests
     {
         RankedResult[] ranked = [new("Mem0 · Chhikara et al.", "GPT-4o-mini", null, "locomo", 1540, 66.9m, false)];
 
-        var eve = AccuracyRanking.Grouped(ranked, ["Persistent"], []).Single(group => group.Name == AccuracyRanking.QuestionSpecific);
+        var eve = AccuracyRanking.Grouped(ranked, ["Persistent"], []).Single(group => group.Name == AccuracyRanking.Own);
 
         Assert.Equal(new[] { ("Persistent · Benchmark Score", true), ("Persistent · Partial Credit", true) }, eve.Rows.Select(row => (row.Name, row.IsGhost)));
     }

@@ -50,7 +50,7 @@ public static class AppTabDisplay
     {
         AppTab.Deploy or AppTab.ConfigureModels or AppTab.ConfigureChannels or AppTab.EnrichSettings or AppTab.Instructions => ConfigureSubgroup,
         AppTab.Words or AppTab.Exclusions or AppTab.Locations => MetadataSubgroup,
-        AppTab.Transcripts or AppTab.Graph or AppTab.Chunks => OperationalSubgroup,
+        AppTab.Transcripts or AppTab.Graph or AppTab.Chunks or AppTab.Cache => OperationalSubgroup,
         _ => null
     };
 

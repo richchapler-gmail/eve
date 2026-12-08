@@ -18,8 +18,13 @@ public sealed class TimelineLaneNames : UserControl
     {
         var names = new StackPanel { Margin = new Thickness(0, TimelineChart.LanesTop, 0, 0) };
         var style = (Style)Application.Current.Resources["TranscriptLabelStyle"];
-        foreach (var row in Timeline?.Rows ?? [])
-            names.Children.Add(new TextBlock { Text = row.Title, Style = style, Height = TimelineChart.LaneHeight, Margin = new Thickness(0), Padding = new Thickness(0, 3, 0, 0) });
+        var rows = Timeline?.Rows ?? [];
+        for (int index = 0; index < rows.Count; index++)
+            names.Children.Add(new TextBlock
+            {
+                Text = rows[index].Title, Style = style, Height = TimelineChart.LaneHeight, Padding = new Thickness(0, 3, 0, 0),
+                Margin = new Thickness(0, index == 1 ? TimelineChart.TickStripHeight : 0, 0, 0),
+            });
         Content = names;
     }
 }
