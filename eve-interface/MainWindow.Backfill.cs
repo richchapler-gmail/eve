@@ -17,14 +17,21 @@ public sealed partial class MainWindow
     // Set while a backfill runs, so the same button stops it after the turns already sent.
     private CancellationTokenSource? _backfillStop;
 
+    // Stops sending and stops watching; turns already sent are summarized all the same, since the function app has them.
+    private void BackfillCancel_Click(object sender, RoutedEventArgs e)
+    {
+        _backfillStop?.Cancel();
+        BackfillCancelButton.IsEnabled = false;
+    }
+
+    private void ShowBackfillProgress(int sent, int landed, int total, TimeSpan elapsed)
+    {
+        BackfillProgressBar.Value = total == 0 ? 0 : 50.0 * sent / total + 50.0 * landed / total;
+        BackfillProgressText.Text = SummaryBackfill.Progress(sent, landed, total, elapsed);
+    }
+
     private async void BackfillSummaries_Click(object sender, RoutedEventArgs e)
     {
-        if (_backfillStop is { } running)
-        {
-            running.Cancel();
-            BackfillSummariesButton.IsEnabled = false;
-            return;
-        }
         var whose = ChosenPurgeWhose();
         if (whose == UnkeptTrialUsers)
         {
@@ -67,8 +74,11 @@ public sealed partial class MainWindow
 
             var chosen = (everyTurn == true ? every : missing).Take(howMany).ToArray();
             _backfillStop = new CancellationTokenSource();
-            BackfillSummariesButton.Content = "Stop backfill";
-            BackfillSummariesButton.IsEnabled = true;
+            BackfillSummariesButton.IsEnabled = false;
+            BackfillProgressPanel.Visibility = Visibility.Visible;
+            BackfillCancelButton.IsEnabled = true;
+            BackfillProgressBar.Value = 0;
+            var began = DateTimeOffset.UtcNow.AddSeconds(-5);
             _log.Info($"Backfill started for {ChosenPurgeUsersText()}: {chosen.Length} turns");
             var clock = Stopwatch.StartNew();
             int sent = 0, failed = 0;
@@ -91,9 +101,24 @@ public sealed partial class MainWindow
                 sent += batch.Length;
                 PurgeDataStatusTextBlock.Text = SummaryBackfill.Status(sent, chosen.Length, failed, clock.Elapsed);
                 UpdateFooterActivity(activity, PurgeDataStatusTextBlock.Text);
+                ShowBackfillProgress(sent, 0, chosen.Length, clock.Elapsed);
+            }
+
+            // Sending is quick; the summaries land over the minutes after, so the bar keeps counting them until all are in, Cancel is pressed or ten minutes pass.
+            var sentIds = chosen.Take(sent).Select(turn => turn.TurnId).ToArray();
+            int landed = 0;
+            while (!_backfillStop.IsCancellationRequested && landed < sentIds.Length - failed && clock.Elapsed < TimeSpan.FromMinutes(10) && _graphStore is not null)
+            {
+                try { await Task.Delay(TimeSpan.FromSeconds(5), _backfillStop.Token).ConfigureAwait(true); }
+                catch (OperationCanceledException) { break; }
+                var rows = KustoTable.Read(await _graphStore.QueryAsync(SummaryBackfill.LandedQuery(sentIds, began), CancellationToken.None).ConfigureAwait(true));
+                landed = rows.Count > 0 ? (int)rows[0].Money("Landed") : landed;
+                ShowBackfillProgress(sent, landed, chosen.Length, clock.Elapsed);
+                UpdateFooterActivity(activity, SummaryBackfill.Progress(sent, landed, chosen.Length, clock.Elapsed));
             }
             _log.Info($"Backfill sent {sent - failed} of {chosen.Length} turns, {failed} failed");
-            PurgeDataStatusTextBlock.Text = $"Backfill {(_backfillStop.IsCancellationRequested ? "stopped" : "sent")} {sent - failed} of {chosen.Length}: {(failed > 0 ? $"{failed} failed, " : string.Empty)}summaries land over the next minutes, and Costs shows what they cost";
+            PurgeDataStatusTextBlock.Text = $"Backfill {(_backfillStop.IsCancellationRequested ? "cancelled" : "done")}: {SummaryBackfill.Progress(sent, landed, chosen.Length, clock.Elapsed)}{(failed > 0 ? $", {failed} failed" : string.Empty)}; Costs shows what they cost";
+            BackfillCancelButton.IsEnabled = false;
             CompleteFooterActivity(activity);
         }
         catch (Exception ex)
@@ -131,7 +156,7 @@ public sealed partial class MainWindow
         {
             int available = everyBox.IsChecked == true ? every : missing;
             int turns = Math.Min(available, double.IsNaN(howMany.Value) ? 0 : (int)howMany.Value);
-            line.Text = $"{SummaryBackfill.Estimate(turns)} of {available:N0} for {whose}. You can stop it at any time with the same button.";
+            line.Text = $"{SummaryBackfill.Estimate(turns)} of {available:N0} for {whose}. Cancel stops it at any time.";
         }
         everyBox.Click += (_, _) => Describe();
         howMany.ValueChanged += (_, _) => Describe();

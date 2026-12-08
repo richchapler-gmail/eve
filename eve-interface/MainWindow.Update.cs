@@ -191,6 +191,12 @@ public sealed partial class MainWindow
         CheckForUpdatesButton.IsEnabled = false;
         // The look fetches the clone first, which takes seconds, so the status bar says it is looking from the press on.
         int looking = BeginFooterActivity("Checking for updates");
+        var spin = new Microsoft.UI.Xaml.Media.Animation.Storyboard { RepeatBehavior = Microsoft.UI.Xaml.Media.Animation.RepeatBehavior.Forever };
+        var turn = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation { From = 0, To = 360, Duration = new Duration(TimeSpan.FromSeconds(1)) };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(turn, CheckForUpdatesSpin);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(turn, "Angle");
+        spin.Children.Add(turn);
+        spin.Begin();
         string? found = null;
         try
         {
@@ -207,6 +213,7 @@ public sealed partial class MainWindow
         finally
         {
             // The look's own activity ends before its answer is said, so the answer is what the bar keeps.
+            spin.Stop();
             CompleteFooterActivity(looking);
             if (found is not null)
                 ReportUpdate(found);

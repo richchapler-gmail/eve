@@ -633,7 +633,12 @@
             <StackPanel Grid.Column="1" Grid.Row="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button x:Name="CheckForUpdatesButton" Click="CheckForUpdatesButton_Click" Background="Transparent" BorderThickness="0" Padding="4,2" MinWidth="0" MinHeight="0"
                         ToolTipService.ToolTip="Check for Updates: look now for a newer build on what Update follows" AutomationProperties.Name="Check for Updates">
-                    <FontIcon Glyph="&#xE895;" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" />
+                    <!-- The icon turns while the look runs, so the press answers where it was made. -->
+                    <FontIcon x:Name="CheckForUpdatesIcon" Glyph="&#xE895;" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" RenderTransformOrigin="0.5,0.5">
+                        <FontIcon.RenderTransform>
+                            <RotateTransform x:Name="CheckForUpdatesSpin" />
+                        </FontIcon.RenderTransform>
+                    </FontIcon>
                 </Button>
                 <TextBlock x:Name="BuildTextBlock" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
             </StackPanel>
@@ -1155,6 +1160,14 @@
                                 <Button x:Name="PurgeDataButton" Content="Purge" Style="{StaticResource StandardAccentButtonStyle}" Click="PurgeData_Click" IsEnabled="False" Visibility="Collapsed" Margin="0,8,0,0" />
                                 <Button x:Name="BackfillSummariesButton" Content="Backfill" Style="{StaticResource StandardAccentButtonStyle}" Click="BackfillSummaries_Click" Visibility="Collapsed" Margin="0,8,0,0"
                                         AutomationProperties.Name="Backfill summaries" />
+                                <!-- A backfill's progress where it was started: sent, then summarized as each lands, with Cancel beside it while there is anything to stop. -->
+                                <StackPanel x:Name="BackfillProgressPanel" Spacing="4" Visibility="Collapsed">
+                                    <ProgressBar x:Name="BackfillProgressBar" Minimum="0" Maximum="100" Height="6" />
+                                    <StackPanel Orientation="Horizontal" Spacing="12">
+                                        <TextBlock x:Name="BackfillProgressText" FontSize="{StaticResource BodyFontSize}" Foreground="Black" VerticalAlignment="Center" />
+                                        <Button x:Name="BackfillCancelButton" Content="Cancel" Style="{StaticResource StandardButtonStyle}" Click="BackfillCancel_Click" />
+                                    </StackPanel>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 
