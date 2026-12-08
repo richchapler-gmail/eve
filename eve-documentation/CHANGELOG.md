@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.711 · Every transcript box two and a half lines tall, and the timeline in plain clock times
+
+A follow-up on #34, on its branch. Every box of a transcript turn is now two and a half lines tall and scrolls inside itself, one style, TranscriptBoxScrollStyle, in place of three; the half line shows there is more, nothing expands, and the chunks sit at the top of their box rather than in its middle (MainWindow.xaml, Styles.xaml). The timeline's ticks read as a plain clock, 6:53, and a stretch under two minutes has one clock at its start then +2 s after it; the time cut at the double slash reads in full, +6 min, in a wider gap; the lane names, legend and ticks are a size smaller (Controls/TimelineChart, Controls/ChartPalette, TurnTimingAnalysis.Short). Tests 2,932 to 2,935.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-08 · Build 1.2026.1208.653 · Every table footer says how old its newest row is
 
 A follow-up on #34, on its branch. A table's footer said its newest row as a clock, "newest 06:46:55 CST", beside how many rows the page held, which says nothing of the log; it now says "Newest 4 minutes old" and no count, through one helper, FooterStatus.Newest, that Logs and Cache both call (Data/FooterStatus, Data/LogPage, MainWindow.Logs, MainWindow.Cache). Three build warnings are gone: the timeline's colours are keyed by step without a nullable object key, and Governance compares its option to the trial users by reference on purpose. Tests 2,928 to 2,932.

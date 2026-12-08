@@ -740,4 +740,12 @@ public sealed class TurnRecordTests
         // with nothing after the turn yet, one stretch to the last step
         Assert.Equal(new[] { new TimelineStretch(0, 6165) }, pending.Stretches());
     }
+
+    // The time cut at the timeline's double slash fits a narrow gap in full: seconds under a minute, then whole minutes, then hours.
+    [Theory]
+    [InlineData(600, "0.6 s")] // under a minute
+    [InlineData(365_300, "6 min")] // minutes, rounded
+    [InlineData(3_900_000, "1 h 5 min")] // over an hour
+    public void A_cut_in_the_timeline_reads_in_its_largest_unit(long ms, string shown)
+        => Assert.Equal(shown, TurnTimingAnalysis.Short(ms));
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.UI.Xaml;
@@ -24,7 +24,7 @@ public static class ChartPalette
     private static byte Blue(int index) => (byte)Hue(index);
 
     // Each part's words beside its swatch, in the order given, wrapping where the line runs out.
-    public static FrameworkElement Legend(IEnumerable<(string Label, int ColorIndex)> parts)
+    public static FrameworkElement Legend(IEnumerable<(string Label, int ColorIndex)> parts, double? fontSize = null)
     {
         var legend = new WrapPanel { ColumnGap = 14, RowGap = 2 };
         foreach (var (label, colorIndex) in parts)
@@ -35,7 +35,7 @@ public static class ChartPalette
                 Children =
                 {
                     new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color(colorIndex)), VerticalAlignment = VerticalAlignment.Center },
-                    new TextBlock { Text = label, FontSize = StyleSizes.Hint, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black), VerticalAlignment = VerticalAlignment.Center },
+                    new TextBlock { Text = label, FontSize = fontSize ?? StyleSizes.Hint, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black), VerticalAlignment = VerticalAlignment.Center },
                 },
             });
         return legend;

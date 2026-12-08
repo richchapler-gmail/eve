@@ -1601,7 +1601,7 @@
                                 </Grid.ContextFlyout>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
@@ -1610,8 +1610,8 @@
                                            TextWrapping="NoWrap" Visibility="{Binding TimingVisibility}"
                                            ToolTipService.ToolTip="From the prompt being complete to the answer reaching the person" />
 
-                                <!-- Nothing past the page's foot and no scrolling of the page: the texts are one line until pressed, the summaries a few lines, and the
-                                     chunks and Why share what height is left in fixed boxes that each scroll inside themselves. -->
+                                <!-- Nothing past the page's foot and no scrolling of the page: every box two and a half lines tall, scrolling inside itself, so a
+                                     half line shows there is more. -->
                                 <Grid Grid.Row="1" ColumnSpacing="8" RowSpacing="4">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="112" />
@@ -1620,18 +1620,18 @@
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="*" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="*" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0" Text="Prompt" Style="{StaticResource TranscriptLabelStyle}" />
-                                    <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" ToolTipService.ToolTip="Press to expand; press again to collapse">
+                                    <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}">
                                         <Grid ColumnSpacing="8">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                            <ScrollViewer Style="{StaticResource TranscriptValueScrollStyle}"><TextBlock Text="{Binding Prompt}" controls:ExpandOnPress.IsOn="True" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
+                                            <ScrollViewer Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding Prompt}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                             <TextBlock Grid.Column="1" Text="{Binding Vectors.PromptCell}" Style="{StaticResource TranscriptVectorCellStyle}" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
                                         </Grid>
                                     </Border>
@@ -1640,7 +1640,7 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding TurnSummarizingVisibility}" />
-                                            <ScrollViewer Grid.Column="1" Style="{StaticResource TranscriptSummaryScrollStyle}"><TextBlock Text="{Binding AskedSummaryDisplay}" Foreground="{Binding TurnSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
+                                            <ScrollViewer Grid.Column="1" Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding AskedSummaryDisplay}" Foreground="{Binding TurnSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                         </Grid>
                                     </Border>
                                     <TextBlock Grid.Row="2" Text="└ Chunks" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The chunks kept from the text above" />
@@ -1649,29 +1649,29 @@
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding PromptSummarizingVisibility}" />
                                             <!-- The chunks, a pill each wrapping across the box and scrolling inside it past 280; each pill's hover shows its vector's first numbers. -->
-                                            <ScrollViewer Grid.Column="1" Visibility="{Binding PromptChunksVisibility}" Style="{StaticResource TranscriptFixedScrollStyle}">
+                                            <ScrollViewer Grid.Column="1" Visibility="{Binding PromptChunksVisibility}" Style="{StaticResource TranscriptBoxScrollStyle}">
                                                 <ItemsControl ItemsSource="{Binding PromptChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
                                             </ScrollViewer>
-                                            <TextBlock Grid.Column="1" Visibility="{Binding PromptSummaryTextVisibility}" Text="{Binding PromptSummaryDisplay}" controls:ExpandOnPress.IsOn="True" Foreground="{Binding PromptSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" />
+                                            <ScrollViewer Grid.Column="1" Visibility="{Binding PromptSummaryTextVisibility}" Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding PromptSummaryDisplay}" Foreground="{Binding PromptSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                             <TextBlock Grid.Column="2" Visibility="{Binding PromptSummaryVectorVisibility}" Text="{Binding PromptSummaryCell}" Style="{StaticResource TranscriptVectorCellStyle}" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
                                         </Grid>
                                     </Border>
                                     <TextBlock Grid.Row="3" Text="Packed Prompt" Style="{StaticResource TranscriptLabelStyle}" />
-                                    <Border Grid.Row="3" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" ToolTipService.ToolTip="Press to expand; press again to collapse">
-                                        <ScrollViewer Style="{StaticResource TranscriptValueScrollStyle}"><TextBlock local:MarkdownBoldText.Text="{Binding PackedPromptDisplay}" controls:ExpandOnPress.IsOn="True" Foreground="{Binding PackedPromptValueForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
+                                    <Border Grid.Row="3" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}">
+                                        <ScrollViewer Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock local:MarkdownBoldText.Text="{Binding PackedPromptDisplay}" Foreground="{Binding PackedPromptValueForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                     </Border>
                                     <!-- What enrich_prompt showed the chat but did not send the model: how each memory scored, the next left out, the times and what failed. -->
                                     <TextBlock Grid.Row="4" Text="└ Why" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="How each memory was scored and why it was packed, the times and what failed" />
                                     <Border Grid.Row="4" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}">
-                                        <ScrollViewer Style="{StaticResource TranscriptFixedScrollStyle}"><TextBlock Text="{Binding WhyPackedDisplay}" Foreground="{Binding WhyPackedForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
+                                        <ScrollViewer Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding WhyPackedDisplay}" Foreground="{Binding WhyPackedForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                     </Border>
                                     <TextBlock Grid.Row="5" Text="Response" Style="{StaticResource TranscriptLabelStyle}" />
-                                    <Border Grid.Row="5" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" ToolTipService.ToolTip="Press to expand; press again to collapse">
+                                    <Border Grid.Row="5" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}">
                                         <Grid ColumnSpacing="8">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                            <ScrollViewer Style="{StaticResource TranscriptValueScrollStyle}"><TextBlock Text="{Binding ResponseDisplay}" controls:ExpandOnPress.IsOn="True" Foreground="{Binding ResponseForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
+                                            <ScrollViewer Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding ResponseDisplay}" Foreground="{Binding ResponseForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                             <TextBlock Grid.Column="1" Text="{Binding Vectors.ResponseCell}" Style="{StaticResource TranscriptVectorCellStyle}" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
                                         </Grid>
                                     </Border>
@@ -1680,7 +1680,7 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding TurnSummarizingVisibility}" />
-                                            <ScrollViewer Grid.Column="1" Style="{StaticResource TranscriptSummaryScrollStyle}"><TextBlock Text="{Binding AnsweredSummaryDisplay}" Foreground="{Binding TurnSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
+                                            <ScrollViewer Grid.Column="1" Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding AnsweredSummaryDisplay}" Foreground="{Binding TurnSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                         </Grid>
                                     </Border>
                                     <TextBlock Grid.Row="7" Text="└ Chunks" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The chunks kept from the text above" />
@@ -1688,12 +1688,12 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding ResponseSummarizingVisibility}" />
-                                            <ScrollViewer Grid.Column="1" Visibility="{Binding ResponseChunksVisibility}" Style="{StaticResource TranscriptFixedScrollStyle}">
+                                            <ScrollViewer Grid.Column="1" Visibility="{Binding ResponseChunksVisibility}" Style="{StaticResource TranscriptBoxScrollStyle}">
                                                 <ItemsControl ItemsSource="{Binding ResponseChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
                                             </ScrollViewer>
-                                            <TextBlock Grid.Column="1" Visibility="{Binding ResponseSummaryTextVisibility}" Text="{Binding ResponseSummaryDisplay}" controls:ExpandOnPress.IsOn="True" Foreground="{Binding ResponseSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" />
+                                            <ScrollViewer Grid.Column="1" Visibility="{Binding ResponseSummaryTextVisibility}" Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding ResponseSummaryDisplay}" Foreground="{Binding ResponseSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                             <TextBlock Grid.Column="2" Visibility="{Binding ResponseSummaryVectorVisibility}" Text="{Binding ResponseSummaryCell}" Style="{StaticResource TranscriptVectorCellStyle}" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
                                         </Grid>
                                     </Border>

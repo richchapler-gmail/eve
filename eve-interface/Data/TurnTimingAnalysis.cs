@@ -196,6 +196,17 @@ timedTurns
     public static string Seconds(long? ms)
         => ms is { } value ? (value / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s" : "—";
 
+    // A span short enough to fit a narrow gap: seconds under a minute, whole minutes under an hour, then hours and minutes.
+    public static string Short(long ms)
+    {
+        var span = TimeSpan.FromMilliseconds(ms);
+        if (span < TimeSpan.FromMinutes(1))
+            return Seconds(ms);
+        if (span < TimeSpan.FromHours(1))
+            return $"{(int)Math.Round(span.TotalMinutes)} min";
+        return span.Minutes == 0 ? $"{(int)span.TotalHours} h" : $"{(int)span.TotalHours} h {span.Minutes} min";
+    }
+
     // The spans as Transcribe wrote them; a missing or damaged value reads as no spans rather than failing the row.
     public static IReadOnlyList<TimingSpan> ReadSpans(string? json)
     {

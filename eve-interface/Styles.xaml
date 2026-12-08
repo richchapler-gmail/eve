@@ -145,20 +145,9 @@
         <Setter Property="VerticalAlignment" Value="Top" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
-    <!-- A value expanded past 280 scrolls inside its box, so one long value never pushes the rest of the turn out of reach. -->
-    <Style x:Key="TranscriptValueScrollStyle" TargetType="ScrollViewer">
-        <Setter Property="MaxHeight" Value="280" />
-        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
-        <Setter Property="HorizontalScrollMode" Value="Disabled" />
-    </Style>
-    <!-- A summary, a few lines tall at most, scrolling inside its box past them. -->
-    <Style x:Key="TranscriptSummaryScrollStyle" TargetType="ScrollViewer">
-        <Setter Property="MaxHeight" Value="64" />
-        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
-        <Setter Property="HorizontalScrollMode" Value="Disabled" />
-    </Style>
-    <!-- A box the height its row gives it, the chunks' and Why's, scrolling inside itself, so the turn never runs past the page's foot. -->
-    <Style x:Key="TranscriptFixedScrollStyle" TargetType="ScrollViewer">
+    <!-- Every transcript box two and a half lines tall, scrolling inside itself: the half line says there is more, and the turn never runs past the page's foot. -->
+    <Style x:Key="TranscriptBoxScrollStyle" TargetType="ScrollViewer">
+        <Setter Property="Height" Value="38" />
         <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
         <Setter Property="HorizontalScrollMode" Value="Disabled" />
     </Style>

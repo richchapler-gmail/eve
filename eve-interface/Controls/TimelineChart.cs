@@ -25,7 +25,7 @@ public sealed class TimelineChart : UserControl
 
     private const double RowHeight = 22;
     private const double AxisHeight = 16;
-    private const double BreakWidth = 30;
+    private const double BreakWidth = 52;
     private static readonly SKColor RuleColour = new(0xE5, 0xE7, 0xEB);
 
     // A UserControl draws no Background of its own, so the white is a Border round the chart.
@@ -69,7 +69,7 @@ public sealed class TimelineChart : UserControl
             int column = 1 + index * 2;
             if (index > 0)
             {
-                var slash = DoubleSlash(TurnTimingAnalysis.Seconds(stretches[index].FromMs - stretches[index - 1].ToMs));
+                var slash = DoubleSlash(TurnTimingAnalysis.Short(stretches[index].FromMs - stretches[index - 1].ToMs));
                 Grid.SetColumn(slash, column - 1);
                 grid.Children.Add(slash);
             }
@@ -84,7 +84,7 @@ public sealed class TimelineChart : UserControl
         {
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var legend = ChartPalette.Legend(row.Steps.OrderByDescending(step => step.Ms)
-                .Select(step => ($"{step.Name} {TurnTimingAnalysis.Seconds(step.Ms)}", colours[step])));
+                .Select(step => ($"{step.Name} {TurnTimingAnalysis.Seconds(step.Ms)}", colours[step])), StyleSizes.ChartLabel);
             Grid.SetRow(legend, line);
             Grid.SetColumn(legend, 1);
             Grid.SetColumnSpan(legend, grid.ColumnDefinitions.Count - 1);
@@ -103,7 +103,7 @@ public sealed class TimelineChart : UserControl
             {
                 Text = row.Title,
                 Height = RowHeight,
-                FontSize = StyleSizes.Hint,
+                FontSize = StyleSizes.ChartLabel,
                 Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 TextAlignment = TextAlignment.Right,
@@ -117,7 +117,7 @@ public sealed class TimelineChart : UserControl
     {
         double height = RowHeight * 2;
         var canvas = new Canvas { Width = BreakWidth, Height = height };
-        foreach (double x in new[] { 9.0, 16.0 })
+        foreach (double x in new[] { BreakWidth / 2 - 4, BreakWidth / 2 + 3 })
             canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Line
             {
                 X1 = x + 4, Y1 = 2, X2 = x - 4, Y2 = height - 2,
@@ -130,7 +130,7 @@ public sealed class TimelineChart : UserControl
             Children =
             {
                 canvas,
-                new TextBlock { Text = "+" + cut, FontSize = StyleSizes.ChartLabel, Foreground = new SolidColorBrush(Microsoft.UI.Colors.DimGray), HorizontalAlignment = HorizontalAlignment.Center },
+                new TextBlock { Text = "+" + cut, FontSize = StyleSizes.ChartLabel, Foreground = new SolidColorBrush(Microsoft.UI.Colors.DimGray), HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.NoWrap },
             },
         };
     }
@@ -166,9 +166,9 @@ public sealed class TimelineChart : UserControl
                 {
                     MinLimit = 0,
                     MaxLimit = Math.Max(1, stretch.ToMs - stretch.FromMs),
-                    Labeler = ms => DisplayClock.Format(start.AddMilliseconds(ms), "h:mm:ss"),
+                    Labeler = ms => Tick(start, stretch, ms),
                     LabelsPaint = new SolidColorPaint(SKColors.DimGray),
-                    TextSize = StyleSizes.ChartLabel,
+                    TextSize = StyleSizes.ChartLabel - 1,
                     SeparatorsPaint = new SolidColorPaint(RuleColour),
                 },
             ],
@@ -187,6 +187,15 @@ public sealed class TimelineChart : UserControl
             TooltipPosition = TooltipPosition.Top,
             AnimationsSpeed = TimeSpan.Zero,
         };
+    }
+
+    // A tick on a stretch's axis as a plain clock, 6:53; a stretch under two minutes long has one clock at its start and seconds after it, +2 s,
+    // since every tick would read the same minute.
+    private static string Tick(DateTimeOffset start, TimelineStretch stretch, double ms)
+    {
+        if (stretch.ToMs - stretch.FromMs >= 120_000 || ms <= 0)
+            return DisplayClock.InZone(start.AddMilliseconds(ms)).ToString("h:mm", System.Globalization.CultureInfo.InvariantCulture);
+        return "+" + TurnTimingAnalysis.Short((long)ms).Replace(".0 s", " s");
     }
 
     // One piece of one row: its length on that row and nothing on the other, so every row stacks only its own pieces; a wait is unfilled and unnamed.
