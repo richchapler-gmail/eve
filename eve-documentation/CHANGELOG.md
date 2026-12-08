@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.653 · Every table footer says how old its newest row is
+
+A follow-up on #34, on its branch. A table's footer said its newest row as a clock, "newest 06:46:55 CST", beside how many rows the page held, which says nothing of the log; it now says "Newest 4 minutes old" and no count, through one helper, FooterStatus.Newest, that Logs and Cache both call (Data/FooterStatus, Data/LogPage, MainWindow.Logs, MainWindow.Cache). Three build warnings are gone: the timeline's colours are keyed by step without a nullable object key, and Governance compares its option to the trial users by reference on purpose. Tests 2,928 to 2,932.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-08 · Build 1.2026.1208.641 · Scores found for a two-message turn, boxes that fit the page, and the timeline cut at its gap
 
 A follow-up on #34, on its branch. A turn recorded from two messages showed no Packed Prompt, because the page found what enrich_prompt kept only for the turn's exact words; it now takes the latest kept for the same person in the half hour before the turn whose words the turn's prompt begins with (TranscriptPageQuery). The turn no longer scrolls as a page: the texts stay one line until pressed, the summaries scroll inside four lines, and the chunks and Why share the height left in fixed boxes that scroll inside themselves (MainWindow.xaml, Styles.xaml). The timeline draws Real-Time and Asynchronous Processing each at its own scale with a comic's double slash between them and the time cut out under it, so a 0.2 s step is seen beside a 600 s one; the lanes' names sit in a column of their own, the legend lines start where the charts start, and the chart's spare height is gone (TurnTimeline.Stretches, Controls/TimelineChart). Needs Deploy All, for #34's function change. Tests 2,928, two assertions added.

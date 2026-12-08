@@ -48,8 +48,10 @@ public sealed class TimelineChart : UserControl
             return;
         }
 
-        var colours = timeline.Rows.SelectMany(row => row.Steps).OrderByDescending(step => step.Ms)
-            .Select((step, index) => (step, index)).ToDictionary(pair => pair.step, pair => pair.index, ReferenceEqualityComparer.Instance);
+        // Keyed by the step itself, since two steps can carry the same name and time.
+        var colours = new Dictionary<TimelineStep, int>(ReferenceEqualityComparer.Instance);
+        foreach (var (step, index) in timeline.Rows.SelectMany(row => row.Steps).OrderByDescending(step => step.Ms).Select((step, index) => (step, index)))
+            colours[step] = index;
         var stretches = timeline.Stretches();
         var grid = new Grid { ColumnSpacing = 0, RowSpacing = 2 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -134,7 +136,7 @@ public sealed class TimelineChart : UserControl
     }
 
     // One stretch of the clock as its own chart: each lane's steps inside it, a wait before a step unfilled, its axis its own clock times.
-    private static CartesianChart Stretch(TurnTimeline timeline, TimelineStretch stretch, IReadOnlyDictionary<object, int> colours)
+    private static CartesianChart Stretch(TurnTimeline timeline, TimelineStretch stretch, IReadOnlyDictionary<TimelineStep, int> colours)
     {
         // The bottom row is the axis' first, so the rows are laid in reverse to read Real-Time above Asynchronous Processing.
         var rows = timeline.Rows.Reverse().ToArray();

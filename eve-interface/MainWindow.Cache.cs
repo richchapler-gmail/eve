@@ -58,7 +58,7 @@ public sealed partial class MainWindow
             // How much it holds is the table's, said under it, the vectors' size once rather than on every row.
             CacheFooter.ShowFacts(
                 texts == 0 ? "Empty" : $"{texts:N0} texts, {dimensions:N0} dimensions each",
-                texts == 0 ? null : $"Newest {DisplayClock.Format(summary.Time("Newest") ?? DateTimeOffset.MinValue, "yyyy-MM-dd HH:mm")}",
+                texts == 0 || summary.Time("Newest") is not { } newestText ? null : FooterStatus.Newest(newestText, DateTimeOffset.Now),
                 string.IsNullOrEmpty(_cacheSearch) ? null : $"Search: {_cacheSearch}",
                 LogQuery.UpdatedLine(DateTimeOffset.Now));
             SetFooterPageLine(AppTab.Cache, string.Empty);
