@@ -77,6 +77,9 @@ public static class Program
         // read_logs reads what the Logs page reads, through the same client every Data Explorer read uses.
         services.AddSingleton(provider => ReadLogs.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
 
+        // get_citation reads the caller's own exchange behind a memory, through the same client.
+        services.AddSingleton(provider => GetCitation.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
+
         // Prepare warms in-process, through the same singletons the turns use.
         services.AddSingleton(provider => PrepareEntryPoints.Create(
             settings,

@@ -306,6 +306,7 @@
     <Compile Include="..\eve-functions\Functions\EnrichPrompt.cs" Link="Functions\Functions\EnrichPrompt.cs" />
     <Compile Include="..\eve-functions\Functions\EnrichEntryPoints.cs" Link="Functions\Functions\EnrichEntryPoints.cs" />
     <Compile Include="..\eve-functions\Functions\ReadLogs.cs" Link="Functions\Functions\ReadLogs.cs" />
+    <Compile Include="..\eve-functions\Functions\GetCitation.cs" Link="Functions\Functions\GetCitation.cs" />
     <!--
       THE DELIVER STAGE, COMPILED RATHER THAN READ.
 
@@ -651,6 +652,7 @@
     <Compile Include="..\eve-interface\Data\TranscriptStore.cs" Link="Providers\TranscriptStore.cs" />
     <Compile Include="..\eve-interface\Data\TranscriptPlaceholders.cs" Link="Providers\TranscriptPlaceholders.cs" />
     <Compile Include="..\eve-interface\Data\RecallScoreLines.cs" Link="Providers\RecallScoreLines.cs" />
+    <Compile Include="..\eve-interface\Data\Citations.cs" Link="Providers\Citations.cs" />
     <Compile Include="..\eve-interface\Data\KustoRequest.cs" Link="Providers\KustoRequest.cs" />
     <Compile Include="..\eve-interface\Data\TranscriptContextBlock.cs" Link="Providers\TranscriptContextBlock.cs" />
     <Compile Include="..\eve-interface\Data\TranscriptArmPrompt.cs" Link="Providers\TranscriptArmPrompt.cs" />

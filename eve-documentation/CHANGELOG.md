@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.1010 · ⚠️ get_citation: the exact exchange behind a memory, on demand
+
+A big change, alone: a new function and a new MCP tool. get_citation takes a memory's words as the Packed Prompt gave them, or a turn's id, and returns the caller's own exchanges that hold them, newest first, at most three, each with its turn, time, what was asked and what eve answered; the person is named from the token, never the body, and the words are quoted into the query, never spliced (Data/Citations, eve-functions GetCitation and GetCitationFunctions, Program). The gateway's template gains its schema, operation and tool, and the MCP step checks for it (Deploy/azure-api-management-mcp-server.json, DeployApiManagementMcpServer.ToolNames). DECISIONS gains decision-a-citation-is-asked-for-never-packed; BACKLOG's get_citation item leaves the list. Needs Deploy All. Tests 2,946 to 2,947.
+Substrate: Azure, one function and one MCP tool more.
+
 ### 2026-12-08 · Build 1.2026.1208.958 · Recall on summaries and chunks alone, and memory-as-a-service under the logo
 
 Recall no longer compares or packs whole transcripts: each turn's summary and its chunks are the only candidates, so a Packed Prompt holds what was said without the words around it, and a turn that only repeated the prompt can no longer outscore the fact that answers it (EnrichPrompt.PacksTranscripts, DECISIONS decision-recall-packs-chunks-not-transcripts). A turn with no chunks cannot be recalled; the owner purges and starts clean. The tagline under the logo reads memory-as-a-service (MainWindow.xaml). BACKLOG's item for recall on chunks alone leaves the list, its purge the owner's. Needs Deploy All.
@@ -29,7 +34,7 @@ Substrate: unchanged but for a few lines.
 
 ### 2026-12-08 · Build 1.2026.1208.850 · Chunks two to a line, and the person's name without the sign-in
 
-A follow-up on #34, on its branch. A turn's chunks are drawn two to a line, each pill the same width and cut with an ellipsis where its column ends, the whole of each in the box's overlay; WrapPanel gains Columns for it, its arithmetic WrapLayout.InColumns (Controls/WrapPanel, Data/WrapLayout, MainWindow.xaml). A memory's heading read "Rich Chapler (rchapler@…)", the recorded name carrying the sign-in after it; it is packed as the name alone (PackedMemories.NameOnly, EnrichPrompt). Needs Deploy All. Tests 2,939 to 2,942.
+A follow-up on #34, on its branch. A turn's chunks are drawn two to a line, each pill the same width and cut with an ellipsis where its column ends, the whole of each in the box's overlay; WrapPanel gains Columns for it, its arithmetic WrapLayout.InColumns (Controls/WrapPanel, Data/WrapLayout, MainWindow.xaml). A memory's heading read "Alex Doe (alex@…)", the recorded name carrying the sign-in after it; it is packed as the name alone (PackedMemories.NameOnly, EnrichPrompt). Needs Deploy All. Tests 2,939 to 2,942.
 Substrate: unchanged but for a few lines.
 
 ### 2026-12-08 · Build 1.2026.1208.810 · Each memory's when and who on its heading, pills for what scored, and boxes as tall as their text
