@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-07 · Build 1.2026.1207.1812 · Backfill says how long, and Governance in one type size
+
+A follow-up on #30. The Backfill confirmation says about how long as well as about how much, "25 turns, about $0.50 and 3 minutes", at twenty seconds a turn, four at once, as the Transcript page's Async row shows them taking (SummaryBackfill.SecondsPerTurn, Estimate). Every line on the Governance page is in the body size, its choices, people, records and buttons, where the choices ran a size larger than the audits (MainWindow.xaml, MainWindow.PurgeData). Desktop only. Tests 2,919.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-07 · Build 1.2026.1207.1807 · The audits without a heading, and a name out of the changelog
 
 The Governance page's audit lines stand without their "Audits" heading, which said nothing the five names do not (MainWindow.xaml). Found by the Privacy audit, on that page: two changelog entries of this day named the owner where an invented name belongs; both now read Alex, as the nothing-personal standard requires over the rule that an entry is never edited. Desktop only. Tests 2,919.
