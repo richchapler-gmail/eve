@@ -1242,6 +1242,27 @@ public sealed class EnrichFunctionTests
         Assert.Equal("Ask", eve.Data.PackedMemories.Lead("#1, Preference (202612061706): Alex likes Queen.\n\nAsk"));
     }
 
+    // get_citation reads only the caller's own turns, its words quoted rather than spliced, and says plainly when none holds them.
+    [Fact]
+    public async Task A_citation_is_the_callers_own_exchange_found_by_the_memorys_words()
+    {
+        string? asked = null;
+        var cite = new GetCitation((query, _) =>
+        {
+            asked = query;
+            return Task.FromResult<IReadOnlyList<JsonObject>>([new JsonObject { ["TranscriptId"] = "t1", ["Timestamp"] = "2026-12-06T17:06:00Z", ["Prompt"] = "Blu is a husky", ["Response"] = "Noted" }]);
+        });
+
+        var found = await cite.CiteAsync(new JsonObject { ["userId"] = "alex", ["words"] = "Blu is \"a\" husky" }, CancellationToken.None);
+        var nobody = await cite.CiteAsync(new JsonObject { ["words"] = "Blu is a husky" }, CancellationToken.None);
+
+        Assert.Equal("Turn t1, 2026-12-06 17:06 UTC\nyou: Blu is a husky\neve: Noted", found!.GetValue<string>());
+        Assert.Contains("let user = \"alex\";", asked, StringComparison.Ordinal);
+        Assert.DoesNotContain("Blu is \"a\" husky\";", asked, StringComparison.Ordinal); // the quote inside the words is escaped, never closes the string
+        Assert.StartsWith("No one was named", nobody!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("No exchange of yours holds those words.", eve.Data.Citations.Text([]));
+    }
+
     // A chat is handed the Packed Prompt alone, the scores and times kept with the turn; what failed follows it, so the model can say recall did not run.
     [Fact]
     public void A_chat_is_handed_the_packed_prompt_and_only_what_failed()

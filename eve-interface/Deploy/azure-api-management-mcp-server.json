@@ -49,7 +49,9 @@
     "oauthMetadataApiName": "eve-oauth-authorization-server",
     "oauthMetadataOperationName": "eve-oauth-metadata",
     "readLogsSchemaName": "readLogsRequest",
-    "readLogsName": "read_logs"
+    "readLogsName": "read_logs",
+    "getCitationSchemaName": "getCitationRequest",
+    "getCitationName": "get_citation"
   },
   "resources": [
     {
@@ -342,12 +344,86 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/schemas",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getCitationSchemaName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('readLogsName'))]"
+      ],
+      "properties": {
+        "contentType": "application/vnd.oai.openapi.components+json",
+        "document": {
+          "components": {
+            "schemas": {
+              "GetCitationRequest": {
+                "type": "object",
+                "properties": {
+                  "words": {
+                    "type": "string",
+                    "description": "The memory's words exactly as the Packed Prompt gave them, after its #, kind and stamp."
+                  },
+                  "transcriptId": {
+                    "type": "string",
+                    "description": "The turn's id, when it is known instead of the words."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getCitationName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('getCitationSchemaName'))]"
+      ],
+      "properties": {
+        "displayName": "get_citation",
+        "description": "The exact exchange behind a memory, the caller's own turns alone.",
+        "method": "POST",
+        "urlTemplate": "/get_citation/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('getCitationSchemaName')]",
+              "typeName": "GetCitationRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is one text: each exchange found, newest first, its turn, time, what was asked and what eve answered."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getCitationName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('readLogsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getCitationName'))]"
+      ],
+      "properties": {
+        "displayName": "get_citation",
+        "description": "The exact exchange behind a memory eve packed: what was asked and what eve answered, when. Call it only when the person asks where a memory came from or wants it word for word; pass the memory's words as the Packed Prompt gave them.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getCitationName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
       "dependsOn": [
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('enrichPromptName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('readLogsName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('readLogsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getCitationName'))]"
       ],
       "properties": {
         "format": "rawxml",

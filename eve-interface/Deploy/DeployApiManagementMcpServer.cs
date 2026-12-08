@@ -22,7 +22,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The tools Eve MCP offers, each one operation of Eve Functions under the same name.
     public const string EnrichPromptToolName = eve.Providers.EnrichClient.FunctionName;
     public const string ReadLogsToolName = eve.Data.LogQuery.ReadLogsFunctionName;
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName];
+    public const string GetCitationToolName = eve.Data.Citations.FunctionName;
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 

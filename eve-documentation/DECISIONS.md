@@ -4378,3 +4378,7 @@ Claude's custom connector never redeems a refresh token (anthropics/claude-ai-mc
 ## decision-recall-packs-chunks-not-transcripts
 
 Recall compares and packs only a turn's summary and its chunks; a whole transcript is never a candidate (EnrichPrompt.PacksTranscripts). A transcript is mostly the words around a fact, so packing it spent tokens on filler and let a turn that merely repeated the prompt's words, "I don't know" included, outscore the fact that answered it. The transcript stays the record behind its chunks, on the Transcript page and, on demand, through a citation. Undoing this brings back whole turns into the Packed Prompt and their word-matching ties. A turn with no chunks cannot be recalled, so the owner purged and started clean when this shipped rather than backfilling.
+
+## decision-a-citation-is-asked-for-never-packed
+
+get_citation returns the exact exchange behind a memory only when a chat calls it, and the Packed Prompt never carries the exchange or its turn's id. A chat names the memory by its words as packed, since an id would cost tokens on every memory to serve the rare one asked about. Only the caller's own turns are read, the person named from the token by NameAskingUser, so one person cannot cite another's words. Packing the exchange instead would undo decision-recall-packs-chunks-not-transcripts.
