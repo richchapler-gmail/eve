@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using eve.Diagnostics;
@@ -77,21 +77,7 @@ public sealed class LogPage
 
     private static (DateTimeOffset, string) Key(LogEntry entry) => (entry.Timestamp, entry.LogId);
 
-    // The newest row's time is here because on an unchanging tab it is the only way to tell "nothing has happened"
-    // from "nothing is reaching me"; it is a fact, and the verdict is LogSinkHealth's.
-    public string Describe()
-    {
-        if (_entries.Count == 0)
-            return "no rows";
-
-        string newest = Newest is { } latest
-            ? $", newest {DisplayClock.Clock(latest)}"
-            : string.Empty;
-
-        string oldest = Oldest is { } timestamp
-            ? $", oldest {DisplayClock.Clock(timestamp)}"
-            : string.Empty;
-
-        return $"{_entries.Count:N0} rows{newest}{oldest}";
-    }
+    // The newest row's age alone, because on an unchanging tab it is the only way to tell "nothing has happened" from "nothing is reaching me".
+    // How many rows are held and the oldest say nothing of the log, only of this read.
+    public string Describe(DateTimeOffset now) => Newest is { } latest ? FooterStatus.Newest(latest, now) : "No rows";
 }

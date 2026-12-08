@@ -147,7 +147,7 @@ public sealed partial class MainWindow
             // What is held and how current it is go under the table, at the left of its footer; where it was read from is said only when it is the
             // session's own buffer after a failed read.
             LogsFooter.ShowFacts(
-                _logPage.Describe(),
+                _logPage.Describe(DateTimeOffset.Now),
                 _log.Health(DateTimeOffset.Now).Line,
                 result.FromDataExplorer ? LogQuery.UpdatedLine(_logsReadAt) : LogQuery.FooterLine(result.SourceLabel, _logsReadAt).TrimEnd('.'));
             SetFooterPageLine(AppTab.Logs, string.Empty);

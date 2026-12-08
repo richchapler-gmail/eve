@@ -727,13 +727,27 @@ public sealed class TurnRecordTests
         var timeline = TurnTimingAnalysis.Timeline(turn, said, said.AddSeconds(12.5), packedPromptAt: said.AddSeconds(-1));
 
         Assert.Equal(said.AddSeconds(-1).AddMilliseconds(-6165), timeline.Start); // real time ends when the Packed Prompt was kept
-        Assert.Equal(new[] { "Real-Time: 6.2 s", "Asynchronous Processing: 12.5 s" }, timeline.Rows.Select(row => row.Title));
+        Assert.Equal(new[] { "Real-Time: 6.2 s", "Async: 12.5 s" }, timeline.Rows.Select(row => row.Title));
         // a step that began inside the one before is drawn from its end, so recall turns keeps only what it ran past embed prompt
         Assert.Equal(new[] { ("embed prompt", 0L, 1293L), ("recall turns", 1293L, 1L), ("query transcripts", 1314L, 2340L), ("pack prompt", 6125L, 40L) },
             timeline.Rows[0].Steps.Select(step => (step.Name, step.StartMs, step.Ms)));
         // Async starts when the turn was recorded, on the same clock
         Assert.Equal(("summarize and embed", 7165L, 12500L), timeline.Rows[1].Steps.Select(step => (step.Name, step.StartMs, step.Ms)).Single());
         var pending = TurnTimingAnalysis.Timeline(turn, said, null, null);
-        Assert.Equal(("Asynchronous Processing: pending", 0), (pending.Rows[1].Title, pending.Rows[1].Steps.Count));
+        Assert.Equal(("Async: pending", 0), (pending.Rows[1].Title, pending.Rows[1].Steps.Count));
+        // Real-Time ends before Async begins, so each is its own stretch and the gap between them is cut out
+        Assert.Equal(new[] { new TimelineStretch(0, 6165), new TimelineStretch(7165, 19665) }, timeline.Stretches());
+        // with nothing after the turn yet, one stretch to the last step
+        Assert.Equal(new[] { new TimelineStretch(0, 6165) }, pending.Stretches());
+        // a turn whose enrich_prompt record never landed says so rather than 0.0 s
+        Assert.Equal("Real-Time: not recorded", TurnTimingAnalysis.Timeline(new RecordedTurnTiming(null, []), said, null, null).Rows[0].Title);
     }
+
+    // The time cut at the timeline's double slash fits a narrow gap in full: seconds under a minute, then whole minutes, then hours.
+    [Theory]
+    [InlineData(600, "0.6 s")] // under a minute
+    [InlineData(365_300, "6 min")] // minutes, rounded
+    [InlineData(3_900_000, "1 h 5 min")] // over an hour
+    public void A_cut_in_the_timeline_reads_in_its_largest_unit(long ms, string shown)
+        => Assert.Equal(shown, TurnTimingAnalysis.Short(ms));
 }

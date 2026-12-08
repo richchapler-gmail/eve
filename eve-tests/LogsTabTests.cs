@@ -429,22 +429,30 @@ public sealed class LogsTabTests
 
     // ---- what the tab is holding ----------------------------------------------------------------
 
-    // Fails if the footer stops saying how much is held and how far back it reaches, with the newest
-    // row too, because that is the question a reader asks of a tab that looks stale.
+    // Fails if the footer stops saying how old the newest row is, because that is the question a reader asks of a tab that looks stale.
     [Fact]
-    public void TheFooterSaysHowManyRowsAreHeldAndHowFarBackTheyReach()
+    public void TheFooterSaysHowOldTheNewestRowIs()
     {
         var page = new LogPage();
 
-        Assert.Equal("no rows", page.Describe());
+        Assert.Equal("No rows", page.Describe(DateTimeOffset.UnixEpoch));
 
         var oldest = new DateTimeOffset(2026, 10, 6, 14, 31, 2, TimeSpan.Zero);
         var newest = oldest.AddMinutes(49);
 
         page.Replace(Rows(oldest, count: 50));
 
-        Assert.Equal($"50 rows, newest {DisplayClock.Clock(newest)}, oldest {DisplayClock.Clock(oldest)}", page.Describe());
+        Assert.Equal("Newest 4 minutes old", page.Describe(newest.AddMinutes(4)));
     }
+
+    // A row's age is said in its largest two whole units, so how old the log is reads without a sum.
+    [Theory]
+    [InlineData(30, "under a minute old")] // seconds
+    [InlineData(60, "1 minute old")] // one of a unit
+    [InlineData(3 * 3600 + 5 * 60, "3 hours 5 minutes old")] // hours and minutes
+    [InlineData(2 * 86400, "2 days old")] // whole days
+    public void ARowsAgeReadsInItsLargestTwoUnits(int seconds, string age)
+        => Assert.Equal(age, FooterStatus.Age(TimeSpan.FromSeconds(seconds)));
 
     // Fails if a catch-up read landed anywhere but the top, which would put new rows under old ones
     // in a list the reader reads downwards through time.
@@ -531,7 +539,7 @@ public sealed class LogsTabTests
         Assert.True(page.IsEmpty);
         Assert.Null(page.Newest);
         Assert.Null(page.Oldest);
-        Assert.Equal("no rows", page.Describe());
+        Assert.Equal("No rows", page.Describe(DateTimeOffset.UnixEpoch));
     }
 
     // Newest first, the order every reader of a page is promised.

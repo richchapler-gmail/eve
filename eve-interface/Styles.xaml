@@ -145,11 +145,16 @@
         <Setter Property="VerticalAlignment" Value="Top" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
-    <!-- A value expanded past 280 scrolls inside its box, so one long value never pushes the rest of the turn out of reach. -->
-    <Style x:Key="TranscriptValueScrollStyle" TargetType="ScrollViewer">
-        <Setter Property="MaxHeight" Value="280" />
+    <!-- A transcript box as tall as its text up to two and a half lines, scrolling inside itself past them: the half line says there is more, and
+         the turn never runs past the page's foot. -->
+    <Style x:Key="TranscriptBoxScrollStyle" TargetType="ScrollViewer">
+        <Setter Property="MaxHeight" Value="38" />
         <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
         <Setter Property="HorizontalScrollMode" Value="Disabled" />
+    </Style>
+    <!-- The boxes that hold lists, the chunks and Why, up to five lines, the room the one-line boxes leave. -->
+    <Style x:Key="TranscriptTallBoxScrollStyle" TargetType="ScrollViewer" BasedOn="{StaticResource TranscriptBoxScrollStyle}">
+        <Setter Property="MaxHeight" Value="76" />
     </Style>
     <!-- The spinner beside a value being made. -->
     <Style x:Key="TranscriptWorkingRingStyle" TargetType="ProgressRing">

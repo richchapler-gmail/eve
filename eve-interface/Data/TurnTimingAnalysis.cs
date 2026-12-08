@@ -175,8 +175,9 @@ timedTurns
         }
         return new TurnTimeline(start,
         [
-            new TimelineRow($"Real-Time: {Seconds(realMs)}", real),
-            new TimelineRow(summarizedAt is { } finished ? $"Asynchronous Processing: {Seconds(Took(said, finished))}" : "Asynchronous Processing: pending", after),
+            // No steps kept means enrich_prompt's record of the turn never landed, so the lane says so rather than reading 0.0 s.
+            new TimelineRow(real.Count == 0 ? "Real-Time: not recorded" : $"Real-Time: {Seconds(realMs)}", real),
+            new TimelineRow(summarizedAt is { } finished ? $"Async: {Seconds(Took(said, finished))}" : "Async: pending", after),
         ]);
     }
 
@@ -195,6 +196,17 @@ timedTurns
 
     public static string Seconds(long? ms)
         => ms is { } value ? (value / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s" : "—";
+
+    // A span short enough to fit a narrow gap: seconds under a minute, whole minutes under an hour, then hours and minutes.
+    public static string Short(long ms)
+    {
+        var span = TimeSpan.FromMilliseconds(ms);
+        if (span < TimeSpan.FromMinutes(1))
+            return Seconds(ms);
+        if (span < TimeSpan.FromHours(1))
+            return $"{(int)Math.Round(span.TotalMinutes)} min";
+        return span.Minutes == 0 ? $"{(int)span.TotalHours} h" : $"{(int)span.TotalHours} h {span.Minutes} min";
+    }
 
     // The spans as Transcribe wrote them; a missing or damaged value reads as no spans rather than failing the row.
     public static IReadOnlyList<TimingSpan> ReadSpans(string? json)
@@ -254,7 +266,25 @@ timedTurns
 }
 
 // A turn's time on one clock: where its axis starts, and its rows, Real time then Async.
-public sealed record TurnTimeline(DateTimeOffset Start, IReadOnlyList<TimelineRow> Rows);
+public sealed record TurnTimeline(DateTimeOffset Start, IReadOnlyList<TimelineRow> Rows)
+{
+    // The stretches of the clock the chart draws: where Real-Time ends before Asynchronous Processing begins, each row its own stretch at its own
+    // scale with the gap between them cut out, so a 0.2 s step is seen beside a 600 s one; otherwise one stretch from the start to the last step.
+    public IReadOnlyList<TimelineStretch> Stretches()
+    {
+        var withSteps = Rows.Where(row => row.Steps.Count > 0).ToArray();
+        if (withSteps.Length == 0)
+            return [];
+        static long End(TimelineRow row) => row.Steps.Max(step => step.StartMs + step.Ms);
+        static long Begin(TimelineRow row) => row.Steps.Min(step => step.StartMs);
+        if (withSteps.Length == 2 && Begin(withSteps[1]) > End(withSteps[0]))
+            return [new(0, End(withSteps[0])), new(Begin(withSteps[1]), End(withSteps[1]))];
+        return [new(0, withSteps.Max(End))];
+    }
+}
+
+// One stretch of a turn's clock, from and to in milliseconds after the axis' start.
+public sealed record TimelineStretch(long FromMs, long ToMs);
 
 // One row of a turn's time: its title with its total, and its steps.
 public sealed record TimelineRow(string Title, IReadOnlyList<TimelineStep> Steps);

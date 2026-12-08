@@ -72,7 +72,7 @@ public sealed partial class MainWindow
         GovernanceWhatStep.Visibility = purge ? Visibility.Visible : Visibility.Collapsed;
         // A backfill sends turns to be summarized, so a choice of trial runs to forget means nothing to it.
         foreach (var option in _purgeUserOptions)
-            if (option.Tag == UnkeptTrialUsers)
+            if (ReferenceEquals(option.Tag, UnkeptTrialUsers))
                 option.Visibility = backfill ? Visibility.Collapsed : Visibility.Visible;
         if (backfill && ChosenPurgeWhose() == UnkeptTrialUsers && _purgeUserOptions.Count > 0)
             _purgeUserOptions[0].IsChecked = true;

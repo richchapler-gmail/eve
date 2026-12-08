@@ -232,7 +232,7 @@ public class EnrichClientTests
         var enrichment = await ClientFor(Enriched()).EnrichAsync(Prompt, "desktop");
 
         Assert.Equal(
-            ["recall turns", "pack prompt"],
+            ["parse and embed words", "pack prompt"],
             enrichment.Steps.Select(step => step.Name));
 
         Assert.Equal([1, 2], enrichment.Steps.Select(step => step.Number));
@@ -262,7 +262,7 @@ public class EnrichClientTests
         Assert.Equal(Prompt, enrichment.EnrichedPrompt);
         Assert.False(enrichment.Changed);
         Assert.Empty(enrichment.MatchedTurns);
-        Assert.Equal(["recall turns", "pack prompt"], enrichment.Steps.Select(step => step.Name));
+        Assert.Equal(["parse and embed words", "pack prompt"], enrichment.Steps.Select(step => step.Name));
     }
 
     // A recalled turn comes back with its date, id, score, shared nouns and text, so the bubble can show why it was packed.
@@ -407,9 +407,9 @@ public class EnrichClientTests
     public async Task A_failed_step_is_named_rather_than_reported_as_a_general_failure()
     {
         var ex = await Assert.ThrowsAsync<EnrichException>(
-            () => ClientFor(Failed("recall turns", "Azure Data Explorer refused the query.")).EnrichAsync(Prompt, "desktop"));
+            () => ClientFor(Failed("parse and embed words", "Azure Data Explorer refused the query.")).EnrichAsync(Prompt, "desktop"));
 
-        Assert.Equal("recall turns", ex.FailedStep);
+        Assert.Equal("parse and embed words", ex.FailedStep);
         Assert.Contains("Azure Data Explorer", ex.Message, StringComparison.Ordinal);
     }
 
@@ -469,10 +469,10 @@ public class EnrichClientTests
     public async Task A_failed_step_records_none_and_keeps_the_step_name()
     {
         var outcome = await EnrichClient.EnrichBestEffortAsync(
-            ClientFor(Failed("recall turns", "Azure Data Explorer refused the query.")), Prompt, "desktop", "UTC");
+            ClientFor(Failed("parse and embed words", "Azure Data Explorer refused the query.")), Prompt, "desktop", "UTC");
 
         Assert.Equal(EnrichClient.SourceNone, outcome.Source);
-        Assert.Equal("recall turns", outcome.FailedStep);
+        Assert.Equal("parse and embed words", outcome.FailedStep);
     }
 
     // With no Enrich configured the turn goes on without memory and says it is not configured.
@@ -544,7 +544,7 @@ public class EnrichClientTests
 
         Assert.Equal(2, lines.Count);
 
-        Assert.StartsWith("Enrich 1. recall turns", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("Enrich 1. parse and embed words", lines[0], StringComparison.Ordinal);
         Assert.StartsWith("Enrich 2. pack prompt", lines[1], StringComparison.Ordinal);
 
         Assert.Contains("past-1 score=2 shared=[frog, moose]", lines[0], StringComparison.Ordinal);
@@ -627,7 +627,7 @@ public class EnrichClientTests
         new JsonObject
         {
             ["step"] = 1,
-            ["name"] = "recall turns",
+            ["name"] = "parse and embed words",
             ["ms"] = 10,
             ["terms"] = hasNouns ? new JsonArray { "frog", "moose" } : new JsonArray()
         },

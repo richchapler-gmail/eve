@@ -13,6 +13,22 @@ public static class FooterStatus
 
     public const string Separator = " | ";
 
+    // Every table footer's "Newest 4 minutes old": how old its newest row is, not a clock, so no one does the sum.
+    public static string Newest(DateTimeOffset newest, DateTimeOffset now) => $"Newest {Age(now - newest)}";
+
+    // How old something is in whole units, the largest two that apply.
+    public static string Age(TimeSpan age)
+    {
+        static string Count(int count, string unit) => count == 1 ? $"1 {unit}" : $"{count} {unit}s";
+        if (age < TimeSpan.FromMinutes(1))
+            return "under a minute old";
+        if (age < TimeSpan.FromHours(1))
+            return $"{Count((int)age.TotalMinutes, "minute")} old";
+        if (age < TimeSpan.FromDays(1))
+            return age.Minutes == 0 ? $"{Count((int)age.TotalHours, "hour")} old" : $"{Count((int)age.TotalHours, "hour")} {Count(age.Minutes, "minute")} old";
+        return age.Hours == 0 ? $"{Count((int)age.TotalDays, "day")} old" : $"{Count((int)age.TotalDays, "day")} {Count(age.Hours, "hour")} old";
+    }
+
     public static string Line(
         IReadOnlyCollection<string> activities,
         string? lastFailure,

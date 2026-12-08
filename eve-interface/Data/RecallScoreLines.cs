@@ -1,0 +1,89 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace eve.Data;
+
+// One memory recall weighed, as Not Sent's text says it: packed or the next left out, its score, both scores it kept the higher of, which won or
+// why it was left out, what it is, a saved fact or a past conversation, and, for one left out, its first words.
+// WordsSum is the words' arithmetic where the text kept it, "13.6091 ÷ 23.5339".
+public sealed record RecallScoreLine(string Name, bool Packed, double Score, double? Words, double? Meaning, string Won, string What, string Text = "", string WordsSum = "")
+{
+    public bool IsFact => What.StartsWith("a saved fact", System.StringComparison.Ordinal);
+}
+
+// Not Sent's scores read back from the text a turn keeps, so the Transcript page draws each memory's score without a second record of it.
+public static class RecallScoreLines
+{
+    private static readonly Regex MemoryHeading = new(@"^Memory (?<place>\d+), (?<what>a saved fact|a past conversation[^:]*): score (?<score>[\d.]+), from (?<won>its words|its meaning)$");
+    private static readonly Regex WordsLine = new(@"^Its words: (?<value>[\d.]+)");
+    private static readonly Regex WordsSum = new(@"(?<sum>[\d.]+ ÷ [\d.]+) = (?<value>[\d.]+)$");
+    private static readonly Regex MeaningLine = new(@"^Its meaning: (?<value>[\d.]+)");
+    private static readonly Regex NotPackedLine = new(@"^(?<score>[\d.]+), (?<what>a saved fact|a past conversation)(?: from .+? UTC)?: ""(?<text>.*)""; words (?<words>[\d.]+), meaning (?<meaning>[\d.]+); (?<why>.*)$");
+
+    public static IReadOnlyList<RecallScoreLine> Read(string? notSent)
+    {
+        var lines = new List<RecallScoreLine>();
+        string? name = null, what = null, won = null, sum = null;
+        double score = 0;
+        double? words = null, meaning = null;
+        bool wordsPending = false;
+
+        void Close()
+        {
+            if (name is not null)
+                lines.Add(new RecallScoreLine(name, true, score, words, meaning, won ?? string.Empty, what ?? string.Empty, WordsSum: sum ?? string.Empty));
+            name = sum = null;
+            words = meaning = null;
+            wordsPending = false;
+        }
+
+        foreach (string raw in (notSent ?? string.Empty).ReplaceLineEndings("\n").Split('\n'))
+        {
+            string line = raw.Trim();
+            if (MemoryHeading.Match(line) is { Success: true } heading)
+            {
+                Close();
+                name = "Memory " + heading.Groups["place"].Value;
+                what = heading.Groups["what"].Value;
+                won = heading.Groups["won"].Value;
+                score = Number(heading.Groups["score"].Value);
+            }
+            else if (NotPackedLine.Match(line) is { Success: true } next)
+            {
+                Close();
+                lines.Add(new RecallScoreLine("Not packed", false, Number(next.Groups["score"].Value), Number(next.Groups["words"].Value),
+                    Number(next.Groups["meaning"].Value), next.Groups["why"].Value, next.Groups["what"].Value, next.Groups["text"].Value));
+            }
+            else if (name is not null && line.StartsWith("Its words:", StringComparison.Ordinal))
+            {
+                // "Its words: 13.6 ÷ 23.5 = 0.5783" is a sum, its score after the equals; "Its words: 0.58, closest…" is the score; the long
+                // explanation has its sum on the next line.
+                if (WordsSum.Match(line) is { Success: true } inline)
+                {
+                    words = Number(inline.Groups["value"].Value);
+                    sum = inline.Groups["sum"].Value;
+                }
+                else if (WordsLine.Match(line) is { Success: true } wordsValue)
+                    words = Number(wordsValue.Groups["value"].Value);
+                else
+                    wordsPending = true;
+            }
+            else if (name is not null && wordsPending && words is null && WordsSum.Match(line) is { Success: true } onItsLine)
+            {
+                words = Number(onItsLine.Groups["value"].Value);
+                sum = onItsLine.Groups["sum"].Value;
+                wordsPending = false;
+            }
+            else if (name is not null && MeaningLine.Match(line) is { Success: true } meaningValue)
+                meaning = Number(meaningValue.Groups["value"].Value);
+            else if (line.StartsWith("Not packed", StringComparison.Ordinal) || line.StartsWith("-----", StringComparison.Ordinal))
+                Close();
+        }
+        Close();
+        return lines;
+    }
+
+    private static double Number(string text) => double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+}

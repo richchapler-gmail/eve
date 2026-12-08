@@ -1,4 +1,6 @@
-﻿namespace eve.Data;
+﻿using System.Linq;
+
+namespace eve.Data;
 
 // query_transcript: the pile, a row per past turn, pair and prompt word that found it, so RankTurns counts a turn's hits and names its pair.
 // eve-documentation/DECISIONS.md#decision-recall-scores-a-pile-of-pairs
@@ -13,7 +15,9 @@ public static class TranscriptQueryFunction
            $"{Name}(nouns:(Noun:string, Kind:string, Embedding:dynamic), userIds:dynamic, currentTurnId:string, eveWeight:real) {{\n{Body}\n}}";
 
     // The turns whose words RankTurns packs, the same users and the same turn left out as query_transcript scores.
-    public static string SaidKql(string columns) => string.Join("\n",
+    // extend names a column read from the row before the turns are made one each, such as the person's name from its Payload.
+    public static string SaidKql(string columns, string extend = "") => string.Join("\n", new[]
+    {
         "Transcripts",
         "| where Role == \"Exchange\"",
         // The UserId column is tested first, so its index skips every other user's turns; reading the user from Payload for every row of every
@@ -21,7 +25,9 @@ public static class TranscriptQueryFunction
         // An empty list is nobody, never everyone: eve-documentation/DECISIONS.md#decision-the-function-app-names-whose-memory-from-the-callers-token
         "| where UserId in (userIds) or (isempty(UserId) and set_has_element(userIds, tostring(Payload.UserId)))",
         "| where TranscriptId != currentTurnId",
-        $"| summarize arg_max(Timestamp, {columns}) by TurnId = TranscriptId");
+        extend.Length > 0 ? "| extend " + extend : null,
+        $"| summarize arg_max(Timestamp, {columns}) by TurnId = TranscriptId",
+    }.OfType<string>());
 
     public static string Body => string.Join("\n",
         "let Vectors = nouns | where isnotempty(Noun) and array_length(Embedding) > 0 | extend Join = 1;",

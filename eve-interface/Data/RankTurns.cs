@@ -14,6 +14,9 @@ public sealed record SaidTurn(string TurnId, DateTimeOffset? Timestamp, string T
     // Each speaker's facts as embed_turn's model boiled them down; empty on a turn built before summaries.
     public string PromptSummary { get; init; } = string.Empty;
     public string ResponseSummary { get; init; } = string.Empty;
+
+    // The person's name as the turn recorded it, so a packed memory says who said it; empty on a turn recorded without one.
+    public string UserName { get; init; } = string.Empty;
 }
 
 // One prompt word's score against a past turn, by one pair: query_transcript's pile, or a place inside the prompt's place.

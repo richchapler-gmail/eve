@@ -111,13 +111,17 @@ public sealed class TranscriptRow
     public string ResponseSummaryDisplay => ResponseSummary.Length > 0 ? SummaryLine(ResponseSummary) : Missing;
     public Visibility PromptSummarizingVisibility => PromptSummary.Length == 0 ? SummarizingVisibility : Visibility.Collapsed;
     public Visibility ResponseSummarizingVisibility => ResponseSummary.Length == 0 ? SummarizingVisibility : Visibility.Collapsed;
-    // A summary with no text has no vector to show, and its box already says why, so the cell beside it would only repeat it; a summary shown as its facts
-    // says how many there are, each fact's own vector being on its pill.
-    public Visibility PromptSummaryVectorVisibility => PromptSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ResponseSummaryVectorVisibility => ResponseSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string PromptSummaryCell => PromptChunks.Count > 0 ? ChunksCount(PromptChunks.Count) : Vectors.PromptSummaryCell;
-    public string ResponseSummaryCell => ResponseChunks.Count > 0 ? ChunksCount(ResponseChunks.Count) : Vectors.ResponseSummaryCell;
-    private static string ChunksCount(int count) => count == 1 ? "1 chunk" : $"{count} chunks";
+    // A summary with no text has no vector to show, and its box already says why, so the cell beside it would only repeat it; a summary shown as its
+    // chunks needs no cell, its count being on its label and each chunk's vector on its pill.
+    public Visibility PromptSummaryVectorVisibility => PromptSummary.Length > 0 && PromptChunks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ResponseSummaryVectorVisibility => ResponseSummary.Length > 0 && ResponseChunks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    // How many chunks, on the label, "└ Chunks (11)", so the box keeps its width for the chunks.
+    public string PromptChunksLabel => ChunksLabel(PromptChunks.Count);
+    public string ResponseChunksLabel => ChunksLabel(ResponseChunks.Count);
+    private static string ChunksLabel(int count) => count > 0 ? $"└ Chunks ({count})" : "└ Chunks";
+    public string PromptSummaryCell => Vectors.PromptSummaryCell;
+    public string ResponseSummaryCell => Vectors.ResponseSummaryCell;
 
     // Each speaker's chunks, a pill each with its own vector on its hover, wrapping across the summary's box; a turn summarized before them shows its
     // one-line summary instead.
@@ -150,7 +154,11 @@ public sealed class TranscriptRow
 
     public bool HasPackedPrompt => !string.IsNullOrEmpty(PackedPrompt);
 
-    public string PackedPromptDisplay => HasPackedPrompt ? RunReview.PackedMarkdown(eve.Data.PackedPromptReport.WithoutHeading(PackedPrompt)) : PackedPromptEmptyText;
+    // The kept report in its two halves: what the model was sent in the Packed Prompt box, and why each memory was packed, the times and what
+    // failed in the Why box under it.
+    private (string Sent, string NotSent) Halves => eve.Data.PackedPromptReport.Halves(eve.Data.PackedPromptReport.WithoutHeading(PackedPrompt));
+
+    public string PackedPromptDisplay => HasPackedPrompt ? RunReview.PackedMarkdown(Halves.Sent) : PackedPromptEmptyText;
 
     // Markdown comes off for display only, so the stored response stays the evidence of what the model returned.
     private string ResponseText => MarkdownPlainText.Strip(Response);
@@ -163,7 +171,40 @@ public sealed class TranscriptRow
     // Says which of the two empty cases this is, rather than leaving a blank where a value goes.
     public string PackedPromptEmptyText => TranscriptPlaceholders.PackedPromptMissing(!string.IsNullOrEmpty(PackerVersion));
 
-    public string WhyPackedDisplay => TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
+    // Each memory recall weighed, packed or the next left out, a bar its score long beside what it scored by words and by meaning; read from the
+    // Why text the turn keeps, so the scores are seen at a glance and the arithmetic is in Why.
+    public IReadOnlyList<ScoreRowView> ScoreRows
+    {
+        get
+        {
+            var memories = PackedMemories.Read(Halves.Sent);
+            return RecallScoreLines.Read(Halves.NotSent).Select(line => ScoreRowView.Of(line, What(line, memories))).ToList();
+        }
+    }
+
+    // What a score line pulled, as a pill reads it: a chunk's kind or transcript, and its first words.
+    private static (string Kind, string Text) What(RecallScoreLine line, IReadOnlyList<PackedMemory> memories)
+    {
+        if (!line.Packed)
+            return (line.IsFact ? "fact" : "transcript", line.Text);
+        int place = int.TryParse(line.Name.Replace("Memory ", string.Empty, StringComparison.Ordinal), out int number) ? number : 0;
+        if (memories.FirstOrDefault(memory => memory.Place == place) is not { } memory)
+            return (line.IsFact ? "fact" : "transcript", string.Empty);
+        if (memory.IsChunk && memory.Lines[0].Split(" · ", 3) is { Length: 3 } parts)
+            return (parts[1], parts[2]);
+        return ("transcript", memory.Rows.FirstOrDefault().Said ?? string.Empty);
+    }
+    public string ScoresDisplay => ScoreRows.Count > 0 ? string.Empty : TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
+    public Visibility ScoresVisibility => ScoreRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ScoresEmptyVisibility => ScoreRows.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+    public string ScoresText => string.Join("\n", ScoreRows.Select(row => $"{row.Name}  {row.Kind}: {row.Pulled}  {row.Text}"));
+
+    // Each side's chunks as text, a line each, for the box's overlay.
+    public string PromptChunksText => string.Join("\n", PromptChunks.Select(chunk => $"{chunk.Kind}  {chunk.Chunk}"));
+    public string ResponseChunksText => string.Join("\n", ResponseChunks.Select(chunk => $"{chunk.Kind}  {chunk.Chunk}"));
+
+    public string WhyPackedDisplay => Halves.NotSent is { Length: > 0 } why ? why : TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
+    public Brush WhyPackedForeground => Halves.NotSent.Length > 0 ? PackedBrush : LabelBrush;
 
     // The headline and its bar beside the prompt, to the page's one scale.
     public string Headline => TurnTimingAnalysis.Seconds(TurnTimingAnalysis.AnswerMs(Timing));
@@ -199,4 +240,33 @@ public sealed class TranscriptRow
     // pixelsPerSecond is the page's one scale, so two rows' bars compare by eye.
     public static TranscriptRow From(TranscriptExchange exchange, double pixelsPerSecond, TimeSpan? usualSummarizing = null) =>
         new(exchange, pixelsPerSecond, usualSummarizing);
+}
+
+// One score line on the Transcript page: whose it is, a bar its score long, packed in the box blue and left out in grey, its numbers, and a pill of
+// what it pulled, its kind and its first words.
+public sealed record ScoreRowView(string Name, double BarWidth, Brush Bar, string Text, string Kind, string Pulled)
+{
+    public const double FullBar = 160;
+    private const int PulledLength = 60;
+
+    public static ScoreRowView Of(RecallScoreLine line, (string Kind, string Text) pulled) => new(
+        line.Name,
+        System.Math.Clamp(line.Score, 0, 1) * FullBar,
+        line.Packed ? StyleBrushes.Named("BoxBrush") : StyleBrushes.Named("BarBorderBrush"),
+        Numbers(line),
+        pulled.Kind,
+        pulled.Text.Length <= PulledLength ? pulled.Text : pulled.Text[..PulledLength].TrimEnd() + "…");
+
+    // Its two scores, the bigger first, the words' as the sum that made it, "words 5.84 ÷ 7.42 = 0.79 · meaning 0.40"; a memory left out says why last.
+    private static string Numbers(RecallScoreLine line)
+    {
+        string words = line.WordsSum.Length > 0 ? $"words {line.WordsSum} = {Score(line.Words)}" : $"words {Score(line.Words)}";
+        string meaning = $"meaning {Score(line.Meaning)}";
+        var parts = (line.Words ?? 0) >= (line.Meaning ?? 0) ? new List<string> { words, meaning } : new List<string> { meaning, words };
+        if (!line.Packed)
+            parts.Add(line.Won);
+        return string.Join(" · ", parts);
+    }
+
+    private static string Score(double? value) => value is double number ? number.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "not kept";
 }

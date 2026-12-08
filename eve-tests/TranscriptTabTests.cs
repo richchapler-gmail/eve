@@ -179,15 +179,16 @@ public sealed class TranscriptTabTests
         Assert.Null(eve.Data.TranscriptExchange.UsualSummarizing([Turn(null), Turn(3600)]));
     }
 
-    // A turn with no Packed Prompt of its own, as every claude.ai turn is, is shown what enrich_prompt kept for the same person's same words,
-    // the latest kept before the turn, looked up only for the page's rows.
+    // A turn with no Packed Prompt of its own, as every claude.ai turn is, is shown what enrich_prompt kept for the same person's words, or the
+    // words its prompt begins with, in the half hour before it, looked up only for the page's rows.
     [Fact]
     public void APageTurnWithNoPackedPromptIsShownWhatEnrichPromptKept()
     {
         string query = eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 25).Replace("\r\n", "\n");
         Assert.Contains("| where isempty(PackedPrompt)", query, StringComparison.Ordinal);
         Assert.Contains("PackedPrompts | project UserId", query, StringComparison.Ordinal);
-        Assert.Contains("on UserId, Prompt", query, StringComparison.Ordinal);
+        Assert.Contains("on UserId\n", query, StringComparison.Ordinal);
+        Assert.Contains("indexof(Prompt, SavedPrompt) == 0", query, StringComparison.Ordinal);
         Assert.True(query.IndexOf("| take 26", StringComparison.Ordinal) < query.IndexOf("PackedPrompts", StringComparison.Ordinal));
         Assert.Contains("| extend PackedPrompt = iif(isempty(PackedPrompt), coalesce(SavedPackedPrompt, ''), PackedPrompt)", query, StringComparison.Ordinal);
     }

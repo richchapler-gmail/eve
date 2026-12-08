@@ -691,8 +691,8 @@ public sealed record Enrichment(
 public static class EnrichSteps
 {
     public const string EmbedPrompt = "embed prompt";
-    public const string RecallTurns = "recall turns";
-    public const string RecallSimilarTurns = "recall similar turns";
+    public const string RecallTurns = "parse and embed words";
+    public const string RecallSimilarTurns = "rank turns";
     public const string PackPrompt = "pack prompt";
     public const string ParsePrompt = "parse prompt";
     public const string EmbedWords = "embed words";

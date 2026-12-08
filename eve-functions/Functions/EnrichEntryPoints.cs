@@ -83,14 +83,12 @@ public sealed class EnrichEntryPoints
         var now = new DateTimeOffset(_utcNow(), TimeSpan.Zero);
         var shown = await EnrichPromptCoreAsync(prompt, QueryRowsAsync, cancellationToken, _embed, _sendRecords, now,
             userId, JsonKinds.StringOrNull(body["turnId"]) ?? string.Empty, JsonKinds.StringOrNull(body["timeZone"]) ?? string.Empty).ConfigureAwait(false);
-        // What is kept is the report, the Packed Prompt and then why each thing in it was packed, then the time each step took, so Transcripts
-        // shows each Word Sum beside it and draws the turn's time bar from it.
-        string kept = JsonKinds.StringOrNull(shown["report"]) is { Length: > 0 } report ? report : JsonKinds.StringOrNull(shown["enrichedPrompt"]) ?? string.Empty;
-        if (TimingLines(shown) is { Count: > 0 } timing)
-            kept += "\n" + SectionRule + "\n" + string.Join("\n", timing);
+        // What is kept is everything the chat is shown, the Packed Prompt, why each memory in it was packed, the time each step took and what
+        // failed, so the Transcript page shows a turn's scores and failures as enrich_prompt's output did and draws its time bar from it.
+        string kept = ShownText(shown);
         if (await RecordPackedPromptAsync(_sendRecords, userId, prompt, kept, now, cancellationToken).ConfigureAwait(false) is { } recordError)
             shown["packedPromptError"] = recordError;
-        return JsonValue.Create(ShownText(shown));
+        return JsonValue.Create(ChatText(shown));
     }
 
     // record_packed_prompt, private, no route and no tool: what was packed for a person's prompt, sent to the records hub for PackedPrompts, since
@@ -146,6 +144,18 @@ public sealed class EnrichEntryPoints
 
     public const string Bullet = "• ";
     public const string SectionRule = eve.Data.PackedPromptReport.SectionRule;
+
+    // What a chat is handed: the Packed Prompt alone, since every token of it is paid for and the scores, times and what was found are kept with
+    // the turn for the Transcript page; only what failed follows it, so the answering model can say recall did not run.
+    public static string ChatText(JsonObject shown)
+    {
+        string enriched = (JsonKinds.StringOrNull(shown["enrichedPrompt"]) ?? string.Empty).Trim();
+        var failed = ShownLines.Where(line => line.Key.EndsWith("Error", StringComparison.Ordinal))
+            .Select(line => JsonKinds.StringOrNull(shown[line.Key]) is { Length: > 0 } text ? $"{line.Label}: {text}" : null)
+            .Append(JsonKinds.StringOrNull(shown["failure"]?["message"]) is { Length: > 0 } failure ? $"failed: {failure}" : null)
+            .OfType<string>().ToList();
+        return failed.Count == 0 ? enriched : enriched + "\n" + SectionRule + "\n" + string.Join("\n", failed);
+    }
 
     private static readonly (string Key, string Label)[] ShownLines =
     [

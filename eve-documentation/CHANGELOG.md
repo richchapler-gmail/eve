@@ -2,6 +2,66 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.948 · BACKLOG: recall on chunks, citations, sleep, medallion tiers and a chosen name
+
+A follow-up on #34, on its branch, documentation only. Five of the owner's asks from a call go to the top of BACKLOG with his words: purge and recall on summaries and chunks alone, a get_citation MCP tool, nightly consolidation of near-identical chunks, Bronze, Silver and Gold tiers on chunks, and a name each person chooses with memory-as-a-service under the logo. The three marked big each ship alone. Tests 2,947.
+Substrate: unchanged.
+
+### 2026-12-08 · Build 1.2026.1208.919 · A turn with no enrich_prompt record says so on its timeline
+
+A follow-up on #34, on its branch. A turn whose enrich_prompt record never landed drew "Real-Time: 0.0 s" and an empty lane; it now reads "Real-Time: not recorded", beside the Packed Prompt's own "none saved" (TurnTimingAnalysis.Timeline). Tests 2,947.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-08 · Build 1.2026.1208.902 · The chat is handed the Packed Prompt alone, each memory headed tight
+
+A follow-up on #34, on its branch. enrich_prompt hands the chat only the Packed Prompt, and a line for each thing that failed, so the model can say recall did not run; the banners, the scores, the times and what was found are no longer sent, since a chat reads and pays for every token of its tool's output, and all of it is still kept with the turn for the Transcript page (EnrichEntryPoints.ChatText). Each memory is headed by its place, its kind and a twelve-digit stamp, "#1, Preference (202612061706): …" and "#2, Transcript (202612032233): Alex: …", in place of "----- Memory 1 (2026-12-06 17:06 UTC, preference): …"; the zone is left off the stamp, and the readers read every earlier heading too (EnrichPrompt.PackPrompt, Data/PackedMemories). Needs Deploy All. Tests 2,945 to 2,947.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-08 · Build 1.2026.1208.855 · Chunks as many to a line as fit
+
+A follow-up on #34, on its branch. Two chunks to a line wasted the line when chunks are short; the columns are now as many as fit three of every four chunks whole, never fewer than two, each pill still the same width and cut where its column ends (WrapLayout.ColumnsFor, Controls/WrapPanel). Tests 2,942 to 2,945.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-08 · Build 1.2026.1208.850 · Chunks two to a line, and the person's name without the sign-in
+
+A follow-up on #34, on its branch. A turn's chunks are drawn two to a line, each pill the same width and cut with an ellipsis where its column ends, the whole of each in the box's overlay; WrapPanel gains Columns for it, its arithmetic WrapLayout.InColumns (Controls/WrapPanel, Data/WrapLayout, MainWindow.xaml). A memory's heading read "Rich Chapler (rchapler@…)", the recorded name carrying the sign-in after it; it is packed as the name alone (PackedMemories.NameOnly, EnrichPrompt). Needs Deploy All. Tests 2,939 to 2,942.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-08 · Build 1.2026.1208.810 · Each memory's when and who on its heading, pills for what scored, and boxes as tall as their text
+
+A follow-up on #34, on its branch. pack_prompt writes each memory's first line on its heading with when and who, "----- Memory 1 (2026-12-08 06:46, Alex): …", then eve's answer under it, and a chunk as "(when, kind): …", a line fewer per memory; the person's name comes from the name their turns were recorded with, read with them, so a chat that sends no name still gets one, and the readers read the old lines and the new alike (eve-functions EnrichPrompt.PackPrompt, Data/PackedMemories, Data/RecallQueries, Data/TranscriptQueryFunction, Data/RankTurns). The BACKLOG item for the memory's date on its heading line leaves the list. Not Sent lists the next three left out, not five (EnrichPrompt.MostNotPackedShown). Each Scores line has a pill of what it pulled, its kind, fact or transcript, and its first words, and its two scores biggest first, the words' as the sum that made it, "words 5.84 ÷ 7.42 = 0.79 · meaning 0.40" (Data/RecallScoreLines, TranscriptRow.ScoreRowView, MainWindow.xaml). A box is as tall as its text up to two and a half lines, and the chunks and Why up to five, so a one-line box gives its room to the lists (Styles.xaml). Needs Deploy All. Tests 2,936 to 2,939.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-08 · Build 1.2026.1208.751 · Scores drawn as bars, boxes that open over the page, and the timeline among the boxes
+
+A follow-up on #34, on its branch. A └ Scores box under Packed Prompt draws each memory recall weighed, packed in blue and the next left out in grey, as a bar its score long with its words and meaning scores beside it, read from the Not Sent text the turn keeps (Data/RecallScoreLines, TranscriptRow.ScoreRows, MainWindow.xaml). Every box, pressed, shows all its text over the page as wide as the box, closing on a press outside, so nothing on the page moves (Controls/OverlayOnPress). The timeline sits among the boxes, as wide as they are, its lanes named Real-Time and Async in the label column at the left (Controls/TimelineLaneNames), its legend on one line under each chart for the steps that chart draws, in the order they ran, and its ticks minutes and seconds of the clock, 51:29 (Controls/TimelineChart). Needs Deploy All, for #34's function change. Tests 2,935 to 2,936.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-08 · Build 1.2026.1208.722 · Chunks counted on their label, the legend in the order steps ran, and plain step names
+
+A follow-up on #34, on its branch. A chunks box's count moves to its label, "└ Chunks (11)", so the box keeps its width (TranscriptRow, MainWindow.xaml). The timeline's legend lists each lane's steps in the order they ran, as the chart draws them, so a name is found without telling colours apart, and its second lane is named Async, about as wide as Real-Time (Controls/TimelineChart, TurnTimingAnalysis). Two enrich_prompt steps are renamed to say what they do: "recall similar turns" is the ranking, now "rank turns", as the rank_turns function is named, and "recall turns", which parses the prompt and embeds its words, is now "parse and embed words" (eve-functions EnrichPrompt, Providers/EnrichClient); turns kept before keep their old names. BACKLOG gains four of the owner's asks: Deploy All and Run told what changed, Governance statistics, and a backfill leaving a Logs record. Needs Deploy All. Tests 2,935.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-08 · Build 1.2026.1208.711 · Every transcript box two and a half lines tall, and the timeline in plain clock times
+
+A follow-up on #34, on its branch. Every box of a transcript turn is now two and a half lines tall and scrolls inside itself, one style, TranscriptBoxScrollStyle, in place of three; the half line shows there is more, nothing expands, and the chunks sit at the top of their box rather than in its middle (MainWindow.xaml, Styles.xaml). The timeline's ticks read as a plain clock, 6:53, and a stretch under two minutes has one clock at its start then +2 s after it; the time cut at the double slash reads in full, +6 min, in a wider gap; the lane names, legend and ticks are a size smaller (Controls/TimelineChart, Controls/ChartPalette, TurnTimingAnalysis.Short). Tests 2,932 to 2,935.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-08 · Build 1.2026.1208.653 · Every table footer says how old its newest row is
+
+A follow-up on #34, on its branch. A table's footer said its newest row as a clock, "newest 06:46:55 CST", beside how many rows the page held, which says nothing of the log; it now says "Newest 4 minutes old" and no count, through one helper, FooterStatus.Newest, that Logs and Cache both call (Data/FooterStatus, Data/LogPage, MainWindow.Logs, MainWindow.Cache). Three build warnings are gone: the timeline's colours are keyed by step without a nullable object key, and Governance compares its option to the trial users by reference on purpose. Tests 2,928 to 2,932.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-08 · Build 1.2026.1208.641 · Scores found for a two-message turn, boxes that fit the page, and the timeline cut at its gap
+
+A follow-up on #34, on its branch. A turn recorded from two messages showed no Packed Prompt, because the page found what enrich_prompt kept only for the turn's exact words; it now takes the latest kept for the same person in the half hour before the turn whose words the turn's prompt begins with (TranscriptPageQuery). The turn no longer scrolls as a page: the texts stay one line until pressed, the summaries scroll inside four lines, and the chunks and Why share the height left in fixed boxes that scroll inside themselves (MainWindow.xaml, Styles.xaml). The timeline draws Real-Time and Asynchronous Processing each at its own scale with a comic's double slash between them and the time cut out under it, so a 0.2 s step is seen beside a 600 s one; the lanes' names sit in a column of their own, the legend lines start where the charts start, and the chart's spare height is gone (TurnTimeline.Stretches, Controls/TimelineChart). Needs Deploy All, for #34's function change. Tests 2,928, two assertions added.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-08 · Build 1.2026.1208.609 · Each turn keeps its scores, times and failures, and the Transcript shows them
+
+enrich_prompt now keeps exactly what it shows the chat: the Packed Prompt, Not Sent's scores for each memory and the next left out, the time of each step, and the lines for what it found and what failed, where before it kept the first two and the times but dropped the failures (eve-functions EnrichEntryPoints). The Transcript page splits what was kept at Not Sent's banner: the Packed Prompt box holds only what the model was sent, and the └ Why box under it, a placeholder in #33, holds the rest, expanding when pressed (PackedPromptReport.Halves, TranscriptRow, MainWindow.xaml). No table changed: the report was already kept whole in PackedPrompts' text column, so no column was needed. A turn packed before this build shows its scores but not its failures. Needs Deploy All. Tests 2,925 to 2,928.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-08 · Build 1.2026.1208.559 · A standard transcript, a page tall, every section always shown
 
 The Transcript page draws its one turn the height of the page: the sections scroll inside the turn and the timeline stays under them, so nothing runs past the page's foot (MainWindow.xaml, MainWindow.Transcripts). Every section is always shown: a summary not yet made reads pending or summarizing in grey with a spinner, an empty Packed Prompt says whether enrich_prompt never finished or the packer added nothing, and a new └ Why box under Packed Prompt holds the place for each memory's scores, which the turn does not keep yet, a big change in BACKLOG (Data/TranscriptPlaceholders, TranscriptRow). The look is now named styles, TranscriptLabelStyle and its sub styles, in place of the same seven attributes written on every box (Styles.xaml). The timeline's clock labels are a size smaller, and its legend is a line per row under the row's name, saying when a row is too short to see at the turn's scale (Controls/TimelineChart). The rule above the timeline is gone, and the empty facts line that widened the gap above it shows only when it holds something. Desktop only. Tests 2,920 to 2,925.
