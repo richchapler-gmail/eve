@@ -151,6 +151,17 @@
         <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
         <Setter Property="HorizontalScrollMode" Value="Disabled" />
     </Style>
+    <!-- A summary, a few lines tall at most, scrolling inside its box past them. -->
+    <Style x:Key="TranscriptSummaryScrollStyle" TargetType="ScrollViewer">
+        <Setter Property="MaxHeight" Value="64" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="HorizontalScrollMode" Value="Disabled" />
+    </Style>
+    <!-- A box the height its row gives it, the chunks' and Why's, scrolling inside itself, so the turn never runs past the page's foot. -->
+    <Style x:Key="TranscriptFixedScrollStyle" TargetType="ScrollViewer">
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="HorizontalScrollMode" Value="Disabled" />
+    </Style>
     <!-- The spinner beside a value being made. -->
     <Style x:Key="TranscriptWorkingRingStyle" TargetType="ProgressRing">
         <Setter Property="Width" Value="12" />

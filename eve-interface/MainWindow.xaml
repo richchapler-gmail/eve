@@ -1610,9 +1610,9 @@
                                            TextWrapping="NoWrap" Visibility="{Binding TimingVisibility}"
                                            ToolTipService.ToolTip="From the prompt being complete to the answer reaching the person" />
 
-                                <!-- Each value one line until pressed, its label to the left; a value expanded past 280 scrolls in its box, and the sections scroll in the turn. -->
-                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" Padding="0,0,12,0">
-                                <Grid ColumnSpacing="8" RowSpacing="4">
+                                <!-- Nothing past the page's foot and no scrolling of the page: the texts are one line until pressed, the summaries a few lines, and the
+                                     chunks and Why share what height is left in fixed boxes that each scroll inside themselves. -->
+                                <Grid Grid.Row="1" ColumnSpacing="8" RowSpacing="4">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="112" />
                                         <ColumnDefinition Width="*" />
@@ -1620,12 +1620,12 @@
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0" Text="Prompt" Style="{StaticResource TranscriptLabelStyle}" />
                                     <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" ToolTipService.ToolTip="Press to expand; press again to collapse">
@@ -1640,16 +1640,16 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding TurnSummarizingVisibility}" />
-                                            <TextBlock Grid.Column="1" Text="{Binding AskedSummaryDisplay}" Foreground="{Binding TurnSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" />
+                                            <ScrollViewer Grid.Column="1" Style="{StaticResource TranscriptSummaryScrollStyle}"><TextBlock Text="{Binding AskedSummaryDisplay}" Foreground="{Binding TurnSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                         </Grid>
                                     </Border>
                                     <TextBlock Grid.Row="2" Text="└ Chunks" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The chunks kept from the text above" />
-                                    <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" ToolTipService.ToolTip="Press to expand; press again to collapse">
+                                    <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding PromptSummarizingVisibility}" />
                                             <!-- The chunks, a pill each wrapping across the box and scrolling inside it past 280; each pill's hover shows its vector's first numbers. -->
-                                            <ScrollViewer Grid.Column="1" Visibility="{Binding PromptChunksVisibility}" Style="{StaticResource TranscriptValueScrollStyle}">
+                                            <ScrollViewer Grid.Column="1" Visibility="{Binding PromptChunksVisibility}" Style="{StaticResource TranscriptFixedScrollStyle}">
                                                 <ItemsControl ItemsSource="{Binding PromptChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
@@ -1664,8 +1664,8 @@
                                     </Border>
                                     <!-- What enrich_prompt showed the chat but did not send the model: how each memory scored, the next left out, the times and what failed. -->
                                     <TextBlock Grid.Row="4" Text="└ Why" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="How each memory was scored and why it was packed, the times and what failed" />
-                                    <Border Grid.Row="4" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" ToolTipService.ToolTip="Press to expand; press again to collapse">
-                                        <ScrollViewer Style="{StaticResource TranscriptValueScrollStyle}"><TextBlock Text="{Binding WhyPackedDisplay}" controls:ExpandOnPress.IsOn="True" Foreground="{Binding WhyPackedForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
+                                    <Border Grid.Row="4" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}">
+                                        <ScrollViewer Style="{StaticResource TranscriptFixedScrollStyle}"><TextBlock Text="{Binding WhyPackedDisplay}" Foreground="{Binding WhyPackedForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                     </Border>
                                     <TextBlock Grid.Row="5" Text="Response" Style="{StaticResource TranscriptLabelStyle}" />
                                     <Border Grid.Row="5" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" ToolTipService.ToolTip="Press to expand; press again to collapse">
@@ -1680,15 +1680,15 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding TurnSummarizingVisibility}" />
-                                            <TextBlock Grid.Column="1" Text="{Binding AnsweredSummaryDisplay}" Foreground="{Binding TurnSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" />
+                                            <ScrollViewer Grid.Column="1" Style="{StaticResource TranscriptSummaryScrollStyle}"><TextBlock Text="{Binding AnsweredSummaryDisplay}" Foreground="{Binding TurnSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                         </Grid>
                                     </Border>
                                     <TextBlock Grid.Row="7" Text="└ Chunks" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The chunks kept from the text above" />
-                                    <Border Grid.Row="7" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" ToolTipService.ToolTip="Press to expand; press again to collapse">
+                                    <Border Grid.Row="7" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding ResponseSummarizingVisibility}" />
-                                            <ScrollViewer Grid.Column="1" Visibility="{Binding ResponseChunksVisibility}" Style="{StaticResource TranscriptValueScrollStyle}">
+                                            <ScrollViewer Grid.Column="1" Visibility="{Binding ResponseChunksVisibility}" Style="{StaticResource TranscriptFixedScrollStyle}">
                                                 <ItemsControl ItemsSource="{Binding ResponseChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
@@ -1698,7 +1698,6 @@
                                         </Grid>
                                     </Border>
                                 </Grid>
-                                </ScrollViewer>
 
                                 <!-- Under the sections, always, with no rule and the sections' own gap above it: what else the turn recorded and Summarize, only where
                                      either is, so an empty line never widens the gap, then where its time went on one clock. -->

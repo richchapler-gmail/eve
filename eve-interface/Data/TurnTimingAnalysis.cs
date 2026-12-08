@@ -254,7 +254,25 @@ timedTurns
 }
 
 // A turn's time on one clock: where its axis starts, and its rows, Real time then Async.
-public sealed record TurnTimeline(DateTimeOffset Start, IReadOnlyList<TimelineRow> Rows);
+public sealed record TurnTimeline(DateTimeOffset Start, IReadOnlyList<TimelineRow> Rows)
+{
+    // The stretches of the clock the chart draws: where Real-Time ends before Asynchronous Processing begins, each row its own stretch at its own
+    // scale with the gap between them cut out, so a 0.2 s step is seen beside a 600 s one; otherwise one stretch from the start to the last step.
+    public IReadOnlyList<TimelineStretch> Stretches()
+    {
+        var withSteps = Rows.Where(row => row.Steps.Count > 0).ToArray();
+        if (withSteps.Length == 0)
+            return [];
+        static long End(TimelineRow row) => row.Steps.Max(step => step.StartMs + step.Ms);
+        static long Begin(TimelineRow row) => row.Steps.Min(step => step.StartMs);
+        if (withSteps.Length == 2 && Begin(withSteps[1]) > End(withSteps[0]))
+            return [new(0, End(withSteps[0])), new(Begin(withSteps[1]), End(withSteps[1]))];
+        return [new(0, withSteps.Max(End))];
+    }
+}
+
+// One stretch of a turn's clock, from and to in milliseconds after the axis' start.
+public sealed record TimelineStretch(long FromMs, long ToMs);
 
 // One row of a turn's time: its title with its total, and its steps.
 public sealed record TimelineRow(string Title, IReadOnlyList<TimelineStep> Steps);

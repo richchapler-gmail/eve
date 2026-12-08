@@ -735,5 +735,9 @@ public sealed class TurnRecordTests
         Assert.Equal(("summarize and embed", 7165L, 12500L), timeline.Rows[1].Steps.Select(step => (step.Name, step.StartMs, step.Ms)).Single());
         var pending = TurnTimingAnalysis.Timeline(turn, said, null, null);
         Assert.Equal(("Asynchronous Processing: pending", 0), (pending.Rows[1].Title, pending.Rows[1].Steps.Count));
+        // Real-Time ends before Asynchronous Processing begins, so each is its own stretch and the gap between them is cut out
+        Assert.Equal(new[] { new TimelineStretch(0, 6165), new TimelineStretch(7165, 19665) }, timeline.Stretches());
+        // with nothing after the turn yet, one stretch to the last step
+        Assert.Equal(new[] { new TimelineStretch(0, 6165) }, pending.Stretches());
     }
 }
