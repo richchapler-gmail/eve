@@ -363,7 +363,7 @@ public static class EnrichPrompt
             .Where(group => group.Key.Length > 0)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var entries = new List<eve.Data.RecallEntry>();
-        foreach (string turnId in candidates.Keys.Concat(promptTurns.Keys).Distinct(StringComparer.Ordinal))
+        foreach (string turnId in PacksTranscripts ? candidates.Keys.Concat(promptTurns.Keys).Distinct(StringComparer.Ordinal) : [])
         {
             double? wordScore = null;
             string wordsBy = string.Empty;
@@ -454,6 +454,10 @@ public static class EnrichPrompt
 
     // How many of the memories that just missed enrich_prompt shows.
     public const int MostNotPackedShown = 3;
+
+    // Recall finds and packs a turn's summary and its chunks, never the whole transcript: a summary names what was said in a fraction of the
+    // tokens, and the transcript stays the record behind it. eve-documentation/DECISIONS.md#decision-recall-packs-chunks-not-transcripts
+    public const bool PacksTranscripts = false;
 
     // Line breaks and runs of space inside an instruction or a speaker's name become one space, so each stays on its line.
     public static string OneLine(string? text)

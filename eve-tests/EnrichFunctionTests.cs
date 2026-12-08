@@ -219,9 +219,9 @@ public sealed class EnrichFunctionTests
 
     // ---- packing ----
 
-    // A recalled turn's time is packed in the speaker's zone, so the model reads it as the person lived it.
+    // Recall packs a turn's summary and chunks, never the whole transcript, however well its words match; a time's zone is PackPrompt's test.
     [Fact]
-    public async Task A_recalled_timestamp_is_packed_in_the_speakers_time_zone()
+    public async Task A_transcript_is_never_packed_whole()
     {
         var kusto = new ScriptedKusto
         {
@@ -232,7 +232,7 @@ public sealed class EnrichFunctionTests
 
         var result = await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "", "America/Chicago", userId: User, embed: kusto.EmbedAsync);
 
-        Assert.Contains("#1, Transcript (202610121927): you: A frog visited", result["enrichedPrompt"]!.GetValue<string>());
+        Assert.DoesNotContain("A frog visited", result["enrichedPrompt"]!.GetValue<string>());
     }
 
     // A zone id converts a stored instant for the Packed Prompt.
@@ -418,7 +418,7 @@ public sealed class EnrichFunctionTests
         Assert.True(packed["steps"]!.GetValue<string>().Contains(EnrichEntryPoints.EmbedTextStep, StringComparison.Ordinal) == (embedded > 0), equivalenceClass);
     }
 
-    // enrich_prompt recalls for the person the gateway names, as enrich_prompt does, and shows the Packed Prompt and one line for each part of it.
+    // enrich_prompt recalls for the person the gateway names and keeps a report of it, a matching transcript never packed whole.
     [Fact]
     public async Task Enrich_prompt_recalls_for_the_person_named_and_shows_it_in_lines()
     {
@@ -427,11 +427,8 @@ public sealed class EnrichFunctionTests
         var shown = await EnrichEntryPoints.EnrichPromptCoreAsync(Prompt, kusto.QueryAsync, CancellationToken.None, kusto.EmbedAsync, userId: User);
 
         Assert.True(shown["ok"]!.GetValue<bool>());
-        Assert.Contains("My frog is Kermit", shown["enrichedPrompt"]!.GetValue<string>());
-        Assert.Equal("1 packed, 0 Turn Before", shown["turns"]!.GetValue<string>());
-        string report = shown["report"]!.GetValue<string>();
-        Assert.Contains("you: My frog is Kermit", report, StringComparison.Ordinal);
-        Assert.True(report.IndexOf("you: My frog is Kermit", StringComparison.Ordinal) < report.IndexOf(eve.Data.PackedPromptReport.NotSentBanner, StringComparison.Ordinal));
+        Assert.DoesNotContain("My frog is Kermit", shown["enrichedPrompt"]!.GetValue<string>());
+        Assert.Contains(eve.Data.PackedPromptReport.NotSentBanner, shown["report"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Contains(EnrichPrompt.StepQueryTranscripts, shown["steps"]!.GetValue<string>());
         Assert.False(shown.ContainsKey("recallError"));
     }
