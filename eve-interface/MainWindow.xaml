@@ -1689,12 +1689,18 @@
                                     <TextBlock Grid.Row="4" Text="└ Scores" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="Each memory's score, the higher of its words' and its meaning's" />
                                     <Border Grid.Row="4" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding ScoresText}">
                                         <Grid>
-                                            <ScrollViewer Visibility="{Binding ScoresVisibility}" MaxHeight="112" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                                            <ScrollViewer Visibility="{Binding ScoresVisibility}" MaxHeight="160" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
                                                 <ItemsControl ItemsSource="{Binding ScoreRows}">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <Grid ColumnSpacing="8" Height="18">
+                                                            <Grid ColumnSpacing="8">
                                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="160" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                                <Grid.RowDefinitions><RowDefinition Height="18" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                                                <!-- How the score was made, its own numbers in, the score itself set large and bold at the end. -->
+                                                                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Visibility="{Binding EquationVisibility}" FontFamily="Cambria Math" FontStyle="Italic"
+                                                                           FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource DimTextBrush}" TextWrapping="Wrap" Margin="0,0,0,4" IsTextSelectionEnabled="True">
+                                                                    <Run Text="{Binding EquationBody}" /><Run Text="{Binding EquationScore}" FontStyle="Normal" FontWeight="Bold" FontSize="{StaticResource BodyFontSize}" Foreground="Black" />
+                                                                </TextBlock>
                                                                 <TextBlock Text="{Binding Name}" Style="{StaticResource TranscriptValueTextStyle}" TextWrapping="NoWrap" VerticalAlignment="Center" />
                                                                 <Border Grid.Column="1" Background="{StaticResource BarBrush}" Height="9" CornerRadius="2" VerticalAlignment="Center">
                                                                     <Border Width="{Binding BarWidth}" Background="{Binding Bar}" HorizontalAlignment="Left" CornerRadius="2" />

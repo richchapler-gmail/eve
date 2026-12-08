@@ -10,6 +10,9 @@ namespace eve.Data;
 // WordsSum is the words' arithmetic where the text kept it, "13.6091 ÷ 23.5339".
 public sealed record RecallScoreLine(string Name, bool Packed, double Score, double? Words, double? Meaning, string Won, string What, string Text = "", string WordsSum = "")
 {
+    // Its score written as its sum, "W = (0.8200·3.1000) / 4.0000 = 0.6355 | P = 0.6100 | S = max(W, P) = 0.6355", where the text kept it.
+    public string Equation { get; init; } = string.Empty;
+
     public bool IsFact => What.StartsWith("a saved fact", System.StringComparison.Ordinal);
 }
 
@@ -25,7 +28,7 @@ public static class RecallScoreLines
     public static IReadOnlyList<RecallScoreLine> Read(string? notSent)
     {
         var lines = new List<RecallScoreLine>();
-        string? name = null, what = null, won = null, sum = null;
+        string? name = null, what = null, won = null, sum = null, equation = null;
         double score = 0;
         double? words = null, meaning = null;
         bool wordsPending = false;
@@ -33,8 +36,8 @@ public static class RecallScoreLines
         void Close()
         {
             if (name is not null)
-                lines.Add(new RecallScoreLine(name, true, score, words, meaning, won ?? string.Empty, what ?? string.Empty, WordsSum: sum ?? string.Empty));
-            name = sum = null;
+                lines.Add(new RecallScoreLine(name, true, score, words, meaning, won ?? string.Empty, what ?? string.Empty, WordsSum: sum ?? string.Empty) { Equation = equation ?? string.Empty });
+            name = sum = equation = null;
             words = meaning = null;
             wordsPending = false;
         }
@@ -55,6 +58,15 @@ public static class RecallScoreLines
                 Close();
                 lines.Add(new RecallScoreLine("Not packed", false, Number(next.Groups["score"].Value), Number(next.Groups["words"].Value),
                     Number(next.Groups["meaning"].Value), next.Groups["why"].Value, next.Groups["what"].Value, next.Groups["text"].Value));
+            }
+            else if (line.StartsWith(PackedPromptReport.EquationLabel, StringComparison.Ordinal))
+            {
+                // A packed memory's equation belongs to the memory still open; a left-out one's to the line just read.
+                string written = line[PackedPromptReport.EquationLabel.Length..].Trim();
+                if (name is not null)
+                    equation = written;
+                else if (lines.Count > 0 && !lines[^1].Packed)
+                    lines[^1] = lines[^1] with { Equation = written };
             }
             else if (name is not null && line.StartsWith("Its words:", StringComparison.Ordinal))
             {

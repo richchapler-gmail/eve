@@ -202,7 +202,8 @@ public sealed class TranscriptRow
     public string ScoresDisplay => ScoreRows.Count > 0 ? string.Empty : TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
     public Visibility ScoresVisibility => ScoreRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ScoresEmptyVisibility => ScoreRows.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
-    public string ScoresText => string.Join("\n", ScoreRows.Select(row => $"{row.Name}  {(row.Tier.Length > 0 ? row.Tier + " " : string.Empty)}{row.Kind}: {row.Pulled}  {row.Text}"));
+    public string ScoresText => string.Join("\n", ScoreRows.Select(row => $"{row.Name}  {(row.Tier.Length > 0 ? row.Tier + " " : string.Empty)}{row.Kind}: {row.Pulled}  {row.Text}"
+        + (row.Equation.Length > 0 ? $"\n    {row.Equation}" : string.Empty)));
 
     // Each side's chunks as text, a line each, for the box's overlay.
     public string PromptChunksText => string.Join("\n", PromptChunks.Select(chunk => $"{chunk.Kind}  {chunk.Chunk}"));
@@ -259,13 +260,20 @@ public sealed record ScoreRowView(string Name, double BarWidth, Brush Bar, strin
     public const double FullBar = 160;
     private const int PulledLength = 60;
 
+    // "W = … | P = … | S = max(W, P) = " then the score on its own, so the score can be set large where the sum is small.
+    public string Equation { get; init; } = string.Empty;
+    private int ScoreAt => Equation.LastIndexOf("= ", StringComparison.Ordinal);
+    public string EquationBody => ScoreAt < 0 ? Equation : Equation[..(ScoreAt + 2)];
+    public string EquationScore => ScoreAt < 0 ? string.Empty : Equation[(ScoreAt + 2)..];
+    public Microsoft.UI.Xaml.Visibility EquationVisibility => Equation.Length > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
     public static ScoreRowView Of(RecallScoreLine line, (string Kind, string Text) pulled) => new(
         line.Name,
         System.Math.Clamp(line.Score, 0, 1) * FullBar,
         line.Packed ? StyleBrushes.Named("BoxBrush") : StyleBrushes.Named("BarBorderBrush"),
         Numbers(line),
         pulled.Kind,
-        pulled.Text.Length <= PulledLength ? pulled.Text : pulled.Text[..PulledLength].TrimEnd() + "…");
+        pulled.Text.Length <= PulledLength ? pulled.Text : pulled.Text[..PulledLength].TrimEnd() + "…") { Equation = line.Equation };
 
     // Its two scores, the bigger first, the words' as the sum that made it, "words 5.84 ÷ 7.42 = 0.79 · meaning 0.40"; a memory left out says why last.
     private static string Numbers(RecallScoreLine line)

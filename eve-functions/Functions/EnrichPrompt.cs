@@ -446,6 +446,7 @@ public static class EnrichPrompt
                 ["score"] = item.Entry.Score,
                 ["wordScore"] = item.Entry.WordScore,
                 ["promptScore"] = item.Entry.PromptScore,
+                ["equation"] = item.Entry.Equation,
                 ["why"] = item.Why,
             };
         }).ToArray());

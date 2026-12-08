@@ -296,7 +296,7 @@ public sealed class TranscribeEntryPoints
             // Every piece of a long side is summarized, so chunks are made with no cap; a piece with no fact adds nothing, and the first failure is kept.
             var replies = new List<string>();
             string error = string.Empty;
-            foreach (string piece in TurnSummary.Prompts(text, speakers[side.Item1], said.UtcDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " UTC"))
+            foreach (string piece in TurnSummary.Prompts(text, speakers[side.Item1]))
             {
                 (string pieceReply, string pieceError) = await _summarize(turnId, piece, cancellationToken).ConfigureAwait(false);
                 if (pieceError.Length > 0 && error.Length == 0)

@@ -4391,3 +4391,6 @@ Silver chunks are made by one Data Explorer command, ChunkFolding.Command, that 
 
 Folding paired every person's Bronze chunks with each other carrying both 3,072-dimension vectors on every pair, and Data Explorer refused it with LowMemoryCondition at 130 chunks. The pairs now carry the first 256 dimensions only, ChunkFolding.LinkDimensions, joined within one person and one kind, with a shuffle. text-embedding-3-large is trained so its leading dimensions stand for the whole vector, so the 0.95 bar is judged on the prefix; raising LinkDimensions buys fidelity at the price of memory, and carrying whole vectors into any self-join brings the refusal back.
 
+## decision-a-chunk-holds-no-date
+
+A chunk's words hold no date unless the text named one; the day it was said is its Created, kept beside it and shown wherever the chunk is, as the Packed Prompt's stamp and the Chunks page's Last Turn. Dated words made every chunk of one minute open alike, filled each pill with the date rather than the fact, and would let folding join chunks by their date instead of their meaning. Putting the day back into the words brings all three back.
