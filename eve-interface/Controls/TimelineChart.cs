@@ -23,7 +23,7 @@ public sealed class TimelineChart : UserControl
 
     public TurnTimeline? Timeline { get => (TurnTimeline?)GetValue(TimelineProperty); set => SetValue(TimelineProperty, value); }
 
-    private const double RowHeight = 26;
+    private const double RowHeight = 30;
 
     // A UserControl draws no Background of its own, so the white is a Border round the chart.
     private readonly Border _frame = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.White), CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 4, 8, 4) };
@@ -84,7 +84,9 @@ public sealed class TimelineChart : UserControl
                     Labels = rows.Select(row => row.Title).ToArray(),
                     LabelsPaint = new SolidColorPaint(SKColors.Black),
                     TextSize = StyleSizes.Hint,
-                    SeparatorsPaint = null,
+                    // The lightest rule between the rows, so each row's steps read as its own lane.
+                    SeparatorsPaint = new SolidColorPaint(new SKColor(0xE5, 0xE7, 0xEB)) { StrokeThickness = 1 },
+                    SeparatorsAtCenter = false,
                 },
             ],
             LegendPosition = LegendPosition.Hidden,
@@ -107,7 +109,7 @@ public sealed class TimelineChart : UserControl
             Name = name,
             Fill = colour is { } fill ? new SolidColorPaint(fill) : null,
             Stroke = null,
-            MaxBarWidth = 16,
+            MaxBarWidth = 14,
             IsHoverable = colour is not null,
             IsVisibleAtLegend = false,
         };
