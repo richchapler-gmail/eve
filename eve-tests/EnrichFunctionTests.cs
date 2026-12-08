@@ -232,7 +232,7 @@ public sealed class EnrichFunctionTests
 
         var result = await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "", "America/Chicago", userId: User, embed: kusto.EmbedAsync);
 
-        Assert.Contains("2026-10-12 19:27\nyou: A frog visited", result["enrichedPrompt"]!.GetValue<string>());
+        Assert.Contains("(2026-10-12 19:27, you): A frog visited", result["enrichedPrompt"]!.GetValue<string>());
     }
 
     // A zone id converts a stored instant for the Packed Prompt.
@@ -253,7 +253,7 @@ public sealed class EnrichFunctionTests
     {
         var turn = new JsonObject { ["dateTime"] = "2026-10-13T00:27:27.5147925Z", ["prompt"] = "A frog", ["response"] = "I remember it" };
 
-        Assert.Contains("2026-10-13 00:27 UTC\nyou: A frog", EnrichPrompt.PackPrompt("Ask", [turn], timeZone: zone));
+        Assert.Contains("(2026-10-13 00:27 UTC, you): A frog", EnrichPrompt.PackPrompt("Ask", [turn], timeZone: zone));
     }
 
     // A time that is not an ISO instant is kept as written, rather than lost.
@@ -430,7 +430,7 @@ public sealed class EnrichFunctionTests
         Assert.Contains("My frog is Kermit", shown["enrichedPrompt"]!.GetValue<string>());
         Assert.Equal("1 packed, 0 Turn Before", shown["turns"]!.GetValue<string>());
         string report = shown["report"]!.GetValue<string>();
-        Assert.Contains("you: My frog is Kermit", report, StringComparison.Ordinal);
+        Assert.Contains("you): My frog is Kermit", report, StringComparison.Ordinal);
         Assert.True(report.IndexOf("you: My frog is Kermit", StringComparison.Ordinal) < report.IndexOf(eve.Data.PackedPromptReport.NotSentBanner, StringComparison.Ordinal));
         Assert.Contains(EnrichPrompt.StepQueryTranscripts, shown["steps"]!.GetValue<string>());
         Assert.False(shown.ContainsKey("recallError"));
