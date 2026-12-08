@@ -29,17 +29,15 @@ public sealed partial class WrapPanel : Panel
         set => SetValue(RowGapProperty, value);
     }
 
-    // Above zero, every item the same width, at least that many across and more where most items are short, each cut to fit, as a turn's chunks
-    // are drawn.
-    public static readonly DependencyProperty ColumnsProperty =
-        DependencyProperty.Register(nameof(Columns), typeof(int), typeof(WrapPanel), new PropertyMetadata(0, OnGapChanged));
+    // Above zero, the most of the line one item may take, as a share of it: each item as wide as its text up to that, cut past it, and as many to
+    // a line as fit, as a turn's chunks are drawn at half.
+    public static readonly DependencyProperty MaxItemShareProperty =
+        DependencyProperty.Register(nameof(MaxItemShare), typeof(double), typeof(WrapPanel), new PropertyMetadata(0.0, OnGapChanged));
 
-    private int _columns;
-
-    public int Columns
+    public double MaxItemShare
     {
-        get => (int)GetValue(ColumnsProperty);
-        set => SetValue(ColumnsProperty, value);
+        get => (double)GetValue(MaxItemShareProperty);
+        set => SetValue(MaxItemShareProperty, value);
     }
 
     private static void OnGapChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -47,31 +45,15 @@ public sealed partial class WrapPanel : Panel
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        if (Columns > 0 && !double.IsInfinity(availableSize.Width))
-        {
-            var natural = new List<double>(Children.Count);
-            foreach (var child in Children)
-            {
-                child.Measure(new Size(double.PositiveInfinity, availableSize.Height));
-                natural.Add(child.DesiredSize.Width);
-            }
-            _columns = WrapLayout.ColumnsFor(natural, availableSize.Width, ColumnGap, Columns);
-            double width = WrapLayout.ColumnWidth(availableSize.Width, _columns, ColumnGap);
-            var heights = new List<double>(Children.Count);
-            foreach (var child in Children)
-            {
-                child.Measure(new Size(width, availableSize.Height));
-                heights.Add(child.DesiredSize.Height);
-            }
-            return new Size(availableSize.Width, WrapLayout.InColumns(heights, availableSize.Width, _columns, ColumnGap, RowGap).Height);
-        }
         // Each child is measured with unbounded width so it reports the width it wants rather than
         // the width that is left, which is what lets a pill keep its whole phrase on one line.
         var measured = new List<(double Width, double Height)>(Children.Count);
 
         foreach (var child in Children)
         {
-            child.Measure(new Size(double.PositiveInfinity, availableSize.Height));
+            double widest = MaxItemShare > 0 && !double.IsInfinity(availableSize.Width)
+                ? Math.Max(0, availableSize.Width * MaxItemShare - ColumnGap / 2) : double.PositiveInfinity;
+            child.Measure(new Size(widest, availableSize.Height));
             measured.Add((child.DesiredSize.Width, child.DesiredSize.Height));
         }
 
@@ -85,16 +67,6 @@ public sealed partial class WrapPanel : Panel
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        if (Columns > 0)
-        {
-            var heights = new List<double>(Children.Count);
-            foreach (var child in Children)
-                heights.Add(child.DesiredSize.Height);
-            var columns = WrapLayout.InColumns(heights, finalSize.Width, Math.Max(_columns, Columns), ColumnGap, RowGap);
-            foreach (var placed in columns.Items)
-                Children[placed.Index].Arrange(new Rect(placed.X, placed.Y, placed.Width, placed.Height));
-            return new Size(finalSize.Width, columns.Height);
-        }
         var measured = new List<(double Width, double Height)>(Children.Count);
 
         foreach (var child in Children)

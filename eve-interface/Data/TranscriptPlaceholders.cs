@@ -6,6 +6,14 @@ public static class TranscriptPlaceholders
     public const string Summarizing = "summarizing";
     public const string NoSummary = "no summary made";
 
+    // What was typed, then what was attached marked as such, so a picture-only turn is never a blank prompt.
+    public const string AttachmentMark = "{attachment}";
+    public static string Prompt(string typed, string pasted)
+    {
+        string said = typed.Trim(), attached = pasted.Trim();
+        return attached.Length == 0 ? said : said.Length == 0 ? $"{AttachmentMark} {attached}" : $"{said}\n{AttachmentMark} {attached}";
+    }
+
     // A side of the turn's summary: its words, else whether it is being made, was made with nothing in it, or has not run yet.
     public static string Summary(string half, bool summarized, bool summarizing) =>
         half.Length > 0 ? half : summarizing ? Summarizing : summarized ? NoSummary : TranscriptVectors.Pending;

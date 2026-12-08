@@ -580,6 +580,17 @@ public class DeploySurfaceTests
         Assert.Contains("| summarize arg_max(Timestamp, Level, Message) by Audit", AuditReadings.LatestQuery, StringComparison.Ordinal);
     }
 
+    // The Governance page counts the turns, their chunks and what they lack, each under its name, and an empty table counts zero.
+    [Fact]
+    public void TheGovernancePageCountsTurnsAndWhatTheyLack()
+    {
+        string frames = RoutedKustoScript.Frames(["Turns", "Chunks", "NoSummary", "NoChunks", "NoVectors"], [[12, 1087, 2, 3, 0]]);
+
+        Assert.Equal(new[] { ("Turns", "12"), ("Chunks", "1,087"), ("Without a summary", "2"), ("Without chunks", "3"), ("Without vectors", "0") },
+            TurnStatistics.Read(eve.Data.KustoTable.Read(frames)));
+        Assert.All(TurnStatistics.Read([]), count => Assert.Equal("0", count.Value));
+    }
+
     // The audit's own examples say so, and a line that does is never a finding.
     [Fact]
     public void ALineMarkedAsTheAuditsOwnExampleIsNoFinding()

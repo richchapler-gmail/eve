@@ -24,7 +24,7 @@
             <!-- Turns LogRow.IsGroupMember into the rounded box that shows where an open group ends. -->
             <local:GroupMemberBoxConverter x:Key="GroupMemberBox" />
             <!-- Each table's columns, written once and read by its heading and its rows alike (controls:TableColumns). -->
-            <x:String x:Key="LogColumnWidths">190,80,130,70,*</x:String>
+            <x:String x:Key="LogColumnWidths">160,80,*,60,4*</x:String>
             <x:String x:Key="CacheColumnWidths">*,150,260</x:String>
             <x:String x:Key="CostColumnWidths">*,130,130,2*</x:String>
             <!-- A badge on a box's blue, MANUAL and the one hanging off each row's corner alike: on white, at 10, with the corner badge's padding, as
@@ -1138,6 +1138,10 @@
                                 <Grid x:Name="GovernanceAuditsGrid" ColumnSpacing="12" RowSpacing="2" />
                             </StackPanel>
                         </Border>
+                        <!-- What there is, counted: turns, their chunks, and how many lack what recall needs. -->
+                        <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
+                            <controls:WrapPanel x:Name="GovernanceStatisticsPanel" ColumnGap="24" RowGap="2" />
+                        </Border>
                         <!-- One question at a time: what to do, whose turns, which records when purging, then one button that says what it will do. -->
                         <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
                             <StackPanel Spacing="8">
@@ -1631,11 +1635,11 @@
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0" Text="Prompt" Style="{StaticResource TranscriptLabelStyle}" />
-                                    <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding Prompt}">
+                                    <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding PromptDisplay}">
                                         <Grid ColumnSpacing="8">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                            <ScrollViewer Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding Prompt}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
-                                            <TextBlock Grid.Column="1" Text="{Binding Vectors.PromptCell}" Style="{StaticResource TranscriptVectorCellStyle}" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
+                                            <ScrollViewer Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding PromptDisplay}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
+                                            <TextBlock Grid.Column="1" Text="{Binding Vectors.PromptCell}" Visibility="{Binding PromptVectorVisibility}" Style="{StaticResource TranscriptVectorCellStyle}" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
                                         </Grid>
                                     </Border>
                                     <TextBlock Grid.Row="1" Text="└ Summary" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="What was asked, as the turn&#39;s summary restates it" />
@@ -1654,7 +1658,7 @@
                                             <!-- The chunks, a pill each wrapping across the box and scrolling inside it past 280; each pill's hover shows its vector's first numbers. -->
                                             <ScrollViewer Grid.Column="1" Visibility="{Binding PromptChunksVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
                                                 <ItemsControl ItemsSource="{Binding PromptChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
-                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" MaxItemShare="0.5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
                                             </ScrollViewer>
                                             <ScrollViewer Grid.Column="1" Visibility="{Binding PromptSummaryTextVisibility}" Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding PromptSummaryDisplay}" Foreground="{Binding PromptSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
@@ -1722,7 +1726,7 @@
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding ResponseSummarizingVisibility}" />
                                             <ScrollViewer Grid.Column="1" Visibility="{Binding ResponseChunksVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
                                                 <ItemsControl ItemsSource="{Binding ResponseChunks}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
-                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" MaxItemShare="0.5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
                                             </ScrollViewer>
                                             <ScrollViewer Grid.Column="1" Visibility="{Binding ResponseSummaryTextVisibility}" Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding ResponseSummaryDisplay}" Foreground="{Binding ResponseSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>

@@ -290,7 +290,7 @@ public sealed class TranscribeEntryPoints
         var restated = RestateAsync(row, turnId, userId, person, said, cancellationToken);
         var sides = await Task.WhenAll(new[] { ("Prompt", "PromptSummary", TranscriptLanes.UserSummaryAuthor), ("Response", "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Select(async side =>
         {
-            string text = JsonKinds.StringOrNull(row[side.Item1]) ?? string.Empty;
+            string text = side.Item1 == "Prompt" ? SaidOf(row) : JsonKinds.StringOrNull(row[side.Item1]) ?? string.Empty;
             if (string.IsNullOrWhiteSpace(text))
                 return (side.Item2, Summary: string.Empty, Error: string.Empty, Vector: (JsonNode?)null, Chunks: (IReadOnlyList<ChunkRecord>)[]);
             // Every piece of a long side is summarized, so chunks are made with no cap; a piece with no fact adds nothing, and the first failure is kept.
@@ -348,15 +348,21 @@ public sealed class TranscribeEntryPoints
         }
     }
 
+    // What the person said: what was typed, then what was attached, as the Transcript page shows it.
+    public static string SaidOf(JsonObject row)
+        => TranscriptPlaceholders.Prompt(JsonKinds.StringOrNull(row["Prompt"]) ?? string.Empty, JsonKinds.StringOrNull(row["Pasted"]) ?? string.Empty);
+
     // restate_turn, private, no route and no tool: the whole turn in one line, a chunk of kind summary at Position 0 beside the person's own,
     // so recall finds it as it finds a chunk. eve-documentation/DECISIONS.md#decision-every-turn-is-restated-as-one-summary
     private async Task<(IReadOnlyList<ChunkRecord> Chunks, string Error)> RestateAsync(
         JsonObject row, string turnId, string userId, string person, DateTimeOffset said, CancellationToken cancellationToken)
     {
-        string prompt = JsonKinds.StringOrNull(row["Prompt"]) ?? string.Empty;
-        if (_restate is null || string.IsNullOrWhiteSpace(prompt))
+        // A turn of only a picture or a paste is still a turn: it is restated from what was attached, and skipped only when neither side said anything.
+        string prompt = SaidOf(row);
+        string response = JsonKinds.StringOrNull(row["Response"]) ?? string.Empty;
+        if (_restate is null || (string.IsNullOrWhiteSpace(prompt) && string.IsNullOrWhiteSpace(response)))
             return ([], string.Empty);
-        var (reply, error) = await _restate(turnId, TurnSummary.RestatePrompt(prompt, JsonKinds.StringOrNull(row["Response"]) ?? string.Empty, person), cancellationToken).ConfigureAwait(false);
+        var (reply, error) = await _restate(turnId, TurnSummary.RestatePrompt(prompt, response, person), cancellationToken).ConfigureAwait(false);
         string line = TurnSummary.Restatement(reply);
         if (line.Length == 0)
             return ([], error);

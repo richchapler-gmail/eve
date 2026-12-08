@@ -176,7 +176,7 @@ timedTurns
         return new TurnTimeline(start,
         [
             // No steps kept means enrich_prompt's record of the turn never landed, so the lane says so rather than reading 0.0 s.
-            new TimelineRow(real.Count == 0 ? "Real-Time: not recorded" : $"Real-Time: {Seconds(realMs)}", real),
+            new TimelineRow(real.Count == 0 ? "Real-Time: none" : $"Real-Time: {Seconds(realMs)}", real),
             new TimelineRow(summarizedAt is { } finished ? $"Async: {Seconds(Took(said, finished))}" : "Async: pending", after),
         ]);
     }
