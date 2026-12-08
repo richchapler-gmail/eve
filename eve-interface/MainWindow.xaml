@@ -1156,17 +1156,8 @@
                     </ScrollViewer>
 
 
-                    <!-- Governance: what the audits last found, then Purge, which empties what turns recorded, and Backfill, which summarizes them again. -->
+                    <!-- Governance: Purge, which empties what turns recorded, and Backfill, which summarizes them again. -->
                     <StackPanel x:Name="ConfigureDataPane" Spacing="8" Visibility="Collapsed">
-                        <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
-                            <StackPanel Spacing="4">
-                                <Grid x:Name="GovernanceAuditsGrid" ColumnSpacing="12" RowSpacing="2" />
-                            </StackPanel>
-                        </Border>
-                        <!-- What there is, counted: turns and how many lack what recall needs. -->
-                        <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
-                            <controls:WrapPanel x:Name="GovernanceStatisticsPanel" ColumnGap="24" RowGap="2" VerticalAlignment="Center" />
-                        </Border>
                         <!-- One question at a time: what to do, whose turns, which records when purging, then one button that says what it will do. -->
                         <Border Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
                             <StackPanel Spacing="8">

@@ -561,36 +561,6 @@ public class DeploySurfaceTests
     public void APlaceholderOrStandInIsNoFinding(string line)
         => Assert.Empty(GovernanceAudit.Scan("file.cs", line, GovernanceAudit.PrivateValues(new System.Text.Json.Nodes.JsonObject { ["tenantId"] = "00000000-0000-0000-0000-000000000000" })));
 
-    // The Governance page shows each audit's newest reading in the order a Run writes them, without the name repeated, and one no Run has written as not run.
-    [Fact]
-    public void TheGovernancePageReadsEachAuditsNewestRow()
-    {
-        string frames = RoutedKustoScript.Frames(["Audit", "Timestamp", "Level", "Message"],
-        [
-            ["Privacy", "2026-12-07T20:14:00Z", "INFO", "Privacy: clean in 546 files"],
-            ["Language", "2026-12-07T20:14:00Z", "ERROR", "Language: 1 found: BACKLOG.md:12"],
-        ]);
-
-        var readings = AuditReadings.Read(eve.Data.KustoTable.Read(frames));
-
-        Assert.Equal(["Packages", "Privacy", "Secrets", "Attribution", "Language"], readings.Select(reading => reading.Name));
-        Assert.Equal(("clean in 546 files", true), (readings[1].Detail, readings[1].IsClean));
-        Assert.Equal(("1 found: BACKLOG.md:12", false), (readings[4].Detail, readings[4].IsClean));
-        Assert.Equal(("not run yet", (DateTimeOffset?)null), (readings[0].Detail, readings[0].When));
-        Assert.Contains("| summarize arg_max(Timestamp, Level, Message) by Audit", AuditReadings.LatestQuery, StringComparison.Ordinal);
-    }
-
-    // The Governance page counts the turns, their chunks and what they lack, each under its name, and an empty table counts zero.
-    [Fact]
-    public void TheGovernancePageCountsTurnsAndWhatTheyLack()
-    {
-        string frames = RoutedKustoScript.Frames(["Turns", "Chunks", "NoSummary", "NoChunks", "NoVectors", "Silver"], [[12, 1087, 2, 3, 0, 640]]);
-
-        Assert.Equal(new[] { ("Turns", "12"), ("Without a summary", "2"), ("Without chunks", "3"), ("Without vectors", "0") },
-            TurnStatistics.Read(eve.Data.KustoTable.Read(frames)));
-        Assert.All(TurnStatistics.Read([]), count => Assert.Equal("0", count.Value));
-    }
-
     // The Chunks page's footer names every tier, one with none as 0, so the medallion's shape is read whole.
     [Fact]
     public void TheChunksFooterNamesEveryTier()

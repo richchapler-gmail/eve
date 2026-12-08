@@ -17,8 +17,8 @@ public static class ChunkTiers
         "union isfuzzy=true",
         $"({EveTables.Chunks} | where isnotempty(Chunk) | extend Written = ingestion_time()",
         "  | summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
-        $"  | project Tier = '{Bronze}', Kind, Chunk, Said = 1, LastSaid = Created, Turns = 1),",
-        $"({EveTables.SilverChunks} | project Tier = '{Silver}', Kind, Chunk, Said = toint(Count), LastSaid, Turns = array_length(TranscriptIds))");
+        $"  | project Tier = '{Bronze}', Kind, Chunk, Said = tolong(1), LastSaid = Created, Turns = tolong(1)),",
+        $"({EveTables.SilverChunks} | project Tier = '{Silver}', Kind, Chunk, Said = tolong(Count), LastSaid, Turns = tolong(array_length(TranscriptIds)))");
 
     public static string PageQuery(int skip, int take, string search)
     {
