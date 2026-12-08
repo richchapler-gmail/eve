@@ -134,7 +134,7 @@ public sealed class TimelineChart : UserControl
     }
 
     // One stretch of the clock as its own chart: each lane's steps inside it, a wait before a step unfilled, its axis its own clock times.
-    private static CartesianChart Stretch(TurnTimeline timeline, TimelineStretch stretch, IReadOnlyDictionary<TimelineStep, int> colours)
+    private static CartesianChart Stretch(TurnTimeline timeline, TimelineStretch stretch, IReadOnlyDictionary<object, int> colours)
     {
         // The bottom row is the axis' first, so the rows are laid in reverse to read Real-Time above Asynchronous Processing.
         var rows = timeline.Rows.Reverse().ToArray();
@@ -157,7 +157,7 @@ public sealed class TimelineChart : UserControl
         {
             Height = RowHeight * rows.Length + AxisHeight,
             Series = series,
-            DrawMargin = new Margin(0, 0, 6, AxisHeight),
+            DrawMargin = new Margin(0, 0, 6, (float)AxisHeight),
             XAxes =
             [
                 new Axis
