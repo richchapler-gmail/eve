@@ -1023,6 +1023,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.False(FetchFile.Retries(new InvalidDataException("not a zip")));
     }
 
+    // A lost network is tried again for about ten minutes, the waits doubling to a minute, so a machine whose network comes back finishes the download.
+    [Theory]
+    [InlineData(1, 5)]   // the first wait is short
+    [InlineData(4, 40)]  // the wait doubles
+    [InlineData(9, 60)]  // and stops at a minute
+    public void A_lost_network_is_waited_out(int attempt, int seconds)
+        => Assert.Equal(TimeSpan.FromSeconds(seconds), FetchFile.RetryWait(attempt));
+
     // A download says how far it has got in megabytes and as a share where the size is known, by the status rules.
     [Theory]
     [InlineData(3_355_443, 6_815_744L, 30, "f.json: 3.2 of 6.5 MB, 49%, elapsed 0:30s")] // size known

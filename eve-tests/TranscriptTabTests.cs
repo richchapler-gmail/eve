@@ -208,6 +208,17 @@ public sealed class TranscriptTabTests
     public void APagesChunksReadInTheirPlaceOrder(string json, string expected)
         => Assert.Equal(expected, string.Join("|", maas.Data.Chunks.Read(json).Select(chunk => chunk.Chunk)));
 
+    // The instructions packed read as pills, one each, and the rest of the Packed Prompt without them, so nothing is said twice.
+    [Fact]
+    public void The_packed_instructions_are_pills_and_not_said_twice()
+    {
+        const string packed = "There is a squirrel in my backyard\nInstructions: You are eve. | End the answer once it is answered.";
+
+        Assert.Equal(["You are eve.", "End the answer once it is answered."], maas.Data.PackedInstructions.Of(packed));
+        Assert.Equal("There is a squirrel in my backyard", maas.Data.PackedInstructions.Without(packed));
+        Assert.Empty(maas.Data.PackedInstructions.Of("No instructions here"));
+    }
+
     // Why holds why alone, not the times the chart draws nor the nouns, turns and vector shown beside it; nothing packed says why from the nouns.
     [Theory]
     [InlineData("Nothing was packed.\n----------------------------\nTook 696 ms\n• parse prompt: 108 ms\n----------------------------\n• nouns: squirrel | backyard\n• turns: 0 packed",

@@ -64,8 +64,12 @@ public sealed partial class MainWindow
         var sources = Lexicons();
         var local = CountLexicons(sources);
         var parts = _tableParts ?? local;
-        LexiconsVenn.Show(sources.Select(source => source.Key).ToArray(), _tableOverlaps ?? _lexiconCounts!.Value.Overlaps);
-        ShowMostTypes(_tableMostTypes ?? _lexiconCounts!.Value.MostTypes);
+        if (ShowsLexiconOverlaps)
+        {
+            LexiconsVennFrame.Visibility = Visibility.Visible;
+            LexiconsVenn.Show(sources.Select(source => source.Key).ToArray(), _tableOverlaps ?? _lexiconCounts!.Value.Overlaps);
+            ShowMostTypes(_tableMostTypes ?? _lexiconCounts!.Value.MostTypes);
+        }
         LexiconCombinedChart.Parts = LexiconCounts.Combine(parts);
         LexiconSourcesItems.ItemsSource = sources.Select((source, index) =>
         {
@@ -100,6 +104,9 @@ public sealed partial class MainWindow
     // Each held on its own, so a count Data Explorer refuses leaves the other two drawn from the tables.
     private IReadOnlyList<IReadOnlyList<TypeCount>>? _tableParts;
     private IReadOnlyList<int>? _tableOverlaps;
+
+    // The Venn diagram of the four lexicons' overlaps and its words of most types, kept but not shown or counted: the page reads well without them.
+    private static readonly bool ShowsLexiconOverlaps = false;
     private IReadOnlyList<WordAndTypes>? _tableMostTypes;
 
     // Counted once per set of lists, since Wiktionary's million words take a moment and the page is drawn again after every step.
@@ -175,8 +182,8 @@ public sealed partial class MainWindow
             }
             // Asked together, since each reads Wiktionary's million rows and none waits on another.
             var byTypeRead = CountAsync("words per type", LexiconTableCounts.ByTypeQuery());
-            var overlapsRead = CountAsync("the lexicons' overlaps", LexiconTableCounts.OverlapsQuery());
-            var mostTypesRead = CountAsync("the words of most types", LexiconTableCounts.MostTypesQuery(10));
+            var overlapsRead = ShowsLexiconOverlaps ? CountAsync("the lexicons' overlaps", LexiconTableCounts.OverlapsQuery()) : Task.FromResult<IReadOnlyList<KustoRow>?>(null);
+            var mostTypesRead = ShowsLexiconOverlaps ? CountAsync("the words of most types", LexiconTableCounts.MostTypesQuery(10)) : Task.FromResult<IReadOnlyList<KustoRow>?>(null);
             await Task.WhenAll(byTypeRead, overlapsRead, mostTypesRead).ConfigureAwait(true);
             var byType = byTypeRead.Result;
             var overlaps = overlapsRead.Result;

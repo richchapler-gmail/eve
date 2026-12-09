@@ -14,15 +14,21 @@
             <!-- One chunk as a pill, its kind written small before it and its fill by kind, its vector on its hover; one template for both speakers.
                  One line, cut with an ellipsis where its column ends, the whole chunk in the box's overlay. -->
             <DataTemplate x:Key="ChunkPillTemplate">
-                <Border Background="{Binding Kind, Converter={StaticResource ChunkKindBrush}}" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="9" Padding="7,0" ToolTipService.ToolTip="{Binding Tip}">
+                <Border Style="{StaticResource PillBorderStyle}" Background="{Binding Kind, Converter={StaticResource ChunkKindBrush}}" ToolTipService.ToolTip="{Binding Tip}">
                     <TextBlock FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="Black" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
                         <Run Text="{Binding Kind}" Foreground="{StaticResource HintBrush}" /><Run Text=" " /><Run Text="{Binding Chunk}" />
                     </TextBlock>
                 </Border>
             </DataTemplate>
+            <!-- One instruction packed, in the standard pill, cut at the pill's edge and whole on hover. -->
+            <DataTemplate x:Key="InstructionPillTemplate">
+                <Border Style="{StaticResource PillBorderStyle}" ToolTipService.ToolTip="{Binding}">
+                    <TextBlock Text="{Binding}" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="Black" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                </Border>
+            </DataTemplate>
             <!-- A noun or place in the chunks' pill: its kind small, the words, and a glyph for whether its vector was cached, made for the turn, or missing. -->
             <DataTemplate x:Key="EntityPillTemplate">
-                <Border Background="{StaticResource BarBrush}" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="9" Padding="7,0" ToolTipService.ToolTip="{Binding Tip}">
+                <Border Style="{StaticResource PillBorderStyle}" ToolTipService.ToolTip="{Binding Tip}">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <TextBlock FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="Black" TextWrapping="NoWrap" VerticalAlignment="Center">
                             <Run Text="{Binding Kind}" Foreground="{StaticResource HintBrush}" /><Run Text=" " /><Run Text="{Binding Entity}" />
@@ -1711,7 +1717,15 @@
                                     </Border>
                                     <TextBlock Grid.Row="4" Text="Packed Prompt" Style="{StaticResource TranscriptLabelStyle}" />
                                     <Border Grid.Row="4" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding PackedPromptDisplay}">
-                                        <ScrollViewer Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock local:MarkdownBoldText.Text="{Binding PackedPromptDisplay}" Foreground="{Binding PackedPromptValueForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
+                                        <!-- The instructions packed, a pill each at most half the box wide and whole on hover, then the rest of what was sent. -->
+                                        <ScrollViewer Style="{StaticResource TranscriptTallBoxScrollStyle}">
+                                            <StackPanel Spacing="4">
+                                                <ItemsControl ItemsSource="{Binding PackedInstructionPills}" ItemTemplate="{StaticResource InstructionPillTemplate}" Visibility="{Binding PackedInstructionsVisibility}" Margin="0,1,0,1">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" MaxItemShare="0.5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                </ItemsControl>
+                                                <TextBlock local:MarkdownBoldText.Text="{Binding PackedPromptDisplay}" Foreground="{Binding PackedPromptValueForeground}" Style="{StaticResource TranscriptValueTextStyle}" />
+                                            </StackPanel>
+                                        </ScrollViewer>
                                     </Border>
                                     <!-- Each memory recall weighed, a bar its score long, packed in blue and the next left out in grey, its numbers beside it. -->
                                     <TextBlock Grid.Row="5" Text="└ Scores" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="Each memory's score, the higher of its words' and its meaning's" />
@@ -1985,7 +1999,8 @@
                         </StackPanel>
                         <!-- How much the four overlap: each region the words exactly those lexicons hold, read by pointing at its number. -->
                         <!-- The words of most types show on pointing at the diagram away from a number. -->
-                        <Border Grid.Column="1" Background="White" CornerRadius="4" Padding="8" VerticalAlignment="Top">
+                        <!-- Off on the owner's word as more than the page needs, the code kept so it can come back: see ShowsLexiconOverlaps. -->
+                        <Border Grid.Column="1" x:Name="LexiconsVennFrame" Visibility="Collapsed" Background="White" CornerRadius="4" Padding="8" VerticalAlignment="Top">
                             <ToolTipService.ToolTip>
                                 <ToolTip Background="White" Padding="8" MaxWidth="560">
                                     <StackPanel x:Name="LexiconsMostTypesPanel" Spacing="4" />

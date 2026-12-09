@@ -310,4 +310,12 @@
         <Setter Property="Height" Value="28" />
         <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
+    <!-- The one pill: a chunk, a noun or place, an instruction; rounded, its edge the bars', its fill the bars' unless the pill's kind gives one. -->
+    <Style x:Key="PillBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource BarBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BarBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Padding" Value="7,0" />
+    </Style>
 </ResourceDictionary>

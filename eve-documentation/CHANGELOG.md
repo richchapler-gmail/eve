@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1420 · A download waits out a lost network, the Venn diagram is set aside, and instructions are pills
+
+Wiktionary's download failed three times when the machine's network went away: "No such host is known" for kaikki.org and for sign-in alike. FetchFile now tries a lost network or a dropped connection 14 times, the waits doubling from 5 seconds to a minute, about ten minutes in all, says why and when it tries again, and keeps what is already down each time, so the next press resumes (Import/FetchFile). The Words page's Venn diagram and its words of most types are set aside on the owner's word, the code kept and their two counts no longer read, behind ShowsLexiconOverlaps (MainWindow.Lexicons, MainWindow.xaml). Transcript's Packed Prompt shows each instruction as a pill at most half the box wide, whole on hover, and the rest of the prompt without them; PackedInstructions reads the line, and the function app packs it under the same label (Data/PackedInstructions, eve-functions EnrichPrompt). PillBorderStyle is the one pill, used by chunks, entities and instructions (Styles.xaml). Deploy All: no; the function app's change is a constant moved, the same text. Tests 2,981 to about 2,985.
+Substrate: Azure and Data Explorer unchanged; code about +70 lines in eve-interface.
+
 ### 2026-12-09 · Build 1.2026.1209.1413 · A legend for the Entities glyphs
 
 A follow-up on 1.2026.1209.1303, whose pills already carry a glyph in place of the word: the prompt's Entities row now holds the glyphs' legend once at its right, cached, embedded and missing, each with its meaning on hover (MainWindow.xaml). Deploy All: no. Tests 2,981, unchanged.
