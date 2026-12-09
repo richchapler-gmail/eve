@@ -108,12 +108,17 @@ public sealed partial class MainWindow
                 foreach (var item in _longMemEvalSets)
                 {
                     var held = rows.Where(row => row.Text("Flavor") == item.Flavor.Id).ToArray();
-                    item.IsLoaded = held.Length > 0;
+                    long heldQuestions = held.Sum(row => (long)row.Int("Questions"));
+                    // Imported means every question the folder's record counts, so a cancelled import is imported again, not staged as it stands.
+                    int counted = LongMemEvalLocalFiles.ReadRecordFrom(LongMemEvalLocalFiles.FilePath(folder, item.Flavor))?.Questions ?? 0;
+                    bool partial = held.Length > 0 && counted > 0 && heldQuestions < counted;
+                    item.IsLoaded = held.Length > 0 && !partial;
                     item.Ready = held.Length == 0 ? string.Empty
-                        : StagedBenchmarkTurns.ReadyLine(ready.GetValueOrDefault(item.Flavor.Id), held.Sum(row => (long)row.Int("Questions")));
+                        : StagedBenchmarkTurns.ReadyLine(ready.GetValueOrDefault(item.Flavor.Id), heldQuestions);
                     item.Stored = held.Length == 0
                         ? "Not loaded."
-                        : string.Join("; ", held.Select(row => $"{row.Int("Questions")} questions, revision {Short(row.Text("Revision") ?? string.Empty)}"));
+                        : (partial ? $"Part loaded, {heldQuestions} of {counted} questions; Import loads the rest. " : string.Empty)
+                          + string.Join("; ", held.Select(row => $"{row.Int("Questions")} questions, revision {Short(row.Text("Revision") ?? string.Empty)}"));
                 }
             }
             catch (Exception ex) when (ex.Message.Contains("Failed to resolve table", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains(EveTables.Questions + "'", StringComparison.Ordinal))

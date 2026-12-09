@@ -1413,13 +1413,15 @@ public sealed class TrialTests
         Assert.Equal(message, line?.Message);
     }
 
-    // A failed step is an error line naming its trial, step, kind and attempt with the step's own error; a step that succeeded says nothing.
+    // Every step's start and end is a Logs line naming its trial, step, kind and attempt, a failure with the step's own error, so a long step reads as under way.
     [Theory]
     [InlineData(TrialStepStatuses.Failed, "Trial tr-2 step 3 (question, attempt 1) failed: Anthropic answered 529 overloaded")] // a failure
-    [InlineData(TrialStepStatuses.Succeeded, null)] // nothing to say
-    public void AFailedStepIsAnErrorLine(string status, string? message)
+    [InlineData(TrialStepStatuses.Started, "Trial tr-2 step 3 (question, attempt 1) started")] // a start
+    [InlineData(TrialStepStatuses.Succeeded, "Trial tr-2 step 3 (question, attempt 1) succeeded in 12s")] // an end, with its time
+    public void EveryStepIsALogsLine(string status, string? message)
     {
-        var row = new TrialStepRow { TrialId = "tr-2", StepNumber = 3, Attempt = 1, Kind = "question", Status = status, Error = status == TrialStepStatuses.Failed ? "Anthropic answered 529 overloaded" : string.Empty };
+        var at = new DateTimeOffset(2026, 11, 23, 10, 25, 0, TimeSpan.Zero);
+        var row = new TrialStepRow { TrialId = "tr-2", StepNumber = 3, Attempt = 1, Kind = "question", Status = status, StartedAt = at, EndedAt = status == TrialStepStatuses.Succeeded ? at.AddSeconds(12) : null, Error = status == TrialStepStatuses.Failed ? "Anthropic answered 529 overloaded" : string.Empty };
 
         Assert.Equal(message, maas.Functions.TrialLogLine.For(row)?.Message);
     }
@@ -2906,15 +2908,29 @@ public sealed class TrialTests
 
     // A playing run says each step in words, with how long it has gone on or how long the next has been waited for.
     [Theory]
-    [InlineData("question", """{"benchmark":{"questionId":"conv-41_q026"}}""", false, "", "Asking conv-41_q026 · step 4 · 0:00:12")] // a question under way names its question
-    [InlineData("loadHistory", "", false, "", "Loading history · step 4 · 0:00:12")] // a step with no question
-    [InlineData("judge", """{"benchmark":{"questionId":"conv-41_q026"}}""", true, "", "Judging conv-41_q026 done · step 4 · 0:00:12 waiting for the next step")] // finished, the next not begun
-    [InlineData("question", "", true, "Data Explorer did not answer", "Asking failed · step 4 · Data Explorer did not answer")] // a step that failed says why
+    [InlineData("question", """{"benchmark":{"questionId":"conv-41_q026"}}""", false, "", "asking conv-41_q026, step 4, elapsed 0:12s")] // a question under way names its question
+    [InlineData("loadHistory", "", false, "", "loading history, step 4, elapsed 0:12s")] // a step with no question
+    [InlineData("judge", """{"benchmark":{"questionId":"conv-41_q026"}}""", true, "", "judging conv-41_q026 done, step 4, next waited for 0:12s")] // finished, the next not begun
+    [InlineData("question", "", true, "Data Explorer did not answer", "asking failed, step 4, Data Explorer did not answer")] // a step that failed says why
     public void APlayingRunSaysWhatEachStepIsDoing(string kind, string stages, bool finished, string error, string expected)
     {
         var at = new DateTimeOffset(2026, 11, 23, 10, 25, 0, TimeSpan.Zero);
         var step = new TrialStepRow { TrialId = "tr-1", StepNumber = 4, Kind = kind, StagesJson = stages, StartedAt = at, EndedAt = finished ? at : null, Error = error };
         Assert.Equal(expected, RunTable.StepLine(step, at.AddSeconds(12)));
+    }
+
+    // A playing run's box lists every step of its trials oldest first, each named for its memory, so the newest shows on top.
+    [Fact]
+    public void A_playing_runs_steps_are_listed_in_the_order_they_started()
+    {
+        var at = new DateTimeOffset(2026, 11, 23, 10, 25, 0, TimeSpan.Zero);
+        var run = new RunSummary("run-1", "LoCoMo", "tc-1", "Alex", at, null, TimeSpan.Zero, TrialStatuses.Running, 1, [new TrialRow { TrialId = "tr-1", MemoryType = "persistent" }]);
+        var steps = new Dictionary<string, TrialStepRow[]>
+        {
+            ["tr-1"] = [new TrialStepRow { TrialId = "tr-1", StepNumber = 2, Kind = "question", StartedAt = at.AddSeconds(30) }, new TrialStepRow { TrialId = "tr-1", StepNumber = 1, Kind = "loadHistory", StartedAt = at, EndedAt = at.AddSeconds(30) }]
+        };
+
+        Assert.Equal(["Persistent: loading history done, step 1, next waited for 0:12s", "Persistent: asking, step 2, elapsed 0:12s"], RunTable.StepLines(run, steps, at.AddSeconds(42)));
     }
 
     // A failed read of the runs says when they were last read, so a run shown as running is not taken for one that still is.

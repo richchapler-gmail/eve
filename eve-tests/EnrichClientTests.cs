@@ -1139,9 +1139,9 @@ public sealed class AnsweredWithoutMemoryTests
 
     // A heading pressed sorts by it ascending, pressed again descending, and each page is the next of the same order in Data Explorer.
     [Theory]
-    [InlineData(WordsColumn.Word, false, WordsColumn.Tag, WordsColumn.Tag, false, "| order by Tag asc, Entry asc")] // another heading starts ascending
-    [InlineData(WordsColumn.Tag, false, WordsColumn.Tag, WordsColumn.Tag, true, "| order by Tag desc, Entry asc")]  // the same heading reverses
-    [InlineData(WordsColumn.Tag, true, WordsColumn.Word, WordsColumn.Word, false, "| order by Entry asc")]          // back to the word, ascending
+    [InlineData(WordsColumn.Word, false, WordsColumn.Tag, WordsColumn.Tag, false, "| order by Tag asc, Letters desc, Entry asc")] // another heading starts ascending
+    [InlineData(WordsColumn.Tag, false, WordsColumn.Tag, WordsColumn.Tag, true, "| order by Tag desc, Letters desc, Entry asc")]  // the same heading reverses
+    [InlineData(WordsColumn.Tag, true, WordsColumn.Word, WordsColumn.Word, false, "| order by Letters desc, Entry asc")]          // back to the word, ascending
     public void AHeadingPressedSortsEveryMatch(WordsColumn current, bool descending, WordsColumn pressed, WordsColumn column, bool reversed, string order)
     {
         var next = LexiconWords.Press(current, descending, pressed);
@@ -1175,7 +1175,7 @@ public sealed class AnsweredWithoutMemoryTests
     {
         Assert.Equal(expected, LexiconWords.InGraph(turns));
         Assert.Equal(2, new WordSources("salt", "NOUN", "NOUN", "", "NOUN", "").Lexicons);
-        Assert.Contains("| order by Lexicons desc, Entry asc", LexiconWords.Query("", WordsColumn.Lexicons, descending: true), StringComparison.Ordinal);
+        Assert.Contains("| order by Lexicons desc, Letters desc, Entry asc", LexiconWords.Query("", WordsColumn.Lexicons, descending: true), StringComparison.Ordinal);
     }
 
     // An exclusion is kept lowercased, appended rather than updated, and drops out of the proposals once it stands.

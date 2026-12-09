@@ -201,9 +201,9 @@ public static class LexiconWords
         string direction = descending ? "desc" : "asc";
         string order = column switch
         {
-            WordsColumn.Tag => $"Tag {direction}, Entry asc",
-            WordsColumn.Lexicons => $"Lexicons {direction}, Entry asc",
-            _ => $"Entry {direction}"
+            WordsColumn.Tag => $"Tag {direction}, Letters desc, Entry asc",
+            WordsColumn.Lexicons => $"Lexicons {direction}, Letters desc, Entry asc",
+            _ => $"Letters desc, Entry {direction}"
         };
         int skip = Math.Max(page, 0) * PageSize;
         // A verb's turns are the edges it names, a noun's the nodes it is; Edges keeps its verb in Type.
@@ -213,7 +213,9 @@ public static class LexiconWords
             "\n| extend Turns = coalesce(Turns, 0)" + PartFilter(tags, lexicons ?? []);
         // Materialized, so the page and its total read one summary of every word rather than two; on a small cluster two ran out of memory.
         return $"let entries = materialize({Sources}{filter}\n{ByEntry}{graphed});\n" +
-               $"entries | order by {order} | serialize Row = row_number() | where Row > {skip} and Row <= {skip + PageSize}\n" +
+               // Words that begin with a letter come before punctuation and digits, so a page opens on words and not on runs of "!".
+               "entries | extend Letters = Entry matches regex \"^[[:alpha:]]\" " +
+               $"| order by {order} | serialize Row = row_number() | where Row > {skip} and Row <= {skip + PageSize}\n" +
                "| extend Total = toscalar(entries | count)";
     }
 
