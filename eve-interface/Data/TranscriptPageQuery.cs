@@ -65,6 +65,7 @@ TranscriptPage
 | extend PackedPrompt = iif(isempty(PackedPrompt), coalesce(SavedPackedPrompt, ''), PackedPrompt)
 | extend PackedPromptChars = strlen(PackedPrompt)
 | lookup kind=leftouter ({PageChunks}) on TurnId
+| lookup kind=leftouter ({PageEntities}) on TurnId
 | lookup kind=leftouter ({EveTables.Costs}
     | where Caller == '{CostCallers.Submit}' and isnotempty(TurnId)
     | summarize arg_max(Timestamp, InputTokens, CacheReadTokens, OutputTokens) by TurnId
@@ -73,7 +74,8 @@ TranscriptPage
 | project Timestamp, ConversationId, ExchangeId, TurnId, Prompt, Pasted, PackedPrompt, Response, PackerVersion, PackedPromptChars, UserDisplayName, UserId, PromptInterpretationKey, Model, Channel, Analyze,
     AppVersion, Source, PromptToAnswerMs, TimingSpans, BeforeTheClock, InputTokens, CacheReadTokens, OutputTokens,
     PromptSummary, ResponseSummary, PromptVector, ResponseVector, PromptSummaryVector, ResponseSummaryVector,
-    PromptVectorStart, ResponseVectorStart, PromptSummaryVectorStart, ResponseSummaryVectorStart, SummarizedAt, PromptChunks, ResponseChunks, TurnSummary, PackedPromptAt";
+    PromptVectorStart, ResponseVectorStart, PromptSummaryVectorStart, ResponseSummaryVectorStart, SummarizedAt, PromptChunks, ResponseChunks, TurnSummary, PackedPromptAt,
+    PromptEntities, ResponseEntities";
     }
 
     // A turn whose row has no Packed Prompt, as a claude.ai turn's never does, shows what enrich_prompt kept for the same person in the half hour
@@ -97,6 +99,17 @@ TranscriptPage
     | summarize PromptChunks = make_list_if(Item, Author == '{TranscriptLanes.UserSummaryAuthor}'),
         ResponseChunks = make_list_if(Item, Author == '{TranscriptLanes.EveSummaryAuthor}'),
         TurnSummary = take_anyif(Chunk, Author == '{TranscriptLanes.TurnSummaryAuthor}') by TurnId = TranscriptId";
+
+    // Each page turn's nouns and places, the person's and eve's apart, each with where its vector stood: already in the cache before the turn,
+    // made for it, or missing, as when the Event Hub refused it.
+    private static readonly string PageEntities = $@"{EveTables.TranscriptEntities}
+    | where TranscriptId in ((TranscriptPage | project TurnId)) and Author in ('{TranscriptLanes.UserAuthor}', '{TranscriptLanes.EveAuthor}')
+    | summarize Said = min(Created) by TranscriptId, Author, Entity, Kind
+    | join kind=leftouter ({EveTables.EntityVectors} | summarize Vectored = min(Created) by Entity) on Entity
+    | extend Cache = case(isnull(Vectored), '{TranscriptEntities.Missing}', Vectored < Said, '{TranscriptEntities.Cached}', '{TranscriptEntities.Embedded}')
+    | extend Item = bag_pack('Entity', Entity, 'Kind', Kind, 'Cache', Cache)
+    | summarize PromptEntities = make_list_if(Item, Author == '{TranscriptLanes.UserAuthor}'),
+        ResponseEntities = make_list_if(Item, Author == '{TranscriptLanes.EveAuthor}') by TurnId = TranscriptId";
 
     // A vector's first two numbers as the Cache page shows them, empty where there is no vector.
     private static string VectorStart(string column)

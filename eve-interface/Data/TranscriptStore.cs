@@ -197,6 +197,8 @@ public sealed class TranscriptStore
                 PromptChunks = Chunks.Read(row.Raw("PromptChunks")),
                 TurnSummary = row.Text("TurnSummary") ?? string.Empty,
                 ResponseChunks = Chunks.Read(row.Raw("ResponseChunks")),
+                PromptEntities = TranscriptEntities.ReadShown(row.Raw("PromptEntities")),
+                ResponseEntities = TranscriptEntities.ReadShown(row.Raw("ResponseEntities")),
                 PromptSummary = row.Text("PromptSummary") ?? string.Empty,
                 ResponseSummary = row.Text("ResponseSummary") ?? string.Empty,
                 Vectors = new TranscriptVectors(WholeOrNull(row.Number("PromptVector")), WholeOrNull(row.Number("ResponseVector")),
@@ -299,6 +301,10 @@ public sealed record TranscriptExchange(
     // The whole turn restated in one line, "Asked: … Answered: …"; empty for a turn from before summaries.
     public string TurnSummary { get; init; } = string.Empty;
     public IReadOnlyList<ChunkShown> ResponseChunks { get; init; } = [];
+
+    // Each side's nouns and places from TranscriptEntities, with whether each one's vector was cached, embedded for the turn, or missing.
+    public IReadOnlyList<ChunkShown> PromptEntities { get; init; } = [];
+    public IReadOnlyList<ChunkShown> ResponseEntities { get; init; } = [];
 
     // A turn this young with no summary is still being summarized; one older was never sent, or failed.
     public static readonly TimeSpan StillSummarizing = TimeSpan.FromMinutes(5);

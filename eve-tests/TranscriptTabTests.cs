@@ -208,6 +208,26 @@ public sealed class TranscriptTabTests
     public void APagesChunksReadInTheirPlaceOrder(string json, string expected)
         => Assert.Equal(expected, string.Join("|", maas.Data.Chunks.Read(json).Select(chunk => chunk.Chunk)));
 
+    // A turn's nouns and places read as pills, nouns before places, each saying whether its vector was cached, made for the turn, or missing.
+    [Theory]
+    [InlineData("""[{"Entity":"Ohio","Kind":"Location","Cache":"embedded"},{"Entity":"squirrel","Kind":"Noun","Cache":"missing"},{"Entity":"backyard","Kind":"Noun","Cache":"cached"}]""",
+        "noun backyard, cached|noun squirrel, missing|place Ohio, embedded")] // nouns first, alphabetical, then places
+    [InlineData("", "")] // a turn with no nouns or places
+    [InlineData("not json", "")] // a cell that cannot be read
+    public void A_turns_nouns_and_places_say_whether_their_vectors_were_cached(string json, string expected)
+        => Assert.Equal(expected, string.Join("|", maas.Data.TranscriptEntities.ReadShown(json).Select(entity => $"{entity.Kind} {entity.Chunk}")));
+
+    // The page reads each turn's nouns and places with their vectors' standing, for the page's turns only, the person's and eve's apart.
+    [Fact]
+    public void The_page_reads_each_turns_entities_with_their_cache()
+    {
+        string query = maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 50);
+
+        Assert.Contains("| where TranscriptId in ((TranscriptPage | project TurnId)) and Author in ('User', 'Eve')", query);
+        Assert.Contains("Vectored < Said, 'cached', 'embedded'", query);
+        Assert.Contains("PromptEntities, ResponseEntities", query);
+    }
+
     // The page reads each turn's chunks from Chunks for the page's turns only, after the page is cut, each from its last summarizing.
     [Fact]
     public void ThePageReadsEachTurnsChunks()

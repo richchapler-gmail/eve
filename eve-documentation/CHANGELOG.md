@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1210 · Transcript shows each turn's nouns and places, and whether each was cached
+
+Transcript showed a turn's summary and chunks but not the nouns and places recall finds it by. Under Prompt and under Response, before the summary, an Entities row now shows each noun and place found in that text as a pill, nouns before places, each saying whether its vector was already in the cache before the turn, embedded for it, or missing, as when the Event Hub refused it; the hover says what each means (Data/TranscriptPageQuery, Data/TranscriptEntities, Data/TranscriptStore, TranscriptRow, MainWindow.xaml). Found today: the squirrel turn's 80 vectors were refused by an Event Hub throttled by a trial's history load, so its row will read missing. Deploy All: no. Tests 2,970 to 2,974, green on GitHub.
+Substrate: Azure and Data Explorer unchanged; code about +90 lines in eve-interface.
+
 ### 2026-12-09 · Build 1.2026.1209.1202 · StepsBox as tall as its steps, and no box in a box on a run's card
 
 A follow-up on 1.2026.1209.1148. A playing run's StepsBox stood at its full height with one line in it, and drew its own border inside the card's white frame. StepsBox is now as tall as its lines up to its ceiling, and Framed set false draws no second border where it already sits in a frame (Controls/StepsBox, MainWindow.RunReview). BACKLOG gains Load history saying late, not refused, when `.show ingestion failures` holds nothing. Deploy All: no. Tests 2,970, unchanged.
