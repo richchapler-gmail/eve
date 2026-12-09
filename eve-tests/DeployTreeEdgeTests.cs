@@ -177,6 +177,9 @@ public sealed class DeployTreeEdgeTests
     [InlineData("data-factory-costs-pipeline", "role-assignment-data-factory-key-vault", true)] // and reads the admin key as the factory
     [InlineData("data-factory-costs-pipeline", "data-explorer-table-azurecosts", true)] // and appends to the table it captures into
     [InlineData("data-factory-costs-pipeline", "azure-anthropic-admin-key", false)] // the optional key never holds the capture back
+    [InlineData("data-factory-fold-pipeline", FactoryDataExplorer, true)] // the fold replaces SilverChunks as the factory, which needs its admin role
+    [InlineData("data-factory-fold-pipeline", "data-explorer-function-__fold_chunks", true)] // and calls the function that folds
+    [InlineData("data-factory-fold-pipeline", "data-explorer-table-silverchunks", true)] // into the table it replaces
     [InlineData("data-factory-trial-pipeline", "azure-call-handler-code", true)] // the job advances through evaluate-run-step, which the code publishes
     [InlineData("data-factory-trial-pipeline", FactoryCallHandler, true)] // and calls it as the factory, which needs the invoke role
     [InlineData("data-factory-trial-pipeline", "data-explorer-table-trialsteps", true)] // and the function writes each step to a table that exists

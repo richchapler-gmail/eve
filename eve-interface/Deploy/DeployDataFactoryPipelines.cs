@@ -142,6 +142,57 @@ internal static class DeployDataFactoryPipelines
         return explained;
     }
 
+    // A pipeline and its schedule written by the factory's template. The factory will not update a started trigger, so a running one is stopped
+    // for the write; every one is started after it, since each schedule is a standing decision, and a failed write starts the old one again.
+    public static async Task<DataFactoryTrigger?> WriteWithTriggerAsync(
+        HttpClient http,
+        string factoryId,
+        string triggerName,
+        string pipelineParameter,
+        string content,
+        Func<DataFactoryTrigger?, Dictionary<string, JsonNode?>> triggerParameters,
+        string deploymentName,
+        string standingDecision,
+        string queryUri,
+        string databaseName,
+        DeployContext context,
+        IDeployStepLog log,
+        CancellationToken cancellationToken)
+    {
+        var before = await ReadTriggerAsync(http, factoryId, triggerName, cancellationToken);
+
+        log.Detail(before is null
+            ? $"there is no {triggerName} yet, so one is created and STARTED: {standingDecision} is a standing decision"
+            : $"{triggerName} reads {before.RuntimeState ?? "state unknown"} and is STARTED after the write: {standingDecision} is a standing decision");
+
+        if (DataFactoryTriggerRules.StopBeforeWrite(before))
+        {
+            log.Step($"Stopping {triggerName} for the update");
+            await SetTriggerAsync(http, factoryId, triggerName, start: false, log, cancellationToken);
+        }
+
+        var parameters = DeployAzureDataFactory.TemplateParameters(context, queryUri, databaseName);
+        parameters[pipelineParameter] = JsonNode.Parse(content)!["properties"]!.DeepClone();
+
+        foreach (var (name, value) in triggerParameters(before))
+            parameters[name] = value;
+
+        try
+        {
+            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.TemplateResource), parameters);
+            await ArmTemplateDeployment.DeployAsync(http, context, deploymentName, body, TimeSpan.FromMinutes(15), log, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && before?.IsStarted == true)
+        {
+            log.Error($"the template did not deploy ({ex.Message.Split('\n')[0].Trim()}); starting {triggerName} again on the definition it already had");
+            await SetTriggerAsync(http, factoryId, triggerName, start: true, log, cancellationToken);
+            throw;
+        }
+
+        log.Step($"Starting {triggerName}");
+        return await SetTriggerAsync(http, factoryId, triggerName, start: true, log, cancellationToken);
+    }
+
     public static string PipelineUri(string factoryId, string pipelineName)
         => $"{DeployArm.BaseUri}{factoryId}/pipelines/{pipelineName}?api-version={ApiVersion}";
 
@@ -447,6 +498,17 @@ public static class DataFactoryTriggerRules
 
         var today = now.UtcDateTime.Date.AddHours(CostsCaptureHourUtc);
         return (today > now.UtcDateTime ? today : today.AddDays(1)).ToString(TimeFormat, CultureInfo.InvariantCulture);
+    }
+
+    // An existing start is kept; a new one is the next whole hour, so the first run is never in the past and the runs land on the hour.
+    public static string HourlyStartTime(DataFactoryTrigger? existing, DateTimeOffset now)
+    {
+        if (existing?.StartTime is { Length: > 0 } kept
+            && DateTimeOffset.TryParse(kept, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed))
+            return parsed.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
+
+        var hour = now.UtcDateTime.Date.AddHours(now.UtcDateTime.Hour);
+        return hour.AddHours(1).ToString(TimeFormat, CultureInfo.InvariantCulture);
     }
 
     // Ten years out, so expiry is a decision somebody makes and not a silent stop.

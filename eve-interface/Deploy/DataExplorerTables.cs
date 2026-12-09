@@ -191,6 +191,7 @@ public static class DataExplorerTables
             [
                 ($"declaring {TranscriptQueryFunction.Name}", TranscriptQueryFunction.Command)
             ]),
+            Function(ChunkFolding.FunctionName, [($"declaring {ChunkFolding.FunctionName}", ChunkFolding.FunctionCommand)]),
             Function(EmbeddingFunction.Name,
             [
                 ($"admitting {foundryAccountName} in the callout policy", EmbeddingFunction.CalloutPolicyCommand(foundryAccountName)),
@@ -209,7 +210,7 @@ public static class DataExplorerTables
     public static string LexiconRowsLine(string count) => $"{count} rows, loaded by Import on Sources";
 
     // The names of the functions, which do not depend on the Foundry account, for building the rows before any deployment is known.
-    public static IReadOnlyList<string> FunctionNames() => [LexiconFunction, LocationsFunction, InstructionTable.InForceFunction, TextCache.CheckFunction, ParserFunction, NounParserFunction, GeoNamesLocations.ParserFunction, GeoNamesLocations.LookupFunction, RowParserFunction, CompoundsFunction, TriplesFunction, TranscriptQueryFunction.Name, EmbeddingFunction.Name];
+    public static IReadOnlyList<string> FunctionNames() => [LexiconFunction, LocationsFunction, InstructionTable.InForceFunction, TextCache.CheckFunction, ParserFunction, NounParserFunction, GeoNamesLocations.ParserFunction, GeoNamesLocations.LookupFunction, RowParserFunction, CompoundsFunction, TriplesFunction, TranscriptQueryFunction.Name, ChunkFolding.FunctionName, EmbeddingFunction.Name];
 
     // The tables whose script commands read this one while this one's read them.
     private static IReadOnlyList<string> Partners(string name, IReadOnlyList<(string Owner, string Command)> script)

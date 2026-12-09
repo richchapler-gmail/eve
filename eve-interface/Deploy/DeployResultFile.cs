@@ -85,6 +85,7 @@ public static class DeployResultFile
             // The factory and its pipelines.
             ["dataFactoryName"] = Name(DeployAzureDataFactory.StepId, "dataFactoryName", context.DataFactoryName),
             ["dataFactoryCostsPipelineName"] = Name(DeployDataFactoryCostsPipeline.StepId, "dataFactoryCostsPipelineName", DeployDataFactoryCostsPipeline.PipelineName(context)),
+            ["dataFactoryFoldPipelineName"] = Name(DeployDataFactoryFoldPipeline.StepId, "dataFactoryFoldPipelineName", DeployDataFactoryFoldPipeline.PipelineName(context)),
             ["dataFactoryTrialPipelineName"] = Name(DeployDataFactoryTrialPipeline.StepId, "dataFactoryTrialPipelineName", DeployDataFactoryTrialPipeline.PipelineName(context)),
 
             // Named here because the Deploy page reads it back to say what it is connected to.

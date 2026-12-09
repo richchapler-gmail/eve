@@ -94,11 +94,12 @@
     {"id": "role-assignment-data-explorer-event-hub", "title": "Role Assignment Data Explorer Event Hub", "parent": "azure-data-explorer", "resourceType": "Role Assignment (Data Explorer)", "description": "Grants the Data Explorer's managed identity the roles this manifest declares on Event Hub under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Explorer", "Azure Event Hub"], "requiredBy": ["Data Explorer Event Hub Connection"], "roleAssignment": {"grantee": "data-explorer-identity", "resource": "Event Hub"}},
     {"id": "data-explorer-event-hub-connection", "title": "Data Explorer Event Hub Connection", "parent": "azure-data-explorer", "resourceType": "Data Connection", "description": "Creates the data connection that reads the records hub through its own consumer group into EventHubRecords, as the cluster's identity, which Role Assignment Data Explorer Event Hub grants.", "alsoRequires": ["Azure Event Hub", "EventHubRecords"]},
     {"id": "azure-data-factory", "title": "Azure Data Factory", "parent": "azure-permanent-resource-group", "resourceType": "Data Factory (Costs and Trials)", "description": "Creates the Data Factory the cost capture and the trial pipeline run in, with a system-assigned identity, and the Azure Data Explorer linked service and dataset its pipelines reach the database through as that identity, from an ARM template.", "alsoRequires": ["Azure Data Explorer"]},
-    {"id": "role-assignment-data-factory-data-explorer", "title": "Role Assignment Data Factory Data Explorer", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Data Explorer under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Azure Data Explorer"], "requiredBy": ["Data Factory Costs Pipeline", "Data Factory Trial Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Data Explorer"}},
+    {"id": "role-assignment-data-factory-data-explorer", "title": "Role Assignment Data Factory Data Explorer", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Data Explorer under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Azure Data Explorer"], "requiredBy": ["Data Factory Costs Pipeline", "Data Factory Fold Pipeline", "Data Factory Trial Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Data Explorer"}},
     {"id": "role-assignment-data-factory-call-handler", "title": "Role Assignment Data Factory Call Handler", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Call Handler under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Azure Application Registration"], "requiredBy": ["Data Factory Trial Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Call Handler"}},
     {"id": "role-assignment-data-factory-resource-group", "title": "Role Assignment Data Factory Resource Group", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Resource Group under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Azure Resource Group"], "requiredBy": ["Data Factory Costs Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Resource Group"}},
     {"id": "role-assignment-data-factory-key-vault", "title": "Role Assignment Data Factory Key Vault", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Key Vault under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Key Vault"], "requiredBy": ["Data Factory Costs Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Key Vault"}},
     {"id": "data-factory-costs-pipeline", "title": "Data Factory Costs Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Costs)", "description": "Deploys the costs pipeline and its daily trigger into the Data Factory from the ARM template. Two independent branches: Azure's cost from Cost Management for the resource group into AzureCosts, and Anthropic's cost report, read with the admin key from the Key Vault, into AnthropicCosts. Proved by one real capture of the last week, which costs one Cost Management query. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Resource Group", "Role Assignment Data Factory Key Vault", "AzureCosts", "AnthropicCosts"]},
+    {"id": "data-factory-fold-pipeline", "title": "Data Factory Fold Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Fold)", "description": "Deploys the fold pipeline and its hourly trigger into the Data Factory from the ARM template. One command, as the factory's identity: SilverChunks replaced by what __fold_chunks returns, the Bronze chunks written since the last fold joined to the Silver chunk each matches and the rest folded into at most 3 new Silver chunks. Proved by one real fold. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped; the Chunks page's Fold chunks starts a run of the same pipeline.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "__fold_chunks", "Chunks", "SilverChunks"]},
     {"id": "data-factory-trial-pipeline", "title": "Data Factory Trial Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Trial)", "description": "Deploys the trial pipeline into the Data Factory from the ARM template, with no trigger: the Evaluations tab starts one run of it per trial. An Until loop calls evaluate-start-trial in the function app as the factory's identity until the trial is ready, then a second calls evaluate-run-step, which performs the trial's next step, or finishes it and hands on the next, and says how long to wait, until it says the trial is done. Proved by one run for a run id no Trials row names, which plays nothing.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Call Handler", "Call Handler Code", "Runs", "Trials", "TrialSteps", "Judgments"]},
     {"id": "role-assignment-you-data-factory", "title": "Role Assignment You Data Factory", "parent": "azure-data-factory", "resourceType": "Role Assignment (You)", "description": "Grants you, the signed-in person, the roles this manifest declares on Data Factory under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Data Factory"}},
     {"id": "azure-api-management", "title": "Azure API Management", "parent": "azure-permanent-resource-group", "resourceType": "API Management Service", "description": "Creates the API Management gateway, Developer tier, the cheapest that carries API Management's MCP server features, from an ARM template, with a system-assigned identity it calls the function app as. A new one takes 30 to 40 minutes to create and activate."},
@@ -549,7 +550,8 @@
         {"principal": "call-handler-identity", "principalForm": "object-id", "role": "admins", "scope": "self", "mechanism": "kusto", "grantedBy": "role-assignment-call-handler-data-explorer", "reason": "the shared purge functions and a trial's purge step empty tables in the function app, and clearing NodeFirstAndLastSeen writes the view's hidden backing table, which only database admin reaches; eve-documentation/DECISIONS.md#decision-a-trial-purge-step-runs-the-shared-purge-in-process"},
         {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Contributor", "scope": "self", "grantedBy": "role-assignment-call-handler-data-explorer", "reason": "the Prepare function reads the cluster's state and asks a stopped cluster to start as the function app's own identity, which needs Microsoft.Kusto/clusters/start/action on the cluster; no narrower built-in role carrying that action was found, so Contributor is scoped to this cluster alone"},
         {"principal": "data-factory-identity", "principalForm": "object-id", "role": "viewers", "scope": "self", "mechanism": "kusto", "grantedBy": "role-assignment-data-factory-data-explorer", "reason": "the pipelines' Kusto commands run as the Data Factory's own identity, and a new identity inherits no database access"},
-        {"principal": "data-factory-identity", "principalForm": "object-id", "role": "ingestors", "scope": "self", "mechanism": "kusto", "grantedBy": "role-assignment-data-factory-data-explorer", "reason": "the costs pipeline appends its AzureCosts and AnthropicCosts rows, and the trial pipeline records a failed trial, as the Data Factory's identity; ingestors grants ingestion without query, so both roles are required, and it covers .append on every table so the cost tables need no grant of their own"}
+        {"principal": "data-factory-identity", "principalForm": "object-id", "role": "ingestors", "scope": "self", "mechanism": "kusto", "grantedBy": "role-assignment-data-factory-data-explorer", "reason": "the costs pipeline appends its AzureCosts and AnthropicCosts rows, and the trial pipeline records a failed trial, as the Data Factory's identity; ingestors grants ingestion without query, so both roles are required, and it covers .append on every table so the cost tables need no grant of their own"},
+        {"principal": "data-factory-identity", "principalForm": "object-id", "role": "admins", "scope": "self", "mechanism": "kusto", "grantedBy": "role-assignment-data-factory-data-explorer", "reason": "the fold pipeline replaces SilverChunks with .set-or-replace, which Data Explorer allows only a table admin; the grant mechanism grants by database, so the factory holds database admin, broader than the one table it replaces"}
       ]
     },
     {
@@ -697,6 +699,86 @@
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because this trigger must run the capture and only the capture; a second pipeline on it would run once a day with nothing asked of it"
+        }
+      ],
+      "grants": []
+    },
+    {
+      "id": "data-factory-fold-pipeline",
+      "name": "{permanentPrefix}pipeline_fold",
+      "type": "Microsoft.DataFactory/factories/pipelines",
+      "apiVersion": "2018-06-01",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "THE HOURLY FOLD, in the Data Factory: eve-documentation/DECISIONS.md#decision-silver-chunks-fold-hourly-a-few-at-a-time-in-the-data-factory.",
+        "One AzureDataExplorerCommand: .set-or-replace SilverChunks <| __fold_chunks(). The Bronze chunks written since the newest Folded join the Silver chunk they match, and the rest fold into at most 3 new Silver chunks a run.",
+        "Its trigger, {permanentPrefix}trigger_fold, runs it every hour; the deploy starts it after every write, a stopped one included. One run at a time."
+      ],
+      "settings": [
+        {
+          "path": "activity.names",
+          "kind": "required",
+          "expected": "Fold chunks",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because this is the declaration of what the fold consists of; an activity added beside it runs every hour with nothing asking for it"
+        },
+        {
+          "path": "activity.type",
+          "kind": "required",
+          "expected": "AzureDataExplorerCommand",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the fold is one Data Explorer command and nothing else; a Web call or a copy in its place does other work under the same name"
+        },
+        {
+          "path": "activity.linkedService",
+          "kind": "required",
+          "expected": "{permanentPrefix}linkedservice_dataexplorer",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the command must run through the one linked service that signs in as the factory's identity, the identity granted admin to replace SilverChunks"
+        },
+        {
+          "path": "trigger.type",
+          "kind": "required",
+          "expected": "ScheduleTrigger",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because only a schedule trigger runs the fold on a clock; a tumbling-window trigger would run every missed hour at once after a pause"
+        },
+        {
+          "path": "trigger.frequency",
+          "kind": "required",
+          "expected": "Hour",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the owner chose hourly, a few new Silver chunks at a time, so a run's cost stays small"
+        },
+        {
+          "path": "trigger.interval",
+          "kind": "required",
+          "expected": "1",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the cap of new Silver chunks a run is sized for a run every hour"
+        },
+        {
+          "path": "trigger.timeZone",
+          "kind": "required",
+          "expected": "UTC",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the factory requires the Z suffix on a UTC start, and a local zone would skip or repeat an hour twice a year"
+        },
+        {
+          "path": "trigger.pipeline",
+          "kind": "required",
+          "expected": "{permanentPrefix}pipeline_fold",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because this trigger must run the fold and only the fold"
         }
       ],
       "grants": []

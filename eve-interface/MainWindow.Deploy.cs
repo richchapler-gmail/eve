@@ -258,6 +258,7 @@ public sealed partial class MainWindow
             [DeployModelRates.StepId] = () => new DeployModelRates(GetDeployCredential),
             ["azure-data-factory"] = () => new DeployAzureDataFactory(GetDeployCredential),
             ["data-factory-costs-pipeline"] = () => new DeployDataFactoryCostsPipeline(GetDeployCredential),
+            ["data-factory-fold-pipeline"] = () => new DeployDataFactoryFoldPipeline(GetDeployCredential),
             [DeployDataFactoryTrialPipeline.StepId] = () => new DeployDataFactoryTrialPipeline(GetDeployCredential),
             [DeployDataExplorerSchema.StepId] = () => new DeployDataExplorerSchema(GetDeployCredential),
             ["azure-event-hub"] = () => new DeployAzureEventHub(GetDeployCredential),

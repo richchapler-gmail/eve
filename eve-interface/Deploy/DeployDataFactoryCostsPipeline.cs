@@ -145,7 +145,9 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
             string? existing = await DeployDataFactoryPipelines.ReadAsync(http, DeployDataFactoryPipelines.PipelineUri(factoryId, pipelineName), cancellationToken);
             bool definitionChanged = !DataFactoryPipelinePublication.Covers(existing, content);
 
-            var trigger = await WriteWithTriggerAsync(http, factoryId, triggerName, content, queryUri, databaseName, context, log, cancellationToken);
+            var trigger = await DeployDataFactoryPipelines.WriteWithTriggerAsync(
+                http, factoryId, triggerName, "costsPipeline", content, before => TriggerParameters(before, DateTimeOffset.UtcNow),
+                $"{context.DataFactoryName}-pipeline-costs", "capturing cost daily", queryUri, databaseName, context, log, cancellationToken);
 
             bool? adminKeySet = await DeployAnthropicAdminKey.IsSetAsync(http, context, cancellationToken);
             await ProveAsync(http, factoryId, pipelineName, definitionChanged, adminKeySet == false, log, cancellationToken);
@@ -181,53 +183,6 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
             log.Error($"The costs pipeline {pipelineName} failed: {ex.Message}");
             return DeployStepResult.Failed(ex.Message);
         }
-    }
-
-    // The factory will not update a started trigger, so a running one is stopped for the write; every one is started after it, because capturing cost daily is the owner's standing
-    // decision.
-    private static async Task<DataFactoryTrigger?> WriteWithTriggerAsync(
-        HttpClient http,
-        string factoryId,
-        string triggerName,
-        string content,
-        string queryUri,
-        string databaseName,
-        DeployContext context,
-        IDeployStepLog log,
-        CancellationToken cancellationToken)
-    {
-        var before = await DeployDataFactoryPipelines.ReadTriggerAsync(http, factoryId, triggerName, cancellationToken);
-
-        log.Detail(before is null
-            ? "there is no costs trigger yet, so one is created and STARTED: capturing cost daily is a standing decision"
-            : $"the costs trigger reads {before.RuntimeState ?? "state unknown"} and is STARTED after the write: capturing cost daily is a standing decision");
-
-        if (DataFactoryTriggerRules.StopBeforeWrite(before))
-        {
-            log.Step($"Stopping {triggerName} for the update");
-            await DeployDataFactoryPipelines.SetTriggerAsync(http, factoryId, triggerName, start: false, log, cancellationToken);
-        }
-
-        var parameters = DeployAzureDataFactory.TemplateParameters(context, queryUri, databaseName);
-        parameters["costsPipeline"] = JsonNode.Parse(content)!["properties"]!.DeepClone();
-
-        foreach (var (name, value) in TriggerParameters(before, DateTimeOffset.UtcNow))
-            parameters[name] = value;
-
-        try
-        {
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.TemplateResource), parameters);
-            await ArmTemplateDeployment.DeployAsync(http, context, $"{context.DataFactoryName}-pipeline-costs", body, TimeSpan.FromMinutes(15), log, cancellationToken);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException && before?.IsStarted == true)
-        {
-            log.Error($"the template did not deploy ({ex.Message.Split('\n')[0].Trim()}); starting {triggerName} again on the definition it already had");
-            await DeployDataFactoryPipelines.SetTriggerAsync(http, factoryId, triggerName, start: true, log, cancellationToken);
-            throw;
-        }
-
-        log.Step($"Starting {triggerName}");
-        return await DeployDataFactoryPipelines.SetTriggerAsync(http, factoryId, triggerName, start: true, log, cancellationToken);
     }
 
     // One real capture with the pipeline's defaults: one Cost Management query for the last week, one admin key read and one cost report request, appending what they return.

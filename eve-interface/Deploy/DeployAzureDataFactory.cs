@@ -63,6 +63,8 @@ public sealed class DeployAzureDataFactory : IDeployStep
         ["dataExplorerDatabase"] = databaseName,
         ["costsPipelineName"] = DeployDataFactoryCostsPipeline.PipelineName(context),
         ["costsTriggerName"] = DeployDataFactoryCostsPipeline.TriggerName(context),
+        ["foldPipelineName"] = DeployDataFactoryFoldPipeline.PipelineName(context),
+        ["foldTriggerName"] = DeployDataFactoryFoldPipeline.TriggerName(context),
         ["trialPipelineName"] = DeployDataFactoryTrialPipeline.PipelineName(context)
     };
 

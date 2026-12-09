@@ -407,6 +407,45 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.False(call.TryGetProperty("authentication", out _));
     }
 
+    // ---- the fold pipeline and its hourly trigger ----------------------------------------------------
+
+    // The fold is one command through the factory's linked service, one run at a time, replacing Silver with what __fold_chunks returns.
+    [Fact]
+    public void TheFoldPipelineIsOneCommandOneRunAtATime()
+    {
+        string content = DataFactoryPipelinePublication.BuildFoldContent(DeployDataFactoryFoldPipeline.Settings(DeployContexts.Create()));
+        var activities = DataFactoryPipelinePublication.ActivitiesIn(content);
+
+        Assert.Equal([(DataFactoryPipelinePublication.FoldChunksActivity, DataFactoryPipelinePublication.CommandActivityType, "evelinkedservice_dataexplorer")],
+            activities.Select(activity => (activity.Name, activity.Type, activity.Reference)));
+        using var document = JsonDocument.Parse(content);
+        Assert.Equal(1, document.RootElement.GetProperty("properties").GetProperty("concurrency").GetInt32());
+        Assert.Equal($".set-or-replace SilverChunks <| {ChunkFolding.FunctionName}()",
+            document.RootElement.GetProperty("properties").GetProperty("activities")[0].GetProperty("typeProperties").GetProperty("command").GetString());
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkFolding.Body));
+    }
+
+    // The hourly trigger keeps the start it has, so a redeploy does not move it, and a new one starts on the next whole hour.
+    [Theory]
+    [InlineData(null, "2026-12-09T21:14:30Z", "2026-12-09T22:00:00Z")] // a new trigger: the next whole hour
+    [InlineData("2026-12-01T03:00:00Z", "2026-12-09T21:14:30Z", "2026-12-01T03:00:00Z")] // an existing start is kept
+    public void TheFoldTriggerStartsOnTheNextWholeHour(string? existingStart, string now, string expected)
+    {
+        var existing = existingStart is null ? null : new DataFactoryTrigger("Started", "ScheduleTrigger", "Hour", 1, "UTC", existingStart, null);
+
+        Assert.Equal(expected, DataFactoryTriggerRules.HourlyStartTime(existing, DateTimeOffset.Parse(now, System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    // The template is sent the manifest's hourly recurrence, so the trigger the factory holds is the one the probe compares against.
+    [Fact]
+    public void TheFoldTriggerIsSentTheDeclaredHourlyRecurrence()
+    {
+        var parameters = DeployDataFactoryFoldPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-09T21:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Equal(("Hour", 1, "UTC", "2026-12-09T22:00:00Z"),
+            (parameters["foldTriggerFrequency"]!.GetValue<string>(), parameters["foldTriggerInterval"]!.GetValue<int>(), parameters["foldTriggerTimeZone"]!.GetValue<string>(), parameters["foldTriggerStartTime"]!.GetValue<string>()));
+    }
+
     // ---- helpers -----------------------------------------------------------------------------------
 
     // One costs activity by name, looking inside each check's two outcomes too.
@@ -725,6 +764,7 @@ public sealed class ProvingRunGuardTests
     private static IEnumerable<(string Pipeline, string Content)> Definitions()
     {
         yield return ("evepipeline_costs", DataFactoryPipelinePublication.BuildCostsContent(DeployDataFactoryCostsPipeline.Settings(DeployContexts.Create())));
+        yield return ("evepipeline_fold", DataFactoryPipelinePublication.BuildFoldContent(DeployDataFactoryFoldPipeline.Settings(DeployContexts.Create())));
         yield return ("evepipeline_trial", DataFactoryPipelinePublication.BuildTrialContent(
             DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunctionapp.azurewebsites.net", "client-id")));
     }

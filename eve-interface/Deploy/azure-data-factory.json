@@ -19,6 +19,14 @@
     "costsTriggerTimeZone": { "type": "string", "defaultValue": "UTC" },
     "costsTriggerStartTime": { "type": "string", "defaultValue": "" },
     "costsTriggerEndTime": { "type": "string", "defaultValue": "" },
+    "foldPipelineName": { "type": "string" },
+    "foldPipeline": { "type": "object", "defaultValue": {} },
+    "foldTriggerName": { "type": "string" },
+    "foldTriggerFrequency": { "type": "string", "defaultValue": "Hour" },
+    "foldTriggerInterval": { "type": "int", "defaultValue": 1 },
+    "foldTriggerTimeZone": { "type": "string", "defaultValue": "UTC" },
+    "foldTriggerStartTime": { "type": "string", "defaultValue": "" },
+    "foldTriggerEndTime": { "type": "string", "defaultValue": "" },
     "trialPipelineName": { "type": "string" },
     "trialPipeline": { "type": "object", "defaultValue": {} }
   },
@@ -100,6 +108,45 @@
         }
       },
       "dependsOn": [ "[resourceId('Microsoft.DataFactory/factories/pipelines', parameters('factoryName'), parameters('costsPipelineName'))]" ]
+    },
+    {
+      "condition": "[not(empty(parameters('foldPipeline')))]",
+      "type": "Microsoft.DataFactory/factories/pipelines",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', parameters('factoryName'), parameters('foldPipelineName'))]",
+      "properties": "[parameters('foldPipeline')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories/linkedservices', parameters('factoryName'), parameters('linkedServiceName'))]"
+      ]
+    },
+    {
+      "condition": "[not(empty(parameters('foldPipeline')))]",
+      "type": "Microsoft.DataFactory/factories/triggers",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', parameters('factoryName'), parameters('foldTriggerName'))]",
+      "properties": {
+        "type": "ScheduleTrigger",
+        "description": "The hourly fold of Bronze chunks into Silver. Created started, because folding hourly is a standing decision; a person may stop it and a deploy starts it again.",
+        "pipelines": [
+          {
+            "pipelineReference": {
+              "referenceName": "[parameters('foldPipelineName')]",
+              "type": "PipelineReference"
+            },
+            "parameters": {}
+          }
+        ],
+        "typeProperties": {
+          "recurrence": {
+            "frequency": "[parameters('foldTriggerFrequency')]",
+            "interval": "[parameters('foldTriggerInterval')]",
+            "startTime": "[parameters('foldTriggerStartTime')]",
+            "endTime": "[parameters('foldTriggerEndTime')]",
+            "timeZone": "[parameters('foldTriggerTimeZone')]"
+          }
+        }
+      },
+      "dependsOn": [ "[resourceId('Microsoft.DataFactory/factories/pipelines', parameters('factoryName'), parameters('foldPipelineName'))]" ]
     },
     {
       "condition": "[not(empty(parameters('trialPipeline')))]",
