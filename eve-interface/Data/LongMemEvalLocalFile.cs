@@ -15,8 +15,30 @@ public sealed record LongMemEvalLocalFile(string Revision, long Bytes, int Quest
 // eve-documentation/DECISIONS.md#decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions
 public static class LongMemEvalLocalFiles
 {
-    // In the temp folder, because Windows redirects a packaged app's AppData\Local writes into the package where nobody finds them, and temp it does not.
-    public static string DefaultFolder => Path.Combine(Path.GetTempPath(), "LongMemEval");
+    // In the temp folder, because Windows redirects a packaged app's AppData\Local writes into the package where nobody finds them, and temp it does not;
+    // named for what it holds, every source MaaS downloads: the benchmarks' sets, the lexicons and GeoNames, each under its own name.
+    public static string DefaultFolder => Path.Combine(Path.GetTempPath(), "maas-downloads");
+
+    // The default before it was named for everything it holds; moved once to the new name, so nothing already downloaded is fetched again.
+    public static string FormerDefaultFolder => Path.Combine(Path.GetTempPath(), "LongMemEval");
+
+    public static string DefaultFolderMovingTheFormer()
+    {
+        string folder = DefaultFolder;
+        try
+        {
+            if (!Directory.Exists(folder) && Directory.Exists(FormerDefaultFolder))
+                Directory.Move(FormerDefaultFolder, folder);
+        }
+        catch (IOException)
+        {
+            // A file held open keeps the former folder where it is; the new one starts empty and Download fills it.
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+        return folder;
+    }
 
     public static string FilePath(string folder, LongMemEvalFlavor flavor) => Path.Combine(folder, flavor.FileName);
 

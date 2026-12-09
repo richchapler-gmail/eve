@@ -1010,18 +1010,25 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData(1600, System.Net.HttpStatusCode.OK, false)]             // a server that ignores ranges sends it all again
     [InlineData(0, System.Net.HttpStatusCode.PartialContent, false)]    // nothing held yet, so nothing to keep
     public void A_cut_download_keeps_its_partial_file_only_when_the_server_sends_the_rest(long have, System.Net.HttpStatusCode status, bool keeps)
-        => Assert.Equal(keeps, DownloadLexicon.KeepsPartial(have, status));
+        => Assert.Equal(keeps, FetchFile.KeepsPartial(have, status));
 
     // A dropped connection or a server's own failure is tried again, and a refusal is not.
     [Fact]
     public void A_dropped_connection_is_tried_again_and_a_refusal_is_not()
     {
-        Assert.True(DownloadLexicon.Retries(new IOException("forcibly closed by the remote host")));
-        Assert.True(DownloadLexicon.Retries(new System.Net.Http.HttpRequestException("no answer")));
-        Assert.True(DownloadLexicon.Retries(new System.Net.Http.HttpRequestException("busy", null, System.Net.HttpStatusCode.BadGateway)));
-        Assert.False(DownloadLexicon.Retries(new System.Net.Http.HttpRequestException("gone", null, System.Net.HttpStatusCode.NotFound)));
-        Assert.False(DownloadLexicon.Retries(new InvalidDataException("not a zip")));
+        Assert.True(FetchFile.Retries(new IOException("forcibly closed by the remote host")));
+        Assert.True(FetchFile.Retries(new System.Net.Http.HttpRequestException("no answer")));
+        Assert.True(FetchFile.Retries(new System.Net.Http.HttpRequestException("busy", null, System.Net.HttpStatusCode.BadGateway)));
+        Assert.False(FetchFile.Retries(new System.Net.Http.HttpRequestException("gone", null, System.Net.HttpStatusCode.NotFound)));
+        Assert.False(FetchFile.Retries(new InvalidDataException("not a zip")));
     }
+
+    // A download says how far it has got in megabytes and as a share where the size is known, by the status rules.
+    [Theory]
+    [InlineData(3_355_443, 6_815_744L, 30, "f.json: 3.2 of 6.5 MB, 49%, elapsed 0:30s")] // size known
+    [InlineData(3_355_443, null, 90, "f.json: 3.2 MB, elapsed 1:30s")]                    // size not named by the source
+    public void A_download_says_how_far_it_has_got(long written, long? length, int seconds, string expected)
+        => Assert.Equal(expected, FetchFile.ProgressLine("f.json", written, length, TimeSpan.FromSeconds(seconds)));
 
     // Wiktextract's dump holds every language: every English entry counts, phrases included, each part of speech by its senses, one UD has
     // no tag for under Wiktextract's own name.

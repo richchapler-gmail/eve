@@ -84,7 +84,7 @@ public static class DownloadLexicon
             if (File.Exists(path) && new FileInfo(path).Length > 0)
                 continue;
             log.Step($"downloading {file}");
-            await FetchAsync(client, FileUrl(key, file, wordNet), path, file, log, cancellationToken);
+            await FetchFile.ToFileAsync(client, FileUrl(key, file, wordNet), path, null, log, cancellationToken);
         }
 
         log.Step("converting");
@@ -136,78 +136,6 @@ public static class DownloadLexicon
             while (reader.ReadLine() is { } line)
                 lines.Add(line);
             yield return lines;
-        }
-    }
-
-    // Times a dropped connection is picked up again before the download is reported as failed.
-    public const int FetchAttempts = 6;
-
-    // A file is fetched into its partial file and asks only for the rest of it after a dropped connection, so a 2.9 GB dump on a shaky line still
-    // finishes. A large download has failed part way when the remote host closed the connection.
-    private static async Task FetchAsync(HttpClient client, string url, string path, string file, IDeployStepLog log, CancellationToken cancellationToken)
-    {
-        string partial = path + ".partial";
-        for (int attempt = 1; ; attempt++)
-        {
-            long have = File.Exists(partial) ? new FileInfo(partial).Length : 0;
-            using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            if (have > 0)
-                request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
-            try
-            {
-                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-                if (have > 0 && response.StatusCode == System.Net.HttpStatusCode.RequestedRangeNotSatisfiable)
-                {
-                    File.Move(partial, path, overwrite: true);
-                    return;
-                }
-                response.EnsureSuccessStatusCode();
-                bool resumed = KeepsPartial(have, response.StatusCode);
-                long from = resumed ? have : 0;
-                long? length = resumed ? response.Content.Headers.ContentRange?.Length : response.Content.Headers.ContentLength;
-                await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken))
-                await using (var target = new FileStream(partial, resumed ? FileMode.Append : FileMode.Create, FileAccess.Write))
-                    await CopyWithProgressAsync(source, target, file, from, length, log, cancellationToken);
-                File.Move(partial, path, overwrite: true);
-                return;
-            }
-            catch (Exception exception) when (Retries(exception) && attempt < FetchAttempts && !cancellationToken.IsCancellationRequested)
-            {
-                log.Detail($"{file}: the connection dropped; picking up again, try {attempt + 1} of {FetchAttempts}");
-                await Task.Delay(TimeSpan.FromSeconds(5 * attempt), cancellationToken);
-            }
-        }
-    }
-
-    // A dropped connection or a server's own failure is tried again; a refusal such as 404 is not, since asking again changes nothing.
-    public static bool Retries(Exception exception) => exception switch
-    {
-        IOException => true,
-        HttpRequestException { StatusCode: null } => true,
-        HttpRequestException { StatusCode: { } status } => (int)status >= 500,
-        _ => false
-    };
-
-    // A server that answers a range with 206 sends only the rest, so the partial file is kept; any other answer is the whole file again.
-    public static bool KeepsPartial(long have, System.Net.HttpStatusCode status)
-        => have > 0 && status == System.Net.HttpStatusCode.PartialContent;
-
-    private static async Task CopyWithProgressAsync(Stream source, Stream target, string file, long from, long? length, IDeployStepLog log, CancellationToken cancellationToken)
-    {
-        // Reported every two seconds, so a slow line shows it is moving and a fast one does not flood the log.
-        byte[] buffer = new byte[1 << 20];
-        long written = from;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        int read;
-        while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
-        {
-            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-            written += read;
-            if (clock.Elapsed >= TimeSpan.FromSeconds(2))
-            {
-                clock.Restart();
-                log.Detail(length is > 0 ? $"{file}: {written >> 20:N0} of {length.Value >> 20:N0} MB" : $"{file}: {written >> 20:N0} MB");
-            }
         }
     }
 

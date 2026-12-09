@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -20,7 +19,6 @@ public sealed record LongMemEvalServed(string? Revision, long? Bytes);
 public static class DownloadLongMemEval
 {
     private static readonly TimeSpan HeaderTimeout = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan ProgressEvery = TimeSpan.FromSeconds(30);
 
     // Read without following the redirect to the file store, where the commit and the stored size are named.
     public static async Task<LongMemEvalServed> ReadServedAsync(LongMemEvalFlavor flavor, CancellationToken cancellationToken)
@@ -74,9 +72,7 @@ public static class DownloadLongMemEval
             {
                 log.Detail($"Downloading its second file, {flavor.CompanionFileName}");
                 using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-                await using var source = await client.GetStreamAsync(companion, cancellationToken);
-                await using var target = File.Create(BenchmarkConversion.CompanionPath(flavor, path));
-                await source.CopyToAsync(target, cancellationToken);
+                await FetchFile.ToFileAsync(client, companion, BenchmarkConversion.CompanionPath(flavor, path), null, log, cancellationToken);
             }
 
             log.Detail($"Counting the questions in {flavor.FileName}");
@@ -144,32 +140,7 @@ public static class DownloadLongMemEval
 
         using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         string url = LongMemEvalPublication.FileUrl(flavor);
-        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        ThrowUnlessServed(response, url);
-        response.EnsureSuccessStatusCode();
-
-        await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
-        await using var target = File.Create(partial);
-        byte[] buffer = new byte[1 << 20];
-        long written = 0;
-        var clock = Stopwatch.StartNew();
-        var lastReported = TimeSpan.Zero;
-
-        int read;
-        while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
-        {
-            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-            written += read;
-            if (clock.Elapsed - lastReported >= ProgressEvery)
-            {
-                lastReported = clock.Elapsed;
-                string share = expected is > 0 ? $" of {expected:N0} ({100.0 * written / expected.Value:0}%)" : string.Empty;
-                log.Detail($"{flavor.FileName}: {written:N0} bytes{share} after {clock.Elapsed.TotalMinutes:0.0} min");
-            }
-        }
-
-        log.Detail($"{flavor.FileName}: {written:N0} bytes in {clock.Elapsed.TotalMinutes:0.0} min");
-        return written;
+        return await FetchFile.ToFileAsync(client, url, partial, expected, log, cancellationToken, response => ThrowUnlessServed(response, url));
     }
 
     private static void ThrowUnlessServed(HttpResponseMessage response, string url)

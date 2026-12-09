@@ -18,12 +18,31 @@ public static class IngestInBulk
 
     public static async Task RunAsync(DataExplorerClient kusto, string description, string command, IDeployStepLog log, CancellationToken cancellationToken)
     {
+        var waited = Stopwatch.StartNew();
+        for (int throttled = 0; ; throttled++)
+        {
+            string state = await RunOnceAsync(kusto, description, command, waited, log, cancellationToken);
+            if (state != "Throttled")
+                return;
+
+            // Stopped unrun at the ingestion limit, so sending the same command again cannot load anything twice.
+            if (BulkIngestCommands.ThrottleWait(throttled + 1) is not { } wait)
+                throw new InvalidOperationException(
+                    $"{description} was throttled at Data Explorer's ingestion limit {throttled + 1} times over {waited.Elapsed.TotalMinutes:0} minutes; what loaded before it stays, so import again later.");
+            log.Detail(BulkIngestCommands.ThrottledLine(description, throttled + 1, wait, waited.Elapsed));
+            await Task.Delay(wait, cancellationToken);
+        }
+    }
+
+    // One sending of the command, followed until its operation ends; answers Completed or Throttled, and throws on any other end.
+    private static async Task<string> RunOnceAsync(DataExplorerClient kusto, string description, string command, Stopwatch waited, IDeployStepLog log, CancellationToken cancellationToken)
+    {
         string started = await kusto.ShowAsync(command, cancellationToken);
         string operationId = DataExplorerTables.ReadCell(started, "OperationId");
         if (string.IsNullOrEmpty(operationId))
             throw new InvalidOperationException($"{description} returned no operation id: {started}");
 
-        var waited = Stopwatch.StartNew();
+        var sent = Stopwatch.StartNew();
         var lastReported = TimeSpan.Zero;
         while (true)
         {
@@ -31,19 +50,21 @@ public static class IngestInBulk
             string shown = await kusto.ShowAsync(BulkIngestCommands.OperationQuery(operationId), cancellationToken);
             string state = DataExplorerTables.ReadCell(shown, "State");
 
-            switch (BulkIngestCommands.OperationSucceeded(state))
+            switch (BulkIngestCommands.Outcome(state))
             {
-                case true:
+                case OperationOutcome.Completed:
                     log.Detail($"{description}: completed in {waited.Elapsed.TotalMinutes:0.0} min");
-                    return;
-                case false:
+                    return state;
+                case OperationOutcome.Throttled:
+                    return state;
+                case OperationOutcome.Failed:
                     throw new InvalidOperationException($"{description} ended {state}: {DataExplorerTables.ReadCell(shown, "Status")}");
             }
 
-            if (waited.Elapsed > Longest)
+            if (sent.Elapsed > Longest)
                 throw new InvalidOperationException($"{description} was still {state} after {Longest.TotalMinutes:0} minutes; operation {operationId}.");
 
-            // Every half minute, what Data Explorer says it is doing and why, so a wait reads as queued, throttled or running and not as stuck.
+            // Every half minute, what Data Explorer says it is doing, so a long load reads as queued or running and not as stuck.
             if (waited.Elapsed - lastReported >= ReportEvery)
             {
                 lastReported = waited.Elapsed;

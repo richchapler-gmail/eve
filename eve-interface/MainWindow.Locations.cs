@@ -117,7 +117,7 @@ public sealed partial class MainWindow
 
     private void ShowGeoNamesBadge()
     {
-        var (state, text) = Controls.CheckedRows.SourceBadge(ImportGeoNames.IsDownloaded(LongMemEvalFolder()), _geoNamesImported, _geoNamesRunning, string.Empty, _geoNamesFailed);
+        var (state, text) = Controls.CheckedRows.SourceBadge(ImportGeoNames.IsDownloaded(DownloadsFolder()), _geoNamesImported, _geoNamesRunning, string.Empty, _geoNamesFailed);
         GeoNamesBadge.State = state;
         GeoNamesBadge.Text = text;
         GeoNamesBadge.IsBusy = _geoNamesRunning != Controls.SourceStep.None;
@@ -173,19 +173,19 @@ public sealed partial class MainWindow
     }
 
     // A step on GeoNames from the bar, its badge saying what runs, its failure kept on the badge until the next step.
-    private async Task RunGeoNamesStepAsync(Controls.SourceStep step, string activity, Func<DataExplorerClient?, DataExplorerClient?, LongMemEvalSetLog, Task<string>> run, bool needsDataExplorer)
+    private async Task RunGeoNamesStepAsync(Controls.SourceStep step, string activity, Func<DataExplorerClient?, DataExplorerClient?, SourceStepLog, Task<string>> run, bool needsDataExplorer)
     {
         string? queryUri = GetKustoQueryUri();
         string database = GetKustoDatabase();
         if (needsDataExplorer && (string.IsNullOrWhiteSpace(queryUri) || _authService.Credential is null))
         {
-            ShowGeoNamesStatus("Azure Data Explorer is not configured or you are not signed in; deploy it and sign in first.");
+            ShowGeoNamesStatus(DataExplorerNotReady);
             return;
         }
         _geoNamesRunning = step;
         _geoNamesFailed = false;
         ShowGeoNamesBadge();
-        var log = new LongMemEvalSetLog(line => DispatcherQueue.TryEnqueue(() => ShowGeoNamesStatus(line)), _log, $"Sources {activity}");
+        var log = new SourceStepLog(line => DispatcherQueue.TryEnqueue(() => ShowGeoNamesStatus(line)), _log, $"Sources {activity}");
         int footer = BeginFooterActivity(activity);
         try
         {
@@ -212,7 +212,7 @@ public sealed partial class MainWindow
 
     private Task DownloadGeoNamesAsync()
     {
-        string root = LongMemEvalFolder();
+        string root = DownloadsFolder();
         return RunGeoNamesStepAsync(Controls.SourceStep.Download, "Download GeoNames", async (_, _, log) =>
         {
             await ImportGeoNames.DownloadAsync(root, log, CancellationToken.None);
@@ -222,14 +222,14 @@ public sealed partial class MainWindow
 
     private Task ImportGeoNamesAsync()
     {
-        string root = LongMemEvalFolder();
+        string root = DownloadsFolder();
         return RunGeoNamesStepAsync(Controls.SourceStep.Import, "Import GeoNames",
             (kusto, ingestion, log) => ImportGeoNames.RunAsync(kusto!, ingestion!, root, log, CancellationToken.None), needsDataExplorer: true);
     }
 
     private Task PurgeGeoNamesAsync()
     {
-        string root = LongMemEvalFolder();
+        string root = DownloadsFolder();
         return RunGeoNamesStepAsync(Controls.SourceStep.Purge, "Purge GeoNames", async (kusto, _, _) =>
         {
             await kusto!.ExecuteAsync($"emptying {EveTables.LexiconGeoNames}", ImportGeoNames.PurgeCommand(), CancellationToken.None);

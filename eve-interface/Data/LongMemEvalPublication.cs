@@ -17,7 +17,8 @@ public sealed record LongMemEvalFlavor(string Id, string Name, string FileName, 
     // whole benchmark.
     public string ActivityLine(string action)
     {
-        string doing = action switch { "Download" => "Downloading", "Import" => "Importing", "Stage" => "Staging", "Purge" => "Purging", _ => action };
+        string word = maas.Controls.CheckedRows.Doing(action);
+        string doing = char.ToUpperInvariant(word[0]) + word[1..];
         return Name == Benchmark ? $"{doing} {Benchmark}" : $"{doing} {Benchmark}, '{Name}'";
     }
 

@@ -35,7 +35,7 @@ public static class CheckedRows
     {
         if (running != SourceStep.None)
         {
-            string verb = running switch { SourceStep.Download => "DOWNLOADING", SourceStep.Import => "IMPORTING", SourceStep.Stage => "STAGING", _ => "PURGING" };
+            string verb = Doing(running).ToUpperInvariant();
             // Progress with no number in it is only the step's own name again, as "downloading", so the badge says the step once.
             // A colon after the step and the progress as written.
             return (BadgeState.Running, progress.Any(char.IsDigit) ? $"{verb}: {progress}" : verb);
@@ -48,4 +48,24 @@ public static class CheckedRows
             ? (BadgeState.Unconfirmed, imported is null ? "DOWNLOADED" : "DOWNLOADED, NOT IMPORTED")
             : (BadgeState.Unconfirmed, "NOT DOWNLOADED");
     }
+
+    // A step named as a card's Action names it, Download, Import, Stage or Purge; an unnamed step is an import, the one step every source has.
+    public static SourceStep StepOf(string action) => action switch
+    {
+        "Download" => SourceStep.Download,
+        "Stage" => SourceStep.Stage,
+        "Purge" => SourceStep.Purge,
+        _ => SourceStep.Import
+    };
+
+    // The step as it is said while it runs, the same word on the badge and in the details.
+    public static string Doing(SourceStep step) => step switch
+    {
+        SourceStep.Download => "downloading",
+        SourceStep.Import => "importing",
+        SourceStep.Stage => "staging",
+        _ => "purging"
+    };
+
+    public static string Doing(string action) => Doing(StepOf(action));
 }
