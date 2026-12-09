@@ -1018,7 +1018,7 @@ public sealed class TrialTests
 
     // ---- stuck trials ----------------------------------------------------------------------------------
 
-    // Unfinished trials are stuck only when no evepipeline_trial run is active; while one is, every trial is left as it is.
+    // Unfinished trials are stuck only when no trial pipeline run is active; while one is, every trial is left as it is.
     [Theory]
     [InlineData(0, 2)] // no pipeline running: both unfinished trials are stuck
     [InlineData(1, 0)] // a pipeline running: none is touched
@@ -1042,7 +1042,7 @@ public sealed class TrialTests
     public void TheFactorysActiveRunsAreCountedSafely(string body, int count)
         => Assert.Equal(count, TrialRequests.ActiveRunCount(body));
 
-    // The query names evepipeline_trial and every status a run can still call evaluate-run-step from.
+    // The query names the trial pipeline and every status a run can still call evaluate-run-step from.
     [Fact]
     public void TheActiveRunsQueryAsksForTheTrialPipelineStillRunning()
     {

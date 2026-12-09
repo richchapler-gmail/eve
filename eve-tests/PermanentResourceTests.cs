@@ -421,6 +421,21 @@ public sealed class PolicyExemptionTests
 
     // The scope is forced, not chosen: an exemption at the vault's own scope cannot exist before the
     // vault does. The resource group is the narrowest scope that can, and the ARM id has to say so.
+    // What the vault reopens once its exemption holds is exactly its network guards, so the exemption cannot become a way to write any other setting.
+    [Fact]
+    public void A_held_exemption_reopens_only_the_vaults_network_guards()
+    {
+        var settings = DeployManifest.SettingsFor("azure-key-vault", Context());
+
+        foreach (string path in DeployKeyVault.ReopenedUnderExemption)
+        {
+            var setting = Assert.Single(settings, declared => declared.Path == path);
+            Assert.False(setting.IsConvergeable);
+        }
+
+        Assert.Equal(2, DeployKeyVault.ReopenedUnderExemption.Count);
+    }
+
     [Fact]
     public void The_exemption_is_scoped_to_the_resource_group()
     {

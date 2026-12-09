@@ -1306,10 +1306,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
     private static DataExplorerClient ParserClient()
     {
-        string? uri = Environment.GetEnvironmentVariable("EVE_DATA_EXPLORER_QUERY_URI");
-        string? database = Environment.GetEnvironmentVariable("EVE_DATA_EXPLORER_DATABASE");
+        string? uri = Environment.GetEnvironmentVariable("MAAS_DATA_EXPLORER_QUERY_URI");
+        string? database = Environment.GetEnvironmentVariable("MAAS_DATA_EXPLORER_DATABASE");
         Skip.If(string.IsNullOrWhiteSpace(uri) || string.IsNullOrWhiteSpace(database),
-            "Set EVE_DATA_EXPLORER_QUERY_URI and EVE_DATA_EXPLORER_DATABASE for read-only parser tests.");
+            "Set MAAS_DATA_EXPLORER_QUERY_URI and MAAS_DATA_EXPLORER_DATABASE for read-only parser tests.");
         return new DataExplorerClient(uri!, database!,
             new global::Azure.Identity.AzureCliCredential(new global::Azure.Identity.AzureCliCredentialOptions { ProcessTimeout = TimeSpan.FromSeconds(120) }),
             new SchemaLog());

@@ -9,7 +9,7 @@ namespace maas.Data;
 public static class LogQuery
 {
     // Kept as the published name though the table is Logs, because a machine may already set the variable under this name.
-    public const string TableOverrideVariable = "EVE_DATA_EXPLORER_APP_LOGS_TABLE";
+    public const string TableOverrideVariable = "MAAS_DATA_EXPLORER_APP_LOGS_TABLE";
 
     // Named here so a test can check them against eve-graph-schema.kql, since a dropped column would be an undifferentiated 400.
     // Eve MCP's tool and the function app's function that read these rows, one name for both, as every function is named.

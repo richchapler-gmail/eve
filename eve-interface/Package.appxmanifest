@@ -11,12 +11,12 @@
   <Identity
     Name="bc47abe8-e6d7-486e-bc1e-633a47b51bb1"
     Publisher="CN=rchapler"
-    Version="1.2026.1208.2104" />
+    Version="1.2026.1209.813" />
 
   <mp:PhoneIdentity PhoneProductId="bc47abe8-e6d7-486e-bc1e-633a47b51bb1" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>eve</DisplayName>
+    <DisplayName>MaaS</DisplayName>
     <PublisherDisplayName>rchapler</PublisherDisplayName>
     <Logo>Assets\EveStoreLogo.png</Logo>
   </Properties>
@@ -35,8 +35,8 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="eve"
-        Description="eve"
+        DisplayName="MaaS"
+        Description="Memory-as-a-Service (MaaS)"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\EveSquare150x150Logo.png"
         Square44x44Logo="Assets\EveSquare44x44Logo.png">

@@ -1,10 +1,10 @@
-﻿# Build eve as a signed eve.msix with an App Installer file and install it, so the app runs without Visual Studio and updates itself on launch.
+﻿# Build eve as a signed maas.msix with an App Installer file and install it, so the app runs without Visual Studio and updates itself on launch.
 # Deploy All runs this too, with -NoInstall -NoPrompt, whenever the build number moves, and eve does on opening, with -Pull as well:
 # eve-interface/Deploy/DeployDesktopPackage.cs.
 # The installed app still reads appsettings.json, the deploy record and the source from this clone: eve-interface/Deploy/RepositoryFolder.cs.
 
 param(
-	# Build and sign only; the package and eve.appinstaller are left in the output folder.
+	# Build and sign only; the package and maas.appinstaller are left in the output folder.
 	[switch]$NoInstall,
 
 	# Never make or trust a certificate; stop instead. Deploy All runs inside the packaged app, where either would land in its private copy of the store.
@@ -27,7 +27,7 @@ $project = Join-Path $root 'eve-interface\eve-interface.csproj'
 $manifestPath = Join-Path $root 'eve-interface\Package.appxmanifest'
 
 # Beside the clone rather than in it or in AppData: a packaged app's writes to AppData land in its own private copy, which App Installer never reads.
-$output = Join-Path (Split-Path $root) 'eve-packages'
+$output = Join-Path (Split-Path $root) 'maas-packages'
 $build = Join-Path $output 'build'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 
@@ -83,13 +83,16 @@ if ($Pull) {
 			Write-Host "git could not fetch, so the clone was not pulled." -ForegroundColor Yellow
 		}
 		else {
-			# A clean clone whose branch has merged moves to the open branch, or to main when none is open or main is chosen. Main is reached from
-			# any clean branch whose commits are all on origin, so nothing is left behind.
+			# A clean clone whose branch has merged, or been carried forward onto a newer open branch, moves to the open branch, or to main when none
+			# is open or main is chosen. Main is reached from any clean branch whose commits are all on origin, so nothing is left behind.
+			$open = Find-OpenBranch $git
 			if ($Track -eq 'main') { & $git -C $root merge-base --is-ancestor HEAD '@{u}' }
-			else { & $git -C $root merge-base --is-ancestor HEAD origin/main }
+			else {
+				& $git -C $root merge-base --is-ancestor HEAD origin/main
+				if ($LASTEXITCODE -ne 0 -and $open) { & $git -C $root merge-base --is-ancestor HEAD $open }
+			}
 			if ($LASTEXITCODE -eq 0 -and -not (& $git -C $root status --porcelain)) {
 				$current = (& $git -C $root rev-parse --abbrev-ref HEAD).Trim()
-				$open = Find-OpenBranch $git
 				$next = if ($open -and $Track -ne 'main') { $open.Substring('origin/'.Length) } else { 'main' }
 				if ($next -ne $current) {
 					& $git -C $root checkout --quiet -B $next --track "origin/$next"
@@ -119,13 +122,13 @@ $ErrorActionPreference = 'Stop'
 [xml]$manifest = Get-Content $manifestPath
 $identity = $manifest.Package.Identity
 $publisher = $identity.Publisher
-Write-Host "eve $($identity.Version), publisher $publisher" -ForegroundColor Cyan
+Write-Host "MaaS $($identity.Version), publisher $publisher" -ForegroundColor Cyan
 
-$appInstaller = Join-Path $output 'eve.appinstaller'
-if ($Pull -and (Test-Path (Join-Path $output 'eve.msix')) -and (Test-Path $appInstaller)) {
+$appInstaller = Join-Path $output 'maas.appinstaller'
+if ($Pull -and (Test-Path (Join-Path $output 'maas.msix')) -and (Test-Path $appInstaller)) {
 	[xml]$published = Get-Content $appInstaller
 	if ($published.AppInstaller.Version -eq $identity.Version) {
-		Write-Host "eve.msix is already build $($identity.Version)" -ForegroundColor Green
+		Write-Host "maas.msix is already build $($identity.Version)" -ForegroundColor Green
 		exit 0
 	}
 }
@@ -197,7 +200,7 @@ if (-not $built) {
 }
 
 # One name for every build, so the App Installer file always points at the same place; the versioned build folder goes.
-$package = Join-Path $output 'eve.msix'
+$package = Join-Path $output 'maas.msix'
 Copy-Item $built.FullName $package -Force
 Remove-Item $build -Recurse -Force
 
@@ -243,4 +246,4 @@ if ($registered -and $registered.IsDevelopmentMode) {
 
 Write-Host "install" -ForegroundColor Cyan
 Add-AppxPackage -AppInstallerFile $appInstaller
-Write-Host "eve $($identity.Version) is installed; open it from Start." -ForegroundColor Green
+Write-Host "MaaS $($identity.Version) is installed; open it from Start." -ForegroundColor Green

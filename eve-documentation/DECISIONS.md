@@ -144,7 +144,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-the-graph-is-a-labeled-property-graph](#decision-the-graph-is-a-labeled-property-graph)
 - [decision-the-graph-view-receives-data-never-markup](#decision-the-graph-view-receives-data-never-markup)
 - [decision-the-model-catalog-declares-the-choices-and-their-prices](#decision-the-model-catalog-declares-the-choices-and-their-prices)
-- [decision-the-storage-account-is-adopted-never-created](#decision-the-storage-account-is-adopted-never-created)
+- [decision-the-storage-account-is-created-under-the-declared-name](#decision-the-storage-account-is-created-under-the-declared-name)
 - [decision-the-raw-baseline-is-isolated-in-both-directions](#decision-the-raw-baseline-is-isolated-in-both-directions)
 - [decision-graph-traversal-reaches-the-speaker-but-never-expands-through-it](#decision-graph-traversal-reaches-the-speaker-but-never-expands-through-it)
 - [decision-the-deploy-manifest-declares-every-row](#decision-the-deploy-manifest-declares-every-row)
@@ -444,7 +444,7 @@ backlog, is the complete isolation.
 
 ## decision-trials-play-side-by-side-up-to-a-limit
 
-Play queues every trial it asks for at once, each trial of the run and each of its repeat runs (`TrialRequests.EveryTrial`, built with the same NextTrial and NextRun a finished trial once used), and starts evepipeline_trial for each. evaluate-start-trial lets a queued or resumed trial start when fewer than `TrialQueue.MostAtOnce` (6) are running and it is among the first waiting, ordered by when its run was queued. A finished trial hands on nothing.
+Play queues every trial it asks for at once, each trial of the run and each of its repeat runs (`TrialRequests.EveryTrial`, built with the same NextTrial and NextRun a finished trial once used), and starts the trial pipeline for each. evaluate-start-trial lets a queued or resumed trial start when fewer than `TrialQueue.MostAtOnce` (6) are running and it is among the first waiting, ordered by when its run was queued. A finished trial hands on nothing.
 - **Why trials side by side cannot see each other**: each trial talks as its own users, named from its trial id; recall filters on the user, and a trial's purge step empties only users whose id begins with its trial id (decision-purge-is-a-shared-function-per-kind-of-record)
 - **A cap still stops the run**: the cap is a spending limit, so a trial that hits it writes its run's still-waiting trials as stopped; trials of the run already playing finish
 - **Groups queue in Azure**: the queue is read in evaluate-start-trial, because two presses of Play start pipelines that only meet in Trials; a run keeps its group from any of its rows, because a row written on older shared code may carry none
@@ -811,7 +811,7 @@ through. Do not put a spend check back in fnGenerate; raise or lower the account
 
 ## decision-costs-are-captured-by-the-factory-and-only-read-by-the-desktop
 
-What Azure and Anthropic actually billed is captured once a day by `evepipeline_costs` in the Data Factory, into
+What Azure and Anthropic actually billed is captured once a day by `{prefix}pipeline_costs` in the Data Factory, into
 `AzureCosts` and `AnthropicCosts`, and the desktop's Costs tab only reads those tables. The owner ruled on 2026-10-18 that
 no cost capture runs in the desktop.
 
@@ -1078,9 +1078,9 @@ Declared deployment values are read from the tracked `appsettings.json` with the
 
 The declared set is `tenantId`, `subscriptionId`, `foundryTenantId`, `storageAccountName` and `overrides`, with the people beside them: `administrators`, `eveUsers`, `apiManagementPublisherName` and `apiManagementPublisherEmail`. The tenant, the subscription and the people identify one person's Azure, so they are never tracked: a fresh clone types them on Deploy, which writes them to the local file. `storageAccountName` and `overrides` may sit in the tracked file as defaults, and a value in the local file wins. Writing the merged view back would copy the tracked file's prefixes into the local one, so a write touches only the local file's own keys. `DeployState` routes those keys through `DeclaredSettings` and writes only discovered deployment output to the state record; undoing that split puts person-declared choices back in the volatile deploy record. `DeployState.HomePath` still finds the repository by the tracked file, so a missing local file never moves the deployment record.
 
-`clientSecret` is never written anywhere: the desktop calls everything as the signed-in person, so no secret is needed. `SaveApplicationRegistration` saves `AZURE_TENANT_ID` and `EVE_FUNCTION_APP_CLIENT_ID` in the Windows user profile and removes any `AZURE_CLIENT_ID` or `AZURE_CLIENT_SECRET` an older build left there, because Azure.Identity reads `AZURE_CLIENT_ID` as the client to sign in as, and `DeployState` refuses a composer that puts `clientSecret` in the discovered section.
+`clientSecret` is never written anywhere: the desktop calls everything as the signed-in person, so no secret is needed. `SaveApplicationRegistration` saves `AZURE_TENANT_ID` and `MAAS_FUNCTION_APP_CLIENT_ID` in the Windows user profile and removes any `AZURE_CLIENT_ID` or `AZURE_CLIENT_SECRET` an older build left there, because Azure.Identity reads `AZURE_CLIENT_ID` as the client to sign in as, and `DeployState` refuses a composer that puts `clientSecret` in the discovered section.
 
-`clientId`, `appUserId` and `appUserDisplayName` were removed from the declared set because the code does not read the tracked blank values as their home. `clientId` is saved and read as `EVE_FUNCTION_APP_CLIENT_ID` in the Windows user profile, and the app user fields come from the signed-in account. Leaving blank tracked keys made the file look authoritative for values the app did not use.
+`clientId`, `appUserId` and `appUserDisplayName` were removed from the declared set because the code does not read the tracked blank values as their home. `clientId` is saved and read as `MAAS_FUNCTION_APP_CLIENT_ID` in the Windows user profile, and the app user fields come from the signed-in account. Leaving blank tracked keys made the file look authoritative for values the app did not use.
 
 A test run cannot reach the tracked file through `DeclaredSettings.Load` or `DeclaredSettings.Update`. Tests must use `LoadFrom` and `UpdateSnapshot` with an explicit test file, because the repository's settings files are shared with the real app and one careless test already proved it could write there.
 
@@ -1311,7 +1311,7 @@ On 2026-10-17 Compare showed Azure Data Explorer at parity or better on every wo
 the Kusto work there and get ready to retire Fabric. Every Kusto reader and writer now addresses `evedatabase`
 on `evedataexplorer`: the desktop through `GetKustoQueryUri`, which reads only `dataExplorerQueryUri`; Enrich
 and fnGenerate through the function app's
-`EVE_KUSTO_QUERY_URI` and `EVE_KUSTO_DATABASE`; the pipelines through the Data Factory's
+`MAAS_KUSTO_QUERY_URI` and `MAAS_KUSTO_DATABASE`; the pipelines through the Data Factory's
 `{prefix}linkedservice_dataexplorer`; and every grant step through
 `DataExplorerDatabase.LocateAsync`. The Eventhouse is left standing and nothing is deleted.
 
@@ -1508,7 +1508,7 @@ see decision-a-desktop-turn-never-runs-without-memory-because-the-store-was-not-
 
 The start needs `Microsoft.Kusto/clusters/start/action` on the cluster. No narrower built-in role carrying it was
 found, so the function app's identity holds Contributor scoped to the cluster alone, granted by Role Assignment Call
-Handler Data Explorer, and reads the cluster's ARM id from `EVE_DATA_EXPLORER_CLUSTER_ID`.
+Handler Data Explorer, and reads the cluster's ARM id from `MAAS_DATA_EXPLORER_CLUSTER_ID`.
 
 fnGenerate, fnEnrich and Transcribe have no `prepare_conversation` route of their own. The single Prepare warms the worker
 in-process, not each client's HttpClient and token, so a turn's first call still opens its own connection.
@@ -1996,7 +1996,7 @@ function app seems better".
 - **One pass, one step**: each pass of the orchestrator plays the trial's next step through TrialEntryPoints, whose reads, writes
  and pieces are all activities and whose clock and ids are Durable's, waits on a Durable timer as long as the step asks, then
  starts over with ContinueAsNew on the trial to play next, so the history never grows with the run. A pass that throws marks
- the trial failed through the FailTrial activity, as evepipeline_trial's failure branch did
+ the trial failed through the FailTrial activity, as the trial pipeline's failure branch did
 - **No ConfigureAwait(false) on the step path**: Durable replays an orchestrator on its own thread, and an await that leaves it
  breaks the replay, so TrialEntryPoints awaits plainly; the pieces, which run as activities, keep theirs
 - **Every activity's input and result is a record that survives JSON**, because each crosses Durable's storage; a tuple does not,
@@ -2004,7 +2004,7 @@ function app seems better".
 - **The task hub is EveEvaluations** in the function app's own storage, reached with its managed identity, which needs Storage
  Queue Data Contributor beside the Blob and Table roles it had
 - **Built in three slices**: the pieces drawn out of TrialEntryPoints with advance_trial calling them; then `run_evaluation` and
- `start_evaluation` on Durable Functions with Play calling the starter, from 2026-11-07; then advance_trial and evepipeline_trial
+ `start_evaluation` on Durable Functions with Play calling the starter, from 2026-11-07; then advance_trial and the trial pipeline
  deleted, which the owner agreed on 2026-11-07, once a Smoke Test has played end to end through run_evaluation
 
 **Breaks if undone.** Work folded back into the orchestrator can only be tested by playing a trial, and a piece that writes trial rows
@@ -2012,8 +2012,8 @@ cannot be called on its own, to judge an old answer again or to try a judge of a
 
 ## decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
 
-**In force again since 2026-11-08.** Durable took the function app down (incident-durable-functions-took-the-function-app-down), so run_evaluation is parked and Play starts `evepipeline_trial` for the queued trial again, which calls evaluate-start-trial until ready and then evaluate-run-step one step at a time, as below.
-- **Stuck trials are cleared before Play or Resume**: a trial left Queued, Resumed or Running holds the queue for every later trial, so when no `evepipeline_trial` run is Queued, InProgress or Canceling (the factory's queryPipelineRuns), every unfinished trial is marked failed with the reason; an answer that cannot be read clears nothing
+**In force again since 2026-11-08.** Durable took the function app down (incident-durable-functions-took-the-function-app-down), so run_evaluation is parked and Play starts `{prefix}pipeline_trial` for the queued trial again, which calls evaluate-start-trial until ready and then evaluate-run-step one step at a time, as below.
+- **Stuck trials are cleared before Play or Resume**: a trial left Queued, Resumed or Running holds the queue for every later trial, so when no `{prefix}pipeline_trial` run is Queued, InProgress or Canceling (the factory's queryPipelineRuns), every unfinished trial is marked failed with the reason; an answer that cannot be read clears nothing
 - **The split, one function at a time**: advance_trial splits into evaluate-start-trial and evaluate-run-step, one pull request each, with the pipeline still the orchestration. Both functions run the same `StartAsync`, so evaluate-run-step still waits its turn and stamps the build for the next trial a finished one hands. evaluate-run-step followed the same day, and TestAdvanceTrial, left with no caller, was deleted on the owner's word on 2026-11-09, its step renamed `RunStepAsync`
 
 A test run is played in Azure, not by the desktop. The Testing tab writes a queued `TestRuns` row
@@ -2048,7 +2048,7 @@ counting; Run again records the run it came from in `ParentRunId` with `RepeatNu
 
 **Each run records which Eve it played against.** The queued row carries `EveBuild`, the desktop
 build that started it; the first call of each pass writes a `running` row with `FunctionBuild` (the
-`EVE_CALL_HANDLER_SOURCE` hash Call Handler Code recorded and each function's own fingerprint),
+`MAAS_CALL_HANDLER_SOURCE` hash Call Handler Code recorded and each function's own fingerprint),
 and `InstructionSha256` (fnGenerate's instruction), so a battery's before and after an enhancement can be told apart;
 `LearnHeuristicsVersion` is written empty while Learn is buried.
 `BatteryRunId` is empty until batteries exist.
@@ -2157,7 +2157,7 @@ resolves to its newest model, the last of it listed, at the moment the value is 
 at Submit, a trial when it is queued. `defaultFamily` marks what a seat with nothing stored
 runs; its newest model is the baseline. Nothing is compiled in: the desktop reads the manifest,
 and Deploy All writes the resolved baseline for the function app, which does not, as
-`EVE_BASELINE_MODEL`. Put a model id back into code and it will name a model the catalog has
+`MAAS_BASELINE_MODEL`. Put a model id back into code and it will name a model the catalog has
 dropped; the function app refuses a turn with no model rather than guess.
 
 ONLY THE LATEST OF EACH FAMILY. A seat cannot reach an older member, so it would be priced and never
@@ -2204,7 +2204,7 @@ Undoing it lets an anonymous request reach `CheckCaller` again, which refuses it
 
 ## decision-the-caller-role-is-written-only-behind-easy-auth
 
-`EVE_CALLER_ROLE` is written onto the function app only after App Service authentication has been written and read back matching, and never while it is off.
+`MAAS_CALLER_ROLE` is written onto the function app only after App Service authentication has been written and read back matching, and never while it is off.
 
 Easy Auth refuses a request without a token before it reaches a function (decision-the-function-app-requires-a-token), but it does not check roles. `CheckCaller` reads the caller's roles from the `X-MS-CLIENT-PRINCIPAL` header and admits only a token carrying `Functions.Invoke`, and that header is only evidence when Easy Auth is on: Easy Auth strips any copy a client sends and writes its own from a validated token. With Easy Auth off the header is whatever the client chose to send, so a role check on that app would admit anyone who typed the role into a header.
 
@@ -2296,18 +2296,11 @@ The renderer keeps a pristine clone of each snapshot because `force-graph` mutat
 
 ---
 
-## decision-the-storage-account-is-adopted-never-created
+## decision-the-storage-account-is-created-under-the-declared-name
 
-The call handler's storage account is adopted from what already exists, never provisioned by a deploy.
+The call handler's storage account is created by Deploy All under the name a person declares in storageAccountName, and adopted when it is already there.
 
-A storage account name is unique across all of Azure, so there is no prefix this engine can pick
-that is guaranteed available wherever it is deployed. A step that cannot guarantee its own name
-cannot own its own creation. If the declared account is missing the step says so rather than
-falling through to a create, which would either collide on the name or succeed under one nobody
-chose.
-
-Adopting is not the same as doing nothing. The step reads what is there, reconciles the settings
-it owns and confirms it against Azure.
+A storage account name is unique across all of Azure, so no name this engine composes from the prefix can be guaranteed available; the name stays a person's choice. The step checks the declared name's availability before it creates, and a name another subscription holds fails the step with that said plainly, so the person picks another; it never invents one. With nothing declared it adopts the one account the permanent group holds, and stops when it holds several. Adopting is not doing nothing: the step reconciles the settings it owns and confirms it against Azure. Going back to adopt-only means a new deployment cannot be made by Deploy All alone.
 
 ---
 
@@ -4038,7 +4031,7 @@ is `TrialSteps`; columns RunId, CaseId, CaseVersion, Case, ParentRunId and Repea
 `EvaluationId`, `EvaluationVersion`, `Evaluation`, `ParentTrialId` and `RunNumber`; the Detail key that
 grouped a press's trials, comparisonGroupId, is `runId` (`TrialRow.RunId`). The Azure function
 advance_test_run is `advance_trial` and the Data Factory pipeline evepipeline_test_run is
-`evepipeline_trial`, its parameters `trialId`, `evaluationId` and `evaluationVersion`, its activities
+`{prefix}pipeline_trial`, its parameters `trialId`, `evaluationId` and `evaluationVersion`, its activities
 named for the trial, and its deploy row `data-factory-trial-pipeline`. In code:
 `Evaluation`, `EvaluationStep` (a step of the procedure, whose kinds include `Question`, stored as
 `"question"`), `Trial…` (TrialRow, TrialStepRow, TrialStatuses, TrialEntryPoints and the rest),
@@ -4398,3 +4391,11 @@ A chunk's words hold no date unless the text named one; the day it was said is i
 ## decision-the-assistant-answers-to-the-name-its-person-chose
 
 The product is MaaS; each person may give their assistant a name of their own with the header's pencil. The name is kept per person in Data Explorer's AssistantNames, append-only with the newest save winning, and enrich_prompt packs "You are {name}." first among the instructions, so every chat the person uses answers to it. A person who never chose one, a blank save and a failed read are all MaaS, so a missing table or a slow read never costs a turn. Keeping the name only on one computer would leave the chats answering to MaaS; packing it anywhere but the instructions would let the chat treat it as a memory.
+
+## platform-the-windows-account-broker-cannot-always-add-an-account
+
+Sign-in goes through the browser alone. The Windows account broker needs the account registered with Windows, and a managed laptop can refuse that: Windows' cap on work accounts is reached, and Connect is blocked because the machine is already managed by an organization, so the broker answers AADSTS50197, could not find the user, even with the right tenant and password. A fallback from the broker to the browser was tried and still showed the broken prompt first after every reinstall, since the app's local settings that remembered the fallback are cleared then. The browser takes any account of any tenant, and a passkey saved in the browser. Putting the broker back strands an account Windows cannot hold.
+
+## platform-a-vault-made-before-its-exemption-is-closed-by-policy
+
+On a tenant under the MCAPSGovDeployPolicies initiative, KeyVaultPublicNetworkModify sets publicNetworkAccess to Disabled on any vault made while the resource group has no exemption, and it does so as the vault is created. A tenant's first request for an exemption can be refused with CheckAccessPrincipalTokenInvalid, "try again later in 1 minute", so a first Deploy All on bare metal can reach the vault with no exemption written. The Key Vault step therefore creates no vault while the exemption is missing, and once the exemption holds it writes publicNetworkAccess and the network default back to their declared values on a vault the policy already closed, the only two guards it ever writes; anything else a guard finds is still reported and left. Taking the reopening away leaves a vault closed for good, and every model call refused with an authentication error that never mentions networking.

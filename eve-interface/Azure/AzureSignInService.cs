@@ -8,7 +8,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
 using Azure.Identity;
-using Azure.Identity.Broker;
 using maas.Deploy;
 using Windows.Storage;
 
@@ -17,7 +16,7 @@ namespace maas.Azure;
 public sealed class AzureAuthService
 {
     // Not AZURE_CLIENT_ID, which Azure.Identity reads as the client to sign in as; this one only names the function app's API.
-    public const string FunctionAppClientIdVariable = "EVE_FUNCTION_APP_CLIENT_ID";
+    public const string FunctionAppClientIdVariable = "MAAS_FUNCTION_APP_CLIENT_ID";
 
     private readonly string[] _managementScopes = ["https://management.azure.com/.default"];
     private readonly Dictionary<string, SignInOnceCredential> _interactiveCredentials = new(StringComparer.OrdinalIgnoreCase);
@@ -86,7 +85,7 @@ public sealed class AzureAuthService
         bool allowInteractive)
     {
         string? foundryTenantId =
-            GetSetting("EVE_FOUNDRY_TENANT_ID") ??
+            GetSetting("MAAS_FOUNDRY_TENANT_ID") ??
             config?.FoundryTenantId ??
             config?.TenantId ??
             TenantId;
@@ -234,18 +233,10 @@ public sealed class AzureAuthService
         return new InteractiveBrowserCredential(SignInOptions(tenantId, record, disableAutomaticAuthentication: true));
     }
 
-    // The window sign-in prompts are parented to, set by MainWindow once it has a handle; zero until then.
-    public Func<IntPtr> SignInWindow { get; set; } = () => IntPtr.Zero;
-
-    // Through the Windows account broker when the window is known, so a prompt is Windows' own dialog over Eve rather than a browser tab.
-    // Not the default Windows account: that can be a different tenant's work account, and the saved record already names who signed in.
-    private InteractiveBrowserCredentialOptions SignInOptions(string tenantId, AuthenticationRecord? record, bool disableAutomaticAuthentication)
+    // Through the browser alone: eve-documentation/DECISIONS.md#platform-the-windows-account-broker-cannot-always-add-an-account.
+    private static InteractiveBrowserCredentialOptions SignInOptions(string tenantId, AuthenticationRecord? record, bool disableAutomaticAuthentication)
     {
-        IntPtr window = SignInWindow();
-
-        InteractiveBrowserCredentialOptions options = window == IntPtr.Zero
-            ? new InteractiveBrowserCredentialOptions()
-            : new InteractiveBrowserCredentialBrokerOptions(window) { UseDefaultBrokerAccount = false };
+        var options = new InteractiveBrowserCredentialOptions();
 
         options.TenantId = tenantId;
         options.ClientId = FoundryInteractiveClientId;
@@ -321,9 +312,14 @@ public sealed class AzureAuthService
         return Environment.GetEnvironmentVariable(name);
     }
 
+    // The tracked file with appsettings.local.json laid over it, so a prefix declared locally names the deployment.
     private static AppSettingsConfig LoadAppSettingsConfig()
     {
-        return LoadJsonConfig<AppSettingsConfig>("appsettings.json") ?? AppSettingsConfig.Default;
+        var layered = DeclaredSettings.LoadLayered(DeclaredSettings.FindPath());
+        if (layered.Problem is not null || layered.Root.Count == 0)
+            return LoadJsonConfig<AppSettingsConfig>("appsettings.json") ?? AppSettingsConfig.Default;
+
+        return layered.Root.Deserialize<AppSettingsConfig>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? AppSettingsConfig.Default;
     }
 
     // Reads the declared and discovered sections as one view: eve-documentation/DECISIONS.md#decision-one-key-one-home-in-the-deploy-state-file.
@@ -403,7 +399,7 @@ public sealed class AzureAuthService
         string? AppUserId,
 
         // Declared rather than composed, because a storage account name is unique across all of Azure and no name the engine picks can be guaranteed available.
-        // See eve-documentation/DECISIONS.md#decision-the-storage-account-is-adopted-never-created.
+        // See eve-documentation/DECISIONS.md#decision-the-storage-account-is-created-under-the-declared-name.
         string? StorageAccountName,
 
         string? CallHandlerId,

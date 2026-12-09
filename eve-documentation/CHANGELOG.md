@@ -2,6 +2,56 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.813 · Sign-in through the browser alone, and MaaS in the install script
+
+A follow-up on 1.2026.1209.805. The installed app still opened the Windows account broker first after every reinstall and failed there before the browser fallback, so the broker is gone and sign-in opens the browser straight away, where the owner's passkey works (Azure/AzureSignInService, Azure/SignInOnceCredential, MainWindow; DECISIONS platform-the-windows-account-broker-cannot-always-add-an-account rewritten). The install script says MaaS where it said eve. 1.2026.1209.805's CI failed on two test rows still spelled eve_, now maas_. Tests 2,954 to 2,953: the fallback's test went with the fallback.
+Substrate: code a little smaller.
+
+### 2026-12-09 · Build 1.2026.1209.805 · maas for a new install: the default prefix, the package and the settings
+
+A follow-up on 1.2026.1209.756, the remaining renames a fresh install meets. The tracked appsettings.json declares permanentPrefix maas, so a clone with no local file deploys as maas; the desktop package is maas.msix with maas.appinstaller in a maas-packages folder beside the clone; and every setting named EVE_ is MAAS_, in the function app, the desktop, the deploy steps that write them and the tests. The pipelines' names already followed the prefix; the prose that named them evepipeline_ now names them by what they are. Left for the owner's word: the project folders, the solution, the documentation folder and the repository. An installed copy follows eve.appinstaller, so it is moved to maas.appinstaller once by running tools/publish-package.ps1. Tests unchanged at 2,954.
+Substrate: unchanged but for renames.
+
+### 2026-12-09 · Build 1.2026.1209.756 · Update follows a branch carried forward
+
+A follow-up on 1.2026.1209.750. With every push now cut as a branch of its own, the installed app's Update stayed on the branch the clone had checked out, because it moved only from a branch that had merged, so each push meant a checkout and a publish by hand in Visual Studio. Update now also moves a clean clone to the newest open branch when its own branch is carried forward onto that one (tools/publish-package.ps1; eve-interface/README). Tests unchanged at 2,954.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-09 · Build 1.2026.1209.750 · A vault the policy closed is reopened once its exemption holds
+
+A follow-up on 1.2026.1209.717, from the second Deploy All into the new subscription, where Key Vault stopped on maasvault's publicNetworkAccess, Disabled where Enabled is declared: the first run's policy exemption was refused on the tenant's first request, the vault was created anyway, and the tenant policy closed it as it was made. The Key Vault step now creates no vault while the exemption is missing, and once the exemption holds it writes publicNetworkAccess and the network default back on a vault the policy closed, the only two guards it ever writes (Deploy/DeployKeyVault, deploy-manifest.json; DECISIONS platform-a-vault-made-before-its-exemption-is-closed-by-policy). Tests: 2,953 to 2,954, one in PermanentResourceTests.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-09 · Build 1.2026.1209.717 · MaaS in Start, and Memory-as-a-Service (MaaS) on the window
+
+A follow-up on 1.2026.1209.343. Installed from the terminal, the app was still listed in Start as eve, so a search for MaaS found IBM's MaaS360; the package's display names now read MaaS, its description Memory-as-a-Service (MaaS), and the window's title Memory-as-a-Service (MaaS), as the owner asked of the header. The package identity is unchanged, so an installed copy updates in place. Tests unchanged at 2,953.
+Substrate: unchanged.
+
+### 2026-12-09 · Build 1.2026.1209.343 · The sign-in test's address passes the Privacy audit
+
+A follow-up on 1.2026.1209.321: the owner's Run reported Privacy, 1 found, the address in the browser fallback test written at contoso.example, a domain the audit does not count as a placeholder; it is now at contoso.com. Tests unchanged at 2,953.
+Substrate: unchanged.
+
+### 2026-12-09 · Build 1.2026.1209.321 · A first Deploy All registers its own providers and converges a new registration
+
+A follow-up on 1.2026.1209.244, from the first Deploy All into the new subscription, which built Data Explorer, Event Hub, Foundry and Data Factory under maas and stopped at three rows. Key Vault answered MissingSubscriptionRegistration, since the vault is written by REST and nothing registered Microsoft.KeyVault; its step now registers it (Deploy/DeployKeyVault, DeployResourceProvider). Storage Account answered SubscriptionNotFound, which is how an unregistered Microsoft.Storage answers a read, now that the account is made before the function app that used to register it; its step now registers it (Deploy/DeployAzureCallHandlerStorage). A registration that was just created was never converged, so groupMembershipClaims stayed unset; it is now converged as a found one is (Deploy/DeployAzureApplicationRegistration). Tests unchanged at 2,953.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-09 · Build 1.2026.1209.244 · The local settings name the deployment and fill the Deploy header
+
+A follow-up on 1.2026.1209.226, found on the first Deploy All into the new subscription: it ran as eve against the old subscription. The app's settings were read from the tracked appsettings.json alone, so the maas prefix in appsettings.local.json was never used; they are now the tracked file with the local one laid over it (Azure/AzureSignInService). The Deploy header's tenant and subscription were seeded from the sign-in's view of the settings, which is empty before anyone signs in, so they fell to the last deployment's; they now read the files directly (MainWindow.DeployValues). Nothing was made in the new subscription, which refused the old one with 401; the new tenant holds an eveappregistration and perhaps an eveusers group, to be deleted. Tests: 2,952 to 2,953, one in DeployEngineTests.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-09 · Build 1.2026.1209.226 · Sign-in falls back to the browser, and the declared tenant leads
+
+A follow-up on 1.2026.1209.140, Deploy All creating the storage account, found while signing in to the new tenant to test it. The Windows account broker answered AADSTS50197, could not find the user, because a managed laptop would not register the account with Windows: its cap on work accounts was reached and Connect is refused on a managed machine. SignInOnceCredential now signs in once through the browser when the broker's prompt fails, and the tenant is remembered so later reads use the browser's cache (Azure/SignInOnceCredential, Azure/AzureSignInService; DECISIONS platform-the-windows-account-broker-cannot-always-add-an-account). The Deploy page's tenant box now takes the declared tenant before the last deployment's, as its subscription box already did, so a move to a new tenant is not sent back to the old one (MainWindow.DeployValues). The interface README's storage row says the step creates the account. Tests: 2,950 to 2,952, two in StartupAuthenticationPolicyTests.
+Substrate: unchanged but for a few lines.
+
+### 2026-12-09 · Build 1.2026.1209.140 · ⚠️ Deploy All creates the storage account
+
+The Storage Account step creates the account under the name declared in storageAccountName when it is missing, Standard LRS general-purpose v2 in the deployment's region, HTTPS only, TLS 1.2 and no public blob access, and adopts it when it is there, as before; it checks the name's availability first, and a name another subscription holds fails the step with that said, so a person picks another (Deploy/DeployAzureCallHandlerStorage, now Automated rather than Manual). The decision is renamed to what is true now (DECISIONS decision-the-storage-account-is-created-under-the-declared-name). A new subscription is then built by Deploy All alone. The existing deployment is unchanged, its account already there. Tests 2,950.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-08 · Build 1.2026.1208.2104 · The Graph's search collapses right, and every deployed name follows the prefix
 
 The Graph page's search and selection panel has a chevron that collapses it right to a narrow strip, so the graph takes the width, and expands it again; the choice is kept between starts (MainWindow.xaml, MainWindow.Graph, MainWindow.xaml.cs). The count of nodes and edges moves to the graph's upper right, since in a narrow window it lay over the zoom buttons.

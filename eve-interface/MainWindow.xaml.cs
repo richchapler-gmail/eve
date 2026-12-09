@@ -89,7 +89,6 @@ public sealed partial class MainWindow : Window
             _log.Error($"The last session ended on an exception: {crash}");
 
         // Sign-in prompts open as Windows' own dialog over this window, and the Windows account is tried silently first.
-        _authService.SignInWindow = () => WinRT.Interop.WindowNative.GetWindowHandle(this);
 
         // The header carries the build number, so a screenshot of any page says which build it shows.
         try

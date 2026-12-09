@@ -365,7 +365,7 @@ public sealed class DeployAzureCallHandlerCode : IDeployStep
     // ---- what is already published ------------------------------------------------------------------
 
     // The application setting the source fingerprint is written into; owned by this step, not the Call Handler step, so the two cannot fight over the key.
-    internal const string FingerprintSettingName = "EVE_CALL_HANDLER_SOURCE";
+    internal const string FingerprintSettingName = "MAAS_CALL_HANDLER_SOURCE";
 
     // True only when the app records exactly this source; any doubt republishes, since a rebuild costs less than an app quietly running old code.
     internal static bool Matches(string? recorded, string fingerprint)

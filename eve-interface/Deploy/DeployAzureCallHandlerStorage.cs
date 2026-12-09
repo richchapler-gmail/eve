@@ -12,7 +12,8 @@ using Azure.ResourceManager.Storage.Models;
 
 namespace maas.Deploy;
 
-// The storage account the call handler publishes its package into, adopted and never created: eve-documentation/DECISIONS.md#decision-the-storage-account-is-adopted-never-created.
+// The storage account the call handler publishes its package into, created under the declared name when it is missing and adopted when it is there:
+// eve-documentation/DECISIONS.md#decision-the-storage-account-is-created-under-the-declared-name.
 // This step reconciles settings and creates the package container; the role grants are the Role Assignment Call Handler Storage row, because the site's identity does not exist until the Call Handler step.
 public sealed class DeployAzureCallHandlerStorage : IDeployStep
 {
@@ -36,18 +37,10 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
 
     public string Id => "azure-call-handler-storage";
 
-    public DeployStepKind Kind => DeployStepKind.Manual;
+    public DeployStepKind Kind => DeployStepKind.Automated;
 
-    // The constraints that cannot be fixed afterwards: name, region and group; redundancy and network access are reconciled by this step.
-    public string? ManualInstruction =>
-        "Create a Standard general-purpose v2 storage account by hand, then deploy this step to adopt it.\n\n" +
-        "FIXED AT CREATION, so these are the ones to get right:\n" +
-        "\u2022 Name: unique across ALL of Azure, 3-24 characters, lowercase letters and digits only. No dashes, no capitals. " +
-        "The obvious names are taken, so expect to try a few.\n" +
-        "\u2022 Resource group: it must be the permanent group, and it cannot be moved into one later without recreating it.\n" +
-        "\u2022 Region: the same region as the rest of the deployment, and it cannot be changed afterwards.\n\n" +
-        "RECONCILED BY THIS STEP, so they do not have to be right when you create it: redundancy, public network access, " +
-        "secure transfer, minimum TLS version and blob public access.";
+    // Only the name is a person's: unique across all of Azure, so it is declared, and a name someone else holds is reported rather than guessed around.
+    public string? ManualInstruction => null;
 
     // Blank when no account is declared, because then the step adopts whichever one it finds and there is nothing to expect.
     public string? ExpectedName(DeployContext context)
@@ -134,6 +127,9 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
         {
             var armClient = new ArmClient(_credentialFactory(context.TenantId), context.SubscriptionId);
             var subscription = await armClient.GetDefaultSubscriptionAsync(cancellationToken);
+
+            // The account is the first Microsoft.Storage resource, and an unregistered subscription answers its reads with SubscriptionNotFound.
+            await DeployResourceProvider.EnsureRegisteredAsync(subscription, DeployResourceProvider.Storage, log, cancellationToken);
             var resourceGroup = await subscription.GetResourceGroupAsync(context.PermanentResourceGroupName, cancellationToken);
             var accounts = resourceGroup.Value.GetStorageAccounts();
 
@@ -160,15 +156,29 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
             }
             catch (RequestFailedException ex) when (ex.Status == 404)
             {
-                // Not a create: this step cannot choose an available name, so falling through would fail on a collision or succeed under a name nobody picked.
-                string missing =
-                    $"The declared storage account {declared} does not exist in {context.PermanentResourceGroupName}. " +
-                    "This step does not create storage accounts: the name is unique across all of Azure, so no name it picked " +
-                    "could be guaranteed available. Create it by hand in that group, or correct storageAccountName in " +
-                    $"{DeclaredSettings.FileName} if it was made under a different name.";
+                // Created under the declared name only; a name another subscription holds is said plainly, so a person picks the next one.
+                var availability = await subscription.CheckStorageAccountNameAvailabilityAsync(
+                    new StorageAccountNameAvailabilityContent(declared!), cancellationToken);
+                if (availability.Value.IsNameAvailable != true)
+                {
+                    string taken =
+                        $"The storage account name {declared} cannot be used: {availability.Value.Message ?? availability.Value.Reason?.ToString() ?? "it is not available"}. " +
+                        $"Storage names are unique across all of Azure, so set storageAccountName in {DeclaredSettings.FileName} to another, " +
+                        "3 to 24 lowercase letters and digits, and run this step again.";
+                    log.Error(taken);
+                    return DeployStepResult.Failed(taken);
+                }
 
-                log.Error(missing);
-                return DeployStepResult.Failed(missing);
+                log.Step($"Creating storage account {declared} in {context.PermanentResourceGroupName}");
+                var content = new StorageAccountCreateOrUpdateContent(new StorageSku(StorageSkuName.StandardLrs), StorageKind.StorageV2, new AzureLocation(context.Location))
+                {
+                    EnableHttpsTrafficOnly = true,
+                    MinimumTlsVersion = StorageMinimumTlsVersion.Tls1_2,
+                    AllowBlobPublicAccess = false,
+                };
+                var created = await accounts.CreateOrUpdateAsync(WaitUntil.Completed, declared!, content, cancellationToken);
+                account = created.Value;
+                log.Detail($"Created {declared}, Standard LRS general-purpose v2 in {context.Location}");
             }
 
             string reconciled = await ReconcileAsync(account, context, log, cancellationToken);

@@ -19,8 +19,8 @@ public sealed class AnalyzeLiveTests
 {
     // Taken from the environment rather than a deployment record, so the group can point at another
     // database without a rebuild, and skips rather than fails where there is none.
-    private const string QueryUriVariable = "EVE_DATA_EXPLORER_QUERY_URI";
-    private const string DatabaseVariable = "EVE_DATA_EXPLORER_DATABASE";
+    private const string QueryUriVariable = "MAAS_DATA_EXPLORER_QUERY_URI";
+    private const string DatabaseVariable = "MAAS_DATA_EXPLORER_DATABASE";
 
     // The summary is checked whole, because it is the one line the bubble, the transcript and the turn
     // record all show; the desktop composes it from the rows the function returns.

@@ -1,5 +1,7 @@
 using maas.Azure;
 using maas.Deploy;
+using Azure.Core;
+using Azure.Identity;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -106,4 +108,26 @@ public sealed class EveAccessTests
     [Fact]
     public void ANamelessSignInIsNoAdministrator()
         => Assert.Equal(EveAccessLevel.SignedIn, EveAccess.For(true, null, Admins));
+
+    // A failed prompt is the caller's to handle, so the sign-in never reports itself done when it is not.
+    [Fact]
+    public async Task AFailedSignInLetsTheFailureThrough()
+    {
+        var credential = new SignInOnceCredential(new FakeSignIn(null), _ => { });
+        await Assert.ThrowsAsync<AuthenticationFailedException>(() => credential.SignInAsync(new TokenRequestContext(["scope"]), CancellationToken.None));
+    }
+
+    // A prompt that answers with a record, or fails.
+    private sealed class FakeSignIn(AuthenticationRecord? record) : InteractiveBrowserCredential
+    {
+        public int Prompts { get; private set; }
+
+        public override Task<AuthenticationRecord> AuthenticateAsync(TokenRequestContext requestContext, CancellationToken cancellationToken = default)
+        {
+            Prompts++;
+            return record is null
+                ? Task.FromException<AuthenticationRecord>(new AuthenticationFailedException("AADSTS50197: could not find the user"))
+                : Task.FromResult(record);
+        }
+    }
 }

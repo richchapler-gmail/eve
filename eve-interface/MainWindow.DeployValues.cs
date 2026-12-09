@@ -515,9 +515,9 @@ public sealed partial class MainWindow
             case "azure-call-handler-code":
                 return NoRecord("Publishes eve-functions into the call handler; nothing is recorded between runs");
 
-            // The build it holds is read from eve.appinstaller beside the clone, so the deploy record keeps nothing of it.
+            // The build it holds is read from maas.appinstaller beside the clone, so the deploy record keeps nothing of it.
             case DeployDesktopPackage.StepId:
-                return NoRecord("Builds eve.msix from this clone; the build it holds is read from eve.appinstaller");
+                return NoRecord("Builds maas.msix from this clone; the build it holds is read from maas.appinstaller");
         }
 
         // The model steps, one per configured deployment, keyed by name.
@@ -589,11 +589,16 @@ public sealed partial class MainWindow
     {
         var deployed = LoadLatestDeployResult();
 
+        // Read from the files rather than the sign-in's view, which is empty until someone signs in, so the header never starts on the last deployment's values.
+        var declared = maas.Deploy.DeclaredSettings.LoadLayered(maas.Deploy.DeclaredSettings.FindPath()).Root;
+
+        // The declared tenant leads, as the subscription does below, so a move to a new tenant is not sent back to the last deployment's.
         _deployTenantId = FirstNonEmpty(
             _deployTenantId,
+            maas.Deploy.DeclaredSettings.Text(declared, "foundryTenantId"),
+            maas.Deploy.DeclaredSettings.Text(declared, "tenantId"),
             GetDeployedValue(deployed, "foundryTenantId"),
-            _authService.TenantId,
-            _authService.LocalConfig?.TenantId);
+            _authService.TenantId);
 
         DeployTenantTextBox.Text = _deployTenantId;
 
@@ -611,7 +616,7 @@ public sealed partial class MainWindow
         // ExtractSubscriptionId stays last as the migration path for configs written before the key existed.
         _deploySubscriptionId = FirstNonEmpty(
             _deploySubscriptionId,
-            _authService.LocalConfig?.SubscriptionId,
+            maas.Deploy.DeclaredSettings.Text(declared, "subscriptionId"),
             GetDeployedValue(deployed, "subscriptionId"),
             ExtractSubscriptionId(GetDeployedValue(deployed, "foundryAccountId")),
             ExtractSubscriptionId(_authService.LocalConfig?.FoundryAccountId));

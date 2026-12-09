@@ -146,6 +146,28 @@ public class DeployStateWriteTests
         }
     }
 
+    // A prefix set in the local file names the deployment, read from the layered root the app settings are made from, since the tracked file says eve.
+    [Fact]
+    public void A_prefix_in_the_local_file_is_read_over_the_tracked_one()
+    {
+        string directory = TempDirectory();
+
+        try
+        {
+            string tracked = Path.Combine(directory, DeclaredSettings.FileName);
+            File.WriteAllText(tracked, """{ "permanentPrefix": "eve", "azureRegion": "westus3" }""");
+            File.WriteAllText(Path.Combine(directory, DeclaredSettings.LocalFileName), """{ "permanentPrefix": "maas" }""");
+
+            var root = DeclaredSettings.LoadLayered(tracked).Root;
+            Assert.Equal("maas", root["permanentPrefix"]?.GetValue<string>());
+            Assert.Equal("westus3", root["azureRegion"]?.GetValue<string>());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     // A caller that does not know which file a key belongs to must not be able to smuggle a secret into either one.
     [Fact]
     public void A_declared_update_refuses_the_client_secret()
@@ -1131,18 +1153,18 @@ public sealed class DesktopPackageTests
     // The same build already published needs no Release build, which is the slowest one in the repository.
     [Fact]
     public void TheSameBuildAlreadyPublishedIsCurrent()
-        => Assert.Equal(DeployStepPresenceState.Exists, DesktopPackage.Compare("1.2026.1202.758", "1.2026.1202.758", "C:\\repos\\eve-packages").State);
+        => Assert.Equal(DeployStepPresenceState.Exists, DesktopPackage.Compare("1.2026.1202.758", "1.2026.1202.758", "C:\\repos\\maas-packages").State);
 
     // A merge moves the build number, and that alone is what sends a new package to the installed eve.
     [Fact]
     public void ANewerSourceBuildIsMissing()
-        => Assert.Equal(DeployStepPresenceState.Missing, DesktopPackage.Compare("1.2026.1203.900", "1.2026.1202.758", "C:\\repos\\eve-packages").State);
+        => Assert.Equal(DeployStepPresenceState.Missing, DesktopPackage.Compare("1.2026.1203.900", "1.2026.1202.758", "C:\\repos\\maas-packages").State);
 
     // A folder with no package or no App Installer file holds nothing an installed eve could update from.
     [Fact]
     public void NothingPublishedIsMissing()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "eve-packages-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Combine(Path.GetTempPath(), "maas-packages-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try
         {
@@ -1159,7 +1181,7 @@ public sealed class DesktopPackageTests
     // App Installer reads the package from outside the app, so it goes beside the clone and not into AppData, where a packaged app's writes stay private.
     [Fact]
     public void ThePackageGoesBesideTheClone()
-        => Assert.Equal(Path.Combine(Path.GetTempPath(), "eve-packages"), DesktopPackage.OutputFolder(Path.Combine(Path.GetTempPath(), "eve")));
+        => Assert.Equal(Path.Combine(Path.GetTempPath(), "maas-packages"), DesktopPackage.OutputFolder(Path.Combine(Path.GetTempPath(), "eve")));
 }
 
 public sealed class DesktopUpdateTests

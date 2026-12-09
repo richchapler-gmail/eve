@@ -70,8 +70,8 @@ public sealed record DeployContext(
     // Empty rather than composed when nothing is declared, because a composed name can belong to a stranger; absent is better than a guess.
     public string CallHandlerStorageName => DeclaredStorageAccountName?.Trim() ?? string.Empty;
 
-    // The one name this engine cannot compose: storage account names are unique across all of Azure, so a person creates it and declares its name and the deploy adopts it.
-    // See eve-documentation/DECISIONS.md#decision-the-storage-account-is-adopted-never-created. Null until declared, which the step reports as awaiting a person.
+    // The one name this engine cannot compose: storage account names are unique across all of Azure, so a person declares it and the deploy creates or adopts it.
+    // See eve-documentation/DECISIONS.md#decision-the-storage-account-is-created-under-the-declared-name. Null until declared, which the step reports as awaiting a person.
     public string? DeclaredStorageAccountName { get; init; }
 
     // API Management requires an owner's name and address; declared in the local settings file, never tracked, and the person deploying when not declared.

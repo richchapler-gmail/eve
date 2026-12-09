@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
+using Azure.ResourceManager;
 
 
 namespace maas.Deploy;
@@ -124,15 +125,18 @@ public sealed class DeployKeyVault : IDeployStep
 
         try
         {
+            // The vault is written by REST rather than a template, so nothing registers its namespace on a new subscription but this step.
+            var subscription = await new ArmClient(_credentialFactory(context.TenantId), context.SubscriptionId).GetDefaultSubscriptionAsync(cancellationToken);
+            await DeployResourceProvider.EnsureRegisteredAsync(subscription, DeployResourceProvider.KeyVault, log, cancellationToken);
+
             using var http = await DeployArmCredential.CreateClientAsync(
                 _credentialFactory(context.TenantId),
                 TimeSpan.FromMinutes(5),
                 cancellationToken);
 
-            if (!await EnsureExemptionAsync(http, context, log, cancellationToken))
-                return DeployStepResult.Failed("The policy exemption could not be reconciled.");
+            bool exemptionHeld = await EnsureExemptionAsync(http, context, log, cancellationToken);
 
-            if (!await EnsureVaultAsync(http, context, log, cancellationToken))
+            if (!await EnsureVaultAsync(http, context, exemptionHeld, log, cancellationToken))
                 return DeployStepResult.Failed($"{context.KeyVaultName} could not be reconciled.");
 
             return DeployStepResult.Ok(
@@ -163,6 +167,7 @@ public sealed class DeployKeyVault : IDeployStep
     private async Task<bool> EnsureVaultAsync(
         HttpClient http,
         DeployContext context,
+        bool exemptionHeld,
         IDeployStepLog log,
         CancellationToken cancellationToken)
     {
@@ -182,7 +187,9 @@ public sealed class DeployKeyVault : IDeployStep
                 return true;
             }
 
-            var writable = verdict.Divergences.Where(divergence => divergence.Setting.IsConvergeable).ToArray();
+            // With the exemption in place, a vault the policy closed before the exemption existed is opened again; the PUT says so if the tenant refuses.
+            var writable = verdict.Divergences.Where(divergence => divergence.Setting.IsConvergeable
+                || (exemptionHeld && ReopenedUnderExemption.Contains(divergence.Setting.Path))).ToArray();
 
             foreach (var divergence in verdict.Divergences.Except(writable))
             {
@@ -191,7 +198,7 @@ public sealed class DeployKeyVault : IDeployStep
                     "A guard is checked and never written, and an immutable cannot be changed in place at any price.");
             }
 
-            if (verdict.Outcome == PermanentResourceOutcome.PresentAndUnconvergeable)
+            if (verdict.Divergences.Except(writable).Any())
                 return false;
 
             log.Step($"Converging {LogDetail.Plural(writable.Length, "setting")} on {context.KeyVaultName}");
@@ -201,6 +208,12 @@ public sealed class DeployKeyVault : IDeployStep
         }
         else if (existing.StatusCode == HttpStatusCode.NotFound)
         {
+            if (!exemptionHeld)
+            {
+                log.Error($"{context.KeyVaultName} was not created, because without its policy exemption the tenant policy would close it as it is made; run the step again once the exemption is written.");
+                return false;
+            }
+
             log.Step($"Creating {context.KeyVaultName} in {context.PermanentResourceGroupName}");
         }
         else
@@ -252,6 +265,13 @@ public sealed class DeployKeyVault : IDeployStep
         return true;
     }
 
+    // The two settings a tenant policy rewrites on a vault made before the exemption held; eve-documentation/DECISIONS.md#platform-a-vault-made-before-its-exemption-is-closed-by-policy.
+    internal static readonly IReadOnlySet<string> ReopenedUnderExemption = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "properties.publicNetworkAccess",
+        "properties.networkAcls.defaultAction"
+    };
+
     // The declared value of one setting, read from the manifest so the create body sends it rather than restating it.
     // A literal here would be free to drift from the literal the probe checks.
     private static string Declared(IReadOnlyList<PermanentSetting> settings, string path)
@@ -272,7 +292,7 @@ public sealed class DeployKeyVault : IDeployStep
     private const string PolicyReadApiVersion = "2023-04-01";
 
     // Creates the waiver that lets the vault keep public network access, when something is rewriting it, before the vault is created.
-    // It is at resource group scope because a vault-scope exemption cannot precede the vault, and not fatal because the deploying account may lack the permission.
+    // Answers whether nothing will rewrite the vault: the waiver holds, or no policy needs one; at resource group scope because a vault-scope one cannot precede the vault.
     private async Task<bool> EnsureExemptionAsync(
         HttpClient http,
         DeployContext context,
@@ -306,7 +326,7 @@ public sealed class DeployKeyVault : IDeployStep
                 $"{name} could not be read ({(int)existing.StatusCode} {existing.ReasonPhrase}): {DeployArm.Trim(body)}. " +
                 "Continuing, because a policy exemption this account cannot read may still be one it does not need.");
 
-            return true;
+            return false;
         }
 
         string? assignmentId = await FindWaivedAssignmentIdAsync(http, context, referenceId, log, cancellationToken);
@@ -342,7 +362,7 @@ public sealed class DeployKeyVault : IDeployStep
                 $"{DeployArm.Trim(await response.Content.ReadAsStringAsync(cancellationToken))}. " +
                 $"Without it a tenant policy may rewrite public network access on {context.KeyVaultName}, which the guard on that setting will report on the next run.");
 
-            return true;
+            return false;
         }
 
         log.Success($"Policy exemption ready: {name} waives {referenceId} for {context.PermanentResourceGroupName}");

@@ -108,7 +108,7 @@ public sealed partial class MainWindow
             CostQuery.ResolveRatesTableName(),
             _authService.Credential,
             // Resolved as InitializeTranscriptStore resolves it, so turns are counted from the table the Transcripts tab shows.
-            Environment.GetEnvironmentVariable("EVE_DATA_EXPLORER_TRANSCRIPTS_TABLE") ?? _authService.LocalConfig?.DataExplorerTranscriptsTable ?? EveTables.Transcripts);
+            Environment.GetEnvironmentVariable("MAAS_DATA_EXPLORER_TRANSCRIPTS_TABLE") ?? _authService.LocalConfig?.DataExplorerTranscriptsTable ?? EveTables.Transcripts);
     }
 
     private async Task RefreshCostOverlayAsync()
