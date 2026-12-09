@@ -4384,7 +4384,7 @@ What breaks if undone: rebuilding Silver whole each run costs every chunk agains
 
 ## platform-a-function-name-cannot-start-with-an-underscore
 
-The naming standard marks a private function with one underscore and one nothing on MCP touches with two, `__run_turn`. Neither platform takes it: Data Explorer refused `.create-or-alter function __fold_chunks` as not complying with its naming rules, failing the whole schema script and with it Deploy All, and Azure Functions requires a function name to start with a letter. Until the standard is restated, a function's name is plain verb_object on both, as `fold_chunks` is; the standard is the owner's to change.
+The naming standard marked a private function with one underscore and one nothing on MCP touches with two, `__run_turn`. Neither platform takes that: Data Explorer refused `.create-or-alter function __fold_chunks` as not complying with its naming rules, failing the whole schema script and with it Deploy All, and Azure Functions requires a function name to start with a letter. The standard now says so: every name is plain verb_object and starts with a letter, and whether a function is offered on MCP is said in the first words of its docstring or summary comment instead.
 
 ## platform-a-self-join-carrying-whole-vectors-runs-data-explorer-out-of-memory
 

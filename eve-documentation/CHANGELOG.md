@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1549 · The naming standard: a name starts with a letter
+
+On the owner's word the standard is fixed: a function's name is plain verb_object and starts with a letter, since Data Explorer and Azure Functions both refuse a leading underscore, and whether it is offered on MCP is the first words of its docstring, "MCP tool:", "Private, run by an MCP tool:" or "Private:" (CLAUDE.md, DECISIONS' platform-a-function-name-cannot-start-with-an-underscore). fold_chunks' docstring opens "Private:" (Data/ChunkFolding); BACKLOG's prepare_eve item follows. Deploy All: yes, fold_chunks' docstring changed and the hourly fold is not yet deployed. Tests 3,006, unchanged.
+Substrate: unchanged.
+
 ### 2026-12-09 · Build 1.2026.1209.1540 · Update says what it brings, and the Graph's bar keeps its name
 
 The Update bar now names what pressing it brings: the title of every CHANGELOG entry newer than the running build, read from the offered branch as the look fetched it, and the whole list on hover (Data/ChangelogTitles, Deploy/DeployDesktopPackage.ReadOfferedChangelogAsync, MainWindow.Update). The Graph's search bar, collapsed, shows Search turned to run down it, and pressing the word expands it (MainWindow.xaml, MainWindow.Graph). BACKLOG gains naming the person from the token on every channel, no longer embedding the whole Response, and one history capture for the next housekeeping. Deploy All: no. Tests 3,003 to 3,006.

@@ -8,8 +8,6 @@ namespace maas.Data;
 // eve-documentation/DECISIONS.md#decision-silver-chunks-fold-hourly-a-few-at-a-time-in-the-data-factory
 public static class ChunkFolding
 {
-    // Plain, though nothing on MCP calls it: Data Explorer refuses a function name that starts with an underscore.
-    // eve-documentation/DECISIONS.md#platform-a-function-name-cannot-start-with-an-underscore
     public const string FunctionName = "fold_chunks";
 
     public const double SameBar = 0.95;
@@ -24,7 +22,7 @@ public static class ChunkFolding
     public static string Command => $".set-or-replace {EveTables.SilverChunks} <| {FunctionName}()";
 
     public static string FunctionCommand
-        => $".create-or-alter function with (folder = \"chunks\", docstring = \"SilverChunks with the Bronze chunks written since its newest Folded folded in: a chunk the same words as, or a cosine at or above {Number(SameBar)} to, a Silver chunk of its person and kind adds to its Count, LastSaid and TranscriptIds, and the rest fold among themselves into at most {NewPerRun} new Silver chunks, a batch of Bronze written together never split. Folded is the ingestion time of the newest Bronze a row has taken in, so the next run starts after it.\", skipvalidation = true) {FunctionName}() {{\n{Body}\n}}";
+        => $".create-or-alter function with (folder = \"chunks\", docstring = \"Private: SilverChunks with the Bronze chunks written since its newest Folded folded in: a chunk the same words as, or a cosine at or above {Number(SameBar)} to, a Silver chunk of its person and kind adds to its Count, LastSaid and TranscriptIds, and the rest fold among themselves into at most {NewPerRun} new Silver chunks, a batch of Bronze written together never split. Folded is the ingestion time of the newest Bronze a row has taken in, so the next run starts after it.\", skipvalidation = true) {FunctionName}() {{\n{Body}\n}}";
 
     private static string Number(double value) => value.ToString(CultureInfo.InvariantCulture);
 
