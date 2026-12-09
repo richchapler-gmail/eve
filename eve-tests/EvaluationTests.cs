@@ -2227,9 +2227,9 @@ public sealed class TrialTests
 
     // A saved report is named issuer first with no date added, so a folder sorts every report together, then by evaluation, then by run.
     [Theory]
-    [InlineData("run", "LongMemEvalOracle-ABTest-Set1v1-2026111019", "eve Results Report - LongMemEvalOracle-ABTest-Set1v1-2026111019 - run-a17d8ee9a33f")] // a run's report
-    [InlineData("evaluation", "LongMemEvalOracle-ABTest-Set1v1-2026111019", "eve Results Report - LongMemEvalOracle-ABTest-Set1v1-2026111019 - evaluation")] // an evaluation's report
-    [InlineData("run", "A/B: test?", "eve Results Report - A-B- test- - run-a17d8ee9a33f")] // characters Windows refuses in a name
+    [InlineData("run", "LongMemEvalOracle-ABTest-Set1v1-2026111019", "MaaS Results Report - LongMemEvalOracle-ABTest-Set1v1-2026111019 - run-a17d8ee9a33f")] // a run's report
+    [InlineData("evaluation", "LongMemEvalOracle-ABTest-Set1v1-2026111019", "MaaS Results Report - LongMemEvalOracle-ABTest-Set1v1-2026111019 - evaluation")] // an evaluation's report
+    [InlineData("run", "A/B: test?", "MaaS Results Report - A-B- test- - run-a17d8ee9a33f")] // characters Windows refuses in a name
     public void ASavedReportIsNamedIssuerFirst(string level, string name, string expected)
     {
         var report = new ResultsReport
@@ -3048,7 +3048,7 @@ public sealed class TrialTests
         ];
 
         Assert.Equal("Persistent ranked 2nd of 2; the best, Long-context reading, 92.4%", AccuracyRanking.Standing(rows));
-        Assert.Equal("eve not ranked", AccuracyRanking.Standing([rows[0]]));
+        Assert.Equal("MaaS not ranked", AccuracyRanking.Standing([rows[0]]));
     }
 
     // With both spreads known, the comparison says whether Eve's gap to the best study clears two standard deviations of the two combined.
@@ -3770,8 +3770,8 @@ public class QuestionSetTests
 
     // The run's cost chart: Eve's packed tokens against full context's over the questions with a history, each priced at the input rate.
     [Theory]
-    [InlineData("3.00", "Vendor Threaded 1500 $0.0045|eve 150 $0.0005")] // priced at $3 a million input tokens
-    [InlineData("", "Vendor Threaded 1500 unpriced|eve 150 unpriced")] // no rate, so tokens alone
+    [InlineData("3.00", "Vendor Threaded 1500 $0.0045|MaaS 150 $0.0005")] // priced at $3 a million input tokens
+    [InlineData("", "Vendor Threaded 1500 unpriced|MaaS 150 unpriced")] // no rate, so tokens alone
     public void ARunsCostChartSetsEveAgainstFullContext(string rate, string expected)
     {
         decimal? perMillion = rate.Length > 0 ? decimal.Parse(rate, System.Globalization.CultureInfo.InvariantCulture) : null;

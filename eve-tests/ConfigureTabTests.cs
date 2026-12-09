@@ -543,7 +543,7 @@ public sealed class ConfigureTabTests
     // Eve's weight saves only a value in range with a reason.
     [Theory]
     [InlineData("0.5", "user first", null)] // a weight inside the range saves
-    [InlineData("1.5", "eve first", "The weight is eve's share of a word's count, so it must be between 0.0 and 1.0.")] // above the user's own 1
+    [InlineData("1.5", "eve first", "The weight is MaaS's share of a word's count, so it must be between 0.0 and 1.0.")] // above the user's own 1
     [InlineData("half", "words", "\"half\" is not a number, so the weight cannot be saved.")] // not a number
     public void TheEveWeightSavesOnlyAReasonedWeightInRange(string typed, string reason, string? expected)
         => Assert.Equal(expected, RecallEveWeight.Problem(typed, reason, out _));

@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-08 · Build 1.2026.1208.1946 · MaaS on screen, and a pencil for the assistant's name
+### 2026-12-08 · Build 1.2026.1208.1951 · MaaS on screen, and a pencil for the assistant's name
 
 The product is MaaS on screen: the window's title, the header, status lines, dialogs, Evaluation's labels and verdicts, the Results Report, the walkthrough and the tooltips say MaaS where they said eve, and Controls.EveName writes MaaS in the logo's font. The header shows the Assistant Name with a pencil beside it that opens a box to change it, MaaS until one is chosen; the Configure box for it goes (MainWindow.xaml, MainWindow.Configure, Providers/ConfigureSettingsStore). CLAUDE.md's standard "Her name is eve" becomes "The product is MaaS on screen and maas everywhere else", on the owner's direction. Stored values such as an Author of eve, paths, resources and identifiers are unchanged; the name is still this computer's until it is kept per person. Scores' equation gains its plain words on a tooltip. BACKLOG gains the rename, a summary that kept the summarizer's own thinking, and folding only what is new on a schedule. Desktop only. Tests 2,948.
 Substrate: unchanged but for a few lines.

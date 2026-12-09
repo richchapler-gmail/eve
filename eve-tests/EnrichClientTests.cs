@@ -394,7 +394,7 @@ public class EnrichClientTests
         var kept = Assert.Single(enrichment.PackedTurns);
         Assert.Equal(("0.812", "You said: My dog's name is Rex."), (kept.Score, kept.FirstLine));
         Assert.Contains("Why: its meaning is 0.812 similar", kept.Body);
-        Assert.Equal("eve said: A one-year-old bloodhound.", enrichment.CutTurns[0].FirstLine);
+        Assert.Equal("MaaS said: A one-year-old bloodhound.", enrichment.CutTurns[0].FirstLine);
     }
 
     // With no vector sent back the prompt's embedding is null, never an empty vector taken for a real one.
@@ -832,7 +832,7 @@ public sealed class AnsweredWithoutMemoryTests
 
         string text = EnrichmentWalkthrough.Similar(enrichment, 0.5);
 
-        Assert.Contains("your prompt 0.61; eve's response 0.7 × 0.5 = 0.35; counts 0.61", text);
+        Assert.Contains("your prompt 0.61; MaaS's response 0.7 × 0.5 = 0.35; counts 0.61", text);
         Assert.Contains("reaches the threshold", text);
     }
 
@@ -871,7 +871,7 @@ public sealed class AnsweredWithoutMemoryTests
 
         string text = EnrichmentWalkthrough.Compare(With(0.5, 1.5, true), With(1, 2, false), "", "Run 3");
 
-        Assert.Contains("eve's words weighed 1 then and 0.5 now.", text);
+        Assert.Contains("MaaS's words weighed 1 then and 0.5 now.", text);
         Assert.Contains("2023-05-20 05:52 · 2 → 1.5 recalled", text);
         Assert.Contains("2023-05-20 05:52 · now only", text);
     }
@@ -1332,7 +1332,7 @@ public sealed class AnsweredWithoutMemoryTests
 
     // An empty packed prompt says whether Enrich failed, was skipped, or ran and found nothing, from the trial's own Enrich stage.
     [Theory]
-    [InlineData("failed", "Vector recall could not rank past turns", 0, "Enrich failed, so eve was given the question alone, as Ephemeral is: Vector recall could not rank past turns")] // a Persistent trial whose Enrich failed
+    [InlineData("failed", "Vector recall could not rank past turns", 0, "Enrich failed, so MaaS was given the question alone, as Ephemeral is: Vector recall could not rank past turns")] // a Persistent trial whose Enrich failed
     [InlineData("skipped", "memory type none answers without enrichment", 0, "Enrich was skipped: memory type none answers without enrichment")] // an Ephemeral trial
     [InlineData("enriched", "", 0, "Enrich ran and packed no past turn: nothing it found passed the noun match or the similarity threshold.")] // ran and found nothing
     [InlineData("enriched", "", 2, "Enrich ran and packed 2 past turns.")] // ran and packed
@@ -1363,7 +1363,7 @@ public sealed class AnsweredWithoutMemoryTests
 
         Assert.True(text.IndexOf("2023-05-26 14:35 · packed 1st", StringComparison.Ordinal) < text.IndexOf("2023-05-20 05:52 · not packed", StringComparison.Ordinal));
         Assert.Contains("Graph:    plants (you) 1 = 1, noun rank 2, not picked", text);
-        Assert.Contains("Meaning:  you 0.42 · eve 0.6 × 0.5 = 0.3 → 0.42, meaning rank 1, below 0.5", text);
+        Assert.Contains("Meaning:  you 0.42 · MaaS 0.6 × 0.5 = 0.3 → 0.42, meaning rank 1, below 0.5", text);
         Assert.Contains("Meaning:  not among the 25 closest", text);
     }
 
