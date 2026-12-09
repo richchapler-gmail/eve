@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1441 · Less bold on the run cards
+
+A run card's heading was bold end to end, "Run 2 · Parallel · Started · Models"; only its name is bold now and the rest is the regular weight (MainWindow.EvaluationSelector RunReviewBox). Asked whether these are standard: the evaluation's box is ExpandingBox, the badge StatusBadge on CornerBadged and Detail a standard button, but the run card itself is RunReviewBox, a hand-built second copy of ExpandingBox's look; BACKLOG gains moving it onto ExpandingBox. Deploy All: no. Tests 2,989, unchanged.
+Substrate: unchanged.
+
 ### 2026-12-09 · Build 1.2026.1209.1435 · Why joins Scores, summaries are pills, and the chart is tighter
 
 Transcript's Why and Scores are one box, Why: a single line saying how memories were picked, or why nothing was packed, atop each memory's score, since the per-memory lines repeated the Scores (Data/TranscriptPlaceholders.WhyBrief, TranscriptRow, MainWindow.xaml, one row fewer). Each side's Summary shows its facts as the standard pills, the placeholder standing in while there are none (TranscriptPlaceholders.SummaryFacts). An entity pill leads with its word in bold, its kind small after, and a missing vector's hover says why: its embedding never reached Data Explorer, most often an Event Hub throttled when the turn was sent (Data/TranscriptEntities). The timeline's rows went from 22 to 16, its axis from 16 to 13, and its row spacing to none (Controls/TimelineChart). Deploy All: no. Tests 2,986 to 2,989.

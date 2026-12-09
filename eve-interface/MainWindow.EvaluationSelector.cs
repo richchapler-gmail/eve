@@ -281,8 +281,12 @@ public sealed partial class MainWindow
     // stands at the heading's right, outside what a press expands, so it takes no width from the body.
     private static Border RunReviewBox(string title, string? right, FrameworkElement? body, Action? pressed = null, FrameworkElement? action = null)
     {
-        var heading = AuthorText(title, StyleSizes.SectionHeading, Colors.White, selectable: false);
-        heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        // Only the box's name is bold, "Run 2"; what follows it, how it played, when and with which models, is read in the regular weight.
+        var heading = AuthorText(string.Empty, StyleSizes.SectionHeading, Colors.White, selectable: false);
+        string[] parts = title.Split(" · ", 2);
+        heading.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = parts[0], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        if (parts.Length > 1)
+            heading.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " · " + parts[1] });
         FrameworkElement line = heading;
         if (right is { Length: > 0 })
         {

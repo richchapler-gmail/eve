@@ -150,6 +150,8 @@ Re-sorted on 2026-11-27, after the six housekeeping rounds. The evaluation first
 - **⚠️ Noun-verb-noun recall, fnTraverse_Graph, after the housekeeping (2026-11-27)**: a LongMemEval question proves the round, beside the LoCoMo one; the noun-verb-noun edges every turn writes are read by recall at last: fnTraverse_Graph takes the prompt's scope entity and content entity and returns the turns on a path between them, maria, visited, spain, in, europe, by Data Explorer's make-graph and graph-match, and fnPack packs those ahead of the vector picks
 
 
+- **Run cards on the standard box** (2026-12-09, "are these standard interface elements"): the evaluation's box is ExpandingBox, but each run card and Run's question boxes are RunReviewBox, a hand-built Border with its own heading, check box and Detail button; it is a second copy of ExpandingBox's look and should become ExpandingBox with Actions, talked through first
+
 ## Redundancies: killed, and still to kill (2026-12-01)
 
 Each one names what did the same job twice; a killed one says the build that killed it, and the changelog entry of that build holds the detail.
