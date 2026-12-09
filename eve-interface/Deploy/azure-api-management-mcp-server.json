@@ -9,8 +9,7 @@
       "type": "string"
     },
     "namePrefix": {
-      "type": "string",
-      "defaultValue": "eve"
+      "type": "string"
     },
     "functionAppHost": {
       "type": "string"

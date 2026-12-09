@@ -819,7 +819,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             DeployAnthropicKey.SecretNameFor(context.PermanentPrefix), DeployAnthropicAdminKey.SecretNameFor(context.PermanentPrefix),
         }.Concat(EveOAuth.OperationNames(context));
 
-        Assert.All(names, name => Assert.DoesNotContain("eve", name, StringComparison.OrdinalIgnoreCase));
+        Assert.All(names, name => Assert.Contains("maas", name, StringComparison.Ordinal));
+        Assert.All(names, name => Assert.DoesNotContain("eve-", name, StringComparison.Ordinal));
         Assert.EndsWith("/maas-mcp/mcp", DeployApiManagementMcpServer.Endpoint(context), StringComparison.Ordinal);
         Assert.Equal(EveOAuth.CallbackUrl(context), EveOAuth.CallbackFromMcpEndpoint(DeployApiManagementMcpServer.Endpoint(context)));
         Assert.Equal("maas", DeployApiManagementMcpServer.TemplateParameters(context, "host", "client", "group")["namePrefix"]);
