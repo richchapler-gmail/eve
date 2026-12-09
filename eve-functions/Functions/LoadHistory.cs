@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -13,7 +13,7 @@ namespace maas.Functions;
 
 // Where load_history got to: how many exchanges are in Transcripts, of how many, the last one's turn id, and why it stopped if it failed.
 // Waiting is a kept history every exchange of which was sent but not all of which has landed, so the copy waits for the next call.
-public sealed record HistoryLoaded(int Loaded, int Total, int Sessions, string UserId, string LastTurnId, string Failure, bool Skipped = false, bool Waiting = false, int Missing = 0)
+public sealed record HistoryLoaded(int Loaded, int Total, int Sessions, string UserId, string LastTurnId, string Failure, bool Skipped = false, bool Waiting = false, int Missing = 0, IReadOnlyList<string>? MissingIds = null)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Finished => Failure.Length == 0 && (Skipped || (Loaded >= Total && !Waiting));
@@ -28,14 +28,20 @@ public sealed class LoadHistory
     public const int ExchangesPerCall = 20;
 
     // How long a history whose every exchange was sent may wait for them to land in Transcripts; a row lands some seconds after it is sent, so
-    // ten minutes without it means its update policy refused it, rather than a load waiting hours on a row that will never land.
+    // ten minutes without it means it was lost on the way or refused, rather than a load waiting hours on a row that will never land.
     public static readonly TimeSpan LandingWait = TimeSpan.FromMinutes(10);
 
-    // The step's failure once the wait is over, naming how many exchanges never landed and where to look; null while it may still wait.
-    public static string? WaitFailure(DateTimeOffset waitingSince, DateTimeOffset now, int missing, int total)
+    // How many of the missing turns' ids the failure names, enough to look them up in EventHubRecords without a wall of ids.
+    public const int MissingIdsNamed = 3;
+
+    // The step's failure once the wait is over, naming how many exchanges never landed, a few of their turn ids, and where to look for each way
+    // a row can be lost: never reaching EventHubRecords, or reaching it and not Transcripts; null while it may still wait.
+    public static string? WaitFailure(DateTimeOffset waitingSince, DateTimeOffset now, int missing, int total, IReadOnlyList<string>? missingIds = null)
         => now - waitingSince < LandingWait
             ? null
-            : $"{missing} of {total} history exchanges were sent but not in Transcripts after {LandingWait.TotalMinutes:0} minutes, so their rows were refused as they landed; `.show ingestion failures` in Data Explorer says why";
+            : $"{missing} of {total} history exchanges were sent and are not in Transcripts after {LandingWait.TotalMinutes:0} minutes"
+              + (missingIds is { Count: > 0 } ? $": {string.Join(", ", missingIds.Take(MissingIdsNamed))}{(missingIds.Count > MissingIdsNamed ? ", …" : string.Empty)}" : string.Empty)
+              + "; in EventHubRecords and not Transcripts means Transcripts' update policy dropped it, in neither means it was lost before Data Explorer";
 
     private readonly Func<TurnRecord, CancellationToken, Task<TranscribeOutcome>>? _recordTurn;
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<double>?>>? _embed;
@@ -122,9 +128,9 @@ public sealed class LoadHistory
         }
 
         // Sent is not landed: the Event Hub writes in batches, so the copy waits until every kept exchange is in Transcripts.
-        int missing = exchanges.Count(exchange => !landed.Contains(KeptHistory.TurnIdFor(keptUserId, exchange)));
-        if (loaded < total || written > 0 || missing > 0)
-            return new HistoryLoaded(loaded, total, sessions, userId, string.Empty, string.Empty, Waiting: loaded >= total, Missing: missing);
+        var missingIds = exchanges.Select(exchange => KeptHistory.TurnIdFor(keptUserId, exchange)).Where(id => !landed.Contains(id)).ToArray();
+        if (loaded < total || written > 0 || missingIds.Length > 0)
+            return new HistoryLoaded(loaded, total, sessions, userId, string.Empty, string.Empty, Waiting: loaded >= total, Missing: missingIds.Length, MissingIds: missingIds);
 
         await _command!(KeptHistory.CopyCommand(keptUserId, userId, new TrialOrigin(trial.TrialId, trial.EvaluationId, trial.EvaluationVersion, stepNumber, attempt, string.Empty)), cancellationToken).ConfigureAwait(false);
         // The kept turns' entity vectors go with them, so the trial's copy is not embedded a second time.

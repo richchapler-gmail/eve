@@ -1675,20 +1675,13 @@
                                     <!-- The nouns and places found in the prompt, a pill each, with whether its vector was cached, made for this turn, or missing. -->
                                     <TextBlock Grid.Row="1" Text="└ Entities" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The nouns and places found in the text above, each with whether its vector was already cached, embedded for this turn, or missing" />
                                     <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding PromptEntitiesText}">
-                                        <Grid ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <Grid>
                                             <ScrollViewer Visibility="{Binding PromptEntitiesVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
                                                 <ItemsControl ItemsSource="{Binding PromptEntities}" ItemTemplate="{StaticResource EntityPillTemplate}" Margin="0,1,0,1">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
                                             </ScrollViewer>
                                             <TextBlock Visibility="{Binding PromptEntitiesEmptyVisibility}" Text="No nouns or places found" Style="{StaticResource TranscriptPlaceholderTextStyle}" />
-                                            <!-- The glyphs' legend, once, on the prompt's row, so each pill carries a glyph rather than a word. -->
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Top" Margin="0,3,0,0">
-                                                <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was already in the cache"><FontIcon Glyph="&#xE76C;" FontSize="10" Foreground="{StaticResource HintBrush}" /><TextBlock Text="vector cached" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource HintBrush}" /></StackPanel>
-                                                <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was made for this turn"><FontIcon Glyph="&#xE8B5;" FontSize="10" Foreground="{StaticResource HintBrush}" /><TextBlock Text="vector embedded" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource HintBrush}" /></StackPanel>
-                                                <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="no vector, so recall cannot find this turn by it"><FontIcon Glyph="&#xE7BA;" FontSize="10" Foreground="{StaticResource HintBrush}" /><TextBlock Text="no vector" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource HintBrush}" /></StackPanel>
-                                            </StackPanel>
                                         </Grid>
                                     </Border>
                                     <TextBlock Grid.Row="2" Text="└ Summary" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="What was asked, as the turn&#39;s summary restates it" />
@@ -1830,22 +1823,15 @@
                                     <controls:TimelineChart Grid.Row="10" Grid.Column="1" Timeline="{Binding Timeline}" />
                                 </Grid>
 
-                                <!-- Under the sections, with no rule: what else the turn recorded and Summarize, only where either is, so an empty line never
-                                     widens the gap. -->
+                                <!-- Under the sections, with no rule: what else the turn recorded, then the entity glyphs' legend, once for the turn. -->
                                 <StackPanel Grid.Row="2" Spacing="6">
-                                        <Grid ColumnSpacing="8" Visibility="{Binding FooterPartsVisibility}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock local:HeaderedText.Parts="{Binding FooterParts}" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}"
-                                                       TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                            <!-- Summarize sends the turn back through embed_turn, so its summaries and their vectors are made now rather than never. -->
-                                            <Button Grid.Column="1" Style="{StaticResource SmallAccentButtonStyle}" VerticalAlignment="Top" Visibility="{Binding SummarizeVisibility}"
-                                                    Click="TranscriptSummarizeButton_Click" AutomationProperties.Name="Summarize this turn" ToolTipService.ToolTip="Summarize and embed this turn now">
-                                                <StackPanel Orientation="Horizontal" Spacing="4"><FontIcon Glyph="&#xE8A1;" FontSize="{StaticResource HintFontSize}" /><TextBlock Text="Summarize" VerticalAlignment="Center" /></StackPanel>
-                                            </Button>
-                                        </Grid>
+                                        <TextBlock Visibility="{Binding FooterPartsVisibility}" local:HeaderedText.Parts="{Binding FooterParts}" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}"
+                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was already in the cache"><FontIcon Glyph="&#xE76C;" FontSize="10" Foreground="{StaticResource BoxDetailBrush}" /><TextBlock Text="vector cached" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource BoxDetailBrush}" /></StackPanel>
+                                            <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was embedded"><FontIcon Glyph="&#xE8B5;" FontSize="10" Foreground="{StaticResource BoxDetailBrush}" /><TextBlock Text="vector embedded" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource BoxDetailBrush}" /></StackPanel>
+                                            <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="no vector, so recall cannot find this turn by it"><FontIcon Glyph="&#xE7BA;" FontSize="10" Foreground="{StaticResource BoxDetailBrush}" /><TextBlock Text="no vector" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource BoxDetailBrush}" /></StackPanel>
+                                        </StackPanel>
                                 </StackPanel>
                             </Grid>
                                 </Border>

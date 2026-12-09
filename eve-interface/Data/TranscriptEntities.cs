@@ -9,7 +9,9 @@ public sealed record EntityShown(string Kind, string Entity, string Cache, strin
     public string Glyph => TranscriptEntities.CacheGlyph(Cache);
 
     // "Vector -0.0033, -0.0253, 0.0100, ...: already in the cache", or what a missing one means.
-    public string Tip => VectorStart.Length > 0 ? $"Vector {VectorStart}: {TranscriptEntities.CacheMeaning(Cache)}" : TranscriptEntities.CacheMeaning(Cache);
+    public string Tip => VectorStart.Length > 0
+        ? TranscriptEntities.CacheMeaning(Cache) is { Length: > 0 } meaning ? $"Vector {VectorStart}: {meaning}" : $"Vector {VectorStart}"
+        : TranscriptEntities.CacheMeaning(Cache);
 }
 
 // One EntityVectors row as the function app sends it to the records hub, routed there by its kind.
@@ -65,7 +67,7 @@ public static class TranscriptEntities
     public static string CacheMeaning(string cache) => cache switch
     {
         Cached => "already in the cache, so nothing was embedded",
-        Embedded => "made for this turn",
+        Embedded => string.Empty,
         Missing => "no vector: its embedding never reached Data Explorer, most often because the Event Hub was throttled when the turn was sent; Logs of type transcribe for this turn say which, and recall cannot find the turn by this word until it is embedded",
         _ => cache
     };

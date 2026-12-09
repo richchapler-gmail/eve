@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -437,7 +437,7 @@ public sealed class TrialEntryPoints
         {
             waitingSince = DateTimeOffset.TryParse(ReadText(inProgress?.StagesJson, "waitingSince"), System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.AssumeUniversal, out var since) ? since : _utcNow();
-            if (LoadHistory.WaitFailure(waitingSince.Value, _utcNow(), loadedSoFar.Missing, loadedSoFar.Total) is { } waited)
+            if (LoadHistory.WaitFailure(waitingSince.Value, _utcNow(), loadedSoFar.Missing, loadedSoFar.Total, loadedSoFar.MissingIds) is { } waited)
                 return await FailAsync(row, _utcNow(), waited, cancellationToken);
         }
 

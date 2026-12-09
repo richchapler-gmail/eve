@@ -18,6 +18,7 @@ public static class ResponseJudge
     public const string Caller = "judge";
 
     // The Judge seat's family until a person picks one on Configure, Models; deliberately not the catalog's default, so moving the baseline does not move the judge.
+    // Every evaluation that names no judge is judged by Sonnet, the answering family included, on the owner's word to spend on Sonnet alone for now.
     public const string DefaultFamily = "Sonnet";
 
     // Why a Judge step of a trial queued before the Judge seat existed is skipped rather than run on a model nobody chose. The judge a new evaluation

@@ -106,7 +106,6 @@ public sealed class TranscriptRow
     private string SummarizingText => _usual is { } usual ? $"Summarizing: usually {Math.Max(1, (int)Math.Round(usual.TotalSeconds))}s" : "Summarizing";
 
     // Summarize shows on a turn whose summaries are not made, so a turn from before summarization can be made whole to test with.
-    public Visibility SummarizeVisibility => Summarized || Summarizing ? Visibility.Collapsed : Visibility.Visible;
 
     // Summarizing ran when either side has a summary or a summary vector; a side still empty then had no chunks to keep, and is not pending.
     private bool Summarized => PromptSummary.Length > 0 || ResponseSummary.Length > 0 || Vectors.Summarized;
@@ -248,7 +247,7 @@ public sealed class TranscriptRow
     public IReadOnlyList<HeaderedPart> FooterParts { get; }
 
     // The facts line shows only when it holds something, so the gap above the timeline is the sections' gap and no wider.
-    public Visibility FooterPartsVisibility => FooterParts.Count > 0 || SummarizeVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FooterPartsVisibility => FooterParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 
     private IReadOnlyList<HeaderedPart> BuildFooterParts()
