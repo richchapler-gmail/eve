@@ -23,8 +23,9 @@ public sealed class TimelineChart : UserControl
 
     public TurnTimeline? Timeline { get => (TurnTimeline?)GetValue(TimelineProperty); set => SetValue(TimelineProperty, value); }
 
-    private const double RowHeight = 22;
-    private const double AxisHeight = 16;
+    // Tight, so the chart takes no more of the turn's box than its lanes need.
+    private const double RowHeight = 16;
+    private const double AxisHeight = 13;
     private const double BreakWidth = 52;
     private const float RightMargin = 6;
     private static readonly SKColor RuleColour = new(0xE5, 0xE7, 0xEB);
@@ -55,7 +56,7 @@ public sealed class TimelineChart : UserControl
         foreach (var (step, index) in timeline.Rows.SelectMany(row => row.Steps).OrderByDescending(step => step.Ms).Select((step, index) => (step, index)))
             colours[step] = index;
         var stretches = timeline.Stretches();
-        var grid = new Grid { ColumnSpacing = 0, RowSpacing = 2 };
+        var grid = new Grid { ColumnSpacing = 0, RowSpacing = 0 };
         for (int index = 0; index < stretches.Count; index++)
         {
             if (index > 0)
