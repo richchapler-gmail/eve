@@ -746,7 +746,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void TheProtectedResourceMetadataNamesTheServerTheGatewaysSignInAndTheScope()
     {
         var context = DeployContexts.Create();
-        const string clientId = "00000000-0000-0000-0000-000000000001";
         string server = DeployApiManagementMcpServer.McpServerPolicy(context, UsersGroupId);
         string body = System.Xml.Linq.XDocument.Parse(DeployApiManagementMcpServer.ProtectedResourcePolicy(context)).Descendants("set-body").Single().Value;
         using var metadata = JsonDocument.Parse(body);

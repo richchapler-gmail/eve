@@ -27,8 +27,8 @@ public sealed class ConfigureSettingsStore
 
     // The name the console's header shows; blank is MaaS, so a cleared box never leaves the header empty.
     public const string AssistantNameKey = "configure:assistantName";
-    public const string DefaultAssistantName = "MaaS";
-    public const int MostAssistantNameCharacters = 24;
+    public const string DefaultAssistantName = maas.Data.AssistantNames.Default;
+    public const int MostAssistantNameCharacters = maas.Data.AssistantNames.MostCharacters;
 
     // A day is the longest gap a thread may span, so a forgotten window cannot carry a thread for weeks.
     public const int MinimumThreadIdleMinutes = 1;

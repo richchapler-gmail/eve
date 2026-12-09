@@ -29,7 +29,4 @@ public static class ChunkFolding
         "| join kind=inner Linked on Key",
         "| summarize arg_max(Created, Chunk, Kind, Embedding), Count = count(), FirstSaid = min(Created), TranscriptIds = make_set(TranscriptId) by UserId, Representative",
         "| project UserId, Chunk, Kind, Embedding, Count, FirstSaid, LastSaid = Created, TranscriptIds, Folded = now()");
-
-    // How many Silver chunks there are, zero before the table exists.
-    public const string SilverCountQuery = "union isfuzzy=true (" + EveTables.SilverChunks + " | count), (print Count = 0) | summarize Silver = sum(Count)";
 }
