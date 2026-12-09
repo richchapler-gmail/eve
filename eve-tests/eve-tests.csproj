@@ -277,6 +277,7 @@
       fault the turn, which only running it can show.
     -->
     <Compile Include="..\eve-interface\Data\SendEvent.cs" Link="Providers\SendEvent.cs" />
+    <Compile Include="..\eve-interface\Data\EventHubConnectRetry.cs" Link="Providers\EventHubConnectRetry.cs" />
     <Compile Include="..\eve-interface\Data\PackedPromptRecord.cs" Link="Providers\PackedPromptRecord.cs" />
     <Compile Include="..\eve-interface\Data\EventRecords.cs" Link="Providers\EventRecords.cs" />
     <Compile Include="..\eve-interface\Data\EventHubAppLogSink.cs" Link="Providers\EventHubAppLogSink.cs" />

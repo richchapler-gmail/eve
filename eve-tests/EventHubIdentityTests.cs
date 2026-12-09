@@ -228,11 +228,11 @@ public sealed class ARefusedLogSinkCostsNoTurnTests
     {
         Exception exception = failure switch
         {
-            "dns" => new Azure.Messaging.EventHubs.EventHubsException(false, "records", "No such host is known.", Azure.Messaging.EventHubs.EventHubsException.FailureReason.GeneralError,
+            "dns" => new global::Azure.Messaging.EventHubs.EventHubsException(false, "records", "No such host is known.", global::Azure.Messaging.EventHubs.EventHubsException.FailureReason.GeneralError,
                 new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.HostNotFound)),
-            "sign-in" => new Azure.Identity.AuthenticationFailedException("refused"),
-            "transient" => new Azure.Messaging.EventHubs.EventHubsException(true, "records"),
-            _ => new Azure.Messaging.EventHubs.EventHubsException(false, "records", Azure.Messaging.EventHubs.EventHubsException.FailureReason.ResourceNotFound)
+            "sign-in" => new global::Azure.Identity.AuthenticationFailedException("refused"),
+            "transient" => new global::Azure.Messaging.EventHubs.EventHubsException(true, "records"),
+            _ => new global::Azure.Messaging.EventHubs.EventHubsException(false, "records", global::Azure.Messaging.EventHubs.EventHubsException.FailureReason.ResourceNotFound)
         };
         Assert.Equal(retries, EventHubConnectRetry.Retries(exception));
     }
