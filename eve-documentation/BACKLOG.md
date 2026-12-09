@@ -157,6 +157,9 @@ Re-sorted on 2026-11-27, after the six housekeeping rounds. The evaluation first
 - **Housekeeping spends its time on cost (2026-12-09)**: "in housekeeping lets spend even more time focused on costs"; item 9 reads each stage for what it spends as well as how long it takes: vectors at 3,072 numbers where 256 or 1,024 may do, Sonnet summarizing every benchmark history turn where Haiku may do, a trial re-sending the kept history's missing turns each run, and each Azure resource's bill against its use
 - **Housekeeping: one history capture (2026-12-09)**: "review all of the history capture and consolidate it because i feel like we're repeating shit"; CHANGELOG, BACKLOG, DECISIONS, REPORTCARD and the pull requests each retell rounds; the next housekeeping finds what is said twice and keeps it in one place
 
+- **Deploy and Test faster (2026-12-09)**: "do you think we can make deploy and test faster... i spend way to much time watching this shit spin"; Deploy All probes every row even when nothing it publishes changed, and Run builds three projects and runs every test each time; skip rows whose source fingerprint matches the last good deploy, build and test only what changed since the last green Run, and run test collections in parallel; measure first from the Logs timings
+- **A contraction is not a noun (2026-12-09)**: "I don't know" gave the noun "don" on Transcript's Entities; parse_nouns splits on the apostrophe and keeps the stem; drop the pieces of a contraction before the lexicon lookup
+
 ## Redundancies: killed, and still to kill (2026-12-01)
 
 Each one names what did the same job twice; a killed one says the build that killed it, and the changelog entry of that build holds the detail.
