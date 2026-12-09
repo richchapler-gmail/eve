@@ -565,7 +565,7 @@ public sealed class DeployAzureCallHandler : IDeployStep
         // What fnGenerate, enrich_prompt, Transcribe and Prepare read: the database, the vault and the key's name, all reached as the app's own identity.
         // The vault and secret name are this deployment's own names, so they are always known; the database is known once the cluster is.
         settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.KeyVaultUri, Value = context.KeyVaultUri });
-        settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.AnthropicSecretName, Value = DeployAnthropicKey.SecretName });
+        settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.AnthropicSecretName, Value = DeployAnthropicKey.SecretNameFor(context.PermanentPrefix) });
 
         // The default family's newest model, resolved now, because the function app does not read the manifest and a turn naming no model runs on it.
         settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.BaselineModel, Value = context.BaselineModel });

@@ -30,14 +30,14 @@ public sealed class DeployDataExplorerSchema : IDeployStep
 
     string IDeployStep.Title => Title;
 
-    public string? ExpectedName(DeployContext context) => DataExplorerSchemaScript.ScriptName;
+    public string? ExpectedName(DeployContext context) => DataExplorerSchemaScript.ScriptName(context);
 
     public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(60);
 
     private static string ScriptUri(DeployContext context)
         => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{context.PermanentResourceGroupName}" +
            $"/providers/Microsoft.Kusto/clusters/{DeployAzureDataExplorer.ClusterName(context)}/databases/{DeployAzureDataExplorer.DatabaseName(context)}" +
-           $"/scripts/{DataExplorerSchemaScript.ScriptName}?api-version={ClusterApiVersion}";
+           $"/scripts/{DataExplorerSchemaScript.ScriptName(context)}?api-version={ClusterApiVersion}";
 
     public static string Content(DeployContext context) => DataExplorerSchemaScript.Content(DataExplorerSchemaScript.Commands(context.FoundryAccountName));
 
@@ -45,7 +45,7 @@ public sealed class DeployDataExplorerSchema : IDeployStep
     {
         ["clusterName"] = DeployAzureDataExplorer.ClusterName(context),
         ["databaseName"] = DeployAzureDataExplorer.DatabaseName(context),
-        ["scriptName"] = DataExplorerSchemaScript.ScriptName,
+        ["scriptName"] = DataExplorerSchemaScript.ScriptName(context),
         ["scriptContent"] = content,
         ["forceUpdateTag"] = DataExplorerSchemaScript.Tag(content)
     };
@@ -58,9 +58,9 @@ public sealed class DeployDataExplorerSchema : IDeployStep
             using var http = await DeployArmCredential.CreateClientAsync(_credentialFactory(context.TenantId), TimeSpan.FromSeconds(30), cancellationToken);
             string tag = DataExplorerSchemaScript.Tag(Content(context));
             using var response = await http.GetAsync(ScriptUri(context), cancellationToken);
-            var evidence = new List<string> { $"GET scripts/{DataExplorerSchemaScript.ScriptName} -> {(int)response.StatusCode}" };
+            var evidence = new List<string> { $"GET scripts/{DataExplorerSchemaScript.ScriptName(context)} -> {(int)response.StatusCode}" };
             if (response.StatusCode == HttpStatusCode.NotFound)
-                return DeployStepPresence.Missing(DataExplorerSchemaScript.ScriptName).Showing([.. evidence]);
+                return DeployStepPresence.Missing(DataExplorerSchemaScript.ScriptName(context)).Showing([.. evidence]);
 
             var (liveTag, state) = Read(await response.Content.ReadAsStringAsync(cancellationToken));
             evidence.Add($"forceUpdateTag {liveTag ?? "absent"}, this script's {tag}; provisioningState {state ?? "absent"}");
@@ -68,7 +68,7 @@ public sealed class DeployDataExplorerSchema : IDeployStep
                 return DeployStepPresence.Differs($"the schema script in place is not this one ({liveTag ?? "no tag"}, this one {tag})").Showing([.. evidence]);
             if (!string.Equals(state, "Succeeded", StringComparison.OrdinalIgnoreCase))
                 return DeployStepPresence.Differs($"the schema script last ended {state ?? "unread"}").Showing([.. evidence]);
-            return DeployStepPresence.Exists($"{DataExplorerSchemaScript.ScriptName} {tag}").Showing([.. evidence]);
+            return DeployStepPresence.Exists($"{DataExplorerSchemaScript.ScriptName(context)} {tag}").Showing([.. evidence]);
         });
 
     public static (string? Tag, string? State) Read(string body)
@@ -93,13 +93,13 @@ public sealed class DeployDataExplorerSchema : IDeployStep
             log.Step($"Applying {LogDetail.Plural(commands.Count, "command")} as one database script, {LogDetail.Plural(content.Length, "char")}, tag {tag}");
 
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, content));
-            await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-{DataExplorerSchemaScript.ScriptName}", body, TimeSpan.FromMinutes(20), log, cancellationToken);
+            await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-{DataExplorerSchemaScript.ScriptName(context)}", body, TimeSpan.FromMinutes(20), log, cancellationToken);
 
-            string summary = $"{DataExplorerSchemaScript.ScriptName} applied, tag {tag}";
+            string summary = $"{DataExplorerSchemaScript.ScriptName(context)} applied, tag {tag}";
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string>
             {
-                ["Name"] = DataExplorerSchemaScript.ScriptName,
+                ["Name"] = DataExplorerSchemaScript.ScriptName(context),
                 ["Commands"] = commands.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["Tag"] = tag
             });

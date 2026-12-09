@@ -36,12 +36,13 @@ public sealed class AnthropicKeyTests
 
     // ---- the declaration ------------------------------------------------------------------
 
-    // The name is composed from the prefix so it cannot drift, and the step's own const must equal it because Title and Description cannot resolve a token.
+    // The name is composed from the prefix so it cannot drift: the step, the manifest and the function app's setting name one secret under any prefix.
     [Fact]
     public void The_secret_name_the_step_uses_is_the_one_the_manifest_declares()
     {
         Assert.Equal("eve-anthropic-key", DeployManifest.Resource(DeployAnthropicKey.ResourceId, Context()).Name);
-        Assert.Equal("eve-anthropic-key", DeployAnthropicKey.SecretName);
+        Assert.Equal(DeployManifest.Resource(DeployAnthropicKey.ResourceId, Context()).Name, Step().ExpectedName(Context()));
+        Assert.Equal("maas-anthropic-key", DeployAnthropicKey.SecretNameFor("maas"));
     }
 
     // ---- reading the attributes -----------------------------------------------------------
@@ -170,7 +171,7 @@ public sealed class AnthropicKeyTests
 
     // ---- a missing key is a person's turn --------------------------------------------------
 
-    private static DeployAnthropicKey Step() => new(_ => null!, () => Context().KeyVaultName);
+    private static DeployAnthropicKey Step() => new(_ => null!, () => Context().KeyVaultName, () => Context().PermanentPrefix);
 
     // The click path names both products, because where the key comes from and where it goes are in different consoles.
     [Fact]
@@ -184,7 +185,7 @@ public sealed class AnthropicKeyTests
         Assert.Contains("portal.azure.com", instruction, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("evevault", instruction, StringComparison.Ordinal);
         Assert.Contains("Secrets", instruction, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(DeployAnthropicKey.SecretName, instruction, StringComparison.Ordinal);
+        Assert.Contains(DeployAnthropicKey.SecretNameFor(Context().PermanentPrefix), instruction, StringComparison.Ordinal);
     }
 
     // ---- the admin key the costs pipeline reads ----------------------------------------------------
@@ -197,7 +198,7 @@ public sealed class AnthropicKeyTests
         var resource = DeployManifest.Resource(DeployAnthropicAdminKey.ResourceId, context);
 
         Assert.Equal(("Microsoft.KeyVault/vaults/secrets", "eve-anthropic-admin-key"), (resource.Type, resource.Name));
-        Assert.Equal(DeployAnthropicAdminKey.SecretName, resource.Name);
+        Assert.Equal(DeployAnthropicAdminKey.SecretNameFor(context.PermanentPrefix), resource.Name);
         Assert.Equal($"https://evevault.vault.azure.net/secrets/{resource.Name}?api-version=7.4", DeployDataFactoryCostsPipeline.AdminKeySecretUrl(context));
     }
 

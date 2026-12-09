@@ -62,7 +62,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
            + $"/providers/Microsoft.CostManagement/query?api-version={CostManagementApiVersion}";
 
     public static string AdminKeySecretUrl(DeployContext context)
-        => $"{context.KeyVaultUri}secrets/{DeployAnthropicAdminKey.SecretName}?api-version={KeyVaultApiVersion}";
+        => $"{context.KeyVaultUri}secrets/{DeployAnthropicAdminKey.SecretNameFor(context.PermanentPrefix)}?api-version={KeyVaultApiVersion}";
 
     public static DataFactoryCostsSettings Settings(DeployContext context)
         => new(
@@ -77,7 +77,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
             PipelineDescription,
             CostQueryUrl(context),
             ManagementResource,
-            DeployAnthropicAdminKey.SecretName,
+            DeployAnthropicAdminKey.SecretNameFor(context.PermanentPrefix),
             AdminKeySecretUrl(context),
             KeyVaultResource,
             CostCaptureCommands.AnthropicCostReportUrl(AnthropicCostReportAddress),

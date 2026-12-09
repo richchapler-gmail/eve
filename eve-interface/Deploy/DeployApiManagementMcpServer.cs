@@ -15,8 +15,9 @@ namespace maas.Deploy;
 public sealed class DeployApiManagementMcpServer : IDeployStep
 {
     public const string StepId = "api-management-mcp-server";
-    public const string RestApiName = "eve-functions";
-    public const string McpServerName = "eve-mcp";
+    // Named from the deployment's prefix, so a deployment under another prefix serves its own address, {prefix}-mcp/mcp.
+    public static string RestApiName(DeployContext context) => $"{context.PermanentPrefix}-functions";
+    public static string McpServerName(DeployContext context) => $"{context.PermanentPrefix}-mcp";
     public const string SendToolName = maas.Providers.TranscribeClient.SendFunctionName;
 
     // The tools Eve MCP offers, each one operation of Eve Functions under the same name.
@@ -37,9 +38,9 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public const string TokenVariable = "eveToken";
 
     // Where Claude learns which sign-in Eve MCP asks for (RFC 9728), answered by the gateway itself.
-    public const string ProtectedResourceApiName = "eve-oauth-protected-resource";
+    public static string ProtectedResourceApiName(DeployContext context) => $"{context.PermanentPrefix}-oauth-protected-resource";
     public const string ProtectedResourcePath = ".well-known/oauth-protected-resource";
-    public const string ProtectedResourceOperationName = "eve-mcp-protected-resource";
+    public static string ProtectedResourceOperationName(DeployContext context) => $"{context.PermanentPrefix}-mcp-protected-resource";
     private const string TemplateResource = "eve.Deploy.azure-api-management-mcp-server.json";
 
     // MCP servers and their tools exist only from this management API version on.
@@ -56,17 +57,17 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
 
     public string? DeployResultKey => "mcpServerEndpoint";
 
-    public string? ExpectedName(DeployContext context) => McpServerName;
+    public string? ExpectedName(DeployContext context) => McpServerName(context);
 
     public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(60);
 
     // What Claude's custom connector is pointed at: the gateway, the server's path, and the streamable HTTP endpoint.
-    public static string Endpoint(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{McpServerName}/mcp";
+    public static string Endpoint(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{McpServerName(context)}/mcp";
 
     private static string ApisUri(DeployContext context, string path, string apiVersion)
         => $"{DeployArm.BaseUri}{DeployAzureApiManagement.ServiceResourceId(context)}/apis/{path}?api-version={apiVersion}";
 
-    public static string ProtectedResourceUrl(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{ProtectedResourcePath}/{McpServerName}/mcp";
+    public static string ProtectedResourceUrl(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{ProtectedResourcePath}/{McpServerName(context)}/mcp";
 
     // What the gateway asks Entra for on Claude's behalf, under Eve MCP's address, since the registration exposes that address.
     public static string SignInScope(DeployContext context) => $"{Endpoint(context)}/{maas.Providers.FunctionAppRoutes.UserScopeName}";
@@ -74,12 +75,13 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public static Dictionary<string, string> TemplateParameters(DeployContext context, string functionAppHost, string clientId, string usersGroupId) => new()
     {
         ["serviceName"] = DeployAzureApiManagement.ServiceName(context),
+        ["namePrefix"] = context.PermanentPrefix,
         ["functionAppHost"] = functionAppHost,
         ["restApiPolicy"] = RestApiPolicy(context, clientId, usersGroupId),
         ["mcpServerPolicy"] = McpServerPolicy(context, usersGroupId),
         ["protectedResourcePolicy"] = ProtectedResourcePolicy(context),
         ["oauthMetadataPolicy"] = EveOAuth.MetadataPolicy(context),
-        ["oauthRegisterPolicy"] = EveOAuth.RegisterPolicy(),
+        ["oauthRegisterPolicy"] = EveOAuth.RegisterPolicy(context),
         ["oauthAuthorizePolicy"] = EveOAuth.AuthorizePolicy(context, clientId),
         ["oauthCallbackPolicy"] = EveOAuth.CallbackPolicy(context, clientId, usersGroupId),
         ["oauthTokenPolicy"] = EveOAuth.TokenPolicy(context, usersGroupId)
@@ -124,7 +126,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public static string McpServerPolicy(DeployContext context, string usersGroupId)
         => "<policies><inbound><base />"
             + EveOAuth.TokenCheck(context, usersGroupId, "header-name=\"Authorization\"", TokenVariable)
-            + EveOAuth.BlockedCheck(TokenVariable)
+            + EveOAuth.BlockedCheck(context, TokenVariable)
             + $"<set-header name=\"{ForwardedTokenHeader}\" exists-action=\"override\"><value>@(context.Request.Headers.GetValueOrDefault(\"Authorization\", \"\"))</value></set-header>"
             + "</inbound><backend><base /></backend><outbound><base /></outbound>"
             + "<on-error><base /><choose><when condition='@(context.Response.StatusCode == 401)'><return-response><set-status code=\"401\" reason=\"Unauthorized\" />"
@@ -139,7 +141,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             ["resource"] = Endpoint(context),
             ["authorization_servers"] = new[] { EveOAuth.Issuer(context) },
             ["bearer_methods_supported"] = new[] { "header" },
-            ["scopes_supported"] = new[] { EveOAuth.Scope }
+            ["scopes_supported"] = new[] { EveOAuth.Scope(context) }
         });
 
         return "<policies><inbound><return-response><set-status code=\"200\" reason=\"OK\" />"
@@ -218,54 +220,54 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 return (response.StatusCode, body);
             }
 
-            var server = await GetAsync(ApisUri(context, McpServerName, McpApiVersion));
+            var server = await GetAsync(ApisUri(context, McpServerName(context), McpApiVersion));
             if (server.Status == HttpStatusCode.NotFound)
-                return DeployStepPresence.Missing(McpServerName).Showing([.. evidence]);
+                return DeployStepPresence.Missing(McpServerName(context)).Showing([.. evidence]);
             if (server.Status != HttpStatusCode.OK)
-                return DeployStepPresence.Unknown($"{McpServerName} could not be read: {(int)server.Status}").Showing([.. evidence]);
+                return DeployStepPresence.Unknown($"{McpServerName(context)} could not be read: {(int)server.Status}").Showing([.. evidence]);
 
             foreach (string toolName in ToolNames)
             {
-                var tool = await GetAsync(ApisUri(context, $"{McpServerName}/tools/{toolName}", McpApiVersion));
+                var tool = await GetAsync(ApisUri(context, $"{McpServerName(context)}/tools/{toolName}", McpApiVersion));
                 if (tool.Status != HttpStatusCode.OK)
-                    return DeployStepPresence.Differs($"{McpServerName} has no {toolName} tool").Showing([.. evidence]);
+                    return DeployStepPresence.Differs($"{McpServerName(context)} has no {toolName} tool").Showing([.. evidence]);
             }
 
-            var policy = await GetAsync(ApisUri(context, $"{RestApiName}/policies/policy", DeployAzureApiManagement.ApiVersion) + "&format=rawxml");
+            var policy = await GetAsync(ApisUri(context, $"{RestApiName(context)}/policies/policy", DeployAzureApiManagement.ApiVersion) + "&format=rawxml");
             if (policy.Status != HttpStatusCode.OK || !PolicyCallsAsTheGateway(policy.Body))
-                return DeployStepPresence.Differs($"{RestApiName} does not call the function app as the gateway's identity naming its channel").Showing([.. evidence]);
+                return DeployStepPresence.Differs($"{RestApiName(context)} does not call the function app as the gateway's identity naming its channel").Showing([.. evidence]);
 
-            evidence.Add($"{RestApiName} calls the function app with {IdentityPolicy} and names its channel and person");
+            evidence.Add($"{RestApiName(context)} calls the function app with {IdentityPolicy} and names its channel and person");
             if (!PolicyShowsPlainOutput(policy.Body))
-                return DeployStepPresence.Differs($"{RestApiName} answers a chat with the invoke envelope, not its output as plain text").Showing([.. evidence]);
+                return DeployStepPresence.Differs($"{RestApiName(context)} answers a chat with the invoke envelope, not its output as plain text").Showing([.. evidence]);
 
-            var serverPolicy = await GetAsync(ApisUri(context, $"{McpServerName}/policies/policy", McpApiVersion) + "&format=rawxml");
+            var serverPolicy = await GetAsync(ApisUri(context, $"{McpServerName(context)}/policies/policy", McpApiVersion) + "&format=rawxml");
             if (serverPolicy.Status != HttpStatusCode.OK || !PolicyRequiresSignIn(serverPolicy.Body))
-                return DeployStepPresence.Differs($"{McpServerName} admits callers without a sign-in").Showing([.. evidence]);
+                return DeployStepPresence.Differs($"{McpServerName(context)} admits callers without a sign-in").Showing([.. evidence]);
 
             string? usersGroupId = await DeployEveUsers.ResolveGroupIdAsync(credential, context, cancellationToken);
             if (!PolicyRequiresGroup(serverPolicy.Body, usersGroupId))
-                return DeployStepPresence.Differs($"{McpServerName} admits any signed-in person, not only members of {DeployEveUsers.Name(context)}").Showing([.. evidence]);
+                return DeployStepPresence.Differs($"{McpServerName(context)} admits any signed-in person, not only members of {DeployEveUsers.Name(context)}").Showing([.. evidence]);
 
-            var metadata = await GetAsync(ApisUri(context, $"{ProtectedResourceApiName}/operations/{ProtectedResourceOperationName}", DeployAzureApiManagement.ApiVersion));
+            var metadata = await GetAsync(ApisUri(context, $"{ProtectedResourceApiName(context)}/operations/{ProtectedResourceOperationName(context)}", DeployAzureApiManagement.ApiVersion));
             if (metadata.Status != HttpStatusCode.OK)
                 return DeployStepPresence.Differs($"{ProtectedResourceUrl(context)} is not answered, so Claude cannot learn where to sign in").Showing([.. evidence]);
 
-            foreach (string operation in EveOAuth.OperationNames)
+            foreach (string operation in EveOAuth.OperationNames(context))
             {
-                var served = await GetAsync(ApisUri(context, $"{EveOAuth.ApiName}/operations/{operation}", DeployAzureApiManagement.ApiVersion));
+                var served = await GetAsync(ApisUri(context, $"{EveOAuth.ApiName(context)}/operations/{operation}", DeployAzureApiManagement.ApiVersion));
                 if (served.Status != HttpStatusCode.OK)
                     return DeployStepPresence.Differs($"{EveOAuth.Issuer(context)} does not answer {operation}, so Claude cannot sign in").Showing([.. evidence]);
             }
 
-            foreach (string namedValue in new[] { EveOAuth.SigningKeyName, EveOAuth.BlockedName })
+            foreach (string namedValue in new[] { EveOAuth.SigningKeyName(context), EveOAuth.BlockedName(context) })
             {
                 var held = await GetAsync(NamedValueUri(context, namedValue));
                 if (held.Status != HttpStatusCode.OK)
                     return DeployStepPresence.Differs($"the gateway holds no {namedValue}, so its sign-in cannot sign or check a token").Showing([.. evidence]);
             }
 
-            evidence.Add($"{McpServerName} requires the gateway's own sign-in, {EveOAuth.Issuer(context)}, carrying {DeployEveUsers.Name(context)}, and {ProtectedResourceUrl(context)} says where");
+            evidence.Add($"{McpServerName(context)} requires the gateway's own sign-in, {EveOAuth.Issuer(context)}, carrying {DeployEveUsers.Name(context)}, and {ProtectedResourceUrl(context)} says where");
             return DeployStepPresence.Exists(Endpoint(context)).Showing([.. evidence]);
         });
 
@@ -287,10 +289,10 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ?? throw new InvalidOperationException(
                     $"No security group named {DeployEveUsers.Name(context)} was found, so Eve MCP has no one it may admit. Deploy the Eve Users step.");
 
-            await EnsureNamedValueAsync(http, context, EveOAuth.SigningKeyName, EveOAuth.NewSigningKey, secret: true, log, cancellationToken);
-            await EnsureNamedValueAsync(http, context, EveOAuth.BlockedName, () => EveOAuth.NobodyBlocked, secret: false, log, cancellationToken);
+            await EnsureNamedValueAsync(http, context, EveOAuth.SigningKeyName(context), EveOAuth.NewSigningKey, secret: true, log, cancellationToken);
+            await EnsureNamedValueAsync(http, context, EveOAuth.BlockedName(context), () => EveOAuth.NobodyBlocked, secret: false, log, cancellationToken);
 
-            log.Detail($"{RestApiName} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
+            log.Detail($"{RestApiName(context)} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, host, clientId, usersGroupId));
             await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
 
@@ -298,21 +300,21 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string>
             {
-                ["Name"] = McpServerName,
+                ["Name"] = McpServerName(context),
                 ["Endpoint"] = Endpoint(context),
                 ["Tools"] = string.Join(", ", ToolNames),
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
-                ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName} named value"
+                ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value"
             });
         }
         catch (OperationCanceledException)
         {
-            log.Error($"{McpServerName} was cancelled.");
+            log.Error($"{McpServerName(context)} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
         catch (Exception ex)
         {
-            log.Error($"{McpServerName} failed: {ex.Message}");
+            log.Error($"{McpServerName(context)} failed: {ex.Message}");
             return DeployStepResult.Failed(ex.Message);
         }
     }
