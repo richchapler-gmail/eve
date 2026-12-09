@@ -38,7 +38,6 @@ public static class TranscribeTurn
     public const string ExchangeRole = "Exchange";
 
     public const string TranscribeStage = "Transcribe";
-    public const string EmbedResponseStep = "embed response";
 
     static TranscribeTurn()
     {
@@ -249,18 +248,17 @@ public static class TranscribeTurn
 
     // A channel that ran no Enrich sends no prompt vector, and recall searches prompts by vector, so the prompt is embedded here as the response is.
     public static Task<JsonObject> EmbedPromptAsync(JsonObject row, EmbedTexts embed, CancellationToken cancellationToken)
-        => EmbedAsync(row, "Prompt", "PromptEmbedding", "prompt", timed: false, embed, cancellationToken);
+        => EmbedAsync(row, "Prompt", "PromptEmbedding", "prompt", embed, cancellationToken);
 
     // A speaker's summary embedded as its words are, so recall matches the summary as it matches the raw words.
     public static Task<JsonObject> EmbedSummaryAsync(JsonObject row, string summaryColumn, EmbedTexts embed, CancellationToken cancellationToken)
-        => EmbedAsync(row, summaryColumn, summaryColumn + "Embedding", summaryColumn, timed: false, embed, cancellationToken);
+        => EmbedAsync(row, summaryColumn, summaryColumn + "Embedding", summaryColumn, embed, cancellationToken);
 
     private static async Task<JsonObject> EmbedAsync(
         JsonObject row,
         string textColumn,
         string vectorColumn,
         string what,
-        bool timed,
         EmbedTexts embed,
         CancellationToken cancellationToken)
     {
@@ -271,7 +269,6 @@ public static class TranscribeTurn
         if (string.IsNullOrWhiteSpace(text))
             return new JsonObject { ["embedded"] = false, ["reason"] = $"the turn has no {what} to embed" };
 
-        var clock = Stopwatch.StartNew();
         List<double>? vector;
         string refusal;
         try
@@ -284,11 +281,6 @@ public static class TranscribeTurn
         catch (Exception error)
         {
             return new JsonObject { ["embedded"] = false, ["error"] = ExceptionText.Of(error) };
-        }
-        finally
-        {
-            if (timed)
-                AddEmbedSpan(row, clock.ElapsedMilliseconds);
         }
 
         if (vector is null)
@@ -324,27 +316,6 @@ public static class TranscribeTurn
             string.Empty, string.Empty, maas.Data.LogLevels.Info, JsonKinds.StringOrNull(row["ConversationId"]) ?? string.Empty, string.Empty, message, string.Empty,
             durationMs, channel ?? string.Empty, JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty, maas.Diagnostics.AppLog.CurrentSource),
             maas.Data.SendEvent.LogKind);
-
-    // The embed is timed here after the channel's clock has stopped, so it has no start on that clock.
-    public static void AddEmbedSpan(JsonObject row, long ms)
-    {
-        if ((row["Payload"] as JsonObject)?["Timings"] is not JsonObject timings)
-            return;
-
-        if (timings["Spans"] is not JsonArray spans)
-        {
-            spans = new JsonArray();
-            timings["Spans"] = spans;
-        }
-
-        spans.Add(new JsonObject
-        {
-            ["Stage"] = TranscribeStage,
-            ["Step"] = EmbedResponseStep,
-            ["StartMs"] = null,
-            ["Ms"] = ms,
-        });
-    }
 
     // The exact bytes sent, so what the result reports and what the Event Hub receives cannot differ.
     public static byte[] RowBytes(JsonObject row) => Encoding.UTF8.GetBytes(row.ToJsonString());
