@@ -1247,14 +1247,13 @@
                                       ToolTipService.ToolTip="How far back the tab reads and Copy carries" AutomationProperties.Name="Time range"
                                       SelectionChanged="LogTimeRangeComboBox_SelectionChanged" />
                         </controls:HeaderFilter>
-                        <controls:HeaderFilter Grid.Column="1" Title="Type">
-                            <ComboBox x:Name="LogTypeFilterComboBox" MinWidth="160" AutomationProperties.Name="Type"
-                                      SelectionChanged="LogTypeFilterComboBox_SelectionChanged" />
+                        <!-- Type and Level each choose several at once, a check box a value; none checked, or all, is every row. -->
+                        <controls:HeaderFilter x:Name="LogTypeHeaderFilter" Grid.Column="1" Title="Type" Applied="LogFilterHeader_Applied">
+                            <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="LogTypeFilterPanel" Spacing="2" /></ScrollViewer>
                         </controls:HeaderFilter>
                         <TextBlock Grid.Column="2" Text="From" Style="{StaticResource ColumnHeadingTextStyle}" />
-                        <controls:HeaderFilter Grid.Column="3" Title="Level">
-                            <ComboBox x:Name="LogLevelFilterComboBox" MinWidth="120" AutomationProperties.Name="Level"
-                                      SelectionChanged="LogLevelFilterComboBox_SelectionChanged" />
+                        <controls:HeaderFilter x:Name="LogLevelHeaderFilter" Grid.Column="3" Title="Level" Applied="LogFilterHeader_Applied">
+                            <StackPanel x:Name="LogLevelFilterPanel" Spacing="2" />
                         </controls:HeaderFilter>
                         <controls:HeaderFilter x:Name="LogMessageHeaderFilter" Grid.Column="4" Title="Message" Applied="LogMessageHeaderFilter_Applied">
                             <AutoSuggestBox x:Name="LogSearchBox" Width="320" FontSize="{StaticResource BodyFontSize}" PlaceholderText="Search"

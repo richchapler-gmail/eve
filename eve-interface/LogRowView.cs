@@ -45,8 +45,8 @@ public static class LogRowView
         => (search ?? TextFilter.None).MatchesAny(new[] { entry.Message, entry.Activity, entry.Outcome, entry.TurnId, entry.Detail, entry.Source });
 
     private static bool Admits(LogEntry entry, string? typeFilter, string? levelFilter)
-        => (typeFilter == null || string.Equals(entry.Type, typeFilter, StringComparison.Ordinal))
-            && (levelFilter == null || string.Equals(entry.Level, levelFilter, StringComparison.OrdinalIgnoreCase));
+        => (maas.Data.LogQuery.Choices(typeFilter) is not { Count: > 0 } types || types.Contains(entry.Type, StringComparer.Ordinal))
+            && (maas.Data.LogQuery.Choices(levelFilter) is not { Count: > 0 } levels || levels.Contains(entry.Level, StringComparer.OrdinalIgnoreCase));
 
     // What Copy writes: the rows the tab holds, at once, with no second read. Oldest first, a run's rows on one instant in the order it did them, so
     // a pasted block reads top to bottom; the screen stays newest first. Copy's ceiling, so a range of Everything on a busy table cannot hold the app

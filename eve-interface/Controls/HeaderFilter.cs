@@ -48,6 +48,14 @@ public sealed class HeaderFilter : Button
     // Apply or Clear pressed, or a search sent from its box; TextFilter then holds what the search box narrows to.
     public event EventHandler? Applied;
 
+    // For a filter that is neither a list nor a search box, such as check boxes for choosing several values: what it is set to, for the heading,
+    // and Clear's undoing of it, both the caller's, since the caller owns what is chosen.
+    public Func<string>? Chosen { get; set; }
+    public event EventHandler? Cleared;
+
+    // The heading said again after the caller's choice changed.
+    public void ShowChosen() => ShowState();
+
     // What a search box narrows to as last applied: how it compares and the words.
     public TextFilter TextFilter { get; private set; } = TextFilter.None;
 
@@ -93,7 +101,8 @@ public sealed class HeaderFilter : Button
         _operator.ItemsSource = compares ? TextFilter.Labels : new[] { filter is AutoSuggestBox ? TextFilter.Label(TextOperator.Contains) : TextFilter.Label(TextOperator.IsEqualTo) };
         _operator.SelectedIndex = 0;
         _operator.IsEnabled = compares;
-        if (!ShowsValueAlways)
+        // Check boxes say how they compare by being several: any one checked admits a row.
+        if (!ShowsValueAlways && filter is ComboBox or AutoSuggestBox)
             panel.Children.Add(_operator);
         panel.Children.Add(filter);
 
@@ -153,6 +162,9 @@ public sealed class HeaderFilter : Button
                 search.Text = string.Empty;
                 _operator.SelectedIndex = 0;
                 break;
+            default:
+                Cleared?.Invoke(this, EventArgs.Empty);
+                break;
         }
         Apply();
     }
@@ -165,7 +177,8 @@ public sealed class HeaderFilter : Button
             ComboBox { SelectedItem: ComboBoxItem { Content: { } content } } list when ShowsValueAlways || list.SelectedIndex > 0 => content.ToString() ?? string.Empty,
             ComboBox { SelectedItem: { } item } list when ShowsValueAlways || list.SelectedIndex > 0 => item.ToString() ?? string.Empty,
             AutoSuggestBox when !TextFilter.IsEmpty => TextFilter.Operator == TextOperator.Contains ? TextFilter.Value : $"{TextFilter.Label(TextFilter.Operator)} {TextFilter.Value}",
-            _ => string.Empty,
+            ComboBox or AutoSuggestBox => string.Empty,
+            _ => Chosen?.Invoke() ?? string.Empty,
         };
         // A heading says what it filters and what it is set to, "Time: Last Hour" as "Type: update", so no heading is only its value.
         _words.Text = value.Length == 0 ? Title : $"{Title}: {value}";

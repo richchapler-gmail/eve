@@ -4411,3 +4411,7 @@ The first authsettingsV2 write to a function app that has never had authenticati
 ## platform-entras-sign-in-log-answers-slowly-and-then-throttles
 
 Graph's `auditLogs/signIns` can take a minute and more to answer one filtered row, then answer 429, and past HttpClient's 100 seconds the request ends as a cancellation, which a step reads as itself cancelled. Eve Users reads it only to report when each member last signed in, so that read has a 20-second budget of its own and a miss is a line in the log. Graph's shared SendAsync turns any request that runs out of time into a TimeoutException naming the call, so no deploy step reports a slow Graph as "Cancelled" again.
+
+## decision-every-action-and-every-function-answer-is-a-logs-row
+
+What a person does and what the function app answers are read in Logs, not only on the screen. Every action begun on the footer writes a row of type windows when it starts, ends with its time, and fails with its reason, and every function invoke that answers writes a row of type function with its milliseconds, beside the failures and refusals that were already rows. Two things are left out on purpose: a page's reads, whose failures are logged where they are described, since Logs' own auto refresh would otherwise write a row every fifteen seconds; and read_logs, since reading Logs would otherwise write to them on every read. Taking either exclusion away floods Logs with rows about reading Logs.

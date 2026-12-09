@@ -607,19 +607,33 @@ public sealed class LogsTabTests
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-    // Fails if selecting a level does not narrow the query to that level.
+    // Fails if choosing levels does not narrow the query to those levels, one or several, and choosing none narrows nothing.
     [Fact]
     public void TheLogsLevelFilterShowsOnlyRowsOfThatLevel()
     {
         string all = LogQuery.Build(EveTables.Logs, type: null, before: null, rowCount: 50);
-        Assert.DoesNotContain("| where tolower(Level) == ", all, StringComparison.Ordinal);
+        // The one Level clause every read has; a level chosen adds a second.
+        Assert.Single(Regex.Matches(all, Regex.Escape("| where tolower(Level) in (")));
 
         foreach (string level in LogLevels.FilterValues.Where(value => value != LogLevels.FilterAll))
         {
             string csl = LogQuery.Build(EveTables.Logs, type: null, before: null, rowCount: 50, level: level);
 
-            Assert.Contains($"| where tolower(Level) == \"{level.ToLowerInvariant()}\"", csl, StringComparison.Ordinal);
+            Assert.Contains($"| where tolower(Level) in (\"{level.ToLowerInvariant()}\")", csl, StringComparison.Ordinal);
         }
+
+        Assert.Contains("| where tolower(Level) in (\"error\", \"warn\")", LogQuery.Build(EveTables.Logs, type: null, before: null, rowCount: 50, level: "ERROR, WARN"), StringComparison.Ordinal);
+    }
+
+    // Several types chosen read every stored spelling of each, so a multi-select shows no less than choosing each alone.
+    [Fact]
+    public void Several_types_read_each_of_them()
+    {
+        string csl = LogQuery.Build(EveTables.Logs, "trial,test", before: null, rowCount: 50);
+
+        Assert.Contains("| where Type in (", csl, StringComparison.Ordinal);
+        Assert.Contains("\"trial\"", csl, StringComparison.Ordinal);
+        Assert.Contains("\"test\"", csl, StringComparison.Ordinal);
     }
 
     // A range limits the read from its start, written as a literal time so the query shown carries its value; Everything adds no limit.

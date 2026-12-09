@@ -73,9 +73,20 @@ public sealed partial class MainWindow
             SetFooterPageLine(AppTab.Logs, $"Current session logs: {shortSessionId}");
     }
 
-    private int BeginFooterActivity(string activity)
+    // Every action begun on the footer is a Logs row when it starts, ends and fails, so what a person did is in Logs and not only on the screen.
+    // A page's reads are left out, since Logs' own auto refresh would write a row every fifteen seconds; their failures are logged where they are described.
+    private readonly Dictionary<int, (string Activity, System.Diagnostics.Stopwatch Clock)> _loggedFooterActivities = new();
+
+    private int BeginFooterActivity(string activity) => BeginFooterActivity(activity, logged: true);
+
+    private int BeginFooterActivity(string activity, bool logged)
     {
         int id = _footerProgress.Begin(activity);
+        if (logged)
+        {
+            _loggedFooterActivities[id] = (activity, System.Diagnostics.Stopwatch.StartNew());
+            _log.Info($"{activity}: started", LogTypes.Windows);
+        }
         RenderFooterActivityStatus();
         return id;
     }
@@ -89,6 +100,8 @@ public sealed partial class MainWindow
 
     private void CompleteFooterActivity(int id)
     {
+        if (_loggedFooterActivities.Remove(id, out var logged))
+            _log.Info($"{logged.Activity}: done, elapsed {(int)logged.Clock.Elapsed.TotalMinutes}:{logged.Clock.Elapsed.Seconds:00}s", LogTypes.Windows);
         _footerProgress.Complete(id);
         RenderFooterActivityStatus();
     }
@@ -101,6 +114,8 @@ public sealed partial class MainWindow
 
     private void FailFooterActivity(int id, string reason)
     {
+        if (_loggedFooterActivities.Remove(id, out var logged))
+            _log.Error($"{logged.Activity} failed: {reason}", LogTypes.Windows);
         NoteFooterFailure(id, reason);
         RenderFooterActivityStatus();
     }
@@ -135,7 +150,7 @@ public sealed partial class MainWindow
 
     private async Task RunFooterActivityAsync(string tab, string activity, Func<Task> work)
     {
-        int id = BeginFooterActivity(activity);
+        int id = BeginFooterActivity(activity, logged: false);
         try
         {
             await work().ConfigureAwait(true);

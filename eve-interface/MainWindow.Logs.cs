@@ -54,10 +54,11 @@ public sealed partial class MainWindow
     private void ShowLogsOf(string type)
     {
         ShowTab(AppTab.Logs);
-        if (Equals(LogTypeFilterComboBox.SelectedItem, type))
-            _ = RunFooterActivityAsync("Logs", "Reading Logs", () => RefreshLogOverlayAsync());
-        else
-            LogTypeFilterComboBox.SelectedItem = type;
+        _logTypeChoice.Clear();
+        _logTypeChoice.Add(type);
+        FillLogFilters();
+        _logTypeFilter = LogFilterJoined(_logTypeChoice, LogTypeChoices.Count);
+        _ = RunFooterActivityAsync("Logs", "Reading Logs", () => RefreshLogOverlayAsync(LogRead.FromScratch));
     }
 
     // Says how current the view is, in the same words as Graph, because a stale view that looks live reads as a broken pipeline.
@@ -385,10 +386,11 @@ public sealed partial class MainWindow
 
     private void InitializeLogTypeFilter()
     {
-        LogTypeFilterComboBox.ItemsSource = LogTypeFilterValues;
-        LogTypeFilterComboBox.SelectedIndex = 0;
-        LogLevelFilterComboBox.ItemsSource = LogLevelFilterValues;
-        LogLevelFilterComboBox.SelectedIndex = 0;
+        LogTypeHeaderFilter.Chosen = () => LogFilterFace(_logTypeChoice, LogTypeChoices.Count);
+        LogLevelHeaderFilter.Chosen = () => LogFilterFace(_logLevelChoice, LogLevelChoices.Count);
+        LogTypeHeaderFilter.Cleared += (_, _) => { _logTypeChoice.Clear(); FillLogFilters(); };
+        LogLevelHeaderFilter.Cleared += (_, _) => { _logLevelChoice.Clear(); FillLogFilters(); };
+        FillLogFilters();
 
         _logTimeRange = LogTimeRanges.Parse(LocalSetting.Read(LogTimeRangeSetting));
         LogTimeRangeComboBox.ItemsSource = LogTimeRanges.All.Select(LogTimeRanges.Label).ToArray();
@@ -431,10 +433,33 @@ public sealed partial class MainWindow
 
     private static readonly IReadOnlyList<string> LogLevelFilterValues = LogLevels.FilterValues;
 
-    private async void LogLevelFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    // What each multi-select holds, read into the filters only when Apply is pressed, so checking three boxes reads once.
+    private readonly HashSet<string> _logTypeChoice = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _logLevelChoice = new(StringComparer.OrdinalIgnoreCase);
+
+    private static IReadOnlyList<string> LogTypeChoices => LogTypeFilterValues.Where(value => value != LogTypeFilterAll).ToArray();
+    private static IReadOnlyList<string> LogLevelChoices => LogLevelFilterValues.Where(value => value != LogLevelFilterAll).ToArray();
+
+    private void FillLogFilters()
     {
-        string? selected = LogLevelFilterComboBox.SelectedItem as string;
-        _logLevelFilter = selected == null || selected == LogLevelFilterAll ? null : selected;
+        Controls.CheckList.FillPane(LogTypeFilterPanel, "Every type", LogTypeChoices.Select(value => (value, value)).ToArray(), _logTypeChoice, () => LogTypeHeaderFilter.ShowChosen());
+        Controls.CheckList.FillPane(LogLevelFilterPanel, "Every level", LogLevelChoices.Select(value => (value, value)).ToArray(), _logLevelChoice, () => LogLevelHeaderFilter.ShowChosen());
+        LogTypeHeaderFilter.ShowChosen();
+        LogLevelHeaderFilter.ShowChosen();
+    }
+
+    // None checked or all checked is no filter; otherwise the values joined as LogQuery reads them.
+    private static string? LogFilterJoined(IReadOnlyCollection<string> chosen, int total)
+        => chosen.Count == 0 || chosen.Count == total ? null : string.Join(",", chosen.OrderBy(value => value, StringComparer.Ordinal));
+
+    // "ERROR, WARN" on the heading, "3 of 18" past two, nothing when it holds every row.
+    private static string LogFilterFace(IReadOnlyCollection<string> chosen, int total)
+        => chosen.Count == 0 || chosen.Count == total ? string.Empty : chosen.Count <= 2 ? string.Join(", ", chosen.OrderBy(value => value, StringComparer.Ordinal)) : $"{chosen.Count} of {total}";
+
+    private async void LogFilterHeader_Applied(object? sender, EventArgs e)
+    {
+        _logTypeFilter = LogFilterJoined(_logTypeChoice, LogTypeChoices.Count);
+        _logLevelFilter = LogFilterJoined(_logLevelChoice, LogLevelChoices.Count);
 
         // Paging resets with the filter, because depth was measured against a different set of rows.
         await RunFooterActivityAsync("Log", "Reading filtered logs from Data Explorer", () => RefreshLogOverlayAsync(LogRead.FromScratch));
@@ -456,15 +481,6 @@ public sealed partial class MainWindow
     {
         _logOldestFirst = !descending;
         DrawLogRows();
-    }
-
-    private async void LogTypeFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        string? selected = LogTypeFilterComboBox.SelectedItem as string;
-        _logTypeFilter = selected == null || selected == LogTypeFilterAll ? null : selected;
-
-        // Paging resets with the filter, because depth was measured against a different set of rows.
-        await RunFooterActivityAsync("Log", "Reading filtered logs from Data Explorer", () => RefreshLogOverlayAsync(LogRead.FromScratch));
     }
 
     // `before` reads the page below what is held and `after` reads what has landed above it; both null

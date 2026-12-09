@@ -141,6 +141,11 @@ public static class InvokeStreamLines
 // The Logs line for a function that refused its caller or failed: "evaluate-run-step failed: InvalidOperationException: …".
 public static class FunctionFailureLine
 {
+    // A call that answered, with how long it took, so Logs shows every function at work and not only its failures; read_logs is left out,
+    // since reading Logs would otherwise write to them on every read.
+    public static string? Answered(string functionName, TimeSpan elapsed)
+        => functionName == maas.Data.LogQuery.ReadLogsFunctionName ? null : $"{functionName} answered in {elapsed.TotalMilliseconds:0} ms";
+
     public static string For(string functionName, string what, Exception? fault, string? reason = null)
         => fault is null
             ? $"{functionName} {what}: {reason}".TrimEnd(' ', ':')
