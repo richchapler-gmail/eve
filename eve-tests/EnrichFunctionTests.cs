@@ -301,7 +301,7 @@ public sealed class EnrichFunctionTests
         var result = await EnrichPrompt.EnrichCoreAsync("Ask about a frog", [Finding("when, said", "2026-10-12 14:00")], kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
 
         Assert.Equal(
-            "Instructions: Do not close with a question.\n\nAsk about a frog",
+            "Instructions: You are MaaS. | Do not close with a question.\n\nAsk about a frog",
             result["enrichedPrompt"]!.GetValue<string>());
     }
 
@@ -603,7 +603,7 @@ public sealed class EnrichFunctionTests
         Assert.Equal(["**when**: 2026-10-12 14:00"], lines);
     }
 
-    // With no turn recalled the prompt goes as it came: Analyze's when-lines are metadata, never packed.
+    // With no turn recalled the prompt goes with the assistant's name alone: Analyze's when-lines are metadata, never packed.
     [Fact]
     public async Task No_match_packs_the_prompt_alone()
     {
@@ -611,17 +611,17 @@ public sealed class EnrichFunctionTests
 
         var result = await EnrichPrompt.EnrichCoreAsync("Ask about a frog", [Finding("when, said", "2026-10-12 14:00")], kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
 
-        Assert.Equal("Ask about a frog", result["enrichedPrompt"]!.GetValue<string>());
+        Assert.Equal("Instructions: You are MaaS.\n\nAsk about a frog", result["enrichedPrompt"]!.GetValue<string>());
         Assert.Empty(result["packedTurns"]!.AsArray());
     }
 
-    // With nothing recalled and no when line the prompt goes out unchanged.
+    // With nothing recalled and no when line the prompt goes out under the assistant's name alone.
     [Fact]
     public async Task No_match_and_no_when_line_leave_the_prompt_unchanged()
     {
         var result = await EnrichPrompt.EnrichCoreAsync("Ask", null, new ScriptedKusto().QueryAsync, userId: User, embed: new ScriptedKusto().EmbedAsync);
 
-        Assert.Equal("Ask", result["enrichedPrompt"]!.GetValue<string>());
+        Assert.Equal("Instructions: You are MaaS.\n\nAsk", result["enrichedPrompt"]!.GetValue<string>());
     }
 
     // A noun embed_text gave no vector matches nothing, so Logs is told which and why, while the turn goes on.
