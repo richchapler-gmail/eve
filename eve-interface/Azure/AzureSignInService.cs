@@ -329,9 +329,14 @@ public sealed class AzureAuthService
         return Environment.GetEnvironmentVariable(name);
     }
 
+    // The tracked file with appsettings.local.json laid over it, so a prefix declared locally names the deployment.
     private static AppSettingsConfig LoadAppSettingsConfig()
     {
-        return LoadJsonConfig<AppSettingsConfig>("appsettings.json") ?? AppSettingsConfig.Default;
+        var layered = DeclaredSettings.LoadLayered(DeclaredSettings.FindPath());
+        if (layered.Problem is not null || layered.Root.Count == 0)
+            return LoadJsonConfig<AppSettingsConfig>("appsettings.json") ?? AppSettingsConfig.Default;
+
+        return layered.Root.Deserialize<AppSettingsConfig>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? AppSettingsConfig.Default;
     }
 
     // Reads the declared and discovered sections as one view: eve-documentation/DECISIONS.md#decision-one-key-one-home-in-the-deploy-state-file.

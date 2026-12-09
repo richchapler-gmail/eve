@@ -146,6 +146,28 @@ public class DeployStateWriteTests
         }
     }
 
+    // A prefix set in the local file names the deployment, read from the layered root the app settings are made from, since the tracked file says eve.
+    [Fact]
+    public void A_prefix_in_the_local_file_is_read_over_the_tracked_one()
+    {
+        string directory = TempDirectory();
+
+        try
+        {
+            string tracked = Path.Combine(directory, DeclaredSettings.FileName);
+            File.WriteAllText(tracked, """{ "permanentPrefix": "eve", "azureRegion": "westus3" }""");
+            File.WriteAllText(Path.Combine(directory, DeclaredSettings.LocalFileName), """{ "permanentPrefix": "maas" }""");
+
+            var root = DeclaredSettings.LoadLayered(tracked).Root;
+            Assert.Equal("maas", root["permanentPrefix"]?.GetValue<string>());
+            Assert.Equal("westus3", root["azureRegion"]?.GetValue<string>());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     // A caller that does not know which file a key belongs to must not be able to smuggle a secret into either one.
     [Fact]
     public void A_declared_update_refuses_the_client_secret()

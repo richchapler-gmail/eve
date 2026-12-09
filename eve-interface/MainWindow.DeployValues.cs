@@ -589,11 +589,14 @@ public sealed partial class MainWindow
     {
         var deployed = LoadLatestDeployResult();
 
+        // Read from the files rather than the sign-in's view, which is empty until someone signs in, so the header never starts on the last deployment's values.
+        var declared = maas.Deploy.DeclaredSettings.LoadLayered(maas.Deploy.DeclaredSettings.FindPath()).Root;
+
         // The declared tenant leads, as the subscription does below, so a move to a new tenant is not sent back to the last deployment's.
         _deployTenantId = FirstNonEmpty(
             _deployTenantId,
-            _authService.LocalConfig?.FoundryTenantId,
-            _authService.LocalConfig?.TenantId,
+            maas.Deploy.DeclaredSettings.Text(declared, "foundryTenantId"),
+            maas.Deploy.DeclaredSettings.Text(declared, "tenantId"),
             GetDeployedValue(deployed, "foundryTenantId"),
             _authService.TenantId);
 
@@ -613,7 +616,7 @@ public sealed partial class MainWindow
         // ExtractSubscriptionId stays last as the migration path for configs written before the key existed.
         _deploySubscriptionId = FirstNonEmpty(
             _deploySubscriptionId,
-            _authService.LocalConfig?.SubscriptionId,
+            maas.Deploy.DeclaredSettings.Text(declared, "subscriptionId"),
             GetDeployedValue(deployed, "subscriptionId"),
             ExtractSubscriptionId(GetDeployedValue(deployed, "foundryAccountId")),
             ExtractSubscriptionId(_authService.LocalConfig?.FoundryAccountId));
