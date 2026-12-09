@@ -384,6 +384,7 @@
     <Compile Include="..\eve-interface\Deploy\GraphSchemaScript.cs" Link="Deploy\GraphSchemaScript.cs" />
     <Compile Include="..\eve-interface\Import\LoadWordList.cs" Link="Import\LoadWordList.cs" />
     <Compile Include="..\eve-interface\Import\DownloadLexicon.cs" Link="Import\DownloadLexicon.cs" />
+    <Compile Include="..\eve-interface\Import\FetchFile.cs" Link="Import\FetchFile.cs" />
     <Compile Include="..\eve-interface\Import\ImportDownloadedLexicon.cs" Link="Import\ImportDownloadedLexicon.cs" />
     <Compile Include="..\eve-interface\Import\UploadForIngestion.cs" Link="Import\UploadForIngestion.cs" />
     <Compile Include="..\eve-interface\Data\LexiconRows.cs" Link="Deploy\LexiconRows.cs" />
@@ -409,6 +410,7 @@
     <Compile Include="..\eve-interface\Controls\BadgeState.cs" Link="Deploy\BadgeState.cs" />
     <Compile Include="..\eve-interface\Controls\BadgeRollup.cs" Link="Deploy\BadgeRollup.cs" />
     <Compile Include="..\eve-interface\Controls\CheckedRows.cs" Link="Controls\CheckedRows.cs" />
+    <Compile Include="..\eve-interface\Controls\StepLines.cs" Link="Controls\StepLines.cs" />
     <Compile Include="..\eve-interface\Controls\TrialBadges.cs" Link="Testing\TrialBadges.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployHostReadiness.cs" Link="Deploy\DeployHostReadiness.cs" />
     <Compile Include="..\eve-interface\Deploy\PermanentResource.cs" Link="Deploy\PermanentResource.cs" />

@@ -145,6 +145,20 @@ public static class CostQuery
            + $"| project {string.Join(", ", AnthropicCostColumns)} "
            + "| order by UsageDate asc, Description asc";
 
+    // The cluster's cost per hour on the last whole day Azure billed it, from the costs pipeline's latest capture of that day.
+    public static string BuildClusterHourly(string tableName, DateOnly since)
+        => LatestCaptureOfEachDay(tableName, since)
+           + "| where ResourceId has '/providers/microsoft.kusto/clusters/' and UsageDate < startofday(now()) "
+           + "| summarize Cost = sum(Cost), Currency = take_any(Currency) by UsageDate "
+           + "| top 1 by UsageDate desc "
+           + "| project HourlyCost = Cost / 24.0, Currency";
+
+    // A step's cost, said for the status bar: the cluster's hours it spent at that rate, which the cluster bills busy or idle, and that it called no model.
+    public static string ClusterTimeLine(TimeSpan elapsed, decimal? hourly)
+        => hourly is decimal rate
+            ? $"Cost: about {CostMoney.Format(rate * (decimal)elapsed.TotalHours)} of Data Explorer time it bills busy or idle, no model calls"
+            : "Cost: no model calls, Data Explorer time priced once the costs pipeline has captured a whole day";
+
     private static string LatestCaptureOfEachDay(string tableName, DateOnly since)
         => $"let costDays = {tableName} | where UsageDate >= datetime({Kusto(StartOf(since))}); "
            + "costDays | join kind=inner (costDays | summarize CapturedAt = max(CapturedAt) by UsageDate) on UsageDate, CapturedAt ";

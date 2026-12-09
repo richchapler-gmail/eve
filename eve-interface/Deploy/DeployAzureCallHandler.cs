@@ -694,31 +694,41 @@ public sealed class DeployAzureCallHandler : IDeployStep
 
             string uri = $"{DeployArm.BaseUri}{siteId}/config/authsettingsV2?api-version={FunctionAppAuthentication.ApiVersion}";
 
-            using var request = new HttpRequestMessage(HttpMethod.Put, uri)
+            // Written twice at most: the first write to a new app's authentication reads back with an empty client application list
+            // Azure filled in, and the same write again clears it. eve-documentation/DECISIONS.md#platform-a-new-apps-first-authentication-write-adds-an-empty-client-list
+            for (int write = 1; ; write++)
             {
-                Content = new StringContent(
-                    FunctionAppAuthentication.Body(context.TenantId, clientId).ToJsonString(),
-                    Encoding.UTF8,
-                    "application/json")
-            };
+                using var request = new HttpRequestMessage(HttpMethod.Put, uri)
+                {
+                    Content = new StringContent(
+                        FunctionAppAuthentication.Body(context.TenantId, clientId).ToJsonString(),
+                        Encoding.UTF8,
+                        "application/json")
+                };
 
-            using var response = await http.SendAsync(request, cancellationToken);
+                using var response = await http.SendAsync(request, cancellationToken);
 
-            if (!response.IsSuccessStatusCode)
-            {
-                string body = await response.Content.ReadAsStringAsync(cancellationToken);
-                log.Error($"App Service authentication could not be written: {(int)response.StatusCode} {response.ReasonPhrase}: {DeployArm.Trim(body)}");
-                return false;
-            }
+                if (!response.IsSuccessStatusCode)
+                {
+                    string body = await response.Content.ReadAsStringAsync(cancellationToken);
+                    log.Error($"App Service authentication could not be written: {(int)response.StatusCode} {response.ReasonPhrase}: {DeployArm.Trim(body)}");
+                    return false;
+                }
 
-            // A 200 says the request was accepted, not what the platform now enforces, so the decision is made on the read-back.
-            var after = await ReadAuthenticationAsync(http, siteId, cancellationToken);
-            var remaining = FunctionAppAuthentication.Differences(after.Body, context.TenantId, clientId);
+                // A 200 says the request was accepted, not what the platform now enforces, so the decision is made on the read-back.
+                var after = await ReadAuthenticationAsync(http, siteId, cancellationToken);
+                var remaining = FunctionAppAuthentication.Differences(after.Body, context.TenantId, clientId);
 
-            if (remaining.Count > 0)
-            {
-                log.Error($"App Service authentication was written and reads back differently ({after.Detail}): {string.Join("; ", remaining)}.");
-                return false;
+                if (remaining.Count == 0)
+                    break;
+
+                if (write >= 2)
+                {
+                    log.Error($"App Service authentication was written twice and reads back differently ({after.Detail}): {string.Join("; ", remaining)}.");
+                    return false;
+                }
+
+                log.Detail($"Writing authsettingsV2 again, since it reads back {string.Join("; ", remaining)}");
             }
 
             log.Detail($"Easy Auth validates tokens for {clientId} from {FunctionAppAuthentication.Issuer(context.TenantId)}, and answers a request without one 401.");

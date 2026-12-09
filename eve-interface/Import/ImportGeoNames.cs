@@ -38,16 +38,14 @@ public static class ImportGeoNames
     {
         string folder = Folder(root);
         Directory.CreateDirectory(folder);
-        using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        using var client = new HttpClient { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
         foreach (string file in GeoNamesLocations.Files)
         {
             string path = Path.Combine(folder, file);
             if (File.Exists(path) && new FileInfo(path).Length > 0)
                 continue;
             log.Step($"Downloading {file} from GeoNames");
-            string partial = path + ".partial";
-            await File.WriteAllBytesAsync(partial, await client.GetByteArrayAsync(GeoNamesLocations.FileUrl(file), cancellationToken), cancellationToken);
-            File.Move(partial, path, overwrite: true);
+            await FetchFile.ToFileAsync(client, GeoNamesLocations.FileUrl(file), path, null, log, cancellationToken);
         }
     }
 

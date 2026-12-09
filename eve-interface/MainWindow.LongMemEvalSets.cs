@@ -21,7 +21,11 @@ namespace maas;
 // with a person choosing when to download and when to import. eve-documentation/DECISIONS.md#decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions
 public sealed partial class MainWindow
 {
-    private const string LongMemEvalFolderSetting = "LongMemEvalFolder";
+    // What a source step that needs Data Explorer says when it cannot reach it, on every Sources and Benchmarks page alike.
+    private const string DataExplorerNotReady = "Data Explorer is not configured or you are not signed in; deploy it and sign in first.";
+
+    // The stored key keeps its first name, so a folder a person already chose is still found.
+    private const string DownloadsFolderSetting = "LongMemEvalFolder";
 
     private readonly ObservableCollection<LongMemEvalSetItem> _longMemEvalSets = [];
     private bool _longMemEvalSetsReady;
@@ -31,19 +35,20 @@ public sealed partial class MainWindow
     // Imports run one at a time, since every import writes the same Questions and Conversations tables.
     private bool _longMemEvalImporting;
 
-    // The folder a person chose, remembered per Windows user; temp until one is chosen, because Windows does not redirect a packaged app's temp.
-    private string LongMemEvalFolder()
+    // The one folder every source downloads into, benchmarks, lexicons and GeoNames, as a person chose it, remembered per Windows user;
+    // temp until one is chosen, because Windows does not redirect a packaged app's temp.
+    private string DownloadsFolder()
     {
         try
         {
-            if (LocalSetting.Read(LongMemEvalFolderSetting) is { Length: > 0 } folder)
+            if (LocalSetting.Read(DownloadsFolderSetting) is { Length: > 0 } folder)
                 return folder;
         }
         catch (Exception ex)
         {
-            _log.Error($"The LongMemEval folder setting could not be read: {ex.Message}");
+            _log.Error($"The downloads folder setting could not be read: {ex.Message}");
         }
-        return LongMemEvalLocalFiles.DefaultFolder;
+        return LongMemEvalLocalFiles.DefaultFolderMovingTheFormer();
     }
 
     private void PrepareLongMemEvalSets()
@@ -62,6 +67,7 @@ public sealed partial class MainWindow
         BenchmarksBar.PurgeClick += BenchmarksBar_PurgeClick;
         BenchmarksBar.ShowsStage = true;
         BenchmarksBar.StageClick += BenchmarksBar_StageClick;
+        BenchmarkStepsBox.CopyClick += (button, steps) => CopyTextToClipboard(steps, "the benchmark's steps", button);
         SelectBenchmarkSet(_longMemEvalSets.FirstOrDefault());
         _longMemEvalSetsReady = true;
     }
@@ -72,7 +78,7 @@ public sealed partial class MainWindow
     // Reads all three places for every set; a place that cannot be read says why on its own line and leaves the others standing.
     private async Task RefreshLongMemEvalSetsAsync()
     {
-        string folder = LongMemEvalFolder();
+        string folder = DownloadsFolder();
         LongMemEvalFolderTextBox.Text = folder;
 
         foreach (var item in _longMemEvalSets)
@@ -82,7 +88,7 @@ public sealed partial class MainWindow
         }
 
         string? waitLine = DataExplorerWaitLine("Benchmarks", _graphStore is not null, () => RefreshLongMemEvalSetsAsync(),
-            "Azure Data Explorer is not configured: no query URI is recorded or found live. Deploy Azure Data Explorer first.");
+            "Data Explorer is not configured: no query URI is recorded or found live. Deploy Azure Data Explorer first.");
         if (waitLine is not null || _graphStore is null)
         {
             foreach (var item in _longMemEvalSets)
@@ -161,26 +167,26 @@ public sealed partial class MainWindow
             if (chosen is null)
                 return;
 
-            LocalSetting.Write(LongMemEvalFolderSetting, chosen.Path);
-            _log.Info($"LongMemEval files are kept in {chosen.Path}");
+            LocalSetting.Write(DownloadsFolderSetting, chosen.Path);
+            _log.Info($"Downloads are kept in {chosen.Path}");
             await RefreshLongMemEvalSetsAsync();
         }
         catch (Exception ex)
         {
-            _log.Error($"The LongMemEval folder could not be chosen: {ex}");
+            _log.Error($"The downloads folder could not be chosen: {ex}");
             LongMemEvalSetsStatusTextBlock.Text = "The folder could not be chosen: " + ex.Message;
         }
     }
 
     private async void OpenLongMemEvalFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        string folder = LongMemEvalFolder();
+        string folder = DownloadsFolder();
         Directory.CreateDirectory(folder);
         await Windows.System.Launcher.LaunchFolderPathAsync(folder);
     }
 
     private void CopyLongMemEvalFolderButton_Click(object sender, RoutedEventArgs e)
-        => CopyTextToClipboard(LongMemEvalFolder(), "the LongMemEval folder", sender);
+        => CopyTextToClipboard(DownloadsFolder(), "the downloads folder", sender);
 
     private void CancelLongMemEvalSetButton_Click(object sender, RoutedEventArgs e)
     {
@@ -190,7 +196,7 @@ public sealed partial class MainWindow
 
     private async Task DownloadSetAsync(LongMemEvalSetItem item)
     {
-        string folder = LongMemEvalFolder();
+        string folder = DownloadsFolder();
         await RunLongMemEvalSetWorkAsync(item, "Download", importing: false, async (log, token) =>
         {
             var (record, downloaded) = await DownloadLongMemEval.RunAsync(item.Flavor, folder, log, token);
@@ -209,23 +215,22 @@ public sealed partial class MainWindow
         string database = GetKustoDatabase();
         if (string.IsNullOrWhiteSpace(queryUri) || _authService.Credential is not { } credential)
         {
-            item.Problem = item.Status = "Azure Data Explorer is not configured or you are not signed in; deploy it and sign in first.";
+            item.Problem = item.Status = DataExplorerNotReady;
             return;
         }
 
         if (CurrentPrepare() is { IsBlocked: true })
         {
-            item.Problem = item.Status = "Azure Data Explorer is still starting; import once the footer says it is running.";
+            item.Problem = item.Status = "Data Explorer is still starting; import once the footer says it is running.";
             return;
         }
 
-        string folder = LongMemEvalFolder();
+        string folder = DownloadsFolder();
         await RunLongMemEvalSetWorkAsync(item, "Import", importing: true, async (log, token) =>
         {
             var kusto = new DataExplorerClient(queryUri, database, credential, log);
             var ingestion = new DataExplorerClient(BulkIngestCommands.IngestionEndpoint(queryUri), database, credential, log);
-            var outcome = await ImportLongMemEval.RunAsync(kusto, ingestion, item.Flavor, folder, log, token);
-            return outcome.Summary;
+            return await WithClusterCostAsync(kusto, async () => (await ImportLongMemEval.RunAsync(kusto, ingestion, item.Flavor, folder, log, token)).Summary, log, token);
         });
         await RefreshLongMemEvalSetsAsync();
     }
@@ -271,7 +276,7 @@ public sealed partial class MainWindow
         string database = GetKustoDatabase();
         if (string.IsNullOrWhiteSpace(queryUri) || _authService.Credential is not { } credential)
         {
-            item.Problem = item.Status = "Azure Data Explorer is not configured or you are not signed in; deploy it and sign in first.";
+            item.Problem = item.Status = DataExplorerNotReady;
             return;
         }
         // Stage does what is missing first, Download then Import.
@@ -279,7 +284,10 @@ public sealed partial class MainWindow
             return;
 
         await RunLongMemEvalSetWorkAsync(item, "Stage", importing: true, async (log, token) =>
-            (await StageBenchmark.RunAsync(new DataExplorerClient(queryUri, database, credential, log), item.Flavor, log, token)).Summary);
+        {
+            var kusto = new DataExplorerClient(queryUri, database, credential, log);
+            return await WithClusterCostAsync(kusto, async () => (await StageBenchmark.RunAsync(kusto, item.Flavor, log, token)).Summary, log, token);
+        });
         await RefreshLongMemEvalSetsAsync();
     }
 
@@ -290,7 +298,7 @@ public sealed partial class MainWindow
         if (rows.Count == 0)
             return;
         string Warning(Controls.ICheckableRow row) => row is LongMemEvalSetItem item
-            ? $"{item.Title}: its questions and the sessions no other set uses go from Azure Data Explorer, and its files from the folder. Contests and question sets drawn from it stay. Import brings it back."
+            ? $"{item.Title}: its questions and the sessions no other set uses go from Data Explorer, and its files from the folder. Contests and question sets drawn from it stay. Import brings it back."
             : $"The Penfield Labs audit: {ContestSourcePurgeWarning}";
         var dialog = new Microsoft.UI.Xaml.Controls.ContentDialog
         {
@@ -311,13 +319,16 @@ public sealed partial class MainWindow
         string? queryUri = GetKustoQueryUri();
         if (string.IsNullOrWhiteSpace(queryUri) || _authService.Credential is not { } credential)
         {
-            item.Problem = item.Status = "Azure Data Explorer is not configured or you are not signed in; deploy it and sign in first.";
+            item.Problem = item.Status = DataExplorerNotReady;
             return;
         }
-        string folder = LongMemEvalFolder();
+        string folder = DownloadsFolder();
         string database = GetKustoDatabase();
         await RunLongMemEvalSetWorkAsync(item, "Purge", importing: true, async (log, token) =>
-            await PurgeBenchmarkSet.RunAsync(new DataExplorerClient(queryUri, database, credential, log), item.Flavor, folder, log, token));
+        {
+            var kusto = new DataExplorerClient(queryUri, database, credential, log);
+            return await WithClusterCostAsync(kusto, () => PurgeBenchmarkSet.RunAsync(kusto, item.Flavor, folder, log, token), log, token);
+        });
         await RefreshLongMemEvalSetsAsync();
     }
 
@@ -379,7 +390,7 @@ public sealed partial class MainWindow
         item.Problem = string.Empty;
 
         item.Steps.Clear();
-        var log = new LongMemEvalSetLog(line => DispatcherQueue.TryEnqueue(() => item.Status = line), _log, $"Benchmarks {item.Flavor.Name} {action}");
+        var log = new SourceStepLog(line => DispatcherQueue.TryEnqueue(() => item.Status = line), _log, $"Benchmarks {item.Flavor.Name} {action}");
         int footer = BeginFooterActivity(item.Flavor.ActivityLine(action));
         try
         {
@@ -408,6 +419,27 @@ public sealed partial class MainWindow
                 _longMemEvalImporting = false;
             CancelLongMemEvalSetButton.IsEnabled = _longMemEvalSetWork.Count > 0;
         }
+    }
+
+    // A step that works in Data Explorer ends by saying what its hours there cost, at the cluster's rate on the last whole day Azure billed;
+    // a rate that cannot be read yet, as on a new subscription before the costs pipeline's first day, is said so rather than guessed.
+    private static async Task<string> WithClusterCostAsync(DataExplorerClient kusto, Func<Task<string>> step, IDeployStepLog log, CancellationToken token)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        string done = await step();
+        decimal? hourly = null;
+        try
+        {
+            foreach (var rate in KustoTable.Read(await kusto.QueryAsync(CostQuery.BuildClusterHourly(EveTables.AzureCosts, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-7))), token)).Take(1))
+                hourly = rate.Money("HourlyCost");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.Detail($"The cluster's rate could not be read: {ex.Message}");
+        }
+        string cost = CostQuery.ClusterTimeLine(clock.Elapsed, hourly);
+        log.Success(cost);
+        return $"{done} | {cost}";
     }
 
     private static string Short(string revision) => revision.Length > 12 ? revision[..12] : revision;
@@ -477,9 +509,10 @@ public sealed class LongMemEvalSetItem(LongMemEvalFlavor flavor) : Controls.IChe
     // Beside the name, only what is happening now: the step under way, or a step that failed until the next one starts; where the set stands is the badge's.
     public string Line => !_isIdle && _status.Length > 0 ? _status : _problem;
 
-    public string Standing => _isLoaded ? (_isDownloaded ? "Downloaded and in Data Explorer" : "In Data Explorer")
+    // Where the set stands, and while a step runs, that step, so the line never says "Not downloaded" alone while it downloads.
+    public string Standing => (_isLoaded ? (_isDownloaded ? "Downloaded and in Data Explorer" : "In Data Explorer")
         : _isDownloaded ? "Downloaded, not yet in Data Explorer"
-        : "Not downloaded";
+        : "Not downloaded") + (_isIdle || _action.Length == 0 ? string.Empty : $", {Controls.CheckedRows.Doing(_action)} now");
 
     // A step that failed, was cancelled or could not start, kept on the first line until the next step starts.
     public string Problem { get => _problem; set => Set(ref _problem, value); }
@@ -499,7 +532,7 @@ public sealed class LongMemEvalSetItem(LongMemEvalFlavor flavor) : Controls.IChe
 
     // The one badge hanging off the card's corner, as a lexicon's: the step under way with its latest words, a failure until the next step, or how far it has got.
     private (Controls.BadgeState State, string Text) Badge => Controls.CheckedRows.SourceBadge(_isDownloaded, _isLoaded,
-        _isIdle ? Controls.SourceStep.None : _action switch { "Download" => Controls.SourceStep.Download, "Stage" => Controls.SourceStep.Stage, "Purge" => Controls.SourceStep.Purge, _ => Controls.SourceStep.Import },
+        _isIdle ? Controls.SourceStep.None : Controls.CheckedRows.StepOf(_action),
         _isIdle ? string.Empty : LexiconProgress.Short(_status), _isIdle && _problem.Length > 0);
 
     public Controls.BadgeState BadgeState => Badge.State;
@@ -528,8 +561,9 @@ public sealed class LongMemEvalSetItem(LongMemEvalFlavor flavor) : Controls.IChe
     }
 }
 
-// Where a set's download or import says what it is doing: the card's line as it happens, and every line in the app log.
-public sealed class LongMemEvalSetLog(Action<string> show, AppLog log, string prefix) : IDeployStepLog
+// Where a source's download, import, stage or purge says what it is doing, for a benchmark set, a lexicon and GeoNames alike: the line on
+// screen as it happens, and every line in the app log.
+public sealed class SourceStepLog(Action<string> show, AppLog log, string prefix) : IDeployStepLog
 {
     public void Step(string message) => Say(message, error: false);
 

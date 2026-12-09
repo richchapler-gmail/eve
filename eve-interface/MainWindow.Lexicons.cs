@@ -44,7 +44,7 @@ public sealed partial class MainWindow
     {
         if (!_downloaded.TryGetValue(key, out var list))
         {
-            try { list = DownloadLexicon.ReadDownloaded(LongMemEvalFolder(), key); }
+            try { list = DownloadLexicon.ReadDownloaded(DownloadsFolder(), key); }
             catch (Exception exception) { _log.Error($"{key}'s converted list could not be read: {exception.Message}"); }
             _downloaded[key] = list;
         }
@@ -72,7 +72,7 @@ public sealed partial class MainWindow
             var standing = LexiconTagging.Standing(source.Rows, Held(source));
             bool? imported = standing == LexiconTagging.ListStanding.NotRead ? null : standing == LexiconTagging.ListStanding.Imported;
             var running = _lexiconRunning.GetValueOrDefault(source.Key);
-            var view = new LexiconSourceView(source, parts[index], DownloadLexicon.IsDownloaded(LongMemEvalFolder(), source.Key), imported, _checkedLexicons.Contains(source.Key),
+            var view = new LexiconSourceView(source, parts[index], DownloadLexicon.IsDownloaded(DownloadsFolder(), source.Key), imported, _checkedLexicons.Contains(source.Key),
                 (key, isChecked) =>
                 {
                     if (isChecked) _checkedLexicons.Add(key); else _checkedLexicons.Remove(key);
@@ -271,19 +271,19 @@ public sealed partial class MainWindow
         LexiconImportStatusTextBlock.Visibility = Visibility.Visible;
         if (string.IsNullOrWhiteSpace(queryUri) || _authService.Credential is not { } credential)
         {
-            LexiconImportStatusTextBlock.Text = "Azure Data Explorer is not configured or you are not signed in; deploy it and sign in first.";
+            LexiconImportStatusTextBlock.Text = DataExplorerNotReady;
             return;
         }
         BeginLexiconStep(key, Controls.SourceStep.Purge);
         bool failed = false;
-        var log = new LongMemEvalSetLog(line => DispatcherQueue.TryEnqueue(() => ShowLexiconProgress(key, line, Controls.SourceStep.Purge)), _log, $"Lexicons Purge {key}");
+        var log = new SourceStepLog(line => DispatcherQueue.TryEnqueue(() => ShowLexiconProgress(key, line, Controls.SourceStep.Purge)), _log, $"Lexicons Purge {key}");
         int footer = BeginFooterActivity($"Purging {key}");
         try
         {
             var kusto = new DataExplorerClient(queryUri, database, credential, log);
             foreach (string command in LexiconSources.PurgeCommands(source))
                 await kusto.ExecuteAsync($"emptying {command.Split(' ')[2]}", command, CancellationToken.None).ConfigureAwait(true);
-            string folder = DownloadLexicon.Folder(LongMemEvalFolder(), key);
+            string folder = DownloadLexicon.Folder(DownloadsFolder(), key);
             if (System.IO.Directory.Exists(folder))
                 System.IO.Directory.Delete(folder, recursive: true);
             _downloaded.Remove(key);
@@ -312,11 +312,11 @@ public sealed partial class MainWindow
         LexiconImportStatusTextBlock.Visibility = Visibility.Visible;
         BeginLexiconStep(key, Controls.SourceStep.Download);
         bool failed = false;
-        var log = new LongMemEvalSetLog(line => DispatcherQueue.TryEnqueue(() => ShowLexiconProgress(key, line, Controls.SourceStep.Download)), _log, $"Lexicons Download {key}");
+        var log = new SourceStepLog(line => DispatcherQueue.TryEnqueue(() => ShowLexiconProgress(key, line, Controls.SourceStep.Download)), _log, $"Lexicons Download {key}");
         int footer = BeginFooterActivity($"Downloading {key}");
         try
         {
-            string root = LongMemEvalFolder();
+            string root = DownloadsFolder();
             var treebank = Treebank();
             var wordNet = WordNet();
             LexiconImportStatusTextBlock.Text = await Task.Run(() => DownloadLexicon.RunAsync(key, root, treebank, wordNet, log, CancellationToken.None)).ConfigureAwait(true);
@@ -358,7 +358,7 @@ public sealed partial class MainWindow
         LexiconImportStatusTextBlock.Visibility = Visibility.Visible;
         if (string.IsNullOrWhiteSpace(queryUri) || _authService.Credential is not { } credential)
         {
-            LexiconImportStatusTextBlock.Text = "Azure Data Explorer is not configured or you are not signed in; deploy it and sign in first.";
+            LexiconImportStatusTextBlock.Text = DataExplorerNotReady;
             return;
         }
         if (CurrentPrepare() is { IsBlocked: true })
@@ -369,7 +369,7 @@ public sealed partial class MainWindow
 
         BeginLexiconStep(key, Controls.SourceStep.Import);
         bool failed = false;
-        var log = new LongMemEvalSetLog(line => DispatcherQueue.TryEnqueue(() => ShowLexiconProgress(key, line, Controls.SourceStep.Import)), _log, $"Lexicons Import {key}");
+        var log = new SourceStepLog(line => DispatcherQueue.TryEnqueue(() => ShowLexiconProgress(key, line, Controls.SourceStep.Import)), _log, $"Lexicons Import {key}");
         int footer = BeginFooterActivity($"Importing {key}");
         try
         {
@@ -378,7 +378,7 @@ public sealed partial class MainWindow
             if (!LexiconSources.IsBuiltIn(key))
             {
                 var ingestion = new DataExplorerClient(BulkIngestCommands.IngestionEndpoint(queryUri), database, credential, log);
-                string root = LongMemEvalFolder();
+                string root = DownloadsFolder();
                 done = await Task.Run(() => ImportDownloadedLexicon.RunAsync(key, kusto, ingestion, root, log, CancellationToken.None)).ConfigureAwait(true);
             }
             else if (key == LexiconSources.WordNet)

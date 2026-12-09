@@ -67,27 +67,47 @@ public static class BulkIngestCommands
     public static string RemoveSignatures(string text)
         => Regex.Replace(text ?? string.Empty, @"(https://[^\s'""?]+)\?[^\s'""]+", "$1?<signature removed>");
 
-    // "reading X into Y: Throttled, Data Explorer is at its ingestion limit, elapsed 8:12s": the operation's state said in words, its own status
-    // after it where Data Explorer gives one, and the time waited, by the status rules.
+    // "reading X into Y: Running, Ingesting 3 of 5 blobs, elapsed 1:05s": the operation's state said in words, its own status after it where
+    // Data Explorer gives one, and the time waited, by the status rules.
     public static string WaitLine(string description, string state, string? status, TimeSpan elapsed)
     {
         string meaning = state switch
         {
-            "Throttled" => "Throttled, Data Explorer is at its ingestion limit and holds it in line",
             "Scheduled" => "Scheduled, waiting for Data Explorer to start it",
             "InProgress" => "Running",
             _ => state
         };
         string said = string.IsNullOrWhiteSpace(status) ? string.Empty : ", " + status.Trim().TrimEnd('.');
-        string clock = $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}s";
-        return $"{description}: {meaning}{said}, elapsed {clock}";
+        return $"{description}: {meaning}{said}, elapsed {Clock(elapsed)}";
     }
 
-    // An asynchronous command is done when its operation leaves InProgress; anything but Completed is a failure.
-    public static bool? OperationSucceeded(string state) => state switch
+    // "reading X into Y: Throttled at Data Explorer's ingestion limit, sending again in 30s, attempt 2 of 10, elapsed 1:05s".
+    public static string ThrottledLine(string description, int throttled, TimeSpan wait, TimeSpan elapsed)
+        => $"{description}: Throttled at Data Explorer's ingestion limit, sending again in {(int)wait.TotalSeconds}s, attempt {throttled + 1} of {ThrottleAttempts + 1}, elapsed {Clock(elapsed)}";
+
+    // Data Explorer stops a command it throttles rather than holding it, so it is sent again after a wait that doubles to five minutes;
+    // the waits add to about half an hour, and past them the load fails with what it met. eve-documentation/DECISIONS.md#platform-a-throttled-data-explorer-command-is-stopped-not-queued
+    public const int ThrottleAttempts = 10;
+
+    public static TimeSpan? ThrottleWait(int throttled)
+        => throttled < 1 || throttled > ThrottleAttempts ? null : TimeSpan.FromSeconds(Math.Min(300, 15 << Math.Min(throttled - 1, 5)));
+
+    // An asynchronous command is done when its operation leaves InProgress; Throttled means Data Explorer stopped it unrun, so it is sent again.
+    public static OperationOutcome Outcome(string state) => state switch
     {
-        "Completed" => true,
-        "InProgress" or "Scheduled" or "Throttled" or "" => null,
-        _ => false
+        "Completed" => OperationOutcome.Completed,
+        "InProgress" or "Scheduled" or "" => OperationOutcome.Running,
+        "Throttled" => OperationOutcome.Throttled,
+        _ => OperationOutcome.Failed
     };
+
+    private static string Clock(TimeSpan elapsed) => $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}s";
+}
+
+public enum OperationOutcome
+{
+    Running,
+    Completed,
+    Throttled,
+    Failed
 }

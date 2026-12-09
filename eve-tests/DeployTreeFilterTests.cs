@@ -642,4 +642,17 @@ public sealed class DeployTreeFilterTests
     [Fact]
     public void A_source_whose_import_is_not_read_yet_says_only_that_it_is_downloaded()
         => Assert.Equal((maas.Controls.BadgeState.Unconfirmed, "DOWNLOADED"), maas.Controls.CheckedRows.SourceBadge(true, null, maas.Controls.SourceStep.None, "", false));
+
+    // A step is said with one word wherever it shows, the badge, the details and the status bar, so they never disagree.
+    [Theory]
+    [InlineData("Download", "downloading")] // a named step
+    [InlineData("Purge", "purging")]        // the last named step
+    [InlineData("", "importing")]           // an unnamed step is an import
+    public void A_step_is_said_the_same_everywhere(string action, string said)
+        => Assert.Equal(said, maas.Controls.CheckedRows.Doing(action));
+
+    // Steps read newest first, on screen and when copied, so the latest is where the eye lands.
+    [Fact]
+    public void Steps_read_newest_first()
+        => Assert.Equal($"third{System.Environment.NewLine}second{System.Environment.NewLine}first", maas.Controls.StepLines.NewestFirst(["first", "second", "third"]));
 }

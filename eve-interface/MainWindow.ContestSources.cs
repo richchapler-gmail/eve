@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using maas.Data;
+using maas.Import;
 using Microsoft.UI.Xaml;
 
 namespace maas;
@@ -18,7 +19,7 @@ public sealed partial class MainWindow
 {
     private readonly ContestSourceItem _locomoAuditSource = new();
 
-    private string LoCoMoAuditFolder() => Path.Combine(LongMemEvalFolder(), LoCoMoAudit.FolderName);
+    private string LoCoMoAuditFolder() => Path.Combine(DownloadsFolder(), LoCoMoAudit.FolderName);
 
     private bool LoCoMoAuditDownloaded()
         => Enumerable.Range(0, LoCoMoAudit.SampleIds.Count).All(conversation => File.Exists(Path.Combine(LoCoMoAuditFolder(), LoCoMoAudit.FileName(conversation))));
@@ -47,9 +48,9 @@ public sealed partial class MainWindow
             string folder = LoCoMoAuditFolder();
             Directory.CreateDirectory(folder);
             using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+            var log = new SourceStepLog(line => DispatcherQueue.TryEnqueue(() => _locomoAuditSource.Status = line), _log, "LoCoMo audit Download");
             for (int conversation = 0; conversation < LoCoMoAudit.SampleIds.Count; conversation++)
-                await File.WriteAllTextAsync(Path.Combine(folder, LoCoMoAudit.FileName(conversation)),
-                    await client.GetStringAsync(LoCoMoAudit.FileUrl(conversation)).ConfigureAwait(true)).ConfigureAwait(true);
+                await FetchFile.ToFileAsync(client, LoCoMoAudit.FileUrl(conversation), Path.Combine(folder, LoCoMoAudit.FileName(conversation)), null, log, CancellationToken.None).ConfigureAwait(true);
             return $"Downloaded the audit's ten files from commit {LoCoMoAudit.Commit[..7]}.";
         });
 
@@ -95,7 +96,7 @@ public sealed partial class MainWindow
             return;
         if (action != "Download" && _graphStore is null)
         {
-            item.Status = "Azure Data Explorer is not configured or you are not signed in; deploy it and sign in first.";
+            item.Status = DataExplorerNotReady;
             return;
         }
         item.IsIdle = false;

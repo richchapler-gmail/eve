@@ -925,6 +925,24 @@ public sealed class CostLedgerTests
         Assert.Contains("join kind=inner (costDays | summarize CapturedAt = max(CapturedAt) by UsageDate) on UsageDate, CapturedAt", query);
     }
 
+    // The cluster's hourly rate is read from its last whole day's latest capture, the cluster's rows only, since a day still running is not yet billed whole.
+    [Fact]
+    public void The_cluster_rate_is_its_last_whole_day_over_twenty_four_hours()
+    {
+        string query = CostQuery.BuildClusterHourly(EveTables.AzureCosts, October18);
+
+        Assert.Contains("join kind=inner (costDays | summarize CapturedAt = max(CapturedAt) by UsageDate) on UsageDate, CapturedAt", query);
+        Assert.Contains("ResourceId has '/providers/microsoft.kusto/clusters/' and UsageDate < startofday(now())", query);
+        Assert.EndsWith("| project HourlyCost = Cost / 24.0, Currency", query);
+    }
+
+    // A benchmark step says what its cluster hours cost at that rate, and says plainly when there is no rate yet rather than showing $0.
+    [Theory]
+    [InlineData(90, "0.40", "Cost: about $0.60 of Data Explorer time it bills busy or idle, no model calls")]            // priced: an hour and a half at $0.40
+    [InlineData(90, null, "Cost: no model calls, Data Explorer time priced once the costs pipeline has captured a whole day")] // no capture yet, as on a new subscription
+    public void A_benchmark_step_says_what_its_cluster_time_cost(int minutes, string? hourly, string expected)
+        => Assert.Equal(expected, CostQuery.ClusterTimeLine(TimeSpan.FromMinutes(minutes), hourly is null ? null : decimal.Parse(hourly, CultureInfo.InvariantCulture)));
+
     // One turn per exchange, as the Transcripts tab groups them, so a row that never got a TurnId is still counted.
     [Fact]
     public void The_turns_read_counts_every_exchange_in_transcripts_once_with_its_channel()

@@ -2467,7 +2467,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Benchmarks folder" Foreground="Black" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Downloads folder" Foreground="Black" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
                             <TextBox Grid.Column="1" x:Name="LongMemEvalFolderTextBox" IsReadOnly="True" FontSize="{StaticResource BodyFontSize}" VerticalAlignment="Center" />
                             <Button Grid.Column="2" Style="{StaticResource StandardButtonStyle}" Click="BrowseLongMemEvalFolderButton_Click" AutomationProperties.Name="Browse">
                                 <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8DA;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Browse" VerticalAlignment="Center" /></StackPanel>
@@ -2492,7 +2492,7 @@
                         </Grid>
                         <controls:CheckedRowsBar x:Name="BenchmarksBar" />
                         <TextBlock x:Name="LongMemEvalSetsStatusTextBlock" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                   Text="Download a set into the folder, then import it into Azure Data Explorer; select a set to see it in detail below. Oracle is the smallest; start there." />
+                                   Text="Download a set into the folder, then import it into Data Explorer; select a set to see it in detail below. Oracle is the smallest; start there." />
                         <!-- One dark box per benchmark, its name and where it comes from, holding a lighter card per set; a card pressed is the one shown in
                              detail below. -->
                         <ItemsControl x:Name="BenchmarkGroupsItems">
@@ -2516,8 +2516,8 @@
                                                     <CheckBox Padding="0" VerticalAlignment="Center" IsChecked="{Binding IsChecked, Mode=TwoWay}" AutomationProperties.Name="Check this set" />
                                                     <StackPanel Grid.Column="1" VerticalAlignment="Top" Spacing="1" Margin="0,4,0,0">
                                                         <StackPanel Orientation="Horizontal" Spacing="10">
-                                                            <TextBlock Text="{Binding Name}" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Bottom" TextLineBounds="TrimToBaseline" />
-                                                            <TextBlock Text="{Binding Line}" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource BoxDetailBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" TextLineBounds="TrimToBaseline" />
+                                                            <TextBlock Text="{Binding Name}" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Bottom" />
+                                                            <TextBlock Text="{Binding Line}" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource BoxDetailBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" />
                                                         </StackPanel>
                                                         <TextBlock Text="{Binding SourceFacts}" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource BoxHintBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
                                                     </StackPanel>
@@ -2545,8 +2545,8 @@
                                                                 <CheckBox Padding="0" VerticalAlignment="Center" IsChecked="{Binding IsChecked, Mode=TwoWay}" AutomationProperties.Name="Check this contest source" />
                                                                 <StackPanel Grid.Column="1" VerticalAlignment="Top" Spacing="1" Margin="0,4,0,0">
                                                                     <StackPanel Orientation="Horizontal" Spacing="10">
-                                                                        <TextBlock Text="{Binding Name}" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Bottom" TextLineBounds="TrimToBaseline" />
-                                                                        <TextBlock Text="{Binding Line}" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource BoxDetailBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" TextLineBounds="TrimToBaseline" />
+                                                                        <TextBlock Text="{Binding Name}" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Bottom" />
+                                                                        <TextBlock Text="{Binding Line}" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource BoxDetailBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" />
                                                                     </StackPanel>
                                                                     <TextBlock Text="{Binding SourceFacts}" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource BoxHintBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
                                                                 </StackPanel>
@@ -2568,7 +2568,7 @@
                     </StackPanel>
                 </Border>
                 <!-- The selected set in detail: its name and what it is, where it stands with a ring while a step runs, every fact, and the steps of
-                     the last download or import as they came.-->
+                     the last download or import, newest first.-->
                 <Border Grid.Row="1" x:Name="BenchmarkDetailsPanel" Background="White" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="14,12">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="10">
@@ -2578,7 +2578,6 @@
                             </StackPanel>
                             <TextBlock Text="{Binding Description}" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding Standing}" FontSize="{StaticResource BodyFontSize}" Foreground="Black" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                            <TextBlock Text="{Binding Line}" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                             <Grid ColumnSpacing="14" RowSpacing="4">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -2599,14 +2598,7 @@
                                 <TextBlock Grid.Row="3" Text="Data Explorer" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="Black" />
                                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Stored}" FontSize="{StaticResource BodyFontSize}" Foreground="Black" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                             </Grid>
-                            <TextBlock Text="Steps" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="Black" />
-                            <ItemsControl ItemsSource="{Binding Steps}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding}" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <controls:StepsBox x:Name="BenchmarkStepsBox" Lines="{Binding Steps}" />
                         </StackPanel>
                     </ScrollViewer>
                 </Border>
