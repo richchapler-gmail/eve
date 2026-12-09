@@ -25,7 +25,8 @@ public static class HeadedFrame
     public static Border Create(string? header, FrameworkElement content, FrameTone tone)
     {
         // A grid rather than a stack, so content that stretches, as the cost chart does, takes the frame's height below its header.
-        var panel = new Grid { RowSpacing = 6 };
+        // No header, no gap: an empty first row with spacing set the content 6 pixels lower than the frame's bottom edge sits below it.
+        var panel = new Grid { RowSpacing = header is { Length: > 0 } ? 6 : 0 };
         panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         if (header is { Length: > 0 })
