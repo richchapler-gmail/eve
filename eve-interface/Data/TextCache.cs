@@ -13,7 +13,7 @@ public static class TextCache
 
     // check_cache's body: each text's newest vector; a text the cache does not hold has no row.
     public static string CheckBody { get; } =
-        $"{EveTables.EntityVectors} | where Entity in (texts) | summarize arg_max(Created, Embedding) by Entity | project Text = Entity, Embedding";
+        $"{EveTables.EntityVectors} | where Entity in (texts) and array_length(Embedding) == {EmbeddingSize.Dimensions} | summarize arg_max(Created, Embedding) by Entity | project Text = Entity, Embedding";
 
     public static string CheckQuery(IEnumerable<string> texts)
         => $"{CheckFunction}(dynamic([{string.Join(", ", texts.Distinct(System.StringComparer.Ordinal).Select(KustoText.Quote))}]))";

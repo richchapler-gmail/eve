@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1732 · Vectors hold 1,024 numbers
+
+⚠️ Big change: what every stored vector is. On the owner's word, "let's purge and try it", every embedding is text-embedding-3-large asked for 1,024 numbers instead of 3,072, about a third of the weight in every row, on the Event Hub and in every cosine (Data/EmbeddingSize, eve-functions EmbedText). check_cache reads only cached vectors of that length, so a 3,072-number cache entry is embedded again rather than compared wrongly (Data/TextCache). Ships with a purge of everyone's memory, so no older turn is left to score. DECISIONS gains decision-vectors-hold-1024-numbers; BACKLOG's smaller-vectors proposal leaves. Deploy All: yes. Tests 2,959, one row's expected body changed.
+Substrate: Azure unchanged; Data Explorer check_cache's body changed; code about +15 lines.
+
 ### 2026-12-09 · Build 1.2026.1209.1631 · Housekeeping 16: the Enrichment page's leftovers
 
 Follows Housekeeping 15, still unattended. The Enrichment page went long ago, and EnrichmentWalkthrough kept its whole walkthrough, the steps, the noun and meaning lines, the graph of a question, the sortable table of recalled turns and the run question, with nothing but tests calling it; only ReadPackedItems, which Transcript's packed prompt reads, is kept (Data/EnrichmentWalkthrough, 605 lines to 144). QuestionWords' noun badges and unused-word list went with it, and the RecallTree control, which nothing draws, with its layout. Thirteen tests that only reached that code go with it. Deploy All: no. Tests about 2,985 to 2,959.

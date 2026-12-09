@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json.Nodes;
 using maas.Functions;
 
@@ -458,10 +458,10 @@ public sealed class TranscribeFunctionTests
         Assert.Equal([1.0, 2.0], read.Select(embedding => embedding.Vector![0]).ToArray());
     }
 
-    // The embedding request is the list of texts as Foundry expects, so one call embeds them all.
+    // The embedding request is the list of texts as Foundry expects, so one call embeds them all, each asked at the stored vector size.
     [Fact]
     public void The_request_body_is_the_list_of_texts()
-        => Assert.Equal("""{"input":["Harold.","dogs"]}""", EmbedText.RequestBody(["Harold.", "dogs"]));
+        => Assert.Equal("""{"input":["Harold.","dogs"],"dimensions":1024}""", EmbedText.RequestBody(["Harold.", "dogs"]));
 
     // An empty text is never sent, since Foundry refuses a whole request that holds one.
     [Fact]
