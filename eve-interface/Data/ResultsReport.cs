@@ -198,7 +198,7 @@ public static class BuildReport
         string name = report.Evaluation.Name.Length > 0 ? report.Evaluation.Name : report.Evaluation.Id;
         string scope = report.Level == RunLevel && report.Runs.Count == 1 ? report.Runs[0].RunId : EvaluationLevel;
         var invalid = new HashSet<char>(System.IO.Path.GetInvalidFileNameChars()) { '/', '\\', ':', '*', '?', '"', '<', '>', '|' };
-        return new string($"eve Results Report - {name} - {scope}".Select(character => invalid.Contains(character) ? '-' : character).ToArray());
+        return new string($"MaaS Results Report - {name} - {scope}".Select(character => invalid.Contains(character) ? '-' : character).ToArray());
     }
 
     // "Q001", the same width for every question of the largest set.
@@ -460,12 +460,12 @@ public static class ReportMarkdown
         ArgumentNullException.ThrowIfNull(report);
         var text = new StringBuilder();
         var evaluation = report.Evaluation;
-        text.Append("# eve results: ").AppendLine(evaluation.Name.Length > 0 ? evaluation.Name : evaluation.Id);
+        text.Append("# MaaS results: ").AppendLine(evaluation.Name.Length > 0 ? evaluation.Name : evaluation.Id);
         string scope = report.Level == BuildReport.RunLevel && report.Runs.Count == 1
             ? $"Run {report.Runs[0].RunId}"
             : $"Evaluation, {Count(report.Runs.Count, "run")} taken together";
         text.AppendLine(string.Create(CultureInfo.InvariantCulture,
-            $"{scope} · {report.Form} v{report.FormVersion} · {report.ReportId} · written {Utc(report.WrittenAt)} by {report.WrittenBy} · eve {report.EveBuild}"));
+            $"{scope} · {report.Form} v{report.FormVersion} · {report.ReportId} · written {Utc(report.WrittenAt)} by {report.WrittenBy} · MaaS {report.EveBuild}"));
         text.AppendLine();
 
         text.AppendLine("## Setting");
@@ -543,7 +543,7 @@ public static class ReportMarkdown
                 text.Append("* **Question**: ").AppendLine(OneLine(offender.Prompt));
                 text.Append("* **Expected**: ").AppendLine(OneLine(offender.ExpectedAnswer));
                 text.Append("* **Scores**: ").AppendLine(WorstOffenders.PassScoresLine(offender));
-                text.Append(string.Create(CultureInfo.InvariantCulture, $"* **eve, pass {offender.LowestPass}, score {offender.LowestScore:0.0}**: ")).AppendLine(OneLine(offender.Response));
+                text.Append(string.Create(CultureInfo.InvariantCulture, $"* **MaaS, pass {offender.LowestPass}, score {offender.LowestScore:0.0}**: ")).AppendLine(OneLine(offender.Response));
                 text.Append("* **Judge**: ").AppendLine(OneLine(offender.Judgment));
                 text.AppendLine();
             }
@@ -594,7 +594,7 @@ public static class ReportMarkdown
 
         var memories = questions.SelectMany(question => question.Answers).Select(answer => answer.Memory).Distinct(StringComparer.Ordinal).ToArray();
         text.AppendLine("## Questions");
-        text.AppendLine("Each memory's mean score out of 10 over its passes, then how many passes the benchmark's own judge passed, then eve's partial credit where it was asked, or how many passes eve's strict judge passed before it was. Every answer, its judgment and what eve was given are in the JSON saved beside this file.");
+        text.AppendLine("Each memory's mean score out of 10 over its passes, then how many passes the benchmark's own judge passed, then MaaS's partial credit where it was asked, or how many passes MaaS's strict judge passed before it was. Every answer, its judgment and what MaaS was given are in the JSON saved beside this file.");
         text.AppendLine();
         text.Append("| Question | Type | Asked | Expected | ").Append(string.Join(" | ", memories)).AppendLine(" |");
         text.Append("|---|---|---|---|").Append(string.Concat(memories.Select(_ => "---|"))).AppendLine();

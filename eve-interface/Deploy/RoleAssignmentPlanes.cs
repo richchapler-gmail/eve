@@ -233,7 +233,7 @@ public static class RoleAssignmentPlanes
             {
                 try
                 {
-                    await kusto.ExecuteAsync($"granting {grant.Role} as {form}", KustoCommand(grant, databaseName, form, "eve role assignment"), cancellationToken);
+                    await kusto.ExecuteAsync($"granting {grant.Role} as {form}", KustoCommand(grant, databaseName, form, "MaaS role assignment"), cancellationToken);
                     return null;
                 }
                 catch (InvalidOperationException ex)

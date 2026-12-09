@@ -193,7 +193,7 @@ public sealed class LoadHistory
             Response = exchange.Response,
             Model = LongMemEvalHistory.HistoryModel,
             Provider = LongMemEvalHistory.HistoryProvider,
-            Memory = $"loaded from LongMemEval, session {exchange.SessionId} dated {exchange.SessionDate}, as the benchmark wrote it; eve did not answer it",
+            Memory = $"loaded from LongMemEval, session {exchange.SessionId} dated {exchange.SessionDate}, as the benchmark wrote it; MaaS did not answer it",
             Delivery = new TurnDelivery(false, exchange.Response.Length, "no voice: a benchmark history turn is loaded, not said", 0, 0, "loaded by load_history"),
             Test = new TrialOrigin(trial.TrialId, trial.EvaluationId, trial.EvaluationVersion, stepNumber, attempt, sessionId),
             Thread = ThreadModes.Unthreaded

@@ -70,22 +70,22 @@ public sealed class ConfigureTabTests
         Assert.Equal("UTC", store.SpeakerTimeZone);
     }
 
-    // The header's name is eve until one is chosen, a blank box goes back to eve, and a name too long for the header is refused.
+    // The header's name is MaaS until one is chosen, a blank box goes back to MaaS, and a name too long for the header is refused.
     [Fact]
-    public void TheAssistantNameIsEveUntilChosenAndBlankGoesBackToEve()
+    public void TheAssistantNameIsMaasUntilChosenAndBlankGoesBackToMaas()
     {
         var values = new Dictionary<string, string>();
         var store = new ConfigureSettingsStore(
             read: key => values.TryGetValue(key, out string? v) ? v : null,
             write: (key, value) => values[key] = value);
 
-        Assert.Equal("eve", store.AssistantName);
+        Assert.Equal("MaaS", store.AssistantName);
         Assert.True(store.SaveAssistantName("  Ada  ").Accepted);
         Assert.Equal("Ada", store.AssistantName);
         Assert.False(store.SaveAssistantName(new string('a', ConfigureSettingsStore.MostAssistantNameCharacters + 1)).Accepted);
         Assert.Equal("Ada", store.AssistantName);
         Assert.True(store.SaveAssistantName("   ").Accepted);
-        Assert.Equal("eve", store.AssistantName);
+        Assert.Equal("MaaS", store.AssistantName);
     }
 
     // A zone that is not an identifier is refused with an example, and the last good zone stands.

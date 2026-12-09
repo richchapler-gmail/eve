@@ -227,7 +227,7 @@ public sealed class DeployAzureCallHandlerCode : IDeployStep
 
         if (RepositoryFolder.FindUpward(SolutionFileName) is not { } root)
         {
-            failure = $"No {SolutionFileName} was found above {RepositoryFolder.Searched()}, so the {ProjectDirectoryName} source cannot be located. This step publishes from the repository and needs the clone eve was built from.";
+            failure = $"No {SolutionFileName} was found above {RepositoryFolder.Searched()}, so the {ProjectDirectoryName} source cannot be located. This step publishes from the repository and needs the clone MaaS was built from.";
             return false;
         }
 

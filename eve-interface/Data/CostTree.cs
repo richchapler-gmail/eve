@@ -56,7 +56,7 @@ public static class CostTree
                         $"anthropic|{model.Key}|{DayText(day.Key)}",
                         day.Key,
                         day.Sum(row => row.Cost),
-                        dayCalls.Count == 0 ? "no call of eve's recorded" : Plural(dayCalls.Count, "call"),
+                        dayCalls.Count == 0 ? "no call of MaaS's recorded" : Plural(dayCalls.Count, "call"),
                         dayCalls.Select(call => CallItem($"anthropic|{model.Key}|{DayText(day.Key)}", call)).ToList());
                 })))
             .ToList();

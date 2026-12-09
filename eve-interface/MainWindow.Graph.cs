@@ -230,7 +230,7 @@ public sealed partial class MainWindow
             // and telling the user it broke would be a lie about a working system.
             ShowGraphOverlay(
                 "Nothing remembered yet",
-                "The nodes view was read and it holds no names. Have a conversation in a chat with eve's tools; the KQL extractor writes its nouns.");
+                "The nodes view was read and it holds no names. Have a conversation in a chat with MaaS's tools; the KQL extractor writes its nouns.");
             GraphStatusTextBlock.Text = FormatGraphStatus(snapshot);
             return;
         }

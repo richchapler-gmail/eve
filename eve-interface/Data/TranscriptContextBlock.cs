@@ -29,7 +29,7 @@ public static class TranscriptContextBlock
             return string.Empty;
 
         var builder = new StringBuilder();
-        builder.AppendLine("eve's memory of prior sessions. These are the highest-scoring matches for this prompt, not the complete history.");
+        builder.AppendLine("MaaS's memory of prior sessions. These are the highest-scoring matches for this prompt, not the complete history.");
         builder.AppendLine();
 
         int omitted = 0;

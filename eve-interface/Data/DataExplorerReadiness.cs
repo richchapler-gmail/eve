@@ -66,7 +66,7 @@ public enum DataExplorerProbe
 public static class DataExplorerReadiness
 {
     public const string WaitingForPrepareLine = "Waiting for Azure Data Explorer to start; this view reloads when it is running.";
-    public const string WaitingForStartupLine = "Waiting for sign-in and eve's resources; this view reloads when they are ready.";
+    public const string WaitingForStartupLine = "Waiting for sign-in and MaaS's resources; this view reloads when they are ready.";
     public const string SignInNeededLine = "Nobody is signed in, so Data Explorer cannot be read. Sign in from the Deploy page.";
 
     public const string HoldLine =

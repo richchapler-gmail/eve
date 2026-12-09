@@ -8,7 +8,7 @@ namespace eve.Diagnostics;
 // eve-documentation/DECISIONS.md#platform-a-stopped-data-explorer-cluster-does-not-resolve
 public static class DataExplorerStoppedFailure
 {
-    public const string Sentence = "Azure Data Explorer is stopped; eve is starting it, which takes a few minutes.";
+    public const string Sentence = "Azure Data Explorer is stopped; MaaS is starting it, which takes a few minutes.";
 
     public const string KustoHostSuffix = ".kusto.windows.net";
 

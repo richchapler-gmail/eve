@@ -18,8 +18,8 @@ public static class RecallEveWeight
     public const double Default = 1.0;
 
     public const string Text =
-        "How much a word eve said counts in recall against the same word said by the user, which counts 1. A noun match weighs each shared noun " +
-        "by who said it, and a turn's response similarity is multiplied by it; at 1 both count the same, at 0 eve's words are not counted.";
+        "How much a word MaaS said counts in recall against the same word said by the user, which counts 1. A noun match weighs each shared noun " +
+        "by who said it, and a turn's response similarity is multiplied by it; at 1 both count the same, at 0 MaaS's words are not counted.";
 
     public static string LiveQuery { get; } = RecallSetting.LiveQuery(HeuristicId);
 
@@ -53,7 +53,7 @@ public static class RecallEveWeight
             return $"\"{typed}\" is not a number, so the weight cannot be saved.";
 
         if (weight < Least || weight > Most)
-            return $"The weight is eve's share of a word's count, so it must be between {Least:0.0} and {Most:0.0}.";
+            return $"The weight is MaaS's share of a word's count, so it must be between {Least:0.0} and {Most:0.0}.";
 
         return null;
     }

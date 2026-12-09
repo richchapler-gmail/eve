@@ -537,13 +537,13 @@ public sealed record PackedTurn(
         {
             string said = Prompt.Trim().Length > 0 ? Prompt : Response;
             string first = said.ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.Length > 0) ?? string.Empty;
-            return (Prompt.Trim().Length > 0 ? "You said: " : "eve said: ") + first;
+            return (Prompt.Trim().Length > 0 ? "You said: " : "MaaS said: ") + first;
         }
     }
 
     // Everything the card opens to: when, which turn, both sides in full, and why Enrich chose it.
     public string Body => string.Join("\n",
-        new[] { $"{DateTime} · {TurnId}", $"You said: {Prompt}", $"eve said: {Response}", $"Why: {Reason}" }
+        new[] { $"{DateTime} · {TurnId}", $"You said: {Prompt}", $"MaaS said: {Response}", $"Why: {Reason}" }
             .Where(line => line.Trim().Length > 0));
 }
 

@@ -166,7 +166,7 @@ public static class RunTests
 
         root = found ?? string.Empty;
         failure = found is null
-            ? $"No {SolutionFileName} was found above {RepositoryFolder.Searched()}, so the tests cannot be found; they run only from the clone eve was built from."
+            ? $"No {SolutionFileName} was found above {RepositoryFolder.Searched()}, so the tests cannot be found; they run only from the clone MaaS was built from."
             : string.Empty;
         return found is not null;
     }

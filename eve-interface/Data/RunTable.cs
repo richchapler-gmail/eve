@@ -556,7 +556,7 @@ public static class RunReview
         string line = $"{answer.BenchmarkJudge}'s judge: {Outcome(answer.BenchmarkPassed)}";
         if (answer.Partial is { } partial)
             return $"{line} · {partial.Line}";
-        return answer.StrictPassed is null ? line : $"{line} · eve's strict judge: {Outcome(answer.StrictPassed)}";
+        return answer.StrictPassed is null ? line : $"{line} · MaaS's strict judge: {Outcome(answer.StrictPassed)}";
     }
 
     // "Persistent · missed", beside the average under the criteria; with the judge's own line while there is no score to average.

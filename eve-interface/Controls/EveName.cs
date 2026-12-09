@@ -3,10 +3,10 @@ using Microsoft.UI.Xaml.Media;
 
 namespace eve.Controls;
 
-// eve's name as the logo writes it, lowercase in Segoe Script, wherever it stands as a word of its own on screen.
+// The product's name as the logo writes it, in Segoe Script, wherever it stands as a word of its own on screen.
 public static class EveName
 {
-    public const string Text = "eve";
+    public const string Text = "MaaS";
 
     public static FontFamily Font => new("Segoe Script");
 

@@ -22,7 +22,7 @@ public static class ConfigureGroups
         new(Overview, "Overview", "Every group on this tab, why it exists and what it changes."),
         new(Models, "Models", "Which model writes the app's answers and which grades benchmark answers, side by side, and what each catalog model costs per million tokens. A changed price reaches the Rates table at the next Deploy All, so past calls keep the price they ran at."),
         new(Channels, "Channels", "How the app answers. Shared: where the person talking is, so \"tonight\" means their evening. App: whether it thinks, and the clock the desktop draws, each on the next turn."),
-        new(Data, "Purge", "The purge that empties what turns have recorded, for everyone or for the users chosen, with how many rows each kind would lose, so eve starts over; it cannot be undone.")
+        new(Data, "Purge", "The purge that empties what turns have recorded, for everyone or for the users chosen, with how many rows each kind would lose, so MaaS starts over; it cannot be undone.")
     ];
 
     // The groups the Overview pane lists, which is every group but itself.

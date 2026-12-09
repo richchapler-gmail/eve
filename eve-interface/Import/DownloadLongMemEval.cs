@@ -180,7 +180,7 @@ public static class DownloadLongMemEval
         throw new InvalidOperationException(response.StatusCode switch
         {
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                $"Hugging Face refused {url} ({(int)response.StatusCode}). The dataset may require its terms to be accepted at {LongMemEvalPublication.SourcePage} while signed in; eve sends no Hugging Face token.",
+                $"Hugging Face refused {url} ({(int)response.StatusCode}). The dataset may require its terms to be accepted at {LongMemEvalPublication.SourcePage} while signed in; MaaS sends no Hugging Face token.",
             HttpStatusCode.NotFound => $"Hugging Face has no file at {url} (404); the release may have renamed it.",
             _ => $"Hugging Face answered {(int)response.StatusCode} for {url}."
         });

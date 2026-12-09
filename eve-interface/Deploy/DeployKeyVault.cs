@@ -324,7 +324,7 @@ public sealed class DeployKeyVault : IDeployStep
                 displayName = $"{context.KeyVaultName} public network access",
                 description =
                     $"The function app reaches {context.KeyVaultName} " +
-                    "over its public endpoint. Created by the eve deploy engine; see deploy-manifest.json, azure-policy-exemption."
+                    "over its public endpoint. Created by the MaaS deploy engine; see deploy-manifest.json, azure-policy-exemption."
             }
         });
 

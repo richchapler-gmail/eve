@@ -53,10 +53,10 @@ public sealed partial class MainWindow
     {
         string who = _authService.FoundrySignedInUser ?? "the signed-in person";
         _authService.ForgetSignIn();
-        _log.Info($"Signed out {who}; eve opens again and asks for a sign-in.");
+        _log.Info($"Signed out {who}; MaaS opens again and asks for a sign-in.");
 
         var failure = Microsoft.Windows.AppLifecycle.AppInstance.Restart(string.Empty);
-        _log.Warn($"Signed out, but eve could not open again ({failure}); close and open her to sign in.");
+        _log.Warn($"Signed out, but MaaS could not open again ({failure}); close and open it to sign in.");
         ShowSignInState();
     }
 

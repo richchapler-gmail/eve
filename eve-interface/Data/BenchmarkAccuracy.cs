@@ -272,7 +272,7 @@ public static class AccuracyRanking
         var rows = (ranked ?? []).ToList();
         int eveAt = rows.FindIndex(row => row.IsEve);
         if (eveAt < 0)
-            return "eve not ranked";
+            return "MaaS not ranked";
         var best = rows.FirstOrDefault(row => !row.IsEve);
         if (rows.All(row => row.IsEve))
             return "no published results held for this benchmark yet";
