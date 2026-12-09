@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace maas.Controls;
 
-// The one box for a running list of steps: a fixed height with its own scroll, the newest step on top so the latest is always in view,
+// The one box for a running list of steps: as tall as its lines up to a ceiling, then its own scroll, the newest step on top so the latest is always in view,
 // one selectable text so any run of lines can be selected, and a Copy button that hands the whole list to whoever copies it.
 public sealed class StepsBox : UserControl
 {
@@ -19,12 +19,16 @@ public sealed class StepsBox : UserControl
         nameof(Header), typeof(string), typeof(StepsBox), new PropertyMetadata("Steps", (box, change) => ((StepsBox)box)._header.Text = change.NewValue as string ?? string.Empty));
 
     public static readonly DependencyProperty BoxHeightProperty = DependencyProperty.Register(
-        nameof(BoxHeight), typeof(double), typeof(StepsBox), new PropertyMetadata(240.0, (box, change) => ((StepsBox)box)._scroll.Height = (double)change.NewValue));
+        nameof(BoxHeight), typeof(double), typeof(StepsBox), new PropertyMetadata(240.0, (box, change) => ((StepsBox)box)._scroll.MaxHeight = (double)change.NewValue));
+
+    public static readonly DependencyProperty FramedProperty = DependencyProperty.Register(
+        nameof(Framed), typeof(bool), typeof(StepsBox), new PropertyMetadata(true, (box, change) => ((StepsBox)box).Frame((bool)change.NewValue)));
 
     private readonly TextBlock _header = new() { Text = "Steps", FontSize = StyleSizes.Body, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _text = new() { FontSize = StyleSizes.Body, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-    private readonly ScrollViewer _scroll = new() { Height = 240, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    private readonly ScrollViewer _scroll = new() { MaxHeight = 240, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly Button _copy;
+    private readonly Border _frame;
 
     // Raised with the whole list, newest first as shown; the sender is the Copy button, so the caller's copy can confirm on it.
     public event EventHandler<string>? CopyClick;
@@ -57,14 +61,14 @@ public sealed class StepsBox : UserControl
 
         var panel = new StackPanel { Spacing = 6 };
         panel.Children.Add(top);
-        panel.Children.Add(new Border
+        _frame = new Border
         {
             BorderBrush = (Brush)Application.Current.Resources["BarBorderBrush"],
-            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(10, 6, 10, 6),
             Child = _scroll
-        });
+        };
+        Frame(true);
+        panel.Children.Add(_frame);
         Content = panel;
 
         // The list it watches outlives the page, so the box lets go of it when it leaves the screen and takes it up again when it returns.
@@ -77,6 +81,17 @@ public sealed class StepsBox : UserControl
     public string Header { get => (string)GetValue(HeaderProperty); set => SetValue(HeaderProperty, value); }
 
     public double BoxHeight { get => (double)GetValue(BoxHeightProperty); set => SetValue(BoxHeightProperty, value); }
+
+    // False where the box already sits in a frame of its own, as a run's card, so it draws no second border inside the first.
+    public bool Framed { get => (bool)GetValue(FramedProperty); set => SetValue(FramedProperty, value); }
+
+    private void Frame(bool framed)
+    {
+        if (_frame is null)
+            return;
+        _frame.BorderThickness = new Thickness(framed ? 1 : 0);
+        _frame.Padding = framed ? new Thickness(10, 6, 10, 6) : new Thickness(0);
+    }
 
     // The lines as shown and as copied: newest first.
     public string Text => StepLines.NewestFirst(Lines);

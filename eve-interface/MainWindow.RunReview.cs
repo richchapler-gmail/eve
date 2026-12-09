@@ -267,7 +267,7 @@ public sealed partial class MainWindow
                         SetFooterPageLine(AppTab.History, string.Join(" | ", RunTable.PlayingLines(run.Run, run.Steps, DateTimeOffset.UtcNow)));
                     }
                     // Every step so far, newest on top, so a long load reads as the step it is on and not as nothing happening.
-                    var steps = new Controls.StepsBox { Lines = RunTable.StepLines(run.Run, run.Steps, DateTimeOffset.UtcNow), BoxHeight = 180 };
+                    var steps = new Controls.StepsBox { Lines = RunTable.StepLines(run.Run, run.Steps, DateTimeOffset.UtcNow), BoxHeight = 180, Framed = false };
                     steps.CopyClick += (button, text) => CopyTextToClipboard(text, "the run's steps", button);
                     body.Children.Add(steps);
                     shown = body;
