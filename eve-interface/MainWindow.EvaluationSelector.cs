@@ -22,10 +22,6 @@ public sealed partial class MainWindow
     private bool _selectedEvaluationRead;
     private bool _evaluationSelectorFilling;
 
-    // The selector's first choice makes an evaluation rather than choosing one. Every evaluation follows it, so an evaluation's choice is its
-    // card's index plus one.
-    private const string NewEvaluationChoice = "<New evaluation>";
-
     // The selector lists the evaluations in the order the page reads them, newest created first, and keeps the one chosen; none chosen is the newest.
     private void FillEvaluationSelector()
     {
@@ -39,14 +35,14 @@ public sealed partial class MainWindow
         try
         {
             var cards = _evaluations.ToList();
-            EvaluationSelectorComboBox.ItemsSource = new[] { NewEvaluationChoice }.Concat(cards.Select(card => card.DisplayName)).ToList();
+            EvaluationSelectorComboBox.ItemsSource = cards.Select(card => card.DisplayName).ToList();
             int index = _selectedEvaluationId is null ? -1 : cards.FindIndex(card => card.Evaluation.Id == _selectedEvaluationId);
             if (index < 0 && cards.Count > 0)
             {
                 index = 0;
                 _selectedEvaluationId = cards[0].Evaluation.Id;
             }
-            EvaluationSelectorComboBox.SelectedIndex = index < 0 ? -1 : index + 1;
+            EvaluationSelectorComboBox.SelectedIndex = index;
         }
         finally
         {
@@ -58,15 +54,7 @@ public sealed partial class MainWindow
     {
         if (_evaluationSelectorFilling)
             return;
-        int choice = EvaluationSelectorComboBox.SelectedIndex;
-        if (choice == 0)
-        {
-            // Making one leaves the chosen evaluation chosen until the new one is saved.
-            FillEvaluationSelector();
-            NewEvaluationButton_Click(sender, new RoutedEventArgs());
-            return;
-        }
-        int index = choice - 1;
+        int index = EvaluationSelectorComboBox.SelectedIndex;
         if (index < 0 || index >= _evaluations.Count)
             return;
 

@@ -144,8 +144,11 @@ public sealed partial class MainWindow
         // The Evaluation page's controls, so an evaluation is made, changed, reported and played from here, on the canvas's top bar at the right of
         // the evaluation they act on.
         EvaluationActionsPanel.Children.Clear();
-        // Most important first and Refresh last: Re-Run, Cancel, Delete, Edit, Report, Refresh. New Evaluation is the selector's first
-        // choice.
+        // New first, as on every page bar that makes something, then most important first and Refresh last: New, Re-Run, Cancel, Delete,
+        // Edit, Report, Refresh.
+        var create = StandardButtons.Create("\uE710", "New", "Make an evaluation: a source and how many questions, or no source for an empty one built in the editor");
+        create.Click += (sender, args) => NewEvaluationButton_Click(sender, args);
+        EvaluationActionsPanel.Children.Add(create);
         var refresh = StandardButtons.Create("\uE72C", "Refresh", "Read the evaluations again");
         refresh.Click += (sender, args) => RefreshEvaluationsButton_Click(sender, args);
         if (SelectedEvaluationCard() is { } playable)
