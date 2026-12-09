@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using System.Text.Json.Nodes;
 using maas.Functions;
 
@@ -65,23 +65,24 @@ public sealed class TranscribeFunctionTests
         Assert.True(result["totalMs"]!.GetValue<long>() >= 0);
     }
 
-    // The response and the prompt are embedded by Foundry directly, one call each, as the app's identity, and Data Explorer is not asked.
+    // The prompt is embedded by Foundry directly as the app's identity and the Response is not, since it is read through its summary and chunks.
     [Fact]
-    public async Task The_response_is_embedded_by_embed_text_before_the_row_is_sent()
+    public async Task The_prompt_is_embedded_and_the_response_is_not()
     {
         var host = Host();
 
         var result = await host.EntryPoints.EmbedTurnAsync(Wire(ATurn()), null, CancellationToken.None);
 
         var row = JsonNode.Parse(host.Sent[0])!;
-        Assert.Equal(Vector, row["ResponseEmbedding"]!.AsArray().Select(value => value!.GetValue<double>()));
-        Assert.Equal("""{"embedded":true,"dimensions":3}""", result["responseEmbedding"]!.ToJsonString());
-        Assert.Equal("Harold.", host.Foundry.Inputs.First());
+        Assert.Null(row["ResponseEmbedding"]);
+        Assert.Equal([0.5, 0.5, 0.5], row["PromptEmbedding"]!.AsArray().Select(value => value!.GetValue<double>()));
+        Assert.False(result["responseEmbedding"]!["embedded"]!.GetValue<bool>());
+        Assert.DoesNotContain("Harold.", host.Foundry.Inputs);
         Assert.All(host.Foundry.Sent, sent => Assert.Equal("Bearer token-for-" + EmbedText.Scope, sent.Headers["Authorization"]));
         Assert.Empty(host.Kusto.Sent);
     }
 
-    // A response Foundry gives no vector for is still recorded, and says why it has no vector.
+    // A prompt Foundry gives no vector for is still recorded, and says why it has no vector.
     [Fact]
     public async Task A_text_with_no_vector_still_records_the_turn_and_says_why()
     {
@@ -90,8 +91,8 @@ public sealed class TranscribeFunctionTests
         var result = await host.EntryPoints.EmbedTurnAsync(Wire(ATurn()), null, CancellationToken.None);
 
         Assert.True(result["ok"]!.GetValue<bool>());
-        Assert.Null(JsonNode.Parse(host.Sent[0])!["ResponseEmbedding"]);
-        Assert.Equal("""{"embedded":false,"error":"Foundry returned no vector for this text"}""", result["responseEmbedding"]!.ToJsonString());
+        Assert.Null(JsonNode.Parse(host.Sent[0])!["PromptEmbedding"]);
+        Assert.Equal("""{"embedded":false,"error":"Foundry returned no vector for this text"}""", result["promptEmbedding"]!.ToJsonString());
     }
 
     // A refused embedding is reported and the turn still sent, so an embedding outage never loses a turn.
@@ -104,7 +105,7 @@ public sealed class TranscribeFunctionTests
 
         Assert.True(result["ok"]!.GetValue<bool>());
         Assert.Single(NotLogs(host.Sent));
-        Assert.Equal("Foundry answered 403: Principal is not authorized", result["responseEmbedding"]!["error"]!.GetValue<string>());
+        Assert.Equal("Foundry answered 403: Principal is not authorized", result["promptEmbedding"]!["error"]!.GetValue<string>());
     }
 
     // A refused send is reported as the send step with the turn's id, so a lost turn can be found and sent again.
@@ -120,7 +121,7 @@ public sealed class TranscribeFunctionTests
         Assert.Equal("InvalidOperationException: send refused", result["failure"]!["message"]!.GetValue<string>());
         Assert.Equal("d0881f", result["turnId"]!.GetValue<string>());
         Assert.True(result["bytes"]!.GetValue<int>() > 0);
-        Assert.True(result["responseEmbedding"]!["embedded"]!.GetValue<bool>());
+        Assert.False(result["responseEmbedding"]!["embedded"]!.GetValue<bool>());
     }
 
     // An MCP client sends what was said and answered and nothing else, and the gateway names its channel: one function records both channels.
@@ -229,7 +230,6 @@ public sealed class TranscribeFunctionTests
 
         Assert.Equal(host.Sent[0].Length, result["bytes"]!.GetValue<int>());
         var row = TranscribeTurn.BuildRow(ATurn());
-        row["ResponseEmbedding"] = new JsonArray(Vector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
         row["PromptEmbedding"] = new JsonArray(0.5, 0.5, 0.5);
         Assert.Equal(row.ToJsonString(), host.Sent[0]);
     }
@@ -285,7 +285,7 @@ public sealed class TranscribeFunctionTests
         Assert.Equal("4c2b6e1a", row["UserId"]!.GetValue<string>());
         Assert.Equal("claude", row["Payload"]!["Channel"]!.GetValue<string>());
         Assert.NotNull(row["PromptEmbedding"]);
-        Assert.NotNull(row["ResponseEmbedding"]);
+        Assert.Null(row["ResponseEmbedding"]);
     }
 
     // embed_turn asks for each speaker's summary and embeds it beside the words, so recall has four texts to match, and sends each fact of it as a
@@ -405,18 +405,18 @@ public sealed class TranscribeFunctionTests
 
     // ---- embedding: skipped, failed, and timed ----
 
-    // An empty response or one already embedded makes no call, so nothing is paid for twice.
+    // An empty prompt or one already embedded makes no call, so nothing is paid for twice.
     [Theory]
-    [InlineData("ResponseEmbedding", "[0.5]", "the caller sent a vector")] // a caller's vector is kept, not replaced
-    [InlineData("Response", "\"\"", "the turn has no response to embed")] // nothing to embed
-    [InlineData("Response", "\"   \"", "the turn has no response to embed")] // only whitespace to embed
+    [InlineData("PromptEmbedding", "[0.5]", "the caller sent a vector")] // a caller's vector is kept, not replaced
+    [InlineData("Prompt", "\"\"", "the turn has no prompt to embed")] // nothing to embed
+    [InlineData("Prompt", "\"   \"", "the turn has no prompt to embed")] // only whitespace to embed
     public async Task Embedding_is_skipped_without_a_call_when_there_is_nothing_to_do(string field, string value, string reason)
     {
         var turn = ATurn();
         turn[field] = JsonNode.Parse(value);
         var row = TranscribeTurn.BuildRow(turn);
 
-        var result = await TranscribeTurn.EmbedResponseAsync(row,
+        var result = await TranscribeTurn.EmbedPromptAsync(row,
             (_, _) => throw new InvalidOperationException("no call should be made"), CancellationToken.None);
 
         Assert.Equal(new JsonObject { ["embedded"] = false, ["reason"] = reason }.ToJsonString(), result.ToJsonString());
@@ -428,55 +428,11 @@ public sealed class TranscribeFunctionTests
     {
         var row = TranscribeTurn.BuildRow(ATurn());
 
-        var result = await TranscribeTurn.EmbedResponseAsync(row,
+        var result = await TranscribeTurn.EmbedPromptAsync(row,
             (_, _) => throw new HttpRequestException("Connection refused"), CancellationToken.None);
 
         Assert.Equal("""{"embedded":false,"error":"HttpRequestException: Connection refused"}""", result.ToJsonString());
-        Assert.Null(row["ResponseEmbedding"]);
-    }
-
-    // The channel's timings are kept and the response embed added, so a turn's whole time is in one place.
-    [Fact]
-    public async Task The_channel_timings_are_kept_and_the_response_embed_is_added_to_them()
-    {
-        var turn = ATurn();
-        turn["Timings"] = JsonNode.Parse("""{"PromptToAnswerMs":4200,"Spans":[{"Stage":"Submit","Step":"","StartMs":900,"Ms":3100}]}""");
-        var row = TranscribeTurn.BuildRow(turn);
-
-        await TranscribeTurn.EmbedResponseAsync(row, Embedded(0.5, 0.25), CancellationToken.None);
-
-        var timings = row["Payload"]!["Timings"]!;
-        var spans = timings["Spans"]!.AsArray();
-        Assert.Equal(4200, timings["PromptToAnswerMs"]!.GetValue<int>());
-        Assert.Equal("Submit", spans[0]!["Stage"]!.GetValue<string>());
-        Assert.Equal("Transcribe", spans[1]!["Stage"]!.GetValue<string>());
-        Assert.Equal("embed response", spans[1]!["Step"]!.GetValue<string>());
-        Assert.Null(spans[1]!["StartMs"]);
-        Assert.True(spans[1]!["Ms"]!.GetValue<long>() >= 0);
-    }
-
-    // Timings sent without spans get a list holding the embed, so the embed's time is never dropped.
-    [Fact]
-    public async Task Timings_without_spans_get_a_span_list_holding_the_embed()
-    {
-        var turn = ATurn();
-        turn["Timings"] = JsonNode.Parse("""{"PromptToAnswerMs":10}""");
-        var row = TranscribeTurn.BuildRow(turn);
-
-        await TranscribeTurn.EmbedResponseAsync(row, Embedded(0.5), CancellationToken.None);
-
-        Assert.Equal("embed response", Assert.Single(row["Payload"]!["Timings"]!["Spans"]!.AsArray())!["Step"]!.GetValue<string>());
-    }
-
-    // A turn with no timings records none, rather than inventing a timing row.
-    [Fact]
-    public async Task A_turn_from_a_client_that_sends_no_timings_records_none()
-    {
-        var row = TranscribeTurn.BuildRow(ATurn());
-
-        await TranscribeTurn.EmbedResponseAsync(row, Embedded(0.5), CancellationToken.None);
-
-        Assert.Null(row["Payload"]!["Timings"]);
+        Assert.Null(row["PromptEmbedding"]);
     }
 
     // Foundry's answer read into one vector per input, by each item's index, or the reason for none.

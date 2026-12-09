@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1606 · The Response is no longer embedded
+
+embed_turn stops embedding the Response, on the owner's word that an answer is read through its summary and chunks as a transcript is, saving an embedding call and about a quarter of every Transcripts row on the Event Hub; it reports why on the Deliver line (eve-functions TranscribeEntryPoints, TranscribeTurn). query_transcript and the recall list score no Response lane, so older rows that still carry a vector are not read by it either (Data/TranscriptQueryFunction, Data/RecallQueries); DECISIONS gains decision-the-response-is-read-through-its-summary-and-chunks. The timed span the Response embed added to a turn's timings goes with it. The nav's Operational starts collapsed, as Metadata does (MainWindow.xaml). BACKLOG's Response item leaves and housekeeping gains a cost focus. Deploy All: yes. Tests 3,006 to 3,003: the three tests of the removed span go, and the embedding rows now test the prompt.
+Substrate: Azure and Data Explorer unchanged; code about −40 lines.
+
 ### 2026-12-09 · Build 1.2026.1209.1549 · The naming standard: a name starts with a letter
 
 On the owner's word the standard is fixed: a function's name is plain verb_object and starts with a letter, since Data Explorer and Azure Functions both refuse a leading underscore, and whether it is offered on MCP is the first words of its docstring, "MCP tool:", "Private, run by an MCP tool:" or "Private:" (CLAUDE.md, DECISIONS' platform-a-function-name-cannot-start-with-an-underscore). fold_chunks' docstring opens "Private:" (Data/ChunkFolding); BACKLOG's prepare_eve item follows. Deploy All: yes, fold_chunks' docstring changed and the hourly fold is not yet deployed. Tests 3,006, unchanged.

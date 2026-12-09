@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
@@ -83,13 +83,12 @@ public static class RecallQueries
             $"let userIds = {Users(userId)};",
             $"let currentTurnId = {KustoText.Quote(currentTurnId)};",
             $"let PromptVector = dynamic({Shortened(new System.Text.Json.Nodes.JsonArray(promptVector.Select(value => (System.Text.Json.Nodes.JsonNode?)System.Text.Json.Nodes.JsonValue.Create(value)).ToArray()))});",
-            TranscriptQueryFunction.SaidKql("PromptEmbedding, ResponseEmbedding, PromptSummaryEmbedding, ResponseSummaryEmbedding, Answered"),
+            TranscriptQueryFunction.SaidKql("PromptEmbedding, PromptSummaryEmbedding, ResponseSummaryEmbedding, Answered"),
             "| where isnull(Answered) or Answered == true",
             "| extend PromptLane = iff(array_length(PromptEmbedding) > 0, series_cosine_similarity(PromptEmbedding, PromptVector), -1.0),",
             "    PromptSummaryLane = iff(array_length(PromptSummaryEmbedding) > 0, series_cosine_similarity(PromptSummaryEmbedding, PromptVector), -1.0),",
-            $"    ResponseLane = iff(array_length(ResponseEmbedding) > 0, series_cosine_similarity(ResponseEmbedding, PromptVector) * {Real(eveWeight)}, -1.0),",
             $"    ResponseSummaryLane = iff(array_length(ResponseSummaryEmbedding) > 0, series_cosine_similarity(ResponseSummaryEmbedding, PromptVector) * {Real(eveWeight)}, -1.0)",
-            "| extend PromptSimilarity = max_of(PromptLane, PromptSummaryLane, ResponseLane, ResponseSummaryLane)",
+            "| extend PromptSimilarity = max_of(PromptLane, PromptSummaryLane, ResponseSummaryLane)",
             "| where PromptSimilarity > 0",
             $"| top {MostTranscriptsShown.ToString(Invariant)} by PromptSimilarity desc",
             "| project TurnId, PromptSimilarity = round(PromptSimilarity, 4)");
