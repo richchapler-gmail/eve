@@ -17,6 +17,41 @@ public static class TranscriptEntities
     public const string NounKind = "Noun";
     public const string LocationKind = "Location";
 
+    // Where an entity's vector stood when the Transcript page read it.
+    public const string Cached = "cached";
+    public const string Embedded = "embedded";
+    public const string Missing = "missing";
+
+    // A turn's nouns and places as the Transcript page shows them, a pill each in the chunks' form: its kind, then the entity and its vector's
+    // standing, nouns before places, each alphabetical.
+    public static IReadOnlyList<ChunkShown> ReadShown(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return [];
+        try
+        {
+            return (System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonArray ?? [])
+                .OfType<System.Text.Json.Nodes.JsonObject>()
+                .Select(item => (Entity: item["Entity"]?.ToString() ?? string.Empty, Kind: item["Kind"]?.ToString() ?? string.Empty, Cache: item["Cache"]?.ToString() ?? string.Empty))
+                .Where(item => item.Entity.Length > 0)
+                .OrderBy(item => item.Kind == LocationKind ? 1 : 0).ThenBy(item => item.Entity, System.StringComparer.OrdinalIgnoreCase)
+                .Select((item, position) => new ChunkShown(position + 1, $"{item.Entity}, {item.Cache}", CacheMeaning(item.Cache), item.Kind == LocationKind ? "place" : "noun"))
+                .ToArray();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
+
+    public static string CacheMeaning(string cache) => cache switch
+    {
+        Cached => "its vector was already in the cache, so nothing was embedded",
+        Embedded => "its vector was made for this turn",
+        Missing => "no vector: it was never embedded, or the Event Hub refused it, so recall cannot find this turn by it",
+        _ => cache
+    };
+
     // A kept history's entities written again as a trial's, each id prefixed as KeptHistory.CopyCommand prefixes Transcripts'; the vectors are
     // shared by text, so nothing is embedded again.
     public static string CopyCommand(string keptUserId, string trialUserId)

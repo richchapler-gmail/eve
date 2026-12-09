@@ -1646,6 +1646,8 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0" Text="Prompt" Style="{StaticResource TranscriptLabelStyle}" />
                                     <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding PromptDisplay}">
@@ -1655,16 +1657,28 @@
                                             <TextBlock Grid.Column="1" Text="{Binding Vectors.PromptCell}" Visibility="{Binding PromptVectorVisibility}" Style="{StaticResource TranscriptVectorCellStyle}" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
                                         </Grid>
                                     </Border>
-                                    <TextBlock Grid.Row="1" Text="└ Summary" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="What was asked, as the turn&#39;s summary restates it" />
-                                    <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding AskedSummaryDisplay}">
+                                    <!-- The nouns and places found in the prompt, a pill each, with whether its vector was cached, made for this turn, or missing. -->
+                                    <TextBlock Grid.Row="1" Text="└ Entities" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The nouns and places found in the text above, each with whether its vector was already cached, embedded for this turn, or missing" />
+                                    <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding PromptEntitiesText}">
+                                        <Grid>
+                                            <ScrollViewer Visibility="{Binding PromptEntitiesVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
+                                                <ItemsControl ItemsSource="{Binding PromptEntities}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                            <TextBlock Visibility="{Binding PromptEntitiesEmptyVisibility}" Text="No nouns or places found" Style="{StaticResource TranscriptPlaceholderTextStyle}" />
+                                        </Grid>
+                                    </Border>
+                                    <TextBlock Grid.Row="2" Text="└ Summary" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="What was asked, as the turn&#39;s summary restates it" />
+                                    <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding AskedSummaryDisplay}">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding TurnSummarizingVisibility}" />
                                             <ScrollViewer Grid.Column="1" Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding AskedSummaryDisplay}" Foreground="{Binding TurnSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                         </Grid>
                                     </Border>
-                                    <TextBlock Grid.Row="2" Text="{Binding PromptChunksLabel}" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The chunks kept from the text above" />
-                                    <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding PromptChunksText}">
+                                    <TextBlock Grid.Row="3" Text="{Binding PromptChunksLabel}" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The chunks kept from the text above" />
+                                    <Border Grid.Row="3" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding PromptChunksText}">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding PromptSummarizingVisibility}" />
@@ -1678,13 +1692,13 @@
                                             <TextBlock Grid.Column="2" Visibility="{Binding PromptSummaryVectorVisibility}" Text="{Binding PromptSummaryCell}" Style="{StaticResource TranscriptVectorCellStyle}" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
                                         </Grid>
                                     </Border>
-                                    <TextBlock Grid.Row="3" Text="Packed Prompt" Style="{StaticResource TranscriptLabelStyle}" />
-                                    <Border Grid.Row="3" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding PackedPromptDisplay}">
+                                    <TextBlock Grid.Row="4" Text="Packed Prompt" Style="{StaticResource TranscriptLabelStyle}" />
+                                    <Border Grid.Row="4" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding PackedPromptDisplay}">
                                         <ScrollViewer Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock local:MarkdownBoldText.Text="{Binding PackedPromptDisplay}" Foreground="{Binding PackedPromptValueForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                     </Border>
                                     <!-- Each memory recall weighed, a bar its score long, packed in blue and the next left out in grey, its numbers beside it. -->
-                                    <TextBlock Grid.Row="4" Text="└ Scores" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="Each memory's score, the higher of its words' and its meaning's" />
-                                    <Border Grid.Row="4" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding ScoresText}">
+                                    <TextBlock Grid.Row="5" Text="└ Scores" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="Each memory's score, the higher of its words' and its meaning's" />
+                                    <Border Grid.Row="5" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding ScoresText}">
                                         <Grid>
                                             <ScrollViewer Visibility="{Binding ScoresVisibility}" MaxHeight="160" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
                                                 <ItemsControl ItemsSource="{Binding ScoreRows}">
@@ -1722,28 +1736,40 @@
                                         </Grid>
                                     </Border>
                                     <!-- What enrich_prompt showed the chat but did not send the model: how each memory scored, the next left out, the times and what failed. -->
-                                    <TextBlock Grid.Row="5" Text="└ Why" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="How each memory was scored and why it was packed, the times and what failed" />
-                                    <Border Grid.Row="5" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding WhyPackedDisplay}">
+                                    <TextBlock Grid.Row="6" Text="└ Why" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="How each memory was scored and why it was packed, the times and what failed" />
+                                    <Border Grid.Row="6" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding WhyPackedDisplay}">
                                         <ScrollViewer Style="{StaticResource TranscriptTallBoxScrollStyle}"><TextBlock Text="{Binding WhyPackedDisplay}" Foreground="{Binding WhyPackedForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                     </Border>
-                                    <TextBlock Grid.Row="6" Text="Response" Style="{StaticResource TranscriptLabelStyle}" />
-                                    <Border Grid.Row="6" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding ResponseDisplay}">
+                                    <TextBlock Grid.Row="7" Text="Response" Style="{StaticResource TranscriptLabelStyle}" />
+                                    <Border Grid.Row="7" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding ResponseDisplay}">
                                         <Grid ColumnSpacing="8">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ScrollViewer Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding ResponseDisplay}" Foreground="{Binding ResponseForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                             <TextBlock Grid.Column="1" Text="{Binding Vectors.ResponseCell}" Style="{StaticResource TranscriptVectorCellStyle}" ToolTipService.ToolTip="Its vector's first numbers, or pending until it is made" />
                                         </Grid>
                                     </Border>
-                                    <TextBlock Grid.Row="7" Text="└ Summary" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="What was answered, as the turn&#39;s summary restates it" />
-                                    <Border Grid.Row="7" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding AnsweredSummaryDisplay}">
+                                    <!-- The nouns and places found in the response, a pill each, with whether its vector was cached, made for this turn, or missing. -->
+                                    <TextBlock Grid.Row="8" Text="└ Entities" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The nouns and places found in the text above, each with whether its vector was already cached, embedded for this turn, or missing" />
+                                    <Border Grid.Row="8" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding ResponseEntitiesText}">
+                                        <Grid>
+                                            <ScrollViewer Visibility="{Binding ResponseEntitiesVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
+                                                <ItemsControl ItemsSource="{Binding ResponseEntities}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                            <TextBlock Visibility="{Binding ResponseEntitiesEmptyVisibility}" Text="No nouns or places found" Style="{StaticResource TranscriptPlaceholderTextStyle}" />
+                                        </Grid>
+                                    </Border>
+                                    <TextBlock Grid.Row="9" Text="└ Summary" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="What was answered, as the turn&#39;s summary restates it" />
+                                    <Border Grid.Row="9" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding AnsweredSummaryDisplay}">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding TurnSummarizingVisibility}" />
                                             <ScrollViewer Grid.Column="1" Style="{StaticResource TranscriptBoxScrollStyle}"><TextBlock Text="{Binding AnsweredSummaryDisplay}" Foreground="{Binding TurnSummaryForeground}" Style="{StaticResource TranscriptValueTextStyle}" /></ScrollViewer>
                                         </Grid>
                                     </Border>
-                                    <TextBlock Grid.Row="8" Text="{Binding ResponseChunksLabel}" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The chunks kept from the text above" />
-                                    <Border Grid.Row="8" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding ResponseChunksText}">
+                                    <TextBlock Grid.Row="10" Text="{Binding ResponseChunksLabel}" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The chunks kept from the text above" />
+                                    <Border Grid.Row="10" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding ResponseChunksText}">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ProgressRing Style="{StaticResource TranscriptWorkingRingStyle}" Visibility="{Binding ResponseSummarizingVisibility}" />
@@ -1757,8 +1783,8 @@
                                         </Grid>
                                     </Border>
                                     <!-- Where the turn's time went, the box as wide as the others and its lanes named at the left as every box is. -->
-                                    <controls:TimelineLaneNames Grid.Row="9" Timeline="{Binding Timeline}" />
-                                    <controls:TimelineChart Grid.Row="9" Grid.Column="1" Timeline="{Binding Timeline}" />
+                                    <controls:TimelineLaneNames Grid.Row="11" Timeline="{Binding Timeline}" />
+                                    <controls:TimelineChart Grid.Row="11" Grid.Column="1" Timeline="{Binding Timeline}" />
                                 </Grid>
 
                                 <!-- Under the sections, with no rule: what else the turn recorded and Summarize, only where either is, so an empty line never
