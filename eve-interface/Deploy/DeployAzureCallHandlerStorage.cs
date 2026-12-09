@@ -127,6 +127,9 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
         {
             var armClient = new ArmClient(_credentialFactory(context.TenantId), context.SubscriptionId);
             var subscription = await armClient.GetDefaultSubscriptionAsync(cancellationToken);
+
+            // The account is the first Microsoft.Storage resource, and an unregistered subscription answers its reads with SubscriptionNotFound.
+            await DeployResourceProvider.EnsureRegisteredAsync(subscription, DeployResourceProvider.Storage, log, cancellationToken);
             var resourceGroup = await subscription.GetResourceGroupAsync(context.PermanentResourceGroupName, cancellationToken);
             var accounts = resourceGroup.Value.GetStorageAccounts();
 

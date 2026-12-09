@@ -30,10 +30,12 @@ internal static class DeployResourceProvider
     // Where the costs and trial pipelines run, registered by the factory's own step.
     public const string DataFactory = "Microsoft.DataFactory";
 
+    // Registered by the Key Vault step, which writes the vault by REST and so gets no registration from a template.
+    public const string KeyVault = "Microsoft.KeyVault";
+
     // Created from ARM templates or by their own steps, which do not register them; listed so the set below is complete.
     public const string Kusto = "Microsoft.Kusto";
     public const string EventHub = "Microsoft.EventHub";
-    public const string KeyVault = "Microsoft.KeyVault";
     public const string ApiManagement = "Microsoft.ApiManagement";
 
     // Microsoft.Resources and Microsoft.Authorization are absent because every subscription has them registered by definition.

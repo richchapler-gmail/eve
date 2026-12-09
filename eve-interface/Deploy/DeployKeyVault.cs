@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
+using Azure.ResourceManager;
 
 
 namespace maas.Deploy;
@@ -124,6 +125,10 @@ public sealed class DeployKeyVault : IDeployStep
 
         try
         {
+            // The vault is written by REST rather than a template, so nothing registers its namespace on a new subscription but this step.
+            var subscription = await new ArmClient(_credentialFactory(context.TenantId), context.SubscriptionId).GetDefaultSubscriptionAsync(cancellationToken);
+            await DeployResourceProvider.EnsureRegisteredAsync(subscription, DeployResourceProvider.KeyVault, log, cancellationToken);
+
             using var http = await DeployArmCredential.CreateClientAsync(
                 _credentialFactory(context.TenantId),
                 TimeSpan.FromMinutes(5),

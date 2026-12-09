@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.321 · A first Deploy All registers its own providers and converges a new registration
+
+A follow-up on 1.2026.1209.244, from the first Deploy All into the new subscription, which built Data Explorer, Event Hub, Foundry and Data Factory under maas and stopped at three rows. Key Vault answered MissingSubscriptionRegistration, since the vault is written by REST and nothing registered Microsoft.KeyVault; its step now registers it (Deploy/DeployKeyVault, DeployResourceProvider). Storage Account answered SubscriptionNotFound, which is how an unregistered Microsoft.Storage answers a read, now that the account is made before the function app that used to register it; its step now registers it (Deploy/DeployAzureCallHandlerStorage). A registration that was just created was never converged, so groupMembershipClaims stayed unset; it is now converged as a found one is (Deploy/DeployAzureApplicationRegistration). Tests unchanged at 2,953.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-09 · Build 1.2026.1209.244 · The local settings name the deployment and fill the Deploy header
 
 A follow-up on 1.2026.1209.226, found on the first Deploy All into the new subscription: it ran as eve against the old subscription. The app's settings were read from the tracked appsettings.json alone, so the maas prefix in appsettings.local.json was never used; they are now the tracked file with the local one laid over it (Azure/AzureSignInService). The Deploy header's tenant and subscription were seeded from the sign-in's view of the settings, which is empty before anyone signs in, so they fell to the last deployment's; they now read the files directly (MainWindow.DeployValues). Nothing was made in the new subscription, which refused the old one with 401; the new tenant holds an eveappregistration and perhaps an eveusers group, to be deleted. Tests: 2,952 to 2,953, one in DeployEngineTests.

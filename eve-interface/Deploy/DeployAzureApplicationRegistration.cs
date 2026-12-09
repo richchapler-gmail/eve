@@ -184,6 +184,8 @@ public sealed class DeployAzureApplicationRegistration : IDeployStep
                 state = "created";
                 log.Detail($"Application registration {displayName} created with client id {appId}.");
 
+                // A new registration is converged as a found one is, or its first readback finds the declared settings unwritten.
+                await ConvergeAsync(token.Token, await ReadApplicationAsync(token.Token, objectId, appId, cancellationToken), context, log, cancellationToken);
                 await ExposeApiAsync(token.Token, objectId, appId, DeployApiManagementMcpServer.Endpoint(context), log, cancellationToken);
             }
 
@@ -236,13 +238,23 @@ public sealed class DeployAzureApplicationRegistration : IDeployStep
     // Payload is the whole Graph object so a projection here does not decide which settings the manifest may declare.
     private sealed record FoundApplication(string ObjectId, string AppId, JsonElement Payload);
 
+    private const string ApplicationFields = "id,appId,signInAudience,groupMembershipClaims,passwordCredentials,api,identifierUris,appRoles,publicClient";
+
+    // Read by its object id, since a registration just made may not answer a filter yet.
+    private static async Task<FoundApplication> ReadApplicationAsync(string token, string objectId, string appId, CancellationToken cancellationToken)
+    {
+        using var document = await SendAsync(HttpMethod.Get, $"applications/{objectId}?$select={ApplicationFields}", token, null, cancellationToken)
+            ?? throw new InvalidOperationException($"Reading application {appId} returned no response.");
+        return new FoundApplication(objectId, appId, document.RootElement.Clone());
+    }
+
     private static async Task<FoundApplication?> FindApplicationAsync(
         string token,
         string displayName,
         CancellationToken cancellationToken)
     {
         string filter = Uri.EscapeDataString($"displayName eq '{displayName}'");
-        using var document = await SendAsync(HttpMethod.Get, $"applications?$filter={filter}&$select=id,appId,signInAudience,groupMembershipClaims,passwordCredentials,api,identifierUris,appRoles,publicClient", token, null, cancellationToken);
+        using var document = await SendAsync(HttpMethod.Get, $"applications?$filter={filter}&$select={ApplicationFields}", token, null, cancellationToken);
 
         if (document == null || !document.RootElement.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.Array)
             return null;
