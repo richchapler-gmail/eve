@@ -193,9 +193,11 @@ public sealed class AzureAuthService
         string recordPath = TenantRecordPath(tenantId);
         var record = LoadAuthenticationRecord(recordPath);
 
-        // Never prompts by itself; SignInOnceCredential decides when the one prompt happens.
-        var inner = new InteractiveBrowserCredential(SignInOptions(tenantId, record, disableAutomaticAuthentication: true));
-        var credential = new SignInOnceCredential(inner, saved => SaveAuthenticationRecord(recordPath, saved)).WithRecord(record);
+        // Never prompts by itself; SignInOnceCredential decides when the one prompt happens, and falls back to the browser once if the broker fails.
+        bool broker = !SignsInByBrowser(tenantId);
+        var inner = new InteractiveBrowserCredential(SignInOptions(tenantId, record, disableAutomaticAuthentication: true, broker));
+        var fallback = broker ? new InteractiveBrowserCredential(SignInOptions(tenantId, record, disableAutomaticAuthentication: true, broker: false)) : null;
+        var credential = new SignInOnceCredential(inner, saved => SaveAuthenticationRecord(recordPath, saved), fallback, () => LocalSetting.Write(BrowserSignInSettingName(tenantId), "true")).WithRecord(record);
 
         _interactiveCredentials[tenantId] = credential;
         return credential;
@@ -231,17 +233,23 @@ public sealed class AzureAuthService
         if (record == null)
             return null;
 
-        return new InteractiveBrowserCredential(SignInOptions(tenantId, record, disableAutomaticAuthentication: true));
+        return new InteractiveBrowserCredential(SignInOptions(tenantId, record, disableAutomaticAuthentication: true, broker: !SignsInByBrowser(tenantId)));
     }
+
+    // Set when the broker failed for a tenant, so its saved sign-in is read back from the browser's cache it was made in.
+    private static string BrowserSignInSettingName(string tenantId) => $"MAAS_SIGN_IN_BY_BROWSER_{tenantId}";
+
+    private static bool SignsInByBrowser(string tenantId)
+        => string.Equals(LocalSetting.Read(BrowserSignInSettingName(tenantId)), "true", StringComparison.OrdinalIgnoreCase);
 
     // The window sign-in prompts are parented to, set by MainWindow once it has a handle; zero until then.
     public Func<IntPtr> SignInWindow { get; set; } = () => IntPtr.Zero;
 
-    // Through the Windows account broker when the window is known, so a prompt is Windows' own dialog over Eve rather than a browser tab.
+    // Through the Windows account broker when asked and the window is known, so a prompt is Windows' own dialog over the app; otherwise a browser tab.
     // Not the default Windows account: that can be a different tenant's work account, and the saved record already names who signed in.
-    private InteractiveBrowserCredentialOptions SignInOptions(string tenantId, AuthenticationRecord? record, bool disableAutomaticAuthentication)
+    private InteractiveBrowserCredentialOptions SignInOptions(string tenantId, AuthenticationRecord? record, bool disableAutomaticAuthentication, bool broker)
     {
-        IntPtr window = SignInWindow();
+        IntPtr window = broker ? SignInWindow() : IntPtr.Zero;
 
         InteractiveBrowserCredentialOptions options = window == IntPtr.Zero
             ? new InteractiveBrowserCredentialOptions()

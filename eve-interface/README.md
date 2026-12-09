@@ -121,7 +121,7 @@ Every resource is created or reconciled by a step in `Deploy/`, one row on Deplo
 | `evepipeline_costs` with `evetrigger_costs`, the daily capture of Azure's and Anthropic's costs | `DeployDataFactoryCostsPipeline` |
 | `evepipeline_trial`, which plays a trial one step per call to the function app, pausing where a step waits | `DeployDataFactoryTrialPipeline` |
 | Function app `evefunctionapp`, its plan, settings, App Service authentication, network and private endpoint | `DeployAzureCallHandler`, `DeployCallHandlerNetwork` |
-| Storage account `evestorageblob`, created by a person and adopted, because its name is unique across Azure; it holds the function app's package | `DeployAzureCallHandlerStorage` |
+| Storage account named by `storageAccountName`, created by the step when missing and adopted when present, because its name is unique across Azure and cannot be composed; it holds the function app's package | `DeployAzureCallHandlerStorage` |
 | The `eve-functions` package published into the function app | `DeployAzureCallHandlerCode` |
 
 ### Deploy

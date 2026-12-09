@@ -589,11 +589,13 @@ public sealed partial class MainWindow
     {
         var deployed = LoadLatestDeployResult();
 
+        // The declared tenant leads, as the subscription does below, so a move to a new tenant is not sent back to the last deployment's.
         _deployTenantId = FirstNonEmpty(
             _deployTenantId,
+            _authService.LocalConfig?.FoundryTenantId,
+            _authService.LocalConfig?.TenantId,
             GetDeployedValue(deployed, "foundryTenantId"),
-            _authService.TenantId,
-            _authService.LocalConfig?.TenantId);
+            _authService.TenantId);
 
         DeployTenantTextBox.Text = _deployTenantId;
 

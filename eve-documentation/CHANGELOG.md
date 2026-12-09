@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.226 · Sign-in falls back to the browser, and the declared tenant leads
+
+A follow-up on 1.2026.1209.140, Deploy All creating the storage account, found while signing in to the new tenant to test it. The Windows account broker answered AADSTS50197, could not find the user, because a managed laptop would not register the account with Windows: its cap on work accounts was reached and Connect is refused on a managed machine. SignInOnceCredential now signs in once through the browser when the broker's prompt fails, and the tenant is remembered so later reads use the browser's cache (Azure/SignInOnceCredential, Azure/AzureSignInService; DECISIONS platform-the-windows-account-broker-cannot-always-add-an-account). The Deploy page's tenant box now takes the declared tenant before the last deployment's, as its subscription box already did, so a move to a new tenant is not sent back to the old one (MainWindow.DeployValues). The interface README's storage row says the step creates the account. Tests: 2,950 to 2,952, two in StartupAuthenticationPolicyTests.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-09 · Build 1.2026.1209.140 · ⚠️ Deploy All creates the storage account
 
 The Storage Account step creates the account under the name declared in storageAccountName when it is missing, Standard LRS general-purpose v2 in the deployment's region, HTTPS only, TLS 1.2 and no public blob access, and adopts it when it is there, as before; it checks the name's availability first, and a name another subscription holds fails the step with that said, so a person picks another (Deploy/DeployAzureCallHandlerStorage, now Automated rather than Manual). The decision is renamed to what is true now (DECISIONS decision-the-storage-account-is-created-under-the-declared-name). A new subscription is then built by Deploy All alone. The existing deployment is unchanged, its account already there. Tests 2,950.

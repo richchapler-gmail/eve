@@ -4391,3 +4391,7 @@ A chunk's words hold no date unless the text named one; the day it was said is i
 ## decision-the-assistant-answers-to-the-name-its-person-chose
 
 The product is MaaS; each person may give their assistant a name of their own with the header's pencil. The name is kept per person in Data Explorer's AssistantNames, append-only with the newest save winning, and enrich_prompt packs "You are {name}." first among the instructions, so every chat the person uses answers to it. A person who never chose one, a blank save and a failed read are all MaaS, so a missing table or a slow read never costs a turn. Keeping the name only on one computer would leave the chats answering to MaaS; packing it anywhere but the instructions would let the chat treat it as a memory.
+
+## platform-the-windows-account-broker-cannot-always-add-an-account
+
+Sign-in goes through the Windows account broker, which needs the account registered with Windows, and a managed laptop can refuse that: Windows' cap on work accounts is reached, and Connect is blocked because the machine is already managed by an organization, so the broker answers AADSTS50197, could not find the user, even with the right tenant and password. SignInOnceCredential then signs in once through the browser, which takes any account of any tenant, and the tenant is remembered in MAAS_SIGN_IN_BY_BROWSER_{tenant} so later reads use the browser's cache it signed into. Taking the fallback away strands an account the broker cannot hold.

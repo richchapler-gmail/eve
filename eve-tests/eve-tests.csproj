@@ -426,6 +426,7 @@
     <Compile Include="..\eve-interface\Controls\StatusPopupLines.cs" Link="Controls\StatusPopupLines.cs" />
     <Compile Include="..\eve-interface\WindowPlacement.cs" Link="WindowPlacement.cs" />
     <Compile Include="..\eve-interface\Azure\StartupAuthenticationPolicy.cs" Link="Azure\StartupAuthenticationPolicy.cs" />
+    <Compile Include="..\eve-interface\Azure\SignInOnceCredential.cs" Link="Azure\SignInOnceCredential.cs" />
     <Compile Include="..\eve-interface\Azure\EveAccess.cs" Link="Azure\EveAccess.cs" />
     <Compile Include="..\eve-interface\Azure\DeploymentUserCredentialPolicy.cs" Link="Azure\DeploymentUserCredentialPolicy.cs" />
     <Compile Include="..\eve-interface\Deploy\KustoDatabasePrincipals.cs" Link="Deploy\KustoDatabasePrincipals.cs" />
