@@ -122,68 +122,6 @@ public sealed partial class MainWindow
         }
     }
 
-    // True when the turn may run; otherwise the store did not answer even after Prepare was asked, and the prompt is held.
-    // eve-documentation/DECISIONS.md#decision-a-desktop-turn-never-runs-without-memory-because-the-store-was-not-ready
-    private async Task<bool> EnsureMemoryReadyForTurnAsync()
-    {
-        bool asked = false;
-        _promptWaitingOnMemory = true;
-
-        try
-        {
-            while (true)
-            {
-                var prepare = CurrentPrepare();
-                var state = PrepareBlockingState(prepare);
-
-                var probe = DataExplorerReadiness.ProbeBeforeTurn(state)
-                    ? await ProbeDataExplorerAsync(patient: asked && state == PrepareConversationBlockingState.Ready).ConfigureAwait(true)
-                    : DataExplorerProbe.NotConfigured;
-
-                switch (DataExplorerReadiness.ForTurn(state, probe, asked))
-                {
-                    case TurnMemoryAction.Proceed:
-                        return true;
-
-                    case TurnMemoryAction.WaitForPrepare:
-                        ShowBlockingLine(CurrentBlockingLine(prepare!));
-                        await prepare!.WaitForBlockingAsync().ConfigureAwait(true);
-                        asked = true;
-                        break;
-
-                    case TurnMemoryAction.ResolvePrepare:
-                        prepare!.ResolveBlocking();
-                        asked = true;
-                        ShowBlockingLine(CurrentBlockingLine(prepare));
-                        await prepare.WaitForBlockingAsync().ConfigureAwait(true);
-                        break;
-
-                    case TurnMemoryAction.Hold:
-                        string line = prepare is null
-                            ? PrepareStatusText.NoPrepareSentence
-                            : prepare.Blocking.FirstOrDefault(item => item.State == PrepareConversationBlockingState.Failed)?.Line is { Length: > 0 } failed
-                                ? failed
-                                : DataExplorerReadiness.HoldLine;
-                        _blockingFailedAt = DateTimeOffset.Now;
-                        ShowBlockingFailure(line);
-                        _log.Error($"The turn was held because Azure Data Explorer was not ready: {line}");
-                        return false;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            // Holding is the safe failure: the prompt goes back in the box, and nothing is answered without memory.
-            _log.Error($"The turn could not confirm Azure Data Explorer was ready, so it was held: {ex}");
-            ShowBlockingFailure(DataExplorerReadiness.HoldLine);
-            return false;
-        }
-        finally
-        {
-            _promptWaitingOnMemory = false;
-        }
-    }
-
     // This conversation's Prepare; null when it has none, as when the Prepare route is not configured.
     private PrepareConversation? CurrentPrepare()
         => _prepareConversation is { HasBlockingItems: true } prepare && prepare.ConversationId == _conversationId ? prepare : null;

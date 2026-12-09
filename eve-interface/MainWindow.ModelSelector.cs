@@ -261,11 +261,4 @@ public sealed partial class MainWindow
     private string ModelForThisTurn(string call)
         => ModelSelectionStore.ModelForTurn(DeployManifest.Catalog(), _lastAppliedModelRow[call]?.StoredValue);
 
-    // The Judge seat as a trial is queued: its family resolved now, Sonnet while the seat was never chosen.
-    private string JudgeModelForTrial(ModelCatalog catalog)
-        => catalog.ModelFor(_lastAppliedModelRow[ModelCalls.Judge]?.StoredValue ?? ReadRememberedModelId(ModelCalls.Judge) ?? ResponseJudge.DefaultFamily);
-
-    // The per-turn Submit seat is read once so a selection change cannot alter a running turn.
-    private Dictionary<string, string> ModelsForThisTurn()
-        => ModelCalls.PerTurn.ToDictionary(call => call, ModelForThisTurn, StringComparer.Ordinal);
 }

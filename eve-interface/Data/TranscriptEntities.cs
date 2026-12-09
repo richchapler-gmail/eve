@@ -80,14 +80,6 @@ public static class TranscriptEntities
          + $"| extend TranscriptId = strcat({KustoText.Quote(trialUserId + "-")}, TranscriptId)\n"
          + "| project TranscriptId, Author, Entity, Kind, Created";
 
-    // What one turn said, for the prompt bubble's Graph section: each entity, its kind and how long its vector is, 0 when none was made.
-    public static string SentQuery(string turnId)
-        => $"{Table} | where TranscriptId == {KustoText.Quote(turnId)}\n"
-         + "| distinct Author, Entity, Kind\n"
-         + $"| join kind=leftouter ({VectorTable} | summarize arg_max(Created, Embedding) by Entity) on Entity\n"
-         + "| project Author, Entity, Kind, Dimensions = array_length(Embedding)\n"
-         + "| order by Author asc, Kind asc, Entity asc";
-
     // The texts the named turns, or the named user's turns, or every turn, said that EntityVectors holds no vector for.
     public static string MissingVectorsQuery(IReadOnlyCollection<string>? turnIds, string? userId)
     {

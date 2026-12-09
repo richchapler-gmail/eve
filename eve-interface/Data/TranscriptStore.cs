@@ -93,19 +93,6 @@ public sealed class TranscriptStore
         return new RecallResult(turns, evidence);
     }
 
-    public async Task<IReadOnlyList<TranscriptItem>> QueryTranscriptAsync(string conversationId, CancellationToken cancellationToken = default)
-    {
-        string conversation = KustoText.Quote(conversationId);
-        string csl = $@"{_tableName}
-| where ConversationId == {conversation}{NormalizeToTurns}
-| extend RoleRank = iif(Role == 'Assistant', 1, 0)
-| order by Timestamp asc, ExchangeId asc, RoleRank asc
-| project Timestamp, ConversationId, ExchangeId, TurnId = TranscriptId, Role, Text, UserDisplayName=tostring(Payload.UserDisplayName), PromptInterpretationKey=tostring(Payload.Interpretation.GenericInterpretation), Model=tostring(Payload.Model)";
-
-        string responseText = await ExecuteQueryAsync(csl, cancellationToken);
-        return ParseTranscripts(responseText);
-    }
-
     // One row per exchange, grouped by ExchangeId so a stray duplicate row still shows once.
     // Paging uses row_number() plus one extra row because Kusto has no OFFSET and HasMore must be answered without a count query.
     public string BuildTurnPageQuery(int skip, int rowCount, string? search = null, string? channel = null, IReadOnlyCollection<string>? userIds = null)

@@ -127,11 +127,6 @@ public sealed record WordSources(string Word, string Tag, string Treebank, strin
     // Every part any of the four gives it.
     public IReadOnlyList<string> AllTags => new[] { Treebank, WordNet, Wiktionary, Brown }.SelectMany(Split).Distinct(StringComparer.Ordinal).ToArray();
 
-    // The lexicons, by name, that give the word this part, in the order the tables show them.
-    public IReadOnlyList<string> LexiconsGiving(string part)
-        => new[] { ("Treebank", Treebank), ("WordNet", WordNet), ("Wiktionary", Wiktionary), ("Brown", Brown) }
-            .Where(lexicon => Split(lexicon.Item2).Contains(part)).Select(lexicon => lexicon.Item1).ToArray();
-
     // A noun to one of the four and grammar to none, so a possible node.
     public bool IsNoun => QuestionWords.IsNoun(AllTags);
 
@@ -235,7 +230,7 @@ public static class LexiconWords
     public static string SentenceQuery(string text)
         => $"let text = {KustoText.Quote(text ?? string.Empty)};\n" +
            $"let entries = {Sources}\n{ByEntry};\n" +
-           "print Words = extract_all(@\"([A-Za-z]+)\", text) | mv-expand with_itemindex=Position Entry = Words\n" +
+           "print Words = extract_all(@\"([A-Za-z]+(?:n['’]t)?)\", text) | mv-expand with_itemindex=Position Entry = Words\n" +
            "| project Position = toint(Position), Entry = tostring(Entry), Lowered = tolower(tostring(Entry))\n" +
            "| join kind=leftouter (entries | project Lowered = Entry, Treebank, WordNet, Wiktionary, Brown) on Lowered\n" +
            "| project Position, Entry, Treebank, WordNet, Wiktionary, Brown | order by Position asc";

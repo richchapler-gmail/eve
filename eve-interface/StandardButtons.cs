@@ -37,19 +37,6 @@ public static class StandardButtons
         return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { main, arrow } };
     }
 
-    // Amber with white words while a choice is the costlier or the surprising one, as Threaded and acting as someone else are; else the style's own.
-    public static void ShowCaution(Button button, bool caution)
-    {
-        if (caution)
-        {
-            button.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xB4, 0x6A, 0x00));
-            button.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White);
-            return;
-        }
-        button.ClearValue(Control.BackgroundProperty);
-        button.ClearValue(Control.ForegroundProperty);
-    }
-
     private static Button Build(string glyph, string word, string name, string style, double iconSize)
     {
         var button = Styled(style, name);

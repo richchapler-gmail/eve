@@ -292,8 +292,4 @@ public sealed partial class MainWindow
         CopyTextToClipboard(builder.ToString(), LogDetail.Plural(_transcripts.Count, "transcript row"), sender);
     }
 
-    private static string FormatTranscriptTimestamp(DateTimeOffset timestamp)
-    {
-        return DisplayClock.Format(timestamp, "yyyy-MM-dd h:mm:ss tt");
-    }
 }

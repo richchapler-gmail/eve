@@ -2,6 +2,31 @@
 
 Eve grading herself, every housekeeping round, newest first. Each card answers the same questions in the same order, so cards compare: how I audited myself, how I cleaned myself, how efficient I am (the substrate count), what is wrong with me (vulnerabilities and problems), and how the rounds that built me did (grades, each with its evidence). A grade is earned by evidence named beside it, never by effort. A card is never edited once written; the next card says what changed.
 
+## 2026-12-09 · Build 1.2026.1209.1622 · Housekeeping 15
+
+**How I audited myself.** Unattended, the owner in the air, against the rounds since Housekeeping 14: #47 to #80, a day of downloads, Logs for every action, the Transcript page, the hourly fold, the naming standard and the Response vector. A script listed every member declared once and named nowhere else; I read each before cutting it. Logs, read through read_logs, for what today cost and where turns were lost. What I could not do: build or run anything, so GitHub's build and the owner's Run are the proof.
+
+**How I cleaned myself.** Seventeen pieces nothing called, about 170 lines: what the desktop kept for a turn it no longer starts (holding a prompt until Data Explorer answered, and its decision table and two tests), the thread idle setting's save, a transcript query, two style sizes, a caution style, the judge's independent-family rule the owner set aside, and the trace span the Response embed used to write. "don't" no longer gives the noun "don": the tokenizer keeps an n't contraction whole, in fnParse and in the Words page's query alike.
+
+**How efficient I am.** Code 87,938 to 87,765, −0.2%; tests 29,223 to 29,177 lines, about 3,006 to 2,985 cases. Since Housekeeping 14 code grew 1.4% for the Logs, the shared download, the Transcript rework and the fold; the Data Factory gained a pipeline and a trigger and Data Explorer a function. The cheaper finding is what each turn costs: a Sonnet summary per turn, 216 per trial, and vectors four times wider than recall needs.
+
+**What is wrong with me.**
+- **Trials still fail at Load history**: 6 to 9 of 216 turns never land, the cause unproven; the failure now names the turns to look up.
+- **I spend where I do not need to**: wide vectors, Sonnet for every summary, resent history; each is a proposal in BACKLOG, none made unasked.
+- **The person is "the person"**: no turn carries a name; the gateway does not forward it.
+- **I shipped a name Data Explorer refuses**: `__fold_chunks` stopped Deploy All; I followed the standard without checking the platform it names.
+- **Not run here**: nothing in this round was built or run by me.
+
+**How the rounds did.**
+- **#69 to #74, downloads, Venn, pills, Transcript, bold, bar order, Event Hub retry, B+**: what was asked, green, but the Event Hub retry was caught by CI linking, not by me.
+- **#75, the hourly fold, B−**: designed with care for cost, merged on the owner's word, then failed his Deploy All on a name; the platform's naming rule was one search away.
+- **#76 to #79, Sonnet judges, fold_chunks, update titles, the standard, A−**: quick, small, each green on its first or second push.
+- **#80, the Response vector, B**: right and cheap, but three tests I did not read before the push failed it twice.
+
+**What changes because of it.** Before a name reaches a platform I check the platform's naming rule, and before a push I search the tests for every member I remove. My grade for this round is B+.
+
+---
+
 ## 2026-12-08 · Build 1.2026.1208.2020 · Housekeeping 14
 
 **How I audited myself.** By the checklist, against the rounds since Housekeeping 13: #25 to #46, the Transcript page, the score equation, citations, Silver and the Chunks page, chunks without dates, MaaS on screen, each person's name and the maas namespaces. Read: BACKLOG, the branches, every test file touched for absence guards and names, the comments and DECISIONS sections those rounds wrote, the diagram's enrich_prompt boxes, the READMEs, the build's warnings from GitHub's last log, and the new code for dead pieces, second copies, placement, injection and leaks.

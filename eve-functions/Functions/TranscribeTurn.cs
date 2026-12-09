@@ -37,8 +37,6 @@ public static class TranscribeTurn
 
     public const string ExchangeRole = "Exchange";
 
-    public const string TranscribeStage = "Transcribe";
-
     static TranscribeTurn()
     {
         if (GenerateModelCall.Sha256Hex(RecordShape) != RecordShapeSha256)

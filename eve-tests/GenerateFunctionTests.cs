@@ -2525,11 +2525,4 @@ public sealed class JudgeResponseTests
         Assert.Null(score.Scores);
         Assert.Contains(expected, score.Problem);
     }
-
-    // A new evaluation's judge is never the family that answers, so no model grades its own answers; a different one is kept as it is.
-    [Theory]
-    [InlineData("Sonnet", "Sonnet", "Opus")] // the seat's judge is the answerer, so the first other family judges
-    [InlineData("Opus", "Sonnet", "Opus")] // already different, kept
-    public void ANewEvaluationsJudgeIsNeverTheAnsweringFamily(string judge, string answering, string expected)
-        => Assert.Equal(expected, ResponseJudge.IndependentFamily(judge, answering, ["Sonnet", "Opus", "Haiku"]));
 }
