@@ -478,7 +478,18 @@ public sealed class DeployAzureApplicationRegistration : IDeployStep
         if (body != null)
             request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
 
-        using var response = await Http.SendAsync(request, cancellationToken);
+        HttpResponseMessage response;
+        try
+        {
+            response = await Http.SendAsync(request, cancellationToken);
+        }
+        // A request that runs out of time ends as a cancellation too; said as a timeout, so a step reports Graph slow rather than itself cancelled.
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Microsoft Graph {method} {path} did not answer within {Http.Timeout.TotalSeconds:0} seconds.", ex);
+        }
+
+        using var _ = response;
         string payload = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
