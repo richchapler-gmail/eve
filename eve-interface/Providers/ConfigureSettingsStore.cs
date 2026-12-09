@@ -25,9 +25,9 @@ public sealed class ConfigureSettingsStore
     // Minutes without a turn that end the app's thread: eve-documentation/DECISIONS.md#decision-a-thread-ends-after-an-idle-gap-that-defaults-to-thirty-minutes
     public const string ThreadIdleMinutesKey = "configure:threadIdleMinutes";
 
-    // The name the console's header shows; blank is eve, so a cleared box never leaves the header empty.
+    // The name the console's header shows; blank is MaaS, so a cleared box never leaves the header empty.
     public const string AssistantNameKey = "configure:assistantName";
-    public const string DefaultAssistantName = "eve";
+    public const string DefaultAssistantName = "MaaS";
     public const int MostAssistantNameCharacters = 24;
 
     // A day is the longest gap a thread may span, so a forgotten window cannot carry a thread for weeks.

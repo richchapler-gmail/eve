@@ -18,7 +18,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
     public const string StepId = "data-factory-costs-pipeline";
 
     public const string PipelineDescription =
-        "Captures cost daily: Azure's from Cost Management for the eve resource group into AzureCosts, and Anthropic's from its cost report into AnthropicCosts, "
+        "Captures cost daily: Azure's from Cost Management for the MaaS resource group into AzureCosts, and Anthropic's from its cost report into AnthropicCosts, "
         + "each re-reading a trailing window of whole days. The two branches are independent, so one failing never stops the other, "
         + "and an admin key that cannot be read skips Anthropic's branch without failing the run.";
 

@@ -70,22 +70,22 @@ public sealed class ConfigureTabTests
         Assert.Equal("UTC", store.SpeakerTimeZone);
     }
 
-    // The header's name is eve until one is chosen, a blank box goes back to eve, and a name too long for the header is refused.
+    // The header's name is MaaS until one is chosen, a blank box goes back to MaaS, and a name too long for the header is refused.
     [Fact]
-    public void TheAssistantNameIsEveUntilChosenAndBlankGoesBackToEve()
+    public void TheAssistantNameIsMaasUntilChosenAndBlankGoesBackToMaas()
     {
         var values = new Dictionary<string, string>();
         var store = new ConfigureSettingsStore(
             read: key => values.TryGetValue(key, out string? v) ? v : null,
             write: (key, value) => values[key] = value);
 
-        Assert.Equal("eve", store.AssistantName);
+        Assert.Equal("MaaS", store.AssistantName);
         Assert.True(store.SaveAssistantName("  Ada  ").Accepted);
         Assert.Equal("Ada", store.AssistantName);
         Assert.False(store.SaveAssistantName(new string('a', ConfigureSettingsStore.MostAssistantNameCharacters + 1)).Accepted);
         Assert.Equal("Ada", store.AssistantName);
         Assert.True(store.SaveAssistantName("   ").Accepted);
-        Assert.Equal("eve", store.AssistantName);
+        Assert.Equal("MaaS", store.AssistantName);
     }
 
     // A zone that is not an identifier is refused with an example, and the last good zone stands.
@@ -543,7 +543,7 @@ public sealed class ConfigureTabTests
     // Eve's weight saves only a value in range with a reason.
     [Theory]
     [InlineData("0.5", "user first", null)] // a weight inside the range saves
-    [InlineData("1.5", "eve first", "The weight is eve's share of a word's count, so it must be between 0.0 and 1.0.")] // above the user's own 1
+    [InlineData("1.5", "eve first", "The weight is MaaS's share of a word's count, so it must be between 0.0 and 1.0.")] // above the user's own 1
     [InlineData("half", "words", "\"half\" is not a number, so the weight cannot be saved.")] // not a number
     public void TheEveWeightSavesOnlyAReasonedWeightInRange(string typed, string reason, string? expected)
         => Assert.Equal(expected, RecallEveWeight.Problem(typed, reason, out _));

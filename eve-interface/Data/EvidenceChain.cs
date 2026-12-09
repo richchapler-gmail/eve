@@ -100,7 +100,7 @@ public static class EvidenceChain
         // Packing holds only when every marked turn was packed, since the answer may need them all; the expected answer's words alone are no
         // proof, as "8" turns up in a timestamp and "road bike" in another turn. eve-documentation/DECISIONS.md#decision-packing-is-proved-by-the-marked-turn
         bool packedAnswer = Says(result.Given, expected);
-        string wordsLine = packedAnswer ? $"\"{expected}\" appears in what eve was given" : $"\"{expected}\" does not appear in what eve was given";
+        string wordsLine = packedAnswer ? $"\"{expected}\" appears in what MaaS was given" : $"\"{expected}\" does not appear in what MaaS was given";
         if (result.Given.Length == 0)
             links.Add(new ChainLink(PackedStage, false, "Recall packed nothing."));
         else if (turns.Count == 0)

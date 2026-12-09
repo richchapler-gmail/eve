@@ -118,7 +118,7 @@ public sealed partial class MainWindow
             if (this.Content is FrameworkElement { XamlRoot: not null } root)
                 _ = AskToSignInAgainAsync(root.XamlRoot);
             else
-                ReportFooterResult("eve needs you to sign in to continue. Press Sign In at the upper right.");
+                ReportFooterResult("MaaS needs you to sign in to continue. Press Sign In at the upper right.");
         }
         finally
         {
@@ -133,7 +133,7 @@ public sealed partial class MainWindow
         var dialog = new ContentDialog
         {
             Title = "Sign in to continue",
-            Content = "eve could not sign you in, and nothing is recorded until she can. Try again now, or later with Sign In at the upper right.",
+            Content = "MaaS could not sign you in, and nothing is recorded until it can. Try again now, or later with Sign In at the upper right.",
             PrimaryButtonText = "Sign In",
             CloseButtonText = "Not now",
             DefaultButton = ContentDialogButton.Primary,
@@ -237,7 +237,7 @@ public sealed partial class MainWindow
     {
         bool hasUserSignIn = _authService.TryGetSilentUserCredential(DeployTenantTextBox.Text) is not null;
         UpdateDeployAuthStatus(hasUserSignIn
-            ? "You are signed in; Confirm, Deploy and every call eve makes from this desktop run as you."
+            ? "You are signed in; Confirm, Deploy and every call MaaS makes from this desktop run as you."
             : "Nobody is signed in. Confirm or run a Deploy row to sign in.");
     }
 

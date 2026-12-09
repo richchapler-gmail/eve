@@ -70,7 +70,7 @@ public static class TokenReduction
         decimal? Price(long tokens) => inputPerMillion is decimal rate && rate > 0 ? tokens * rate / 1_000_000m : null;
         // What it is measured against stands first.
         string named = string.IsNullOrWhiteSpace(vendor) ? VendorThreaded : vendor.Trim();
-        return [new CostBar(named, full, Price(full)), new CostBar("eve", packed, Price(packed)) { ShareOfVendor = (double)packed / full }];
+        return [new CostBar(named, full, Price(full)), new CostBar("MaaS", packed, Price(packed)) { ShareOfVendor = (double)packed / full }];
     }
 
     // The cost chart's name for the whole thread sent with every question, the dissertation's vendor-managed memory.

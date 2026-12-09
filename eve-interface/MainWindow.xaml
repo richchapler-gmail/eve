@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:eve"
     xmlns:controls="using:eve.Controls"
-    Title="eve">
+    Title="MaaS">
     <Grid x:Name="RootLayout" Background="{StaticResource WindowBrush}">
         <Grid.Resources>
             <!-- Turns LogRow.IsAlternate into the band colour. See the converter for why the row
@@ -585,18 +585,33 @@
                 <RowDefinition Height="10" />
                 <RowDefinition Height="1" />
             </Grid.RowDefinitions>
-            <TextBlock
-                x:Name="HeaderTitleTextBlock"
-                Grid.RowSpan="2"
-                Text="eve"
-                FontFamily="Segoe Script"
-                FontSize="{StaticResource BrandFontSize}"
-                Foreground="White"
-                VerticalAlignment="Center">
-                <ToolTipService.ToolTip>
-                    <ToolTip x:Name="HeaderLoginToolTip" />
-                </ToolTipService.ToolTip>
-            </TextBlock>
+            <!-- The assistant's name, MaaS until the person chooses one; the pencil beside it changes it where it is read. -->
+            <StackPanel Grid.RowSpan="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock
+                    x:Name="HeaderTitleTextBlock"
+                    Text="MaaS"
+                    FontFamily="Segoe Script"
+                    FontSize="{StaticResource BrandFontSize}"
+                    Foreground="White"
+                    VerticalAlignment="Center">
+                    <ToolTipService.ToolTip>
+                        <ToolTip x:Name="HeaderLoginToolTip" />
+                    </ToolTipService.ToolTip>
+                </TextBlock>
+                <Button x:Name="AssistantNameButton" Padding="4" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                        AutomationProperties.Name="Change the assistant's name" ToolTipService.ToolTip="Change the assistant's name">
+                    <SymbolIcon Symbol="Edit" Foreground="{StaticResource NavTextBrush}" />
+                    <Button.Flyout>
+                        <Flyout x:Name="AssistantNameFlyout" Opening="AssistantNameFlyout_Opening">
+                            <StackPanel Spacing="8" Width="260">
+                                <TextBox x:Name="AssistantNameTextBox" Header="Assistant Name" PlaceholderText="MaaS" MaxLength="24" KeyDown="AssistantNameTextBox_KeyDown" />
+                                <TextBlock Text="The name this assistant goes by. Blank is MaaS." FontSize="{StaticResource HintFontSize}" Opacity="0.75" TextWrapping="Wrap" />
+                                <Button Content="Save" Style="{StaticResource StandardButtonStyle}" HorizontalAlignment="Right" Click="AssistantNameSave_Click" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
             <TextBlock x:Name="TaglineTextBlock" Grid.Row="2" Text="memory-as-a-service" FontFamily="Segoe Script" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" Margin="2,0,0,0" />
             <!-- Who is signed in at the upper right as other apps show it, the build under the name, so a screenshot of any page says which build it shows
                  and whose it is. Pressed, the name or who the next turn is for opens whose memory the next turn reads and writes. -->
@@ -1101,24 +1116,6 @@
                         </controls:ColumnPanel>
                         <TextBlock Text="App" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" Margin="0,10,0,4" />
                         <controls:ColumnPanel ColumnGap="8">
-                        <Border Background="{StaticResource CalloutBrush}" BorderBrush="{StaticResource CalloutBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,6">
-                            <Grid ColumnSpacing="10" RowSpacing="2">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" MinWidth="170" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <TextBlock Text="Assistant Name" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
-                                <TextBox Grid.Column="1" x:Name="AssistantNameTextBox" HorizontalAlignment="Stretch" PlaceholderText="eve" MaxLength="24" LostFocus="AssistantNameTextBox_LostFocus" />
-                                <TextBlock
-                                    Grid.Row="1" Grid.ColumnSpan="2"
-                                    Text="The name the header shows above memory-as-a-service. Blank is eve."
-                                    FontSize="{StaticResource HintFontSize}" Opacity="0.65" Foreground="Black" TextWrapping="Wrap" />
-                            </Grid>
-                        </Border>
                         <!-- On or off is the only choice, so a check box rather than a typed field; it travels with the next desktop turn. -->
                         <Border Background="{StaticResource CalloutBrush}" BorderBrush="{StaticResource CalloutBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,6">
                             <StackPanel Spacing="2">
@@ -1698,7 +1695,8 @@
                                                                 <Grid.RowDefinitions><RowDefinition Height="18" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                                                 <!-- How the score was made, its own numbers in, the score itself set large and bold at the end. -->
                                                                 <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Visibility="{Binding EquationVisibility}" FontFamily="Cambria Math" FontStyle="Italic"
-                                                                           FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource DimTextBrush}" TextWrapping="Wrap" Margin="0,0,0,4" IsTextSelectionEnabled="True">
+                                                                           FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource DimTextBrush}" TextWrapping="Wrap" Margin="0,0,0,4" IsTextSelectionEnabled="True"
+                                                                           ToolTipService.ToolTip="W is the words: for each word you used that this memory also has, how close the match is, s, times how rare the word is, ρ, all added up and divided by how rare all your words are together. P is the meaning: how close your whole message is to this memory. S is the score, whichever of W and P is bigger. 1 means the same, 0 means nothing in common.">
                                                                     <Run Text="{Binding EquationBody}" /><Run Text="{Binding EquationScore}" FontStyle="Normal" FontWeight="Bold" FontSize="{StaticResource BodyFontSize}" Foreground="Black" />
                                                                 </TextBlock>
                                                                 <TextBlock Text="{Binding Name}" Style="{StaticResource TranscriptValueTextStyle}" TextWrapping="NoWrap" VerticalAlignment="Center" />
@@ -2320,7 +2318,7 @@
                     <controls:HeaderFilter Title="Tier">
                         <ComboBox x:Name="ChunksTierComboBox" MinWidth="120" AutomationProperties.Name="Tier" SelectionChanged="ChunksTierComboBox_SelectionChanged" />
                     </controls:HeaderFilter>
-                    <TextBlock Grid.Column="1" Text="Who" Style="{StaticResource ColumnHeadingTextStyle}" ToolTipService.ToolTip="Whose words the chunk reads: the person, eve, or both for a turn's summary" />
+                    <TextBlock Grid.Column="1" Text="Who" Style="{StaticResource ColumnHeadingTextStyle}" ToolTipService.ToolTip="Whose words the chunk reads: the person, MaaS, or both for a turn's summary" />
                     <TextBlock Grid.Column="2" Text="Kind" Style="{StaticResource ColumnHeadingTextStyle}" />
                     <controls:HeaderFilter Grid.Column="3" x:Name="ChunksTextHeaderFilter" Title="Chunk" OffersOperators="False" Applied="ChunksTextHeaderFilter_Applied">
                         <AutoSuggestBox Width="320" FontSize="{StaticResource BodyFontSize}" PlaceholderText="Search" AutomationProperties.Name="Search the chunks">
@@ -3116,11 +3114,11 @@
                                                          ToolTipService.ToolTip="The most transcripts one prompt carries in this evaluation's runs, 1 to 20; blank is Packing's" />
                                                 <TextBlock Width="130" Text="Most turns packed; blank uses Enrich Settings" Style="{StaticResource FieldHintStyle}" />
                                             </StackPanel>
-                                            <TextBlock Text="eve Weight" Style="{StaticResource FieldLabelStyle}" />
+                                            <TextBlock Text="MaaS Weight" Style="{StaticResource FieldLabelStyle}" />
                                             <StackPanel Spacing="1" VerticalAlignment="Top">
                                                 <TextBox x:Name="EvaluationRecallEveWeightTextBox" Width="90" HorizontalAlignment="Left" Style="{StaticResource FieldTextBoxStyle}" PlaceholderText="Enrich Settings"
-                                                         ToolTipService.ToolTip="How much a word eve said counts against the user's, 0 to 1, in this evaluation's runs; blank is Enrich Settings'" />
-                                                <TextBlock Width="130" Text="eve's words against yours; blank uses Enrich Settings" Style="{StaticResource FieldHintStyle}" />
+                                                         ToolTipService.ToolTip="How much a word MaaS said counts against the user's, 0 to 1, in this evaluation's runs; blank is Enrich Settings'" />
+                                                <TextBlock Width="130" Text="MaaS's words against yours; blank uses Enrich Settings" Style="{StaticResource FieldHintStyle}" />
                                             </StackPanel>
                                             <TextBlock Text="Turns Before" Style="{StaticResource FieldLabelStyle}" />
                                             <StackPanel Spacing="1" VerticalAlignment="Top">

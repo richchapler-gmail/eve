@@ -148,7 +148,7 @@ public static class PrepareStatusText
     public const string RunningLine = "Reloading";
 
     public const string NoPrepareSentence =
-        "Azure Data Explorer is stopped, and eve cannot reach the Prepare function to start it. Sign in, deploy the Call Handler, or start the cluster from the Azure portal.";
+        "Azure Data Explorer is stopped, and MaaS cannot reach the Prepare function to start it. Sign in, deploy the Call Handler, or start the cluster from the Azure portal.";
 
     public const string AskingLine = "Preparing";
     public const string StartingDataExplorerLine = "Starting Data Explorer";

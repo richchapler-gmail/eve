@@ -21,7 +21,7 @@ public static class ChunkTiers
         "union isfuzzy=true",
         $"({EveTables.Chunks} | where isnotempty(Chunk) | extend Written = ingestion_time()",
         "  | summarize arg_max(Written, Chunk, Kind, Created, UserId) by TranscriptId, Author, Position",
-        $"  | extend Who = case(Author == '{TranscriptLanes.EveSummaryAuthor}', 'eve', Author == '{TranscriptLanes.TurnSummaryAuthor}', 'both', UserId)",
+        $"  | extend Who = case(Author == '{TranscriptLanes.EveSummaryAuthor}', 'MaaS', Author == '{TranscriptLanes.TurnSummaryAuthor}', 'both', UserId)",
         $"  | project Tier = '{Bronze}', Who, Kind, Chunk, Folded = tolong(1), LastTurn = Created, Turns = tolong(1)),",
         $"({EveTables.SilverChunks} | project Tier = '{Silver}', Who = UserId, Kind, Chunk, Folded = tolong(Count), LastTurn = LastSaid, Turns = tolong(array_length(TranscriptIds)))");
 

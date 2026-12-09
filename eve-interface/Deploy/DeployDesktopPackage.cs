@@ -145,7 +145,7 @@ public static class DesktopPackage
             if (string.Equals(before, source, StringComparison.Ordinal))
                 return DeployStepResult.SkippedAsAlreadyMatched($"{PackageFileName} is already build {source}");
 
-            log.Success($"{PackageFileName} is build {source}; eve installs it the next time she opens");
+            log.Success($"{PackageFileName} is build {source}; MaaS installs it the next time it opens");
             return DeployStepResult.Ok($"{PackageFileName} is build {source}");
         }
         finally
@@ -212,7 +212,7 @@ public static class DesktopPackage
                 // A script that will not stop changes nothing about how this run has already ended.
             }
             return (-1, output.ToString(), cancellationToken.IsCancellationRequested
-                ? "Packaging eve was cancelled."
+                ? "Packaging MaaS was cancelled."
                 : $"publish-package.ps1 did not finish within {limit.TotalMinutes:N0} minutes and was stopped.");
         }
         return (process.ExitCode, output.ToString(), null);

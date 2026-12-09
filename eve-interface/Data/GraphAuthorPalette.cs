@@ -31,7 +31,7 @@ public static class GraphAuthorPalette
     public static readonly IReadOnlyList<GraphAuthorSwatch> Swatches =
     [
         new(UserBucket, "#4FC3F7", "the person said it"),
-        new(AssistantBucket, "#FFB74D", "eve supplied it"),
+        new(AssistantBucket, "#FFB74D", "MaaS supplied it"),
         new(BackfillBucket, "#8E9BAA", "assumed, never witnessed"),
         new(UnknownBucket, "#B04A5A", "no author recorded")
     ];

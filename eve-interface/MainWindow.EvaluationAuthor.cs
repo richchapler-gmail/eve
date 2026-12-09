@@ -449,7 +449,7 @@ public sealed partial class MainWindow
                     var table = AuthorRankingTable(ranked);
                     ToolTipService.SetToolTip(table, string.Join("\n\n",
                         benchmark == LongMemEvalEvaluation.BenchmarkName
-                            ? "Oracle answers from the evidence sessions only; S reads the whole history, about 115k tokens. n is the questions asked, each pass of eve's one replicate of them."
+                            ? "Oracle answers from the evidence sessions only; S reads the whole history, about 115k tokens. n is the questions asked, each pass of MaaS's one replicate of them."
                             : "Each result is its study's LLM-as-a-Judge accuracy on the benchmark's answered questions, as the study reports it.",
                         AccuracyRanking.ModelIndexNote,
                         "The studies' baseline is full context, which here is Ephemeral Threaded; this run's comparison is against Ephemeral, unthreaded."));
@@ -1315,13 +1315,13 @@ public sealed partial class MainWindow
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         if (answer.BenchmarkPassed is { } passed)
             right.Children.Add(AuthorVerdictText($"{answer.BenchmarkJudge}'s judge: " + (passed ? "passed" : "failed"), passed,
-                $"{answer.BenchmarkJudge}'s own published check, asked of the judge. Its yes or no is what the benchmark's published accuracy counts; the score is eve's own rubric."));
+                $"{answer.BenchmarkJudge}'s own published check, asked of the judge. Its yes or no is what the benchmark's published accuracy counts; the score is MaaS's own rubric."));
         if (answer.Partial is { } partial)
             right.Children.Add(AuthorVerdictText(partial.Line, partial.Credit >= 1,
-                "eve's own check: the share of the expected answer's parts the response gave, what it left out, and anything it gave that is not part of the answer."));
+                "MaaS's own check: the share of the expected answer's parts the response gave, what it left out, and anything it gave that is not part of the answer."));
         else if (answer.StrictPassed is { } strict)
-            right.Children.Add(AuthorVerdictText("eve's strict judge: " + (strict ? "passed" : "failed"), strict,
-                "eve's own check: every part of the expected answer given, and nothing false claimed about the user. A partial answer fails it however generous the benchmark's judge is."));
+            right.Children.Add(AuthorVerdictText("MaaS's strict judge: " + (strict ? "passed" : "failed"), strict,
+                "MaaS's own check: every part of the expected answer given, and nothing false claimed about the user. A partial answer fails it however generous the benchmark's judge is."));
         if (answer.JudgeCostUsd is { } cost)
             right.Children.Add(AuthorCostText(cost));
         card.Children.Add(AuthorRow(score, right));

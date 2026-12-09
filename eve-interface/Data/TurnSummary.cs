@@ -39,7 +39,7 @@ public static class TurnSummary
         "answers would be easier to see in bold\" or \"question: Alex asked whether instructions should come before the prompt\". " +
         "Write no date or time into a chunk unless the text itself names one: \"Alex was working through a checklist\", never " +
         "\"On 2026-12-07 Alex was working through a checklist\". Something one speaker asks or tells another to do is the other's to do: " +
-        "\"Alex was asked to press Run\", never \"eve will press Run\". When the speaker is \"" + AnswerSpeaker + "\", write each chunk as the claim " +
+        "\"Alex was asked to press Run\", never \"MaaS will press Run\". When the speaker is \"" + AnswerSpeaker + "\", write each chunk as the claim " +
         "itself, without saying who made it: \"The treebank is about 250,000 words of web text\". " +
         NamesEveryThing + "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".";
 

@@ -23,7 +23,7 @@ public static class EnrichmentWalkthrough
                 ? "fnParse found no nouns, so noun recall looked nothing up."
                 : string.Join(", ", enrichment.Terms)),
             new("Why each turn was packed or not, in the order it was packed", WhyPacked(enrichment, eveWeight)),
-            new("The packed prompt, as eve was given it", enrichment.EnrichedPrompt),
+            new("The packed prompt, as MaaS was given it", enrichment.EnrichedPrompt),
         ];
     }
 
@@ -53,8 +53,8 @@ public static class EnrichmentWalkthrough
 
         var lines = new List<string>
         {
-            $"Noun score = (nouns you said) × 1 + (nouns only eve said) × {Number(eveWeight)}; the 3 highest are picked.",
-            $"Meaning = the larger of cosine(prompt, what you said) and cosine(prompt, what eve said) × {Number(eveWeight)}; the 5 closest that reach {threshold} are picked.",
+            $"Noun score = (nouns you said) × 1 + (nouns only MaaS said) × {Number(eveWeight)}; the 3 highest are picked.",
+            $"Meaning = the larger of cosine(prompt, what you said) and cosine(prompt, what MaaS said) × {Number(eveWeight)}; the 5 closest that reach {threshold} are picked.",
             $"Packed = the noun picks in order, then the meaning picks, at most {cap}; the rest are cut.",
         };
 
@@ -78,7 +78,7 @@ public static class EnrichmentWalkthrough
 
             var said = noun.turn is { } byNoun ? (byNoun.Prompt, byNoun.Response) : (meaning.turn?.Prompt ?? string.Empty, meaning.turn?.Response ?? string.Empty);
             lines.Add($"  You said: {FirstLine(said.Item1)}");
-            lines.Add($"  eve said: {FirstLine(said.Item2)}");
+            lines.Add($"  MaaS said: {FirstLine(said.Item2)}");
 
             if (meaning.turn is { } close)
             {
@@ -87,7 +87,7 @@ public static class EnrichmentWalkthrough
                 string place = meaning.index < 5
                     ? (close.Packed ? $"meaning rank {meaning.index + 1}, reaches {threshold}, picked" : $"meaning rank {meaning.index + 1}, below {threshold}")
                     : $"meaning rank {meaning.index + 1}, past the 5 closest";
-                lines.Add($"  Meaning:  you {you} · eve {eve} → {Number(close.Similarity)}, {place}");
+                lines.Add($"  Meaning:  you {you} · MaaS {eve} → {Number(close.Similarity)}, {place}");
             }
             else
                 lines.Add("  Meaning:  not among the 25 closest");
@@ -108,7 +108,7 @@ public static class EnrichmentWalkthrough
         string Number(double value) => value.ToString("0.###", culture);
         var lines = new List<string>
         {
-            $"score = (nouns you said) × 1 + (nouns only eve said) × {Number(eveWeight)}, sorted highest first",
+            $"score = (nouns you said) × 1 + (nouns only MaaS said) × {Number(eveWeight)}, sorted highest first",
             "",
             $"{"Rank",-5} {"Turn",-17} {"You",-14} {"Eve only",-18} {"Score",-7} Picked",
         };
@@ -117,7 +117,7 @@ public static class EnrichmentWalkthrough
         {
             var candidate = candidates[index];
             var yours = candidate.NounWeights.Where(noun => SpeakerName(noun.Author) == "you").ToArray();
-            var eves = candidate.NounWeights.Where(noun => SpeakerName(noun.Author) == "eve").ToArray();
+            var eves = candidate.NounWeights.Where(noun => SpeakerName(noun.Author) == "MaaS").ToArray();
             string you = $"{yours.Length} × 1 = {yours.Length}";
             string eve = $"+ {eves.Length} × {Number(eveWeight)} = {Number(eves.Length * eveWeight)}";
             lines.Add($"{"#" + (index + 1),-5} {Shorten(candidate.DateTime, 17),-17} {you,-14} {eve,-18} {"= " + Number(candidate.WeightedScore),-7} {(candidate.Recalled ? "recalled" : "-")}");
@@ -154,7 +154,7 @@ public static class EnrichmentWalkthrough
                 ? $"{value.ToString("0.###", culture)} × {eveWeight.ToString("0.###", culture)} = {(value * eveWeight).ToString("0.###", culture)}"
                 : "none";
             lines.Add($"{turn.DateTime} · {(turn.Packed ? "reaches the threshold" : "below the threshold")}");
-            lines.Add($"    your prompt {prompt}; eve's response {response}; counts {turn.Similarity.ToString("0.###", culture)}");
+            lines.Add($"    your prompt {prompt}; MaaS's response {response}; counts {turn.Similarity.ToString("0.###", culture)}");
             lines.Add($"    You said: {FirstLine(turn.Prompt)}");
         }
 
@@ -176,7 +176,7 @@ public static class EnrichmentWalkthrough
             return string.Join("\n", lines);
         }
 
-        lines.Add($"eve's words weighed {Number(recorded.EveWeight ?? RecallEveWeight.Default)} then and {Number(live.EveWeight ?? RecallEveWeight.Default)} now.");
+        lines.Add($"MaaS's words weighed {Number(recorded.EveWeight ?? RecallEveWeight.Default)} then and {Number(live.EveWeight ?? RecallEveWeight.Default)} now.");
         lines.Add("Noun matches, then → now:");
         var then = recorded.NounCandidates.ToDictionary(turn => turn.TurnId, StringComparer.Ordinal);
         var now = live.NounCandidates.ToDictionary(turn => turn.TurnId, StringComparer.Ordinal);
@@ -206,7 +206,7 @@ public static class EnrichmentWalkthrough
     {
         var items = ReadPackedItems(packedPrompt);
         if (items.Count == 0)
-            return "The packed prompt holds no past turn: eve was given the question and the instructions only.";
+            return "The packed prompt holds no past turn: MaaS was given the question and the instructions only.";
 
         var lines = new List<string> { $"{items.Count} past turn{(items.Count == 1 ? " was" : "s were")} packed, in this order:" };
         for (int index = 0; index < items.Count; index++)
@@ -217,7 +217,7 @@ public static class EnrichmentWalkthrough
             if (recall is not null && index < recall.PackedTurns.Count)
                 lines.Add($"   Why:      {recall.PackedTurns[index].Score} · {recall.PackedTurns[index].Reason}");
             lines.Add($"   You said: {you}");
-            lines.Add($"   eve said: {eve}");
+            lines.Add($"   MaaS said: {eve}");
         }
         return string.Join("\n", lines);
     }
@@ -375,7 +375,7 @@ public static class EnrichmentWalkthrough
     }
 
     public static string SpeakerName(string author)
-        => string.Equals(author, "eve", StringComparison.OrdinalIgnoreCase) ? "eve" : "you";
+        => string.Equals(author, "eve", StringComparison.OrdinalIgnoreCase) ? "MaaS" : "you";
 
     private static string FirstLine(string text)
         => (text ?? string.Empty).ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.Length > 0) ?? "(nothing)";
@@ -416,7 +416,7 @@ public sealed record EnrichmentRunQuestion(string Prompt, string PackedPrompt, s
     public string EnrichLine(int packedTurns)
         => EnrichOutcome switch
         {
-            "failed" => "Enrich failed, so eve was given the question alone, as Ephemeral is" + (EnrichError.Length > 0 ? ": " + EnrichError : "."),
+            "failed" => "Enrich failed, so MaaS was given the question alone, as Ephemeral is" + (EnrichError.Length > 0 ? ": " + EnrichError : "."),
             "skipped" => "Enrich was skipped" + (EnrichError.Length > 0 ? ": " + EnrichError : "."),
             "enriched" => packedTurns == 0
                 ? "Enrich ran and packed no past turn: nothing it found passed the noun match or the similarity threshold."

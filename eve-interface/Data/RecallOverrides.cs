@@ -23,7 +23,7 @@ public sealed record RecallOverrides(double? Similarity = null, int? PackedTurns
         {
             Similarity is { } bar ? $"Similarity {bar.ToString("0.###", culture)}" : null,
             PackedTurns is { } cap ? $"Packed Turns {cap.ToString(culture)}" : null,
-            EveWeight is { } weight ? $"eve Weight {weight.ToString("0.###", culture)}" : null,
+            EveWeight is { } weight ? $"MaaS Weight {weight.ToString("0.###", culture)}" : null,
             TurnsBefore is { } before ? $"Turns Before {before.ToString(culture)}" : null,
         };
         var set = named.OfType<string>().ToArray();
@@ -64,7 +64,7 @@ public sealed record RecallOverrides(double? Similarity = null, int? PackedTurns
         if (text.Length == 0)
             return null;
         if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) || value < RecallEveWeight.Least || value > RecallEveWeight.Most)
-            return $"eve Weight \"{text}\" is not a number from {RecallEveWeight.Least} to {RecallEveWeight.Most}; leave it blank for Enrich Settings'.";
+            return $"MaaS Weight \"{text}\" is not a number from {RecallEveWeight.Least} to {RecallEveWeight.Most}; leave it blank for Enrich Settings'.";
         eveWeight = value;
         return null;
     }
