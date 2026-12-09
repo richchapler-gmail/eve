@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System;
@@ -319,6 +319,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(EveTables.Heuristics, entries.Requires);
         Assert.DoesNotContain(EveTables.HeuristicEntries, heuristics.Requires);
     }
+
+    // Every function's name starts with a letter, since Data Explorer refuses one starting with an underscore and fails the whole schema script.
+    [Fact]
+    public void EveryFunctionNameStartsWithALetter()
+        => Assert.All(DataExplorerTables.FunctionNames(), name => Assert.True(char.IsAsciiLetter(name[0]), name));
 
     // Each table and function is a Deploy row of its own, named for it and manifestless, so each can be read, failed and retried alone.
     [Fact]

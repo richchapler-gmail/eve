@@ -19,7 +19,7 @@ public sealed class DeployDataFactoryFoldPipeline : IDeployStep
 
     public static readonly string PipelineDescription =
         $"Folds chunks hourly: the Bronze chunks written since the last fold join the Silver chunk they match, and the rest fold into at most {ChunkFolding.NewPerRun} new Silver chunks a run, "
-        + "by replacing SilverChunks with what __fold_chunks returns. One run at a time; the Chunks page's Fold chunks starts a run of this same pipeline.";
+        + "by replacing SilverChunks with what fold_chunks returns. One run at a time; the Chunks page's Fold chunks starts a run of this same pipeline.";
 
     private readonly Func<string, TokenCredential> _credentialFactory;
 
