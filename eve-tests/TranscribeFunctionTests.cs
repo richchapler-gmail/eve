@@ -75,7 +75,7 @@ public sealed class TranscribeFunctionTests
 
         var row = JsonNode.Parse(host.Sent[0])!;
         Assert.Null(row["ResponseEmbedding"]);
-        Assert.Equal(Vector, row["PromptEmbedding"]!.AsArray().Select(value => value!.GetValue<double>()));
+        Assert.Equal([0.5, 0.5, 0.5], row["PromptEmbedding"]!.AsArray().Select(value => value!.GetValue<double>()));
         Assert.False(result["responseEmbedding"]!["embedded"]!.GetValue<bool>());
         Assert.DoesNotContain("Harold.", host.Foundry.Inputs);
         Assert.All(host.Foundry.Sent, sent => Assert.Equal("Bearer token-for-" + EmbedText.Scope, sent.Headers["Authorization"]));
@@ -230,7 +230,6 @@ public sealed class TranscribeFunctionTests
 
         Assert.Equal(host.Sent[0].Length, result["bytes"]!.GetValue<int>());
         var row = TranscribeTurn.BuildRow(ATurn());
-        row["ResponseEmbedding"] = new JsonArray(Vector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
         row["PromptEmbedding"] = new JsonArray(0.5, 0.5, 0.5);
         Assert.Equal(row.ToJsonString(), host.Sent[0]);
     }
