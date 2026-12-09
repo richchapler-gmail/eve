@@ -2,13 +2,13 @@ using System;
 using System.Net.Http;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
-using eve.Azure;
+using maas.Azure;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Storage.Streams;
 
-namespace eve;
+namespace maas;
 
 // The header's upper right: who is signed in, with their photo, as other apps show it.
 public sealed partial class MainWindow
@@ -16,15 +16,15 @@ public sealed partial class MainWindow
     private static readonly HttpClient SignedInPersonHttp = new();
 
     // The user lists' people by the names Entra holds; a list that cannot reach Graph keeps its object ids rather than failing.
-    private async Task<System.Collections.Generic.IReadOnlyList<eve.Purge.PurgeUser>> NamePeopleAsync(System.Collections.Generic.IReadOnlyList<eve.Purge.PurgeUser> users)
+    private async Task<System.Collections.Generic.IReadOnlyList<maas.Purge.PurgeUser>> NamePeopleAsync(System.Collections.Generic.IReadOnlyList<maas.Purge.PurgeUser> users)
     {
         if (_authService.Credential is not { } credential)
             return users;
         try
         {
             var names = await ReadSignedInPerson.NamesAsync(credential, SignedInPersonHttp,
-                System.Linq.Enumerable.Select(System.Linq.Enumerable.Where(users, user => !eve.Purge.TrialUserNames.IsTrialUser(user.UserId)), user => user.UserId));
-            return eve.Purge.PurgeUser.Named(users, names);
+                System.Linq.Enumerable.Select(System.Linq.Enumerable.Where(users, user => !maas.Purge.TrialUserNames.IsTrialUser(user.UserId)), user => user.UserId));
+            return maas.Purge.PurgeUser.Named(users, names);
         }
         catch (Exception exception) when (exception is HttpRequestException or global::Azure.Identity.AuthenticationFailedException or global::Azure.Identity.CredentialUnavailableException or InvalidOperationException or System.Text.Json.JsonException)
         {

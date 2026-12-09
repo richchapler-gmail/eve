@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Diagnostics;
+using maas.Data;
+using maas.Diagnostics;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // The transcript arm's recall: the cue-scored transcript search seeded by Enrich's interpretation, with every exit explained.
 // run_turn's transcript memory type: eve-documentation/DECISIONS.md#decision-run-turn-is-the-shared-turn

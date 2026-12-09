@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // A 429 is Data Explorer refusing a command before it runs, so sending it again cannot write a row twice: eve-documentation/DECISIONS.md#platform-kusto-throttles-a-command-before-it-runs
 // Costs writes stay on one send; this is for the writes a trial's arms make at once.

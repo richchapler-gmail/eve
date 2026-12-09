@@ -3,14 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Which of the function app's settings the reconcile removes: every one no deploy step declares, except the ones Azure writes itself.
 public static class FunctionAppSettingRemoval
 {
     // Every setting the Call Handler step composes, resolved or not, so the reconcile can report the unresolved ones.
     // An unresolved setting is otherwise silent, and silence reads as agreement.
-    public const string EmbedTurnNamespaceSetting = eve.Data.SendEvent.EmbedTurnConnection + "__fullyQualifiedNamespace";
+    public const string EmbedTurnNamespaceSetting = maas.Data.SendEvent.EmbedTurnConnection + "__fullyQualifiedNamespace";
 
     public static readonly IReadOnlyList<string> OwnedSettingNames =
     [

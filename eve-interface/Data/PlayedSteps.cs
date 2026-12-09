@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The steps a trial plays, four or five per question built from a benchmark evaluation's question ids.
 // Built rather than saved, so the evaluation stays the benchmark's ids and a trial still decides every step from its snapshot alone:

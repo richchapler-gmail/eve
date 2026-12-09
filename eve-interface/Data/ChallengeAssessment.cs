@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A run's challenge as kept, the instruction, prompt and reply exactly as sent and received, so the decision it led to can be checked and the ask
 // repeated; Verdicts hold the Devil's Advocate's verdict on the question it picked, and older challenges have none.

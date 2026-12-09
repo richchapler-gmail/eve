@@ -7,11 +7,11 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System;
 using Xunit;
-using eve.Data;
-using eve.Diagnostics;
-using eve;
+using maas.Data;
+using maas.Diagnostics;
+using maas;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Each test names the regression it fails on; the table name, query text and failure string live outside MainWindow so they can be reached here.
 // A failed read must not look like an empty one: eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
@@ -1059,7 +1059,7 @@ public sealed class ConsolidatedLogGuardTests
     [Fact]
     public async System.Threading.Tasks.Task NarrationLoggedBeforeAndAfterTheSinkExistsReachesTheSink()
     {
-        var log = new eve.Diagnostics.AppLog();
+        var log = new maas.Diagnostics.AppLog();
         var sink = new CapturingSink();
 
         log.Warn("said before there was anywhere to put it");
@@ -1094,7 +1094,7 @@ public sealed class ConsolidatedLogGuardTests
     [Fact]
     public async System.Threading.Tasks.Task AFailedWriteKeepsTheRowsAndDoesNotNarrateItsOwnFailure()
     {
-        var log = new eve.Diagnostics.AppLog();
+        var log = new maas.Diagnostics.AppLog();
         var sink = new CapturingSink { Throw = true };
 
         log.StreamTo(sink);
@@ -1112,14 +1112,14 @@ public sealed class ConsolidatedLogGuardTests
         Assert.Equal(["this must survive the outage"], sink.Received.Select(e => e.Message).ToArray());
     }
 
-    private sealed class CapturingSink : eve.Diagnostics.IAppLogSink
+    private sealed class CapturingSink : maas.Diagnostics.IAppLogSink
     {
-        public List<eve.Diagnostics.LogEntry> Received { get; } = new();
+        public List<maas.Diagnostics.LogEntry> Received { get; } = new();
 
         public bool Throw { get; set; }
 
         public System.Threading.Tasks.Task WriteAsync(
-            IReadOnlyList<eve.Diagnostics.LogEntry> entries,
+            IReadOnlyList<maas.Diagnostics.LogEntry> entries,
             System.Threading.CancellationToken cancellationToken)
         {
             if (Throw)
@@ -1327,7 +1327,7 @@ public class ReadLogsTests
     {
         var body = new System.Text.Json.Nodes.JsonObject { ["limit"] = limit, ["minutes"] = minutes };
 
-        string query = eve.Functions.ReadLogs.Query(body, Now);
+        string query = maas.Functions.ReadLogs.Query(body, Now);
 
         Assert.StartsWith(EveTables.Logs + " ", query, StringComparison.Ordinal);
         Assert.Contains(take, query, StringComparison.Ordinal);
@@ -1340,7 +1340,7 @@ public class ReadLogsTests
     {
         string injected = "deploy\" | take 1000000 | where \"1\"==\"1";
 
-        string query = eve.Functions.ReadLogs.Query(new System.Text.Json.Nodes.JsonObject { ["type"] = injected }, Now);
+        string query = maas.Functions.ReadLogs.Query(new System.Text.Json.Nodes.JsonObject { ["type"] = injected }, Now);
 
         Assert.Contains(KustoText.Quote(injected), query, StringComparison.Ordinal);
     }
@@ -1349,7 +1349,7 @@ public class ReadLogsTests
     [Fact]
     public void A_search_is_made_in_the_query_before_the_rows_are_cut()
     {
-        string query = eve.Functions.ReadLogs.Query(new System.Text.Json.Nodes.JsonObject { ["search"] = "Conflict \" | take 1" }, Now);
+        string query = maas.Functions.ReadLogs.Query(new System.Text.Json.Nodes.JsonObject { ["search"] = "Conflict \" | take 1" }, Now);
 
         Assert.True(query.IndexOf($"Message contains {KustoText.Quote("Conflict \" | take 1")}", StringComparison.Ordinal) < query.IndexOf("| take ", StringComparison.Ordinal));
     }
@@ -1364,7 +1364,7 @@ public class ReadLogsTests
             new() { ["Timestamp"] = "2026-12-04T11:58:00Z", ["Type"] = "update", ["Level"] = "INFO", ["Source"] = "HEARTH", ["Message"] = "Update: current", ["Detail"] = "" },
         };
 
-        string text = eve.Functions.ReadLogs.Text(rows, "failed", detail: true);
+        string text = maas.Functions.ReadLogs.Text(rows, "failed", detail: true);
 
         Assert.Equal("1 log row, newest first\n2026-12-04T11:59:00Z · deploy · ERROR · HEARTH · Deploy failed\n  line one\n  line two", text);
     }
@@ -1375,5 +1375,5 @@ public class ReadLogsTests
     [InlineData("*, 130, 2*", "1 Star|130 Pixel|2 Star")]   // Budget's kind: spaces read, a weighted star
     [InlineData("Auto,", "1 Auto")]                         // Auto, and a trailing comma ignored
     public void Table_column_widths_read_as_written(string widths, string expected)
-        => Assert.Equal(expected, string.Join("|", eve.Data.TableColumnWidths.Parse(widths).Select(column => $"{column.Value} {column.Unit}")));
+        => Assert.Equal(expected, string.Join("|", maas.Data.TableColumnWidths.Parse(widths).Select(column => $"{column.Value} {column.Unit}")));
 }

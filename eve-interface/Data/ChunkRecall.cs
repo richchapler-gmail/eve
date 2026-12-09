@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One chunk recall packed for a prompt: the turn it came from, when it was said, the chunk, the score the recall list sorted it by and what earned it.
 public sealed record RecalledChunk(string TurnId, DateTimeOffset? Said, string Chunk, double Similarity, string Kind = ChunkKinds.Fact)

@@ -8,11 +8,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
-using eve.Data;
-using eve.Diagnostics;
-using eve.Providers;
+using maas.Data;
+using maas.Diagnostics;
+using maas.Providers;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // The ASP.NET Core edge of an invoke: reads the header and body, hands them to AnswerInvoke, and writes its envelope.
 // Kept apart from AnswerInvoke so everything that decides an answer compiles into eve-tests without the Functions host.

@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // The Deploy page's filter box and content-sized columns are executed here rather than asserted against source text.
 public sealed class DeployTreeFilterTests
@@ -465,17 +465,17 @@ public sealed class DeployTreeFilterTests
 
     // A parent shows the worst state beneath it, by the one rule Deploy and Trials share, so it cannot read CONFIRMED while a child is in trouble or still running.
     [Theory]
-    [InlineData(eve.Controls.BadgeState.Confirmed, new[] { eve.Controls.BadgeState.Confirmed }, eve.Controls.BadgeState.Confirmed, 0)] // nothing beneath is busy: its own state
-    [InlineData(eve.Controls.BadgeState.Confirmed, new[] { eve.Controls.BadgeState.Running, eve.Controls.BadgeState.Pending, eve.Controls.BadgeState.Running }, eve.Controls.BadgeState.Running, 2)] // running outranks pending, counted
-    [InlineData(eve.Controls.BadgeState.Confirmed, new[] { eve.Controls.BadgeState.Pending, eve.Controls.BadgeState.Confirmed }, eve.Controls.BadgeState.Running, 1)] // part done and part waiting is under way, counting the rows still waiting
-    [InlineData(eve.Controls.BadgeState.Pending, new[] { eve.Controls.BadgeState.Pending }, eve.Controls.BadgeState.Pending, 2)] // all waiting and none done is waiting
-    [InlineData(eve.Controls.BadgeState.Running, new[] { eve.Controls.BadgeState.Pending }, eve.Controls.BadgeState.Running, 1)] // the row's own work outranks what waits beneath it, and counts itself
-    [InlineData(eve.Controls.BadgeState.Running, new[] { eve.Controls.BadgeState.Running, eve.Controls.BadgeState.Running }, eve.Controls.BadgeState.Running, 3)] // a running row and its running children are counted together
-    [InlineData(eve.Controls.BadgeState.Confirmed, new[] { eve.Controls.BadgeState.Running, eve.Controls.BadgeState.NotProven }, eve.Controls.BadgeState.NotProven, 1)] // trouble beneath outranks work in flight, since nothing opens to show it
-    [InlineData(eve.Controls.BadgeState.Confirmed, new[] { eve.Controls.BadgeState.Error, eve.Controls.BadgeState.Confirmed }, eve.Controls.BadgeState.Error, 1)] // a settled collapsed row with an error beneath reads ERROR, not CONFIRMED
-    public void AParentShowsTheBusiestStateBeneathIt(eve.Controls.BadgeState own, eve.Controls.BadgeState[] beneath, eve.Controls.BadgeState shown, int count)
+    [InlineData(maas.Controls.BadgeState.Confirmed, new[] { maas.Controls.BadgeState.Confirmed }, maas.Controls.BadgeState.Confirmed, 0)] // nothing beneath is busy: its own state
+    [InlineData(maas.Controls.BadgeState.Confirmed, new[] { maas.Controls.BadgeState.Running, maas.Controls.BadgeState.Pending, maas.Controls.BadgeState.Running }, maas.Controls.BadgeState.Running, 2)] // running outranks pending, counted
+    [InlineData(maas.Controls.BadgeState.Confirmed, new[] { maas.Controls.BadgeState.Pending, maas.Controls.BadgeState.Confirmed }, maas.Controls.BadgeState.Running, 1)] // part done and part waiting is under way, counting the rows still waiting
+    [InlineData(maas.Controls.BadgeState.Pending, new[] { maas.Controls.BadgeState.Pending }, maas.Controls.BadgeState.Pending, 2)] // all waiting and none done is waiting
+    [InlineData(maas.Controls.BadgeState.Running, new[] { maas.Controls.BadgeState.Pending }, maas.Controls.BadgeState.Running, 1)] // the row's own work outranks what waits beneath it, and counts itself
+    [InlineData(maas.Controls.BadgeState.Running, new[] { maas.Controls.BadgeState.Running, maas.Controls.BadgeState.Running }, maas.Controls.BadgeState.Running, 3)] // a running row and its running children are counted together
+    [InlineData(maas.Controls.BadgeState.Confirmed, new[] { maas.Controls.BadgeState.Running, maas.Controls.BadgeState.NotProven }, maas.Controls.BadgeState.NotProven, 1)] // trouble beneath outranks work in flight, since nothing opens to show it
+    [InlineData(maas.Controls.BadgeState.Confirmed, new[] { maas.Controls.BadgeState.Error, maas.Controls.BadgeState.Confirmed }, maas.Controls.BadgeState.Error, 1)] // a settled collapsed row with an error beneath reads ERROR, not CONFIRMED
+    public void AParentShowsTheBusiestStateBeneathIt(maas.Controls.BadgeState own, maas.Controls.BadgeState[] beneath, maas.Controls.BadgeState shown, int count)
     {
-        Assert.Equal((shown, count), eve.Controls.BadgeRollup.Read(own, beneath));
+        Assert.Equal((shown, count), maas.Controls.BadgeRollup.Read(own, beneath));
         Assert.Equal("RUNNING · 2", DeployTreeCollapse.CollapsedBadgeText("RUNNING", 2));
     }
 
@@ -483,12 +483,12 @@ public sealed class DeployTreeFilterTests
     [Fact]
     public void ACollapsedRowCountsEachBusyStateBeneathIt()
     {
-        var counts = DeployTreeCollapse.CollapsedCounts(eve.Controls.BadgeState.Running,
-            [eve.Controls.BadgeState.Pending, eve.Controls.BadgeState.Confirmed, eve.Controls.BadgeState.Pending, eve.Controls.BadgeState.Running]);
+        var counts = DeployTreeCollapse.CollapsedCounts(maas.Controls.BadgeState.Running,
+            [maas.Controls.BadgeState.Pending, maas.Controls.BadgeState.Confirmed, maas.Controls.BadgeState.Pending, maas.Controls.BadgeState.Running]);
 
-        Assert.Equal(new[] { (eve.Controls.BadgeState.Running, 2), (eve.Controls.BadgeState.Pending, 2), (eve.Controls.BadgeState.Confirmed, 1) }, counts);
+        Assert.Equal(new[] { (maas.Controls.BadgeState.Running, 2), (maas.Controls.BadgeState.Pending, 2), (maas.Controls.BadgeState.Confirmed, 1) }, counts);
         Assert.Equal("RUNNING: 1 · PENDING: 1 · CONFIRMED: 7", DeployTreeCollapse.CollapsedCountsText([("RUNNING", 1), ("PENDING", 1), ("CONFIRMED", 7)]));
-        Assert.Empty(DeployTreeCollapse.CollapsedCounts(eve.Controls.BadgeState.Confirmed, [eve.Controls.BadgeState.Confirmed]));
+        Assert.Empty(DeployTreeCollapse.CollapsedCounts(maas.Controls.BadgeState.Confirmed, [maas.Controls.BadgeState.Confirmed]));
     }
 
     // Opening a row two levels down shows its own children and stops there: their children stay collapsed until each is expanded.
@@ -529,30 +529,30 @@ public sealed class DeployTreeFilterTests
 
     // Only a verdict that asks a person to look ranks as trouble in a collapsed row; confirmed rows, and rows still being asked, do not.
     [Theory]
-    [InlineData(eve.Controls.BadgeState.NotProven, true)] // waiting on a hand step or evidence
-    [InlineData(eve.Controls.BadgeState.Error, true)] // a bad verdict
-    [InlineData(eve.Controls.BadgeState.FailedToConfirm, true)] // asked and no verdict
-    [InlineData(eve.Controls.BadgeState.Divergent, true)] // found and different
-    [InlineData(eve.Controls.BadgeState.ConfigurationPending, true)] // waiting on a Configure value
-    [InlineData(eve.Controls.BadgeState.Confirmed, false)] // confirmed
-    [InlineData(eve.Controls.BadgeState.Confirming, false)] // a probe in flight: work, not trouble
-    [InlineData(eve.Controls.BadgeState.Unconfirmed, false)] // not yet asked
-    public void OnlyAVerdictThatAsksForALookRanksAsTrouble(eve.Controls.BadgeState badge, bool trouble)
-        => Assert.Equal(trouble, eve.Controls.BadgeRollup.NeedsAttention(badge));
+    [InlineData(maas.Controls.BadgeState.NotProven, true)] // waiting on a hand step or evidence
+    [InlineData(maas.Controls.BadgeState.Error, true)] // a bad verdict
+    [InlineData(maas.Controls.BadgeState.FailedToConfirm, true)] // asked and no verdict
+    [InlineData(maas.Controls.BadgeState.Divergent, true)] // found and different
+    [InlineData(maas.Controls.BadgeState.ConfigurationPending, true)] // waiting on a Configure value
+    [InlineData(maas.Controls.BadgeState.Confirmed, false)] // confirmed
+    [InlineData(maas.Controls.BadgeState.Confirming, false)] // a probe in flight: work, not trouble
+    [InlineData(maas.Controls.BadgeState.Unconfirmed, false)] // not yet asked
+    public void OnlyAVerdictThatAsksForALookRanksAsTrouble(maas.Controls.BadgeState badge, bool trouble)
+        => Assert.Equal(trouble, maas.Controls.BadgeRollup.NeedsAttention(badge));
 
     // Every row waiting on a Configure value wears the one fixed badge; a row waiting on something else keeps its own.
     [Theory]
-    [InlineData(DeployStepState.ConfigurationPending, false, eve.Controls.BadgeState.ConfigurationPending, "waiting on a Configure value")]
-    [InlineData(DeployStepState.NotProven, false, eve.Controls.BadgeState.NotProven, "waiting on a hand step or on evidence")]
-    [InlineData(DeployStepState.Pending, false, eve.Controls.BadgeState.Pending, "queued in this run")]
-    [InlineData(DeployStepState.Running, false, eve.Controls.BadgeState.Running, "deploying now")]
-    [InlineData(DeployStepState.Confirmed, false, eve.Controls.BadgeState.Confirmed, "confirmed")]
-    [InlineData(DeployStepState.FailedToConfirm, false, eve.Controls.BadgeState.FailedToConfirm, "asked and no verdict")]
-    [InlineData(DeployStepState.Divergent, false, eve.Controls.BadgeState.Divergent, "found and different")]
-    [InlineData(DeployStepState.Error, false, eve.Controls.BadgeState.Error, "a bad verdict")]
-    [InlineData(DeployStepState.Unconfirmed, false, eve.Controls.BadgeState.Unconfirmed, "nothing established")]
-    [InlineData(DeployStepState.ConfigurationPending, true, eve.Controls.BadgeState.Confirming, "a check in flight covers a Configure wait")]
-    public void EachRowStateWearsItsBadge(DeployStepState state, bool checking, eve.Controls.BadgeState badge, string equivalenceClass)
+    [InlineData(DeployStepState.ConfigurationPending, false, maas.Controls.BadgeState.ConfigurationPending, "waiting on a Configure value")]
+    [InlineData(DeployStepState.NotProven, false, maas.Controls.BadgeState.NotProven, "waiting on a hand step or on evidence")]
+    [InlineData(DeployStepState.Pending, false, maas.Controls.BadgeState.Pending, "queued in this run")]
+    [InlineData(DeployStepState.Running, false, maas.Controls.BadgeState.Running, "deploying now")]
+    [InlineData(DeployStepState.Confirmed, false, maas.Controls.BadgeState.Confirmed, "confirmed")]
+    [InlineData(DeployStepState.FailedToConfirm, false, maas.Controls.BadgeState.FailedToConfirm, "asked and no verdict")]
+    [InlineData(DeployStepState.Divergent, false, maas.Controls.BadgeState.Divergent, "found and different")]
+    [InlineData(DeployStepState.Error, false, maas.Controls.BadgeState.Error, "a bad verdict")]
+    [InlineData(DeployStepState.Unconfirmed, false, maas.Controls.BadgeState.Unconfirmed, "nothing established")]
+    [InlineData(DeployStepState.ConfigurationPending, true, maas.Controls.BadgeState.Confirming, "a check in flight covers a Configure wait")]
+    public void EachRowStateWearsItsBadge(DeployStepState state, bool checking, maas.Controls.BadgeState badge, string equivalenceClass)
         => Assert.True(DeployRowDisplay.Badge(state, checking) == badge, equivalenceClass);
 
     // A row is mirrored under a row it needs only when it is not already drawn beneath it, so needing an ancestor adds nothing.
@@ -612,7 +612,7 @@ public sealed class DeployTreeFilterTests
     [InlineData(null, "\uE738")]    // some of what it stands for: a dash
     [InlineData(false, "")]          // unchecked: nothing
     public void A_check_box_marks_checked_with_a_tick_and_some_with_a_dash(bool? isChecked, string glyph)
-        => Assert.Equal(glyph, eve.Controls.CheckedRows.Glyph(isChecked));
+        => Assert.Equal(glyph, maas.Controls.CheckedRows.Glyph(isChecked));
 
     // The bar's own box over the rows' check boxes: ticked when all are, empty when none, in between otherwise.
     [Theory]
@@ -621,25 +621,25 @@ public sealed class DeployTreeFilterTests
     [InlineData(new[] { true, false }, null)]     // some checked
     [InlineData(new bool[0], false)]              // no rows at all
     public void A_bar_box_shows_whether_every_row_is_checked(bool[] checks, bool? shown)
-        => Assert.Equal(shown, eve.Controls.CheckedRows.AllState(checks));
+        => Assert.Equal(shown, maas.Controls.CheckedRows.AllState(checks));
 
     // One badge per source, shared by lexicons, benchmark sets and the contest source.
     [Theory]
-    [InlineData(false, false, eve.Controls.SourceStep.Download, "1,600 of 2,939 MB", false, eve.Controls.BadgeState.Running, "DOWNLOADING: 1,600 of 2,939 MB")] // a download under way, with its progress
-    [InlineData(true, false, eve.Controls.SourceStep.Import, "", false, eve.Controls.BadgeState.Running, "IMPORTING")]                                         // an import just begun
-    [InlineData(true, false, eve.Controls.SourceStep.Import, "batch 49 of 88", false, eve.Controls.BadgeState.Running, "IMPORTING: batch 49 of 88")]  // an import under way, with its batch
-    [InlineData(true, true, eve.Controls.SourceStep.Stage, "", false, eve.Controls.BadgeState.Running, "STAGING")]  // a set being staged says so, not importing
-    [InlineData(false, false, eve.Controls.SourceStep.Download, "downloading", false, eve.Controls.BadgeState.Running, "DOWNLOADING")]                         // the step's own name is not said twice
-    [InlineData(true, false, eve.Controls.SourceStep.None, "", true, eve.Controls.BadgeState.Error, "FAILED")]                                                // the last step failed
-    [InlineData(true, true, eve.Controls.SourceStep.None, "", false, eve.Controls.BadgeState.Confirmed, "IMPORTED")]                                          // in Data Explorer
-    [InlineData(true, false, eve.Controls.SourceStep.None, "", false, eve.Controls.BadgeState.Unconfirmed, "DOWNLOADED, NOT IMPORTED")]                       // on this machine only
-    [InlineData(false, false, eve.Controls.SourceStep.None, "", false, eve.Controls.BadgeState.Unconfirmed, "NOT DOWNLOADED")]                                // nowhere yet
-    public void A_source_shows_one_badge_for_where_it_stands(bool downloaded, bool imported, eve.Controls.SourceStep running, string progress, bool failed,
-        eve.Controls.BadgeState state, string text)
-        => Assert.Equal((state, text), eve.Controls.CheckedRows.SourceBadge(downloaded, imported, running, progress, failed));
+    [InlineData(false, false, maas.Controls.SourceStep.Download, "1,600 of 2,939 MB", false, maas.Controls.BadgeState.Running, "DOWNLOADING: 1,600 of 2,939 MB")] // a download under way, with its progress
+    [InlineData(true, false, maas.Controls.SourceStep.Import, "", false, maas.Controls.BadgeState.Running, "IMPORTING")]                                         // an import just begun
+    [InlineData(true, false, maas.Controls.SourceStep.Import, "batch 49 of 88", false, maas.Controls.BadgeState.Running, "IMPORTING: batch 49 of 88")]  // an import under way, with its batch
+    [InlineData(true, true, maas.Controls.SourceStep.Stage, "", false, maas.Controls.BadgeState.Running, "STAGING")]  // a set being staged says so, not importing
+    [InlineData(false, false, maas.Controls.SourceStep.Download, "downloading", false, maas.Controls.BadgeState.Running, "DOWNLOADING")]                         // the step's own name is not said twice
+    [InlineData(true, false, maas.Controls.SourceStep.None, "", true, maas.Controls.BadgeState.Error, "FAILED")]                                                // the last step failed
+    [InlineData(true, true, maas.Controls.SourceStep.None, "", false, maas.Controls.BadgeState.Confirmed, "IMPORTED")]                                          // in Data Explorer
+    [InlineData(true, false, maas.Controls.SourceStep.None, "", false, maas.Controls.BadgeState.Unconfirmed, "DOWNLOADED, NOT IMPORTED")]                       // on this machine only
+    [InlineData(false, false, maas.Controls.SourceStep.None, "", false, maas.Controls.BadgeState.Unconfirmed, "NOT DOWNLOADED")]                                // nowhere yet
+    public void A_source_shows_one_badge_for_where_it_stands(bool downloaded, bool imported, maas.Controls.SourceStep running, string progress, bool failed,
+        maas.Controls.BadgeState state, string text)
+        => Assert.Equal((state, text), maas.Controls.CheckedRows.SourceBadge(downloaded, imported, running, progress, failed));
 
     // Data Explorer not read yet: the badge says only what this machine holds.
     [Fact]
     public void A_source_whose_import_is_not_read_yet_says_only_that_it_is_downloaded()
-        => Assert.Equal((eve.Controls.BadgeState.Unconfirmed, "DOWNLOADED"), eve.Controls.CheckedRows.SourceBadge(true, null, eve.Controls.SourceStep.None, "", false));
+        => Assert.Equal((maas.Controls.BadgeState.Unconfirmed, "DOWNLOADED"), maas.Controls.CheckedRows.SourceBadge(true, null, maas.Controls.SourceStep.None, "", false));
 }

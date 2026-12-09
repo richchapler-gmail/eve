@@ -1,8 +1,8 @@
 using System;
-using eve.Deploy;
+using maas.Deploy;
 using Windows.Storage;
 
-namespace eve.Azure;
+namespace maas.Azure;
 
 // Where a resolved configuration value came from; every lookup reports its winner rather than collapsing the chain.
 public enum ConfigurationOrigin
@@ -26,7 +26,7 @@ public sealed record ConfigurationValue(string? Value, ConfigurationOrigin Origi
         ConfigurationOrigin.UserProfile => "Windows user profile",
         ConfigurationOrigin.EnvironmentVariable => "environment variable",
         // Declared values live in appsettings.json and discovered values in eve-deploy.result.json; the label names whichever the origin means.
-        ConfigurationOrigin.LocalConfigFile => $"{DeclaredSettings.FileName} or {eve.Deploy.DeployState.FileName}",
+        ConfigurationOrigin.LocalConfigFile => $"{DeclaredSettings.FileName} or {maas.Deploy.DeployState.FileName}",
         ConfigurationOrigin.AppSettings => "appsettings.json",
         ConfigurationOrigin.HardcodedConstant => "hardcoded constant",
         ConfigurationOrigin.RuntimeResolved => "runtime-resolved",

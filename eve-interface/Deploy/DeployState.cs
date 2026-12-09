@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // What a step gets back when it hands over something to remember: null means the value reached the file, anything else is why it did not.
 // A step receiving it must fail rather than log and carry on, since it has not finished until it has persisted what it found.

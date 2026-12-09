@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using eve.Data;
+using maas.Data;
 using LiveChartsCore;
 using LiveChartsCore.Measure;
 using LiveChartsCore.SkiaSharpView;
@@ -12,7 +12,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using SkiaSharp;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // eve's one bar chart, drawn by LiveCharts2 on white: a whole as one bar of its parts, biggest first, each in ChartPalette's next colour, and
 // each part named with its amount in the legend under the bar; the order says what is biggest, and a part too thin to see names itself on hover.

@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The Trials rows the Evaluations tab writes to ask for a run, a run again or a resume, and the Data Factory call that starts the job.
 public static class TrialRequests

@@ -6,11 +6,11 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Import;
+namespace maas.Import;
 
 // What Hugging Face serves for one LongMemEval file: the commit it names and the size of the file behind its redirect.
 public sealed record LongMemEvalServed(string? Revision, long? Bytes);

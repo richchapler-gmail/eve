@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Diagnostics;
+using maas.Data;
+using maas.Diagnostics;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // fnGenerate writes the Costs row itself; this class writes only the TurnConfigurations row, once per delivered turn.
 public static class TurnRunner

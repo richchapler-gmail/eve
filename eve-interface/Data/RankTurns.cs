@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One past turn of the asking user, as recall reads it to rank and to walk back from.
 public sealed record SaidTurn(string TurnId, DateTimeOffset? Timestamp, string TimestampText, string ConversationId, string PreviousTurnId, string Prompt, string Response, bool? Answered)

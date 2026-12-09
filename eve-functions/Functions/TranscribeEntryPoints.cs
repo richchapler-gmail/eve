@@ -8,9 +8,9 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // Transcribe's entry points around TranscribeTurn: send_event, embed_turn and embed_entity_vectors, with the knock and the diagnosis.
 // send_event only puts a turn on the hub; embed_turn reads it off on its own consumer group, embeds it and sends the Transcripts row.

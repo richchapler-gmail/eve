@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 
-namespace eve.Test;
+namespace maas.Test;
 
 // Every case from dotnet test's results file (its trx logger), so the Test page lists each test rather than only the summary line's counts.
 public static partial class ReadTestResults
@@ -40,7 +40,7 @@ public static partial class ReadTestResults
             .ToArray();
     }
 
-    // One case as dotnet's console logger prints it when it finishes, "  Passed eve.Tests.A.B [3 ms]", so the page can list it before the results file exists.
+    // One case as dotnet's console logger prints it when it finishes, "  Passed maas.Tests.A.B [3 ms]", so the page can list it before the results file exists.
     // Null for every other line; a duration it cannot read, such as "< 1 ms", is zero.
     public static TestCaseResult? ReadConsoleLine(string? line)
     {

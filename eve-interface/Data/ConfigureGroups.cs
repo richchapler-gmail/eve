@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A bar of groups rather than more columns, because a group costs one entry here where a column runs below the fold.
 // Groups follow their use in a turn and in its settings, not alphabetic order.

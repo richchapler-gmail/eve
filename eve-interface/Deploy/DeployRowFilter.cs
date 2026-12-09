@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Which rows the Deploy tree shows while typing in the filter box: a row survives if it or anything beneath it matches, kept as context at its own indent.
 // No child is kept for its parent, and the interface keeps DeployStepRow's WinUI types out of eve-tests.

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 public enum CostTreeLevel
 {

@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Where a turn's time went, read from the timings every turn records in Payload.Timings, for the Transcript tab's stage strip and each row's bar.
 // eve-documentation/DECISIONS.md#decision-every-turn-records-its-timings

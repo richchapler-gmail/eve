@@ -8,9 +8,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Diagnostics;
+using maas.Diagnostics;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // The desktop's call to the shared purge functions, signed in as the person; the commands themselves run in the function app.
 // eve-documentation/DECISIONS.md#decision-purge-is-a-shared-function-per-kind-of-record
@@ -43,19 +43,19 @@ public sealed class SharedPurgeClient
     }
 
     // The shared function that empties a kind of record; every kind the Governance page offers has one.
-    public static string FunctionFor(eve.Purge.PurgeGroup group)
+    public static string FunctionFor(maas.Purge.PurgeGroup group)
     {
         ArgumentNullException.ThrowIfNull(group);
-        if (group == eve.Purge.PurgeRecordedData.Transcripts) return FunctionAppRoutes.PurgeTranscriptsFunction;
-        if (group == eve.Purge.PurgeRecordedData.Graph) return FunctionAppRoutes.PurgeGraphFunction;
-        if (group == eve.Purge.PurgeRecordedData.Logs) return FunctionAppRoutes.PurgeLogsFunction;
-        if (group == eve.Purge.PurgeRecordedData.Costs) return FunctionAppRoutes.PurgeCostsFunction;
+        if (group == maas.Purge.PurgeRecordedData.Transcripts) return FunctionAppRoutes.PurgeTranscriptsFunction;
+        if (group == maas.Purge.PurgeRecordedData.Graph) return FunctionAppRoutes.PurgeGraphFunction;
+        if (group == maas.Purge.PurgeRecordedData.Logs) return FunctionAppRoutes.PurgeLogsFunction;
+        if (group == maas.Purge.PurgeRecordedData.Costs) return FunctionAppRoutes.PurgeCostsFunction;
         throw new ArgumentException($"No shared purge function empties {group.Label}.", nameof(group));
     }
 
     // What the function receives: everyone true for everyone's rows, userId for one user's, exceptUserId for everyone's but one user's, userIdStartsWith for
     // every user whose id begins with it.
-    public static string BodyFor(eve.Purge.PurgeWhose whose)
+    public static string BodyFor(maas.Purge.PurgeWhose whose)
     {
         ArgumentNullException.ThrowIfNull(whose);
         if (whose.IsEveryone)
@@ -66,7 +66,7 @@ public sealed class SharedPurgeClient
 
     // One shared purge by its function, e.g. purge-logs, for whose rows were chosen.
     // Never throws but on cancellation: a call that did not run comes back as one failure saying why.
-    public async Task<SharedPurgeResult> PurgeAsync(string function, eve.Purge.PurgeWhose whose, CancellationToken cancellationToken)
+    public async Task<SharedPurgeResult> PurgeAsync(string function, maas.Purge.PurgeWhose whose, CancellationToken cancellationToken)
     {
         string name = $"{FunctionAppRoutes.SharedItem}-{function}";
         try

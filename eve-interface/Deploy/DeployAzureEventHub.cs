@@ -8,16 +8,16 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The Event Hub every channel sends its transcript and log records to.
 // eve-documentation/DECISIONS.md#decision-records-reach-data-explorer-through-an-event-hub
 public sealed class DeployAzureEventHub : IDeployStep
 {
     public const string StepId = "azure-event-hub";
-    public const string EventHubName = eve.Data.SendEvent.RecordsHubName;
+    public const string EventHubName = maas.Data.SendEvent.RecordsHubName;
     public const string ConsumerGroupName = "dataexplorer";
-    public const string EmbedTurnConsumerGroupName = eve.Data.SendEvent.EmbedTurnConsumerGroup;
+    public const string EmbedTurnConsumerGroupName = maas.Data.SendEvent.EmbedTurnConsumerGroup;
 
     private const string TemplateResource = "eve.Deploy.azure-event-hub.json";
     private const string ApiVersion = "2024-01-01";

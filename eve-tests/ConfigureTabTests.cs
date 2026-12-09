@@ -1,10 +1,10 @@
 ﻿using System.Collections.Generic;
-using eve.Data;
-using eve.Providers;
-using eve.Deploy;
+using maas.Data;
+using maas.Providers;
+using maas.Deploy;
 using Xunit;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Exercises Configure settings and the observable group labels through their runtime models.
 public sealed class ConfigureTabTests

@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using SkiaSharp;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // The charts' one set of colours: ten muted hues far enough apart to tell neighbours apart on white, given biggest part first, so the colour
 // says nothing the order does not; and the one legend, a swatch and its words per part, wrapping on one line under the chart.

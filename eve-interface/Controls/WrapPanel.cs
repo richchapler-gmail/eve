@@ -1,14 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // Hand-written because WinUI 3 has no WrapPanel and ItemsWrapGrid's uniform cells waste a line of short pills.
-// The arithmetic is in eve.Data.WrapLayout so a test can call it; this is only the measure-and-arrange shell.
+// The arithmetic is in maas.Data.WrapLayout so a test can call it; this is only the measure-and-arrange shell.
 public sealed partial class WrapPanel : Panel
 {
     public static readonly DependencyProperty ColumnGapProperty =

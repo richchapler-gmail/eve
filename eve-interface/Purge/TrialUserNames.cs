@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using eve.Data;
+using maas.Data;
 
 
-namespace eve.Purge;
+namespace maas.Purge;
 
 // What a trial user is on the Governance page: every trial plays as users of its own, all recorded as "eve", so each is named here by the evaluation,
 // run, memory, pass and question it played, read from the trial's own rows.

@@ -4,7 +4,7 @@ using System.Linq;
 using System.Security;
 using System.Text.Json;
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The gateway as Eve MCP's own sign-in server: Entra says who you are, Eve Users says whether you may come in, and the gateway issues the token Claude holds.
 // eve-documentation/DECISIONS.md#decision-the-gateway-signs-claude-in-with-its-own-token

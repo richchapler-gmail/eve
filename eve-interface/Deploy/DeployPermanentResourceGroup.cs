@@ -8,7 +8,7 @@ using Azure.ResourceManager;
 using Azure.ResourceManager.Resources;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The resource group that does not move, holding the few resources whose ids must outlive a deploy.
 // It reads state that predates the run, which is why it declares DeployTarget.Permanent.

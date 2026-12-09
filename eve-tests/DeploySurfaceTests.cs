@@ -2,12 +2,12 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using eve.Providers;
-using eve.Deploy;
-using eve.Test;
+using maas.Providers;
+using maas.Deploy;
+using maas.Test;
 using Xunit;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 public class DeploySurfaceTests
 {
@@ -169,10 +169,10 @@ public class DeploySurfaceTests
     public void NoSettingTheFunctionsReadIsRemoved()
         => Assert.Empty(FunctionAppSettingRemoval.NamesToRemove(
         [
-            eve.Functions.FunctionSettings.KustoQueryUriSetting, eve.Functions.FunctionSettings.KustoDatabaseSetting, eve.Functions.FunctionSettings.KeyVaultUriSetting,
-            eve.Functions.FunctionSettings.AnthropicSecretNameSetting, eve.Functions.FunctionSettings.EventHubNamespaceSetting, eve.Functions.FunctionSettings.EventHubNameSetting,
-            eve.Functions.FunctionSettings.CallerRoleSetting, eve.Functions.FunctionSettings.DataExplorerClusterIdSetting, eve.Functions.FunctionSettings.BaselineModelSetting,
-            eve.Functions.FunctionSettings.CallHandlerSourceSetting
+            maas.Functions.FunctionSettings.KustoQueryUriSetting, maas.Functions.FunctionSettings.KustoDatabaseSetting, maas.Functions.FunctionSettings.KeyVaultUriSetting,
+            maas.Functions.FunctionSettings.AnthropicSecretNameSetting, maas.Functions.FunctionSettings.EventHubNamespaceSetting, maas.Functions.FunctionSettings.EventHubNameSetting,
+            maas.Functions.FunctionSettings.CallerRoleSetting, maas.Functions.FunctionSettings.DataExplorerClusterIdSetting, maas.Functions.FunctionSettings.BaselineModelSetting,
+            maas.Functions.FunctionSettings.CallHandlerSourceSetting
         ], FunctionAppSettingRemoval.DeclaredSettingNames));
 
     // ---- every grant is a Role Assignment row ------------------------------------------------------------
@@ -211,7 +211,7 @@ public class DeploySurfaceTests
     public void TheInvokeRoleIsAssignedToYouTheDataFactoryAndTheGateway()
     {
         var holders = DeployManifest.GrantsFor("azure-application-registration", DeployContexts.Create())
-            .Where(grant => grant.Mechanism == GrantMechanisms.AppRole && grant.Role == eve.Providers.FunctionAppRoutes.InvokeRole)
+            .Where(grant => grant.Mechanism == GrantMechanisms.AppRole && grant.Role == maas.Providers.FunctionAppRoutes.InvokeRole)
             .Select(grant => grant.Principal)
             .OrderBy(principal => principal, StringComparer.Ordinal)
             .ToArray();
@@ -251,9 +251,9 @@ public class DeploySurfaceTests
     [Fact]
     public void TheDeployWritesTheSettingNamesTheFunctionsRead()
         => Assert.Equal(
-            new[] { eve.Functions.FunctionSettings.KustoQueryUriSetting, eve.Functions.FunctionSettings.KustoDatabaseSetting, eve.Functions.FunctionSettings.KeyVaultUriSetting,
-                eve.Functions.FunctionSettings.AnthropicSecretNameSetting, eve.Functions.FunctionSettings.CallerRoleSetting, eve.Functions.FunctionSettings.DataExplorerClusterIdSetting,
-                eve.Functions.FunctionSettings.BaselineModelSetting, eve.Functions.FunctionSettings.FoundryEmbeddingsUriSetting },
+            new[] { maas.Functions.FunctionSettings.KustoQueryUriSetting, maas.Functions.FunctionSettings.KustoDatabaseSetting, maas.Functions.FunctionSettings.KeyVaultUriSetting,
+                maas.Functions.FunctionSettings.AnthropicSecretNameSetting, maas.Functions.FunctionSettings.CallerRoleSetting, maas.Functions.FunctionSettings.DataExplorerClusterIdSetting,
+                maas.Functions.FunctionSettings.BaselineModelSetting, maas.Functions.FunctionSettings.FoundryEmbeddingsUriSetting },
             new[] { FunctionAppSettingNames.KustoQueryUri, FunctionAppSettingNames.KustoDatabase, FunctionAppSettingNames.KeyVaultUri, FunctionAppSettingNames.AnthropicSecretName,
                 FunctionAppSettingNames.CallerRole, FunctionAppSettingNames.DataExplorerClusterId, FunctionAppSettingNames.BaselineModel, FunctionAppSettingNames.FoundryEmbeddingsUri });
     // ---- a grant is a grant whoever made it --------------------------------------------------------
@@ -565,15 +565,15 @@ public class DeploySurfaceTests
     [Fact]
     public void TheChunksFooterNamesEveryTier()
         => Assert.Equal("Bronze 1,087 | Silver 640 | Gold 0",
-            eve.Data.ChunkTiers.CountsLine(new Dictionary<string, long> { ["Bronze"] = 1087, ["Silver"] = 640 }));
+            maas.Data.ChunkTiers.CountsLine(new Dictionary<string, long> { ["Bronze"] = 1087, ["Silver"] = 640 }));
 
     // A Silver chunk goes with any turn behind it, and a purge of everyone but some keeps only the Silver chunks wholly theirs.
     [Fact]
     public void ASilverChunkIsPurgedWithAnyTurnBehindIt()
     {
-        Assert.Equal("array_length(set_intersect(TranscriptIds, dynamic([\"t1\"]))) > 0", eve.Purge.PurgeRecordedData.TurnPredicate(eve.Data.EveTables.SilverChunks, "\"t1\""));
-        Assert.Equal("true", eve.Purge.PurgeRecordedData.OtherTurnsPredicate(eve.Data.EveTables.SilverChunks, []));
-        Assert.Contains(eve.Data.EveTables.SilverChunks, eve.Purge.PurgeRecordedData.Transcripts.Tables);
+        Assert.Equal("array_length(set_intersect(TranscriptIds, dynamic([\"t1\"]))) > 0", maas.Purge.PurgeRecordedData.TurnPredicate(maas.Data.EveTables.SilverChunks, "\"t1\""));
+        Assert.Equal("true", maas.Purge.PurgeRecordedData.OtherTurnsPredicate(maas.Data.EveTables.SilverChunks, []));
+        Assert.Contains(maas.Data.EveTables.SilverChunks, maas.Purge.PurgeRecordedData.Transcripts.Tables);
     }
 
     // The audit's own examples say so, and a line that does is never a finding.
@@ -623,11 +623,11 @@ public class DeploySurfaceTests
     [Fact]
     public void A_failing_tests_row_holds_its_name_how_it_ran_and_why()
     {
-        var failed = new TestCaseResult("eve.Tests.B.Fails", TestCaseOutcome.Failed, TimeSpan.FromMilliseconds(12), " Expected 1, got 2 ");
+        var failed = new TestCaseResult("maas.Tests.B.Fails", TestCaseOutcome.Failed, TimeSpan.FromMilliseconds(12), " Expected 1, got 2 ");
 
         string line = TestRunSummary.FailureLine(failed, null).Replace("\r\n", "\n");
 
-        Assert.StartsWith("Test failed: eve.Tests.B.Fails\n", line);
+        Assert.StartsWith("Test failed: maas.Tests.B.Fails\n", line);
         Assert.Contains("Ran: Failed · 12 ms", line);
         Assert.EndsWith("\nExpected 1, got 2", line);
     }
@@ -641,11 +641,11 @@ public class DeploySurfaceTests
         <?xml version="1.0" encoding="utf-8"?>
         <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
           <Results>
-            <UnitTestResult testName="eve.Tests.B.Passes" outcome="Passed" duration="00:00:00.0123000" />
-            <UnitTestResult testName="eve.Tests.A.Passes" outcome="Passed" duration="00:00:01.5000000" />
-            <UnitTestResult testName="eve.Tests.C.IsSkipped" outcome="NotExecuted" duration="00:00:00" />
-            <UnitTestResult testName="eve.Tests.D.Fails(dog: &quot;Rex&quot;)" outcome="Failed" duration="00:00:00.2000000">
-              <Output><ErrorInfo><Message>Assert.Equal() Failure</Message><StackTrace>at eve.Tests.D.Fails</StackTrace></ErrorInfo></Output>
+            <UnitTestResult testName="maas.Tests.B.Passes" outcome="Passed" duration="00:00:00.0123000" />
+            <UnitTestResult testName="maas.Tests.A.Passes" outcome="Passed" duration="00:00:01.5000000" />
+            <UnitTestResult testName="maas.Tests.C.IsSkipped" outcome="NotExecuted" duration="00:00:00" />
+            <UnitTestResult testName="maas.Tests.D.Fails(dog: &quot;Rex&quot;)" outcome="Failed" duration="00:00:00.2000000">
+              <Output><ErrorInfo><Message>Assert.Equal() Failure</Message><StackTrace>at maas.Tests.D.Fails</StackTrace></ErrorInfo></Output>
             </UnitTestResult>
           </Results>
         </TestRun>
@@ -657,9 +657,9 @@ public class DeploySurfaceTests
     {
         var cases = ReadTestResults.Read(Trx);
 
-        Assert.Equal(new[] { "eve.Tests.D.Fails(dog: \"Rex\")", "eve.Tests.C.IsSkipped", "eve.Tests.A.Passes", "eve.Tests.B.Passes" }, cases.Select(c => c.Name));
+        Assert.Equal(new[] { "maas.Tests.D.Fails(dog: \"Rex\")", "maas.Tests.C.IsSkipped", "maas.Tests.A.Passes", "maas.Tests.B.Passes" }, cases.Select(c => c.Name));
         Assert.Equal(new[] { TestCaseOutcome.Failed, TestCaseOutcome.Skipped, TestCaseOutcome.Passed, TestCaseOutcome.Passed }, cases.Select(c => c.Outcome));
-        Assert.Equal("Assert.Equal() Failure" + Environment.NewLine + "at eve.Tests.D.Fails", cases[0].Message);
+        Assert.Equal("Assert.Equal() Failure" + Environment.NewLine + "at maas.Tests.D.Fails", cases[0].Message);
         Assert.Equal(TimeSpan.FromSeconds(1.5), cases[2].Duration);
     }
 
@@ -672,10 +672,10 @@ public class DeploySurfaceTests
 
     // A case as dotnet's console logger prints it when it finishes, so the page can list it before the results file exists.
     [Theory]
-    [InlineData("  Passed eve.Tests.A.Passes [3 ms]", "eve.Tests.A.Passes", TestCaseOutcome.Passed, 3)] // a pass in milliseconds
-    [InlineData("  Failed eve.Tests.D.Fails(dog: \"Rex\") [1 s]", "eve.Tests.D.Fails(dog: \"Rex\")", TestCaseOutcome.Failed, 1000)] // a theory row's failure, in seconds
-    [InlineData("  Skipped eve.Tests.C.IsSkipped [< 1 ms]", "eve.Tests.C.IsSkipped", TestCaseOutcome.Skipped, 0)] // a skip too quick to time
-    [InlineData("  Passed eve.Tests.E.Takes(rows: [1, 2]) [2 m 3 s]", "eve.Tests.E.Takes(rows: [1, 2])", TestCaseOutcome.Passed, 123000)] // brackets in the arguments and minutes in the time
+    [InlineData("  Passed maas.Tests.A.Passes [3 ms]", "maas.Tests.A.Passes", TestCaseOutcome.Passed, 3)] // a pass in milliseconds
+    [InlineData("  Failed maas.Tests.D.Fails(dog: \"Rex\") [1 s]", "maas.Tests.D.Fails(dog: \"Rex\")", TestCaseOutcome.Failed, 1000)] // a theory row's failure, in seconds
+    [InlineData("  Skipped maas.Tests.C.IsSkipped [< 1 ms]", "maas.Tests.C.IsSkipped", TestCaseOutcome.Skipped, 0)] // a skip too quick to time
+    [InlineData("  Passed maas.Tests.E.Takes(rows: [1, 2]) [2 m 3 s]", "maas.Tests.E.Takes(rows: [1, 2])", TestCaseOutcome.Passed, 123000)] // brackets in the arguments and minutes in the time
     public void AFinishedCaseIsReadFromItsConsoleLine(string line, string name, TestCaseOutcome outcome, int milliseconds)
     {
         var result = ReadTestResults.ReadConsoleLine(line);
@@ -708,7 +708,7 @@ public class DeploySurfaceTests
     [InlineData("Checking the function app · 1:02:03", "Checking the function app", "1:02:03")] // over an hour
     [InlineData("Starting the function app…", "Starting the function app…", "")] // no time to take
     public void APopupsTimeStandsByItsSpinner(string text, string words, string time)
-        => Assert.Equal((words, time), eve.Controls.StatusPopupLines.SplitTime(text));
+        => Assert.Equal((words, time), maas.Controls.StatusPopupLines.SplitTime(text));
 
     // A build skips NuGet's online check only when the packages on disk are newer than everything that names them.
     [Theory]
@@ -725,8 +725,8 @@ public class DeploySurfaceTests
 
     // The table shows the class without its namespace and the test with its theory row, split at the last dot before the arguments.
     [Theory]
-    [InlineData("eve.Tests.RunStepTests.ACapStopsTheRun(cap: \"cost\")", "RunStepTests", "ACapStopsTheRun(cap: \"cost\")")] // a theory row
-    [InlineData("eve.Tests.A.B(name: \"x.y\")", "A", "B(name: \"x.y\")")] // a dot inside the arguments
+    [InlineData("maas.Tests.RunStepTests.ACapStopsTheRun(cap: \"cost\")", "RunStepTests", "ACapStopsTheRun(cap: \"cost\")")] // a theory row
+    [InlineData("maas.Tests.A.B(name: \"x.y\")", "A", "B(name: \"x.y\")")] // a dot inside the arguments
     [InlineData("Lonely", "", "Lonely")] // no class at all
     public void ATestNameSplitsIntoClassAndTest(string name, string className, string testName)
         => Assert.Equal((className, testName), new TestCaseResult(name, TestCaseOutcome.Passed, TimeSpan.Zero, string.Empty).Parts);
@@ -736,7 +736,7 @@ public class DeploySurfaceTests
     public void ATestsDescriptionIsTheCommentAboveIt()
     {
         const string source = """
-            namespace eve.Tests;
+            namespace maas.Tests;
 
             // One named equivalence class per row, stated beside it.
             public sealed class AlphaTests
@@ -785,8 +785,8 @@ public class DeploySurfaceTests
             """;
 
         var metadata = ReadTestDescriptions.MetadataFromSource(source, "BetaTests.cs");
-        var row = new TestCaseResult("eve.Tests.BetaTests.ACapStopsTheRun(cap: \"time\")", TestCaseOutcome.Passed, TimeSpan.Zero, string.Empty);
-        var fact = new TestCaseResult("eve.Tests.BetaTests.NoCommentHere", TestCaseOutcome.Failed, TimeSpan.Zero, string.Empty);
+        var row = new TestCaseResult("maas.Tests.BetaTests.ACapStopsTheRun(cap: \"time\")", TestCaseOutcome.Passed, TimeSpan.Zero, string.Empty);
+        var fact = new TestCaseResult("maas.Tests.BetaTests.NoCommentHere", TestCaseOutcome.Failed, TimeSpan.Zero, string.Empty);
 
         Assert.Equal(
             "Why: A cap stops the run when it is reached.\nCase: the clock cap\nWhere: BetaTests.cs, line 7, a theory of 2 rows\nRan: Passed · 0 ms",
@@ -796,8 +796,8 @@ public class DeploySurfaceTests
 
     // A case is looked up by its class and method, without the namespace or a theory row's arguments.
     [Theory]
-    [InlineData("eve.Tests.AlphaTests.ACapStopsTheRun(cap: \"cost\")", "AlphaTests.ACapStopsTheRun")] // a theory row
-    [InlineData("eve.Tests.AlphaTests.NoCommentHere", "AlphaTests.NoCommentHere")] // a fact
+    [InlineData("maas.Tests.AlphaTests.ACapStopsTheRun(cap: \"cost\")", "AlphaTests.ACapStopsTheRun")] // a theory row
+    [InlineData("maas.Tests.AlphaTests.NoCommentHere", "AlphaTests.NoCommentHere")] // a fact
     public void ACaseIsLookedUpByClassAndMethod(string name, string key)
         => Assert.Equal(key, ReadTestDescriptions.KeyOf(new TestCaseResult(name, TestCaseOutcome.Passed, TimeSpan.Zero, string.Empty)));
 

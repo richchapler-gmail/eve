@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // get_citation: the exact exchange behind a memory, asked for on demand and never packed. A chat names the memory by its words as the Packed Prompt
 // gave them, or the Transcript page by its turn; only the asking person's own turns are read. eve-documentation/DECISIONS.md#decision-recall-packs-chunks-not-transcripts

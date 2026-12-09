@@ -1,9 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Purge;
+namespace maas.Purge;
 
 // Backfill on the Governance page: the chosen people's turns sent again through embed_turn, as each Transcript row's Summarize sends one, so a turn from
 // before the summarizer's current rules gets its summaries, chunks and turn summary now. eve-documentation/DECISIONS.md#decision-backfill-is-summarize-for-many-turns
@@ -57,7 +57,7 @@ public static class SummaryBackfill
 
     // "Sent 25 of 25 | Summarized 7 of 25: elapsed 1:12s", the line under the progress bar.
     public static string Progress(int sent, int landed, int total, TimeSpan elapsed)
-        => $"Sent {sent} of {total} | Summarized {landed} of {total}: elapsed {eve.Deploy.DeployRunProgress.ElapsedClock(elapsed)}s";
+        => $"Sent {sent} of {total} | Summarized {landed} of {total}: elapsed {maas.Deploy.DeployRunProgress.ElapsedClock(elapsed)}s";
 
     // The status line, as the status standard writes one: "Backfilling 23 of 312: 1 failed, elapsed 1:41s".
     public static string Status(int sent, int total, int failed, TimeSpan elapsed)
@@ -65,7 +65,7 @@ public static class SummaryBackfill
         var details = new List<string>();
         if (failed > 0)
             details.Add($"{failed} failed");
-        details.Add($"elapsed {eve.Deploy.DeployRunProgress.ElapsedClock(elapsed)}s");
+        details.Add($"elapsed {maas.Deploy.DeployRunProgress.ElapsedClock(elapsed)}s");
         return $"Backfilling {sent} of {total}: {string.Join(", ", details)}";
     }
 }

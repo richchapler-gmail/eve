@@ -2,7 +2,7 @@ using System;
 using System.Threading;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // One run's cancellation, with the token captured once and disposal left to the run that created it: eve-documentation/DECISIONS.md#incident-a-superseded-run-must-cancel-without-disposing.
 // Cancel and IsCancellationRequested stay quiet after disposal, because a disposed run has already stopped.

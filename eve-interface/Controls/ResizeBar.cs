@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A bar dragged up or down to set the height of the pane below it; the pane grows as the bar rises.
 // A control of its own so the next page that needs one sets its Target rather than writing pointer code again.

@@ -2,13 +2,13 @@
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 
-namespace eve;
+namespace maas;
 
 // Enrich's Settings page: the live similarity threshold, packed-turn cap, turns before, Eve weight, rarity bar and pack deviations, and Save.
-// The rules are in eve.Data.RecallSimilarity, RecallPackedTurns, RecallEveWeight, RecallPrecedingTurns and RecallRankSetting.
+// The rules are in maas.Data.RecallSimilarity, RecallPackedTurns, RecallEveWeight, RecallPrecedingTurns and RecallRankSetting.
 public sealed partial class MainWindow
 {
     private RecallSimilarity.Version? _recallSimilarity;

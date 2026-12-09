@@ -1,4 +1,4 @@
-namespace eve.Data;
+namespace maas.Data;
 
 // Who speaks each side of a benchmark's turns, sent with a trial's turn so the packed prompt heads each side with its speaker's name.
 public sealed record SpeakerNames(string User, string Assistant)

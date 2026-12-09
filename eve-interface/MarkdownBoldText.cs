@@ -1,10 +1,10 @@
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 
-namespace eve;
+namespace maas;
 
 // Draws text into a TextBlock with its **bold** markers drawn as bold. An attached property because a TextBlock's inlines cannot be bound.
 public static class MarkdownBoldText

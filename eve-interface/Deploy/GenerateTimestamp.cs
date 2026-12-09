@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The deployment timestamp is pure .NET and identifies a run; it names nothing in Azure or on disk.
 // Its consumers are the deployment state file and the row saying which deployment a held value came from.

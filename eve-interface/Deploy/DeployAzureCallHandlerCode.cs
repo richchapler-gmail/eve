@@ -17,7 +17,7 @@ using Azure.ResourceManager.AppService;
 using Azure.ResourceManager.Resources;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Publishes eve-functions into the Function App the previous step created; a separate step because provisioning and publishing fail for unrelated reasons.
 // It builds from source so the deployed handler always matches the repo, since a carried package would drift silently.

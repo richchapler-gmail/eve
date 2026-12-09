@@ -3,16 +3,16 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Deploy;
-using eve.Import;
+using maas.Data;
+using maas.Deploy;
+using maas.Import;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve;
+namespace maas;
 
 // The Lexicons and Words pages under Parse: the tagging lists this build carries beside what Data Explorer holds, and a sentence tagged by the deployed
-// fnParse. The rules are in eve.Data.LexiconTagging.
+// fnParse. The rules are in maas.Data.LexiconTagging.
 public sealed partial class MainWindow
 {
     private WordListData? _treebank;

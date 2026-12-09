@@ -3,14 +3,14 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Deploy;
-using eve.Test;
+using maas.Deploy;
+using maas.Test;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Management.Deployment;
 
-namespace eve;
+namespace maas;
 
 // The installed eve keeps herself current: on opening and every few minutes she looks for a newer push and offers it, or tests or a deploy still
 // left, on the one bar; its press does that and everything after it.
@@ -31,7 +31,7 @@ public sealed partial class MainWindow
         _updateLookTimer.Tick += async (_, _) =>
         {
             try { await ShowPendingWorkAsync(look: true); }
-            catch (Exception ex) { _log.Warn("Update: the look for a newer build failed: " + ex.Message, eve.Data.LogTypes.Update); }
+            catch (Exception ex) { _log.Warn("Update: the look for a newer build failed: " + ex.Message, maas.Data.LogTypes.Update); }
         };
         _updateLookTimer.Start();
     }
@@ -54,7 +54,7 @@ public sealed partial class MainWindow
         {
             var offer = await DesktopPackage.CheckAsync(root, ChosenUpdateTrack(), CancellationToken.None);
             if (offer.Problem is { } problem)
-                _log.Warn("Update: " + problem, eve.Data.LogTypes.Update);
+                _log.Warn("Update: " + problem, maas.Data.LogTypes.Update);
             else
                 _lastOffer = offer;
         }
@@ -68,7 +68,7 @@ public sealed partial class MainWindow
         if ((updateOnly || _testRunCancellation is not null || _isDeployRunning) && work.Kind != PendingKind.Update)
             work = PendingWork.None;
         if (work != _pendingWork && work.Kind != PendingKind.None)
-            _log.Info($"Update: {work.Title.ToLowerInvariant()} {work.Message}" + (work.Kind == PendingKind.Update ? $", from {_lastOffer?.Branch}; build {runningText} is running." : "."), eve.Data.LogTypes.Update);
+            _log.Info($"Update: {work.Title.ToLowerInvariant()} {work.Message}" + (work.Kind == PendingKind.Update ? $", from {_lastOffer?.Branch}; build {runningText} is running." : "."), maas.Data.LogTypes.Update);
         _pendingWork = work;
         PendingWorkTitle.Text = work.Title;
         PendingWorkMessage.Text = work.Message;
@@ -123,7 +123,7 @@ public sealed partial class MainWindow
         _autoUpdateBuild = null;
         PendingWorkBar.Visibility = Visibility.Collapsed;
         try { await RunUpdateAsync(); }
-        catch (Exception ex) { _log.Error("Update: the update that waited three minutes could not finish: " + ex.Message, eve.Data.LogTypes.Update); }
+        catch (Exception ex) { _log.Error("Update: the update that waited three minutes could not finish: " + ex.Message, maas.Data.LogTypes.Update); }
     }
 
     // One press does what is left and everything after it: a newer build installs and, opened again, tests and deploys; tests that have not passed
@@ -134,7 +134,7 @@ public sealed partial class MainWindow
         if (_pendingWork.Kind == PendingKind.Update && _updatePutOff != _pendingWork.Message)
         {
             _updatePutOff = _pendingWork.Message;
-            _log.Info($"Update: put off {_pendingWork.Message}", eve.Data.LogTypes.Update);
+            _log.Info($"Update: put off {_pendingWork.Message}", maas.Data.LogTypes.Update);
             await ShowPendingWorkAsync(look: false);
             return;
         }
@@ -147,7 +147,7 @@ public sealed partial class MainWindow
                     await RunUpdateAsync();
                     return;
                 case PendingKind.Test:
-                    ShowLogsOf(eve.Data.LogTypes.Test);
+                    ShowLogsOf(maas.Data.LogTypes.Test);
                     if (await RunTestsAsync())
                         await DeployIfChangedAsync();
                     break;
@@ -156,7 +156,7 @@ public sealed partial class MainWindow
                     break;
             }
         }
-        catch (Exception ex) { _log.Error("Update: what the bar offered could not finish: " + ex.Message, eve.Data.LogTypes.Update); }
+        catch (Exception ex) { _log.Error("Update: what the bar offered could not finish: " + ex.Message, maas.Data.LogTypes.Update); }
         await ShowPendingWorkAsync(look: false);
     }
 
@@ -167,7 +167,7 @@ public sealed partial class MainWindow
         _autoUpdateBuild = null;
         PendingWorkBar.Visibility = Visibility.Collapsed;
         try { await RunUpdateAsync(); }
-        catch (Exception ex) { _log.Error("Update: the update pressed now could not finish: " + ex.Message, eve.Data.LogTypes.Update); }
+        catch (Exception ex) { _log.Error("Update: the update pressed now could not finish: " + ex.Message, maas.Data.LogTypes.Update); }
     }
 
     // Closing the bar puts a waiting build off too, so nothing installs behind a bar the owner sent away.
@@ -237,7 +237,7 @@ public sealed partial class MainWindow
     // Update opens Logs on its own lines and updates; a copy already current then tests and deploys what changed, so Update is the one press.
     private async Task RunUpdateAsync()
     {
-        ShowLogsOf(eve.Data.LogTypes.Update);
+        ShowLogsOf(maas.Data.LogTypes.Update);
         try
         {
             if (await UpdateFromRepositoryAsync(sayWhenCurrent: true))
@@ -246,7 +246,7 @@ public sealed partial class MainWindow
                 await ShowPendingWorkAsync(look: false);
             }
         }
-        catch (Exception ex) { _log.Error("Update: the tests or the deploy after it could not start: " + ex.Message, eve.Data.LogTypes.Update); }
+        catch (Exception ex) { _log.Error("Update: the tests or the deploy after it could not start: " + ex.Message, maas.Data.LogTypes.Update); }
     }
 
     // What Update follows is the person's choice, kept for this Windows user, so neither eve nor a round decides between a branch and main.
@@ -333,13 +333,13 @@ public sealed partial class MainWindow
     private void ReportUpdate(string line)
     {
         ReportFooterResult(line);
-        _log.Info(line.StartsWith("Update", StringComparison.Ordinal) ? line : "Update: " + line, eve.Data.LogTypes.Update);
+        _log.Info(line.StartsWith("Update", StringComparison.Ordinal) ? line : "Update: " + line, maas.Data.LogTypes.Update);
     }
 
     private void FailUpdate(int activity, string line)
     {
         FailFooterActivity(activity, line);
-        _log.Error(line.StartsWith("Update", StringComparison.Ordinal) ? line : "Update: " + line, eve.Data.LogTypes.Update);
+        _log.Error(line.StartsWith("Update", StringComparison.Ordinal) ? line : "Update: " + line, maas.Data.LogTypes.Update);
     }
 
     // Installing closes eve, so it waits for a deploy and a test run to finish rather than cutting one off.
@@ -349,7 +349,7 @@ public sealed partial class MainWindow
         while (_isDeployRunning || _testRunCancellation is not null)
             await Task.Delay(TimeSpan.FromSeconds(5));
         UpdateFooterActivity(waiting, $"Installing build {build}; MaaS closes and opens again");
-        _log.Info($"Update: installing build {build}; MaaS closes and opens again.", eve.Data.LogTypes.Update);
+        _log.Info($"Update: installing build {build}; MaaS closes and opens again.", maas.Data.LogTypes.Update);
 
         // Windows starts eve again after the update only for a process that asked before it was shut down.
         RegisterApplicationRestart(null, 0);
@@ -377,7 +377,7 @@ public sealed partial class MainWindow
     // Every Update is narrated into Logs as its own Type, the check on opening as much as a press, so what the footer shows is also what Logs keep.
     private sealed class UpdateLog(MainWindow window, int activity) : IDeployStepLog
     {
-        private void Info(string message) => window._log.Info(message, eve.Data.LogTypes.Update);
+        private void Info(string message) => window._log.Info(message, maas.Data.LogTypes.Update);
 
         // The script's line saying it did not pull or move the clone, kept so Update can say so rather than "current".
         public string? HeldBack { get; private set; }
@@ -389,12 +389,12 @@ public sealed partial class MainWindow
             bool heldBack = DesktopPackage.HeldBack(message);
             if (heldBack)
                 HeldBack = message;
-            Say(message, heldBack ? () => window._log.Warn("Update: " + message.Trim(), eve.Data.LogTypes.Update) : () => Info("Update: " + message.Trim()));
+            Say(message, heldBack ? () => window._log.Warn("Update: " + message.Trim(), maas.Data.LogTypes.Update) : () => Info("Update: " + message.Trim()));
         }
 
         public void Success(string message) => Say(message, () => Info("Update: " + message.Trim()));
 
-        public void Error(string message) => Say(message, () => window._log.Error("Update: " + message.Trim(), eve.Data.LogTypes.Update));
+        public void Error(string message) => Say(message, () => window._log.Error("Update: " + message.Trim(), maas.Data.LogTypes.Update));
 
         private void Say(string message, Action log)
             => window.DispatcherQueue.TryEnqueue(() =>

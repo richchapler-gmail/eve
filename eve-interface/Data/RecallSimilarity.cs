@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Enrich's vector recall threshold, kept as the Heuristics row "recallSimilarity" so it is versioned, explained and
 // read by Enrich on every channel the next turn, with nothing republished.

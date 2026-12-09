@@ -6,7 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Waits for a freshly created site's host name to resolve, polling a response rather than sleeping.
 // Only a name-resolution failure is retried; any HTTP response means the host was reached, and other transport failures throw.

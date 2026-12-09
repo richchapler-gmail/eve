@@ -1,4 +1,4 @@
-namespace eve.Data;
+namespace maas.Data;
 
 // The five stage names a person reads, taken from the eve-prompted page of eve-documentation/eveDiagram.drawio so displays cannot drift from the drawing.
 // A turn passes through five. Display words, not corpus values: LogVocabulary maps old spellings on read.

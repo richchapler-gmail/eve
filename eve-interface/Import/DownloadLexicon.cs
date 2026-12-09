@@ -5,11 +5,11 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Import;
+namespace maas.Import;
 
 // Fetches a lexicon's published source files into the benchmarks folder and converts them, so the lists this build carries can be shown to
 // come from their source unchanged; Import still loads the build's own lists, which Deploy All checks against.

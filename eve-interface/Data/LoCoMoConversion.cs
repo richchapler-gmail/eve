@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // LoCoMo's file rewritten as LongMemEval instances, so it loads into Questions and Conversations by the same import and is replayed by the
 // same history loader. eve-documentation/DECISIONS.md#decision-every-benchmark-shares-one-questions-table-and-one-conversations-table

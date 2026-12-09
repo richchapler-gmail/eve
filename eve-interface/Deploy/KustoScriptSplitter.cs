@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Divides a KQL script into control commands, separate from the step so a test can call it without a deploy step or Kusto client.
 internal static class KustoScriptSplitter

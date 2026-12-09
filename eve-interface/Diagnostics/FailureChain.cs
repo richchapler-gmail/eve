@@ -5,7 +5,7 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Security.Authentication;
 
-namespace eve.Diagnostics;
+namespace maas.Diagnostics;
 
 // What actually went wrong, not what wrapped it, since .NET often puts the reason levels below "see inner exception".
 // Every place that turns an exception into words for a person goes through here: eve-documentation/DECISIONS.md#incident-see-inner-exception-is-not-a-diagnosis.

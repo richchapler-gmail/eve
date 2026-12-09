@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One row in Logs: the record of one thing this system did, whatever did it.
 // See eve-documentation/DECISIONS.md#decision-logs-is-one-table-typed-by-a-row-value.

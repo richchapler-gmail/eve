@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The App Service authentication the function app runs behind, as the authsettingsV2 body the Call Handler step writes and the read-back it compares.
 // A request without a token is answered 401 by the platform; the functions then check the token's role in code.

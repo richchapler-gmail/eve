@@ -1,5 +1,5 @@
-﻿using eve.Providers;
-using eve.Data;
+﻿using maas.Providers;
+using maas.Data;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -11,9 +11,9 @@ using Windows.System;
 using Windows.UI;
 using Windows.ApplicationModel.DataTransfer;
 using Azure.Core;
-using eve.Azure;
-using eve.Deploy;
-using eve.Diagnostics;
+using maas.Azure;
+using maas.Deploy;
+using maas.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -34,7 +34,7 @@ using Windows.Storage;
 using Windows.Storage.Streams;
 using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 
-namespace eve;
+namespace maas;
 
 // What the Deploy tab knows about the stack: the last result file, the live read, local config values and the deploy context.
 public sealed partial class MainWindow

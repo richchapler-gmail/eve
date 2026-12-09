@@ -3,11 +3,11 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 
-namespace eve;
+namespace maas;
 
 // Data's Chunks page: the medallion, every chunk with its tier, newest said first, a page at a time.
 public sealed partial class MainWindow

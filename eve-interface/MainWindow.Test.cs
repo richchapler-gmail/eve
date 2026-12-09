@@ -5,12 +5,12 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Test;
+using maas.Data;
+using maas.Test;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
-namespace eve;
+namespace maas;
 
 // After Update, eve builds and runs the suite as test.ps1 does: its progress on the footer, its outcome and every failure written to Logs as
 // Type test, so the one page shows what ran and why it failed. A build whose tested source differs from the last one run runs on its own at start.

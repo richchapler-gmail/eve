@@ -1,12 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace eve;
+namespace maas;
 
 // One recorded exchange, shaped for the Transcripts tab.
 // The prompt is the row's title, the response and packed prompt sit beneath it, and every other fact is a headed part of the footer.
@@ -161,7 +161,7 @@ public sealed class TranscriptRow
 
     // The kept report in its two halves: what the model was sent in the Packed Prompt box, and why each memory was packed, the times and what
     // failed in the Why box under it.
-    private (string Sent, string NotSent) Halves => eve.Data.PackedPromptReport.Halves(eve.Data.PackedPromptReport.WithoutHeading(PackedPrompt));
+    private (string Sent, string NotSent) Halves => maas.Data.PackedPromptReport.Halves(maas.Data.PackedPromptReport.WithoutHeading(PackedPrompt));
 
     public string PackedPromptDisplay => HasPackedPrompt ? RunReview.PackedMarkdown(Halves.Sent) : PackedPromptEmptyText;
 

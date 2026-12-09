@@ -10,7 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Deploys one embedded ARM template under a stable deployment name and waits for it, for the rows whose resource is declared in a template.
 public static class ArmTemplateDeployment

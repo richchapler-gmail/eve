@@ -5,7 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Keeps live discovery out of tab-load paths: callers get the last completed read and a background refresh.
 public sealed class DeployLiveValueCache

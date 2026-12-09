@@ -1,7 +1,7 @@
-﻿using eve.Data;
+﻿using maas.Data;
 using Xunit;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Evaluations and what the Trials page draws from them: the saved shape, the rules that stop a save, a benchmark question's steps, runs, judgments, the Analysis and a trial's memory.
 public sealed class EvaluationTests
@@ -122,7 +122,7 @@ public sealed class EvaluationTests
         Assert.Contains($"\"memoryType\":\"{word}\"", written);
         Assert.Equal((MemoryParameter?)memoryType, EvaluationJson.Read(written).MemoryType);
         Assert.Equal(word, EvaluationWords.MemoryType(memoryType));
-        Assert.Contains(word, eve.Functions.TurnMemoryTypes.All);
+        Assert.Contains(word, maas.Functions.TurnMemoryTypes.All);
     }
 
     // ---- the rules that stop a save -------------------------------------------------------------------
@@ -1407,7 +1407,7 @@ public sealed class TrialTests
     {
         var row = new TrialRow { TrialId = "tr-2", MemoryType = "persistent", RunNumber = 2, RunId = "run-1", RunOrder = RunOrders.Serial, Status = status, Reason = reason };
 
-        var line = eve.Functions.TrialLogLine.For(row);
+        var line = maas.Functions.TrialLogLine.For(row);
 
         Assert.Equal(level, line?.Level?.ToUpperInvariant());
         Assert.Equal(message, line?.Message);
@@ -1421,7 +1421,7 @@ public sealed class TrialTests
     {
         var row = new TrialStepRow { TrialId = "tr-2", StepNumber = 3, Attempt = 1, Kind = "question", Status = status, Error = status == TrialStepStatuses.Failed ? "Anthropic answered 529 overloaded" : string.Empty };
 
-        Assert.Equal(message, eve.Functions.TrialLogLine.For(row)?.Message);
+        Assert.Equal(message, maas.Functions.TrialLogLine.For(row)?.Message);
     }
 
     // What the owner opened in a queuing run's stand-in, the run and each pass, opens in the written run in its place; a path outside it does not
@@ -1787,12 +1787,12 @@ public sealed class TrialTests
     [Fact]
     public void PurgeUsersTakesOnlyTrialsNoKeptEvaluationHolds()
     {
-        var userTrials = new[] { "tr-aaaaaaaaaaaa-1", "tr-aaaaaaaaaaaa-2", "tr-bbbbbbbbbbbb-1", "tr-cccccccccccc-1" }.Select(eve.Purge.TrialUserNames.TrialIdOf);
+        var userTrials = new[] { "tr-aaaaaaaaaaaa-1", "tr-aaaaaaaaaaaa-2", "tr-bbbbbbbbbbbb-1", "tr-cccccccccccc-1" }.Select(maas.Purge.TrialUserNames.TrialIdOf);
 
         Assert.Equal(new[] { "tr-aaaaaaaaaaaa", "tr-cccccccccccc" }, EvaluationDeletion.UnkeptTrialIds(userTrials, ["tr-bbbbbbbbbbbb"]));
         Assert.Contains("isnull(Evaluation.deletedAt)", EvaluationDeletion.KeptTrialIdsQuery, StringComparison.Ordinal);
         Assert.Equal("Trial users of deleted evaluations: 2 users, 7 turns",
-            eve.Purge.TrialUserNames.UnkeptTrialUsersLabel([new eve.Purge.PurgeUser("tr-aaaaaaaaaaaa-1", "", 3), new eve.Purge.PurgeUser("tr-cccccccccccc-1", "", 4)]));
+            maas.Purge.TrialUserNames.UnkeptTrialUsersLabel([new maas.Purge.PurgeUser("tr-aaaaaaaaaaaa-1", "", 3), new maas.Purge.PurgeUser("tr-cccccccccccc-1", "", 4)]));
     }
 
     // Every benchmark a set names has a short reference for its box on Benchmarks.
@@ -2032,7 +2032,7 @@ public sealed class TrialTests
     [InlineData(TrialStatuses.Succeeded, new[] { TrialStatuses.Succeeded, TrialStatuses.Succeeded }, 0, "SUCCEEDED")] // every memory done
     [InlineData(TrialStatuses.Succeeded, new[] { TrialStatuses.Succeeded }, 1, "SUCCEEDED")] // a finished run that played one memory is not waiting on the other
     public void ARunsBadgeIsReadFromItsTrialsByTheSharedRule(string runStatus, string[] trials, int notYetStarted, string word)
-        => Assert.Equal(word, eve.Controls.TrialBadges.Word(eve.Controls.TrialBadges.Run(runStatus, trials, notYetStarted)));
+        => Assert.Equal(word, maas.Controls.TrialBadges.Word(maas.Controls.TrialBadges.Run(runStatus, trials, notYetStarted)));
 
     // A pass counts the benchmark's yes over the answers it judged, as the studies do; an answer not yet judged is not counted either way.
     [Fact]
@@ -2710,7 +2710,7 @@ public sealed class TrialTests
     [InlineData("Packed Prompt\nwhich dog?\n\nSelection #1", "which dog?\n\nSelection #1")] // the saved report, heading first
     [InlineData("Packed Prompt about dogs", "Packed Prompt about dogs")] // the words alone, not a heading line
     public void A_saved_packed_prompt_is_shown_without_its_heading(string saved, string shown)
-        => Assert.Equal(shown, eve.Data.PackedPromptReport.WithoutHeading(saved));
+        => Assert.Equal(shown, maas.Data.PackedPromptReport.WithoutHeading(saved));
 
     // A v8 packed prompt's table is drawn a row to a line, headed as the rows of a v7 prompt were.
     [Fact]
@@ -3160,7 +3160,7 @@ public sealed class TrialTests
     [InlineData(TrialStatuses.Running, new[] { TrialStatuses.Succeeded }, 1, "QUEUED: 1 · SUCCEEDED: 1")] // a memory not yet written counts as queued
     [InlineData(TrialStatuses.Succeeded, new[] { TrialStatuses.Succeeded, TrialStatuses.Succeeded }, 0, "SUCCEEDED")] // all alike: one word, no count
     public void AParentsBadgeCountsEachStateBeneathIt(string runStatus, string[] trials, int notYetStarted, string text)
-        => Assert.Equal(text, eve.Controls.TrialBadges.RunText(runStatus, trials, notYetStarted));
+        => Assert.Equal(text, maas.Controls.TrialBadges.RunText(runStatus, trials, notYetStarted));
 
     // A finished run lasts from its first start to its last end, and one still going lasts until now.
     [Fact]

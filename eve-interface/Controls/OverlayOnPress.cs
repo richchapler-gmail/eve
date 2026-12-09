@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A box that, pressed, shows its whole text over itself, as wide as it and as tall as the text needs up to most of the window, and closes on a
 // press outside; nothing on the page moves. Set on the box in XAML with the text it holds.

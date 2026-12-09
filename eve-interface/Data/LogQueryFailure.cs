@@ -1,7 +1,7 @@
 using System;
-using eve.Diagnostics;
+using maas.Diagnostics;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // What a failed Logs read says, in a form the tab can show a reader: the banner takes the short form and the row keeps the long one.
 // See eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.

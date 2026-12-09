@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // What the Prepare function answers, read by both channels from one file; Detail is what a person is shown, Evidence what the service answered, for logs only.
 // eve-documentation/DECISIONS.md#decision-what-every-channel-does-runs-once-in-the-function-app

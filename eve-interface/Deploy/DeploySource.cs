@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // What Deploy All publishes, as one fingerprint, so a build knows whether Azure already runs it: eve-documentation/DECISIONS.md#decision-a-build-deploys-itself-when-what-it-publishes-changed
 internal static class DeploySource

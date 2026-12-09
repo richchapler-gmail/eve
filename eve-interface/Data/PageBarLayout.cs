@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Apart from the panel so the bar's rule can be tested without a window: actions from the left edge, filters to the right edge,
 // and when the two meet the filters give way rather than covering a button. eve-documentation/DECISIONS.md#decision-buttons-left-filters-right

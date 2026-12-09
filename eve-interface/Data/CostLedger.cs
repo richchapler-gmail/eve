@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Prices a set of calls against the rate table for the Cost tab: today, this month, by model and by caller, plus the calls newest first.
 // Not TokenLedger, which accumulates one approach's tokens within one turn; this reads the persisted Costs table across every turn.

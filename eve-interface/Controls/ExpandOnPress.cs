@@ -2,7 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A text one line tall until pressed, then as many lines as it needs, and one again when pressed again, set on a TextBlock in XAML.
 // Pressing reaches it even where its text can be selected, since selection handles the press first.

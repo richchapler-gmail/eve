@@ -2,11 +2,11 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Import;
+namespace maas.Import;
 
 // A downloaded lexicon's converted list, Wiktionary's or Brown's, loaded the benchmarks' way, uploaded and ingested in bulk, since the build
 // does not carry it; through staging, so fnParse never reads half a list.

@@ -6,11 +6,11 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Data;
-using eve.Providers;
+using maas.Data;
+using maas.Providers;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The trial job in Data Factory: started from the Evaluations tab with a trial id, it calls evaluate-start-trial until ready, then evaluate-run-step once per step until the trial is done.
 // It carries no trigger: a trial is started by a person. eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time

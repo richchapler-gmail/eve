@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Labels for expanded dependency details and dependent pills: details use Resource Type, while pills prefer actual names.
 // Separate from DeployStepRow, a WinUI type the test project cannot link.

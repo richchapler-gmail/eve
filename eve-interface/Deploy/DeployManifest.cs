@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Reads deploy-manifest.json and hands the deploy engine what it declares: every Deploy row with its place, title and edges, every resource's checked settings, and every grant.
 // Create bodies stay typed C#, and the tests hold the two together.
@@ -142,18 +142,18 @@ public static class DeployManifest
             role);
     }
 
-    private static global::eve.Data.ModelCatalog? _catalog;
+    private static global::maas.Data.ModelCatalog? _catalog;
 
     // The models Eve may run on and the default family, read once; the reader is shared with the harness, which has no manifest engine.
-    public static global::eve.Data.ModelCatalog Catalog()
+    public static global::maas.Data.ModelCatalog Catalog()
     {
         lock (Gate)
         {
-            return _catalog ??= global::eve.Data.ModelCatalog.Read(Document.RootElement, FileName);
+            return _catalog ??= global::maas.Data.ModelCatalog.Read(Document.RootElement, FileName);
         }
     }
 
-    public static IReadOnlyList<global::eve.Data.CatalogModel> CatalogModels() => Catalog().Models;
+    public static IReadOnlyList<global::maas.Data.CatalogModel> CatalogModels() => Catalog().Models;
 
     // The manifest as it is on disk, for the Manifest window that shows it raw.
     public static string RawText() => ReadFile();

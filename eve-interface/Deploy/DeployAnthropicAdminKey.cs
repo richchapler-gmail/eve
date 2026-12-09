@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The Anthropic Admin API key the costs pipeline reads at run time to ask for Anthropic's cost report; a person puts it in the vault and this step only verifies it.
 // Optional: without it the Azure half of the capture still runs, so an unset key is a state the row reports, not a failed deploy.

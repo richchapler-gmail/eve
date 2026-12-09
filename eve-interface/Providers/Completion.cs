@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // What a turn's caller reads of it: one Submit, its answer and what it cost.
 

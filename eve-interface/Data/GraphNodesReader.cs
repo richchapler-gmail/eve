@@ -5,9 +5,9 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Diagnostics;
+using maas.Diagnostics;
 
-namespace eve.Data;
+namespace maas.Data;
 
 public sealed record GraphNodeSummary(
     string Name,

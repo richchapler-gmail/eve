@@ -9,7 +9,7 @@ using Azure.Core;
 using Azure.Messaging.EventHubs;
 using Azure.Messaging.EventHubs.Producer;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // send_event, private: the one way a record reaches the records hub, compiled into the desktop and the function app alike, each sending under
 // its own identity and never a key. Data Explorer routes each record by its RecordKind:

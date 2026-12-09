@@ -1,6 +1,6 @@
 using System;
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 public enum PendingKind { None, Update, Test, Deploy }
 

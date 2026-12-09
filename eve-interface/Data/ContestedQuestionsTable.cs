@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A question's latest contest row, the one that stands.
 public sealed record ContestStanding(string Source, string QuestionId, bool Contested, string By, string Because, string Reference, DateTimeOffset At);

@@ -2,9 +2,9 @@ using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Guards your access to the Foundry account, granted by the Role Assignment You Foundry row, asserting on the requests sent rather than on source text.
 // Without the grant fnEmbed refuses the embeddings your graph and recall queries ask for, on a deployment that reports success.
@@ -155,8 +155,8 @@ public sealed class SignedInUserAccessTests
             ? new HttpResponseMessage(photoStatus) { Content = new ByteArrayContent(photo ?? []) }
             : RecordingHandler.Json(meStatus, meJson));
 
-    private static Task<eve.Azure.SignedInPerson?> ReadPerson(RecordingHandler handler, string? fallback = "rich@example.com")
-        => eve.Azure.ReadSignedInPerson.RunAsync(new JwtCredential(new System.Text.Json.Nodes.JsonObject()), new HttpClient(handler), fallback);
+    private static Task<maas.Azure.SignedInPerson?> ReadPerson(RecordingHandler handler, string? fallback = "rich@example.com")
+        => maas.Azure.ReadSignedInPerson.RunAsync(new JwtCredential(new System.Text.Json.Nodes.JsonObject()), new HttpClient(handler), fallback);
 
     // The header shows the name, address and photo Graph returns, read from /me and nowhere else.
     [Fact]

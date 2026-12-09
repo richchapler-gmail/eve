@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 public static class DeployStepManifest
 {

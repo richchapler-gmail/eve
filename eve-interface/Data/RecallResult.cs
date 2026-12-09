@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // What a transcript recall found and how, apart from the store that runs it so the transcript arm's composition links without a network.
 public sealed record RecallEvidence(

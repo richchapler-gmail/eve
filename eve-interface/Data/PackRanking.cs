@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One prompt word's best match in a past turn, as RankTurns scored it, and the pair that matched, "Noun>Noun" or "Location>Sentence".
 public sealed record TermScore(string Word, double Similarity, string Match)
@@ -36,7 +36,7 @@ public sealed record PackRanking(IReadOnlyList<TermScore> Terms, int Hits, int W
     public bool IsHit(TermScore term) => term.Similarity >= Bar;
 
     // How RankTurns ranked one turn it returned, wherever a turn is drawn; none from an fnPack that sent no words.
-    public static PackRanking? Of(eve.Providers.PackedTurn turn, double bar)
+    public static PackRanking? Of(maas.Providers.PackedTurn turn, double bar)
         => turn.Terms.Count > 0
             ? new PackRanking(turn.Terms, turn.Hits ?? turn.Terms.Count(term => term.Similarity >= bar), 0, turn.SentenceSimilarity, bar) { WordSum = turn.WordSum }
             : null;

@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 
 
-namespace eve.Test;
+namespace maas.Test;
 
 // What `dotnet test` reported, read from its summary line, so the Test page can say how many ran and failed rather than only an exit code.
 public sealed partial record TestRunSummary(int Total, int Failed, int Passed, int Skipped)

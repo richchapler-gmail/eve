@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One past turn as enrich_prompt weighed it: packed, the turn before one, cut by the cap, or not picked, and in plain words why.
 public sealed record PackCandidate(

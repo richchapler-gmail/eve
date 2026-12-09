@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A word's latest exclusion row, the one that stands: out of the graph, or brought back.
 public sealed record ExcludedWord(string Word, bool Excluded, string By, string Because, DateTimeOffset At);

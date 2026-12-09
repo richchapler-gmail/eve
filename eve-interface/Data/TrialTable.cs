@@ -6,9 +6,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using static eve.Data.KustoText;
+using static maas.Data.KustoText;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The text sent to Trials and TrialSteps and the reading of what comes back; both tables are append-only and read latest-row-wins.
 // Column order is the table's, because .set-or-append matches positionally.

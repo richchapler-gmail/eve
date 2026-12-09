@@ -9,10 +9,10 @@ using System.Threading.Tasks;
 using Azure.Core;
 using Azure.Identity;
 using Azure.Identity.Broker;
-using eve.Deploy;
+using maas.Deploy;
 using Windows.Storage;
 
-namespace eve.Azure;
+namespace maas.Azure;
 
 public sealed class AzureAuthService
 {

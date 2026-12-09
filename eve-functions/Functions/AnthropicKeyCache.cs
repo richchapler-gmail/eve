@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // The Anthropic key, read from Key Vault per warm worker, re-read on demand and once it is older than MaxAge, so a rotated key is picked up even while the old one still works.
 // eve-documentation/DECISIONS.md#decision-the-anthropic-key-is-reread-on-a-timer-not-only-on-refusal

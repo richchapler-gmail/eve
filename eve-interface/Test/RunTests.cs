@@ -7,9 +7,9 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Test;
+namespace maas.Test;
 
 // test.ps1's work, run after Update on a new build: build eve-functions and eve-tests, run the suite, and report each case as it finishes.
 // eve-interface is not rebuilt, because the app pressing Run is that build. eve-documentation/DECISIONS.md#decision-test-runs-the-suite-test-ps1-runs

@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using System.Net.Http;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // Where fnGenerate, enrich_prompt, Transcribe and Prepare answer in the function app, and the token audience every caller asks for.
 // The item segment keeps each item's routes apart in one app; Prepare is its own item, called by both channels.
@@ -78,7 +78,7 @@ public static class FunctionAppRoutes
     public static void NameSource(HttpRequestMessage request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        request.Headers.TryAddWithoutValidation(SourceHeader, eve.Diagnostics.AppLog.CurrentSource);
+        request.Headers.TryAddWithoutValidation(SourceHeader, maas.Diagnostics.AppLog.CurrentSource);
     }
 
     // Every call the desktop makes to the function app: a JSON POST with the caller's token and its source named, built once for all of them.

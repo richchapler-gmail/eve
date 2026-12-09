@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using static eve.Data.KustoText;
+using static maas.Data.KustoText;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One state of one run: what was played, by whom and when, how many passes, how it ended, and the note on why its passes differ.
 public sealed record RunRow

@@ -5,7 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One LongMemEval question as a question set sees it: its id and the stratum it is dealt from.
 public sealed record LongMemEvalQuestionKey(string QuestionId, string QuestionType, bool IsAbstention)

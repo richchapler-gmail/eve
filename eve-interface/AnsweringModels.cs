@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace eve;
+namespace maas;
 
 // No model is compiled in: a seat names a family in deploy-manifest.json's models, and the baseline is the catalog's default family's newest model.
 // See eve-documentation/DECISIONS.md#decision-the-model-catalog-declares-the-choices-and-their-prices.

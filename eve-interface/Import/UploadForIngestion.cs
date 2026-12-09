@@ -6,11 +6,11 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Import;
+namespace maas.Import;
 
 // A file on this machine put into the cluster's own temporary storage, so the cluster can bulk-ingest it with no storage account of ours.
 // The cluster lends a signed container and empties it itself; the returned address carries that signature and must never be logged.

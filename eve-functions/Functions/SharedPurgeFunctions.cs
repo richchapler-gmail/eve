@@ -3,9 +3,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
-using eve.Providers;
+using maas.Providers;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // The shared purge functions' HTTP entry points, one per kind of record, called by the desktop as the signed-in person.
 public sealed class SharedPurgeFunctions

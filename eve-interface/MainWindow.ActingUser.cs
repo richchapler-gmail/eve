@@ -1,14 +1,14 @@
 ﻿using System;
 using System.Linq;
 using System.Threading.Tasks;
-using eve.Purge;
-using eve.Data;
+using maas.Purge;
+using maas.Data;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
-namespace eve;
+namespace maas;
 
 // Whose memory the next turn reads and writes, named under the signed-in person in the header when it is someone else, and changed from the name's menu.
 public sealed partial class MainWindow

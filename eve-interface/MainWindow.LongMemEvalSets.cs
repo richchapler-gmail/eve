@@ -7,15 +7,15 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Diagnostics;
-using eve.Deploy;
-using eve.Import;
-using eve.Purge;
+using maas.Data;
+using maas.Diagnostics;
+using maas.Deploy;
+using maas.Import;
+using maas.Purge;
 using Microsoft.UI.Xaml;
 using Windows.Storage;
 
-namespace eve;
+namespace maas;
 
 // The top of the Questions tab: each LongMemEval set as Hugging Face serves it, as the chosen folder holds it and as Data Explorer holds it,
 // with a person choosing when to download and when to import. eve-documentation/DECISIONS.md#decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions

@@ -3,7 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // A step as the Deploy tab shows it: the work is the inner step's, and the title, resource type, description and edges are the manifest's.
 // eve-documentation/DECISIONS.md#decision-the-deploy-manifest-declares-every-row

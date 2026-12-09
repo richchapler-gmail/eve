@@ -1,7 +1,7 @@
 using Azure.Core;
-using eve.Azure;
+using maas.Azure;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // How often the token cache consults the credential it wraps, and when it must not answer from memory.
 public sealed class TokenCachingTests

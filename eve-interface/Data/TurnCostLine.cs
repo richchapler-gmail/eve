@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The chat bubble's Cost line under Deliver: this turn's model calls, said as unpriced rather than $0 when no rate is known.
 public static class TurnCostLine

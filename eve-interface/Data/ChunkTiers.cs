@@ -2,7 +2,7 @@
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The Chunks page's medallion: every chunk with its tier, Bronze as each turn made it and Silver as ChunkFolding folded it, read as one list,
 // newest said first; Gold, confirmed by the person, comes with confirming.

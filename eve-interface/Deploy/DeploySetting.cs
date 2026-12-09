@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // A value the running app needs, shown as an editable field on the resource that produces it.
 // Seeded from the last deployment, editable by hand, and overwritten by the next deployment.

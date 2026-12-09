@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Diagnostics;
+using maas.Diagnostics;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Ships narration to the Logs table over the Kusto connection.
 // It uses KustoStore purely as the connection, as CostStore does, for the shared auth, retry and 403 hint.

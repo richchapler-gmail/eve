@@ -1,10 +1,10 @@
-﻿using eve.Data;
-using eve.Providers;
-using eve.Deploy;
+﻿using maas.Data;
+using maas.Providers;
+using maas.Deploy;
 using System;
 using System.Linq;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // The model seats: one choice per catalog family, the default family first, a family resolving to its newest model,
 // a remembered exact id read as its family, and a remembered id no family covers named rather than moved.
@@ -132,7 +132,7 @@ public sealed class PerStageModelTests
     [Theory]
     [InlineData("  Opus  ", "claude-opus-5-5")] // a family, as the seat now stores it
     public void ACallWithAChoiceSendsItsFamilysNewestModel(string chosen, string sent)
-        => Assert.Equal(sent, ModelSelectionStore.ModelForTurn(eve.Deploy.DeployManifest.Catalog(), chosen));
+        => Assert.Equal(sent, ModelSelectionStore.ModelForTurn(maas.Deploy.DeployManifest.Catalog(), chosen));
 
     // Choosing the judge's model changes only the judge, so one call's choice never leaks into another's.
     [Fact]

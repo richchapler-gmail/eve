@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The key is issued by Anthropic's console, so a person puts it in the vault and this step only verifies it is present, enabled and unexpired.
 // The value is never read: ARM exposes only the secret's attributes, so there is no field to leak.

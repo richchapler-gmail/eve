@@ -3,12 +3,12 @@ using System.Linq;
 using System.Text.Json;
 using System;
 using Xunit;
-using eve.Data;
-using eve.Deploy;
-using eve.Import;
-using eve.Purge;
+using maas.Data;
+using maas.Deploy;
+using maas.Import;
+using maas.Purge;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output)
 {

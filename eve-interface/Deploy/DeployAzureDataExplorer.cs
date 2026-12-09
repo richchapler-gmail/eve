@@ -11,10 +11,10 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Data;
+using maas.Data;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The Azure Data Explorer cluster that holds Eve's Kusto database.
 // eve-documentation/DECISIONS.md#decision-the-data-explorer-row-confirms-every-point-it-sets

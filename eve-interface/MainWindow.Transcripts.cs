@@ -1,5 +1,5 @@
-﻿using eve.Providers;
-using eve.Data;
+﻿using maas.Providers;
+using maas.Data;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -11,8 +11,8 @@ using Windows.System;
 using Windows.UI;
 using Windows.ApplicationModel.DataTransfer;
 using Azure.Core;
-using eve.Azure;
-using eve.Diagnostics;
+using maas.Azure;
+using maas.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -33,7 +33,7 @@ using Windows.Storage;
 using Windows.Storage.Streams;
 using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 
-namespace eve;
+namespace maas;
 
 // The Transcripts tab: search, paging, auto refresh and copy of recorded turns, and copying the current chat as a transcript.
 public sealed partial class MainWindow

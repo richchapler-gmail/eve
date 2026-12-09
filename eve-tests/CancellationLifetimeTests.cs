@@ -2,10 +2,10 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Deploy;
+using maas.Deploy;
 using Xunit;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Covers cancellation lifetime behavior when a run is superseded.
 // See eve-documentation/DECISIONS.md#incident-a-superseded-run-must-cancel-without-disposing.

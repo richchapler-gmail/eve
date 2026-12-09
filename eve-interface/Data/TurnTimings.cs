@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One stage or step of a turn, placed on the turn's clock: StartMs from the moment the prompt was complete, Ms its own length.
 // Stages that overlap overlap here too, which is how parallel work shows as saved time rather than vanishing into a total.
@@ -78,15 +78,15 @@ public sealed class TurnTimings
 
     // Enrich's steps are timed by its own clock, from its own start, so they are placed from where the call began;
     // whatever the call took beyond the function's own total is one span after them, so the hop is not lost.
-    public void AddEnrichSteps(long enrichStartMs, eve.Providers.Enrichment? enrichment)
+    public void AddEnrichSteps(long enrichStartMs, maas.Providers.Enrichment? enrichment)
     {
         if (enrichment is not null)
             AddEnrichSteps(enrichStartMs, enrichment.Steps, enrichment.FunctionMilliseconds, enrichment.RoundTrip);
     }
 
-    public void AddEnrichSteps(long enrichStartMs, IEnumerable<eve.Providers.EnrichStep> steps, long? functionMs, TimeSpan roundTrip)
+    public void AddEnrichSteps(long enrichStartMs, IEnumerable<maas.Providers.EnrichStep> steps, long? functionMs, TimeSpan roundTrip)
     {
-        foreach (var step in steps ?? Array.Empty<eve.Providers.EnrichStep>())
+        foreach (var step in steps ?? Array.Empty<maas.Providers.EnrichStep>())
         {
             if (step.Milliseconds is not { } ms)
                 continue;

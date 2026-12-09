@@ -3,10 +3,10 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 
-namespace eve;
+namespace maas;
 
 // Data's Cache page: what the embedding cache holds, and check_cache asked of any text through the same function enrich_prompt calls.
 // eve-documentation/DECISIONS.md#decision-one-embedding-cache-for-every-text

@@ -2,11 +2,11 @@
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Import;
+namespace maas.Import;
 
 // Runs an asynchronous Data Explorer command, a bulk ingest or a set-or-replace over one, and waits for its operation to finish.
 // It answers at once with an operation id, so a long load is never cut off by the request's own timeout or resent by a retry.

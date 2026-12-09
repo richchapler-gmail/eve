@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The common Type every benchmark's question is given beside its own category, so a question set can draw by Type across benchmarks. The five are
 // LongMemEval's five memory abilities, the field's most cited list.

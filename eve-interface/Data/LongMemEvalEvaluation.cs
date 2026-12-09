@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // An evaluation made from LongMemEval questions drawn at random, from one set and optionally one type: it names them by the benchmark's ids and carries no steps,
 // because the questions and their histories are the benchmark's. eve-documentation/DECISIONS.md#decision-evaluations-are-data-made-in-the-app

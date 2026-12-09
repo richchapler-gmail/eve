@@ -1,11 +1,11 @@
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // get_citation's HTTP entry point, on the route Eve MCP's tool calls; anonymous at the host because Easy Auth validates the token and CheckCaller refuses the rest.
 public sealed class GetCitationFunctions
@@ -23,7 +23,7 @@ public sealed class GetCitationFunctions
 
     [Function(Citations.FunctionName)]
     public Task<IActionResult> GetCitationAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = eve.Providers.FunctionAppRoutes.FunctionsItem + "/" + Citations.FunctionName + "/invoke")] HttpRequest request,
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + Citations.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, Citations.FunctionName,
             (body, token) => _getCitation.CiteAsync(body, token),

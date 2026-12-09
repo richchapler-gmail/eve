@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 
-namespace eve;
+namespace maas;
 
 // The Exclusions page under Parse: the stop list fnParse reads, each word with who put it there and why, and the build's proposals beside it.
-// The rules are in eve.Data.ExcludedWordsTable.
+// The rules are in maas.Data.ExcludedWordsTable.
 public sealed partial class MainWindow
 {
     private IReadOnlyList<ExcludedWord> _excluded = [];

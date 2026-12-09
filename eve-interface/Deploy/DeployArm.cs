@@ -9,7 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The one place the deploy engine talks to ARM over raw HTTP, for what ArmClient has no surface for.
 // The credential half lives in DeployArmCredential because eve-tests is net8.0 with no Azure SDK; callers still decide what a response means.

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // How many turns before each packed turn are packed with it, kept as the Heuristics row "recallPrecedingTurns" in its Threshold column, so
 // Enrich and RankTurns read it on the next turn with nothing republished.

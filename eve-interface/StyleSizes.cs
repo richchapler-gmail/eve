@@ -1,6 +1,6 @@
 ﻿using Microsoft.UI.Xaml;
 
-namespace eve;
+namespace maas;
 
 // The named font sizes of Styles.xaml, read from the one place they are set, so code draws on the same eight sizes as the pages.
 public static class StyleSizes

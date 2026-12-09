@@ -1,4 +1,4 @@
-﻿namespace eve;
+﻿namespace maas;
 
 // The tab identity as one enum, so invalid states are unrepresentable and adding a tab is one member and one visual row.
 // Declaration order is not the strip order - Deploy and Configure are drawn first - and only the last three members are pinned, by CostLedgerTests.

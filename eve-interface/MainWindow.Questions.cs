@@ -4,14 +4,14 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace eve;
+namespace maas;
 
 // The Questions page: one set's loaded questions, each with its contest, narrowed by contest and by a word; a question expands to contest it.
 public sealed partial class MainWindow

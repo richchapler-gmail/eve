@@ -4,14 +4,14 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using eve.Controls;
+using maas.Controls;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // What a row knows about its resource without asking Azure: it holds a value, knows there is none, or has no record because the step is an action.
 // Held and known-absent are different facts, and a value we hold is never reported as unknown.

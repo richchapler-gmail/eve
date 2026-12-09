@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Which stage runs a heuristic: one table holds every stage's, and the Stage column keeps them apart.
 // The table's Learn rows are left unread: eve-documentation/DECISIONS.md#decision-learn-is-buried-until-it-comes-back-with-a-purpose

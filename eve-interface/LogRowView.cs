@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using eve.Diagnostics;
+using maas.Diagnostics;
 
-namespace eve;
+namespace maas;
 
 // What the Logs tab draws and what Copy writes, decided here without a window so a test can make both decisions.
 public static class LogRowView

@@ -4,10 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using eve.Data;
+using maas.Data;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // What the embedded eve-graph-schema.kql declares, read out of the script so Data Explorer's table and function rows are built from it.
 // The schema lives in a .kql file so it is reviewed as a schema; nothing here applies it.

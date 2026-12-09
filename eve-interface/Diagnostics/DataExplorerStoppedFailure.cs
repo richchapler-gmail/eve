@@ -2,7 +2,7 @@ using System;
 using System.Net.Http;
 using System.Net.Sockets;
 
-namespace eve.Diagnostics;
+namespace maas.Diagnostics;
 
 // The one place that decides a Data Explorer failure means the cluster is stopped rather than broken or offline.
 // eve-documentation/DECISIONS.md#platform-a-stopped-data-explorer-cluster-does-not-resolve

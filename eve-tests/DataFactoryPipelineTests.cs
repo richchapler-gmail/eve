@@ -9,10 +9,10 @@ using System.Threading;
 using System;
 using Azure.Core;
 using Xunit;
-using eve.Data;
-using eve.Deploy;
+using maas.Data;
+using maas.Deploy;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // A command names its linked service on the activity, so the read-back reads a blank one as missing.
 public sealed class ConnectionCheckDriftTests

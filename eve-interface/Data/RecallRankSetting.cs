@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One recall number kept as a Heuristics row in its Threshold column, read by Enrich on the next turn; the shape the rarity bar and the
 // pack deviations share, so a third such setting is an instance rather than a class.

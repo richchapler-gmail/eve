@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A set's instances file read a question at a time and cut into chunks small enough to upload and ingest on their own, so a set of any size is
 // loaded a chunk at a time and its questions are playable as each chunk lands.

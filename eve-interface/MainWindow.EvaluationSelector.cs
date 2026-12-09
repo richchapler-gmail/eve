@@ -4,14 +4,14 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Providers;
+using maas.Data;
+using maas.Providers;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI;
 
-namespace eve;
+namespace maas;
 
 // The side bar's Evaluations group: its first row chooses the evaluation, and Responses, Runs and Enrichment below it work on that one.
 // The choice is kept across pages and restarts.

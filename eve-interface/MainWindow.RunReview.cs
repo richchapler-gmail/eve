@@ -4,13 +4,13 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace eve;
+namespace maas;
 
 // History, Run and Conversation: each opened by a press rather than a box expanding.
 public sealed partial class MainWindow
@@ -566,7 +566,7 @@ public sealed partial class MainWindow
                 HistoryStatusTextBlock.Text = $"Deleting {name}: {description}…";
                 await _graphStore.ExecuteCommandAsync(command, CancellationToken.None).ConfigureAwait(true);
             }
-            await PurgeUnkeptRunsAsync(line => HistoryStatusTextBlock.Text = line, eve.Purge.PurgeRecordedData.UserGroups).ConfigureAwait(true);
+            await PurgeUnkeptRunsAsync(line => HistoryStatusTextBlock.Text = line, maas.Purge.PurgeRecordedData.UserGroups).ConfigureAwait(true);
             _log.Info($"Deleted run {run.Run.RunId} of {card.Evaluation.Id}.");
         }
         catch (Exception exception)

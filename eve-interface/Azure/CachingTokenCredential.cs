@@ -4,7 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
 
-namespace eve.Azure;
+namespace maas.Azure;
 
 // Holds an access token in memory until it is close to expiring, so a per-request caller pays for the fetch once.
 // A failed fetch propagates unchanged, because swallowing an auth failure would turn an unauthorized deployment into an empty result.

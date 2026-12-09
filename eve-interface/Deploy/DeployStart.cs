@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Whether a deployment may be started at all, and what to say when it may not.
 // It lives here rather than in the window so the rule can be tested without a UI thread.

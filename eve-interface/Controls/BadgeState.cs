@@ -1,4 +1,4 @@
-namespace eve.Controls;
+namespace maas.Controls;
 
 // Every state anything in this app badges, in one enum because the badge is one control and needs one mapping.
 public enum BadgeState

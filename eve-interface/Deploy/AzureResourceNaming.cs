@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Records Azure naming rules per resource type, because Azure has no single naming convention and an illegal name should fail here rather than at create time.
 // The rules are enforced in one place instead of being re-sanitised or assumed at individual call sites.

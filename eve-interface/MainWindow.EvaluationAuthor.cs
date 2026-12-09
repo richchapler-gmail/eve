@@ -4,14 +4,14 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace eve;
+namespace maas;
 
 // Trials under Evaluations: one evaluation at a time, its trials to check and run, each opening to its questions, sessions, conversations and turns.
 // The list of evaluations collapses beside it; runs are read under Runs.
@@ -156,7 +156,7 @@ public sealed partial class MainWindow
     // One run of an evaluation as the card draws it: its trials, its questions with each trial's answer, and each trial's spend, answers and judge apart.
     // Record is the run's own latest row in Runs, null for a run played before that table.
     private sealed record AuthorRun(RunSummary Run, IReadOnlyList<RunQuestion> Questions, IReadOnlyDictionary<string, (decimal Answers, decimal Judge)> Spent, RunRow? Record = null,
-        IReadOnlyDictionary<string, eve.Data.TrialStepRow[]>? Steps = null)
+        IReadOnlyDictionary<string, maas.Data.TrialStepRow[]>? Steps = null)
     {
         // Each question user's whole history in estimated tokens, what full context would have sent; empty until read.
         public IReadOnlyDictionary<string, int> HistoryTokens { get; init; } = new Dictionary<string, int>();
@@ -166,8 +166,8 @@ public sealed partial class MainWindow
             => Questions.SelectMany(question => question.Answers.Select(answer => (answer.BenchmarkPassed, TokenReduction.Estimate(answer.PackedPrompt),
                 HistoryTokens.TryGetValue(LongMemEvalHistory.UserIdFor(answer.TrialId, question.QuestionId), out int history) ? history : 0))).ToArray();
 
-        public IReadOnlyList<eve.Data.TrialStepRow> StepsOf(string trialId)
-            => Steps is not null && Steps.TryGetValue(trialId, out var own) ? own : Array.Empty<eve.Data.TrialStepRow>();
+        public IReadOnlyList<maas.Data.TrialStepRow> StepsOf(string trialId)
+            => Steps is not null && Steps.TryGetValue(trialId, out var own) ? own : Array.Empty<maas.Data.TrialStepRow>();
 
         public IReadOnlyList<RunAnswer> AnswersOf(string trialId)
             => Questions.SelectMany(question => question.Answers).Where(answer => answer.TrialId == trialId).ToArray();
@@ -1613,11 +1613,11 @@ public sealed partial class MainWindow
     // Every deleted evaluation's runs, trials, steps, judgments and reports, then each trial's users' transcripts, graph and logs through the shared
     // purge functions, as the Governance page empties them.
     private async Task DeleteRunsOfDeletedEvaluationsAsync()
-        => await PurgeUnkeptRunsAsync(line => SetFooterPageLine(AppTab.Evaluations, line), eve.Purge.PurgeRecordedData.UserGroups).ConfigureAwait(true);
+        => await PurgeUnkeptRunsAsync(line => SetFooterPageLine(AppTab.Evaluations, line), maas.Purge.PurgeRecordedData.UserGroups).ConfigureAwait(true);
 
     // Every trial user no kept evaluation holds, purged of the chosen kinds through the shared purge functions; then the deleted evaluations'
     // steps, judgments, trials, runs and reports. Returns the sentence that says what happened.
-    private async Task<string> PurgeUnkeptRunsAsync(Action<string> show, IReadOnlyCollection<eve.Purge.PurgeGroup> groups)
+    private async Task<string> PurgeUnkeptRunsAsync(Action<string> show, IReadOnlyCollection<maas.Purge.PurgeGroup> groups)
     {
         if (_graphStore is null)
             return "Data Explorer is not connected; sign in first.";
@@ -1626,11 +1626,11 @@ public sealed partial class MainWindow
         try
         {
             show("Reading which trial users no kept evaluation holds…");
-            var users = eve.Purge.PurgeUser.Read(KustoTable.Read(await _graphStore.QueryAsync(eve.Purge.PurgeRecordedData.UsersQuery, CancellationToken.None).ConfigureAwait(true)));
+            var users = maas.Purge.PurgeUser.Read(KustoTable.Read(await _graphStore.QueryAsync(maas.Purge.PurgeRecordedData.UsersQuery, CancellationToken.None).ConfigureAwait(true)));
             var kept = KustoTable.Read(await _graphStore.QueryAsync(EvaluationDeletion.KeptTrialIdsQuery, CancellationToken.None).ConfigureAwait(true))
                 .Select(row => row.Text("TrialId") ?? string.Empty);
-            var unkept = EvaluationDeletion.UnkeptTrialIds(users.Where(user => eve.Purge.TrialUserNames.IsTrialUser(user.UserId))
-                .Select(user => eve.Purge.TrialUserNames.TrialIdOf(user.UserId)), kept);
+            var unkept = EvaluationDeletion.UnkeptTrialIds(users.Where(user => maas.Purge.TrialUserNames.IsTrialUser(user.UserId))
+                .Select(user => maas.Purge.TrialUserNames.TrialIdOf(user.UserId)), kept);
 
             if (unkept.Count > 0)
             {
@@ -1638,13 +1638,13 @@ public sealed partial class MainWindow
                     failures.Add("no trial user was purged: the function app is not configured, so the shared purge functions cannot be called");
                 else
                 {
-                    var client = eve.Providers.SharedPurgeClient.Beside(_generateClient.InvokeUri, tokenProvider);
-                    var functions = groups.Where(group => group.ByUser).Select(eve.Providers.SharedPurgeClient.FunctionFor).ToArray();
+                    var client = maas.Providers.SharedPurgeClient.Beside(_generateClient.InvokeUri, tokenProvider);
+                    var functions = groups.Where(group => group.ByUser).Select(maas.Providers.SharedPurgeClient.FunctionFor).ToArray();
                     for (int index = 0; index < unkept.Count; index++)
                     {
                         show($"Purging trial users no kept evaluation holds: trial {index + 1} of {unkept.Count}…");
                         foreach (string function in functions)
-                            failures.AddRange((await client.PurgeAsync(function, eve.Purge.PurgeWhose.UsersStartingWith(unkept[index]), CancellationToken.None).ConfigureAwait(true)).Failures);
+                            failures.AddRange((await client.PurgeAsync(function, maas.Purge.PurgeWhose.UsersStartingWith(unkept[index]), CancellationToken.None).ConfigureAwait(true)).Failures);
                         purgedTrials++;
                     }
                 }
@@ -1869,8 +1869,8 @@ public sealed partial class MainWindow
             var trials = TrialTable.ReadTrials(KustoTable.Read(await _graphStore.QueryAsync(TrialTable.TrialsForEvaluationQuery(id, 50), CancellationToken.None).ConfigureAwait(true)));
             var runs = RunTable.Group(trials, DateTimeOffset.UtcNow);
             var trialIds = runs.SelectMany(run => run.Trials).Select(trial => trial.TrialId).ToArray();
-            IReadOnlyList<eve.Data.TrialStepRow> steps = trialIds.Length == 0
-                ? Array.Empty<eve.Data.TrialStepRow>()
+            IReadOnlyList<maas.Data.TrialStepRow> steps = trialIds.Length == 0
+                ? Array.Empty<maas.Data.TrialStepRow>()
                 : TrialTable.ReadSteps(KustoTable.Read(await _graphStore.QueryAsync(TrialTable.StepsForTrialsQuery(trialIds), CancellationToken.None).ConfigureAwait(true)));
             // Every recorded cost of each trial, its loading and waiting steps included, from each attempt's latest row, and the judge's apart.
             var spent = steps.GroupBy(step => step.TrialId, StringComparer.Ordinal)
@@ -1884,7 +1884,7 @@ public sealed partial class MainWindow
                 .GroupBy(row => row.RunId, StringComparer.Ordinal)
                 .ToDictionary(group => group.Key, group => group.OrderBy(row => row.RecordedAt).Last(), StringComparer.Ordinal);
             var read = runs.Select(run => new AuthorRun(run,
-                RunTable.Questions(run, run.Trials.SelectMany(trial => byTrial.TryGetValue(trial.TrialId, out var own) ? own : Array.Empty<eve.Data.TrialStepRow>()), card.Evaluation.Benchmark?.QuestionIds),
+                RunTable.Questions(run, run.Trials.SelectMany(trial => byTrial.TryGetValue(trial.TrialId, out var own) ? own : Array.Empty<maas.Data.TrialStepRow>()), card.Evaluation.Benchmark?.QuestionIds),
                 spent,
                 records.TryGetValue(run.RunId, out var runRecord) ? runRecord : null,
                 byTrial)).ToArray();
@@ -2279,7 +2279,7 @@ public sealed partial class MainWindow
 internal static class OutsideCheckBox
 {
     // The box's edge before the check box and the gap after it, Deploy's DeployColumnLayout.BoxEdgeWidth and the 6 after its check box.
-    public static readonly Thickness Margin = new(eve.Deploy.DeployColumnLayout.BoxEdgeWidth, 6, 6, 0);
+    public static readonly Thickness Margin = new(maas.Deploy.DeployColumnLayout.BoxEdgeWidth, 6, 6, 0);
 
     public static FrameworkElement WithCheckBoxOutside(this FrameworkElement box, CheckBox? check)
     {

@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
-using eve.Providers;
+using maas.Providers;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // Transcribe's HTTP entry points, on the routes the clients compose; Prepare has its own, in PrepareFunctions.
 // Anonymous at the host because Easy Auth validates the token and CheckCaller refuses any caller without the invoke app role.
@@ -38,7 +38,7 @@ public sealed class TranscribeFunctions
     // eve-documentation/DECISIONS.md#decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub
     [Function(EmbedTurnFunctionName)]
     public async Task EmbedTurnAsync(
-        [EventHubTrigger(eve.Data.SendEvent.RecordsHubName, Connection = eve.Data.SendEvent.EmbedTurnConnection, ConsumerGroup = eve.Data.SendEvent.EmbedTurnConsumerGroup, IsBatched = true)] string[] records,
+        [EventHubTrigger(maas.Data.SendEvent.RecordsHubName, Connection = maas.Data.SendEvent.EmbedTurnConnection, ConsumerGroup = maas.Data.SendEvent.EmbedTurnConsumerGroup, IsBatched = true)] string[] records,
         FunctionContext context)
     {
         var results = await _entryPoints.EmbedTurnsAsync(records, context.CancellationToken).ConfigureAwait(false);

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // How much less a packed prompt carries than the whole history a threaded conversation would send, the share vendors pay every turn; read
 // after the score, never ahead of it: eve-documentation/DECISIONS.md#decision-token-reduction-is-read-after-the-score

@@ -1,11 +1,11 @@
 using System.Collections.Generic;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // Text with some pieces in bold, bound from a list of segments, because a TextBlock's Inlines cannot be bound.
 public sealed class MarkedTextBlock : ContentControl

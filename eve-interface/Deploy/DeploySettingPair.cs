@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Two settings rendered side by side, so a box that needs two values costs one line rather than two.
 // Pairing happens in one grid with matching star columns, the only way both halves line up at any window width.

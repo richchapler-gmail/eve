@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // How one benchmark answer is graded: one model call, blind to the trial, returning LongMemEval's own yes or no and four criteria scored 0 to 3 with a reason each.
 // eve-documentation/DECISIONS.md#decision-the-response-judge-grades-each-benchmark-answer-once

@@ -1,6 +1,6 @@
 using System;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // How a prompt and a memory block are put together: layout only, with no instruction.
 // See eve-documentation/DECISIONS.md#decision-the-comparison-arms-score-per-turn-and-share-scaffolding.

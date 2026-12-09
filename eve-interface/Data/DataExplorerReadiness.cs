@@ -1,4 +1,4 @@
-namespace eve.Data;
+namespace maas.Data;
 
 // What a desktop view that reads Data Explorer does before reading, so "not configured" is said only for a setting that is genuinely missing.
 public enum DataExplorerViewState

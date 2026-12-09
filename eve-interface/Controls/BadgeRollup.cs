@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // How a parent's badge is read from its own state and its children's, one set of rules for every page that badges a parent: Deploy's collapsed rows, a trial run, an evaluation.
 // Trouble first, because a parent is often the only place trouble beneath it shows; then work in flight, then waiting; settled children leave the parent its own state.

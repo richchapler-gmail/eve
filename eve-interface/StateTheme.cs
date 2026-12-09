@@ -1,6 +1,6 @@
 using Microsoft.UI.Xaml.Media;
 
-namespace eve;
+namespace maas;
 
 // The state theme's brushes by state, so the footer and the badges draw one state in one set of colours from Styles.xaml.
 public static class StateTheme

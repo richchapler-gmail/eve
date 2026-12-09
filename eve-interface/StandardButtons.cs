@@ -1,7 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve;
+namespace maas;
 
 // Every button built in code, an icon and a word in one of Styles.xaml's button styles, so a button made in code reads as one written in markup.
 public static class StandardButtons

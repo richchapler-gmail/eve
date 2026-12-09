@@ -1,8 +1,8 @@
-﻿using eve.Azure;
+﻿using maas.Azure;
 using System.Linq;
 using Microsoft.UI.Xaml;
 
-namespace eve;
+namespace maas;
 
 // The pages the signed-in person may see, by EveAccess: an administrator every page and anyone else none, since the app is Eve's console and a
 // conversation reaches her through MCP.

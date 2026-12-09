@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using eve.Data;
+using maas.Data;
 using Xunit;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // The desktop only builds Analyze's queries and reads their rows; Azure Data Explorer does the inferring, so a second reading here would be a second answer.
 // The row queries' own answers are checked by AnalyzeLiveTests against the live database.

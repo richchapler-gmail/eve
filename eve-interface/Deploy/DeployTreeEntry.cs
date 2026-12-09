@@ -4,10 +4,10 @@ using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
-using eve.Controls;
+using maas.Controls;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // One place a row is drawn in the Deploy tree: the row itself, how deep it sits there, and whether this is a mirror of it under another parent.
 // The row carries the state, so every place it is drawn shows the same badge, detail and tick.

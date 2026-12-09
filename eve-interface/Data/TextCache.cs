@@ -2,7 +2,7 @@
 using System.Linq;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The embedding cache: one vector for each text, prompts and words alike, held in EntityVectors, so a text asked again is not embedded again.
 // It has no model column; a changed embedding model means emptying it by hand. eve-documentation/DECISIONS.md#decision-one-embedding-cache-for-every-text

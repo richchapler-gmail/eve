@@ -6,17 +6,17 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Providers;
-using eve.Deploy;
+using maas.Data;
+using maas.Providers;
+using maas.Deploy;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
-namespace eve;
+namespace maas;
 
 // The Evaluations tab: one card per evaluation, the editor as a popup over them, showing only what a comparison needs; Run and Compare are in MainWindow.Trials.cs.
-// The JSON, the rules, the review and the table text are in eve.Data; this file is presentation and wiring.
+// The JSON, the rules, the review and the table text are in maas.Data; this file is presentation and wiring.
 public sealed partial class MainWindow
 {
     private readonly ObservableCollection<EvaluationCard> _evaluations = new();
@@ -396,7 +396,7 @@ public sealed partial class MainWindow
                 break;
             case LongMemEvalSize.Full:
                 query = LongMemEvalPublication.QuestionsQuery(flavor.Id, null, readyOnly: true);
-                asked = (int)eve.Import.ImportLongMemEval.Count(await _graphStore!.QueryAsync(StagedBenchmarkTurns.QuestionCountQuery(flavor.Id), CancellationToken.None).ConfigureAwait(true));
+                asked = (int)maas.Import.ImportLongMemEval.Count(await _graphStore!.QueryAsync(StagedBenchmarkTurns.QuestionCountQuery(flavor.Id), CancellationToken.None).ConfigureAwait(true));
                 break;
             case LongMemEvalSize.NamedQuestion:
                 string namedId = EvaluationQuestionIdTextBox.Text.Trim();

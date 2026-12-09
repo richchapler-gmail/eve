@@ -1,11 +1,11 @@
 ﻿using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // One lexicon's words, or a gazetteer's places, by type, drawn through eve's one BarChart, so it reads as every other bar chart does.
 public sealed class TypesChart : StackPanel

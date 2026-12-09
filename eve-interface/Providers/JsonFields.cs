@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // A named field of a function's JSON reply, read the one way every client reads it: absent, or of another kind, is null, 0 or false,
 // never an exception, so a reply missing a field is reported by the client that needed it.

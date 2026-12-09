@@ -5,9 +5,9 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Diagnostics;
-using eve.Purge;
+using maas.Data;
+using maas.Diagnostics;
+using maas.Purge;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -17,7 +17,7 @@ using Microsoft.Web.WebView2.Core;
 using Windows.Storage;
 using Windows.UI;
 
-namespace eve;
+namespace maas;
 
 // The host half of the Graph view: it owns the read, the state and every human-facing string; the page owns drawing.
 // Labels cross into the page as data, never markup: eve-documentation/DECISIONS.md#decision-the-graph-view-receives-data-never-markup.

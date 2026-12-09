@@ -3,7 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A third press on selectable text selects all of it, as a browser selects a paragraph, so a whole line can be copied to share. WinUI's TextBlock
 // selects a word on a double press and nothing more.

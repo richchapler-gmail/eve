@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // The one row of buttons at the top of a page whose rows are checked, as Deploy's is: a box that checks every row, and
 // Download, Import, Stage where the page has it, and Purge, each acting on the checked rows in turn. Lexicons and Benchmarks both draw it.

@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The text sent to the Evaluations table and the reading of what comes back. A save is a new row one version up, and so is a delete, which marks the evaluation deleted and keeps its runs.
 // eve-documentation/DECISIONS.md#decision-test-cases-are-versioned-rows-in-data-explorer

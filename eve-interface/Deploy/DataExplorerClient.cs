@@ -8,11 +8,11 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Azure;
-using eve.Data;
+using maas.Azure;
+using maas.Data;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Kusto control commands for the Azure Data Explorer database, the one deploy plane that is not ARM.
 // It posts to /v1/rest/mgmt with a bearer token, matching Data/DataExplorerLogStore.cs.

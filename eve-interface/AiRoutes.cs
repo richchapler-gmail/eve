@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace eve;
+namespace maas;
 
 // One line of the [AI Model] section, a plain triple because DeployRow carries Brush and cannot be linked into the test project.
 public readonly record struct AiRouteLine(string Label, string? Value, string Source);

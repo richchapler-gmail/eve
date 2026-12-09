@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // What decided a word's parts, as fnParse's TaggedBy column names it: the lexicons, the stop list, or none, since a word no lexicon holds
 // has no parts; NotGiven is an fnParse deployed before it gave every part.

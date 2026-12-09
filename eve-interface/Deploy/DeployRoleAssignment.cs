@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // One grantee's roles on one resource, as its own row, so a missing permission is named on the row that grants it.
 // The grants are the manifest's, declared with grantedBy set to this step's Id; every plane reads first and writes only what is absent.

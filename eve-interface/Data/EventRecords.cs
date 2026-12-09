@@ -2,7 +2,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // TranscriptCapture keeps prompt and response in typed columns for recall, with the rest in Payload so the schema can evolve.
 // Feedback rows leave the exchange-specific columns null.

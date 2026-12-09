@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A run read back for Trials: the trials one Run press queued, its status and duration, and each question with every trial's answer beside the expected one.
 // A run is the trials one Run press queued, grouped by Detail.runId; a trial queued on its own is a run of one.
@@ -385,7 +385,7 @@ public sealed record TurnScore(string Score, bool Packed, bool TurnBefore)
             : null;
 
     // The closest turns RankTurns did not pack, best first, each with how it ranked, so Run can show why a turn was left out.
-    public static IReadOnlyList<(eve.Providers.PackedTurn Turn, PackRanking? Ranking)> CutInOrder(string? recallJson)
+    public static IReadOnlyList<(maas.Providers.PackedTurn Turn, PackRanking? Ranking)> CutInOrder(string? recallJson)
     {
         if (Recall(recallJson) is not { } recall)
             return [];
@@ -416,17 +416,17 @@ public sealed record TurnScore(string Score, bool Packed, bool TurnBefore)
     }
 
     // A packed turn's score is the Word Sum it was ranked by, where recall kept one, not its best single word's similarity.
-    private static string? WordSumText(eve.Providers.PackedTurn packed)
+    private static string? WordSumText(maas.Providers.PackedTurn packed)
         => packed.WordSum is double sum ? sum.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture) : null;
 
-    private static eve.Providers.Enrichment? Recall(string? recallJson)
+    private static maas.Providers.Enrichment? Recall(string? recallJson)
     {
         if (string.IsNullOrWhiteSpace(recallJson))
             return null;
         try
         {
             using var document = JsonDocument.Parse(recallJson);
-            return eve.Providers.EnrichClient.ReadRecallRecord(document.RootElement.Clone());
+            return maas.Providers.EnrichClient.ReadRecallRecord(document.RootElement.Clone());
         }
         catch (JsonException)
         {

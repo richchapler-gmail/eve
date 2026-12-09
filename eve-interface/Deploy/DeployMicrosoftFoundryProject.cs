@@ -10,7 +10,7 @@ using Azure.ResourceManager.CognitiveServices.Models;
 using Azure.ResourceManager.Models;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The Foundry project the model calls go through; permanent, and its own step so it can be created, reused or repaired independently.
 public sealed class DeployMicrosoftFoundryProject : IDeployStep

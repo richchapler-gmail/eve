@@ -5,7 +5,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Column widths for the Deploy tree, decided once for the whole list, because each row is its own Grid and an Auto column would size to one row.
 // Text is estimated rather than measured so the rule runs in a test, and every column's floor is at least the width of its heading.

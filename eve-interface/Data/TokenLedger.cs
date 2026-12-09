@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Accumulates the token cost of every model call made on one approach's behalf; dependency-free so the test project can link it.
 // Passed explicitly rather than held in ambient state, because arms run concurrently and an ambient accumulator would mix them invisibly.

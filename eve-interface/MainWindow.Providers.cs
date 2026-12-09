@@ -1,8 +1,8 @@
 using System;
 using Windows.Storage;
-using eve.Providers;
+using maas.Providers;
 
-namespace eve;
+namespace maas;
 
 // Where each model call's chosen model is remembered; a model is a string passed to a function in the function app, so only the choice is stored.
 public sealed partial class MainWindow

@@ -7,13 +7,13 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System;
 using Xunit;
-using eve.Data;
-using eve.Deploy;
-using eve.Import;
+using maas.Data;
+using maas.Deploy;
+using maas.Import;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // A write that is lost must fail the step, because the state file is the only record of what a deployment found.
 public class DeployStateWriteTests

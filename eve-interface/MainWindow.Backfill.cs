@@ -4,12 +4,12 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Purge;
+using maas.Data;
+using maas.Purge;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve;
+namespace maas;
 
 // Governance page's Backfill: the chosen people's turns sent again through embed_turn, a few at a time, so their summaries are made under the current rules.
 public sealed partial class MainWindow

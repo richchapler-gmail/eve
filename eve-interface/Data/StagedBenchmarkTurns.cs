@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // stage_benchmark's commands and reads: a set's questions in Questions, their sessions in Conversations, made into exchanges in StagedBenchmarkTurns
 // by Data Explorer alone, a pass at a time, each question once. eve-documentation/DECISIONS.md#decision-a-benchmark-is-staged-once-and-copied-on-demand

@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One memory as packed: its place on the recall list, the score its heading carried where it carried one, and its lines, a chunk's one or a transcript's sides.
 public sealed record PackedMemory(int Place, double? Score, IReadOnlyList<string> Lines)

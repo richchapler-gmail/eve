@@ -2,7 +2,7 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
 
-namespace eve;
+namespace maas;
 
 // Alternating row shading for the Logs tab: LogRow is linked into eve-tests and cannot carry a Brush, so it exposes a bool.
 // The colours are the ones the Transcript Memory list uses, so the two light tabs band identically.

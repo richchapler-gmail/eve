@@ -2,7 +2,7 @@ using System;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Strips markdown from the display string and nowhere else, because the stored response is evidence and must stay as the model returned it.
 // Applied once at the shared boundary on GraphResponse.Response so every reader gets clean text; it must be idempotent and is not a renderer.

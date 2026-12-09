@@ -1,6 +1,6 @@
 using System;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The costs pipeline's window and its two appends, as Data Factory expressions and KQL, built apart from the deploy step so tests can drive them.
 // Each Web call's JSON is embedded in the command as a dynamic literal, so the mapping runs in Kusto and column positions are read from the response.

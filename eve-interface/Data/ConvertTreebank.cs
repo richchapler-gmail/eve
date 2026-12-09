@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The treebank's CoNLL-U lines: each token's word and its type, the fourth column. A multiword token's own line ("don't") has no type; its parts do.
 public static class ConvertTreebank

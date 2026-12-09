@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // The Configure tab's local settings; defaults come from their owners so the tab
 // and the deploy cannot name different numbers. No daily budget: eve-documentation/DECISIONS.md#decision-spend-is-capped-upstream-not-by-process.

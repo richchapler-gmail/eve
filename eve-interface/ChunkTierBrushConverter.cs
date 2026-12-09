@@ -1,7 +1,7 @@
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
 
-namespace eve;
+namespace maas;
 
 // A chunk's tier badge fill, one colour for each of Bronze, Silver and Gold wherever a chunk is shown; the tier is also written in the badge.
 public sealed class ChunkTierBrushConverter : IValueConverter
@@ -12,7 +12,7 @@ public sealed class ChunkTierBrushConverter : IValueConverter
     private static readonly SolidColorBrush Silver = Fill(0xE2, 0xE5, 0xEA);
     private static readonly SolidColorBrush Gold = Fill(0xF6, 0xE7, 0xA8);
 
-    public static Brush Of(string? tier) => tier switch { eve.Data.ChunkTiers.Silver => Silver, eve.Data.ChunkTiers.Gold => Gold, _ => Bronze };
+    public static Brush Of(string? tier) => tier switch { maas.Data.ChunkTiers.Silver => Silver, maas.Data.ChunkTiers.Gold => Gold, _ => Bronze };
 
     public object Convert(object value, System.Type targetType, object parameter, string language) => Of(value as string);
 

@@ -2,9 +2,9 @@ using System;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // judge_response: receives the question, the expected answer, the response and the judge model; makes the judge's one model call through fnGenerate,
 // so its Costs row is written like any other's, under the Caller "judge", and returns the scores, each reason and the cost.

@@ -1,4 +1,4 @@
-﻿namespace eve.Data;
+﻿namespace maas.Data;
 
 // What a transcript section reads while it has no value, in plain words, so an empty box says what is happening instead of showing nothing.
 public static class TranscriptPlaceholders

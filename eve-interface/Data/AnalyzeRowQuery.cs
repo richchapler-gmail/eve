@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One Analyze question, the KQL emission that answers it, and the step names that KQL reads.
 // The emission ends at the five shared columns; ranking is left to the shared Tail so no row ranks differently by wording.

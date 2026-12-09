@@ -4,9 +4,9 @@ using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // The four fnGenerate entry points around GenerateModelCall: the key from Key Vault, the Costs row, and the knock and diagnosis.
 // Free of the Functions host, so the rotated-key retry and the ledger write are tested with fake transports.

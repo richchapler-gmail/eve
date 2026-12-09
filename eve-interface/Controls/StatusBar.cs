@@ -1,7 +1,7 @@
 ﻿using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // The one status bar: a state, one line and the progress of what is running, all drawn in the state's colours so
 // nothing on it keeps a colour of its own; the one progress bar in the app is its top edge. The shape lives in Themes/Generic.xaml.

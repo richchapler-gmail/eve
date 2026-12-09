@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // fnGenerate's streamed answer: the same door, request and record as the whole answer, with each piece of text handed on as Anthropic writes it.
 public static partial class GenerateModelCall

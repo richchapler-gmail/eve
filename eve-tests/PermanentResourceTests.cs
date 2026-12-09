@@ -1,9 +1,9 @@
 using System.Net.Http;
 using System.Net;
 using System.Text.Json;
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Guards the permanent-resource pattern; an unconvergeable difference must beat a convergeable one.
 // See eve-documentation/DECISIONS.md#decision-permanent-resources-are-reported-never-replaced.
@@ -385,13 +385,13 @@ public sealed class PermanentResourceTests
     [Fact]
     public void TheProbePathLogsWhatItDid()
     {
-        var log = new eve.Diagnostics.AppLog();
-        var entries = new List<eve.Diagnostics.LogEntry>();
+        var log = new maas.Diagnostics.AppLog();
+        var entries = new List<maas.Diagnostics.LogEntry>();
         log.EntryAdded += (_, entry) => entries.Add(entry);
         DeployProbe.Narrate(log, "probe graph-schema: NOT DEPLOYED",
             DeployStepPresence.Missing("nodes").Showing("GET tables", "nodes absent"), priorDeployFailed: true);
         Assert.Equal("probe graph-schema: NOT DEPLOYED", entries[0].Message);
-        Assert.Equal(eve.Data.LogLevels.Error, entries[0].Level);
+        Assert.Equal(maas.Data.LogLevels.Error, entries[0].Level);
         Assert.Equal(new[] { "  GET tables", "  nodes absent" }, entries.Skip(1).Select(entry => entry.Message).ToArray());
     }
 }

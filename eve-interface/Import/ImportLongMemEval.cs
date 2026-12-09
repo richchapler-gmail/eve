@@ -5,11 +5,11 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Import;
+namespace maas.Import;
 
 // One LongMemEval set's downloaded file, loaded into Questions and Conversations beside every other benchmark's a chunk at a time: each chunk uploaded
 // to the cluster's own temporary storage, ingested into the set's staging table, checked, and split in KQL straight into the live tables, so its

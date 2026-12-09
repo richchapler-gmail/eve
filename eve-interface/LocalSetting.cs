@@ -1,6 +1,6 @@
 using Windows.Storage;
 
-namespace eve;
+namespace maas;
 
 // This Windows user's settings on this computer, read and written in one place; a stored value that is not text reads as nothing.
 public static class LocalSetting

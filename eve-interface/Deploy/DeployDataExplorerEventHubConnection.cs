@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Azure Data Explorer's reader on the Event Hub: the cluster's receiver grant and the data connection that lands every record in EventHubRecords.
 // eve-documentation/DECISIONS.md#decision-records-reach-data-explorer-through-an-event-hub

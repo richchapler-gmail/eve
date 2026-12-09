@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Two steps watch a vault secret's expiry on different windows; one copy of this arithmetic keeps either from
 // rounding the other way and muting a warning.

@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Composes the discovered section of the deployment state file: what a deployment actually produced, not what it set out to produce.
 // A succeeded step writes its value, a failed one is omitted, and one that did not run carries the previous value forward: eve-documentation/DECISIONS.md#decision-one-key-one-home-in-the-deploy-state-file.

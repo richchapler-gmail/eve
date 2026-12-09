@@ -1,9 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using eve.Diagnostics;
+using maas.Diagnostics;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // What the Logs tab holds, kept so a refresh reads only rows newer than Newest and "Load older" only rows older than Oldest.
 // Pure, with no store and no screen, so the merge and the footer can be tested by calling them.

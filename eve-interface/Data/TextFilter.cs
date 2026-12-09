@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve;
+namespace maas;
 
 // How a heading's text filter compares, chosen from the heading's panel; the labels are what the panel's list shows.
 public enum TextOperator

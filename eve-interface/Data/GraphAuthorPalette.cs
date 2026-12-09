@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Who established a row, as a colour and a word, defined once and sent with the snapshot so the page builds legend and fill from the same mapping.
 // Buckets rather than the raw column, backfill is its own bucket, and unknown is never drawn as the user: eve-documentation/DECISIONS.md#decision-authorship-is-projected-on-read.

@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Apart from the panel so the wrap rule can be tested without a window; a pill wider than the line gets a
 // line to itself, because a long phrase is the entry a person most needs to read and delete.

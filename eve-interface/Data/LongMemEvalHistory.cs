@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One user turn and the assistant reply after it, from one session of a benchmark question's history, timed by the session's date.
 public sealed record LongMemEvalExchange(

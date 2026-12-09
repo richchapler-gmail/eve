@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The text sent to the Instructions table and the reading of what comes back. Append-only: a save is a new row one version up,
 // and a retirement is a version with Retired true. eve-documentation/DECISIONS.md#decision-instructions-are-packed-into-every-prompt

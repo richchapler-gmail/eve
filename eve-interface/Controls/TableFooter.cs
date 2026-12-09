@@ -3,7 +3,7 @@ using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // The one footer under every table: at the left what the rows are, how current and how many, at the right Newer, the rows shown, Older and Auto Refresh.
 // What a table holds is said under the table, not on the window's status line, which is for what is running.
@@ -53,7 +53,7 @@ public sealed class TableFooter : UserControl
     // The table's facts, each a status part, "2,765 texts | Newest 10:02 | Read 10:58:26", set apart the way the status rules say.
     public void ShowFacts(params string?[] parts)
     {
-        _facts.Text = eve.Data.FooterStatus.Join(parts);
+        _facts.Text = maas.Data.FooterStatus.Join(parts);
         ToolTipService.SetToolTip(_facts, _facts.Text.Length > 0 ? _facts.Text : null);
     }
 

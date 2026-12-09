@@ -16,7 +16,7 @@ using Windows.ApplicationModel.Activation;
 using Windows.Foundation;
 using Windows.Foundation.Collections;
 
-namespace eve
+namespace maas
 {
     /// <summary>Provides application-specific behavior to supplement the default Application class.</summary>
     public partial class App : Application
@@ -34,9 +34,9 @@ namespace eve
             DebugSettings.BindingFailed += (_, failure) => System.Diagnostics.Debug.WriteLine($"BINDING FAILED: {failure.Message}");
 
             // Every way an exception can end the app is written down before it does; eve-interface/Diagnostics/CrashRecord.cs.
-            UnhandledException += (_, unhandled) => eve.Diagnostics.CrashRecord.Write(unhandled.Exception, $"Application.UnhandledException ({unhandled.Message})");
-            AppDomain.CurrentDomain.UnhandledException += (_, unhandled) => eve.Diagnostics.CrashRecord.Write(unhandled.ExceptionObject as Exception, "AppDomain.UnhandledException");
-            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, unobserved) => eve.Diagnostics.CrashRecord.Write(unobserved.Exception, "TaskScheduler.UnobservedTaskException");
+            UnhandledException += (_, unhandled) => maas.Diagnostics.CrashRecord.Write(unhandled.Exception, $"Application.UnhandledException ({unhandled.Message})");
+            AppDomain.CurrentDomain.UnhandledException += (_, unhandled) => maas.Diagnostics.CrashRecord.Write(unhandled.ExceptionObject as Exception, "AppDomain.UnhandledException");
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, unobserved) => maas.Diagnostics.CrashRecord.Write(unobserved.Exception, "TaskScheduler.UnobservedTaskException");
         }
 
         /// <summary>Invoked when the application is launched.</summary>

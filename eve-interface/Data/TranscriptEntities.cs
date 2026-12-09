@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One EntityVectors row as the function app sends it to the records hub, routed there by its kind.
 public sealed record EntityVectorRecord(string Entity, IReadOnlyList<double> Embedding, System.DateTimeOffset Created);

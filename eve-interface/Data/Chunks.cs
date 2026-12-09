@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One Chunks row as embed_turn sends it to the records hub: one chunk of one speaker's summary, what kind of chunk it is, its place in that summary
 // and its own vector, so recall can match one chunk rather than a turn's whole summary. eve-documentation/DECISIONS.md#decision-a-summary-is-kept-a-chunk-a-row-in-one-table

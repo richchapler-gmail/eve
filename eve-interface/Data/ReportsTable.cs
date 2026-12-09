@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using static eve.Data.KustoText;
+using static maas.Data.KustoText;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One stored report as the Reports table lists it, without its JSON.
 public sealed record ReportRow(string ReportId, string Level, string EvaluationId, string RunId, int FormVersion, DateTimeOffset WrittenAt, string WrittenBy, string EveBuild, int Parts);

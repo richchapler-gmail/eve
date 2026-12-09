@@ -11,12 +11,12 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Diagnostics;
+using maas.Data;
+using maas.Diagnostics;
 
-using static eve.Providers.JsonFields;
+using static maas.Providers.JsonFields;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // A client only: no instruction, model name, KQL or model-bound sentence, all in eve-functions/Functions/EnrichPrompt.cs: eve-documentation/DECISIONS.md#decision-retrieval-belongs-to-enrich-not-to-any-client.
 // Free of WinUI and the Azure SDK so eve-tests can link it and drive the real code through a stub handler.
@@ -309,9 +309,9 @@ public sealed class EnrichClient
             PackedTurnCap = record.ValueKind == JsonValueKind.Object && record.TryGetProperty("packedTurnCap", out var cap) && cap.ValueKind == JsonValueKind.Number ? cap.GetInt32() : null,
         };
 
-    private static IReadOnlyList<eve.Data.RecalledChunk> ReadChunks(JsonElement owner)
+    private static IReadOnlyList<maas.Data.RecalledChunk> ReadChunks(JsonElement owner)
         => owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty("packedChunks", out var chunks) && chunks.ValueKind == JsonValueKind.Array
-            ? eve.Data.ChunkRecall.Read(JsonNode.Parse(chunks.GetRawText()))
+            ? maas.Data.ChunkRecall.Read(JsonNode.Parse(chunks.GetRawText()))
             : [];
 
     private static MatchedTurn ReadMatchedTurn(JsonElement turn)
@@ -346,7 +346,7 @@ public sealed class EnrichClient
             GetString(turn, "prompt") ?? string.Empty,
             GetString(turn, "response") ?? string.Empty)
         {
-            Terms = ReadArray(turn, "terms", term => new eve.Data.TermScore(
+            Terms = ReadArray(turn, "terms", term => new maas.Data.TermScore(
                 GetString(term, "word") ?? string.Empty, ReadOptionalDouble(term, "similarity") ?? 0, GetString(term, "match") ?? string.Empty)
             {
                 Share = ReadOptionalDouble(term, "share"),
@@ -520,7 +520,7 @@ public sealed record PackedTurn(
     string Response)
 {
     // How RankTurns ranked the turn: each prompt word's best score, how many cleared the bar, and its best sentence score; empty from an older fnPack.
-    public IReadOnlyList<eve.Data.TermScore> Terms { get; init; } = [];
+    public IReadOnlyList<maas.Data.TermScore> Terms { get; init; } = [];
     public int? Hits { get; init; }
     public double? SentenceSimilarity { get; init; }
     public double? Coverage { get; init; }
@@ -590,7 +590,7 @@ public sealed record Enrichment(
     // The turns Enrich packed, in its order, the ones the cap cut, and the cap; an Enrich from before the cap returns none of them.
     public IReadOnlyList<PackedTurn> PackedTurns { get; init; } = [];
     // The chunks packed in place of turns, as enrich_prompt sent them, so a trial's stored record names them.
-    public IReadOnlyList<eve.Data.RecalledChunk> PackedChunks { get; init; } = [];
+    public IReadOnlyList<maas.Data.RecalledChunk> PackedChunks { get; init; } = [];
 
     public IReadOnlyList<PackedTurn> CutTurns { get; init; } = [];
 
@@ -652,7 +652,7 @@ public sealed record Enrichment(
                 ["packed"] = turn.Packed,
             }),
             ["packedTurns"] = Each(PackedTurns, Packed),
-            ["packedChunks"] = Each(PackedChunks, eve.Data.ChunkRecall.ToJson),
+            ["packedChunks"] = Each(PackedChunks, maas.Data.ChunkRecall.ToJson),
             ["cutTurns"] = Each(CutTurns, Packed),
         };
     }

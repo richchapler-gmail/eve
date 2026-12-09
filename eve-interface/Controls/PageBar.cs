@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // The one bar over every page: what acts at the left, and each FilterField and anything marked AtRight, what narrows the page, at the right.
-// The arithmetic is in eve.Data.PageBarLayout.
+// The arithmetic is in maas.Data.PageBarLayout.
 public sealed partial class PageBar : Panel
 {
     private const double Spacing = 8;

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.2011 · The code's namespaces are maas
+
+Every C# namespace, using, qualified name and XAML class is maas where it was eve, in 518 files, and both projects' RootNamespace follows, so the code names the product as the standard does, lowercase. Nothing deployed or stored changes: embedded resources keep their logical names, assemblies and projects keep their names, functions keep their routes, and stored values such as an Author of eve stay. Tests 2,949, unchanged but for test names now read as maas.Tests.
+Substrate: unchanged.
+
 ### 2026-12-08 · Build 1.2026.1208.2003 · ⚠️ The assistant answers to the name its person chose
 
 A new table, AssistantNames (UserId, Name, SavedAt, SavedBy), append-only with the newest save winning, holds the name each person gives their assistant with the header's pencil; the pencil writes it for the acting person, and the header reads it back on sign-in and when the acting person changes (Data/AssistantNames, Data/EveTables, Deploy/eve-graph-schema.kql, MainWindow.Configure, MainWindow.ActingUser). enrich_prompt packs "You are {name}." first among the instructions, MaaS when none was chosen, the save was blank or the read failed (Functions/EnrichPrompt, DECISIONS decision-the-assistant-answers-to-the-name-its-person-chose). The table is authored, so no purge empties it (Purge/PurgeRecordedData). Every prompt now carries an Instructions line, if only the name. Tests 2,948 to 2,949. Deploy All creates the table and publishes enrich_prompt.

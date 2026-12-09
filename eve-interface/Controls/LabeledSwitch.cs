@@ -2,7 +2,7 @@ using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // eve's one switch: its words first, then the switch to their right, as a setting reads, "Auto Refresh" then on or off; the words stay put
 // whichever way it is set, where a ToggleSwitch's own content sits after the knob.

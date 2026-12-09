@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The speaker's time zone, which Analyze needs because "tonight" is a wall clock, not an instant; set on Configure and sent with each turn.
 public static class SpeakerTimeZoneSettings

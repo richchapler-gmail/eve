@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The Evaluations tab's Trials view: one line per trial in the list, and the selected trial as a headline over one card per step of its evaluation.
 public static class TrialLines

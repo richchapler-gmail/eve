@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve;
+namespace maas;
 
 // Where the window opens: centred on the primary screen, and never larger than its work area.
 public static class PlaceWindow

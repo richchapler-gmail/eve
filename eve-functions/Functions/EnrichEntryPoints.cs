@@ -6,9 +6,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // The four Enrich entry points around EnrichPrompt: Data Explorer as the function app's managed identity, the Logs write, and the knock and diagnosis.
 // Free of the Functions host, so the transport's failure wording and the logs outcome are tested with a fake Data Explorer.
@@ -100,7 +100,7 @@ public sealed class EnrichEntryPoints
             return null;
         try
         {
-            await send([eve.Data.SendEvent.Encode(new eve.Data.PackedPromptRecord(userId.Trim(), prompt.Trim(), packedPrompt, created), eve.Data.SendEvent.PackedPromptKind)], cancellationToken).ConfigureAwait(false);
+            await send([maas.Data.SendEvent.Encode(new maas.Data.PackedPromptRecord(userId.Trim(), prompt.Trim(), packedPrompt, created), maas.Data.SendEvent.PackedPromptKind)], cancellationToken).ConfigureAwait(false);
             return null;
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -118,8 +118,8 @@ public sealed class EnrichEntryPoints
         var sections = new List<List<string>>();
         sections.Add(JsonKinds.StringOrNull(shown["report"]) is { Length: > 0 } report
             ? new List<string> { report }
-            : eve.Data.PackedTable.Holds(enriched) ? new List<string> { "Packed Prompt", eve.Data.PackedTable.AsPlainLines(enriched) }
-            : new List<string> { $"{eve.Data.PackedPromptReport.SentBanner}, {enriched.Trim().Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} characters =====", enriched.Trim(), string.Empty, eve.Data.PackedPromptReport.NotSentBanner });
+            : maas.Data.PackedTable.Holds(enriched) ? new List<string> { "Packed Prompt", maas.Data.PackedTable.AsPlainLines(enriched) }
+            : new List<string> { $"{maas.Data.PackedPromptReport.SentBanner}, {enriched.Trim().Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} characters =====", enriched.Trim(), string.Empty, maas.Data.PackedPromptReport.NotSentBanner });
         sections.Add(TimingLines(shown));
         var made = new List<string>();
         foreach (var (key, label) in ShownLines)
@@ -143,7 +143,7 @@ public sealed class EnrichEntryPoints
     }
 
     public const string Bullet = "• ";
-    public const string SectionRule = eve.Data.PackedPromptReport.SectionRule;
+    public const string SectionRule = maas.Data.PackedPromptReport.SectionRule;
 
     // What a chat is handed: the Packed Prompt alone, since every token of it is paid for and the scores, times and what was found are kept with
     // the turn for the Transcript page; only what failed follows it, so the answering model can say recall did not run.
@@ -210,7 +210,7 @@ public sealed class EnrichEntryPoints
         var steps = new List<(string Name, JsonObject Step)> { (GetInstructionsStep, instructionsStep), (ParseNounsStep, nounsStep), (ParseLocationsStep, placesStep) };
         if (vector is not null)
         {
-            packed["embedding"] = vector.Vector.Count > 0 ? $"{eve.Data.TextCache.Shown(vector.Vector)} ({vector.Source})" : string.Empty;
+            packed["embedding"] = vector.Vector.Count > 0 ? $"{maas.Data.TextCache.Shown(vector.Vector)} ({vector.Source})" : string.Empty;
             if (vector.EmbedError is not null)
                 packed["embeddingError"] = vector.EmbedError;
             if (vector.CacheError is not null)
@@ -262,8 +262,8 @@ public sealed class EnrichEntryPoints
                 .Where(term => term.Length > 0 && !placeNames.Contains(term))),
             ["locations"] = string.Join(" | ", places.Select(LocationShown)),
             ["turns"] = ChunksOrTurns(result, packed.Count - before, before),
-            ["report"] = eve.Data.PackedPromptReport.Of(enriched, result.ToJsonString()).Text(),
-            ["embedding"] = vector.Length > 0 ? $"{eve.Data.TextCache.Shown(vector)} ({JsonKinds.StringOrNull(embedStep?["source"]) ?? "embedded"})" : string.Empty,
+            ["report"] = maas.Data.PackedPromptReport.Of(enriched, result.ToJsonString()).Text(),
+            ["embedding"] = vector.Length > 0 ? $"{maas.Data.TextCache.Shown(vector)} ({JsonKinds.StringOrNull(embedStep?["source"]) ?? "embedded"})" : string.Empty,
             ["steps"] = StepsShown(steps.Select(step => (step.Name, step.Start, step.End))),
             ["totalMs"] = JsonKinds.Copy(result["totalMs"]),
         };
@@ -359,26 +359,26 @@ public sealed class EnrichEntryPoints
     }
 
     // A run's own settings, sent only by a trial whose evaluation names them; anything absent or unreadable is Enrich Settings'.
-    public static eve.Data.RecallOverrides? ReadRecallOverrides(JsonObject body)
+    public static maas.Data.RecallOverrides? ReadRecallOverrides(JsonObject body)
     {
         ArgumentNullException.ThrowIfNull(body);
         double? similarity = body["recallSimilarity"] is JsonValue bar && bar.TryGetValue(out double read) ? read : null;
         int? packed = body["recallPackedTurns"] is JsonValue cap && cap.TryGetValue(out int count) ? count : null;
         double? eveWeight = body["recallEveWeight"] is JsonValue weight && weight.TryGetValue(out double weighed) ? weighed : null;
         int? turnsBefore = body["recallTurnsBefore"] is JsonValue before && before.TryGetValue(out int walked) ? walked : null;
-        var overrides = new eve.Data.RecallOverrides(similarity, packed, eveWeight, turnsBefore);
+        var overrides = new maas.Data.RecallOverrides(similarity, packed, eveWeight, turnsBefore);
         return overrides.IsEmpty ? null : overrides;
     }
 
     // A trial's speaker names, sent only for a benchmark that names them; either side missing is none.
-    public static eve.Data.SpeakerNames? ReadSpeakers(JsonObject body)
+    public static maas.Data.SpeakerNames? ReadSpeakers(JsonObject body)
     {
         ArgumentNullException.ThrowIfNull(body);
         if (body["speakers"] is not JsonObject speakers)
             return null;
         string user = JsonKinds.FirstText(speakers["User"], speakers["user"]).Trim();
         string assistant = JsonKinds.FirstText(speakers["Assistant"], speakers["assistant"]).Trim();
-        return user.Length > 0 && assistant.Length > 0 ? new eve.Data.SpeakerNames(user, assistant) : null;
+        return user.Length > 0 && assistant.Length > 0 ? new maas.Data.SpeakerNames(user, assistant) : null;
     }
 
     // One v2 query; a refusal is a recall failure carrying the cluster's own words, which the embed and similarity steps relabel as theirs.
@@ -435,7 +435,7 @@ public sealed class EnrichEntryPoints
                 GenerateModelCall.UtcText(_utcNow()),
                 lines.Select(_ => _newLogId()).ToList());
 
-            await _sendRecords(rows.Select(row => eve.Data.SendEvent.Encode(row, eve.Data.SendEvent.LogKind)).ToList(), cancellationToken).ConfigureAwait(false);
+            await _sendRecords(rows.Select(row => maas.Data.SendEvent.Encode(row, maas.Data.SendEvent.LogKind)).ToList(), cancellationToken).ConfigureAwait(false);
             return new JsonObject { ["written"] = true, ["rows"] = lines.Count };
         }
         catch (Exception exception)

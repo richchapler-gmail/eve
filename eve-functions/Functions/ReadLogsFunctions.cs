@@ -1,11 +1,11 @@
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // read_logs' HTTP entry point, on the route Eve MCP's tool calls; anonymous at the host because Easy Auth validates the token and CheckCaller refuses the rest.
 public sealed class ReadLogsFunctions
@@ -23,7 +23,7 @@ public sealed class ReadLogsFunctions
 
     [Function(LogQuery.ReadLogsFunctionName)]
     public Task<IActionResult> ReadLogsAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = eve.Providers.FunctionAppRoutes.FunctionsItem + "/" + LogQuery.ReadLogsFunctionName + "/invoke")] HttpRequest request,
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + LogQuery.ReadLogsFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, LogQuery.ReadLogsFunctionName,
             (body, token) => _readLogs.ReadAsync(body, token),

@@ -1,13 +1,13 @@
 using System;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // The one place a question is contested or its contest withdrawn, on Questions: where it stands, the reason, two presses.
 // The page that holds it writes the row through Write and then calls Show again, so the box never decides what stands.

@@ -4,7 +4,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // The app's one status popup: any part of the app shows a line under its own key and ends it when done, and the popup opens, redraws and closes around them.
 // Built in code so no page carries XAML for it; what it holds and when it may close are StatusPopupLines.

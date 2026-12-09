@@ -7,7 +7,7 @@ using System.Text;
 using System.Xml.Linq;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // What a directory of source hashes to, so a step can tell the same code from different code: eve-documentation/DECISIONS.md#decision-one-source-fingerprint-decides-whether-a-step-rebuilds.
 // It hashes contents and paths in a fixed ordinal order and no file times, so a fresh clone does not rebuild.

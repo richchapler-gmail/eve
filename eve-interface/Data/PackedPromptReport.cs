@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One turn as the packed prompt holds it: its time, and each side as a row, who said it and what, exactly as packed.
 public sealed record PackedTurnRows(string When, string You, string Eve, IReadOnlyList<(string When, string Who, string Said)> Rows);
@@ -35,7 +35,7 @@ public sealed class PackedPromptReport
 {
     public const string SectionRule = "----------------------------";
 
-    private PackedPromptReport(string lead, IReadOnlyList<PackedSelection> selections, IReadOnlyList<(eve.Providers.PackedTurn Turn, PackRanking? Ranking)> notPacked,
+    private PackedPromptReport(string lead, IReadOnlyList<PackedSelection> selections, IReadOnlyList<(maas.Providers.PackedTurn Turn, PackRanking? Ranking)> notPacked,
         IReadOnlyList<RecalledChunk> chunks, string packed = "", IReadOnlyList<PackedMemory>? memories = null)
     {
         Packed = packed;
@@ -67,7 +67,7 @@ public sealed class PackedPromptReport
     public IReadOnlyList<PackedSelection> Selections { get; }
 
     // The closest turns recall did not pack, best first.
-    public IReadOnlyList<(eve.Providers.PackedTurn Turn, PackRanking? Ranking)> NotPacked { get; }
+    public IReadOnlyList<(maas.Providers.PackedTurn Turn, PackRanking? Ranking)> NotPacked { get; }
 
     public int TurnCount => Selections.Sum(selection => 1 + selection.TurnsBefore.Count);
 

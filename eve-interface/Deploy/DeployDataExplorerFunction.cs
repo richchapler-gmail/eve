@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // One shared function in Eve's Azure Data Explorer database, declared and read back body for body; fnEmbed also carries the cluster policies its call needs.
 // eve-documentation/DECISIONS.md#decision-every-table-in-data-explorer-is-its-own-deploy-row

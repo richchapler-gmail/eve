@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // WordNet's entries files, read line by line in their fixed shape: a word, then a type, then its senses and forms. A sense counts once for its
 // word and type, and a form ("geese" under "goose") once for its word's type.

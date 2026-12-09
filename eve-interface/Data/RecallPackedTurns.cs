@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The most transcripts and chunks Enrich packs into one prompt, together, kept as the Heuristics row "recallPackedTurns" in its Threshold column,
 // so it is versioned, explained and read by Enrich on every channel the next turn, with nothing republished.

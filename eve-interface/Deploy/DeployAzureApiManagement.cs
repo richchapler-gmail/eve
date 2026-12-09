@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The API Management gateway, with the system-assigned identity it calls the function app as; its API and MCP server are DeployApiManagementMcpServer's.
 // Developer is the cheapest tier that carries API Management's MCP server features; Consumption does not.

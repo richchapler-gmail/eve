@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 using System.Xml.Linq;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The installed eve's package, rebuilt from this clone whenever the build number moves, so a merge reaches the installed app at its next launch.
 // The work is tools/publish-package.ps1's, so the package is made one way whether Deploy All or a person makes it.

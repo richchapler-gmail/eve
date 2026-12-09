@@ -1,7 +1,7 @@
 ﻿using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
 
-namespace eve;
+namespace maas;
 
 // A chunk pill's fill by its kind, so a row of pills reads as facts, opinions, preferences, plans and questions at a glance; the kind is also written in the
 // pill, so the hue is never the only sign of it.
@@ -17,10 +17,10 @@ public sealed class ChunkKindBrushConverter : IValueConverter
 
     public object Convert(object value, System.Type targetType, object parameter, string language) => (value as string) switch
     {
-        eve.Data.ChunkKinds.Opinion => Opinion,
-        eve.Data.ChunkKinds.Preference => Preference,
-        eve.Data.ChunkKinds.Plan => Plan,
-        eve.Data.ChunkKinds.Question => Question,
+        maas.Data.ChunkKinds.Opinion => Opinion,
+        maas.Data.ChunkKinds.Preference => Preference,
+        maas.Data.ChunkKinds.Plan => Plan,
+        maas.Data.ChunkKinds.Question => Question,
         _ => Fact,
     };
 

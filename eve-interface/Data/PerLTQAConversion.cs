@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // PerLTQA's characters and questions rewritten as LongMemEval instances, the character as the user and their history told in date order.
 // eve-documentation/DECISIONS.md#decision-perltqa-is-told-as-the-characters-own-history

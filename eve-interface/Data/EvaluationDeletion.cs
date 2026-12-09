@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Deleting an evaluation takes its runs with it: the runs, trials, steps, judgments and reports of every evaluation whose latest version is deleted.
 // Swept for every deleted evaluation, not only the one deleted now, so evaluations deleted before this keep nothing behind either.

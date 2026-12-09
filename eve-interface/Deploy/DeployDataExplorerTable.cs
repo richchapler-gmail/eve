@@ -4,10 +4,10 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Data;
+using maas.Data;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // One table in Eve's Azure Data Explorer database: its own commands applied, and every column, policy and view it declares read back.
 // eve-documentation/DECISIONS.md#decision-every-table-in-data-explorer-is-its-own-deploy-row

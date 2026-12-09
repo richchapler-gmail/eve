@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Accuracy as LongMemEval's studies report it: the answers the benchmark's own yes or no passed, over the answers it judged; gains are
 // percentage points over a baseline, the form the studies use, rather than the rarer relative improvement.

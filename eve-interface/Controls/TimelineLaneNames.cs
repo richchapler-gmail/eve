@@ -1,9 +1,9 @@
 using System.Linq;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A turn's timeline lanes named on the blue, Real-Time and Async with their totals, as every transcript box is labelled at its left, each name
 // level with its lane in the TimelineChart beside it.

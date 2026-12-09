@@ -6,11 +6,11 @@ using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Providers;
+using maas.Data;
+using maas.Providers;
 using Xunit;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // ONE RECORD, WHICHEVER CHANNEL THE TURN CAME IN ON, sent by one function after the answer has been
 // delivered, so one query reads every channel and the record can say how delivery went.
@@ -89,7 +89,7 @@ public sealed class TurnRecordTests
             new JsonArray("Deliver", 12, 9000.0, 12000.0),
             new JsonArray("Enrich", 12, 1800.0, 2600.0));
 
-        var stages = TurnTimingAnalysis.ReadStages(eve.Data.KustoTable.Read(frames));
+        var stages = TurnTimingAnalysis.ReadStages(maas.Data.KustoTable.Read(frames));
 
         Assert.Equal(
             new[] { TurnTimingAnalysis.PromptToAnswer, TurnTimingAnalysis.BeforeTurnPause, "Analyze", "Enrich", "Submit", "Submit: first word", TurnTimings.Pricing, "Deliver", "Deliver: silence" },
@@ -383,7 +383,7 @@ public sealed class TurnRecordTests
     [Fact]
     public void TwoWaitsShareOnePopupUnderOneTitle()
     {
-        var lines = new eve.Controls.StatusPopupLines();
+        var lines = new maas.Controls.StatusPopupLines();
         lines.Show("prepare", "Preparing Resources...", "Starting Azure Data Explorer", isWaiting: true);
         lines.Show("tests", "New Build", "Running the tests", isWaiting: true, canHide: true);
 
@@ -403,7 +403,7 @@ public sealed class TurnRecordTests
     [Fact]
     public void AHiddenWaitComesBackWithItsResult()
     {
-        var lines = new eve.Controls.StatusPopupLines();
+        var lines = new maas.Controls.StatusPopupLines();
         lines.Show("tests", "New Build", "Running the tests", isWaiting: true, canHide: true);
 
         lines.CloseByPerson();
@@ -427,7 +427,7 @@ public sealed class TurnRecordTests
     [InlineData(true, true, true, "a wait that may be hidden can be")]
     public void APopupClosesOnlyWhenNothingMustFinish(bool isWaiting, bool canHide, bool canClose, string equivalenceClass)
     {
-        var lines = new eve.Controls.StatusPopupLines();
+        var lines = new maas.Controls.StatusPopupLines();
         lines.Show("one", "Title", "line", isWaiting, canHide);
 
         Assert.True(lines.CanClose == canClose, equivalenceClass);
@@ -705,11 +705,11 @@ public sealed class TurnRecordTests
     [Fact]
     public void AChosenPersonIsKeptAndATestUserIsNot()
     {
-        var rich = eve.Data.ActingUser.Chosen("4c2b6e1a", "Alex Doe");
-        Assert.Equal(rich, eve.Data.ActingUser.FromSaved(rich.Saved));
-        Assert.Null(eve.Data.ActingUser.TestUser(Guid.NewGuid()).Saved);
-        Assert.Null(eve.Data.ActingUser.SignedIn("4c2b6e1a", "rich").Saved);
-        Assert.Null(eve.Data.ActingUser.FromSaved(null));
+        var rich = maas.Data.ActingUser.Chosen("4c2b6e1a", "Alex Doe");
+        Assert.Equal(rich, maas.Data.ActingUser.FromSaved(rich.Saved));
+        Assert.Null(maas.Data.ActingUser.TestUser(Guid.NewGuid()).Saved);
+        Assert.Null(maas.Data.ActingUser.SignedIn("4c2b6e1a", "rich").Saved);
+        Assert.Null(maas.Data.ActingUser.FromSaved(null));
     }
 
     // An MCP turn's time is enrich_prompt's, read from the steps its kept Packed Prompt lists; a Packed Prompt with no timing has none. What ran after the turn says how long it took, or that it is pending.

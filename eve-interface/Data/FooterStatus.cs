@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The status bar's one line: what is running, else a failure while it is still news, with the log sink's trouble beside either, each part short and
 // set apart by a pipe so the line fits.

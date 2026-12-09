@@ -5,10 +5,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
-using eve.Data;
-using eve.Diagnostics;
+using maas.Data;
+using maas.Diagnostics;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // The one Prepare route every caller uses, on the same invoke pattern and the same Functions.Invoke check as every other item.
 // eve-documentation/DECISIONS.md#decision-what-every-channel-does-runs-once-in-the-function-app

@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace eve;
+namespace maas;
 
 // The one place code reads the chat container chrome that App.xaml declares, so the input and the response stay a pair.
 // It throws on a missing key rather than falling back, because a hardcoded default would render the wrong chrome unnoticed.

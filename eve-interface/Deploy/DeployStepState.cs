@@ -1,7 +1,7 @@
 using System;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The states a deploy row rests or moves in, kept free of any UI type so code that does not
 // draw can reason about it. See eve-documentation/DECISIONS.md#decision-a-probe-reports-what-it-saw-and-never-guesses.
