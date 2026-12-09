@@ -344,7 +344,8 @@ public sealed partial class MainWindow
     {
         string target = $"namespace={writer.FullyQualifiedNamespace} eventHub={writer.EventHubName}";
 
-        // A secret the deploy has just added can be refused for a minute before Entra accepts it everywhere, so a refused sign-in is asked again before capture is given up.
+        // A refused sign-in, a name the network cannot resolve for a moment or a dropped connection is asked again before capture is given up:
+        // a new secret takes a minute to reach all of Entra, and one lost lookup on this PC once stopped capture until the app restarted.
         for (int attempt = 1; ; attempt++)
         {
             try
@@ -352,7 +353,7 @@ public sealed partial class MainWindow
                 await writer.ConnectAsync();
                 break;
             }
-            catch (global::Azure.Identity.AuthenticationFailedException) when (attempt < EventHubSignInAttempts)
+            catch (Exception ex) when (attempt < EventHubSignInAttempts && EventHubConnectRetry.Retries(ex))
             {
                 await Task.Delay(EventHubSignInRetryDelay);
             }
