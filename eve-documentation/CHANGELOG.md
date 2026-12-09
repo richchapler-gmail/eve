@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.813 · Sign-in through the browser alone, and MaaS in the install script
+
+A follow-up on 1.2026.1209.805. The installed app still opened the Windows account broker first after every reinstall and failed there before the browser fallback, so the broker is gone and sign-in opens the browser straight away, where the owner's passkey works (Azure/AzureSignInService, Azure/SignInOnceCredential, MainWindow; DECISIONS platform-the-windows-account-broker-cannot-always-add-an-account rewritten). The install script says MaaS where it said eve. 1.2026.1209.805's CI failed on two test rows still spelled eve_, now maas_. Tests 2,954 to 2,953: the fallback's test went with the fallback.
+Substrate: code a little smaller.
+
 ### 2026-12-09 · Build 1.2026.1209.805 · maas for a new install: the default prefix, the package and the settings
 
 A follow-up on 1.2026.1209.756, the remaining renames a fresh install meets. The tracked appsettings.json declares permanentPrefix maas, so a clone with no local file deploys as maas; the desktop package is maas.msix with maas.appinstaller in a maas-packages folder beside the clone; and every setting named EVE_ is MAAS_, in the function app, the desktop, the deploy steps that write them and the tests. The pipelines' names already followed the prefix; the prose that named them evepipeline_ now names them by what they are. Left for the owner's word: the project folders, the solution, the documentation folder and the repository. An installed copy follows eve.appinstaller, so it is moved to maas.appinstaller once by running tools/publish-package.ps1. Tests unchanged at 2,954.

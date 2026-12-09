@@ -132,7 +132,7 @@ public class DeploySurfaceTests
     [Theory]
     [InlineData(FunctionAppSettingNames.CallerRole, false, false)] // Easy Auth not confirmed: the role would be checked against a forgeable header
     [InlineData(FunctionAppSettingNames.CallerRole, true, true)] // Easy Auth confirmed: the role may be written
-    [InlineData("eve_caller_role", false, false)] // App Service setting names are case-insensitive, so neither is this spelling
+    [InlineData("maas_caller_role", false, false)] // App Service setting names are case-insensitive, so neither is this spelling
     [InlineData(FunctionAppSettingNames.KustoQueryUri, false, true)] // any other setting is no grant of trust, so it is written either way
     public void TheCallerRoleIsWrittenOnlyBehindEasyAuth(string settingName, bool authenticationValidated, bool mayWrite)
         => Assert.Equal(mayWrite, FunctionAppCallers.MayWrite(settingName, authenticationValidated));
@@ -154,7 +154,7 @@ public class DeploySurfaceTests
     [InlineData("DEPLOYMENT_STORAGE_CONNECTION_STRING", false)] // Flex Consumption's deployment storage
     [InlineData("MICROSOFT_PROVIDER_AUTHENTICATION_SECRET", false)] // Easy Auth's Microsoft client secret
     [InlineData(FunctionAppSettingNames.CallerRole, false)] // declared by this step
-    [InlineData("eve_kusto_query_uri", false)] // declared, held in another case
+    [InlineData("maas_kusto_query_uri", false)] // declared, held in another case
     [InlineData("MAAS_CALL_HANDLER_SOURCE", false)] // declared by Call Handler Code
     public void AnUndeclaredSettingIsRemovedUnlessAzureWritesIt(string name, bool removed)
     {

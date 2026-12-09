@@ -2,8 +2,6 @@ using maas.Azure;
 using maas.Deploy;
 using Azure.Core;
 using Azure.Identity;
-using System.IO;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -111,39 +109,15 @@ public sealed class EveAccessTests
     public void ANamelessSignInIsNoAdministrator()
         => Assert.Equal(EveAccessLevel.SignedIn, EveAccess.For(true, null, Admins));
 
-    // A broker that cannot hold the account hands the one sign-in to the browser, says so once, and the browser's record is the one saved.
+    // A failed prompt is the caller's to handle, so the sign-in never reports itself done when it is not.
     [Fact]
-    public async Task ABrokerThatFailsFallsBackToTheBrowserOnce()
-    {
-        var browserRecord = await RecordFor("someone@contoso.com");
-        var broker = new FakeSignIn(null);
-        var browser = new FakeSignIn(browserRecord);
-        AuthenticationRecord? saved = null;
-        int fellBack = 0;
-
-        var credential = new SignInOnceCredential(broker, record => saved = record, browser, () => fellBack++);
-        await credential.SignInAsync(new TokenRequestContext(["scope"]), CancellationToken.None);
-        await credential.SignInAsync(new TokenRequestContext(["scope"]), CancellationToken.None);
-
-        Assert.Equal(1, broker.Prompts);
-        Assert.Equal(2, browser.Prompts);
-        Assert.Equal(1, fellBack);
-        Assert.Same(browserRecord, saved);
-    }
-
-    // With no fallback, as for a tenant already on the browser, a failed prompt is the caller's to handle.
-    [Fact]
-    public async Task ASignInWithNoFallbackLetsTheFailureThrough()
+    public async Task AFailedSignInLetsTheFailureThrough()
     {
         var credential = new SignInOnceCredential(new FakeSignIn(null), _ => { });
         await Assert.ThrowsAsync<AuthenticationFailedException>(() => credential.SignInAsync(new TokenRequestContext(["scope"]), CancellationToken.None));
     }
 
-    private static Task<AuthenticationRecord> RecordFor(string username)
-        => AuthenticationRecord.DeserializeAsync(new MemoryStream(Encoding.UTF8.GetBytes(
-            $$"""{"username":"{{username}}","authority":"login.microsoftonline.com","homeAccountId":"object.tenant","tenantId":"tenant","clientId":"client","version":"1.0"}""")));
-
-    // A prompt that answers with a record, or fails as the broker does when Windows cannot hold the account.
+    // A prompt that answers with a record, or fails.
     private sealed class FakeSignIn(AuthenticationRecord? record) : InteractiveBrowserCredential
     {
         public int Prompts { get; private set; }

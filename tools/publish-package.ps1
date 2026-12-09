@@ -122,7 +122,7 @@ $ErrorActionPreference = 'Stop'
 [xml]$manifest = Get-Content $manifestPath
 $identity = $manifest.Package.Identity
 $publisher = $identity.Publisher
-Write-Host "eve $($identity.Version), publisher $publisher" -ForegroundColor Cyan
+Write-Host "MaaS $($identity.Version), publisher $publisher" -ForegroundColor Cyan
 
 $appInstaller = Join-Path $output 'maas.appinstaller'
 if ($Pull -and (Test-Path (Join-Path $output 'maas.msix')) -and (Test-Path $appInstaller)) {
@@ -246,4 +246,4 @@ if ($registered -and $registered.IsDevelopmentMode) {
 
 Write-Host "install" -ForegroundColor Cyan
 Add-AppxPackage -AppInstallerFile $appInstaller
-Write-Host "eve $($identity.Version) is installed; open it from Start." -ForegroundColor Green
+Write-Host "MaaS $($identity.Version) is installed; open it from Start." -ForegroundColor Green

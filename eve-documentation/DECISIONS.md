@@ -4394,7 +4394,7 @@ The product is MaaS; each person may give their assistant a name of their own wi
 
 ## platform-the-windows-account-broker-cannot-always-add-an-account
 
-Sign-in goes through the Windows account broker, which needs the account registered with Windows, and a managed laptop can refuse that: Windows' cap on work accounts is reached, and Connect is blocked because the machine is already managed by an organization, so the broker answers AADSTS50197, could not find the user, even with the right tenant and password. SignInOnceCredential then signs in once through the browser, which takes any account of any tenant, and the tenant is remembered in MAAS_SIGN_IN_BY_BROWSER_{tenant} so later reads use the browser's cache it signed into. Taking the fallback away strands an account the broker cannot hold.
+Sign-in goes through the browser alone. The Windows account broker needs the account registered with Windows, and a managed laptop can refuse that: Windows' cap on work accounts is reached, and Connect is blocked because the machine is already managed by an organization, so the broker answers AADSTS50197, could not find the user, even with the right tenant and password. A fallback from the broker to the browser was tried and still showed the broken prompt first after every reinstall, since the app's local settings that remembered the fallback are cleared then. The browser takes any account of any tenant, and a passkey saved in the browser. Putting the broker back strands an account Windows cannot hold.
 
 ## platform-a-vault-made-before-its-exemption-is-closed-by-policy
 
