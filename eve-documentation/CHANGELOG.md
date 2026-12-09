@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.717 · MaaS in Start, and Memory-as-a-Service (MaaS) on the window
+
+A follow-up on 1.2026.1209.343. Installed from the terminal, the app was still listed in Start as eve, so a search for MaaS found IBM's MaaS360; the package's display names now read MaaS, its description Memory-as-a-Service (MaaS), and the window's title Memory-as-a-Service (MaaS), as the owner asked of the header. The package identity is unchanged, so an installed copy updates in place. Tests unchanged at 2,953.
+Substrate: unchanged.
+
 ### 2026-12-09 · Build 1.2026.1209.343 · The sign-in test's address passes the Privacy audit
 
 A follow-up on 1.2026.1209.321: the owner's Run reported Privacy, 1 found, the address in the browser fallback test written at contoso.example, a domain the audit does not count as a placeholder; it is now at contoso.com. Tests unchanged at 2,953.
