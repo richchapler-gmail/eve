@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1502 · A lost name lookup no longer stops Event Hub capture
+
+At 14:56 the desktop could not resolve maaseventhub.servicebus.windows.net, "No such host is known", while the function app reached the same hub a minute before; the PC's network had dropped a lookup, as it did for Wiktionary's download. Capture asked again only after a refused sign-in, so one lost lookup stopped transcripts, logs and feedback from this PC until the app restarted. It now asks again, five times 15 seconds apart, after a lost lookup, a dropped connection, a timeout or any failure the Event Hubs client calls transient (Data/EventHubConnectRetry, MainWindow.Runtime). Deploy All: no. Tests 2,989 to 2,993.
+Substrate: Azure and Data Explorer unchanged; code about +30 lines.
+
 ### 2026-12-09 · Build 1.2026.1209.1455 · Evaluation's bar in the owner's order
 
 Evaluation's bar reads Re-Run, Cancel, New, Edit, Delete, Report, Refresh: Re-Run, the most used, first with Cancel beside it, then what makes and changes an evaluation, and Delete after Edit (MainWindow.RunReview). BACKLOG's hourly fold entry takes the owner's words, at most 3 new Silver chunks an hour. Deploy All: no. Tests 2,989, unchanged.

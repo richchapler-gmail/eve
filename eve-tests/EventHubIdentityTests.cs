@@ -217,4 +217,23 @@ public sealed class ARefusedLogSinkCostsNoTurnTests
 
         Assert.NotNull(reported);
     }
+
+    // Reaching the Event Hub is asked again for what passes, a lost name lookup among them, and not for what fails the same way every time.
+    [Theory]
+    [InlineData("dns", true)] // a name the network could not resolve for a moment, wrapped as the client wraps it
+    [InlineData("sign-in", true)] // a secret Entra has not spread everywhere yet
+    [InlineData("transient", true)] // a failure the client itself calls transient
+    [InlineData("missing hub", false)] // a hub that does not exist fails the same way every time
+    public void Reaching_the_Event_Hub_is_asked_again_for_what_passes(string failure, bool retries)
+    {
+        Exception exception = failure switch
+        {
+            "dns" => new global::Azure.Messaging.EventHubs.EventHubsException(false, "records", "No such host is known.", global::Azure.Messaging.EventHubs.EventHubsException.FailureReason.GeneralError,
+                new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.HostNotFound)),
+            "sign-in" => new global::Azure.Identity.AuthenticationFailedException("refused"),
+            "transient" => new global::Azure.Messaging.EventHubs.EventHubsException(true, "records"),
+            _ => new global::Azure.Messaging.EventHubs.EventHubsException(false, "records", global::Azure.Messaging.EventHubs.EventHubsException.FailureReason.ResourceNotFound)
+        };
+        Assert.Equal(retries, EventHubConnectRetry.Retries(exception));
+    }
 }
