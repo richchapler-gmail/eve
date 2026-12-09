@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.756 · Update follows a branch carried forward
+
+A follow-up on 1.2026.1209.750. With every push now cut as a branch of its own, the installed app's Update stayed on the branch the clone had checked out, because it moved only from a branch that had merged, so each push meant a checkout and a publish by hand in Visual Studio. Update now also moves a clean clone to the newest open branch when its own branch is carried forward onto that one (tools/publish-package.ps1; eve-interface/README). Tests unchanged at 2,954.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-09 · Build 1.2026.1209.750 · A vault the policy closed is reopened once its exemption holds
 
 A follow-up on 1.2026.1209.717, from the second Deploy All into the new subscription, where Key Vault stopped on maasvault's publicNetworkAccess, Disabled where Enabled is declared: the first run's policy exemption was refused on the tenant's first request, the vault was created anyway, and the tenant policy closed it as it was made. The Key Vault step now creates no vault while the exemption is missing, and once the exemption holds it writes publicNetworkAccess and the network default back on a vault the policy closed, the only two guards it ever writes (Deploy/DeployKeyVault, deploy-manifest.json; DECISIONS platform-a-vault-made-before-its-exemption-is-closed-by-policy). Tests: 2,953 to 2,954, one in PermanentResourceTests.

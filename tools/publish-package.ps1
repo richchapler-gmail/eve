@@ -83,13 +83,16 @@ if ($Pull) {
 			Write-Host "git could not fetch, so the clone was not pulled." -ForegroundColor Yellow
 		}
 		else {
-			# A clean clone whose branch has merged moves to the open branch, or to main when none is open or main is chosen. Main is reached from
-			# any clean branch whose commits are all on origin, so nothing is left behind.
+			# A clean clone whose branch has merged, or been carried forward onto a newer open branch, moves to the open branch, or to main when none
+			# is open or main is chosen. Main is reached from any clean branch whose commits are all on origin, so nothing is left behind.
+			$open = Find-OpenBranch $git
 			if ($Track -eq 'main') { & $git -C $root merge-base --is-ancestor HEAD '@{u}' }
-			else { & $git -C $root merge-base --is-ancestor HEAD origin/main }
+			else {
+				& $git -C $root merge-base --is-ancestor HEAD origin/main
+				if ($LASTEXITCODE -ne 0 -and $open) { & $git -C $root merge-base --is-ancestor HEAD $open }
+			}
 			if ($LASTEXITCODE -eq 0 -and -not (& $git -C $root status --porcelain)) {
 				$current = (& $git -C $root rev-parse --abbrev-ref HEAD).Trim()
-				$open = Find-OpenBranch $git
 				$next = if ($open -and $Track -ne 'main') { $open.Substring('origin/'.Length) } else { 'main' }
 				if ($next -ne $current) {
 					& $git -C $root checkout --quiet -B $next --track "origin/$next"
