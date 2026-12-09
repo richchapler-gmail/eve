@@ -409,7 +409,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // ---- the fold pipeline and its hourly trigger ----------------------------------------------------
 
-    // The fold is one command through the factory's linked service, one run at a time, replacing Silver with what __fold_chunks returns.
+    // The fold is one command through the factory's linked service, one run at a time, replacing Silver with what fold_chunks returns.
     [Fact]
     public void TheFoldPipelineIsOneCommandOneRunAtATime()
     {

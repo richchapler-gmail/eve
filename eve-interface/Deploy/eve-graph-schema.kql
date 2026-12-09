@@ -51,7 +51,7 @@
 	Kind: string
 )
 
-// Silver chunks: each set of near-identical chunks folded into one by __fold_chunks, its newest words, how many times and when it was said, and
+// Silver chunks: each set of near-identical chunks folded into one by fold_chunks, its newest words, how many times and when it was said, and
 // every turn behind it; Folded is the ingestion time of the newest Bronze it has taken in, the mark the next hourly fold starts after.
 .create-merge table SilverChunks (
 	UserId: string,

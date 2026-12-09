@@ -8,7 +8,9 @@ namespace maas.Data;
 // eve-documentation/DECISIONS.md#decision-silver-chunks-fold-hourly-a-few-at-a-time-in-the-data-factory
 public static class ChunkFolding
 {
-    public const string FunctionName = "__fold_chunks";
+    // Plain, though nothing on MCP calls it: Data Explorer refuses a function name that starts with an underscore.
+    // eve-documentation/DECISIONS.md#platform-a-function-name-cannot-start-with-an-underscore
+    public const string FunctionName = "fold_chunks";
 
     public const double SameBar = 0.95;
 
