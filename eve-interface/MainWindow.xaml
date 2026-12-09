@@ -974,7 +974,7 @@
                     <Button x:Name="EnrichSettingsTabButton" Padding="0" Background="Transparent" BorderThickness="0" Click="EnrichSettingsTabButton_Click">
                         <Grid>
                             <Border x:Name="EnrichSettingsTabHighlight" Background="Transparent" CornerRadius="4" />
-                            <TextBlock x:Name="EnrichSettingsTabTextBlock" Text="Transcripts" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="12,6,12,6" />
+                            <TextBlock x:Name="EnrichSettingsTabTextBlock" Text="Packing" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="12,6,12,6" />
                         </Grid>
                     </Button>
                     <Button x:Name="InstructionsTabButton" Padding="0" Background="Transparent" BorderThickness="0" Click="InstructionsTabButton_Click">
@@ -1686,9 +1686,9 @@
                                             <TextBlock Visibility="{Binding PromptEntitiesEmptyVisibility}" Text="No nouns or places found" Style="{StaticResource TranscriptPlaceholderTextStyle}" />
                                             <!-- The glyphs' legend, once, on the prompt's row, so each pill carries a glyph rather than a word. -->
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Top" Margin="0,3,0,0">
-                                                <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was already in the cache"><FontIcon Glyph="&#xE73E;" FontSize="10" Foreground="{StaticResource HintBrush}" /><TextBlock Text="cached" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource HintBrush}" /></StackPanel>
-                                                <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was made for this turn"><FontIcon Glyph="&#xE710;" FontSize="10" Foreground="{StaticResource HintBrush}" /><TextBlock Text="embedded" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource HintBrush}" /></StackPanel>
-                                                <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="no vector, so recall cannot find this turn by it"><FontIcon Glyph="&#xE7BA;" FontSize="10" Foreground="{StaticResource HintBrush}" /><TextBlock Text="missing" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource HintBrush}" /></StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was already in the cache"><FontIcon Glyph="&#xE76C;" FontSize="10" Foreground="{StaticResource HintBrush}" /><TextBlock Text="vector cached" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource HintBrush}" /></StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was made for this turn"><FontIcon Glyph="&#xE8B5;" FontSize="10" Foreground="{StaticResource HintBrush}" /><TextBlock Text="vector embedded" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource HintBrush}" /></StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="no vector, so recall cannot find this turn by it"><FontIcon Glyph="&#xE7BA;" FontSize="10" Foreground="{StaticResource HintBrush}" /><TextBlock Text="no vector" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource HintBrush}" /></StackPanel>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
@@ -2174,7 +2174,7 @@
             </ScrollViewer>
             <ScrollViewer x:Name="EnrichSettingsPanel" Padding="12" Background="White" RequestedTheme="Light" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <StackPanel Spacing="8">
-                    <TextBlock Text="How Enrich chooses the transcripts packed into every prompt after your words. Changes apply on the next turn once saved." FontSize="{StaticResource BodyFontSize}" Opacity="0.75" Foreground="Black" TextWrapping="Wrap" />
+                    <TextBlock Text="How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next turn once saved." FontSize="{StaticResource BodyFontSize}" Opacity="0.75" Foreground="Black" TextWrapping="Wrap" />
                     <Border Background="{StaticResource BoxBrush}" CornerRadius="6" Padding="8,6,8,8">
                         <StackPanel Spacing="6">
                             <Grid ColumnSpacing="8">
@@ -2182,7 +2182,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Transcripts" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
+                                <TextBlock Text="Packing" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
                                 <Grid Grid.Column="1"><Button x:Name="RecallSaveButton" Style="{StaticResource StandardAccentButtonStyle}" Click="RecallSave_Click" AutomationProperties.Name="Save">
                         <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE74E;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Save" VerticalAlignment="Center" /></StackPanel>
                     </Button></Grid>
@@ -3157,7 +3157,7 @@
                                         </StackPanel>
 
                                         <!-- The run's own recall on a row of its own, so it fits the dialog.
-                                             Blank uses Enrich Settings., and every setting since. -->
+                                             Blank uses Packing, and every setting since. -->
                                         <TextBlock Grid.Row="4" Grid.Column="0" Text="Recall" Style="{StaticResource FieldLabelStyle}" />
                                         <!-- Each setting with its label, wrapped onto a second line when the dialog is narrower than all four. -->
                                         <controls:WrapPanel Grid.Row="4" Grid.Column="1" ColumnGap="16" RowGap="8">
@@ -3165,32 +3165,32 @@
                                                 <TextBlock Text="Similarity" Style="{StaticResource FieldLabelStyle}" />
                                                 <StackPanel Spacing="1" VerticalAlignment="Top">
                                                     <controls:SettingSlider x:Name="EvaluationRecallSimilaritySlider" AllowsBlank="True" HorizontalAlignment="Left"
-                                                             ToolTipService.ToolTip="The least similarity, 0 to 1, a turn found by meaning needs to be packed in this evaluation's runs; Enrich Settings ticked uses the saved one" />
-                                                    <TextBlock Width="220" Text="Least score to be packed; Enrich Settings uses the saved one" Style="{StaticResource FieldHintStyle}" />
+                                                             ToolTipService.ToolTip="The least similarity, 0 to 1, a turn found by meaning needs to be packed in this evaluation's runs; Packing ticked uses the saved one" />
+                                                    <TextBlock Width="220" Text="Least score to be packed; Packing uses the saved one" Style="{StaticResource FieldHintStyle}" />
                                                 </StackPanel>
                                             </StackPanel>
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <TextBlock Text="Packed" Style="{StaticResource FieldLabelStyle}" />
                                                 <StackPanel Spacing="1" VerticalAlignment="Top">
-                                                    <TextBox x:Name="EvaluationRecallPackedTurnsTextBox" Width="90" HorizontalAlignment="Left" Style="{StaticResource FieldTextBoxStyle}" PlaceholderText="Enrich Settings"
+                                                    <TextBox x:Name="EvaluationRecallPackedTurnsTextBox" Width="90" HorizontalAlignment="Left" Style="{StaticResource FieldTextBoxStyle}" PlaceholderText="Packing"
                                                              ToolTipService.ToolTip="The most transcripts one prompt carries in this evaluation's runs, 1 to 20; blank is Packing's" />
-                                                    <TextBlock Width="130" Text="Most turns packed; blank uses Enrich Settings" Style="{StaticResource FieldHintStyle}" />
+                                                    <TextBlock Width="130" Text="Most turns packed; blank uses Packing" Style="{StaticResource FieldHintStyle}" />
                                                 </StackPanel>
                                             </StackPanel>
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <TextBlock Text="MaaS Weight" Style="{StaticResource FieldLabelStyle}" />
                                                 <StackPanel Spacing="1" VerticalAlignment="Top">
-                                                    <TextBox x:Name="EvaluationRecallEveWeightTextBox" Width="90" HorizontalAlignment="Left" Style="{StaticResource FieldTextBoxStyle}" PlaceholderText="Enrich Settings"
-                                                             ToolTipService.ToolTip="How much a word MaaS said counts against the user's, 0 to 1, in this evaluation's runs; blank is Enrich Settings'" />
-                                                    <TextBlock Width="130" Text="MaaS's words against yours; blank uses Enrich Settings" Style="{StaticResource FieldHintStyle}" />
+                                                    <TextBox x:Name="EvaluationRecallEveWeightTextBox" Width="90" HorizontalAlignment="Left" Style="{StaticResource FieldTextBoxStyle}" PlaceholderText="Packing"
+                                                             ToolTipService.ToolTip="How much a word MaaS said counts against the user's, 0 to 1, in this evaluation's runs; blank is Packing's" />
+                                                    <TextBlock Width="130" Text="MaaS's words against yours; blank uses Packing" Style="{StaticResource FieldHintStyle}" />
                                                 </StackPanel>
                                             </StackPanel>
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <TextBlock Text="Turns Before" Style="{StaticResource FieldLabelStyle}" />
                                                 <StackPanel Spacing="1" VerticalAlignment="Top">
-                                                    <TextBox x:Name="EvaluationRecallTurnsBeforeTextBox" Width="90" HorizontalAlignment="Left" Style="{StaticResource FieldTextBoxStyle}" PlaceholderText="Enrich Settings"
-                                                             ToolTipService.ToolTip="How many turns before each packed turn are packed with it, 0 to 5, in this evaluation's runs; blank is Enrich Settings'" />
-                                                    <TextBlock Width="130" Text="Turns packed before each; blank uses Enrich Settings" Style="{StaticResource FieldHintStyle}" />
+                                                    <TextBox x:Name="EvaluationRecallTurnsBeforeTextBox" Width="90" HorizontalAlignment="Left" Style="{StaticResource FieldTextBoxStyle}" PlaceholderText="Packing"
+                                                             ToolTipService.ToolTip="How many turns before each packed turn are packed with it, 0 to 5, in this evaluation's runs; blank is Packing's" />
+                                                    <TextBlock Width="130" Text="Turns packed before each; blank uses Packing" Style="{StaticResource FieldHintStyle}" />
                                                 </StackPanel>
                                             </StackPanel>
                                         </controls:WrapPanel>

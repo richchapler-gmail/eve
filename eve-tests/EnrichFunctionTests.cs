@@ -29,7 +29,7 @@ public sealed class EnrichFunctionTests
             (empty.Threshold, empty.Cap, empty.EveWeight));
     }
 
-    // The record says how many turns before fnPack walked back, as fnPack read the setting, and Enrich Settings' default when fnPack did not say.
+    // The record says how many turns before fnPack walked back, as fnPack read the setting, and Packing's default when fnPack did not say.
     [Theory]
     [InlineData(1, 1)] // fnPack's own Before
     [InlineData(null, maas.Data.RecallPrecedingTurns.Default)] // an fnPack that does not yet write it
@@ -114,7 +114,7 @@ public sealed class EnrichFunctionTests
         Assert.Equal(0.2, chunkWeights["maria"] / chunkWeights["european"], 6);
     }
 
-    // The record's defaults are Enrich Settings' defaults, so a caller that names neither ranks as a turn with nothing saved does.
+    // The record's defaults are Packing's defaults, so a caller that names neither ranks as a turn with nothing saved does.
     [Fact]
     public void The_rank_settings_defaults_are_the_saved_settings_defaults()
     {
@@ -1378,10 +1378,10 @@ public sealed class EnrichFunctionTests
         Assert.True(pile.Length < 1_200_000, $"{pile.Length:N0} characters");
     }
 
-    // A run that names its own settings is ranked with them; one that names none reads Enrich Settings'.
+    // A run that names its own settings is ranked with them; one that names none reads Packing's.
     [Theory]
     [InlineData(0.25, 8, 0.5, 1, "real(0.25)|8|real(0.5)|1")] // a run's own settings, every one
-    [InlineData(null, null, null, 0, "real(-1.0)|0|real(-1.0)|0")] // a turn packed alone, the rest Enrich Settings'
+    [InlineData(null, null, null, 0, "real(-1.0)|0|real(-1.0)|0")] // a turn packed alone, the rest Packing's
     [InlineData(null, null, null, null, "real(-1.0)|0|real(-1.0)|-1")] // chat, which names none
     public void A_runs_own_settings_are_what_recall_reads(double? similarity, int? cap, double? eveWeight, int? turnsBefore, string settings)
     {

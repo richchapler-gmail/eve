@@ -14,7 +14,7 @@ public static class RecallSimilarity
     public const double Least = 0.0;
     public const double Most = 1.0;
 
-    // What RankTurns packs at until a version is saved, the one default Enrich and Enrich Settings share.
+    // What RankTurns packs at until a version is saved, the one default Enrich and Packing share.
     public const double Default = 0.5;
 
     public const string Text =

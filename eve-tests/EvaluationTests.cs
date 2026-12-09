@@ -357,19 +357,19 @@ public sealed class EvaluationTests
         Assert.Equal("Thread: Unthreaded · Model: Sonnet · Questions: LongMemEval oracle, 4 questions, revision 98d7416", EvaluationStructure.HowPlayed(snapshot));
     }
 
-    // A run with its own recall settings says so on its pass line; one using Enrich Settings says nothing more.
+    // A run with its own recall settings says so on its pass line; one using Packing says nothing more.
     [Fact]
     public void APassNamesTheRecallItsRunPlayedWith()
     {
         var evaluation = new Evaluation { Id = "tc-r", Model = "Sonnet", RecallSimilarity = 0.25 };
 
-        Assert.Equal("Thread: Unthreaded · Model: Sonnet · Questions: none, no benchmark named · Recall: Similarity 0.25, the rest from Enrich Settings",
+        Assert.Equal("Thread: Unthreaded · Model: Sonnet · Questions: none, no benchmark named · Recall: Similarity 0.25, the rest from Packing",
             EvaluationStructure.HowPlayed(evaluation));
     }
 
     // A run's similarity override is blank or between 0 and 1, so a typo cannot run a trial at an impossible setting.
     [Theory]
-    [InlineData("blank uses Enrich Settings", "", true, null)]
+    [InlineData("blank uses Packing", "", true, null)]
     [InlineData("a number in range", "0.25", true, 0.25)]
     [InlineData("above one", "1.5", false, null)]
     [InlineData("not a number", "low", false, null)]
@@ -383,7 +383,7 @@ public sealed class EvaluationTests
 
     // A run's Packed Turns override is blank or a whole number in range.
     [Theory]
-    [InlineData("blank uses Enrich Settings", "", true, null)]
+    [InlineData("blank uses Packing", "", true, null)]
     [InlineData("a whole number in range", "8", true, 8)]
     [InlineData("zero packs nothing, so it is refused", "0", false, null)]
     [InlineData("a fraction", "2.5", false, null)]
@@ -397,7 +397,7 @@ public sealed class EvaluationTests
 
     // A run's Eve weight override is blank or in range.
     [Theory]
-    [InlineData("blank uses Enrich Settings", "", true, null)]
+    [InlineData("blank uses Packing", "", true, null)]
     [InlineData("a number in range", "0.25", true, 0.25)]
     [InlineData("above one, which would outrank the user", "1.5", false, null)]
     public void ARunsEveWeightIsBlankOrInRange(string equivalenceClass, string typed, bool accepted, double? expected)
@@ -410,7 +410,7 @@ public sealed class EvaluationTests
 
     // A run's Turns Before override is blank or a whole number in range.
     [Theory]
-    [InlineData("blank uses Enrich Settings", "", true, null)]
+    [InlineData("blank uses Packing", "", true, null)]
     [InlineData("zero packs a turn alone", "0", true, 0)]
     [InlineData("past the most", "6", false, null)]
     public void ARunsTurnsBeforeIsBlankOrAWholeNumberInRange(string equivalenceClass, string typed, bool accepted, int? expected)

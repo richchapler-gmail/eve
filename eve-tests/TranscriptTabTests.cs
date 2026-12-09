@@ -239,6 +239,15 @@ public sealed class TranscriptTabTests
     public void A_turns_nouns_and_places_say_whether_their_vectors_were_cached(string json, string expected)
         => Assert.Equal(expected, string.Join("|", maas.Data.TranscriptEntities.ReadShown(json).Select(entity => $"{entity.Kind} {entity.Entity}, {entity.Cache}")));
 
+    // An entity's hover says it is about its vector, with the vector's first three numbers and where it stood.
+    [Fact]
+    public void An_entitys_hover_shows_its_vector()
+    {
+        var shown = maas.Data.TranscriptEntities.ReadShown("""[{"Entity":"squirrel","Kind":"Noun","Cache":"cached","VectorStart":"-0.0033, -0.0253, 0.01, ..."}]""");
+
+        Assert.Equal("Vector -0.0033, -0.0253, 0.01, ...: already in the cache, so nothing was embedded", shown[0].Tip);
+    }
+
     // The page reads each turn's nouns and places with their vectors' standing, for the page's turns only, the person's and eve's apart.
     [Fact]
     public void The_page_reads_each_turns_entities_with_their_cache()
