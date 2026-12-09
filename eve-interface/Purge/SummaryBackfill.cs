@@ -12,9 +12,6 @@ public static class SummaryBackfill
     // Sent this many at a time, so the summarizer is kept busy without the hub or the model being asked for hundreds at once.
     public const int TurnsAtOnce = 4;
 
-    // About what one turn costs to summarize again: each speaker's summary and the turn's restatement, three short Sonnet calls.
-    public const int ModelCallsPerTurn = 3;
-
     // About what those three calls cost together, read from Costs' summarize rows; the confirmation says "about", and Costs has the real figure after.
     public const decimal DollarsPerTurn = 0.02m;
 

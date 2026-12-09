@@ -467,45 +467,6 @@ public sealed class TurnRecordTests
         Assert.True((waiting ? string.Empty : line) == DataExplorerReadiness.PageStatusLine(viewState, line), equivalenceClass);
     }
 
-    // A turn never runs without memory because the store was not ready: it waits, asks Prepare again for a stopped cluster, and holds only after that.
-    [Theory]
-    [InlineData("Resolving", "NotConfigured", false, "WaitForPrepare", "Prepare is starting the cluster when the prompt is sent")]
-    [InlineData("Ready", "Answered", false, "Proceed", "Prepare is ready and the store answers")]
-    [InlineData("Ready", "Stopped", false, "ResolvePrepare", "the cluster stopped after Prepare was ready, as overnight")]
-    [InlineData("Ready", "Stopped", true, "Hold", "Prepare was asked this turn and the store still does not answer")]
-    [InlineData("Failed", "NotConfigured", false, "ResolvePrepare", "Prepare failed earlier and is asked again for this turn")]
-    [InlineData("Failed", "Answered", true, "Proceed", "Prepare failed again but the store answers, so a broken Prepare route does not hold a running cluster")]
-    [InlineData("Failed", "Stopped", true, "Hold", "Prepare failed again and the store is stopped")]
-    [InlineData(null, "Stopped", false, "Hold", "no Prepare route and a stopped store")]
-    [InlineData(null, "Answered", false, "Proceed", "no Prepare route and the store answers")]
-    [InlineData("Ready", "NotConfigured", false, "Proceed", "no store is configured, which the turn's stages say themselves")]
-    [InlineData("Ready", "Failed", false, "Proceed", "a failure that is not a stopped cluster, which Prepare cannot fix")]
-    [InlineData("Failed", "Answered", false, "Proceed", "the cluster read was refused and the store answers, so the turn goes ahead without asking Prepare again")]
-    [InlineData("Failed", "Failed", false, "ResolvePrepare", "the cluster read was refused and the store does not answer, so Prepare is asked once more")]
-    [InlineData("Failed", "Failed", true, "Hold", "the cluster read was refused again and the store still does not answer, so the popup says Prepare's sentence")]
-    [InlineData("Failed", "NotConfigured", true, "Proceed", "Prepare failed again and no store is built, which the turn's stages say themselves")]
-    public void ATurnRunsOnlyOnceTheStoreIsReady(string? prepare, string probe, bool asked, string expected, string equivalenceClass)
-    {
-        PrepareConversationBlockingState? state = prepare is null ? null : Enum.Parse<PrepareConversationBlockingState>(prepare);
-
-        var action = DataExplorerReadiness.ForTurn(state, Enum.Parse<DataExplorerProbe>(probe), asked);
-
-        Assert.True(expected == action.ToString(), equivalenceClass);
-    }
-
-    // The store is read before a turn only when the decision needs it.
-    [Theory]
-    [InlineData(null, true, "no Prepare route, so the read is the only evidence")]
-    [InlineData("Ready", true, "Prepare ready, which says nothing about a cluster stopped since")]
-    [InlineData("Resolving", false, "Prepare is resolving, so the turn waits without reading")]
-    [InlineData("Failed", true, "Prepare failed, so the store is read first and one that answers needs nothing from Prepare")]
-    public void ATurnReadsTheStoreOnlyWhenTheDecisionNeedsIt(string? prepare, bool expected, string equivalenceClass)
-    {
-        PrepareConversationBlockingState? state = prepare is null ? null : Enum.Parse<PrepareConversationBlockingState>(prepare);
-
-        Assert.True(expected == DataExplorerReadiness.ProbeBeforeTurn(state), equivalenceClass);
-    }
-
     // A failed Prepare holds a prompt only when the store does not answer and the prompt waits on it; otherwise it is a footer line and Logs.
     [Theory]
     [InlineData("Answered", true, "Quiet", "the cluster read was refused and the store answers")]

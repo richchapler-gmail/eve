@@ -21,14 +21,7 @@ public static class ResponseJudge
     // Every evaluation that names no judge is judged by Sonnet, the answering family included, on the owner's word to spend on Sonnet alone for now.
     public const string DefaultFamily = "Sonnet";
 
-    // Why a Judge step of a trial queued before the Judge seat existed is skipped rather than run on a model nobody chose. The judge a new evaluation
-    // starts with: the Judge seat's, unless that is the family that answers, then the first other family, so no model grades its own answers. The owner
-    // told the 8599 committee-style review on 2026-12-05 that the judge is never the responder; this makes it the default.
-    public static string IndependentFamily(string judge, string answering, IReadOnlyList<string> families)
-        => !string.Equals(judge, answering, StringComparison.OrdinalIgnoreCase)
-            ? judge
-            : families.FirstOrDefault(family => !string.Equals(family, answering, StringComparison.OrdinalIgnoreCase)) ?? judge;
-
+    // Why a Judge step of a trial queued before the Judge seat existed is skipped rather than run on a model nobody chose.
     public const string NoJudgeModel = "this trial carries no judge model, because it was queued before the Judge seat existed; queue it again to judge it";
 
     public const int MaxTokens = 1024;

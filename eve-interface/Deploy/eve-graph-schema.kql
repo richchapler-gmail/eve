@@ -113,7 +113,7 @@
 	let Tokens = materialize(print Text = text
 	| extend Sentences = extract_all(@"([^.!?;]+)", Text)
 	| mv-expand with_itemindex=SentenceIndex Sentence = Sentences
-	| extend Words_Staged = extract_all(@"([A-Za-z]+)", tostring(Sentence))
+	| extend Words_Staged = extract_all(@"([A-Za-z]+(?:n['’]t)?)", tostring(Sentence))
 	| mv-expand with_itemindex=TokenIndex Word = Words_Staged
 	| extend Word = tostring(Word)
 	| where isnotempty(Word)

@@ -13,7 +13,5 @@ public static class StyleSizes
     public static double Subheading => Named("SubheadingFontSize");
     public static double Body => Named("BodyFontSize");
     public static double Hint => Named("HintFontSize");
-    public static double Figure => Named("FigureFontSize");
-    public static double Brand => Named("BrandFontSize");
     public static double ChartLabel => Named("ChartLabelFontSize");
 }

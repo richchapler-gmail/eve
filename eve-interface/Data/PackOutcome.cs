@@ -39,9 +39,6 @@ public static class PackOutcome
 
     // The noun that scored the turn and its score, each a column of their own, "0.370 (#3)" for meaning, or empty where the turn has none.
 
-    public static string MeaningCell(PackCandidate candidate)
-        => candidate.Similarity is double similarity ? $"{similarity.ToString("0.000", CultureInfo.InvariantCulture)} (#{candidate.MeaningRank?.ToString(CultureInfo.InvariantCulture)})" : string.Empty;
-
     // The turns as the page draws them: each packed turn with the turns before it inside its box, as Run draws a packed prompt, then the rest as
     // RankTurns ordered them. A turn packed as the turn before another is not listed again as not picked, since it was packed.
     public static IReadOnlyList<PackGroup> Grouped(IReadOnlyList<PackCandidate> candidates)
