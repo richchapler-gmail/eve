@@ -14,7 +14,7 @@ namespace maas;
 public sealed partial class MainWindow
 {
     // Null is the signed-in person. A person chosen is kept between starts, so eve opens acting as them until Me is chosen.
-    private const string ActingUserSetting = "EVE_ACTING_USER";
+    private const string ActingUserSetting = "MAAS_ACTING_USER";
     private ActingUser? _actingUser = ActingUser.FromSaved(LocalSetting.Read(ActingUserSetting));
 
     private ActingUser CurrentActingUser()

@@ -9,8 +9,8 @@ namespace maas.Data;
 // See eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.
 public static class CostQuery
 {
-    public const string TableOverrideVariable = "EVE_DATA_EXPLORER_COSTS_TABLE";
-    public const string RatesTableOverrideVariable = "EVE_DATA_EXPLORER_RATES_TABLE";
+    public const string TableOverrideVariable = "MAAS_DATA_EXPLORER_COSTS_TABLE";
+    public const string RatesTableOverrideVariable = "MAAS_DATA_EXPLORER_RATES_TABLE";
 
     // Every column the tab asks for, named here so a test can compare them with eve-graph-schema.kql, since Kusto returns an unknown column as an undifferentiated 400.
     // There is no Cost column: eve-documentation/DECISIONS.md#decision-costs-store-tokens-and-money-is-derived-on-read.

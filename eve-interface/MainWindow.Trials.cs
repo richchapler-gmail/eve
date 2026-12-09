@@ -13,7 +13,7 @@ using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 
 namespace maas;
 
-// Queuing a run: a trial is queued in Trials and played by evepipeline_trial in Azure, so the app may close while it trials.
+// Queuing a run: a trial is queued in Trials and played by the trial pipeline in Azure, so the app may close while it trials.
 // Composition is in maas.Data (TrialRequests, TrialTable, TrialLines); this file is wiring.
 public sealed partial class MainWindow
 {
@@ -120,7 +120,7 @@ public sealed partial class MainWindow
             {
                 _log.Warn($"Queue {evaluation.Id} 3/5: run {groupId} could not be written to Runs: {DescribeReadFailure("Evaluation", exception)}");
             }
-            _log.Info($"Queue {evaluation.Id} 4/5: Trials holds {string.Join(", ", every.Select(row => row.TrialId))}; starting evepipeline_trial for each.");
+            _log.Info($"Queue {evaluation.Id} 4/5: Trials holds {string.Join(", ", every.Select(row => row.TrialId))}; starting the trial pipeline for each.");
 
             SetFooterPageLine(AppTab.Evaluations, $"Queued {LogDetail.Plural(every.Count, "trial")} for {evaluation.Id} version {evaluation.Version} on {model}; starting the jobs in Azure…");
 
@@ -128,7 +128,7 @@ public sealed partial class MainWindow
             foreach (var row in every)
                 startedCount += await StartTrialPipelineAsync(row) ? 1 : 0;
             bool started = startedCount == every.Count;
-            _log.Info($"Queue {evaluation.Id} 5/5: evepipeline_trial started for {startedCount} of {LogDetail.Plural(every.Count, "trial")}.");
+            _log.Info($"Queue {evaluation.Id} 5/5: the trial pipeline started for {startedCount} of {LogDetail.Plural(every.Count, "trial")}.");
             if (started)
                 SetFooterPageLine(AppTab.Evaluations, $"Queued {groupId}: {evaluation.Id} version {evaluation.Version} on {model}, {LogDetail.Plural(every.Count, "trial")}. {(RunOrders.IsSerial(runOrder) ? "Serial: one trial at a time in Azure." : $"Parallel: up to {TrialQueue.MostAtOnce} trials play at once in Azure.")}");
 
@@ -142,7 +142,7 @@ public sealed partial class MainWindow
         }
     }
 
-    // createRun as you on evepipeline_trial; Role Assignment You Data Factory grants the role it needs.
+    // createRun as you on the trial pipeline; Role Assignment You Data Factory grants the role it needs.
     // eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
     private async Task<bool> StartTrialPipelineAsync(TrialRow trial)
     {
@@ -196,7 +196,7 @@ public sealed partial class MainWindow
         return false;
     }
 
-    // Before a trial is queued or resumed, and when Evaluation is read: unfinished trials with no evepipeline_trial run behind them are marked failed,
+    // Before a trial is queued or resumed, and when Evaluation is read: unfinished trials with no trial pipeline run behind them are marked failed,
     // so they cannot hold the queue or show as running forever. Anything it cannot read leaves every trial as it was. Returns how many it marked.
     private async Task<int> ClearStuckTrialsAsync()
     {
@@ -230,7 +230,7 @@ public sealed partial class MainWindow
                 if (latest is null)
                     continue;
                 await _graphStore.ExecuteCommandAsync(TrialTable.AppendTrialCommand(TrialRequests.WithStatus(latest, TrialStatuses.Failed, TrialRequests.StuckReason, now, ended: true)), CancellationToken.None).ConfigureAwait(true);
-                _log.Info($"Trial {entry.TrialId} was {entry.Status} with no evepipeline_trial run behind it; marked failed.");
+                _log.Info($"Trial {entry.TrialId} was {entry.Status} with no trial pipeline run behind it; marked failed.");
                 marked++;
             }
             return marked;

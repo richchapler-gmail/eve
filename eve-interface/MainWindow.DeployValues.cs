@@ -515,9 +515,9 @@ public sealed partial class MainWindow
             case "azure-call-handler-code":
                 return NoRecord("Publishes eve-functions into the call handler; nothing is recorded between runs");
 
-            // The build it holds is read from eve.appinstaller beside the clone, so the deploy record keeps nothing of it.
+            // The build it holds is read from maas.appinstaller beside the clone, so the deploy record keeps nothing of it.
             case DeployDesktopPackage.StepId:
-                return NoRecord("Builds eve.msix from this clone; the build it holds is read from eve.appinstaller");
+                return NoRecord("Builds maas.msix from this clone; the build it holds is read from maas.appinstaller");
         }
 
         // The model steps, one per configured deployment, keyed by name.

@@ -63,12 +63,12 @@ Pass the platform: `eve.slnx` lists `ARM64` first, so a bare build leaves the `x
 
 ### Installed, without Visual Studio
 
-Run `tools\publish-package.ps1` from the clone once, in PowerShell. It makes and trusts the signing certificate, builds a signed `eve.msix` into `eve-packages` beside the clone (`C:\Users\you\source\repos\eve-packages`), writes `eve.appinstaller` next to it, and installs eve, which then opens from Start.
-- **After that, it keeps itself current**: Each time eve opens, and when System, Update is pressed, it runs the script with `-Pull`, which fast-forwards the clone's checked-out branch and builds a new `eve.msix` if the push changed the build number in `Package.appxmanifest`, then installs it and opens again; Deploy All's Desktop Package row builds the same package when it is out of date. A clean clone moves on its own to the newest open branch when its own branch has merged or been carried forward onto that one, and to main when none is open
+Run `tools\publish-package.ps1` from the clone once, in PowerShell. It makes and trusts the signing certificate, builds a signed `maas.msix` into `maas-packages` beside the clone (`C:\Users\you\source\repos\maas-packages`), writes `maas.appinstaller` next to it, and installs eve, which then opens from Start.
+- **After that, it keeps itself current**: Each time eve opens, and when System, Update is pressed, it runs the script with `-Pull`, which fast-forwards the clone's checked-out branch and builds a new `maas.msix` if the push changed the build number in `Package.appxmanifest`, then installs it and opens again; Deploy All's Desktop Package row builds the same package when it is out of date. A clean clone moves on its own to the newest open branch when its own branch has merged or been carried forward onto that one, and to main when none is open
 - **The certificate**: Self-signed, named for the manifest's publisher, `CN=adoe`, and trusted once with one permission prompt. Deploy All never makes or trusts one, because it runs inside the packaged app, where either would land in the app's private copy of the store; with none it says to run the script by hand
 - **Beside the clone, not in AppData**: A packaged app's writes to AppData land in its own private copy, which App Installer never reads, so the package lives where both can see it
 - **It still needs the clone**: `appsettings.json`, the deploy record, Deploy All's publishing of eve-functions and System's Test all come from the clone the package was built from, whose path the build stamps in; moving or deleting the clone breaks them. A package built on one machine finds no clone on another
-- **One copy at a time**: Visual Studio's Run registers the same app unsigned and replaces the installed one; double-click `eve.appinstaller` to put the installed one back. Either swap clears eve's local settings, such as the window's size and place
+- **One copy at a time**: Visual Studio's Run registers the same app unsigned and replaces the installed one; double-click `maas.appinstaller` to put the installed one back. Either swap clears eve's local settings, such as the window's size and place
 - **The Windows App Runtime**: eve depends on Windows App SDK 1.8, which Visual Studio has already installed on a development machine; a machine without it needs the runtime first
 
 ### Two stale-artifact traps
@@ -83,10 +83,10 @@ Declared values, never a secret, come from environment variables first, then the
 Environment variables:
 
 - `AZURE_TENANT_ID`
-- `EVE_FUNCTION_APP_CLIENT_ID`, the application registration's client id, which names the API your token is asked for
-- `EVE_FOUNDRY_TENANT_ID`, `EVE_FOUNDRY_HOST`, `EVE_FOUNDRY_PROJECT`, `EVE_FOUNDRY_ACCOUNT_NAME`
-- `EVE_FUNCTION_ENRICH_URI`, `EVE_FUNCTION_PROCESS_URI`, `EVE_FUNCTION_TRANSCRIBE_URI`, each overriding one function's route
-- `EVE_DATA_EXPLORER_TRANSCRIPTS_TABLE`, `EVE_DATA_EXPLORER_APP_LOGS_TABLE`, `EVE_DATA_EXPLORER_COSTS_TABLE`, `EVE_DATA_EXPLORER_RATES_TABLE`
+- `MAAS_FUNCTION_APP_CLIENT_ID`, the application registration's client id, which names the API your token is asked for
+- `MAAS_FOUNDRY_TENANT_ID`, `MAAS_FOUNDRY_HOST`, `MAAS_FOUNDRY_PROJECT`, `MAAS_FOUNDRY_ACCOUNT_NAME`
+- `MAAS_FUNCTION_ENRICH_URI`, `MAAS_FUNCTION_PROCESS_URI`, `MAAS_FUNCTION_TRANSCRIBE_URI`, each overriding one function's route
+- `MAAS_DATA_EXPLORER_TRANSCRIPTS_TABLE`, `MAAS_DATA_EXPLORER_APP_LOGS_TABLE`, `MAAS_DATA_EXPLORER_COSTS_TABLE`, `MAAS_DATA_EXPLORER_RATES_TABLE`
 
 The Data Explorer query URI and database come from the deploy result's `dataExplorerQueryUri` and `dataExplorerDatabase`; the function routes from `callHandlerHost`, or `https://evefunctionapp.azurewebsites.net` when none is recorded.
 
@@ -118,8 +118,8 @@ Every resource is created or reconciled by a step in `Deploy/`, one row on Deplo
 | The gateway's Functions.Invoke on the function app | `DeployRoleAssignment` (Role Assignment API Management Call Handler) |
 | Eve Functions, the function app's routes called as the gateway, and Eve MCP at `/eve-mcp/mcp` with the enrich_prompt and send_event tools | `DeployApiManagementMcpServer` |
 | Data Factory `evedatafactory`, its linked service and dataset | `DeployAzureDataFactory` |
-| `evepipeline_costs` with `evetrigger_costs`, the daily capture of Azure's and Anthropic's costs | `DeployDataFactoryCostsPipeline` |
-| `evepipeline_trial`, which plays a trial one step per call to the function app, pausing where a step waits | `DeployDataFactoryTrialPipeline` |
+| `{prefix}pipeline_costs` with `evetrigger_costs`, the daily capture of Azure's and Anthropic's costs | `DeployDataFactoryCostsPipeline` |
+| `{prefix}pipeline_trial`, which plays a trial one step per call to the function app, pausing where a step waits | `DeployDataFactoryTrialPipeline` |
 | Function app `evefunctionapp`, its plan, settings, App Service authentication, network and private endpoint | `DeployAzureCallHandler`, `DeployCallHandlerNetwork` |
 | Storage account named by `storageAccountName`, created by the step when missing and adopted when present, because its name is unique across Azure and cannot be composed; it holds the function app's package | `DeployAzureCallHandlerStorage` |
 | The `eve-functions` package published into the function app | `DeployAzureCallHandlerCode` |

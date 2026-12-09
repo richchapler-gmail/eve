@@ -54,13 +54,13 @@ public static class DesktopPackage
 {
     public const string SolutionFileName = "eve.slnx";
 
-    public const string PackageFileName = "eve.msix";
+    public const string PackageFileName = "maas.msix";
 
-    public const string AppInstallerFileName = "eve.appinstaller";
+    public const string AppInstallerFileName = "maas.appinstaller";
 
     // Beside the clone rather than in it or in AppData: a packaged app's writes to AppData land in its own private copy, which App Installer never reads.
     public static string OutputFolder(string repositoryRoot)
-        => Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(repositoryRoot)) ?? repositoryRoot, "eve-packages");
+        => Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(repositoryRoot)) ?? repositoryRoot, "maas-packages");
 
     public static string SourceVersion(string repositoryRoot)
         => ManifestVersion(XDocument.Load(Path.Combine(repositoryRoot, "eve-interface", "Package.appxmanifest")));

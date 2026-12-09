@@ -1174,7 +1174,7 @@ public sealed class GenerateFunctionTests
     public void A_required_setting_that_is_unset_names_itself()
     {
         var error = Assert.Throws<InvalidOperationException>(() => FunctionSettings.Required(null, FunctionSettings.KeyVaultUriSetting));
-        Assert.Contains("EVE_KEY_VAULT_URI", error.Message);
+        Assert.Contains("MAAS_KEY_VAULT_URI", error.Message);
     }
 
     // The function app's Kusto client sends a refused query once and hands back the refusal, so retrying is the caller's choice.

@@ -2612,7 +2612,7 @@
                 </Border>
             </Grid>
 
-            <!-- AUTHOR. One entry per evaluation; Run plays an evaluation's saved version in Azure, and the selected evaluation's Edit opens the editor and Runs opens Compare. Every Save, and Insert sample evaluations, appends a new version to Evaluations; Run appends to Trials and starts evepipeline_trial, and the cards and Compare read Trials and TrialSteps. -->
+            <!-- AUTHOR. One entry per evaluation; Run plays an evaluation's saved version in Azure, and the selected evaluation's Edit opens the editor and Runs opens Compare. Every Save, and Insert sample evaluations, appends a new version to Evaluations; Run appends to Trials and starts the trial pipeline, and the cards and Compare read Trials and TrialSteps. -->
             <Grid x:Name="EvaluationsPagePanel" Padding="8" RowSpacing="6" Background="White"
                   RequestedTheme="Light"
                   HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed">

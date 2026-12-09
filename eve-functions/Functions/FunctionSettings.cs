@@ -13,19 +13,19 @@ public sealed record FunctionSettings(
     string? EventHubName,
     string? CallerRole)
 {
-    public const string KustoQueryUriSetting = "EVE_KUSTO_QUERY_URI";
-    public const string KustoDatabaseSetting = "EVE_KUSTO_DATABASE";
-    public const string KeyVaultUriSetting = "EVE_KEY_VAULT_URI";
-    public const string AnthropicSecretNameSetting = "EVE_ANTHROPIC_SECRET_NAME";
+    public const string KustoQueryUriSetting = "MAAS_KUSTO_QUERY_URI";
+    public const string KustoDatabaseSetting = "MAAS_KUSTO_DATABASE";
+    public const string KeyVaultUriSetting = "MAAS_KEY_VAULT_URI";
+    public const string AnthropicSecretNameSetting = "MAAS_ANTHROPIC_SECRET_NAME";
     public const string EventHubNamespaceSetting = "EVENT_HUB_NAMESPACE";
     public const string EventHubNameSetting = "EVENT_HUB_NAME";
-    public const string CallerRoleSetting = "EVE_CALLER_ROLE";
-    public const string DataExplorerClusterIdSetting = "EVE_DATA_EXPLORER_CLUSTER_ID";
-    public const string BaselineModelSetting = "EVE_BASELINE_MODEL";
-    public const string FoundryEmbeddingsUriSetting = "EVE_FOUNDRY_EMBEDDINGS_URI";
+    public const string CallerRoleSetting = "MAAS_CALLER_ROLE";
+    public const string DataExplorerClusterIdSetting = "MAAS_DATA_EXPLORER_CLUSTER_ID";
+    public const string BaselineModelSetting = "MAAS_BASELINE_MODEL";
+    public const string FoundryEmbeddingsUriSetting = "MAAS_FOUNDRY_EMBEDDINGS_URI";
 
     // Written by the Call Handler Code step as the hash of the source it published, so a trial can record which function build it ran on.
-    public const string CallHandlerSourceSetting = "EVE_CALL_HANDLER_SOURCE";
+    public const string CallHandlerSourceSetting = "MAAS_CALL_HANDLER_SOURCE";
 
     // The cluster's ARM id, which Prepare reads and starts; an init property so the positional shape the tests build stays as it was.
     public string? DataExplorerClusterId { get; init; }

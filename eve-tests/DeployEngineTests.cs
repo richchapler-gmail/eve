@@ -1153,18 +1153,18 @@ public sealed class DesktopPackageTests
     // The same build already published needs no Release build, which is the slowest one in the repository.
     [Fact]
     public void TheSameBuildAlreadyPublishedIsCurrent()
-        => Assert.Equal(DeployStepPresenceState.Exists, DesktopPackage.Compare("1.2026.1202.758", "1.2026.1202.758", "C:\\repos\\eve-packages").State);
+        => Assert.Equal(DeployStepPresenceState.Exists, DesktopPackage.Compare("1.2026.1202.758", "1.2026.1202.758", "C:\\repos\\maas-packages").State);
 
     // A merge moves the build number, and that alone is what sends a new package to the installed eve.
     [Fact]
     public void ANewerSourceBuildIsMissing()
-        => Assert.Equal(DeployStepPresenceState.Missing, DesktopPackage.Compare("1.2026.1203.900", "1.2026.1202.758", "C:\\repos\\eve-packages").State);
+        => Assert.Equal(DeployStepPresenceState.Missing, DesktopPackage.Compare("1.2026.1203.900", "1.2026.1202.758", "C:\\repos\\maas-packages").State);
 
     // A folder with no package or no App Installer file holds nothing an installed eve could update from.
     [Fact]
     public void NothingPublishedIsMissing()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "eve-packages-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Combine(Path.GetTempPath(), "maas-packages-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try
         {
@@ -1181,7 +1181,7 @@ public sealed class DesktopPackageTests
     // App Installer reads the package from outside the app, so it goes beside the clone and not into AppData, where a packaged app's writes stay private.
     [Fact]
     public void ThePackageGoesBesideTheClone()
-        => Assert.Equal(Path.Combine(Path.GetTempPath(), "eve-packages"), DesktopPackage.OutputFolder(Path.Combine(Path.GetTempPath(), "eve")));
+        => Assert.Equal(Path.Combine(Path.GetTempPath(), "maas-packages"), DesktopPackage.OutputFolder(Path.Combine(Path.GetTempPath(), "eve")));
 }
 
 public sealed class DesktopUpdateTests

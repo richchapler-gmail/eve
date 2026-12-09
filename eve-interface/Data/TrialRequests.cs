@@ -228,8 +228,8 @@ public static class TrialRequests
     public static string CreateRunUri(string factoryId, string pipelineName, string apiVersion)
         => $"https://management.azure.com{factoryId}/pipelines/{pipelineName}/createRun?api-version={apiVersion}";
 
-    // A trial left Queued, Resumed or Running with no evepipeline_trial run behind it can never finish, and it holds the queue for every later trial.
-    public const string StuckReason = "no evepipeline_trial run was in progress, so nothing could finish it; marked failed so the queue can move";
+    // A trial left Queued, Resumed or Running with no trial pipeline run behind it can never finish, and it holds the queue for every later trial.
+    public const string StuckReason = "no trial pipeline run was in progress, so nothing could finish it; marked failed so the queue can move";
 
     // The statuses of a pipeline run that can still call evaluate-run-step.
     public static readonly IReadOnlyList<string> ActivePipelineStatuses = ["Queued", "InProgress", "Canceling"];
@@ -278,7 +278,7 @@ public static class TrialRequests
     }
 }
 
-// The three parameters evepipeline_trial is started with; the function reads the trial's own rows for everything else.
+// The three parameters the trial pipeline is started with; the function reads the trial's own rows for everything else.
 public static class TrialPipelineParameters
 {
     public const string TrialId = "trialId";

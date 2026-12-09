@@ -191,7 +191,7 @@ public sealed partial class MainWindow
         string statePath = DeployState.FindPath(DeployState.FileName) ?? "(nothing deployed from this machine)";
 
         return ResolveWithSource(
-            ("EVE_FOUNDRY_ACCOUNT_NAME environment variable", Environment.GetEnvironmentVariable("EVE_FOUNDRY_ACCOUNT_NAME")),
+            ("MAAS_FOUNDRY_ACCOUNT_NAME environment variable", Environment.GetEnvironmentVariable("MAAS_FOUNDRY_ACCOUNT_NAME")),
             ("Deploy page override", GetOverride("foundryAccountName")),
             ($"recorded foundryAccountName ({statePath})", GetDeployedValue(deployed, "foundryAccountName")),
 
@@ -210,7 +210,7 @@ public sealed partial class MainWindow
         string? accountName = accountNameResolution.Value;
 
         var projectResolution = ResolveWithSource(
-            ("EVE_FOUNDRY_PROJECT environment variable", Environment.GetEnvironmentVariable("EVE_FOUNDRY_PROJECT")),
+            ("MAAS_FOUNDRY_PROJECT environment variable", Environment.GetEnvironmentVariable("MAAS_FOUNDRY_PROJECT")),
             ("Deploy page override", GetOverride("foundryProjectName")),
             ($"recorded foundryProjectName ({statePath})", GetDeployedValue(deployed, "foundryProjectName")),
             ("appsettings.json foundryProjectName", settings.FoundryProjectName),
@@ -219,7 +219,7 @@ public sealed partial class MainWindow
         string projectName = projectResolution.Value!;
 
         var hostResolution = ResolveWithSource(
-            ("EVE_FOUNDRY_HOST environment variable", Environment.GetEnvironmentVariable("EVE_FOUNDRY_HOST")),
+            ("MAAS_FOUNDRY_HOST environment variable", Environment.GetEnvironmentVariable("MAAS_FOUNDRY_HOST")),
             ("Deploy page override", GetOverride("foundryHost")),
             ($"derived from account name via {accountNameResolution.Source}", string.IsNullOrWhiteSpace(accountName) ? null : $"https://{accountName}.services.ai.azure.com"),
             ("recorded foundryHost", localConfig?.FoundryHost),
@@ -446,7 +446,7 @@ public sealed partial class MainWindow
         var config = _authService.LocalConfig;
         string? queryUri = GetKustoQueryUri();
         string databaseName = GetKustoDatabase();
-        string tableName = Environment.GetEnvironmentVariable("EVE_DATA_EXPLORER_TRANSCRIPTS_TABLE") ?? config?.DataExplorerTranscriptsTable ?? EveTables.Transcripts;
+        string tableName = Environment.GetEnvironmentVariable("MAAS_DATA_EXPLORER_TRANSCRIPTS_TABLE") ?? config?.DataExplorerTranscriptsTable ?? EveTables.Transcripts;
 
         if (string.IsNullOrWhiteSpace(queryUri) || string.IsNullOrWhiteSpace(databaseName) || string.IsNullOrWhiteSpace(tableName))
         {
@@ -471,7 +471,7 @@ public sealed partial class MainWindow
         _enrichClient = null;
 
         string? invokeUri =
-            Environment.GetEnvironmentVariable("EVE_FUNCTION_ENRICH_URI")
+            Environment.GetEnvironmentVariable("MAAS_FUNCTION_ENRICH_URI")
             ?? GetOverride("enrichUri")
             ?? GetDeployedEnrichUri();
 
@@ -546,7 +546,7 @@ public sealed partial class MainWindow
         _generateClient = null;
 
         string? invokeUri =
-            Environment.GetEnvironmentVariable("EVE_FUNCTION_PROCESS_URI")
+            Environment.GetEnvironmentVariable("MAAS_FUNCTION_PROCESS_URI")
             ?? GetOverride("processUri")
             ?? GetDeployedProcessUri();
 
@@ -576,7 +576,7 @@ public sealed partial class MainWindow
         _transcribeClient = null;
 
         string? invokeUri =
-            Environment.GetEnvironmentVariable("EVE_FUNCTION_TRANSCRIBE_URI")
+            Environment.GetEnvironmentVariable("MAAS_FUNCTION_TRANSCRIBE_URI")
             ?? GetOverride("transcribeUri")
             ?? GetDeployedTranscribeUri();
 
@@ -655,7 +655,7 @@ public sealed partial class MainWindow
     // The same resolution InitializeTranscriptStore uses, in one place so the loop and the tab cannot
     // end up reading different tables.
     private string GetTranscriptsTableName()
-        => Environment.GetEnvironmentVariable("EVE_DATA_EXPLORER_TRANSCRIPTS_TABLE")
+        => Environment.GetEnvironmentVariable("MAAS_DATA_EXPLORER_TRANSCRIPTS_TABLE")
             ?? _authService.LocalConfig?.DataExplorerTranscriptsTable
             ?? "Transcripts";
 

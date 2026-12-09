@@ -155,7 +155,7 @@ public class DeploySurfaceTests
     [InlineData("MICROSOFT_PROVIDER_AUTHENTICATION_SECRET", false)] // Easy Auth's Microsoft client secret
     [InlineData(FunctionAppSettingNames.CallerRole, false)] // declared by this step
     [InlineData("eve_kusto_query_uri", false)] // declared, held in another case
-    [InlineData("EVE_CALL_HANDLER_SOURCE", false)] // declared by Call Handler Code
+    [InlineData("MAAS_CALL_HANDLER_SOURCE", false)] // declared by Call Handler Code
     public void AnUndeclaredSettingIsRemovedUnlessAzureWritesIt(string name, bool removed)
     {
         var toRemove = FunctionAppSettingRemoval.NamesToRemove([name], FunctionAppSettingRemoval.DeclaredSettingNames);

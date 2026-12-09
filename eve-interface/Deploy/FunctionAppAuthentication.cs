@@ -196,14 +196,14 @@ public static class FunctionAppAuthentication
 // The app settings the Call Handler step writes for the model functions, spelled as eve-functions' FunctionSettings reads them.
 public static class FunctionAppSettingNames
 {
-    public const string KustoQueryUri = "EVE_KUSTO_QUERY_URI";
-    public const string KustoDatabase = "EVE_KUSTO_DATABASE";
-    public const string KeyVaultUri = "EVE_KEY_VAULT_URI";
-    public const string AnthropicSecretName = "EVE_ANTHROPIC_SECRET_NAME";
-    public const string CallerRole = "EVE_CALLER_ROLE";
-    public const string DataExplorerClusterId = "EVE_DATA_EXPLORER_CLUSTER_ID";
-    public const string BaselineModel = "EVE_BASELINE_MODEL";
-    public const string FoundryEmbeddingsUri = "EVE_FOUNDRY_EMBEDDINGS_URI";
+    public const string KustoQueryUri = "MAAS_KUSTO_QUERY_URI";
+    public const string KustoDatabase = "MAAS_KUSTO_DATABASE";
+    public const string KeyVaultUri = "MAAS_KEY_VAULT_URI";
+    public const string AnthropicSecretName = "MAAS_ANTHROPIC_SECRET_NAME";
+    public const string CallerRole = "MAAS_CALLER_ROLE";
+    public const string DataExplorerClusterId = "MAAS_DATA_EXPLORER_CLUSTER_ID";
+    public const string BaselineModel = "MAAS_BASELINE_MODEL";
+    public const string FoundryEmbeddingsUri = "MAAS_FOUNDRY_EMBEDDINGS_URI";
 }
 
 // The rule that keeps the caller role behind Easy Auth: the role is read from a claims header only Easy Auth vouches for.

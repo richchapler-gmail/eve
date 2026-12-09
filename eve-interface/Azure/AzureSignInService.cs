@@ -17,7 +17,7 @@ namespace maas.Azure;
 public sealed class AzureAuthService
 {
     // Not AZURE_CLIENT_ID, which Azure.Identity reads as the client to sign in as; this one only names the function app's API.
-    public const string FunctionAppClientIdVariable = "EVE_FUNCTION_APP_CLIENT_ID";
+    public const string FunctionAppClientIdVariable = "MAAS_FUNCTION_APP_CLIENT_ID";
 
     private readonly string[] _managementScopes = ["https://management.azure.com/.default"];
     private readonly Dictionary<string, SignInOnceCredential> _interactiveCredentials = new(StringComparer.OrdinalIgnoreCase);
@@ -86,7 +86,7 @@ public sealed class AzureAuthService
         bool allowInteractive)
     {
         string? foundryTenantId =
-            GetSetting("EVE_FOUNDRY_TENANT_ID") ??
+            GetSetting("MAAS_FOUNDRY_TENANT_ID") ??
             config?.FoundryTenantId ??
             config?.TenantId ??
             TenantId;

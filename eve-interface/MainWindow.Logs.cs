@@ -396,7 +396,7 @@ public sealed partial class MainWindow
     }
 
     // The span the tab reads and Copy carries, remembered per Windows user in LocalSettings.
-    private const string LogTimeRangeSetting = "EVE_LOGS_TIME_RANGE";
+    private const string LogTimeRangeSetting = "MAAS_LOGS_TIME_RANGE";
 
     private LogTimeRange _logTimeRange = LogTimeRanges.Default;
 

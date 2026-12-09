@@ -126,7 +126,7 @@ public sealed partial class MainWindow
     {
         _dataExplorerRows.Clear();
 
-        var transcripts = inspector.Resolve("EVE_DATA_EXPLORER_TRANSCRIPTS_TABLE", config => config.DataExplorerTranscriptsTable, EveTables.Transcripts);
+        var transcripts = inspector.Resolve("MAAS_DATA_EXPLORER_TRANSCRIPTS_TABLE", config => config.DataExplorerTranscriptsTable, EveTables.Transcripts);
 
         // The log table is not resolved through the inspector because it is not configuration.
         // See eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.

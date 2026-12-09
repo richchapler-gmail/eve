@@ -7,7 +7,7 @@ using maas.Providers;
 
 namespace maas.Functions;
 
-// The trial's HTTP entry points, called by evepipeline_trial as the factory's identity: evaluate-start-trial until the trial is ready, then evaluate-run-step once per step.
+// The trial's HTTP entry points, called by the trial pipeline as the factory's identity: evaluate-start-trial until the trial is ready, then evaluate-run-step once per step.
 // eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
 public sealed class TrialFunctions
 {

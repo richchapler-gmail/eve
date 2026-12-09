@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.805 · maas for a new install: the default prefix, the package and the settings
+
+A follow-up on 1.2026.1209.756, the remaining renames a fresh install meets. The tracked appsettings.json declares permanentPrefix maas, so a clone with no local file deploys as maas; the desktop package is maas.msix with maas.appinstaller in a maas-packages folder beside the clone; and every setting named EVE_ is MAAS_, in the function app, the desktop, the deploy steps that write them and the tests. The pipelines' names already followed the prefix; the prose that named them evepipeline_ now names them by what they are. Left for the owner's word: the project folders, the solution, the documentation folder and the repository. An installed copy follows eve.appinstaller, so it is moved to maas.appinstaller once by running tools/publish-package.ps1. Tests unchanged at 2,954.
+Substrate: unchanged but for renames.
+
 ### 2026-12-09 · Build 1.2026.1209.756 · Update follows a branch carried forward
 
 A follow-up on 1.2026.1209.750. With every push now cut as a branch of its own, the installed app's Update stayed on the branch the clone had checked out, because it moved only from a branch that had merged, so each push meant a checkout and a publish by hand in Visual Studio. Update now also moves a clean clone to the newest open branch when its own branch is carried forward onto that one (tools/publish-package.ps1; eve-interface/README). Tests unchanged at 2,954.
