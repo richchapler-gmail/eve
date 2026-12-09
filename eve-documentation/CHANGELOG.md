@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1256 · A frame with no heading sits its content evenly
+
+A run card's white box, and every frame drawn without a heading, put its content 6 pixels lower than it sat above the frame's bottom, because the empty heading row still took the grid's spacing. HeadedFrame gives no spacing when there is no heading (Controls/HeadedFrame). Deploy All: no. Tests 2,977, unchanged.
+Substrate: Azure and Data Explorer unchanged; code +1 line.
+
 ### 2026-12-09 · Build 1.2026.1209.1220 · Everything a person does and every function answer goes to Logs, Logs filters choose several, and a failed run says why
 
 Little of what MaaS did beyond Deploy and Run reached Logs. Every action begun on the footer now writes a windows row when it starts, ends with its time, and fails with its reason (MainWindow.Footer), and every function invoke that answers writes a function row with its milliseconds (eve-functions AnswerHttpInvoke, FunctionFailureLine.Answered); a page's reads and read_logs are left out so Logs does not fill with rows about reading itself (DECISIONS decision-every-action-and-every-function-answer-is-a-logs-row). Logs' Type and Level headings choose several values at once with check boxes, applied together, and the query and the copy read a list (Data/LogQuery.Choices, LogRowView, MainWindow.Logs); HeaderFilter gains a third kind of filter for check boxes, with the caller saying what is chosen and clearing it. A failed run's card says each failed trial's reason instead of an empty box (MainWindow.RunReview). Deploy All: yes, for the function app's answer rows. Tests 2,974 to 2,977, green on GitHub.
