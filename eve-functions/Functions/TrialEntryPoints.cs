@@ -942,12 +942,21 @@ public static class TrialLogLine
         return level.Length == 0 ? null : (level, $"{Name(row)} {row.Status}: {row.Reason}".TrimEnd(' ', ':'));
     }
 
+    // Every step's start and end, so Logs shows what a trial is doing while it plays and not only when it fails.
     public static (string Level, string Message)? For(TrialStepRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
-        return row.Status == TrialStepStatuses.Failed
-            ? (LogLevels.Error, $"Trial {row.TrialId} step {row.StepNumber} ({row.Kind}, attempt {row.Attempt}) failed: {row.Error}".TrimEnd(' ', ':'))
-            : null;
+        string name = $"Trial {row.TrialId} step {row.StepNumber} ({row.Kind}, attempt {row.Attempt})";
+        return row.Status switch
+        {
+            TrialStepStatuses.Failed => (LogLevels.Error, $"{name} failed: {row.Error}".TrimEnd(' ', ':')),
+            TrialStepStatuses.Started => (LogLevels.Info, $"{name} started"),
+            TrialStepStatuses.Succeeded => (LogLevels.Info, row.EndedAt is { } ended && row.StartedAt != default
+                ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{name} succeeded in {(ended - row.StartedAt).TotalSeconds:0}s")
+                : $"{name} succeeded"),
+            TrialStepStatuses.Skipped => (LogLevels.Info, $"{name} skipped"),
+            _ => null
+        };
     }
 
     // "Trial tr-1 (persistent, pass 2 of run run-1, serial)", so a run's trials can be read in the order they played.

@@ -174,7 +174,7 @@ public static class RunTable
         return ended > started ? ended - started : TimeSpan.Zero;
     }
 
-    // What each unfinished trial of a run is doing, one line each, "Persistent: Asking conv-41_q026 · step 4 · 0:00:12", from its latest step.
+    // What each unfinished trial of a run is doing, one part each, "Persistent: asking conv-41_q026, step 4, elapsed 0:12s", from its latest step.
     public static IReadOnlyList<string> PlayingLines(RunSummary run, IReadOnlyDictionary<string, TrialStepRow[]>? stepsByTrial, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -187,7 +187,22 @@ public static class RunTable
         return lines;
     }
 
-    // One step in words with how long it has gone on; a finished step is said as what came before the next, which has not started yet.
+    // Every step of a playing run's trials, oldest first, for the run's StepsBox, which shows the newest on top.
+    public static IReadOnlyList<string> StepLines(RunSummary run, IReadOnlyDictionary<string, TrialStepRow[]>? stepsByTrial, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        if (stepsByTrial is null)
+            return [];
+        return run.Trials
+            .SelectMany(trial => stepsByTrial.TryGetValue(trial.TrialId, out var rows)
+                ? TrialStepAttempts.Latest(rows).Select(step => (Step: step, Line: $"{MemoryLabel(trial.MemoryType)}: {StepLine(step, now)}"))
+                : Enumerable.Empty<(TrialStepRow Step, string Line)>())
+            .OrderBy(each => each.Step.StartedAt)
+            .Select(each => each.Line)
+            .ToArray();
+    }
+
+    // One step in words with how long it has gone on, by the status rules; a finished step says how long the next has been waited for.
     public static string StepLine(TrialStepRow? step, DateTimeOffset now)
     {
         if (step is null)
@@ -196,19 +211,26 @@ public static class RunTable
         string about = questionId.Length > 0 ? " " + questionId : string.Empty;
         string doing = step.StepKind switch
         {
-            EvaluationStepKind.Question => "Asking" + about,
-            EvaluationStepKind.Wait => "Pausing",
-            EvaluationStepKind.WaitUntilRecorded => "Waiting for the turn to be recorded",
-            EvaluationStepKind.LoadHistory => "Loading history",
-            EvaluationStepKind.Judge => "Judging" + about,
+            EvaluationStepKind.Question => "asking" + about,
+            EvaluationStepKind.Wait => "pausing",
+            EvaluationStepKind.WaitUntilRecorded => "waiting for the turn to be recorded",
+            EvaluationStepKind.LoadHistory => "loading history",
+            EvaluationStepKind.Judge => "judging" + about,
             _ => step.Kind,
         };
         string number = string.Create(CultureInfo.InvariantCulture, $"step {step.StepNumber}");
         if (step.EndedAt is not { } ended)
-            return $"{doing} · {number} · {FormatDuration(now - step.StartedAt)}";
+            return $"{doing}, {number}, elapsed {Elapsed(now - step.StartedAt)}";
         if (step.Error.Length > 0)
-            return $"{doing} failed · {number} · {step.Error}";
-        return $"{doing} done · {number} · {FormatDuration(now - ended)} waiting for the next step";
+            return $"{doing} failed, {number}, {step.Error.Replace(":", ",", StringComparison.Ordinal).TrimEnd('.')}";
+        return $"{doing} done, {number}, next waited for {Elapsed(now - ended)}";
+    }
+
+    // "2:56s", minutes and seconds as the status rules write time taken.
+    private static string Elapsed(TimeSpan duration)
+    {
+        var whole = TimeSpan.FromSeconds(Math.Max(0, Math.Floor(duration.TotalSeconds)));
+        return string.Create(CultureInfo.InvariantCulture, $"{(int)whole.TotalMinutes}:{whole.Seconds:00}s");
     }
 
     // A retried question keeps only its last attempt, so each question is answered once per trial.

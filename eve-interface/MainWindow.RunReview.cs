@@ -264,10 +264,12 @@ public sealed partial class MainWindow
                     {
                         _historyPlayingOnFooter = true;
                         // History is the tab this page is drawn on; a line kept for Evaluations was never shown here.
-                        SetFooterPageLine(AppTab.History, string.Join(" · ", RunTable.PlayingLines(run.Run, run.Steps, DateTimeOffset.UtcNow)));
+                        SetFooterPageLine(AppTab.History, string.Join(" | ", RunTable.PlayingLines(run.Run, run.Steps, DateTimeOffset.UtcNow)));
                     }
-                    if (body.Children.Count == 0)
-                        body.Children.Add(AuthorText("Playing; each score appears here as its answer is judged.", StyleSizes.Body, AuthorDetailColor, selectable: false));
+                    // Every step so far, newest on top, so a long load reads as the step it is on and not as nothing happening.
+                    var steps = new Controls.StepsBox { Lines = RunTable.StepLines(run.Run, run.Steps, DateTimeOffset.UtcNow), BoxHeight = 180 };
+                    steps.CopyClick += (button, text) => CopyTextToClipboard(text, "the run's steps", button);
+                    body.Children.Add(steps);
                     shown = body;
                 }
             }

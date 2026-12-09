@@ -68,6 +68,8 @@ public static class ImportGeoNames
         await IngestInBulk.RunAsync(kusto, $"publishing {EveTables.LexiconGeoNames}", PublishCommand(), log, cancellationToken);
         await kusto.ExecuteAsync($"removing temporary table {StagingTable}", $".drop table {StagingTable} ifexists", cancellationToken);
         // A turn's places are its place nodes, written by the graph's policies as each turn lands, so loading the names again changes only turns from now.
-        return $"Imported {names.Count:N0} place names into {EveTables.LexiconGeoNames}; every turn from now on is read against them.";
+        // A place can go by more than one name, a continent by its adjective and a region by its plain spelling, so the names outnumber the places.
+        int places = names.Select(name => (name.Location, name.Level, name.Country)).Distinct().Count();
+        return $"Imported {names.Count:N0} names for {places:N0} places into {EveTables.LexiconGeoNames}, adjectives and plain spellings among them; every turn from now on is read against them.";
     }
 }
