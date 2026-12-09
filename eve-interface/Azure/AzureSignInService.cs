@@ -403,7 +403,7 @@ public sealed class AzureAuthService
         string? AppUserId,
 
         // Declared rather than composed, because a storage account name is unique across all of Azure and no name the engine picks can be guaranteed available.
-        // See eve-documentation/DECISIONS.md#decision-the-storage-account-is-adopted-never-created.
+        // See eve-documentation/DECISIONS.md#decision-the-storage-account-is-created-under-the-declared-name.
         string? StorageAccountName,
 
         string? CallHandlerId,

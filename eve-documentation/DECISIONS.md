@@ -144,7 +144,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-the-graph-is-a-labeled-property-graph](#decision-the-graph-is-a-labeled-property-graph)
 - [decision-the-graph-view-receives-data-never-markup](#decision-the-graph-view-receives-data-never-markup)
 - [decision-the-model-catalog-declares-the-choices-and-their-prices](#decision-the-model-catalog-declares-the-choices-and-their-prices)
-- [decision-the-storage-account-is-adopted-never-created](#decision-the-storage-account-is-adopted-never-created)
+- [decision-the-storage-account-is-created-under-the-declared-name](#decision-the-storage-account-is-created-under-the-declared-name)
 - [decision-the-raw-baseline-is-isolated-in-both-directions](#decision-the-raw-baseline-is-isolated-in-both-directions)
 - [decision-graph-traversal-reaches-the-speaker-but-never-expands-through-it](#decision-graph-traversal-reaches-the-speaker-but-never-expands-through-it)
 - [decision-the-deploy-manifest-declares-every-row](#decision-the-deploy-manifest-declares-every-row)
@@ -2296,18 +2296,11 @@ The renderer keeps a pristine clone of each snapshot because `force-graph` mutat
 
 ---
 
-## decision-the-storage-account-is-adopted-never-created
+## decision-the-storage-account-is-created-under-the-declared-name
 
-The call handler's storage account is adopted from what already exists, never provisioned by a deploy.
+The call handler's storage account is created by Deploy All under the name a person declares in storageAccountName, and adopted when it is already there.
 
-A storage account name is unique across all of Azure, so there is no prefix this engine can pick
-that is guaranteed available wherever it is deployed. A step that cannot guarantee its own name
-cannot own its own creation. If the declared account is missing the step says so rather than
-falling through to a create, which would either collide on the name or succeed under one nobody
-chose.
-
-Adopting is not the same as doing nothing. The step reads what is there, reconciles the settings
-it owns and confirms it against Azure.
+A storage account name is unique across all of Azure, so no name this engine composes from the prefix can be guaranteed available; the name stays a person's choice. The step checks the declared name's availability before it creates, and a name another subscription holds fails the step with that said plainly, so the person picks another; it never invents one. With nothing declared it adopts the one account the permanent group holds, and stops when it holds several. Adopting is not doing nothing: the step reconciles the settings it owns and confirms it against Azure. Going back to adopt-only means a new deployment cannot be made by Deploy All alone.
 
 ---
 

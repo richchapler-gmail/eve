@@ -245,7 +245,7 @@ public sealed class DeployAzureCallHandler : IDeployStep
         }
     }
 
-    // Read, not created: the storage account is a manual step because its name is unique across Azure: eve-documentation/DECISIONS.md#decision-the-storage-account-is-adopted-never-created.
+    // Read, not created: the Storage Account step before this one owns its creation: eve-documentation/DECISIONS.md#decision-the-storage-account-is-created-under-the-declared-name.
     private static async Task<StorageAccountResource> ReadStorageAsync(
         ResourceGroupResource resourceGroup,
         DeployContext context,

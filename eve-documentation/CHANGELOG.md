@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.140 · ⚠️ Deploy All creates the storage account
+
+The Storage Account step creates the account under the name declared in storageAccountName when it is missing, Standard LRS general-purpose v2 in the deployment's region, HTTPS only, TLS 1.2 and no public blob access, and adopts it when it is there, as before; it checks the name's availability first, and a name another subscription holds fails the step with that said, so a person picks another (Deploy/DeployAzureCallHandlerStorage, now Automated rather than Manual). The decision is renamed to what is true now (DECISIONS decision-the-storage-account-is-created-under-the-declared-name). A new subscription is then built by Deploy All alone. The existing deployment is unchanged, its account already there. Tests 2,950.
+Substrate: unchanged but for a few lines.
+
 ### 2026-12-08 · Build 1.2026.1208.2104 · The Graph's search collapses right, and every deployed name follows the prefix
 
 The Graph page's search and selection panel has a chevron that collapses it right to a narrow strip, so the graph takes the width, and expands it again; the choice is kept between starts (MainWindow.xaml, MainWindow.Graph, MainWindow.xaml.cs). The count of nodes and edges moves to the graph's upper right, since in a narrow window it lay over the zoom buttons.
