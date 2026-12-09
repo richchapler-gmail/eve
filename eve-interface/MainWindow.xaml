@@ -1670,13 +1670,20 @@
                                     <!-- The nouns and places found in the prompt, a pill each, with whether its vector was cached, made for this turn, or missing. -->
                                     <TextBlock Grid.Row="1" Text="└ Entities" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The nouns and places found in the text above, each with whether its vector was already cached, embedded for this turn, or missing" />
                                     <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding PromptEntitiesText}">
-                                        <Grid>
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <ScrollViewer Visibility="{Binding PromptEntitiesVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
                                                 <ItemsControl ItemsSource="{Binding PromptEntities}" ItemTemplate="{StaticResource EntityPillTemplate}" Margin="0,1,0,1">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
                                             </ScrollViewer>
                                             <TextBlock Visibility="{Binding PromptEntitiesEmptyVisibility}" Text="No nouns or places found" Style="{StaticResource TranscriptPlaceholderTextStyle}" />
+                                            <!-- The glyphs' legend, once, on the prompt's row, so each pill carries a glyph rather than a word. -->
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Top" Margin="0,3,0,0">
+                                                <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was already in the cache"><FontIcon Glyph="&#xE73E;" FontSize="10" Foreground="{StaticResource HintBrush}" /><TextBlock Text="cached" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource HintBrush}" /></StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was made for this turn"><FontIcon Glyph="&#xE710;" FontSize="10" Foreground="{StaticResource HintBrush}" /><TextBlock Text="embedded" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource HintBrush}" /></StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="no vector, so recall cannot find this turn by it"><FontIcon Glyph="&#xE7BA;" FontSize="10" Foreground="{StaticResource HintBrush}" /><TextBlock Text="missing" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource HintBrush}" /></StackPanel>
+                                            </StackPanel>
                                         </Grid>
                                     </Border>
                                     <TextBlock Grid.Row="2" Text="└ Summary" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="What was asked, as the turn&#39;s summary restates it" />

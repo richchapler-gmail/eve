@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1413 · A legend for the Entities glyphs
+
+A follow-up on 1.2026.1209.1303, whose pills already carry a glyph in place of the word: the prompt's Entities row now holds the glyphs' legend once at its right, cached, embedded and missing, each with its meaning on hover (MainWindow.xaml). Deploy All: no. Tests 2,981, unchanged.
+Substrate: unchanged but for a few lines of XAML.
+
 ### 2026-12-09 · Build 1.2026.1209.1303 · Downloads say how far, Entities show a glyph, Why says only why, and chunks one thing each
 
 The download badge lost its "248 of 2,940 MB" when 1.2026.1209.1101's FetchFile added the share and time after the size; LexiconProgress finds the size anywhere in the line again (Data/LexiconTagging). Transcript's Entities pills show a glyph for a cached, embedded or missing vector, its meaning on hover, in place of the word (Data/TranscriptEntities EntityShown, MainWindow.xaml EntityPillTemplate). Why holds only why: the times are the chart's and the nouns, turns and vector are beside it, and when nothing was packed it says so in words from the nouns looked for (Data/TranscriptPlaceholders.WhyOnly). The summarizer writes one thing to a line, one who, one verb and one what, and a named speaker's fact as "Alex says there is a squirrel in the backyard" (Data/TurnSummary.Instruction). BACKLOG gains naming the person on a turn through MCP. Deploy All: yes, for the summarizer's instruction. Tests 2,977 to 2,981, green on GitHub.
