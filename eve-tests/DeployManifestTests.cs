@@ -222,7 +222,7 @@ public sealed class DataExplorerGrantTests
     // Each identity holds exactly the database roles listed, so a role added or dropped is seen here before it reaches Azure.
     [Theory]
     [InlineData("role-assignment-call-handler-data-explorer", "viewers ingestors admins")] // Enrich and Transcribe read, fnGenerate appends, a Purge step clears NodeFirstAndLastSeen
-    [InlineData("role-assignment-data-factory-data-explorer", "viewers ingestors")] // the costs and trial pipelines' commands run as the factory
+    [InlineData("role-assignment-data-factory-data-explorer", "viewers ingestors admins")] // the pipelines' commands run as the factory, and the fold replaces SilverChunks, which only admin may
     public void EachManagedIdentityHoldsItsDatabaseRoles(string rowId, string expected)
     {
         var roles = KustoGrants(rowId).Where(grant => grant.Scope == "self").Select(grant => grant.Role).ToArray();
