@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -126,8 +126,6 @@ public sealed record WordSources(string Word, string Tag, string Treebank, strin
 
     // Every part any of the four gives it.
     public IReadOnlyList<string> AllTags => new[] { Treebank, WordNet, Wiktionary, Brown }.SelectMany(Split).Distinct(StringComparer.Ordinal).ToArray();
-
-            .Where(lexicon => Split(lexicon.Item2).Contains(part)).Select(lexicon => lexicon.Item1).ToArray();
 
     // A noun to one of the four and grammar to none, so a possible node.
     public bool IsNoun => QuestionWords.IsNoun(AllTags);

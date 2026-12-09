@@ -93,8 +93,6 @@ public sealed class ConfigureSettingsStore
     public int ThreadIdleMinutes
         => ReadInt(ThreadIdleMinutesKey, ThreadModes.DefaultIdleMinutes, ThreadIdleMinutesIsAllowed);
 
-            "Thread idle minutes");
-
     public static bool ThreadIdleMinutesIsAllowed(int value) => value is >= MinimumThreadIdleMinutes and <= MaximumThreadIdleMinutes;
 
     public string DeployParallelStepsText => DeployParallelSteps.ToString(CultureInfo.InvariantCulture);
