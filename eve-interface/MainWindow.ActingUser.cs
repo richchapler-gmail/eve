@@ -28,6 +28,7 @@ public sealed partial class MainWindow
         ActingUserMeItem.Text = ActingUser.SignedIn(_authService.SignedInObjectId, _authService.FoundrySignedInUser).DisplayName;
         ToolTipService.SetToolTip(ActingUserButton, $"Memory read and written as {user.RecordedUserId}");
         HeaderActingAsTextBlock.Text = $"acting as {user.DisplayName}";
+        _ = ReadAssistantNameAsync();
     }
 
     // The pages that read a memory read the chosen user's.

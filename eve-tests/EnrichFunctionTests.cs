@@ -1175,6 +1175,16 @@ public sealed class EnrichFunctionTests
     public void A_kept_report_reads_back_as_what_was_sent_and_why(string kept, string sent, string notSent)
         => Assert.Equal((sent, notSent), eve.Data.PackedPromptReport.Halves(kept));
 
+    // The assistant answers to the name its person chose, MaaS when none was chosen, a blank save or a failed read; the name leads the instructions.
+    [Fact]
+    public void The_assistant_answers_to_the_name_its_person_chose()
+    {
+        Assert.Equal("You are MaaS.", eve.Data.AssistantNames.Instruction(eve.Data.AssistantNames.Chosen([])));
+        Assert.Equal("You are MaaS.", eve.Data.AssistantNames.Instruction(eve.Data.AssistantNames.Chosen(["  "])));
+        Assert.Equal("You are eve.", eve.Data.AssistantNames.Instruction(eve.Data.AssistantNames.Chosen([" eve "])));
+        Assert.Contains("where UserId == \"alex-object-id\"", eve.Data.AssistantNames.LatestQuery("alex-object-id"), StringComparison.Ordinal);
+    }
+
     // A score written as its sum, each matched word's similarity times its rarity over every word's rarity, beside the prompt's cosine, and read
     // back onto the memory it sits under, packed or left out, so the Transcript page shows how each score was made.
     [Fact]

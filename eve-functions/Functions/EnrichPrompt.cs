@@ -948,6 +948,9 @@ public static class EnrichPrompt
             var instructionsTask = Task.Run(async () =>
             {
                 var read = await GetInstructionsAsync(kusto, cancellationToken).ConfigureAwait(false);
+                // The person's chosen name leads the instructions, so the chat answers to it; a failed read is MaaS, never a missing turn.
+                var named = await ReadColumnOrReasonAsync(kusto, eve.Data.AssistantNames.LatestQuery(user), "Name", cancellationToken).ConfigureAwait(false);
+                read = ([eve.Data.AssistantNames.Instruction(eve.Data.AssistantNames.Chosen(named.Values)), .. read.Texts], read.Error);
                 instructionsEnded = EnrichClock.Now();
                 clock.Mark(StepInstructions, instructionsStarted, new JsonObject { ["instructions"] = read.Texts.Count, ["error"] = read.Error });
                 return read;

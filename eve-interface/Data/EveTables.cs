@@ -89,6 +89,9 @@ public static class EveTables
     // eve-documentation/DECISIONS.md#decision-instructions-are-packed-into-every-prompt
     public const string Instructions = "Instructions";
 
+    // The name each person's assistant goes by, written from the header's pencil and read by enrich_prompt: see AssistantNames.
+    public const string AssistantNames = "AssistantNames";
+
     // Every saved version of every evaluation, written only by the Evaluations tab: eve-documentation/DECISIONS.md#decision-test-cases-are-versioned-rows-in-data-explorer.
     public const string Evaluations = "Evaluations";
 
