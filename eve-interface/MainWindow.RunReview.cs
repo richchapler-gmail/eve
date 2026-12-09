@@ -144,11 +144,9 @@ public sealed partial class MainWindow
         // The Evaluation page's controls, so an evaluation is made, changed, reported and played from here, on the canvas's top bar at the right of
         // the evaluation they act on.
         EvaluationActionsPanel.Children.Clear();
-        // New first, as on every page bar that makes something, then most important first and Refresh last: New, Re-Run, Cancel, Delete,
-        // Edit, Report, Refresh.
+        // Re-Run first, the page's most used, with Cancel beside it; then New, Edit and Delete, what makes and changes an evaluation; Report; Refresh last.
         var create = StandardButtons.Create("\uE710", "New", "Make an evaluation: a source and how many questions, or no source for an empty one built in the editor");
         create.Click += (sender, args) => NewEvaluationButton_Click(sender, args);
-        EvaluationActionsPanel.Children.Add(create);
         var refresh = StandardButtons.Create("\uE72C", "Refresh", "Read the evaluations again");
         refresh.Click += (sender, args) => RefreshEvaluationsButton_Click(sender, args);
         if (SelectedEvaluationCard() is { } playable)
@@ -156,10 +154,10 @@ public sealed partial class MainWindow
         var cancel = StandardButtons.Create("\uE711", "Cancel", "Cancel the checked run: every trial of it not yet finished stops");
         cancel.IsEnabled = false;
         EvaluationActionsPanel.Children.Add(cancel);
+        EvaluationActionsPanel.Children.Add(create);
         // Delete acts on what is checked, a run or a whole evaluation, as Cancel acts on the checked run; nothing checked, nothing to delete.
         var delete = StandardButtons.Create("\uE74D", "Delete", "Check a run or an evaluation to delete it");
         delete.IsEnabled = false;
-        EvaluationActionsPanel.Children.Add(delete);
         if (_evaluations.FirstOrDefault(evaluation => evaluation.Evaluation.Id == _historyCheckedEvaluationId) is { } checkedEvaluation)
         {
             delete.IsEnabled = true;
@@ -170,11 +168,13 @@ public sealed partial class MainWindow
                 await DeleteAuthorEvaluationAsync(checkedEvaluation);
             };
         }
-        if (SelectedEvaluationCard() is { } chosen)
-        {
-            foreach (var button in AuthorEvaluationButtons(chosen, withDelete: false))
-                EvaluationActionsPanel.Children.Add(button);
-        }
+        List<FrameworkElement> changes = SelectedEvaluationCard() is { } chosen ? AuthorEvaluationButtons(chosen, withDelete: false) : [];
+        // Edit, then Delete, then Report and its arrow.
+        foreach (var button in changes.Take(1))
+            EvaluationActionsPanel.Children.Add(button);
+        EvaluationActionsPanel.Children.Add(delete);
+        foreach (var button in changes.Skip(1))
+            EvaluationActionsPanel.Children.Add(button);
         EvaluationActionsPanel.Children.Add(refresh);
         if (RunReviewRuns(HistoryStatusTextBlock) is not { } runs || SelectedEvaluationCard() is not { } card)
         {

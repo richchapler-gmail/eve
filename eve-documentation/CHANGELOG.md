@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1455 · Evaluation's bar in the owner's order
+
+Evaluation's bar reads Re-Run, Cancel, New, Edit, Delete, Report, Refresh: Re-Run, the most used, first with Cancel beside it, then what makes and changes an evaluation, and Delete after Edit (MainWindow.RunReview). BACKLOG's hourly fold entry takes the owner's words, at most 3 new Silver chunks an hour. Deploy All: no. Tests 2,989, unchanged.
+Substrate: unchanged.
+
 ### 2026-12-09 · Build 1.2026.1209.1441 · Less bold on the run cards
 
 A run card's heading was bold end to end, "Run 2 · Parallel · Started · Models"; only its name is bold now and the rest is the regular weight (MainWindow.EvaluationSelector RunReviewBox). Asked whether these are standard: the evaluation's box is ExpandingBox, the badge StatusBadge on CornerBadged and Detail a standard button, but the run card itself is RunReviewBox, a hand-built second copy of ExpandingBox's look; BACKLOG gains moving it onto ExpandingBox. Deploy All: no. Tests 2,989, unchanged.
