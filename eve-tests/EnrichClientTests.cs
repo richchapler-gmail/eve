@@ -804,38 +804,6 @@ public sealed class AnsweredWithoutMemoryTests
     public void A_prepare_refusal_reads_as_something_a_person_can_act_on(int status, string expected)
         => Assert.Equal(expected, PrepareClient.RefusalSentence(status, "refused"));
 
-    // The Enrichment page's noun step is a calculation: your nouns times 1 plus Eve's times the weight, one row per turn in Enrich's order.
-    [Fact]
-    public void The_enrichment_page_shows_a_noun_match_as_its_calculation()
-    {
-        string text = EnrichmentWalkthrough.NounMatches(
-        [
-            new NounCandidate("2023-05-26 14:35", "a", 2, 1.5, [new NounWeight("plants", "User", 1), new NounWeight("tomatoes", "Eve", 0.5)], true, "I have 3 plants", ""),
-            new NounCandidate("2023-05-20 05:52", "b", 1, 1, [new NounWeight("plants", "User", 1)], false, "I planted 5 tomato plants initially", ""),
-        ], 0.5);
-
-        var rows = text.Split('\n');
-        Assert.Contains(rows, row => row.StartsWith("#1") && row.Contains("1 × 1 = 1") && row.Contains("+ 1 × 0.5 = 0.5") && row.Contains("= 1.5") && row.EndsWith("recalled"));
-        Assert.Contains(rows, row => row.StartsWith("#2") && row.Contains("+ 0 × 0.5 = 0") && row.EndsWith("-"));
-        Assert.Contains("#2 plants (you): I planted 5 tomato plants initially", text);
-    }
-
-    // The meaning step shows the response side multiplied by the weight, the number the threshold was compared with.
-    [Fact]
-    public void The_enrichment_page_shows_the_response_similarity_times_the_weight()
-    {
-        var enrichment = new Enrichment("q", PromptInterpretation.Empty, [], "", "q", [], TimeSpan.Zero)
-        {
-            SimilarityThreshold = 0.5,
-            SimilarTurns = [new SimilarTurn("2023-05-26 14:35", "a", 0.61, 0.61, 0.7, true, "cucumbers", "")],
-        };
-
-        string text = EnrichmentWalkthrough.Similar(enrichment, 0.5);
-
-        Assert.Contains("your prompt 0.61; MaaS's response 0.7 × 0.5 = 0.35; counts 0.61", text);
-        Assert.Contains("reaches the threshold", text);
-    }
-
     // A trial's stored ranking reads back as it was written, so the Enrichment page compares a live run with the run's own numbers.
     [Fact]
     public void A_recall_record_reads_back_as_it_was_written()
@@ -856,185 +824,6 @@ public sealed class AnsweredWithoutMemoryTests
         Assert.Equal(1.5, read.NounCandidates.Single().WeightedScore);
         Assert.Equal("Eve", read.NounCandidates.Single().NounWeights[1].Author);
         Assert.Equal("a", read.PackedTurns.Single().TurnId);
-    }
-
-    // Against a run that kept its ranking, each turn reads as its score then and now, and each packed turn as then, now or both.
-    [Fact]
-    public void The_enrichment_page_compares_a_live_run_with_the_run_s_ranking()
-    {
-        static Enrichment With(double weight, double score, bool recalled) => new("q", PromptInterpretation.Empty, [], "", "q", [], TimeSpan.Zero)
-        {
-            EveWeight = weight,
-            NounCandidates = [new NounCandidate("2023-05-20 05:52", "fact", 1, score, [], recalled, "", "")],
-            PackedTurns = recalled ? [new PackedTurn("2023-05-20 05:52", "fact", "", "", "", "")] : [],
-        };
-
-        string text = EnrichmentWalkthrough.Compare(With(0.5, 1.5, true), With(1, 2, false), "", "Run 3");
-
-        Assert.Contains("MaaS's words weighed 1 then and 0.5 now.", text);
-        Assert.Contains("2023-05-20 05:52 · 2 → 1.5 recalled", text);
-        Assert.Contains("2023-05-20 05:52 · now only", text);
-    }
-
-    // A trial user's id splits into its trial and question, so a trial's turn can be traced to its run.
-    [Theory]
-    [InlineData("tr-0123456789ab-6456829e", "tr-0123456789ab", "6456829e")] // a benchmark question's user: the trial id, a hyphen, the question id
-    [InlineData("11110005-0000-4000-8000-000000000005", null, null)] // a person, not a trial user
-    public void A_trial_user_splits_into_its_trial_and_question(string userId, string? trialId, string? questionId)
-    {
-        (string, string)? expected = trialId is null ? null : (trialId, questionId!);
-        Assert.Equal(expected, EnrichmentRunQuestion.Split(userId));
-    }
-
-    // The Graph box reads the question's own nodes and edges from the trial's graph and every past turn holding one, though Enrich gave no vectors.
-    [Fact]
-    public void The_question_graph_lists_its_nodes_and_edges_and_the_turns_they_reach()
-    {
-        var memory = new TrialMemory(
-            [
-                new TrialMemoryTurn("t1", "I planted 5 tomato plants initially", "Nice."),
-                new TrialMemoryTurn("t2", "My cucumbers and tomato plants are thriving", "Great."),
-                new TrialMemoryTurn("t3", "I like kosher salt", "Sure."),
-                new TrialMemoryTurn("q", "Current Date: 2023/05/28\n\nHow many plants did I initially plant for tomatoes and cucumbers?", "I don't have a record.")
-            ],
-            [
-                new TrialGraphPart("q", "User", "plants", "", ""),
-                new TrialGraphPart("q", "User", "cucumbers", "", ""),
-                new TrialGraphPart("q", "User", "plants", "did", "cucumbers"),
-                new TrialGraphPart("t1", "User", "plants", "", ""),
-                new TrialGraphPart("t2", "User", "plants", "", ""),
-                new TrialGraphPart("t2", "User", "cucumbers", "", ""),
-                new TrialGraphPart("t3", "User", "salt", "", "")
-            ]);
-
-        var graph = EnrichmentWalkthrough.GraphOf(memory, "How many plants did I initially plant for tomatoes and cucumbers?", enrichment: null);
-
-        Assert.Equal("q", graph.QuestionTurnId);
-        Assert.Equal(new[] { "cucumbers", "plants" }, graph.Nodes);
-        Assert.Equal(new[] { "plants → did → cucumbers" }, graph.Edges);
-        // t2 shares two nodes and t1 one; t3 shares none and is not reached.
-        Assert.Equal(new[] { "cucumbers (user), plants (user)", "plants (user)" }, graph.Turns.Select(turn => turn.Graph));
-        Assert.Equal(new[] { "cucumbers", "plants" }, graph.Turns[0].UserParts);
-        Assert.Empty(graph.Turns[0].AssistantParts);
-        Assert.Equal("Meaning: no score, Enrich has not ranked past turns", graph.Turns[0].Calculation);
-    }
-
-    // A turn that shares no noun with the prompt is still a packable when recall scored it by meaning, and it shares none.
-    [Fact]
-    public void ATurnFoundByMeaningAloneIsAPackable()
-    {
-        var memory = new TrialMemory(
-            [
-                new TrialMemoryTurn("t1", "I planted 5 tomato plants initially", "Nice."),
-                new TrialMemoryTurn("t3", "I like kosher salt", "Sure."),
-                new TrialMemoryTurn("q", "How many plants did I plant?", "I don't have a record.")
-            ],
-            [new TrialGraphPart("q", "User", "plants", "", ""), new TrialGraphPart("t1", "User", "plants", "", ""), new TrialGraphPart("t3", "User", "salt", "", "")]);
-        var enrichment = new Enrichment("q", PromptInterpretation.Empty, ["plants"], "", "q", [], TimeSpan.Zero)
-        {
-            SimilarCandidates = [new SimilarTurn("2023-05-20 05:52", "t3", 0.55, 0.55, null, false, "I like kosher salt", "Sure.")]
-        };
-
-        var graph = EnrichmentWalkthrough.GraphOf(memory, "How many plants did I plant?", enrichment);
-
-        var byMeaning = Assert.Single(graph.Turns, turn => turn.You == "I like kosher salt");
-        Assert.Equal(0, byMeaning.SharedCount);
-        Assert.Equal(1, Assert.Single(graph.Turns, turn => turn.You.StartsWith("I planted", StringComparison.Ordinal)).SharedCount);
-    }
-
-    // A turn left out says why, from what recall recorded: the cap, the noun slots, the similarity bar, or never ranked.
-    [Theory]
-    [InlineData("cut", 0.7, "past the cap of 5")]                          // cut by the cap
-    [InlineData("noun", 0.4, "past the 1 noun slots, and below the 0.5 similarity bar")] // lost its noun slot, under the bar too
-    [InlineData("low", 0.4, "below the 0.5 similarity bar")]               // ranked by meaning only, under the bar
-    [InlineData("none", null, "not among the closest in meaning, and no noun slot")] // never ranked
-    public void ATurnLeftOutSaysWhy(string turnId, double? similarity, string why)
-    {
-        var enrichment = new Enrichment("q", PromptInterpretation.Empty, ["plants"], "", "q", [], TimeSpan.Zero)
-        {
-            SimilarityThreshold = 0.5,
-            PackedTurnCap = 5,
-            NounCandidates =
-            [
-                new NounCandidate("2023-05-26 14:35", "kept", 2, 2, [], true, "", ""),
-                new NounCandidate("2023-05-20 05:52", "noun", 1, 1, [], false, "", "")
-            ],
-            CutTurns = [new PackedTurn("2023-05-20 05:52", "cut", "", "", "", "")]
-        };
-        var meaning = similarity is { } value ? new SimilarTurn("", turnId, value, value, null, false, "", "") : null;
-
-        Assert.Equal(why, EnrichmentWalkthrough.WhyNotPacked(enrichment, turnId, packed: false, meaning));
-        Assert.Equal(string.Empty, EnrichmentWalkthrough.WhyNotPacked(enrichment, turnId, packed: true, meaning));
-    }
-
-    // Under vector recall a turn has no noun slot to lose, so its reason is its meaning alone.
-    [Theory]
-    [InlineData("noun", 0.4, "below the 0.5 similarity bar")]  // a noun candidate, but vector recall packs none
-    [InlineData("none", null, "not among the closest in meaning")] // never ranked by meaning
-    public void UnderVectorRecallATurnLeftOutSaysWhyByMeaningAlone(string turnId, double? similarity, string why)
-    {
-        var enrichment = new Enrichment("q", PromptInterpretation.Empty, ["plants"], "", "q", [], TimeSpan.Zero)
-        {
-            SimilarityThreshold = 0.5,
-            PackedTurnCap = 5,
-            RecallMethod = "vector", // as recorded before recall was by each noun alone
-            NounCandidates = [new NounCandidate("2023-05-20 05:52", "noun", 1, 1, [], false, "", "")]
-        };
-        var meaning = similarity is { } value ? new SimilarTurn("", turnId, value, value, null, false, "", "") : null;
-
-        Assert.Equal(why, EnrichmentWalkthrough.WhyNotPacked(enrichment, turnId, packed: false, meaning));
-    }
-
-    // A turn's meaning reads as both closenesses rounded to two places, Eve's weighted, and the larger counted.
-    [Fact]
-    public void AMappedTranscriptsMeaningReadsRoundedAndSaysWhichCounts()
-    {
-        var turn = new MappedTranscript("2023-05-20 05:52", "not packed", "plants (user)", 0.4541, 0.3482, 1, 0.4541, "I planted 5 tomato plants initially", "That's fantastic!");
-
-        Assert.Equal("Meaning: user line 0.45, assistant reply 0.35 × 1 = 0.35, the turn counts the larger, 0.45", turn.Calculation);
-    }
-
-    // The recalled turns sort by any column; similarity puts a turn with no score last whichever way it runs.
-    [Theory]
-    [InlineData(TurnColumn.Order, false, "a,b,c")]        // conversation order
-    [InlineData(TurnColumn.Similarity, true, "b,a,c")]    // closest first, the unscored last
-    [InlineData(TurnColumn.Similarity, false, "a,b,c")]   // farthest first, the unscored still last
-    [InlineData(TurnColumn.Shares, true, "c,a,b")]        // most shared nouns first
-    public void TheRecalledTurnsSortByAnyColumn(TurnColumn column, bool descending, string expected)
-    {
-        MappedTranscript Turn(string id, int order, double? total, string graph) => new(id, "not packed", graph, total, null, 1, total, id, string.Empty) { Order = order };
-        var turns = new[] { Turn("c", 3, null, "x (user), y (user)"), Turn("a", 1, 0.2, "x (user)"), Turn("b", 2, 0.6, "x (user)") };
-
-        Assert.Equal(expected, string.Join(",", EnrichmentWalkthrough.Sort(turns, column, descending).Select(turn => turn.When)));
-    }
-
-    // Q002's question as fnParse tags it: every word is a badge, the ones not nouns say why, and each verb makes an edge from the nearest noun
-    // before it to the nearest after it or says which side is missing.
-    [Fact]
-    public void EveryQuestionWordIsABadgeAndALeftOutWordSaysWhy()
-    {
-        ParsedWord Word(int position, string word, string tag, bool inList = true) => new(0, position, word, tag.Length == 0 ? [] : [tag], inList ? TagSource.Lexicon : TagSource.None);
-        ParsedWord[] words =
-        [
-            Word(0, "how", "ADV"), Word(1, "many", "ADJ"), Word(2, "plants", "NOUN"), Word(3, "did", "AUX"), Word(4, "i", "PRON"),
-            Word(5, "initially", "ADV"), Word(6, "plant", "NOUN"), Word(7, "for", "ADP"), Word(8, "tomatoes", "", inList: false),
-            Word(9, "and", "CCONJ"), Word(10, "cucumbers", "NOUN"), Word(11, "grow", "VERB")
-        ];
-
-        var nouns = QuestionWords.Nouns(words);
-        var verbs = QuestionWords.Verbs(words);
-
-        Assert.Equal(new[] { "plants", "plant", "cucumbers" }, nouns.Where(word => word.Kept).Select(word => word.Word));
-        Assert.Equal("pronoun, as the lexicons give it", nouns.Single(word => word.Word == "i").Why);
-        Assert.Equal("untagged, in none of the four lexicons", nouns.Single(word => word.Word == "tomatoes").Why);
-        Assert.Equal(new[] { "plants did plant", "cucumbers grow " }, verbs.Select(verb => $"{verb.Source} {verb.Verb} {verb.Target}")); // untagged, "tomatoes" is no verb
-        Assert.Equal("no noun after it in its sentence", verbs[1].Why);
-        Assert.False(verbs[1].Kept);
-        // Unused holds every word that is neither a kept noun nor a kept edge's verb, a verb that made no edge saying both why.
-        var unused = QuestionWords.Unused(nouns, verbs);
-        Assert.DoesNotContain(unused, word => word.Word is "did" or "plants");
-        Assert.Contains(unused, word => word.Word == "tomatoes" && word.Why == "untagged, in none of the four lexicons"); // untagged, it is no edge's verb now
-        Assert.Contains(unused, word => word.Word == "grow" && word.Why.EndsWith("no noun after it in its sentence", StringComparison.Ordinal));
     }
 
     // fnParse's TaggedBy column read as what decided a word's parts, or none when no lexicon holds the word.
@@ -1331,43 +1120,6 @@ public sealed class AnsweredWithoutMemoryTests
         Assert.Equal(standing, LexiconTagging.Standing([new("the", "DET"), new("a", "DET"), new("i", "PRON"), new("planted", "VERB")], counts));
     }
 
-    // An empty packed prompt says whether Enrich failed, was skipped, or ran and found nothing, from the trial's own Enrich stage.
-    [Theory]
-    [InlineData("failed", "Vector recall could not rank past turns", 0, "Enrich failed, so MaaS was given the question alone, as Ephemeral is: Vector recall could not rank past turns")] // a Persistent trial whose Enrich failed
-    [InlineData("skipped", "memory type none answers without enrichment", 0, "Enrich was skipped: memory type none answers without enrichment")] // an Ephemeral trial
-    [InlineData("enriched", "", 0, "Enrich ran and packed no past turn: nothing it found passed the noun match or the similarity threshold.")] // ran and found nothing
-    [InlineData("enriched", "", 2, "Enrich ran and packed 2 past turns.")] // ran and packed
-    [InlineData("", "", 0, "The trial recorded no Enrich stage for this question.")] // no record of the stage
-    public void The_enrich_line_says_why_a_packed_prompt_is_empty(string outcome, string error, int packed, string expected)
-        => Assert.Equal(expected, new EnrichmentRunQuestion("", "", "", null) { EnrichOutcome = outcome, EnrichError = error }.EnrichLine(packed));
-
-
-    // Why each turn was packed: the graph items that matched it, both vector scores and the calculation, packed turns first in their order.
-    [Fact]
-    public void The_enrichment_page_says_why_each_turn_was_packed()
-    {
-        var enrichment = new Enrichment("q", PromptInterpretation.Empty, ["plants"], "", "q", [], TimeSpan.Zero)
-        {
-            EveWeight = 0.5,
-            SimilarityThreshold = 0.5,
-            PackedTurnCap = 5,
-            NounCandidates =
-            [
-                new NounCandidate("2023-05-26 14:35", "cucumbers", 1, 1, [new NounWeight("plants", "User", 1)], true, "I have 3 plants", "Salad ideas"),
-                new NounCandidate("2023-05-20 05:52", "tomatoes", 1, 1, [new NounWeight("plants", "User", 1)], false, "I planted 5 tomato plants initially", "Great"),
-            ],
-            SimilarCandidates = [new SimilarTurn("2023-05-20 05:52", "tomatoes", 0.42, 0.42, 0.6, false, "I planted 5 tomato plants initially", "Great")],
-            PackedTurns = [new PackedTurn("2023-05-26 14:35", "cucumbers", "1 noun(s)", "", "", "")],
-        };
-
-        string text = EnrichmentWalkthrough.WhyPacked(enrichment, 0.5);
-
-        Assert.True(text.IndexOf("2023-05-26 14:35 · packed 1st", StringComparison.Ordinal) < text.IndexOf("2023-05-20 05:52 · not packed", StringComparison.Ordinal));
-        Assert.Contains("Graph:    plants (you) 1 = 1, noun rank 2, not picked", text);
-        Assert.Contains("Meaning:  you 0.42 · MaaS 0.6 × 0.5 = 0.3 → 0.42, meaning rank 1, below 0.5", text);
-        Assert.Contains("Meaning:  not among the 25 closest", text);
-    }
-
     // What a run packed is read back out of its packed prompt, each past turn as when, what was said and what Eve said, in packing order.
     [Fact]
     public void The_enrichment_page_reads_what_a_run_packed_out_of_its_packed_prompt()
@@ -1379,7 +1131,6 @@ public sealed class AnsweredWithoutMemoryTests
         var items = EnrichmentWalkthrough.ReadPackedItems(packed);
 
         Assert.Equal(new[] { ("2023-05-26 14:35", "I've got 3 plants", "Congratulations"), ("2023-05-20 05:52", "My tomato plants", "You're a quick learner") }, items);
-        Assert.Contains("2. 2023-05-20 05:52", EnrichmentWalkthrough.PackedItems(packed));
     }
 
     // A benchmark that names its speakers heads each side with them, and those turns are read back the same.

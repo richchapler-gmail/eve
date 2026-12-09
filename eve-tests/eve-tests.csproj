@@ -542,7 +542,6 @@
     <Compile Include="..\eve-interface\Data\PackRanking.cs" Link="Deploy\PackRanking.cs" />
     <Compile Include="..\eve-interface\Data\TurnSummary.cs" Link="Deploy\TurnSummary.cs" />
     <Compile Include="..\eve-interface\Data\Chunks.cs" Link="Deploy\Chunks.cs" />
-    <Compile Include="..\eve-interface\Data\RecallTreeLayout.cs" Link="Deploy\RecallTreeLayout.cs" />
     <Compile Include="..\eve-interface\Purge\PurgeRecordedData.cs" Link="Purge\PurgeRecordedData.cs" />
     <Compile Include="..\eve-interface\Purge\SummaryBackfill.cs" Link="Purge\SummaryBackfill.cs" />
     <Compile Include="..\eve-interface\Purge\TrialUserNames.cs" Link="Purge\TrialUserNames.cs" />
