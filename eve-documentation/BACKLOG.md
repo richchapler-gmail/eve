@@ -153,6 +153,10 @@ Re-sorted on 2026-11-27, after the six housekeeping rounds. The evaluation first
 
 - **Run cards on the standard box** (2026-12-09, "are these standard interface elements"): the evaluation's box is ExpandingBox, but each run card and Run's question boxes are RunReviewBox, a hand-built Border with its own heading, check box and Detail button; it is a second copy of ExpandingBox's look and should become ExpandingBox with Actions, talked through first
 
+- **Name the person from the token, every channel (2026-12-09)**: "why do summaries say 'the person asked' and 'the asker'... it knows who is talking... are we just not passing it to the model that writes the summaries and chunks? i feel like we discussed this many times before"; the summarizer is handed the turn's UserDisplayName and falls back to "The person", and no turn on the new subscription carries a name: a person calling the function app directly has a name claim CheckCaller already reads, and the gateway forwards only Eve-User, the id, so it should forward the token's name beside it; ⚠️ the gateway half is a big change, alone
+- **Stop embedding the whole Response (2026-12-09)**: "we don't need to vectorize response because just like transcript we won't use it directly... only summary and chunks from it"; ResponseEmbedding goes from embed_turn and its lane from query_transcript, recall reading the Response through its summary and chunks; a change to what recall scores, so an evaluation before and after
+- **Housekeeping: one history capture (2026-12-09)**: "review all of the history capture and consolidate it because i feel like we're repeating shit"; CHANGELOG, BACKLOG, DECISIONS, REPORTCARD and the pull requests each retell rounds; the next housekeeping finds what is said twice and keeps it in one place
+
 ## Redundancies: killed, and still to kill (2026-12-01)
 
 Each one names what did the same job twice; a killed one says the build that killed it, and the changelog entry of that build holds the detail.

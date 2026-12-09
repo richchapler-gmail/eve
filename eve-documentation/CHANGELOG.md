@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1540 · Update says what it brings, and the Graph's bar keeps its name
+
+The Update bar now names what pressing it brings: the title of every CHANGELOG entry newer than the running build, read from the offered branch as the look fetched it, and the whole list on hover (Data/ChangelogTitles, Deploy/DeployDesktopPackage.ReadOfferedChangelogAsync, MainWindow.Update). The Graph's search bar, collapsed, shows Search turned to run down it, and pressing the word expands it (MainWindow.xaml, MainWindow.Graph). BACKLOG gains naming the person from the token on every channel, no longer embedding the whole Response, and one history capture for the next housekeeping. Deploy All: no. Tests 3,003 to 3,006.
+Substrate: Azure and Data Explorer unchanged; code about +60 lines.
+
 ### 2026-12-09 · Build 1.2026.1209.1534 · fold_chunks, since Data Explorer refuses __fold_chunks
 
 Deploy All failed at the schema script: Data Explorer refused `.create-or-alter function __fold_chunks`, the name 1.2026.1209.1513 gave the hourly fold's function for the naming standard's two underscores, and a failed script stops every row after it. The function is `fold_chunks` now, in ChunkFolding, the pipeline, the manifest, the schema comment and DECISIONS, which gains platform-a-function-name-cannot-start-with-an-underscore; the standard itself is the owner's to restate. A test now holds every Data Explorer function name to a starting letter. The 14:46 to 14:50 failures in the same Logs were the PC's network dropping management.azure.com, not the code. Deploy All: yes. Tests 3,002 to 3,003.
