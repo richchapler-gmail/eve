@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1435 · Why joins Scores, summaries are pills, and the chart is tighter
+
+Transcript's Why and Scores are one box, Why: a single line saying how memories were picked, or why nothing was packed, atop each memory's score, since the per-memory lines repeated the Scores (Data/TranscriptPlaceholders.WhyBrief, TranscriptRow, MainWindow.xaml, one row fewer). Each side's Summary shows its facts as the standard pills, the placeholder standing in while there are none (TranscriptPlaceholders.SummaryFacts). An entity pill leads with its word in bold, its kind small after, and a missing vector's hover says why: its embedding never reached Data Explorer, most often an Event Hub throttled when the turn was sent (Data/TranscriptEntities). The timeline's rows went from 22 to 16, its axis from 16 to 13, and its row spacing to none (Controls/TimelineChart). Deploy All: no. Tests 2,986 to 2,989.
+Substrate: Azure and Data Explorer unchanged; code about +15 lines.
+
 ### 2026-12-09 · Build 1.2026.1209.1427 · Entities show their vectors, and Packing is one name
 
 An entity pill's glyph is now about its vector, an arrow for one already cached, an arrow with a plus for one made for the turn, a warning for none, and its hover gives the vector's first three numbers and what its standing means; the legend reads vector cached, vector embedded, no vector (Data/TranscriptPageQuery, Data/TranscriptEntities, MainWindow.xaml). Configure's Transcripts tab was about packing, not transcripts, and the evaluation editor called the same settings Enrich Settings; both are Packing now, on the tab, its heading and every hint (MainWindow.xaml, Controls/SettingSlider, Data/RecallOverrides, Data/PackFunction, Data/RecallSimilarity). BACKLOG gains Configure keeping only what is not set elsewhere. Deploy All: no. Tests 2,985 to 2,986.

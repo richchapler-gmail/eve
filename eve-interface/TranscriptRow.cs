@@ -141,6 +141,14 @@ public sealed class TranscriptRow
     private bool TurnSummarized => AskedSummary.Length > 0 || AnsweredSummary.Length > 0 || Summarized;
     public string AskedSummaryDisplay => TranscriptPlaceholders.Summary(AskedSummary, TurnSummarized, Summarizing);
     public string AnsweredSummaryDisplay => TranscriptPlaceholders.Summary(AnsweredSummary, TurnSummarized, Summarizing);
+    // Each side's summary as pills, a fact each, the standard ones; the placeholder text stands in while there are none.
+    public IReadOnlyList<string> AskedSummaryPills => SummaryPills(AskedSummary);
+    public IReadOnlyList<string> AnsweredSummaryPills => SummaryPills(AnsweredSummary);
+    public Visibility AskedSummaryPillsVisibility => AskedSummaryPills.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility AnsweredSummaryPillsVisibility => AnsweredSummaryPills.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility AskedSummaryTextVisibility => AskedSummaryPills.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility AnsweredSummaryTextVisibility => AnsweredSummaryPills.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+    private static IReadOnlyList<string> SummaryPills(string half) => TranscriptPlaceholders.SummaryFacts(half);
     public Brush TurnSummaryForeground => AskedSummary.Length > 0 || AnsweredSummary.Length > 0 ? StyleBrushes.Named("TextBrush") : LabelBrush;
     public Visibility TurnSummarizingVisibility => AskedSummary.Length == 0 && AnsweredSummary.Length == 0 ? SummarizingVisibility : Visibility.Collapsed;
     public IReadOnlyList<ChunkShown> ResponseChunks { get; }
@@ -215,9 +223,7 @@ public sealed class TranscriptRow
             return (parts[1], parts[2]);
         return ("transcript", memory.Rows.FirstOrDefault().Said ?? string.Empty);
     }
-    public string ScoresDisplay => ScoreRows.Count > 0 ? string.Empty : TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
     public Visibility ScoresVisibility => ScoreRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ScoresEmptyVisibility => ScoreRows.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
     public string ScoresText => string.Join("\n", ScoreRows.Select(row => $"{row.Name}  {(row.Tier.Length > 0 ? row.Tier + " " : string.Empty)}{row.Kind}: {row.Pulled}  {row.Text}"
         + (row.Equation.Length > 0 ? $"\n    {row.Equation}" : string.Empty)));
 
@@ -225,7 +231,8 @@ public sealed class TranscriptRow
     public string PromptChunksText => string.Join("\n", PromptChunks.Select(chunk => $"{chunk.Kind}  {chunk.Chunk}"));
     public string ResponseChunksText => string.Join("\n", ResponseChunks.Select(chunk => $"{chunk.Kind}  {chunk.Chunk}"));
 
-    public string WhyPackedDisplay => Halves.NotSent is { Length: > 0 } why ? TranscriptPlaceholders.WhyOnly(why) : TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
+    public string WhyBrief => Halves.NotSent is { Length: > 0 } why ? TranscriptPlaceholders.WhyBrief(why) : TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
+    public string WhyAndScoresText => ScoresText.Length > 0 ? $"{WhyBrief}\n\n{ScoresText}" : WhyBrief;
     public Brush WhyPackedForeground => Halves.NotSent.Length > 0 ? PackedBrush : LabelBrush;
 
     // The headline and its bar beside the prompt, to the page's one scale.

@@ -19,6 +19,11 @@ public static class TranscriptPlaceholders
     public static string Summary(string half, bool summarized, bool summarizing) =>
         half.Length > 0 ? half : summarizing ? Summarizing : summarized ? NoSummary : TranscriptVectors.Pending;
 
+    // A summary half's facts, one a line or set apart by " | ", each a pill.
+    public static System.Collections.Generic.IReadOnlyList<string> SummaryFacts(string half)
+        => (half ?? string.Empty).Split(['\n', '|'], System.StringSplitOptions.TrimEntries | System.StringSplitOptions.RemoveEmptyEntries)
+            .Select(fact => fact.TrimStart('-', '*', '•', ' ')).Where(fact => fact.Length > 0).ToList();
+
     // An empty Packed Prompt says which way it is empty: the packer ran with nothing to add, or no packed prompt reached the record.
     public static string PackedPromptMissing(bool packerRan) => packerRan
         ? "empty: the packer ran and added nothing"
@@ -29,13 +34,13 @@ public static class TranscriptPlaceholders
         ? "not kept: this turn was packed before its scores were kept"
         : "nothing packed, so nothing scored";
 
-    // Why holds only why: the times are the chart's beside it, and the nouns, turns and vector are the Entities row's and the Scores'. When nothing
-    // was packed it says why in words, from the nouns the recall looked for.
-    public static string WhyOnly(string notSent)
+    // Why is one line atop the Scores: how memories were picked, since each memory's score is the Scores' own and the times are the chart's. When
+    // nothing was packed it says why in words, from the nouns the recall looked for.
+    public static string WhyBrief(string notSent)
     {
         string text = (notSent ?? string.Empty).Replace("\r\n", "\n");
         string[] sections = text.Split(PackedPromptReport.SectionRule);
-        string why = sections[0].Trim('\n', ' ');
+        string why = sections[0].Trim('\n', ' ').Split("\n\n")[0].Trim();
         if (why != NothingPacked)
             return why;
         string? nouns = sections.Skip(1).SelectMany(section => section.Split('\n'))

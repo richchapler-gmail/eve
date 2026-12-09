@@ -219,16 +219,24 @@ public sealed class TranscriptTabTests
         Assert.Empty(maas.Data.PackedInstructions.Of("No instructions here"));
     }
 
-    // Why holds why alone, not the times the chart draws nor the nouns, turns and vector shown beside it; nothing packed says why from the nouns.
+    // Why is one brief line, not the times the chart draws nor each memory's score the Scores show; nothing packed says why from the nouns.
     [Theory]
     [InlineData("Nothing was packed.\n----------------------------\nTook 696 ms\n• parse prompt: 108 ms\n----------------------------\n• nouns: squirrel | backyard\n• turns: 0 packed",
         "Nothing was packed: no memory of yours shares squirrel or backyard, and none came close enough to the prompt in meaning.")] // nothing packed, nouns looked for
     [InlineData("Nothing was packed.\n----------------------------\nTook 696 ms",
         "Nothing was packed: the prompt named nothing to look for, and no memory of yours came close enough to it in meaning.")] // nothing packed, no nouns
     [InlineData("How memories were picked: the 5 best.\n\nMemory 1, a saved fact: score 0.61\n----------------------------\nTook 1200 ms",
-        "How memories were picked: the 5 best.\n\nMemory 1, a saved fact: score 0.61")] // packed, its why kept and the times dropped
-    public void Why_holds_why_alone(string notSent, string expected)
-        => Assert.Equal(expected, maas.Data.TranscriptPlaceholders.WhyOnly(notSent));
+        "How memories were picked: the 5 best.")] // packed: how they were picked, the scores and times left to their own boxes
+    public void Why_is_one_brief_line(string notSent, string expected)
+        => Assert.Equal(expected, maas.Data.TranscriptPlaceholders.WhyBrief(notSent));
+
+    // A summary half reads as a pill per fact, whether the facts came a line each or set apart by bars.
+    [Theory]
+    [InlineData("Alex says there is a squirrel in the backyard.\n- Alex says the squirrel teases Rex.", "Alex says there is a squirrel in the backyard.|Alex says the squirrel teases Rex.")] // a line each, a bullet dropped
+    [InlineData("Rex is a bloodhound. | Max is a husky.", "Rex is a bloodhound.|Max is a husky.")] // set apart by bars
+    [InlineData("", "")] // not summarized yet
+    public void A_summary_half_is_a_pill_per_fact(string half, string expected)
+        => Assert.Equal(expected, string.Join("|", maas.Data.TranscriptPlaceholders.SummaryFacts(half)));
 
     // A turn's nouns and places read as pills, nouns before places, each saying whether its vector was cached, made for the turn, or missing.
     [Theory]

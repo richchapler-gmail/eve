@@ -66,7 +66,7 @@ public static class TranscriptEntities
     {
         Cached => "already in the cache, so nothing was embedded",
         Embedded => "made for this turn",
-        Missing => "no vector: it was never embedded, or the Event Hub refused it, so recall cannot find this turn by it",
+        Missing => "no vector: its embedding never reached Data Explorer, most often because the Event Hub was throttled when the turn was sent; Logs of type transcribe for this turn say which, and recall cannot find the turn by this word until it is embedded",
         _ => cache
     };
 
