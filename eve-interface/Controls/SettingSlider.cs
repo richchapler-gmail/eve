@@ -7,13 +7,13 @@ using Microsoft.UI.Xaml.Media;
 
 namespace maas.Controls;
 
-// A setting as a slider with its number beside it, on Enrich Settings and in the evaluation editor; Text reads and writes it as a text box would,
-// and with AllowsBlank a ticked box means blank, the value saved on Enrich Settings.
+// A setting as a slider with its number beside it, on Packing and in the evaluation editor; Text reads and writes it as a text box would,
+// and with AllowsBlank a ticked box means blank, the value saved on Packing.
 public sealed class SettingSlider : UserControl
 {
     private readonly Slider _slider = new() { Minimum = 0, Maximum = 1, StepFrequency = 0.01, SmallChange = 0.01, LargeChange = 0.1, Width = 180, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _number = new() { Width = 36, Foreground = new SolidColorBrush(Colors.Black), VerticalAlignment = VerticalAlignment.Center };
-    private readonly CheckBox _configure = new() { Content = "Enrich Settings", Foreground = new SolidColorBrush(Colors.Black), Visibility = Visibility.Collapsed };
+    private readonly CheckBox _configure = new() { Content = "Packing", Foreground = new SolidColorBrush(Colors.Black), Visibility = Visibility.Collapsed };
 
     public SettingSlider()
     {
@@ -99,7 +99,7 @@ public sealed class SettingSlider : UserControl
         set => _configure.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    // The value as text, "0.5", or empty while the Enrich Settings box is ticked; anything that is not a number is read as blank.
+    // The value as text, "0.5", or empty while the Packing box is ticked; anything that is not a number is read as blank.
     public string Text
     {
         get => AllowsBlank && _configure.IsChecked == true ? string.Empty : Format(_slider.Value);

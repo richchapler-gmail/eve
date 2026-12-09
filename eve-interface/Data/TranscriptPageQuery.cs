@@ -105,9 +105,10 @@ TranscriptPage
     private static readonly string PageEntities = $@"{EveTables.TranscriptEntities}
     | where TranscriptId in ((TranscriptPage | project TurnId)) and Author in ('{TranscriptLanes.UserAuthor}', '{TranscriptLanes.EveAuthor}')
     | summarize Said = min(Created) by TranscriptId, Author, Entity, Kind
-    | join kind=leftouter ({EveTables.EntityVectors} | summarize Vectored = min(Created) by Entity) on Entity
+    | join kind=leftouter ({EveTables.EntityVectors} | summarize arg_min(Created, Embedding) by Entity | project Entity, Vectored = Created, Embedding) on Entity
     | extend Cache = case(isnull(Vectored), '{TranscriptEntities.Missing}', Vectored < Said, '{TranscriptEntities.Cached}', '{TranscriptEntities.Embedded}')
-    | extend Item = bag_pack('Entity', Entity, 'Kind', Kind, 'Cache', Cache)
+    | extend VectorStart = iif(array_length(Embedding) > 2, strcat(round(todouble(Embedding[0]), 4), ', ', round(todouble(Embedding[1]), 4), ', ', round(todouble(Embedding[2]), 4), ', ...'), '')
+    | extend Item = bag_pack('Entity', Entity, 'Kind', Kind, 'Cache', Cache, 'VectorStart', VectorStart)
     | summarize PromptEntities = make_list_if(Item, Author == '{TranscriptLanes.UserAuthor}'),
         ResponseEntities = make_list_if(Item, Author == '{TranscriptLanes.EveAuthor}') by TurnId = TranscriptId";
 

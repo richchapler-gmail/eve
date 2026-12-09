@@ -4,10 +4,12 @@ using System.Linq;
 namespace maas.Data;
 
 // A noun or place as the Transcript page shows it: its kind, the words, and a glyph for where its vector stood, its meaning on hover.
-public sealed record EntityShown(string Kind, string Entity, string Cache)
+public sealed record EntityShown(string Kind, string Entity, string Cache, string VectorStart = "")
 {
     public string Glyph => TranscriptEntities.CacheGlyph(Cache);
-    public string Tip => TranscriptEntities.CacheMeaning(Cache);
+
+    // "Vector -0.0033, -0.0253, 0.0100, ...: already in the cache", or what a missing one means.
+    public string Tip => VectorStart.Length > 0 ? $"Vector {VectorStart}: {TranscriptEntities.CacheMeaning(Cache)}" : TranscriptEntities.CacheMeaning(Cache);
 }
 
 // One EntityVectors row as the function app sends it to the records hub, routed there by its kind.
@@ -38,10 +40,11 @@ public static class TranscriptEntities
         {
             return (System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonArray ?? [])
                 .OfType<System.Text.Json.Nodes.JsonObject>()
-                .Select(item => (Entity: item["Entity"]?.ToString() ?? string.Empty, Kind: item["Kind"]?.ToString() ?? string.Empty, Cache: item["Cache"]?.ToString() ?? string.Empty))
+                .Select(item => (Entity: item["Entity"]?.ToString() ?? string.Empty, Kind: item["Kind"]?.ToString() ?? string.Empty, Cache: item["Cache"]?.ToString() ?? string.Empty,
+                    VectorStart: item["VectorStart"]?.ToString() ?? string.Empty))
                 .Where(item => item.Entity.Length > 0)
                 .OrderBy(item => item.Kind == LocationKind ? 1 : 0).ThenBy(item => item.Entity, System.StringComparer.OrdinalIgnoreCase)
-                .Select(item => new EntityShown(item.Kind == LocationKind ? "place" : "noun", item.Entity, item.Cache))
+                .Select(item => new EntityShown(item.Kind == LocationKind ? "place" : "noun", item.Entity, item.Cache, item.VectorStart))
                 .ToArray();
         }
         catch (System.Text.Json.JsonException)
@@ -50,18 +53,19 @@ public static class TranscriptEntities
         }
     }
 
-    // A check for a vector already cached, a plus for one made for this turn, a warning for none; Segoe Fluent Icons.
+    // The glyph says the pill is about its vector: an arrow for a vector already cached, an arrow with a plus for one made for this turn, a
+    // warning for none; Segoe Fluent Icons.
     public static string CacheGlyph(string cache) => cache switch
     {
-        Cached => "\uE73E",
-        Embedded => "\uE710",
+        Cached => "\uE76C",
+        Embedded => "\uE8B5",
         _ => "\uE7BA"
     };
 
     public static string CacheMeaning(string cache) => cache switch
     {
-        Cached => "its vector was already in the cache, so nothing was embedded",
-        Embedded => "its vector was made for this turn",
+        Cached => "already in the cache, so nothing was embedded",
+        Embedded => "made for this turn",
         Missing => "no vector: it was never embedded, or the Event Hub refused it, so recall cannot find this turn by it",
         _ => cache
     };

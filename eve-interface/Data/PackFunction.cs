@@ -11,7 +11,7 @@ public static class PackFunction
     // How many of the closest come back beyond the packed ones, so a test can see the turn that just missed.
     public const int MeaningShown = 50;
 
-    // A setting passed below zero is the value saved on Enrich Settings, read from Heuristics, as a run that names none recalls with.
+    // A setting passed below zero is the value saved on Packing, read from Heuristics, as a run that names none recalls with.
     public const double ConfigureValue = -1;
 
     // The rows that carry each of the prompt's nouns and its vector, ahead of the turns, so a page can show what embed_text embedded.
@@ -22,7 +22,7 @@ public static class PackFunction
 
     private static string Number(double value) => value.ToString("0.0###", CultureInfo.InvariantCulture);
 
-    // The bar, the cap, Eve's weight, the count of turns before, the rarity bar and the pack deviations, each the call's own or Enrich Settings' when below zero, as enrich_prompt reads
+    // The bar, the cap, Eve's weight, the count of turns before, the rarity bar and the pack deviations, each the call's own or Packing's when below zero, as enrich_prompt reads
     // them before ranking.
     public static string SettingsKql => string.Join("\n",
         $"let SimilarityBar = iff(similarity >= 0.0, similarity, coalesce({LiveValue(RecallSimilarity.HeuristicId)}, {Number(RecallSimilarity.Default)}));",
