@@ -272,6 +272,6 @@ public sealed class DeployAnthropicKey : IDeployStep
         => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}" +
            $"/resourceGroups/{context.PermanentResourceGroupName}" +
            $"/providers/Microsoft.KeyVault/vaults/{context.KeyVaultName}" +
-           $"/secrets/{SecretName}" +
+           $"/secrets/{SecretNameFor(context.PermanentPrefix)}" +
            $"?api-version={DeployManifest.ApiVersion("azure-key-vault")}";
 }

@@ -58,7 +58,7 @@ public sealed class DeployAnthropicAdminKey : IDeployStep
         => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}" +
            $"/resourceGroups/{context.PermanentResourceGroupName}" +
            $"/providers/Microsoft.KeyVault/vaults/{context.KeyVaultName}" +
-           $"/secrets/{SecretName}" +
+           $"/secrets/{SecretNameFor(context.PermanentPrefix)}" +
            $"?api-version={DeployManifest.ApiVersion("azure-key-vault")}";
 
     // Whether the secret is in the vault, read from its attributes and never its value; null when the vault would not say.

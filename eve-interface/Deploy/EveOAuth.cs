@@ -23,7 +23,7 @@ public static class EveOAuth
 
     // The gateway's operations under Path, each answered wholly by its policy; Claude finds them through the metadata, under both addresses clients try.
     public static IReadOnlyList<string> OperationNames(DeployContext context)
-        => ["register", "authorize", "callback", "token", "local-metadata"].Select(part => $"{ApiName(context)}-{part}").ToArray();
+        => new[] { "register", "authorize", "callback", "token", "local-metadata" }.Select(part => $"{ApiName(context)}-{part}").ToArray();
 
     // 32 random bytes, base64, as validate-jwt reads a symmetric key and the policies' HMAC is keyed.
     public static string NewSigningKey() => Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
