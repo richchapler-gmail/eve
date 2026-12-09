@@ -1,4 +1,4 @@
-﻿using maas.Functions;
+using maas.Functions;
 using maas.Data;
 using maas.Providers;
 using Xunit;
@@ -408,5 +408,15 @@ public sealed class LoadHistoryTests
 
         Assert.Empty(sent);
         Assert.True(copied.Skipped);
+    }
+
+    // A history that never lands names a few missing turns and the two places to look, and says late or lost rather than refused.
+    [Theory]
+    [InlineData(5, null)] // still inside the wait: no failure yet
+    [InlineData(11, "6 of 216 history exchanges were sent and are not in Transcripts after 10 minutes: t1, t2, t3, …; in EventHubRecords and not Transcripts means Transcripts' update policy dropped it, in neither means it was lost before Data Explorer")] // past the wait, more ids than it names
+    public void A_history_that_never_lands_names_its_turns_and_where_to_look(int minutes, string? expected)
+    {
+        var since = new System.DateTimeOffset(2026, 12, 9, 21, 0, 0, System.TimeSpan.Zero);
+        Assert.Equal(expected, LoadHistory.WaitFailure(since, since.AddMinutes(minutes), 6, 216, ["t1", "t2", "t3", "t4", "t5", "t6"]));
     }
 }

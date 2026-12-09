@@ -101,7 +101,7 @@ public sealed partial class MainWindow
                 ? TrialRequests.QueuedRun(evaluation, trialId, groupId, model, SignedInAuthor(), EvaluationsEveBuild(), SpeakerTimeZone(), now, trials: trials ?? evaluation.PlayedTrials)
                 : TrialRequests.RunAgain(previous, evaluation, trialId, groupId, model, SignedInAuthor(), EvaluationsEveBuild(), SpeakerTimeZone(), now))
                 with { Source = Environment.MachineName, JudgeModel = catalog.ModelFor(evaluation.JudgeModel is { Length: > 0 } judge ? judge
-                    : ResponseJudge.IndependentFamily(catalog.FamilyOf(JudgeModelForTrial(catalog)) ?? ResponseJudge.DefaultFamily, evaluation.Model, catalog.Families)), RunOrder = runOrder };
+                    : ResponseJudge.DefaultFamily), RunOrder = runOrder };
             _log.Info($"Queue {evaluation.Id} 2/5: built trial {trialId} of run {groupId} on {model}, judged on {queued.JudgeModel}, memory {queued.MemoryType}; its evaluation snapshot is {queued.EvaluationSnapshotJson.Length} characters.");
 
             await ClearStuckTrialsAsync();

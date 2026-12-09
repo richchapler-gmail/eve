@@ -183,46 +183,6 @@ public sealed partial class MainWindow
         await RefreshTranscriptsAsync();
     }
 
-    // Sends the turn back through send_event under its own ids and person, so embed_turn summarizes and embeds it; the row fills in on the next read.
-    private async void TranscriptSummarizeButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { DataContext: TranscriptRow row } button)
-            return;
-        if (_transcribeClient is not { } client)
-        {
-            SetFooterPageLine(AppTab.Transcripts, "Summarize: sign in first");
-            return;
-        }
-        button.IsEnabled = false;
-        int activity = BeginFooterActivity("Summarizing");
-        try
-        {
-            var outcome = await client.RecordAsync(TurnRecord.SentAgain(row.Timestamp, row.ConversationId, row.ExchangeId, row.TurnId, row.Channel, row.UserId,
-                row.UserDisplayName, row.Prompt, row.PackedPrompt, row.Response, row.Model, row.AppVersion)).ConfigureAwait(true);
-            if (outcome.Recorded)
-            {
-                _log.Info($"Summarize sent turn {row.TurnId} to embed_turn.");
-                TranscriptRow.MarkSentToSummarize(row.ExchangeId);
-                CompleteFooterActivity(activity);
-                SetFooterPageLine(AppTab.Transcripts, "Summarize: sent, refresh in a minute");
-            }
-            else
-            {
-                _log.Error($"Summarize could not send turn {row.TurnId}: {outcome.Error}");
-                FailFooterActivity(activity, $"Summarize failed: {outcome.Error}");
-            }
-        }
-        catch (Exception ex)
-        {
-            _log.Error($"Summarize could not send turn {row.TurnId}: {ex.Message}");
-            FailFooterActivity(activity, $"Summarize failed: {ex.Message}");
-        }
-        finally
-        {
-            button.IsEnabled = true;
-        }
-    }
-
     private async Task RefreshTranscriptsAsync(bool quiet = false)
     {
         string? waitLine = PageWaitLine("Transcript", _transcriptStore is not null, () => RefreshTranscriptsAsync(),

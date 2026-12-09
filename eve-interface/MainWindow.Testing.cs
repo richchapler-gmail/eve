@@ -238,10 +238,10 @@ public sealed partial class MainWindow
             families.Add(evaluation.Model);
         EvaluationModelComboBox.ItemsSource = families;
         EvaluationModelComboBox.SelectedItem = families.FirstOrDefault(family => string.Equals(family, evaluation.Model, StringComparison.OrdinalIgnoreCase));
-        // The judge starts at the evaluation's own, or for one that names none the Judge seat on Configure, Models, moved off the answering family.
+        // The judge starts at the evaluation's own, or Sonnet for one that names none.
         var catalog = DeployManifest.Catalog();
         string judge = evaluation.JudgeModel is { Length: > 0 } own ? own
-            : ResponseJudge.IndependentFamily(catalog.FamilyOf(JudgeModelForTrial(catalog)) ?? ResponseJudge.DefaultFamily, evaluation.Model, catalog.Families);
+            : ResponseJudge.DefaultFamily;
         var judges = catalog.Families.ToList();
         if (!judges.Contains(judge, StringComparer.OrdinalIgnoreCase))
             judges.Add(judge);
