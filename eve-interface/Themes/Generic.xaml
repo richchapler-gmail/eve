@@ -2,7 +2,7 @@
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:eve.Controls">
+    xmlns:controls="using:maas.Controls">
 
     <!-- The one badge shape in this app: a pill with a hairline stroke, a glyph and a label.
          Callers cannot get the shape wrong because they cannot set it. -->

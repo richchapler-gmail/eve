@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Deploy All and one pressed step write the same result file through this, so a step pressed alone
 // cannot leave the app with no id to call: eve-documentation/DECISIONS.md#incident-a-single-deploy-step-recorded-nothing

@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A line of figures, "Cost: ~$0.251 | Ephemeral: 4.4 | Persistent: 6.0", drawn one way everywhere, each value right-aligned in a column as wide as
 // its kind needs, so the same figures line up down every run; each caption is its value's tooltip.

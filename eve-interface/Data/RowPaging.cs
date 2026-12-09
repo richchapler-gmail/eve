@@ -1,6 +1,6 @@
 ﻿using System;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // How many rows a Logs page holds: as many whole rows as the list's height takes, so no row runs past the fold; Transcript shows one turn a page.
 public static class RowPaging

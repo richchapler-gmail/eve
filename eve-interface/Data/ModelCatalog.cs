@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One model Eve may run on, as deploy-manifest.json's models declares it: the id sent, the name shown, who sells it, its family, and the list price.
 // eve-documentation/DECISIONS.md#decision-the-model-catalog-declares-the-choices-and-their-prices

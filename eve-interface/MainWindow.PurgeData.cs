@@ -3,13 +3,13 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Providers;
-using eve.Purge;
+using maas.Data;
+using maas.Providers;
+using maas.Purge;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve;
+namespace maas;
 
 // Configure's Data group: empties the ticked kinds of record in Azure Data Explorer for everyone or for one chosen user, after a typed confirmation,
 // each through its shared-purge-<kind> function in the function app.

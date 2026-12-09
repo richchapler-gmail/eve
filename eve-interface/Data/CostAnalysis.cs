@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // How a figure on the Costs tab was reached, said beside every number so no figure claims more precision than its data has.
 public enum CostDerivation

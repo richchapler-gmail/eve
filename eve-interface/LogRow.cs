@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using eve.Data;
-using eve.Diagnostics;
+using maas.Data;
+using maas.Diagnostics;
 
-namespace eve;
+namespace maas;
 
 public sealed class LogRow
 {

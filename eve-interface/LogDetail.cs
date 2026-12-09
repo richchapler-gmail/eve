@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 
-namespace eve;
+namespace maas;
 
 // Detail's shape differs by Type, so it is rendered as key-per-line without knowing its fields; anything that
 // cannot be flattened or parsed is printed as it is, never dropped or replaced.

@@ -7,10 +7,10 @@ using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 
-namespace eve;
+namespace maas;
 
 // A source of contests on Benchmarks, under the benchmark it contests: downloaded into the benchmarks folder, imported as contests, purged as
 // withdrawals, as a set is. eve-documentation/DECISIONS.md#decision-a-contest-sets-a-questionable-question-aside

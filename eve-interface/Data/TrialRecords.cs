@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One row of Trials: a trial's state at one moment, append-only, so a trial is the latest row for its TrialId.
 // The fingerprint columns say which Eve the trial played against: eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time

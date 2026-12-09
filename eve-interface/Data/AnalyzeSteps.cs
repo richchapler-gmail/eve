@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One step of dissect, named by what it works out; each row's query is assembled from only the steps it needs: eve-documentation/DECISIONS.md#decision-every-dissect-row-is-its-own-query.
 // Dependencies are read off the text with literals stripped, because a hand-kept list beside each line would drift.

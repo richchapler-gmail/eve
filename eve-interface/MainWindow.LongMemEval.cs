@@ -2,7 +2,7 @@ using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve;
+namespace maas;
 
 // The Benchmarks page under Data: a card per set at the top, and the selected set in detail below; only the sets write.
 public sealed partial class MainWindow

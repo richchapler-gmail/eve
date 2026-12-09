@@ -1,6 +1,6 @@
-﻿using eve.Deploy;
+﻿using maas.Deploy;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Guards dependency behavior by building the same deploy-step rows the Deploy page draws.
 // See eve-documentation/DECISIONS.md#decision-the-deploy-tree-is-the-execution-plan.
@@ -366,7 +366,7 @@ public sealed class DeployTreeEdgeTests
 
         Assert.True(DeployStepStatePolicy.FromPresence(presence.State) == expected, equivalenceClass);
         Assert.True(DeployRowDisplay.Badge(DeployStepStatePolicy.FromPresence(presence.State), checking: false)
-            == (waitsOnConfigure ? eve.Controls.BadgeState.ConfigurationPending : eve.Controls.BadgeState.NotProven), equivalenceClass);
+            == (waitsOnConfigure ? maas.Controls.BadgeState.ConfigurationPending : maas.Controls.BadgeState.NotProven), equivalenceClass);
     }
 
     // A row waits for a ticked dependency, and a dependency that fails now blocks it whatever it did before.

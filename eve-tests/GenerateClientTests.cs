@@ -2,10 +2,10 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using eve.Data;
-using eve.Providers;
+using maas.Data;
+using maas.Providers;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // The process function's client, executed with no network: it takes its transport as an HttpMessageHandler and its token as a delegate.
 // A 200 is not a success, a refused call is a typed value, nothing retries (eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries), and a failed call still writes a ledger row.

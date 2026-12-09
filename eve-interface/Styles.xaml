@@ -4,7 +4,7 @@
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:eve">
+    xmlns:local="using:maas">
 
     <!-- The type scale: five sizes, nothing between them. -->
     <x:Double x:Key="PageTitleFontSize">20</x:Double>

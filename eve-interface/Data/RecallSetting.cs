@@ -1,6 +1,6 @@
 using System;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One recall setting kept as a Heuristics row read through its Threshold column: the query for its live version and the row that saves a new one,
 // shared by recallSimilarity, recallPackedTurns and recallEveWeight so each saves and reads the same way.

@@ -6,10 +6,10 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Data;
+using maas.Data;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The costs pipeline in Data Factory and its daily trigger: Azure's cost from Cost Management and Anthropic's from its cost report, each appended to its own table.
 // The desktop only reads what this writes: eve-documentation/DECISIONS.md#decision-costs-are-captured-by-the-factory-and-only-read-by-the-desktop.

@@ -11,7 +11,7 @@ using Azure.ResourceManager.CognitiveServices.Models;
 using Azure.ResourceManager.Models;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The Foundry account that holds the embedding model fnEmbed calls.
 // Permanent: its name carries no timestamp, and the project and model deployments follow it.

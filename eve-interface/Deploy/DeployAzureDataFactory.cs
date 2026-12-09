@@ -10,7 +10,7 @@ using Azure.Core;
 using Azure.ResourceManager;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The factory the cost capture and the trial pipeline run in, with its own identity and the Azure Data Explorer linked service and dataset its pipelines read and write through.
 // Its own row, with the pipelines after the code and the roles they call with: eve-documentation/DECISIONS.md#decision-the-data-factory-pipelines-come-after-the-code-and-the-roles-they-call-with.

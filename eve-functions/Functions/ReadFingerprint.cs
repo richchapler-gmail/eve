@@ -1,7 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // Which Eve a trial plays against, read once at the start of each pass of it.
 public sealed record TrialFingerprint(string FunctionBuild, string InstructionSha256);

@@ -5,16 +5,16 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Deploy;
+using maas.Data;
+using maas.Deploy;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 
-namespace eve;
+namespace maas;
 
 // Queuing a run: a trial is queued in Trials and played by evepipeline_trial in Azure, so the app may close while it trials.
-// Composition is in eve.Data (TrialRequests, TrialTable, TrialLines); this file is wiring.
+// Composition is in maas.Data (TrialRequests, TrialTable, TrialLines); this file is wiring.
 public sealed partial class MainWindow
 {
     private DispatcherQueueTimer? _trialsAutoRefreshTimer;

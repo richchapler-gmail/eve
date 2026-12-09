@@ -6,12 +6,12 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Diagnostics;
+using maas.Data;
+using maas.Diagnostics;
 
-using static eve.Providers.JsonFields;
+using static maas.Providers.JsonFields;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // The client for the Transcribe function, the second half of Deliver; the Event Hub is reached by identity, so neither side holds a key.
 // Called after the answer has reached the person, so every failure is returned rather than thrown.

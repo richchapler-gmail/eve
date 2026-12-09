@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A benchmark conversation's history embedded once, as a kept user of its own, and copied by Data Explorer into each trial's user, so no run embeds
 // it again and no trial recalls another's question. eve-documentation/DECISIONS.md#decision-a-benchmark-history-is-embedded-once-and-copied

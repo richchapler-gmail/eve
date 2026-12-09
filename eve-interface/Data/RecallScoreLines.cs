@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One memory recall weighed, as Not Sent's text says it: packed or the next left out, its score, both scores it kept the higher of, which won or
 // why it was left out, what it is, a saved fact or a past conversation, and, for one left out, its first words.

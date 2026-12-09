@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One slice of the month as billed: who was paid, how much, and what share of the whole.
 public sealed record CostShare(string Name, decimal Amount, double Share, bool IsAnthropic, bool IsOther);

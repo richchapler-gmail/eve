@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One column's width as a table's columns are written, "190", "*", "2*" or "Auto".
 public readonly record struct TableColumnWidth(double Value, TableColumnUnit Unit);

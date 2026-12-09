@@ -4,11 +4,11 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Import;
+namespace maas.Import;
 
 // Fills Data Explorer's lexicon tables from the embedded lists when Import on Sources is pressed, through staging so a reader never sees half a list.
 public static class LoadWordList

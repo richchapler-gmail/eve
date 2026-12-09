@@ -1,5 +1,5 @@
-using eve.Data;
-using eve.Deploy;
+using maas.Data;
+using maas.Deploy;
 using System.Runtime.CompilerServices;
 using System;
 using System.Collections.Generic;
@@ -8,7 +8,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Xunit;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Exercises runtime interpretation of permanent-resource settings and their deployment metadata.
 public sealed class DeployManifestTests

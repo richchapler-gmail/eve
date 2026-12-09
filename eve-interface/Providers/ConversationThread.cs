@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace eve.Providers
+namespace maas.Providers
 {
     // One exchange on one thread: the prompt exactly as it was sent to the model, packed when memory packed it, and the answer that came back.
     public sealed record ConversationTurn(string Prompt, string Response);

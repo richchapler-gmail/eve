@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Answers every request with the test's own reply, for the client tests that need a transport and nothing more.
 internal sealed class ScriptedHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
@@ -49,7 +49,7 @@ internal static class DeployContexts
     // Fourteen digits, matching GenerateTimestamp.Format, because a fixture in a shape the app cannot produce tests nothing.
     public const string Timestamp = "20260101010101";
 
-    public static eve.Deploy.DeployContext Create()
+    public static maas.Deploy.DeployContext Create()
         => new(
             TenantId: "11111111-2222-3333-4444-555555555555",
             SubscriptionId: SubscriptionId,
@@ -67,7 +67,7 @@ internal static class DeployContexts
 }
 
 // A step log that keeps every line, so a test can assert on what the deploy engine reported.
-internal sealed class CapturingLog : eve.Deploy.IDeployStepLog
+internal sealed class CapturingLog : maas.Deploy.IDeployStepLog
 {
     public List<string> Lines { get; } = new();
 

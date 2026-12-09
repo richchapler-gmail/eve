@@ -1,7 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A filter: the box it holds, with a funnel drawn inside the box at its left, where FilterTextBoxStyle and FilterComboBoxStyle leave room for it.
 public sealed class FilterField : Grid

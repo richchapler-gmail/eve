@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml.Data;
 using Microsoft.UI;
 using Windows.UI;
 
-namespace eve;
+namespace maas;
 
 // The box around an open group's rows, which is the only thing on screen marking what the count counted.
 // One converter with a parameter, so the border and the padding cannot disagree about which rows are members.

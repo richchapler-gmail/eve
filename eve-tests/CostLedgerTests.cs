@@ -1,8 +1,8 @@
 ﻿using System.Globalization;
 using System.Text.RegularExpressions;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // The cost ledger, executed against linked dependency-free types with no network, so what runs is the code the desktop runs.
 // Calls are priced at the rate in force when they ran, unpriced is not free, and the query text names only columns the schema creates.
@@ -1007,7 +1007,7 @@ public sealed class CostLedgerTests
                 DateTimeOffset.Parse(parts[1], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
                 decimal.Parse(parts[0], CultureInfo.InvariantCulture), 2.5m, 0.2m, 10m)).ToArray();
 
-        var comparison = eve.Deploy.ModelRatesAppend.Compare([wanted], liveRows);
+        var comparison = maas.Deploy.ModelRatesAppend.Compare([wanted], liveRows);
 
         Assert.Equal(appends, comparison.ToAppend.Count == 1);
         Assert.Equal(differs, comparison.Differences.Count == 1);
@@ -1021,7 +1021,7 @@ public sealed class CostLedgerTests
     {
         var unreadable = InForce("claude-sonnet-5") with { Problem = "the stored Claude rate for claude-sonnet-5 is not four non-negative prices and a time" };
 
-        var comparison = eve.Deploy.ModelRatesAppend.Compare([unreadable, InForce("claude-opus-5-5")], []);
+        var comparison = maas.Deploy.ModelRatesAppend.Compare([unreadable, InForce("claude-opus-5-5")], []);
 
         Assert.Single(comparison.Problems);
         Assert.Equal(new[] { "claude-opus-5-5" }, comparison.ToAppend.Select(rate => rate.Model));
@@ -1035,7 +1035,7 @@ public sealed class CostLedgerTests
     {
         var retired = Rate(retiredModel, Declared, 0.8m, 1m, 0.08m, 4m);
 
-        var comparison = eve.Deploy.ModelRatesAppend.Compare([InForce("claude-sonnet-5-5")], [retired]);
+        var comparison = maas.Deploy.ModelRatesAppend.Compare([InForce("claude-sonnet-5-5")], [retired]);
 
         Assert.Equal(new[] { retiredModel }, comparison.Undeclared);
         Assert.Equal(new[] { "claude-sonnet-5-5" }, comparison.ToAppend.Select(rate => rate.Model));
@@ -1046,17 +1046,17 @@ public sealed class CostLedgerTests
     [Fact]
     public void TheAppendCommandHoldsOnlyTheRowsToAppendAndReadsBackEqual()
     {
-        var comparison = eve.Deploy.ModelRatesAppend.Compare(
+        var comparison = maas.Deploy.ModelRatesAppend.Compare(
             [InForce("claude-sonnet-5"), InForce("claude-opus-5-5", 4m, Edited)],
             [Rate("claude-sonnet-5", Declared, 2.0m, 2.5m, 0.2m, 10m)]);
 
-        string command = eve.Deploy.ModelRatesAppend.AppendCommand(EveTables.Rates, comparison.ToAppend);
+        string command = maas.Deploy.ModelRatesAppend.AppendCommand(EveTables.Rates, comparison.ToAppend);
 
         Assert.StartsWith(".append Rates <|", command, StringComparison.Ordinal);
         Assert.Contains("\"claude-opus-5-5\", datetime(2026-10-19T14:30:45Z), 4.0, 2.5, 0.2, 10.0", command, StringComparison.Ordinal);
         Assert.DoesNotContain("claude-sonnet-5", command, StringComparison.Ordinal);
         Assert.True(new ModelRatePrices(2.0m, 2.5m, 0.2m, 10m).SameAs(Rate("m", Declared, 2.0000001m, 2.5m, 0.2m, 10m)));
-        Assert.Throws<ArgumentException>(() => eve.Deploy.ModelRatesAppend.AppendCommand(EveTables.Rates, []));
+        Assert.Throws<ArgumentException>(() => maas.Deploy.ModelRatesAppend.AppendCommand(EveTables.Rates, []));
     }
 
 

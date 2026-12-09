@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // Four ellipses, one per lexicon, each region labelled with the words exactly those lexicons hold; four circles cannot show every region,
 // four ellipses at these places can.
@@ -48,7 +48,7 @@ public sealed class LexiconVenn : Canvas
             if (mask < regions.Count)
             {
                 var count = new TextBlock { Text = regions[mask].ToString("N0", CultureInfo.InvariantCulture), FontSize = StyleSizes.Hint, Foreground = StyleBrushes.Named("TextBrush") };
-                ToolTipService.SetToolTip(count, eve.Data.LexiconCounts.Region(regions[mask], mask, lexicons));
+                ToolTipService.SetToolTip(count, maas.Data.LexiconCounts.Region(regions[mask], mask, lexicons));
                 Place(count, x, y);
             }
     }

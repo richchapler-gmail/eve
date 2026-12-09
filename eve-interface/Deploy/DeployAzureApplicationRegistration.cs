@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The Entra application registration that names Eve's API: the audience the function app accepts, its user_impersonation scope and its invoke app role.
 // Nothing signs in as it and it holds no secret; people and managed identities call as themselves: eve-documentation/DECISIONS.md#decision-callers-sign-in-as-themselves.
@@ -204,8 +204,8 @@ public sealed class DeployAzureApplicationRegistration : IDeployStep
                     ["Client ID"] = appId,
                     ["Application ID URI"] = ApplicationApiExposure.IdentifierUri(appId),
                     ["Service principal"] = servicePrincipalId,
-                    ["Scope"] = eve.Providers.FunctionAppRoutes.UserScope(appId),
-                    ["App role"] = eve.Providers.FunctionAppRoutes.InvokeRole
+                    ["Scope"] = maas.Providers.FunctionAppRoutes.UserScope(appId),
+                    ["App role"] = maas.Providers.FunctionAppRoutes.InvokeRole
                 });
         }
         catch (OperationCanceledException)
@@ -328,7 +328,7 @@ public sealed class DeployAzureApplicationRegistration : IDeployStep
 
             if (patch is null)
             {
-                log.Detail($"{appId} exposes {ApplicationApiExposure.IdentifierUri(appId)}, the {eve.Providers.FunctionAppRoutes.UserScopeName} scope, the {eve.Providers.FunctionAppRoutes.InvokeRole} role, the desktop's pre-authorization and Claude's connector redirects.");
+                log.Detail($"{appId} exposes {ApplicationApiExposure.IdentifierUri(appId)}, the {maas.Providers.FunctionAppRoutes.UserScopeName} scope, the {maas.Providers.FunctionAppRoutes.InvokeRole} role, the desktop's pre-authorization and Claude's connector redirects.");
                 return;
             }
 

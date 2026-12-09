@@ -10,7 +10,7 @@ using Azure.ResourceManager.Storage;
 using Azure.ResourceManager.Storage.Models;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The storage account the call handler publishes its package into, adopted and never created: eve-documentation/DECISIONS.md#decision-the-storage-account-is-adopted-never-created.
 // This step reconciles settings and creates the package container; the role grants are the Role Assignment Call Handler Storage row, because the site's identity does not exist until the Call Handler step.

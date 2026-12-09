@@ -8,7 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A run's or an evaluation's results in one form that does not change between runs, so two reports written months apart compare field by field.
 // The JSON is the record; the Markdown is how it reads. eve-documentation/DECISIONS.md#decision-a-results-report-is-one-form-kept-in-data-explorer

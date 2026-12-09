@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The half of DeployArm that needs a credential, split out because DeployArm is compiled into eve-tests, which has no Azure SDK reference.
 internal static class DeployArmCredential

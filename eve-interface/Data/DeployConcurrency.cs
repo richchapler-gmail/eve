@@ -1,4 +1,4 @@
-namespace eve.Data;
+namespace maas.Data;
 
 // How many rows Deploy All runs at once; in Data because its settings store is shared with eve-functions. Five, at most eight, because the tree
 // rarely has more rows ready and Data Explorer's rows take two at a time regardless.

@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A run's own recall settings, carried from its evaluation to Enrich; each one absent is the value saved on Enrich Settings, and that one
 // absent is the setting's Default, written once on its own class.

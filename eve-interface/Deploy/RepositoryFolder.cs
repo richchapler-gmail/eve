@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Where the repository's files are found: above the running binary, as a build inside the clone always has them, then the working directory,
 // then the folder this build was made from, the only way an installed package, under WindowsApps with no clone above it, finds its repository.

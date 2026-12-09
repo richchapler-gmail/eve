@@ -4,12 +4,12 @@ using System.Threading.Tasks;
 using System;
 using Azure.Core;
 using Xunit;
-using eve.Data;
-using eve.Diagnostics;
-using eve.Providers;
-using eve.Deploy;
+using maas.Data;
+using maas.Diagnostics;
+using maas.Providers;
+using maas.Deploy;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // The event hub is reached by identity and by nothing else: eve-documentation/DECISIONS.md#decision-records-reach-data-explorer-through-an-event-hub.
 // Checked against the type rather than the source, so a connection-string constructor fails here however it is spelled.

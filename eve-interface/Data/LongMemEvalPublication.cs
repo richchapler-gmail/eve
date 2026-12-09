@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One benchmark set's file, LoCoMo's rewritten into LongMemEval's shape before it loads; Batches is how many passes its split takes, so no one
 // query on the one-node cluster holds a whole M file's sessions at once.

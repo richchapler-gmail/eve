@@ -1,13 +1,13 @@
 using System;
 using System.Linq;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
-// Equal columns of cards, filled left to right a row at a time; the arithmetic is eve.Data.ColumnLayout.
+// Equal columns of cards, filled left to right a row at a time; the arithmetic is maas.Data.ColumnLayout.
 public sealed partial class ColumnPanel : Panel
 {
     public static readonly DependencyProperty ColumnGapProperty =

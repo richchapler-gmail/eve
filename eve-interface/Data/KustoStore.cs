@@ -8,10 +8,10 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Azure;
-using eve.Diagnostics;
+using maas.Azure;
+using maas.Diagnostics;
 
-namespace eve.Data;
+namespace maas.Data;
 
 public sealed class KustoStore
 {

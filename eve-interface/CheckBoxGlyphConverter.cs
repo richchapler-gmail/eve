@@ -1,6 +1,6 @@
 using Microsoft.UI.Xaml.Data;
 
-namespace eve;
+namespace maas;
 
 // The mark inside the app's one check box, from its IsChecked, so the box needs no visual states to show it.
 public sealed class CheckBoxGlyphConverter : IValueConverter

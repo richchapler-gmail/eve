@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 using System.Text;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Kusto literals, written here and nowhere else: eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.
 public static class KustoText

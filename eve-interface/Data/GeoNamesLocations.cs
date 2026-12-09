@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One name a place goes by, with the place it names, how big that place is and what holds it; "England" is a region of the United Kingdom, in
 // Europe, and "European" names Europe.

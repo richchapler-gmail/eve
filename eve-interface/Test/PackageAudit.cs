@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Test;
+namespace maas.Test;
 
 // What dotnet list package --vulnerable said of every project, read after each Run so a known hole in a package is in Logs every time rather than
 // waiting for someone to think of the command. Checked is false when dotnet could not say, offline for one, which is never read as clean.

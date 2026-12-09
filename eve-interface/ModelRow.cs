@@ -1,4 +1,4 @@
-namespace eve;
+namespace maas;
 
 // One row in a model seat: a family labelled "{family} (latest)" over the id it resolves to, or a stored id outside the catalog.
 // Immutable and free of WinUI so the selector can be driven by tests; there is no provider or readiness because the model is only a string sent with the turn.

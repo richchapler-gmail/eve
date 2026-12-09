@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Eve's database schema as one ARM database script; the table and function rows after it confirm what it made and run what it cannot hold.
 // eve-documentation/DECISIONS.md#decision-the-database-schema-is-one-arm-script

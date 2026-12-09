@@ -8,10 +8,10 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Data;
-using eve.Providers;
+using maas.Data;
+using maas.Providers;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // run_turn: one whole turn in the function app, in the desktop's order with the desktop's stage code: Analyze, Enrich, Submit with its TurnConfigurations row, Transcribe.
 // The memory type picks which of the desktop's prompts answers: eve-documentation/DECISIONS.md#decision-run-turn-is-the-shared-turn
@@ -463,10 +463,10 @@ public sealed record TurnArguments(
     public DateTimeOffset? AsOf { get; init; }
 
     // A trial's own recall settings from its evaluation; empty is Enrich Settings' saved ones, as chat always uses.
-    public eve.Data.RecallOverrides Recall { get; init; } = new();
+    public maas.Data.RecallOverrides Recall { get; init; } = new();
 
     // A benchmark's speakers, so the packed prompt names who said each side; none for chat and for a benchmark that names nobody.
-    public eve.Data.SpeakerNames? Speakers { get; init; }
+    public maas.Data.SpeakerNames? Speakers { get; init; }
 
     // The turn before this one in its conversation, as its caller knows it; empty for the first turn and for a caller that does not say.
     public string PreviousTurnId { get; init; } = string.Empty;

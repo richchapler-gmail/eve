@@ -9,10 +9,10 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The factory calls the pipeline rows share: read a pipeline or a trigger back, stop and start a trigger, and run a pipeline once.
 // Each row still owns its definition, its trigger rule and its verification; only the wire calls live here.
@@ -73,7 +73,7 @@ internal static class DeployDataFactoryPipelines
         if (!string.IsNullOrWhiteSpace(host))
             return host;
 
-        string composed = eve.Providers.FunctionAppRoutes.HostFor(context.CallHandlerName);
+        string composed = maas.Providers.FunctionAppRoutes.HostFor(context.CallHandlerName);
         log.Detail($"{context.CallHandlerName} reported no default host name, so its functions are addressed at the composed {composed}");
         return composed;
     }

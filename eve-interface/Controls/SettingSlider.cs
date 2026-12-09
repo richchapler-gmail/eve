@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A setting as a slider with its number beside it, on Enrich Settings and in the evaluation editor; Text reads and writes it as a text box would,
 // and with AllowsBlank a ticked box means blank, the value saved on Enrich Settings.
@@ -120,7 +120,7 @@ public sealed class SettingSlider : UserControl
         _number.Opacity = blank ? 0.45 : 1;
     }
 
-    private string Shown(double value) => _percent ? eve.Data.SettingPercent.Text(value) : Format(value);
+    private string Shown(double value) => _percent ? maas.Data.SettingPercent.Text(value) : Format(value);
 
     // A whole step shows a whole number, so a count of turns reads "5" and a share "0.35".
     private string Format(double value)

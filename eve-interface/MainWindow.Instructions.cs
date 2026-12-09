@@ -5,11 +5,11 @@ using System.ComponentModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve;
+namespace maas;
 
 // The instructions in force, on Enrich's Instructions page: a card each, packed into every prompt; a save or a Delete is a new version, a Delete
 // stored as Retired.

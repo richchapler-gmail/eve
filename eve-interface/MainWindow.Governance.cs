@@ -1,13 +1,13 @@
 ﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Test;
+using maas.Data;
+using maas.Test;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
-namespace eve;
+namespace maas;
 
 // The Governance page: Purge, which empties what turns recorded, and Backfill, which summarizes them again.
 public sealed partial class MainWindow

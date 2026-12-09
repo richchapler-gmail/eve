@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Which deploy steps succeeded this run, so a probe after a failed step reports what it finds as an error.
 // Deploy All calls Reset() as it begins and Record(step.Id, succeeded) after each step; nothing else writes it.

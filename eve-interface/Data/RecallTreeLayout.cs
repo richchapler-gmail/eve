@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One branch of a turn's recall tree: the prompt word, what it met in the turn, and how thick its line is drawn for what it added to the Word Sum.
 public sealed record RecallTreeBranch(string Word, string WordDetail, string Match, string MatchDetail, double Thickness, bool Leads);

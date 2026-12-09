@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json.Nodes;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Reads a recorded deployment value for every caller: environment override first, then the recorded value, then a named failure.
 // A missing value is named, never defaulted: eve-documentation/DECISIONS.md#decision-one-key-one-home-in-the-deploy-state-file.

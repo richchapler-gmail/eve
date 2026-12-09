@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace eve.Test;
+namespace maas.Test;
 
 // One finding: the category it breaks, where, and what was found, shortened so a secret found is never written whole into Logs.
 public sealed record GovernanceFinding(string Category, string Where, string What);

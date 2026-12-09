@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 
-namespace eve.Diagnostics;
+namespace maas.Diagnostics;
 
 // An exception that ends the app, written to a file at once, since the log streams in batches and a crash loses what has not gone yet; the next session
 // reads it back into the log, so a crash shows on Log.

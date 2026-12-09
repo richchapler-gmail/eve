@@ -12,7 +12,7 @@ using Azure.ResourceManager.Resources;
 using Azure.ResourceManager.Storage;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The call handler needs a blob private endpoint because policy disables public storage access and RBAC cannot bypass that.
 // The app has run without reaching queues or tables since their endpoints were removed, so only blob has an endpoint and a DNS zone.

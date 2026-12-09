@@ -4,9 +4,9 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // read_logs, Eve MCP's tool for what eve wrote to Logs: the same query the Logs page runs, every value through LogQuery's quoting and never spliced in. It
 // answers whoever Eve MCP admits, Eve Users, the owner's accounts alone today:

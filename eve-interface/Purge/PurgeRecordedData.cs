@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
 
-namespace eve.Purge;
+namespace maas.Purge;
 
 // Empties what a person ticks, one box per kind of record, and leaves what a deploy seeds, so nothing goes that was not chosen and no redeploy is needed.
 // The tables, functions, policies and the materialized view all stay; only rows go.

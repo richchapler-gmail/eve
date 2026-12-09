@@ -1,6 +1,6 @@
 using System;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // The app settings the fnGenerate, enrich_prompt, Transcribe and Prepare functions read, set by the Call Handler deploy step.
 // Read once at startup and checked at use, so a missing one fails the function that needs it and never the whole app.

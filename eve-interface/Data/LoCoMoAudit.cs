@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // LoCoMo's answer-key audit, read from one fixed commit so the same rows come back every time, and turned into contests that set its
 // questionable questions aside. eve-documentation/DECISIONS.md#decision-a-contest-sets-a-questionable-question-aside

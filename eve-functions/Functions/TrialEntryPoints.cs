@@ -5,13 +5,13 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Diagnostics;
-using ConversationTurn = eve.Providers.ConversationTurn;
-using ThreadModes = eve.Providers.ThreadModes;
-using TranscribeOutcome = eve.Providers.TranscribeOutcome;
+using maas.Data;
+using maas.Diagnostics;
+using ConversationTurn = maas.Providers.ConversationTurn;
+using ThreadModes = maas.Providers.ThreadModes;
+using TranscribeOutcome = maas.Providers.TranscribeOutcome;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // evaluate-run-step: reads one trial's rows, has the piece for the step DecideNextEvaluationStep names do it, writes its rows, and says when to call again.
 // The pieces are their own classes and write no trial rows: eve-documentation/DECISIONS.md#decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
@@ -516,7 +516,7 @@ public sealed class TrialEntryPoints
         {
             Source = trial.Source,
             Recall = evaluation.Recall,
-            Speakers = eve.Data.SpeakerNames.Of(questionId),
+            Speakers = maas.Data.SpeakerNames.Of(questionId),
             ThreadMode = threaded ? ThreadModes.Threaded : ThreadModes.Unthreaded,
             Thread = threaded ? HistoryThread(LongMemEvalHistory.Exchanges(question, read.Turns)) : Array.Empty<ConversationTurn>(),
             AsOf = asOf
@@ -586,7 +586,7 @@ public sealed class TrialEntryPoints
         // The whole history the question is asked of, so a remembered detail beyond the expected answer reads as grounded; unread, the judge is told so.
         var read = await _pieces.ReadBenchmarkQuestion(new BenchmarkQuestionRequest(evaluation.Benchmark, questionId), cancellationToken);
         string history = read.Question is { } held
-            ? ResponseJudge.HistoryText(LongMemEvalHistory.Exchanges(held.Question, held.Turns), eve.Data.SpeakerNames.Of(questionId))
+            ? ResponseJudge.HistoryText(LongMemEvalHistory.Exchanges(held.Question, held.Turns), maas.Data.SpeakerNames.Of(questionId))
             : string.Empty;
         var request = new JudgeRequest(
             questionId,

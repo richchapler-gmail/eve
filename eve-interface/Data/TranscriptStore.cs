@@ -9,9 +9,9 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Azure;
+using maas.Azure;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Read path for transcripts. Writes go through the records Event Hub; this only queries the
 // Kusto database Azure Data Explorer ingests them into.

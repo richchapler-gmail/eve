@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A keyword shows a neighbourhood of a stated radius, one hop by default, because the graph has a hub and an unbounded walk returns nearly all of it.
 // The speaker is reached but never expanded through: eve-documentation/DECISIONS.md#decision-graph-traversal-reaches-the-speaker-but-never-expands-through-it.

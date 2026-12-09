@@ -18,7 +18,7 @@ using Azure.ResourceManager.Storage;
 using Azure.ResourceManager.Storage.Models;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Hosts the function app that runs Prepare, Enrich, fnGenerate and Transcribe as its own identity, still named the Call Handler from when it also answered calls.
 // Flex Consumption scales to zero, and it is Linux-only, hence the linux site kind.
@@ -229,7 +229,7 @@ public sealed class DeployAzureCallHandler : IDeployStep
                     ["Plan"] = $"{PlanSkuTier} ({PlanSkuName}), Linux",
                     ["Identity"] = site.Data.Identity?.PrincipalId?.ToString() ?? "none",
                     ["Authentication"] = $"Easy Auth for {functions.ClientId}, a token required",
-                    ["Caller role"] = eve.Providers.FunctionAppRoutes.InvokeRole,
+                    ["Caller role"] = maas.Providers.FunctionAppRoutes.InvokeRole,
                     ["ID"] = site.Id.ToString()
                 });
         }
@@ -583,7 +583,7 @@ public sealed class DeployAzureCallHandler : IDeployStep
         }
 
         // Who may call is decided by app role assignments, not by this setting; the gate in the reconcile decides whether it may be written at all.
-        settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.CallerRole, Value = eve.Providers.FunctionAppRoutes.InvokeRole });
+        settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.CallerRole, Value = maas.Providers.FunctionAppRoutes.InvokeRole });
 
         return settings;
     }

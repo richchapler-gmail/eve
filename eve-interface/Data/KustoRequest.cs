@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // How every store sends a query or a command to Data Explorer: a token for the cluster, HTTP/1.1 exactly, and the runtime retry policy,
 // in one place so the stores cannot drift on any of the three.

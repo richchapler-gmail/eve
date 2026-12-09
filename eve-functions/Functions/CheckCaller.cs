@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // Who may invoke any of the functions: a token Easy Auth validated that carries the invoke app role.
 // The role is assigned to people and to managed identities alike, so one check admits both; Easy Auth proves the token, and this proves its role.

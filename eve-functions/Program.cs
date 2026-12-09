@@ -5,15 +5,15 @@ using System.Threading.Tasks;
 using Azure.Core;
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
-using eve.Azure;
-using eve.Data;
-using eve.Diagnostics;
+using maas.Azure;
+using maas.Data;
+using maas.Diagnostics;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 public static class Program
 {

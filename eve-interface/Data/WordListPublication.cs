@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A word as written, one part of speech its source gives it, and how often: tokens for a corpus, senses for a dictionary.
 public sealed record PosTagEntry(string Word, string Tag, long Count = 1);

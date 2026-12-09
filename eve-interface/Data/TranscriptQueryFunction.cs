@@ -1,6 +1,6 @@
 ﻿using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // query_transcript: the pile, a row per past turn, pair and prompt word that found it, so RankTurns counts a turn's hits and names its pair.
 // eve-documentation/DECISIONS.md#decision-recall-scores-a-pile-of-pairs

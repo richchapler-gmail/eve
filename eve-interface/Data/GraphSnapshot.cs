@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A snapshot carries read state so an empty result cannot be mistaken for a query failure.
 // See eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.

@@ -5,10 +5,10 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Data;
+using maas.Data;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The Rates table's rows for the catalog's models, appended when a model's price in force differs from its latest live row and never updated or deleted.
 // eve-documentation/DECISIONS.md#decision-costs-store-tokens-and-money-is-derived-on-read

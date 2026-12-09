@@ -9,10 +9,10 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Azure;
-using eve.Diagnostics;
+using maas.Azure;
+using maas.Diagnostics;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Read path for the one Logs table, filterable by Type: eve-documentation/DECISIONS.md#decision-logs-is-one-table-typed-by-a-row-value.
 // Writes go through the records Event Hub; this only queries.

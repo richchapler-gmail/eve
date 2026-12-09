@@ -4,7 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 public sealed record DeployDependencyRow(string Id, string Title, string? ParentId, string? AlsoRequires, string? RequiredBy);
 

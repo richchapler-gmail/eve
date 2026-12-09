@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The factory's system-assigned identity, read for the rows that grant to it and the Call Handler that admits it.
 // Kusto is granted by object id, while the function app's allow-list matches the token's appid or azp, so both ids are read.

@@ -5,11 +5,11 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Azure.Identity;
-using eve.Data;
+using maas.Data;
 using Xunit;
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // The made-up sentences against the live Analyze function, tagged apart because it needs Azure Data Explorer.
 // It reads nothing of the owner's and calls no model, so it spends nothing. Run it with: dotnet test --filter

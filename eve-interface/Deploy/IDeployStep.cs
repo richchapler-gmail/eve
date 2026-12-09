@@ -5,7 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Which resource group a step deploys into; PriorStateRead carries what a step reads separately.
 public enum DeployTarget

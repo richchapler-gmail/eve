@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Where one row stands in the Deploy or Confirm run in progress.
 public enum DeployRunRowPhase

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One box of an evaluation as Author shows it: its level's word, what it is called, a line saying what it holds, and the boxes inside it.
 public sealed record EvaluationBox(string Level, string Heading, string Detail, IReadOnlyList<EvaluationBox> Children)

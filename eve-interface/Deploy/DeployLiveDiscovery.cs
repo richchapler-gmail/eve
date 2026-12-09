@@ -6,11 +6,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
 using Azure.Identity;
-using eve.Data;
-using eve.Providers;
+using maas.Data;
+using maas.Providers;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Read-only discovery of permanent resources when no deployment state file has recorded them yet.
 // It creates nothing; absence is reported as a reason so a caller can say what was looked for.

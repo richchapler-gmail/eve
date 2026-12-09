@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A trial's status as the one badge shows it, and a run's badge read from its trials by the rule every parent badge follows.
 // Not in Data, because every file there is also compiled into eve-functions, which has no badges.

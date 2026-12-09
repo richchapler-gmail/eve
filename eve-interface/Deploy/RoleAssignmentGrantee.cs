@@ -9,7 +9,7 @@ using Azure.ResourceManager;
 using Azure.ResourceManager.AppService;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The principal a Role Assignment step grants to: the person signed in, or one of Eve's managed identities.
 // ApplicationId is what a managed identity's token and Kusto's report carry; a person has none.

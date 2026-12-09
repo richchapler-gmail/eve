@@ -6,9 +6,9 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // embed_entity_vectors: receives the turns, or the user, whose nouns and places want vectors, and how long to wait for those turns to land;
 // embeds through embed_text each text EntityVectors does not hold and sends each vector to the records hub, where EntityVectors' policy only

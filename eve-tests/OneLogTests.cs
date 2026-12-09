@@ -8,10 +8,10 @@ using System.Threading.Tasks;
 using System.Threading;
 using System;
 using Xunit;
-using eve.Data;
-using eve.Diagnostics;
+using maas.Data;
+using maas.Diagnostics;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Every component has a Type of its own, and every line in a turn carries the turn's id and channel.
 // See eve-documentation/DECISIONS.md#decision-logs-is-one-table-typed-by-a-row-value.
@@ -144,8 +144,8 @@ public class OneLogTests
                 log.Warn("a request that named no source");
 
             using var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, "https://eve.example/api/functions/enrich_prompt/invoke");
-            eve.Providers.FunctionAppRoutes.NameSource(request);
-            Assert.Equal("+16822828423", Assert.Single(request.Headers.GetValues(eve.Providers.FunctionAppRoutes.SourceHeader)));
+            maas.Providers.FunctionAppRoutes.NameSource(request);
+            Assert.Equal("+16822828423", Assert.Single(request.Headers.GetValues(maas.Providers.FunctionAppRoutes.SourceHeader)));
         }
 
         await log.DrainAsync();

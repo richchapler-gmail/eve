@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One row per API call, and dependency-free so the test project can link it. The grain can be coarsened on read and never refined.
 // Tokens are stored and cost is derived on read: eve-documentation/DECISIONS.md#decision-costs-store-tokens-and-money-is-derived-on-read.

@@ -8,10 +8,10 @@ using System.Threading.Tasks;
 using System.Threading;
 using System;
 using Xunit;
-using eve.Functions;
-using eve.Data;
+using maas.Functions;
+using maas.Data;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Guards which Kusto responses are tried again; both directions fail quietly, as an empty result that reads as an empty corpus.
 // See eve-documentation/DECISIONS.md#platform-kusto-clients-clone-rows-and-retry-only-transient-statuses.
@@ -385,7 +385,7 @@ public sealed class KustoTextTests
     [InlineData("'rich'", "(UserId == 'rich' or (isempty(UserId) and tostring(Payload.UserId) == 'rich'))")] // one user
     [InlineData("'rich', 'tr-1'", "(UserId in ('rich', 'tr-1') or (isempty(UserId) and tostring(Payload.UserId) in ('rich', 'tr-1')))")] // several users
     public void ATranscriptsRowIsAUsersByItsColumnFirst(string literals, string expected)
-        => Assert.Equal(expected, literals.Contains(',') ? eve.Data.TranscriptUser.IsAnyOf(literals) : eve.Data.TranscriptUser.Is(literals));
+        => Assert.Equal(expected, literals.Contains(',') ? maas.Data.TranscriptUser.IsAnyOf(literals) : maas.Data.TranscriptUser.Is(literals));
 
     // A typed literal carries its value in invariant form and a missing value as a typed null, never as 0, since an unpriced cost is not free.
     [Fact]

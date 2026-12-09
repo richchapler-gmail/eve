@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 public static class TranscriptPageQuery
 {

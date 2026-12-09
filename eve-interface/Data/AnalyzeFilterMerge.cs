@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Where the filter rows are merged, and the only place: a row surfaces a score and the gate is decided here, with each threshold's heuristic version named.
 // Written for several filter rows though `substance` is the only one: eve-documentation/DECISIONS.md#decision-analyze-filter-rows-are-merged-in-one-place.

@@ -1,6 +1,6 @@
 ﻿using System.Globalization;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Sleep's first step: every person's Bronze chunks, the ones each turn makes, folded into Silver, each set of near-identical chunks one row with
 // its newest words, how many times and when it was said, and every turn behind it. Near-identical is the same words or a cosine at or above

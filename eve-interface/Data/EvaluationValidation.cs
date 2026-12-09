@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // What stops an evaluation being saved, as sentences the editor shows; an empty list means it can be saved.
 public static class EvaluationValidation

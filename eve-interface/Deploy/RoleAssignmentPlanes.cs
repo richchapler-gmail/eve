@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Reading and granting on the three planes that are not ARM role assignments: Kusto database and table roles, Data Explorer cluster principals, and Entra app roles.
 // Every grant reads first and writes only what is absent, so a run that changes nothing writes nothing.

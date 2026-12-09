@@ -7,10 +7,10 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Diagnostics;
+using maas.Data;
+using maas.Diagnostics;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // The one client both channels use for the Prepare function; each call is short, so waiting for a start is this side polling.
 // eve-documentation/DECISIONS.md#decision-what-every-channel-does-runs-once-in-the-function-app

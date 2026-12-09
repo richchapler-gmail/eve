@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // What a download row recorded beside a LongMemEval file on this machine: the revision it was served at, its size and its question count.
 public sealed record LongMemEvalLocalFile(string Revision, long Bytes, int Questions, DateTimeOffset DownloadedAt);

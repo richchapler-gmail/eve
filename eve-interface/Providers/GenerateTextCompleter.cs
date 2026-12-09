@@ -1,9 +1,9 @@
 using System;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Diagnostics;
+using maas.Data;
+using maas.Diagnostics;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // An adapter onto fnGenerate, the one model door: it holds no prompt and chooses no model. fnGenerate is stateless, so
 // the IAiProvider members return stateless answers rather than throw.

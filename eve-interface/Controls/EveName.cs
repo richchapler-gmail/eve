@@ -1,7 +1,7 @@
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // The product's name as the logo writes it, in Segoe Script, wherever it stands as a word of its own on screen.
 public static class EveName

@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Cards laid a fixed number to a row, left to right, each row as tall as its tallest card, so a row's edges line up; Channels' cards two to a row,
-// Questions' three. The arithmetic lives here so a test can call it; eve.Controls.ColumnPanel only measures and arranges.
+// Questions' three. The arithmetic lives here so a test can call it; maas.Controls.ColumnPanel only measures and arranges.
 public static class ColumnLayout
 {
     public readonly record struct ItemPlacement(int Index, double X, double Y, double Width, double Height);

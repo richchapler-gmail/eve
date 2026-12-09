@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // What the app's one popup holds: a line per thing under way, keyed by who raised it, because WinUI shows one dialog at a time and two waits at launch would collide.
 // Kept apart from the dialog so what it shows and when it may close can be checked without a window.

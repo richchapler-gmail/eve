@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 public sealed record DeployRowResultDetail(
     [property: JsonRequired] string Label,

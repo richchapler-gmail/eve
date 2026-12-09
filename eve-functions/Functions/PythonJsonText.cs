@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // json.dumps with Python's defaults (", " and ": " separators, ensure_ascii), for failure messages and stored JSON columns.
 // Kept to Python's characters so a caller that matches on a failure's text, and rows already stored, read the same.

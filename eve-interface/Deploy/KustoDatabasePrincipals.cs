@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text.Json;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Reads .show database principals back: a grant is made with a plural token but reported as Database {id} Viewer, so columns are read by name.
 // The response is JSON, so splitting on lines or commas can never find the role and principal together.

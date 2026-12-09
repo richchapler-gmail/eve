@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // When each of Configure's packing settings was last saved and by whom, now that the Heuristics page that kept their history is gone.
 public static class RecallSettingHistory

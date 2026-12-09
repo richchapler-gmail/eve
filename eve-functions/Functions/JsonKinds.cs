@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // Python's isinstance and truthiness tests over a JsonNode, because the function cores keep the Python semantics they were ported with.
 // A parsed node and one built in code answer the same, so a test can hand either to the cores.

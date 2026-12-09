@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Declared values are read from the tracked appsettings.json overlaid by the untracked appsettings.local.json beside it, and written only to the local one,
 // so a tenant or subscription never reaches a tracked file. See eve-documentation/DECISIONS.md#decision-declared-values-live-in-the-local-settings-file.

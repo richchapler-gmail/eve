@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Serialization;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One evaluation as the Evaluations tab saves it: the whole evaluation is one versioned Evaluations row.
 // The JSON is published in the dissertation, so property order is pinned here and absent optionals are omitted.

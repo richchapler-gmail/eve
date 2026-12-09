@@ -3,14 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Providers;
-using eve.Deploy;
-using eve.Import;
+using maas.Data;
+using maas.Providers;
+using maas.Deploy;
+using maas.Import;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve;
+namespace maas;
 
 // Locations, every place GeoNames holds nested by what holds it, and GeoNames, their source, drawn on Sources beside the lexicons.
 // eve-documentation/DECISIONS.md#decision-locations-are-recognized-offline-from-a-lexicon

@@ -6,9 +6,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
-using ThreadModes = eve.Providers.ThreadModes;
+using ThreadModes = maas.Providers.ThreadModes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The one JSON shape of an evaluation, written and read here only, because it is quoted in the dissertation and stored in Evaluations.
 // camelCase names and enum values, declared order, and nothing blank written.

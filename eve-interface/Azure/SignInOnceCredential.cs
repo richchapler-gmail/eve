@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 using Azure.Identity;
 
-namespace eve.Azure;
+namespace maas.Azure;
 
 // The person's credential: when a token cannot be had silently it signs in once, behind one gate shared by every caller,
 // so each client, scope and credential instance that misses the cache does not open its own sign-in dialog.

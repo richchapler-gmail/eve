@@ -2,7 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace eve.Azure;
+namespace maas.Azure;
 
 public static class DeploymentUserCredentialPolicy
 {

@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One MemoryAgentBench row as its parquet file holds it: a long document, its questions, each question's acceptable answers, and its source.
 public sealed record MemoryAgentBenchRow(string Context, IReadOnlyList<string> Questions, IReadOnlyList<IReadOnlyList<string>> Answers, string Source);

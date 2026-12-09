@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // What each Analyze row is for: one entry per row, and a row stays only if it becomes a search, a filter or a line.
 // eve-documentation/DECISIONS.md#decision-an-analyze-row-is-a-search-or-a-line

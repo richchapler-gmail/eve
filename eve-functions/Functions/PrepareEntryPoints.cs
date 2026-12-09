@@ -7,10 +7,10 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Data;
-using eve.Diagnostics;
+using maas.Data;
+using maas.Diagnostics;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // The one Prepare both channels call: the cluster first, as this app's identity, then the warming steps once it is running.
 // Each call is short and idempotent; waiting out a start is the caller polling, because a start outlasts an HTTP call.

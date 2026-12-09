@@ -1,7 +1,7 @@
 using System;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // Which model each call was last set to, so a restart does not undo a choice.
 // It takes delegates rather than reading ApplicationData so the type can be linked into eve-tests, and it does not touch the user environment.

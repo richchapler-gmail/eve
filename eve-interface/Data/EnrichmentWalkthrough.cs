@@ -2,9 +2,9 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using eve.Providers;
+using maas.Providers;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // What the Enrichment page shows for one live Enrich call, step by step, each number as the sum or product Enrich worked it out from.
 // Built only from what Enrich returned, so the page shows what the stage did rather than a second calculation of it.

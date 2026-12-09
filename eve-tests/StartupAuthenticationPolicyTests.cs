@@ -1,9 +1,9 @@
-using eve.Azure;
-using eve.Deploy;
+using maas.Azure;
+using maas.Deploy;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 public sealed class StartupAuthenticationPolicyTests
 {

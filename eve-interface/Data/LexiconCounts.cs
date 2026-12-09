@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A word given the most types by the four together, and what they are, by name.
 public sealed record WordAndTypes(string Word, IReadOnlyList<string> Types);

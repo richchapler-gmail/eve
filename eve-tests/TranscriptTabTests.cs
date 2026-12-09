@@ -1,4 +1,4 @@
-﻿namespace eve.Tests;
+﻿namespace maas.Tests;
 
 // Exercises transcript paging and display behavior through the pure query and view helpers.
 public sealed class TranscriptTabTests
@@ -7,7 +7,7 @@ public sealed class TranscriptTabTests
     [Fact]
     public void SearchReadsEveryTextAndTheChunksBeforePaging()
     {
-        string query = eve.Data.TranscriptPageQuery.Build("Transcripts", 50, 25, " Max ");
+        string query = maas.Data.TranscriptPageQuery.Build("Transcripts", 50, 25, " Max ");
         const string filter = "| where Prompt contains \"Max\" or Response contains \"Max\" or TurnId contains \"Max\" or TurnId in ((Chunks | where Chunk contains \"Max\" | distinct TranscriptId))";
         Assert.Contains(filter, query);
         Assert.True(query.IndexOf("by ExchangeId", StringComparison.Ordinal) < query.IndexOf(filter, StringComparison.Ordinal));
@@ -23,7 +23,7 @@ public sealed class TranscriptTabTests
     [InlineData(3072L, 3072L, "-0.0422 | -0.0076 …", "no meaningful chunks")] // summarizing ran and found nothing in the Prompt
     public void EachVectorCellShowsItsFirstNumbersOrWhyItHasNone(long? prompt, long? responseSummary, string promptCell, string promptSummaryCell)
     {
-        var vectors = new eve.Data.TranscriptVectors(prompt, 3072, null, responseSummary) { PromptStart = "-0.0422 | -0.0076", ResponseSummaryStart = "0.1 | 0.2" };
+        var vectors = new maas.Data.TranscriptVectors(prompt, 3072, null, responseSummary) { PromptStart = "-0.0422 | -0.0076", ResponseSummaryStart = "0.1 | 0.2" };
 
         Assert.Equal((promptCell, promptSummaryCell), (vectors.PromptCell, vectors.PromptSummaryCell));
     }
@@ -35,27 +35,27 @@ public sealed class TranscriptTabTests
     [InlineData("", true, false, "no summary made")] // made, with nothing on this side
     [InlineData("", false, false, "pending")] // not run yet
     public void ASummarySideReadsItsWordsOrWhatIsHappening(string half, bool summarized, bool summarizing, string shown)
-        => Assert.Equal(shown, eve.Data.TranscriptPlaceholders.Summary(half, summarized, summarizing));
+        => Assert.Equal(shown, maas.Data.TranscriptPlaceholders.Summary(half, summarized, summarizing));
 
     // An empty Packed Prompt and its missing scores each say why, so a failed enrich_prompt is read on the page rather than guessed.
     [Fact]
     public void AnEmptyPackedPromptSaysWhyAndSoDoesItsScore()
     {
-        Assert.StartsWith("none saved: enrich_prompt", eve.Data.TranscriptPlaceholders.PackedPromptMissing(packerRan: false));
-        Assert.StartsWith("empty: the packer ran", eve.Data.TranscriptPlaceholders.PackedPromptMissing(packerRan: true));
-        Assert.Equal("nothing packed, so nothing scored", eve.Data.TranscriptPlaceholders.WhyPacked(hasPackedPrompt: false));
+        Assert.StartsWith("none saved: enrich_prompt", maas.Data.TranscriptPlaceholders.PackedPromptMissing(packerRan: false));
+        Assert.StartsWith("empty: the packer ran", maas.Data.TranscriptPlaceholders.PackedPromptMissing(packerRan: true));
+        Assert.Equal("nothing packed, so nothing scored", maas.Data.TranscriptPlaceholders.WhyPacked(hasPackedPrompt: false));
     }
 
     // A summary's facts, one to a line as the model writes them, read on one line set apart by pipes.
     [Fact]
     public void ASummaryReadsOnOneLineSetApartByPipes()
-        => Assert.Equal("Rex is a bloodhound. | Max is a husky.", eve.Data.TranscriptLanes.OneLine("Rex is a bloodhound.\n\nMax is a husky.\n"));
+        => Assert.Equal("Rex is a bloodhound. | Max is a husky.", maas.Data.TranscriptLanes.OneLine("Rex is a bloodhound.\n\nMax is a husky.\n"));
 
     // The page reads each speaker's summary and the length of all four vectors, so a turn shows them without a second query.
     [Fact]
     public void PageQueryCarriesSummariesAndVectorLengths()
     {
-        string query = eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 50);
+        string query = maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 50);
         foreach (string column in new[] { "PromptSummary", "ResponseSummary", "array_length(PromptEmbedding)", "array_length(ResponseSummaryEmbedding)" })
             Assert.Contains(column, query);
     }
@@ -66,8 +66,8 @@ public sealed class TranscriptTabTests
     [InlineData("   ")] // Whitespace clears the search
     public void BlankSearchPreservesTheRecentTurnPage(string? search)
     {
-        Assert.Equal(eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 50),
-            eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 50, search));
+        Assert.Equal(maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 50),
+            maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 50, search));
     }
 
     // Typed search text stays inside its quoted literal, so a quote or a pipe cannot change the query.
@@ -75,8 +75,8 @@ public sealed class TranscriptTabTests
     public void SearchTextCannotBreakOutOfItsKustoLiteral()
     {
         string input = "a\"\\\n' | take 1";
-        string literal = eve.Data.KustoText.Quote(input);
-        string query = eve.Data.TranscriptPageQuery.Build("Transcripts", -3, 500, input);
+        string literal = maas.Data.KustoText.Quote(input);
+        string query = maas.Data.TranscriptPageQuery.Build("Transcripts", -3, 500, input);
         Assert.Contains($"Prompt contains {literal}", query);
         Assert.Contains($"Response contains {literal}", query);
         Assert.Contains($"TurnId contains {literal}", query);
@@ -91,7 +91,7 @@ public sealed class TranscriptTabTests
     [InlineData("' or 1==1", false)] // anything else is ignored rather than written into the query
     public void APageReadsItsChannelAndLooksUpTokensAfterItIsCut(string channel, bool filtered)
     {
-        string query = eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 25, null, channel);
+        string query = maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25, null, channel);
 
         Assert.Equal(filtered, query.Contains($"| where Channel == \"{channel}\"", StringComparison.Ordinal));
         Assert.True(query.IndexOf("| take 26", StringComparison.Ordinal) < query.IndexOf("| lookup kind=leftouter (Costs", StringComparison.Ordinal));
@@ -103,8 +103,8 @@ public sealed class TranscriptTabTests
     public void APageListsOnlyTheChosenUsersTurns()
     {
         Assert.Contains("| where (UserId in (\"rich\", \"tr-1\") or (isempty(UserId) and tostring(Payload.UserId) in (\"rich\", \"tr-1\")))\n| extend RowPrompt",
-            eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 25, null, null, ["rich", "tr-1"]).Replace("\r\n", "\n"), StringComparison.Ordinal);
-        Assert.DoesNotContain("UserId in", eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 25), StringComparison.Ordinal);
+            maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25, null, null, ["rich", "tr-1"]).Replace("\r\n", "\n"), StringComparison.Ordinal);
+        Assert.DoesNotContain("UserId in", maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25), StringComparison.Ordinal);
     }
 
     // A page holds as many whole rows as the list's height takes, never fewer than one or more than the store serves, and five before the list is measured.
@@ -114,7 +114,7 @@ public sealed class TranscriptTabTests
     [InlineData(0.0, 240.0, 100, 5)]     // not yet measured: the opening page
     [InlineData(99999.0, 240.0, 100, 100)] // a very tall list is capped at what the store serves
     public void APageHoldsTheRowsThatFit(double listHeight, double rowHeight, int maximum, int expected)
-        => Assert.Equal(expected, eve.Data.RowPaging.RowsThatFit(listHeight, rowHeight, maximum));
+        => Assert.Equal(expected, maas.Data.RowPaging.RowsThatFit(listHeight, rowHeight, maximum));
 
     // The pager names the rows on screen, so a person knows where they are in the turns.
     [Theory]
@@ -122,7 +122,7 @@ public sealed class TranscriptTabTests
     [InlineData(8, 4, "Rows 9–12")] // a page further back
     [InlineData(0, 0, "No rows")]   // nothing matched
     public void ThePagerSaysWhichRowsAreShown(int skip, int count, string expected)
-        => Assert.Equal(expected, eve.Data.RowPaging.RowsShown(skip, count));
+        => Assert.Equal(expected, maas.Data.RowPaging.RowsShown(skip, count));
 
     // Markdown is stripped for display and nowhere else, because the stored response is evidence and a corpus tidied on the way in cannot answer what the model actually returned.
     [Theory]
@@ -146,7 +146,7 @@ public sealed class TranscriptTabTests
     [InlineData("2 * 3 * 4", "2 * 3 * 4")] // spaced asterisks
     public void MarkdownComesOffTheDisplayString(string markdown, string expected)
     {
-        Assert.Equal(expected, eve.Data.MarkdownPlainText.Strip(markdown));
+        Assert.Equal(expected, maas.Data.MarkdownPlainText.Strip(markdown));
     }
 
     // The packed prompt's bold headers draw as bold with their markers gone; "[x]" marks a bold piece below.
@@ -156,13 +156,13 @@ public sealed class TranscriptTabTests
     [InlineData("no markers at all", "no markers at all")]                 // plain text is one piece
     [InlineData("a ** left open", "a ** left open")]                       // an unpaired marker stays as typed
     public void ThePackedPromptsBoldHeadersAreDrawnBold(string text, string expected)
-        => Assert.Equal(expected, string.Join(",", eve.Data.MarkdownBold.Split(text).Select(piece => piece.Marked ? $"[{piece.Text}]" : piece.Text)));
+        => Assert.Equal(expected, string.Join(",", maas.Data.MarkdownBold.Split(text).Select(piece => piece.Marked ? $"[{piece.Text}]" : piece.Text)));
 
     // A fenced code block loses its fences and keeps its code, so a shown response keeps what it said.
     [Fact]
     public void AFencedBlockLosesItsFencesAndKeepsItsCode()
     {
-        string stripped = eve.Data.MarkdownPlainText.Strip("before\n```csharp\nvar x = 1;\n```\nafter");
+        string stripped = maas.Data.MarkdownPlainText.Strip("before\n```csharp\nvar x = 1;\n```\nafter");
 
         Assert.Equal("before\nvar x = 1;\nafter", stripped);
     }
@@ -172,11 +172,11 @@ public sealed class TranscriptTabTests
     public void UsualSummarizingIsTheMedianOfRecentTurns()
     {
         var at = new System.DateTimeOffset(2026, 12, 6, 11, 0, 0, System.TimeSpan.Zero);
-        eve.Data.TranscriptExchange Turn(int? seconds) => new(at, "", "", "", "", "", "", "", 0, "", "", "")
+        maas.Data.TranscriptExchange Turn(int? seconds) => new(at, "", "", "", "", "", "", "", 0, "", "", "")
             { SummarizedAt = seconds is { } s ? at.AddSeconds(s) : null };
 
-        Assert.Equal(System.TimeSpan.FromSeconds(8), eve.Data.TranscriptExchange.UsualSummarizing([Turn(6), Turn(8), Turn(20), Turn(null), Turn(3600)]));
-        Assert.Null(eve.Data.TranscriptExchange.UsualSummarizing([Turn(null), Turn(3600)]));
+        Assert.Equal(System.TimeSpan.FromSeconds(8), maas.Data.TranscriptExchange.UsualSummarizing([Turn(6), Turn(8), Turn(20), Turn(null), Turn(3600)]));
+        Assert.Null(maas.Data.TranscriptExchange.UsualSummarizing([Turn(null), Turn(3600)]));
     }
 
     // A turn with no Packed Prompt of its own, as every claude.ai turn is, is shown what enrich_prompt kept for the same person's words, or the
@@ -184,7 +184,7 @@ public sealed class TranscriptTabTests
     [Fact]
     public void APageTurnWithNoPackedPromptIsShownWhatEnrichPromptKept()
     {
-        string query = eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 25).Replace("\r\n", "\n");
+        string query = maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25).Replace("\r\n", "\n");
         Assert.Contains("| where isempty(PackedPrompt)", query, StringComparison.Ordinal);
         Assert.Contains("PackedPrompts | project UserId", query, StringComparison.Ordinal);
         Assert.Contains("on UserId\n", query, StringComparison.Ordinal);
@@ -198,7 +198,7 @@ public sealed class TranscriptTabTests
     [Fact]
     public void ASummarysChunksAreItsLinesWithTheirKinds()
         => Assert.Equal(["fact Rex is a bloodhound.", "opinion Alex thinks Max is the smartest.", "fact Max is a husky."],
-            eve.Data.Chunks.Lines("Salient facts:\n- fact: Rex is a bloodhound.\n\n* Opinion: Alex thinks Max is the smartest.\nMax is a husky.\n").Select(line => $"{line.Kind} {line.Text}"));
+            maas.Data.Chunks.Lines("Salient facts:\n- fact: Rex is a bloodhound.\n\n* Opinion: Alex thinks Max is the smartest.\nMax is a husky.\n").Select(line => $"{line.Kind} {line.Text}"));
 
     // A page's chunks arrive as Data Explorer packed them, in any order, and are shown in their place order; what cannot be read is none.
     [Theory]
@@ -206,13 +206,13 @@ public sealed class TranscriptTabTests
     [InlineData("", "")] // a turn summarized before the table
     [InlineData("not json", "")] // a cell that cannot be read
     public void APagesChunksReadInTheirPlaceOrder(string json, string expected)
-        => Assert.Equal(expected, string.Join("|", eve.Data.Chunks.Read(json).Select(chunk => chunk.Chunk)));
+        => Assert.Equal(expected, string.Join("|", maas.Data.Chunks.Read(json).Select(chunk => chunk.Chunk)));
 
     // The page reads each turn's chunks from Chunks for the page's turns only, after the page is cut, each from its last summarizing.
     [Fact]
     public void ThePageReadsEachTurnsChunks()
     {
-        string query = eve.Data.TranscriptPageQuery.Build("Transcripts", 0, 25);
+        string query = maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25);
         Assert.Contains("(Chunks | where TranscriptId in ((TranscriptPage | project TurnId)) | extend Written = ingestion_time())", query, StringComparison.Ordinal);
         Assert.Contains("PromptChunks, ResponseChunks", query, StringComparison.Ordinal);
     }
@@ -235,8 +235,8 @@ public sealed class TranscriptTabTests
 
         foreach (string original in cases)
         {
-            string once = eve.Data.MarkdownPlainText.Strip(original);
-            Assert.Equal(once, eve.Data.MarkdownPlainText.Strip(once));
+            string once = maas.Data.MarkdownPlainText.Strip(original);
+            Assert.Equal(once, maas.Data.MarkdownPlainText.Strip(once));
         }
     }
 
@@ -247,5 +247,5 @@ public sealed class TranscriptTabTests
     [InlineData("The person said hello.", "The person said hello.", "")]                                                         // no labels
     [InlineData("", "", "")]                                                                                                      // a turn from before summaries
     public void A_turns_summary_shows_under_each_side(string summary, string asked, string answered)
-        => Assert.Equal((asked, answered), eve.Data.TurnSummary.Halves(summary));
+        => Assert.Equal((asked, answered), maas.Data.TurnSummary.Halves(summary));
 }

@@ -1,6 +1,6 @@
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Reads .show database principals back: the report names the role as Database {id} Viewer, so searching for the command's word never finds the grant.
 // A probe that reports less than it knows: eve-documentation/DECISIONS.md#decision-a-probe-reports-what-it-saw-and-never-guesses.

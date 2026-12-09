@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // A speaker's words boiled down to the facts a later question might ask about, so recall matches nouns, names, places and dates without the
 // filler around them. embed_turn asks for one per speaker as a turn lands. eve-documentation/DECISIONS.md#decision-recall-is-moving-to-four-lanes-built-when-first-used

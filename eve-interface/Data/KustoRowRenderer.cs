@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Renders rows as Kusto ingest commands, where a quoting bug silently corrupts memory: eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.
 // Dynamic columns travel as JSON strings and a trailing project converts them and fixes the column order.

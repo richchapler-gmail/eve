@@ -1,9 +1,9 @@
 ﻿<Window
-    x:Class="eve.MainWindow"
+    x:Class="maas.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:eve"
-    xmlns:controls="using:eve.Controls"
+    xmlns:local="using:maas"
+    xmlns:controls="using:maas.Controls"
     Title="MaaS">
     <Grid x:Name="RootLayout" Background="{StaticResource WindowBrush}">
         <Grid.Resources>

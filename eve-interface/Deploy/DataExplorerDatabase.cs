@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Finding Eve's Kusto database on the Azure Data Explorer cluster, for the steps that grant roles on it, or connect to it.
 // The query URI is read back from ARM on every run; null means the cluster is not there yet.

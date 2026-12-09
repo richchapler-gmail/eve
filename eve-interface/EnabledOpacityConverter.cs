@@ -1,6 +1,6 @@
 using Microsoft.UI.Xaml.Data;
 
-namespace eve;
+namespace maas;
 
 // A control drawn by its own template has no disabled state of its own, so it fades by this when it cannot be pressed.
 public sealed class EnabledOpacityConverter : IValueConverter

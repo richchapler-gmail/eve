@@ -12,7 +12,7 @@
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <RootNamespace>eve.Functions</RootNamespace>
+    <RootNamespace>maas.Functions</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>

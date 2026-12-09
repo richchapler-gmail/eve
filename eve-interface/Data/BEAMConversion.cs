@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // BEAM's conversations, gathered by Download from one scale's chat.json and probing_questions.json, rewritten as LongMemEval instances.
 // eve-documentation/DECISIONS.md#decision-beam-is-read-from-its-repository-at-a-fixed-commit

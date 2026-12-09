@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // The parts of a prompt worth asking the graph about: step 2 of Enrich, as the clients receive it.
 // The name is the corpus's, not the stage's, so the history it belongs to is not split; the parsing lives in eve-functions/Functions/EnrichPrompt.cs.

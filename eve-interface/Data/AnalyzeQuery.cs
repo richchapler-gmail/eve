@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Kept away from the transport so a test can check the query text and the rows without a network; Data Explorer
 // owns the reading itself: eve-documentation/DECISIONS.md#decision-dissection-is-pure-kql.

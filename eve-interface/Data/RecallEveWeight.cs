@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // How much a word Eve said counts in recall against the same word the user said, kept as the Heuristics row "recallEveWeight" in its Threshold
 // column, so it is versioned, explained and read by Enrich on every channel the next turn. eve-documentation/DECISIONS.md#decision-recall-weighs-who-said-it

@@ -1,4 +1,4 @@
-namespace eve.Data;
+namespace maas.Data;
 
 // What a keyword match looks like, defined once on this side of the wire so the page builds fill and legend from the same value.
 // A match is drawn red and a little larger so the node the keyword named stands out, and red is outside the author palette.

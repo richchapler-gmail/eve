@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // What every lexicon's converter makes: a row per word and type, the word lowercased, counted. Each converter only reads its own source's format.
 // eve-documentation/DECISIONS.md#decision-a-lexicon-keeps-everything-its-source-gives

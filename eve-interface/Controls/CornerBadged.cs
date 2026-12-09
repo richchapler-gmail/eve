@@ -2,7 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A box with its badge hanging off its bottom-right corner, half outside, so it covers nothing inside and the box keeps its size; the one
 // placement for a badged box, from code through CornerBadge.WithCornerBadge and from XAML as this element around the box.

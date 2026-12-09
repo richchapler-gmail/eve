@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Text cut at its **bold** markers so the screen can draw the bold, as the packed prompt's headers are written; the markers are dropped.
 // An unpaired ** is left as typed, because a prompt that says "**" once meant the characters.

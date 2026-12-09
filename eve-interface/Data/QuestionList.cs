@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The Questions page's list: one set's loaded questions, its contested ones shown or not, narrowed by a searched word, and the line that counts them.
 public static class QuestionList

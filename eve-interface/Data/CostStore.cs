@@ -10,9 +10,9 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Azure;
+using maas.Azure;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Read path for the Costs and Rates tables, kept close to DataExplorerLogStore except for row-specific parsing.
 // Query text stays in CostQuery so tests can guard it without linking this transport-heavy type.

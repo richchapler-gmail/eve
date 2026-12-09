@@ -4,11 +4,11 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Import;
+namespace maas.Import;
 
 // The Locations lexicon brought in: GeoNames' two files fetched into the Dictionaries folder when they are not there, read into names, and
 // ingested through staging the way Wiktionary's and Brown's lists are, so Locations never reads half a list.

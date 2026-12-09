@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // How Enrich words a turn it packed only because it leads to a recalled one, so Conversation can mark it TURN BEFORE, and the query both Enrich and
 // RankTurns walk back with.

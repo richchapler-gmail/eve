@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Provenance fills the Comments column, so every value is a short predicate about the row.
 // The column is sized to its longest value, so words the surrounding columns already say are left out.
@@ -58,7 +58,7 @@ public static class DeployProvenance
             DeployStepState.ConfigurationPending => "configuration pending",
             _ => throw new ArgumentOutOfRangeException(nameof(state))
         };
-        return $"{operation} {eve.Data.DisplayTimeZoneSettings.Format(completedAt, zone ?? eve.Data.DisplayClock.TimeZone, "HH:mm")}, {verdict}";
+        return $"{operation} {maas.Data.DisplayTimeZoneSettings.Format(completedAt, zone ?? maas.Data.DisplayClock.TimeZone, "HH:mm")}, {verdict}";
     }
 
     // The longest value the column can hold, left long on purpose: it is an exception report, so both timestamps stay.

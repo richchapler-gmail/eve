@@ -1,4 +1,4 @@
-namespace eve.Azure;
+namespace maas.Azure;
 
 public enum StartupAuthenticationAction
 {

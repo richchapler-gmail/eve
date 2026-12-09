@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The tagged Brown Corpus, a word/code pair to each token: each token's word and its code as the standard type.
 // eve-documentation/DECISIONS.md#decision-brown-is-mapped-to-universal-dependencies-tags

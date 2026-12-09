@@ -1,11 +1,11 @@
 ﻿using System.Collections.Generic;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 
-namespace eve;
+namespace maas;
 
 // Draws a list of headed parts into a TextBlock as "Header: value" with the header bold, parted by a dot or a new line, so the block wraps them like prose.
 // An attached property because a TextBlock's inlines cannot be bound, and the parts differ from row to row.

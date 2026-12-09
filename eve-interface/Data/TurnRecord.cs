@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One record shape for every channel, handed to the Transcribe function, which alone composes the Transcripts row.
 // Every member is written on every turn, because an absent key would have to be interpreted; names match eve-functions/Functions/TranscribeTurn.cs.

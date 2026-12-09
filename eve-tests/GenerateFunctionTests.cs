@@ -12,13 +12,13 @@ using System.Threading;
 using System;
 using Azure.Core;
 using Xunit;
-using eve.Functions;
-using eve.Data;
-using eve.Providers;
-using eve.Deploy;
-using eve.Purge;
+using maas.Functions;
+using maas.Data;
+using maas.Providers;
+using maas.Deploy;
+using maas.Purge;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // fnGenerate in evefunctionapp, and the hosting pieces every model function shares, executed with no network.
 // Anthropic, Data Explorer, Key Vault and the identity are fakes injected through the transport and the credential.
@@ -128,7 +128,7 @@ public sealed class GenerateFunctionTests
     [Fact]
     public void A_thread_goes_first_as_user_and_assistant_messages_rebuilt_as_sent()
     {
-        var thread = new[] { new eve.Providers.ConversationTurn("my dog is Monk", "Noted, Monk.") };
+        var thread = new[] { new maas.Providers.ConversationTurn("my dog is Monk", "Noted, Monk.") };
 
         var messages = GenerateModelCall.BuildPayload("the text", "m", thread: thread)["messages"]!.AsArray();
 
@@ -146,7 +146,7 @@ public sealed class GenerateFunctionTests
     [InlineData("a prompt", "")] // a turn with no answer
     public void A_thread_turn_with_empty_content_is_left_out(string prompt, string response)
     {
-        var thread = new[] { new eve.Providers.ConversationTurn(prompt, response) };
+        var thread = new[] { new maas.Providers.ConversationTurn(prompt, response) };
 
         Assert.Single(GenerateModelCall.BuildPayload("t", "m", thread: thread)["messages"]!.AsArray());
     }
@@ -574,7 +574,7 @@ public sealed class GenerateFunctionTests
     public void The_cost_record_carries_the_call_as_the_costs_row_holds_it()
     {
         Assert.Equal(
-            new eve.Data.CostCapture(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), "abc123", "submit", "relay", "claude-haiku-4-5-20251001", 273, 1, 2, 125, true, "turn-1"),
+            new maas.Data.CostCapture(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), "abc123", "submit", "relay", "claude-haiku-4-5-20251001", 273, 1, 2, 125, true, "turn-1"),
             CostRecord());
     }
 
@@ -1051,8 +1051,8 @@ public sealed class GenerateFunctionTests
     [InlineData(false, "evaluate-run-step refused a caller: no Functions.Invoke role")] // a refusal carries its reason
     public void A_function_failure_is_one_logs_line(bool failed, string line)
         => Assert.Equal(line, failed
-            ? eve.Functions.FunctionFailureLine.For("evaluate-run-step", "failed", new System.InvalidOperationException("Azure Data Explorer refused the write"))
-            : eve.Functions.FunctionFailureLine.For("evaluate-run-step", "refused a caller", null, "no Functions.Invoke role"));
+            ? maas.Functions.FunctionFailureLine.For("evaluate-run-step", "failed", new System.InvalidOperationException("Azure Data Explorer refused the write"))
+            : maas.Functions.FunctionFailureLine.For("evaluate-run-step", "refused a caller", null, "no Functions.Invoke role"));
 
     // An unhandled exception is a 500 envelope naming its type, so the caller sees why.
     [Fact]
@@ -1292,7 +1292,7 @@ public sealed class GenerateFunctionTests
             ["error"] = new JsonObject { ["type"] = errorType, ["message"] = message },
         }.ToJsonString();
 
-    private static eve.Data.CostCapture CostRecord(string caller = "submit", string turnId = "turn-1", JsonObject? usage = null)
+    private static maas.Data.CostCapture CostRecord(string caller = "submit", string turnId = "turn-1", JsonObject? usage = null)
         => GenerateModelCall.BuildCostRecord(
             "2026-10-02T12:00:00.000000Z", "abc123", caller, "relay", "claude-haiku-4-5-20251001",
             usage ?? new JsonObject
@@ -1479,7 +1479,7 @@ public sealed class RunStepTests
             (record, _) =>
             {
                 Loaded.Add(record);
-                return Task.FromResult(eve.Providers.TranscribeOutcome.Sent(record.TurnId, record.Prompt.Length, record.Response.Length, 100));
+                return Task.FromResult(maas.Providers.TranscribeOutcome.Sent(record.TurnId, record.Prompt.Length, record.Response.Length, 100));
             },
             (text, _) => Task.FromResult<IReadOnlyList<double>?>([0.1, 0.2]),
             (request, model, turnId, _) =>
@@ -1998,7 +1998,7 @@ public sealed class RunTurnTests
                         ["usage"] = new System.Text.Json.Nodes.JsonObject { ["inputTokens"] = 100, ["outputTokens"] = 8 }
                     });
                 },
-                [InvokeInProcess.Key(eve.Providers.TranscribeClient.SendFunctionName)] = (body, _) =>
+                [InvokeInProcess.Key(maas.Providers.TranscribeClient.SendFunctionName)] = (body, _) =>
                 {
                     var turn = System.Text.Json.Nodes.JsonNode.Parse((string)body["turn"]!)!.AsObject();
                     Recorded.Add(turn);
@@ -2011,9 +2011,9 @@ public sealed class RunTurnTests
 
             return new TurnEntryPoints(
                 (_, _, _, _) => Task.FromResult(PromptAnalysis.Empty),
-                eve.Providers.EnrichClient.Create(eve.Providers.EnrichClient.BuildFunctionAppInvokeUri(InvokeInProcess.Host), NoToken, handler),
-                new eve.Providers.GenerateClient(eve.Providers.GenerateClient.BuildFunctionAppInvokeUri(InvokeInProcess.Host), NoToken, handler),
-                eve.Providers.TranscribeClient.Create(eve.Providers.TranscribeClient.BuildFunctionAppInvokeUri(InvokeInProcess.Host, eve.Providers.TranscribeClient.SendFunctionName), NoToken, handler),
+                maas.Providers.EnrichClient.Create(maas.Providers.EnrichClient.BuildFunctionAppInvokeUri(InvokeInProcess.Host), NoToken, handler),
+                new maas.Providers.GenerateClient(maas.Providers.GenerateClient.BuildFunctionAppInvokeUri(InvokeInProcess.Host), NoToken, handler),
+                maas.Providers.TranscribeClient.Create(maas.Providers.TranscribeClient.BuildFunctionAppInvokeUri(InvokeInProcess.Host, maas.Providers.TranscribeClient.SendFunctionName), NoToken, handler),
                 (_, _, _, _, _) => Task.FromResult(new RecallResult(
                     [new RecalledTurn(new DateTimeOffset(2026, 10, 21, 13, 16, 0, TimeSpan.Zero), "c0", "e0", "turn-0", "User", "My dog's name is Rex.", "eve", "a dog's name", 8)],
                     new RecallEvidence(["dog"], "Transcripts", 1, []))),

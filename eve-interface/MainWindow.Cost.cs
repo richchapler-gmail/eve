@@ -4,16 +4,16 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Diagnostics;
-using eve.Deploy;
+using maas.Data;
+using maas.Diagnostics;
+using maas.Deploy;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 
-namespace eve;
+namespace maas;
 
 // Read-only Cost tab in its own file, so this tab does not add more weight to MainWindow.xaml.cs.
 // Money is derived on read from token counts plus Rates, so past calls keep the prices that were effective when they ran.

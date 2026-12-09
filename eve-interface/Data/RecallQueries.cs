@@ -2,7 +2,7 @@
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The small reads enrich_prompt makes for one prompt, each a query of its own so each is timed and shown as its own step; the order they run in is
 // enrich_prompt's. eve-documentation/DECISIONS.md#decision-orchestration-lives-in-the-function-app

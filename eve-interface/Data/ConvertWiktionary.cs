@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Wiktextract's dump, one page per line in every language: each English page's word and type, counted by its senses, the type as the standard
 // one where there is one and as Wiktextract names it where there is not.

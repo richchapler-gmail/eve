@@ -9,7 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // The record half of Deliver: a turn in, one Transcripts row out, with the response embedded by embed_text on the way.
 // The row's property names are the contract, because ingestion maps by name and KQL dynamic access is case-sensitive; RecordShape pins them.
@@ -318,10 +318,10 @@ public static class TranscribeTurn
 
     // A transcribe row in Logs for the turn the row records, as the Event Hub carries it to fnLogsFromEventHub.
     public static byte[] TimingsRecord(JsonObject row, string? channel, string message, long durationMs)
-        => eve.Data.SendEvent.Encode(new eve.Data.LogCapture(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, eve.Data.LogTypes.Transcribe,
-            string.Empty, string.Empty, eve.Data.LogLevels.Info, JsonKinds.StringOrNull(row["ConversationId"]) ?? string.Empty, string.Empty, message, string.Empty,
-            durationMs, channel ?? string.Empty, JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty, eve.Diagnostics.AppLog.CurrentSource),
-            eve.Data.SendEvent.LogKind);
+        => maas.Data.SendEvent.Encode(new maas.Data.LogCapture(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, maas.Data.LogTypes.Transcribe,
+            string.Empty, string.Empty, maas.Data.LogLevels.Info, JsonKinds.StringOrNull(row["ConversationId"]) ?? string.Empty, string.Empty, message, string.Empty,
+            durationMs, channel ?? string.Empty, JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty, maas.Diagnostics.AppLog.CurrentSource),
+            maas.Data.SendEvent.LogKind);
 
     // The embed is timed here after the channel's clock has stopped, so it has no start on that clock.
     public static void AddEmbedSpan(JsonObject row, long ms)

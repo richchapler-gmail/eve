@@ -4,15 +4,15 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using eve.Data;
-using eve.Providers;
+using maas.Data;
+using maas.Providers;
 using System;
 using System.IO;
 using System.Linq;
-using eve;
+using maas;
 using Xunit;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Enrich is a function in the function app and the clients are clients: eve-documentation/DECISIONS.md#decision-retrieval-belongs-to-enrich-not-to-any-client.
 // No network: the real EnrichClient runs against a scripted endpoint.

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The read-only checks KustoStore runs after Data Explorer refuses a command with 400, so the log says why when the response alone does not.
 // Each check is one query or .show; none writes, so a check can never add a stray row to the table the command was writing.

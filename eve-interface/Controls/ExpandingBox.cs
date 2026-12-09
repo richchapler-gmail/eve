@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // The dark box that expands when its title is pressed and collapses when pressed again, as Benchmarks and Lexicons draw a source.
 // Actions sit at the right of the title line and never expand or collapse the box, so a button inside it only does its own work.

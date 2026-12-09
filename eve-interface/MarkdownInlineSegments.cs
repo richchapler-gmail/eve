@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace eve;
+namespace maas;
 
 // What a bubble's text becomes before it is inlines, so that every typed character surviving can be asserted by executing it.
 // Line breaks are explicit segments because a bare carriage return inside a Run is at the mercy of the text stack.
@@ -58,7 +58,7 @@ public static class MarkdownInlineSegments
     // The bold rule is MarkdownBold's, the one reader of ** in Eve, so the bubble and the packed prompt agree on an unpaired marker.
     private static void AddInlines(List<Segment> segments, string text)
     {
-        foreach (var piece in eve.Data.MarkdownBold.Split(text))
+        foreach (var piece in maas.Data.MarkdownBold.Split(text))
             AddRun(segments, piece.Text, piece.Marked);
     }
 

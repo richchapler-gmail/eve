@@ -4,9 +4,9 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-using eve.Data;
+using maas.Data;
 
-namespace eve.Diagnostics;
+namespace maas.Diagnostics;
 
 // Narration starts before a sink exists, so attaching a sink replays everything said so far.
 public interface IAppLogSink
@@ -70,7 +70,7 @@ public sealed class AppLog
 
     // Which component is narrating, stamped on every line this instance writes.
     // Settable rather than constructor-injected because narration starts before anything has decided what this process is.
-    public string Component { get; set; } = eve.Data.LogTypes.Windows;
+    public string Component { get; set; } = maas.Data.LogTypes.Windows;
 
     // What a line came from, as a turn's Source names it: this computer's name on the desktop, a service's own name on a server.
     // Static because it is the process's identity; a request or a call that names its own source overrides it through From.
@@ -303,7 +303,7 @@ public sealed record LogEntry(
     string LogId,
     string Level,
     string Message,
-    string Type = eve.Data.LogTypes.Windows,
+    string Type = maas.Data.LogTypes.Windows,
     string Activity = "",
     string Outcome = "",
     // Empty on a line that belongs to no turn, which is a statement rather than an absence; a guessed TurnId would misfile the line.

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One remembered exchange of a trial's user: the user's words as the prompt and the assistant's as the response, as Transcripts holds them.
 public sealed record TrialMemoryTurn(string TranscriptId, string Prompt, string Response)
@@ -91,7 +91,7 @@ union
 }
 
 // A benchmark turn's line split into its side and its words: "User: …" and "Prompt (the question): …" are the user's, "Assistant: …" the assistant's.
-// Named Line, not Turn, because eve.Providers.ConversationTurn is the prompt-and-response pair a thread carries.
+// Named Line, not Turn, because maas.Providers.ConversationTurn is the prompt-and-response pair a thread carries.
 public static class ConversationLine
 {
     private const string Assistant = "Assistant: ";

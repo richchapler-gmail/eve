@@ -1,11 +1,11 @@
 ﻿using System.Threading.Tasks;
-using eve.Providers;
+using maas.Providers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // Enrich's HTTP entry points, on the routes the clients compose; Prepare has its own, in PrepareFunctions.
 // Anonymous at the host because Easy Auth validates the token and CheckCaller refuses any caller without the invoke app role.

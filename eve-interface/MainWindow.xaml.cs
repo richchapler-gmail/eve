@@ -1,5 +1,5 @@
-﻿using eve.Providers;
-using eve.Data;
+﻿using maas.Providers;
+using maas.Data;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -11,10 +11,10 @@ using Windows.System;
 using Windows.UI;
 using Windows.ApplicationModel.DataTransfer;
 using Azure.Core;
-using eve.Azure;
-using eve.Controls;
-using eve.Deploy;
-using eve.Diagnostics;
+using maas.Azure;
+using maas.Controls;
+using maas.Deploy;
+using maas.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -35,7 +35,7 @@ using Windows.Storage;
 using Windows.Storage.Streams;
 using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 
-namespace eve;
+namespace maas;
 
 public sealed partial class MainWindow : Window
 {
@@ -84,7 +84,7 @@ public sealed partial class MainWindow : Window
         ShowAssistantName();
 
         // Held until the log's sink is attached, then sent with the rest.
-        if (eve.Diagnostics.CrashRecord.TakeLast() is { } crash)
+        if (maas.Diagnostics.CrashRecord.TakeLast() is { } crash)
             _log.Error($"The last session ended on an exception: {crash}");
 
         // Sign-in prompts open as Windows' own dialog over this window, and the Windows account is tried silently first.

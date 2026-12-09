@@ -1,13 +1,13 @@
 using System.Collections.Generic;
 using System.Linq;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.UI;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // Why one turn surfaced, drawn as a tree: the prompt, each of its words with its share of turns and weight, what the word met in the turn, then
 // the turn with its Word Sum, each line as thick as what that word added. Drawn from what RankTurns returned, so it shows what ran.

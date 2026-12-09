@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // One invoke, end to end and free of the Functions host: the caller check, the body read, the work and the invoke envelope.
 // The envelope's shape is what the desktop's parsers read: eve-documentation/DECISIONS.md#decision-eve-runs-without-fabric.
@@ -12,7 +12,7 @@ public static class AnswerInvoke
 {
     // Where a refused caller or a failed function is written as a Logs row; ILogger alone reaches no table the owner reads. Here rather
     // than in AnswerHttpInvoke, so the trial path, which compiles into eve-tests without the Functions host, can log to it.
-    public static eve.Diagnostics.AppLog? FailureLog { get; set; }
+    public static maas.Diagnostics.AppLog? FailureLog { get; set; }
 
     public static Task<InvokeAnswer> RunAsync(
         string? principalHeader,

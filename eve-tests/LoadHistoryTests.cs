@@ -1,9 +1,9 @@
-﻿using eve.Functions;
-using eve.Data;
-using eve.Providers;
+﻿using maas.Functions;
+using maas.Data;
+using maas.Providers;
 using Xunit;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // load_history on its own: a slice of the question's sessions into Transcripts per call, picking up where the last stopped, and nothing for Ephemeral.
 public sealed class LoadHistoryTests
@@ -222,7 +222,7 @@ public sealed class LoadHistoryTests
     [Fact]
     public void TheCopyWritesTranscriptsColumnsInOrder()
         => Assert.Equal(
-            eve.Deploy.DataExplorerTables.TranscriptsSchema.Split(',').Select(column => column.Split(':')[0].Trim()),
+            maas.Deploy.DataExplorerTables.TranscriptsSchema.Split(',').Select(column => column.Split(':')[0].Trim()),
             KeptHistory.CopiedColumns);
 
     // A copied turn and the turn before it keep naming each other, and a session's first turn still names none.

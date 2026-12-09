@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The devil's advocate's verdict on one question: whether its expected answer is stated in the history it is asked against, only inferred from
 // it, or not there at all, why, and the turns it rests on.

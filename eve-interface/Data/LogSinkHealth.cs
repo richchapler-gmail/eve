@@ -1,6 +1,6 @@
 using System;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The one sentence every channel says about its own log sink, so the desktop footer and the functions agree.
 // Silence is not the measure, since Logs takes only failures and narrated types; a queued line not confirmed written is: eve-documentation/DECISIONS.md#decision-what-a-log-row-must-and-must-not-say.
@@ -74,7 +74,7 @@ public sealed record LogSinkHealth(LogSinkState State, string Line)
 
     // A stopped cluster is waited for rather than reported as broken, the same reading every page gives it.
     public static string FooterLine(string destination, Exception? failure, LogSinkHealth health)
-        => eve.Diagnostics.DataExplorerStoppedFailure.Matches(failure)
+        => maas.Diagnostics.DataExplorerStoppedFailure.Matches(failure)
             ? WaitingForDataExplorerLine
             : $"Logs are not reaching {destination}: {health.Line}";
 

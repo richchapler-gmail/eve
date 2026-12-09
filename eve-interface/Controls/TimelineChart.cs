@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using eve.Data;
+using maas.Data;
 using LiveChartsCore;
 using LiveChartsCore.Measure;
 using LiveChartsCore.SkiaSharpView;
@@ -12,7 +12,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using SkiaSharp;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A turn's time, drawn by LiveCharts2 on white: Real-Time above Async with the clock between them, each step where it ran, each
 // stretch at its own scale with the time between them cut out. Colours go biggest step first, as every chart's do.

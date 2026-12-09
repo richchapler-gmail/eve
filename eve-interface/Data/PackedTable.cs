@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The recalled turns of a packed prompt up to packer v8, one Markdown table, a row per side of each turn, still read back by the screens.
 // eve-documentation/DECISIONS.md#decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table

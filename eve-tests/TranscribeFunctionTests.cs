@@ -1,8 +1,8 @@
 ﻿using System.Text;
 using System.Text.Json.Nodes;
-using eve.Functions;
+using maas.Functions;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // The Transcribe function in evefunctionapp, proved without a hub, a cluster or an identity.
 // embed_text is answered by a scripted Foundry route, Data Explorer by a scripted one, and the send is a recording delegate.
@@ -16,7 +16,7 @@ public sealed class TranscribeFunctionTests
 
     // What the hub was sent apart from the one transcribe row in Logs that times each turn.
     private static IEnumerable<string> NotLogs(IEnumerable<string> sent)
-        => sent.Where(bytes => JsonNode.Parse(bytes)!["RecordKind"]?.GetValue<string>() != eve.Data.SendEvent.LogKind);
+        => sent.Where(bytes => JsonNode.Parse(bytes)!["RecordKind"]?.GetValue<string>() != maas.Data.SendEvent.LogKind);
 
     // Every turn writes one transcribe row in Logs, sent last, naming each step's time, so the slow step can be read.
     [Fact]
@@ -27,8 +27,8 @@ public sealed class TranscribeFunctionTests
         var result = await host.EntryPoints.EmbedTurnAsync(Wire(ATurn()), null, CancellationToken.None);
 
         var log = JsonNode.Parse(host.Sent[^1])!;
-        Assert.Equal(eve.Data.SendEvent.LogKind, log["RecordKind"]!.GetValue<string>());
-        Assert.Equal(eve.Data.LogTypes.Transcribe, log["Type"]!.GetValue<string>());
+        Assert.Equal(maas.Data.SendEvent.LogKind, log["RecordKind"]!.GetValue<string>());
+        Assert.Equal(maas.Data.LogTypes.Transcribe, log["Type"]!.GetValue<string>());
         Assert.StartsWith("Transcribed a turn in ", log["Message"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.True(result["timingsLog"]!["written"]!.GetValue<bool>());
         foreach (string step in new[] { "buildMs", "embedResponseMs", "embedPromptMs", "sendMs", "totalMs" })
@@ -302,8 +302,8 @@ public sealed class TranscribeFunctionTests
         Assert.NotNull(row["PromptSummaryEmbedding"]);
         Assert.Equal(string.Empty, row["ResponseSummary"]!.GetValue<string>());
         Assert.Equal("the model refused", result["summaries"]!["ResponseSummaryError"]!.GetValue<string>());
-        var fact = Assert.Single(host.Sent.Select(sent => JsonNode.Parse(sent)!), sent => sent["RecordKind"]?.GetValue<string>() == eve.Data.SendEvent.ChunkKind);
-        Assert.Equal((eve.Data.SendEvent.ChunkKind, eve.Data.TranscriptLanes.UserSummaryAuthor, 1, "Alex's father is Harold.", row["TranscriptId"]!.GetValue<string>()),
+        var fact = Assert.Single(host.Sent.Select(sent => JsonNode.Parse(sent)!), sent => sent["RecordKind"]?.GetValue<string>() == maas.Data.SendEvent.ChunkKind);
+        Assert.Equal((maas.Data.SendEvent.ChunkKind, maas.Data.TranscriptLanes.UserSummaryAuthor, 1, "Alex's father is Harold.", row["TranscriptId"]!.GetValue<string>()),
             (fact["RecordKind"]!.GetValue<string>(), fact["Author"]!.GetValue<string>(), fact["Position"]!.GetValue<int>(), fact["Chunk"]!.GetValue<string>(), fact["TranscriptId"]!.GetValue<string>()));
         Assert.NotEmpty(fact["Embedding"]!.AsArray());
     }
@@ -323,10 +323,10 @@ public sealed class TranscribeFunctionTests
 
         Assert.Contains("who is my father", asked, StringComparison.Ordinal);
         Assert.Contains("The answer:\nHarold.", asked, StringComparison.Ordinal);
-        var summaries = host.Sent.Select(sent => JsonNode.Parse(sent)!).Where(sent => sent["RecordKind"]?.GetValue<string>() == eve.Data.SendEvent.ChunkKind).ToArray();
+        var summaries = host.Sent.Select(sent => JsonNode.Parse(sent)!).Where(sent => sent["RecordKind"]?.GetValue<string>() == maas.Data.SendEvent.ChunkKind).ToArray();
         Assert.Equal(made, summaries.Length);
         if (made > 0)
-            Assert.Equal((eve.Data.TranscriptLanes.TurnSummaryAuthor, 0, eve.Data.ChunkKinds.Summary, reply),
+            Assert.Equal((maas.Data.TranscriptLanes.TurnSummaryAuthor, 0, maas.Data.ChunkKinds.Summary, reply),
                 (summaries[0]["Author"]!.GetValue<string>(), summaries[0]["Position"]!.GetValue<int>(), summaries[0]["Kind"]!.GetValue<string>(), summaries[0]["Chunk"]!.GetValue<string>()));
     }
 
@@ -824,18 +824,18 @@ public sealed class TranscribeFunctionTests
     [Fact]
     public void A_test_turns_record_is_said_by_eve_and_names_its_test()
     {
-        var record = new eve.Data.TurnRecord
+        var record = new maas.Data.TurnRecord
         {
             Timestamp = "2026-10-21T13:16:00.0000000+00:00",
             ConversationId = "c1",
             ExchangeId = "e1",
             TurnId = "turn-1",
-            Channel = eve.Data.CostChannels.Automated,
-            UserId = eve.Data.AutomatedPersona.UserIdFor("tr-1a2b"),
-            UserDisplayName = eve.Data.AutomatedPersona.UserDisplayName,
+            Channel = maas.Data.CostChannels.Automated,
+            UserId = maas.Data.AutomatedPersona.UserIdFor("tr-1a2b"),
+            UserDisplayName = maas.Data.AutomatedPersona.UserDisplayName,
             Prompt = "My dog's name is Rex.",
             Response = "Noted.",
-            Test = new eve.Data.TrialOrigin("tr-1a2b", "tc-dog-name-session-break", 1, 1, 2, "s1")
+            Test = new maas.Data.TrialOrigin("tr-1a2b", "tc-dog-name-session-break", 1, 1, 2, "s1")
         };
 
         var payload = TranscribeTurn.BuildRow(TranscribeTurn.ReadTurn(System.Text.Json.Nodes.JsonValue.Create(record.ToJson())))["Payload"]!;
@@ -850,13 +850,13 @@ public sealed class TranscribeFunctionTests
     [Fact]
     public void A_desktop_turns_record_keeps_its_user_and_names_no_test()
     {
-        var record = new eve.Data.TurnRecord
+        var record = new maas.Data.TurnRecord
         {
             Timestamp = "2026-10-21T13:16:00.0000000+00:00",
             ConversationId = "c1",
             ExchangeId = "e1",
             TurnId = "turn-2",
-            Channel = eve.Data.CostChannels.Windows,
+            Channel = maas.Data.CostChannels.Windows,
             UserId = "user-1",
             UserDisplayName = "Alex",
             Prompt = "Who is my father?",
@@ -884,7 +884,7 @@ public sealed class TranscribeFunctionTests
         Assert.True(result["ok"]!.GetValue<bool>());
         Assert.Equal((2, 2), (result["asked"]!.GetValue<int>(), result["embedded"]!.GetValue<int>()));
         Assert.Equal(new[] { "dog", "england" }, sent.Select(record => record["Entity"]!.GetValue<string>()).Order());
-        Assert.All(sent, record => Assert.Equal(eve.Data.SendEvent.EntityVectorKind, record["RecordKind"]!.GetValue<string>()));
+        Assert.All(sent, record => Assert.Equal(maas.Data.SendEvent.EntityVectorKind, record["RecordKind"]!.GetValue<string>()));
         Assert.All(sent, record => Assert.Equal(Vector, record["Embedding"]!.AsArray().Select(value => value!.GetValue<double>())));
     }
 
@@ -978,7 +978,7 @@ public sealed class TranscribeFunctionTests
     [InlineData(null, "user-1", "\"user-1\"", "a user's turns")]
     [InlineData(null, null, "TranscriptEntities\n| distinct Entity", "every turn")]
     public void The_missing_texts_are_asked_for_by_turn_user_or_all(string[]? turnIds, string? userId, string expected, string equivalenceClass)
-        => Assert.True(eve.Data.TranscriptEntities.MissingVectorsQuery(turnIds, userId).Contains(expected, StringComparison.Ordinal), equivalenceClass);
+        => Assert.True(maas.Data.TranscriptEntities.MissingVectorsQuery(turnIds, userId).Contains(expected, StringComparison.Ordinal), equivalenceClass);
 
     // ---- helpers ----
 
@@ -1086,6 +1086,6 @@ public sealed class TranscribeFunctionTests
         string json = embedding is null ? "{}" : "{\"responseEmbedding\": " + embedding + "}";
         using var document = System.Text.Json.JsonDocument.Parse(json);
 
-        Assert.Equal(expected, eve.Providers.TranscribeClient.DescribeResponseEmbedding(document.RootElement));
+        Assert.Equal(expected, maas.Providers.TranscribeClient.DescribeResponseEmbedding(document.RootElement));
     }
 }

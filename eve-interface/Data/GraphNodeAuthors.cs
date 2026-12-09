@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace eve.Data;
+namespace maas.Data;
 
 public static class GraphNodeAuthors
 {

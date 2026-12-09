@@ -1,7 +1,7 @@
 using System.Text.Json;
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // The Anthropic key: declared once, supplied by a person, read from one place; the deploy's claims and the function's source of the key are asserted separately.
 // No network: the step is driven against recorded ARM bodies, because a live vault cannot be put into those states on demand.

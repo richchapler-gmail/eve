@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Names a `let` may not take, checked in the unit suite because Kusto refuses one with a bare General_BadRequest
 // that names no token. eve-documentation/DECISIONS.md#platform-kusto-keywords-cannot-be-let-names

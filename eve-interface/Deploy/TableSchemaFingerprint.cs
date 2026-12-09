@@ -3,7 +3,7 @@ using System.Linq;
 using System.Text.Json;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // A table's columns reduced to one comparable string of name and type in order, so a step can tell whether an existing table has the schema it expects.
 public static class TableSchemaFingerprint

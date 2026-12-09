@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A table's column heading that is also its filter: the heading, a funnel, and what it is filtered to; pressed, it opens one panel, the sorts
 // at its top when the table sorts by it, then the column named, how it compares, the list or search box it holds, and Apply and Clear.

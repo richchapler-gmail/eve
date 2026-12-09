@@ -4,11 +4,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
-using eve.Data;
-using eve.Providers;
-using eve.Deploy;
+using maas.Data;
+using maas.Providers;
+using maas.Deploy;
 
-namespace eve;
+namespace maas;
 
 // Submit and Judge each have a model seat, side by side on Models as Response and Judge: Submit is the app's, and Judge's travels with each trial queued.
 public sealed partial class MainWindow

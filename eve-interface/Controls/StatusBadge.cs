@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // The one badge in this app. A control rather than a style, because a style carries only the shape and the state mapping would be duplicated at every call site.
 // The shape lives in Themes/Generic.xaml, which the DefaultStyleKey resolves against.
@@ -99,8 +99,8 @@ public sealed class StatusBadge : Control
                 "Segoe MDL2 Assets"),
 
             // Two bars for two at a time, in MANUAL's violet family because it says how a row runs, never what state it is in.
-            [BadgeState.FewerAtOnce] = Deploy("\u2016", $"{eve.Deploy.DataExplorerClient.CommandsAtOnce} AT A TIME", 0x6D4AAE, 0xB79CEB,
-                $"Data Explorer takes this row's commands {eve.Deploy.DataExplorerClient.CommandsAtOnce} at a time and its data loads one at a time, whatever Concurrent Deploys says, because the one-node cluster refuses more."),
+            [BadgeState.FewerAtOnce] = Deploy("\u2016", $"{maas.Deploy.DataExplorerClient.CommandsAtOnce} AT A TIME", 0x6D4AAE, 0xB79CEB,
+                $"Data Explorer takes this row's commands {maas.Deploy.DataExplorerClient.CommandsAtOnce} at a time and its data loads one at a time, whatever Concurrent Deploys says, because the one-node cluster refuses more."),
 
             // A link, because the turn before is packed only as part of the turn it leads into.
             [BadgeState.TurnBefore] = Deploy("\uE71B", "TURN BEFORE", 0x3E6A93, 0x8DB6E0,

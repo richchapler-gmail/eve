@@ -5,16 +5,16 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // shared-purge-transcripts, -graph, -logs and -costs: each receives userId, exceptUserId, userIdStartsWith or everyone, empties one kind of record (PurgeRecordedData's groups) for whom it names, and returns what it sent and any failures.
 // Small functions any flow calls, the desktop's Purge page first: eve-documentation/DECISIONS.md#decision-purge-is-a-shared-function-per-kind-of-record
 public sealed class SharedPurgeEntryPoints
 {
-    public const string PurgeTranscriptsFunctionName = eve.Providers.FunctionAppRoutes.SharedItem + "-" + eve.Providers.FunctionAppRoutes.PurgeTranscriptsFunction;
-    public const string PurgeGraphFunctionName = eve.Providers.FunctionAppRoutes.SharedItem + "-" + eve.Providers.FunctionAppRoutes.PurgeGraphFunction;
-    public const string PurgeLogsFunctionName = eve.Providers.FunctionAppRoutes.SharedItem + "-" + eve.Providers.FunctionAppRoutes.PurgeLogsFunction;
-    public const string PurgeCostsFunctionName = eve.Providers.FunctionAppRoutes.SharedItem + "-" + eve.Providers.FunctionAppRoutes.PurgeCostsFunction;
+    public const string PurgeTranscriptsFunctionName = maas.Providers.FunctionAppRoutes.SharedItem + "-" + maas.Providers.FunctionAppRoutes.PurgeTranscriptsFunction;
+    public const string PurgeGraphFunctionName = maas.Providers.FunctionAppRoutes.SharedItem + "-" + maas.Providers.FunctionAppRoutes.PurgeGraphFunction;
+    public const string PurgeLogsFunctionName = maas.Providers.FunctionAppRoutes.SharedItem + "-" + maas.Providers.FunctionAppRoutes.PurgeLogsFunction;
+    public const string PurgeCostsFunctionName = maas.Providers.FunctionAppRoutes.SharedItem + "-" + maas.Providers.FunctionAppRoutes.PurgeCostsFunction;
 
     private readonly PurgeMemory _transcripts;
     private readonly PurgeMemory _graph;
@@ -30,10 +30,10 @@ public sealed class SharedPurgeEntryPoints
 
     public SharedPurgeEntryPoints(Func<string, CancellationToken, Task>? send, Func<string, CancellationToken, Task<IReadOnlyList<string>>>? readIds = null)
     {
-        _transcripts = new PurgeMemory(send, [eve.Purge.PurgeRecordedData.Transcripts], readIds);
-        _graph = new PurgeMemory(send, [eve.Purge.PurgeRecordedData.Graph], readIds);
-        _logs = new PurgeMemory(send, [eve.Purge.PurgeRecordedData.Logs], readIds);
-        _costs = new PurgeMemory(send, [eve.Purge.PurgeRecordedData.Costs], readIds);
+        _transcripts = new PurgeMemory(send, [maas.Purge.PurgeRecordedData.Transcripts], readIds);
+        _graph = new PurgeMemory(send, [maas.Purge.PurgeRecordedData.Graph], readIds);
+        _logs = new PurgeMemory(send, [maas.Purge.PurgeRecordedData.Logs], readIds);
+        _costs = new PurgeMemory(send, [maas.Purge.PurgeRecordedData.Costs], readIds);
     }
 
     // Each command sent to Data Explorer as the function app's identity, a throttled one sent again.
@@ -52,21 +52,21 @@ public sealed class SharedPurgeEntryPoints
                 var reply = await KustoThrottle.SendAsync(attempt => kusto.QueryV1Async(query, TrialEntryPoints.KustoTimeout, attempt), token).ConfigureAwait(false);
                 if (!reply.IsSuccess)
                     throw new InvalidOperationException($"Azure Data Explorer refused the query ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
-                return eve.Data.KustoTable.Read(reply.Text).Select(row => row.Text("Id") ?? string.Empty).Where(id => id.Length > 0).ToArray();
+                return maas.Data.KustoTable.Read(reply.Text).Select(row => row.Text("Id") ?? string.Empty).Where(id => id.Length > 0).ToArray();
             });
     }
 
     // Whose rows the caller asked to purge; a field that is not a non-empty string is not there, and exceptUserId wins over userId as the narrower loss.
-    public static eve.Purge.PurgeWhose WhoseOf(JsonObject body)
+    public static maas.Purge.PurgeWhose WhoseOf(JsonObject body)
     {
         if (TextOf(body, ExceptUserIdField) is { } except)
-            return eve.Purge.PurgeWhose.AllBut(except);
+            return maas.Purge.PurgeWhose.AllBut(except);
         if (TextOf(body, UserIdStartsWithField) is { } prefix)
-            return eve.Purge.PurgeWhose.UsersStartingWith(prefix);
+            return maas.Purge.PurgeWhose.UsersStartingWith(prefix);
         if (body?[EveryoneField] is JsonValue everyone && everyone.TryGetValue<bool>(out bool all) && all)
-            return eve.Purge.PurgeWhose.Everyone;
+            return maas.Purge.PurgeWhose.Everyone;
         return TextOf(body, UserIdField) is { } only
-            ? eve.Purge.PurgeWhose.Only(only)
+            ? maas.Purge.PurgeWhose.Only(only)
             : throw new System.ArgumentException($"A purge names whose rows go: {UserIdField}, {ExceptUserIdField}, {UserIdStartsWithField} or {EveryoneField} true. It named none, so nothing was purged.");
     }
 

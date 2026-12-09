@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The security group whose members may use Eve MCP, locked to the people the manifest declares and the person deploying: missing ones are added, others taken out.
 // Nobody is invited, since the tenant refuses guest invitations; a declared account marked create is made in this tenant, any other one missing fails the row.

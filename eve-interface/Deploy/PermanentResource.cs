@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text.Json;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // A resource that outlives the deployment that created it, the one place prior state may matter, confined to steps that declare DeployTarget.Permanent.
 // Nothing here drops and recreates: eve-documentation/DECISIONS.md#decision-permanent-resources-are-reported-never-replaced.

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The transcript approach's section, projected from the storage record at the boundary so this file stays linkable and independent of the query schema.
 // The timestamp is injected; score, conversation id and interpretation key stay in the trace only, because injecting them would confound the comparison.

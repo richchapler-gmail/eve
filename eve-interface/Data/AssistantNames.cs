@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The name each person's assistant goes by, saved from the header's pencil, read by enrich_prompt into the instructions as "You are {name}.";
 // append-only, the newest save wins, and a person who never chose one is MaaS. eve-documentation/DECISIONS.md#decision-the-assistant-answers-to-the-name-its-person-chose

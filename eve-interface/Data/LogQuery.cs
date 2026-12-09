@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The text of the Logs read and the name of its table, apart from DataExplorerLogStore so a test can check it against the schema.
 // See ResolveTableName for why a recorded table name is not trusted.

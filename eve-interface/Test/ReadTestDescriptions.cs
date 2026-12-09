@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 
 
-namespace eve.Test;
+namespace maas.Test;
 
 // What each test says it proves: the comment written above it, which the repository's rules ask of every test, keyed "Class.Method" for the Test page's detail pane.
 // Read from eve-tests' source as a run starts, so a comment edited since the last build is the one shown.

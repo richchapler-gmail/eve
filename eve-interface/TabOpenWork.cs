@@ -1,7 +1,7 @@
 using System;
 using System.Threading.Tasks;
 
-namespace eve;
+namespace maas;
 
 // Keeps tab handlers honest: the tab is made visible before any work that can take time begins.
 public static class TabOpenWork

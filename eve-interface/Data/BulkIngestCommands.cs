@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The text of a bulk load into Data Explorer: the cluster reads a file itself, asynchronously, and the load is followed by its operation id.
 // The one path for loading a file, beside streaming through the Event Hub and a single-row insert for a save.

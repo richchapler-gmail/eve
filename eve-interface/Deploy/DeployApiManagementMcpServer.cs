@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Eve MCP in the gateway: Eve Functions, the function app's routes as a REST API called as the gateway's own identity, and an MCP server offering its operations as tools.
 // The token comes from the gateway's identity rather than a subscription key, because the function app admits only a token carrying Functions.Invoke.
@@ -17,12 +17,12 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public const string StepId = "api-management-mcp-server";
     public const string RestApiName = "eve-functions";
     public const string McpServerName = "eve-mcp";
-    public const string SendToolName = eve.Providers.TranscribeClient.SendFunctionName;
+    public const string SendToolName = maas.Providers.TranscribeClient.SendFunctionName;
 
     // The tools Eve MCP offers, each one operation of Eve Functions under the same name.
-    public const string EnrichPromptToolName = eve.Providers.EnrichClient.FunctionName;
-    public const string ReadLogsToolName = eve.Data.LogQuery.ReadLogsFunctionName;
-    public const string GetCitationToolName = eve.Data.Citations.FunctionName;
+    public const string EnrichPromptToolName = maas.Providers.EnrichClient.FunctionName;
+    public const string ReadLogsToolName = maas.Data.LogQuery.ReadLogsFunctionName;
+    public const string GetCitationToolName = maas.Data.Citations.FunctionName;
     public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
@@ -69,7 +69,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public static string ProtectedResourceUrl(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{ProtectedResourcePath}/{McpServerName}/mcp";
 
     // What the gateway asks Entra for on Claude's behalf, under Eve MCP's address, since the registration exposes that address.
-    public static string SignInScope(DeployContext context) => $"{Endpoint(context)}/{eve.Providers.FunctionAppRoutes.UserScopeName}";
+    public static string SignInScope(DeployContext context) => $"{Endpoint(context)}/{maas.Providers.FunctionAppRoutes.UserScopeName}";
 
     public static Dictionary<string, string> TemplateParameters(DeployContext context, string functionAppHost, string clientId, string usersGroupId) => new()
     {
@@ -89,7 +89,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public static string RestApiPolicy(DeployContext context, string clientId, string usersGroupId)
         => "<policies><inbound><base />"
             + EveOAuth.TokenCheck(context, usersGroupId, $"token-value='@(context.Request.Headers.GetValueOrDefault(\"{ForwardedTokenHeader}\", \"\").Replace(\"Bearer \", \"\"))'", TokenVariable)
-            + $"<set-header name=\"{eve.Providers.TranscribeClient.UserHeader}\" exists-action=\"override\"><value>@(((Jwt)context.Variables[\"{TokenVariable}\"]).Claims.GetValueOrDefault(\"oid\", \"\"))</value></set-header>"
+            + $"<set-header name=\"{maas.Providers.TranscribeClient.UserHeader}\" exists-action=\"override\"><value>@(((Jwt)context.Variables[\"{TokenVariable}\"]).Claims.GetValueOrDefault(\"oid\", \"\"))</value></set-header>"
             + $"<set-header name=\"{ForwardedTokenHeader}\" exists-action=\"delete\" />"
             + $"<{IdentityPolicy} resource=\"{ApplicationApiExposure.IdentifierUri(clientId)}\" />"
             + $"<set-header name=\"{ChannelPolicy}\" exists-action=\"override\"><value>claude</value></set-header>"
@@ -152,7 +152,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public static bool PolicyCallsAsTheGateway(string? policyBody)
         => policyBody is not null && policyBody.Contains(IdentityPolicy, StringComparison.Ordinal)
             && policyBody.Contains("set-header", StringComparison.Ordinal) && policyBody.Contains(ChannelPolicy, StringComparison.Ordinal)
-            && policyBody.Contains(eve.Providers.TranscribeClient.UserHeader, StringComparison.Ordinal) && policyBody.Contains(SignInPolicy, StringComparison.Ordinal);
+            && policyBody.Contains(maas.Providers.TranscribeClient.UserHeader, StringComparison.Ordinal) && policyBody.Contains(SignInPolicy, StringComparison.Ordinal);
 
     // The REST API's outbound must unwrap the invoke envelope, or a chat is shown escaped JSON.
     public static bool PolicyShowsPlainOutput(string? policyBody)

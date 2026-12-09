@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A packed turn drawn as a dark box around white, with the turn before it in a grey box inside, so every page draws packing alike.
 internal static class PackedTurnBoxes
@@ -73,7 +73,7 @@ internal static class PackedTurnBoxes
     // Word Sum it ranked by; Run draws it. An older record, ranked by Coverage, draws Coverage and Score By Sentence. Each prompt word's match as one pill,
     // its sum worked inside it, "Prompt: 'model' >> Prompt: 'model' · 1.000 × 0.0100 = 0.0100" with what it adds bold, a plus between pills and the turn's
     // score after the last; each pill pressed is picked on its own, and picked tells the page which words to highlight.
-    public static WrapPanel MatchTable(eve.Data.PackRanking ranking, Color text, System.Action<System.Collections.Generic.IReadOnlyCollection<string>> picked)
+    public static WrapPanel MatchTable(maas.Data.PackRanking ranking, Color text, System.Action<System.Collections.Generic.IReadOnlyCollection<string>> picked)
     {
         var flow = new WrapPanel { ColumnGap = 4, RowGap = 3, Margin = new Thickness(0, 2, 0, 2) };
         var chosen = new System.Collections.Generic.HashSet<Border>();
@@ -100,8 +100,8 @@ internal static class PackedTurnBoxes
             label.Inlines.Add(Icon(PromptGlyph));
             label.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $" '{term.Word}' → " });
             label.Inlines.Add(Icon(LaneGlyph(term.Lane)));
-            label.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $" '{eve.Data.PackRanking.MatchedOf(term)}' · {eve.Data.PackRanking.PillMath(term)}" });
-            if (eve.Data.PackRanking.Weighted(term) is { Length: > 0 } weighted)
+            label.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $" '{maas.Data.PackRanking.MatchedOf(term)}' · {maas.Data.PackRanking.PillMath(term)}" });
+            if (maas.Data.PackRanking.Weighted(term) is { Length: > 0 } weighted)
             {
                 label.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " = " });
                 label.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = weighted, FontWeight = Microsoft.UI.Text.FontWeights.Bold });
@@ -116,7 +116,7 @@ internal static class PackedTurnBoxes
                 Opacity = ranking.IsHit(term) ? 1 : 0.6,
                 Child = label,
             };
-            ToolTipService.SetToolTip(pill, eve.Data.PackRanking.PillExplanation(term));
+            ToolTipService.SetToolTip(pill, maas.Data.PackRanking.PillExplanation(term));
             if (found.Length > 0)
             {
                 pills.Add((found, pill));
@@ -140,16 +140,16 @@ internal static class PackedTurnBoxes
 
     private static string LaneGlyph(string lane) => lane switch
     {
-        eve.Data.TranscriptLanes.Prompt => "\uE77B",
-        eve.Data.TranscriptLanes.Response => "\uE8BD",
-        eve.Data.TranscriptLanes.PromptSummary or eve.Data.TranscriptLanes.ResponseSummary => "\uE8A5",
+        maas.Data.TranscriptLanes.Prompt => "\uE77B",
+        maas.Data.TranscriptLanes.Response => "\uE8BD",
+        maas.Data.TranscriptLanes.PromptSummary or maas.Data.TranscriptLanes.ResponseSummary => "\uE8A5",
         _ => "\uE7C3",
     };
 
     private static Microsoft.UI.Xaml.Documents.Run Icon(string glyph)
         => new() { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets") };
 
-    public static TextBlock RankingLine(eve.Data.PackRanking ranking, Color text, Color dim)
+    public static TextBlock RankingLine(maas.Data.PackRanking ranking, Color text, Color dim)
     {
         var line = new TextBlock { FontSize = StyleSizes.Hint, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1, VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(text) };
         void Add(string words, bool strong = false, bool faint = false) => line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run
@@ -158,26 +158,26 @@ internal static class PackedTurnBoxes
             FontWeight = strong ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
             Foreground = new SolidColorBrush(faint ? dim : text),
         });
-        Add(eve.Data.PackRanking.ScoreByWord + " ", strong: true);
+        Add(maas.Data.PackRanking.ScoreByWord + " ", strong: true);
         var terms = ranking.Ordered;
         for (int index = 0; index < terms.Count; index++)
         {
             bool hit = ranking.IsHit(terms[index]);
-            Add((index > 0 ? ", " : string.Empty) + eve.Data.PackRanking.TermText(terms[index]), strong: hit, faint: !hit);
+            Add((index > 0 ? ", " : string.Empty) + maas.Data.PackRanking.TermText(terms[index]), strong: hit, faint: !hit);
         }
         if (ranking.WordSum is double sum)
         {
-            Add("   " + eve.Data.PackRanking.WordSumName + " ", strong: true);
-            Add(eve.Data.PackRanking.Score(sum));
+            Add("   " + maas.Data.PackRanking.WordSumName + " ", strong: true);
+            Add(maas.Data.PackRanking.Score(sum));
         }
         else
         {
-            Add("   " + eve.Data.PackRanking.Coverage + " ", strong: true);
+            Add("   " + maas.Data.PackRanking.Coverage + " ", strong: true);
             Add(ranking.CoverageText);
-            Add("   " + eve.Data.PackRanking.ScoreBySentence + " ", strong: true);
+            Add("   " + maas.Data.PackRanking.ScoreBySentence + " ", strong: true);
             Add(ranking.SentenceText);
         }
-        ToolTipService.SetToolTip(line, ranking.Text + " · bar " + eve.Data.PackRanking.Score(ranking.Bar) + "\n" + string.Join("\n", ranking.Ordered.Select(term => eve.Data.PackRanking.ShareText(term) + ", found by " + term.Match)));
+        ToolTipService.SetToolTip(line, ranking.Text + " · bar " + maas.Data.PackRanking.Score(ranking.Bar) + "\n" + string.Join("\n", ranking.Ordered.Select(term => maas.Data.PackRanking.ShareText(term) + ", found by " + term.Match)));
         return line;
     }
 

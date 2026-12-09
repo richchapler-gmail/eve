@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve;
+namespace maas;
 
 // Which benchmark sets are loaded into Data Explorer, read in one place and kept, and the one dropdown that offers them, on Questions, Question Sets
 // and the evaluation editor alike: every set under its benchmark's heading, only a loaded one chosen.

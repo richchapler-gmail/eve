@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Providers
+namespace maas.Providers
 {
     public interface IAiProvider
     {

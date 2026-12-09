@@ -11,11 +11,11 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using ConversationTurn = eve.Providers.ConversationTurn;
-using ThreadModes = eve.Providers.ThreadModes;
+using maas.Data;
+using ConversationTurn = maas.Providers.ConversationTurn;
+using ThreadModes = maas.Providers.ThreadModes;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // The fnGenerate call: Anthropic's Messages API called directly with an API key, one request, no retry and no context assembly beyond the thread the caller sends.
 // The one door every model call goes through: eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries.
@@ -455,7 +455,7 @@ public static partial class GenerateModelCall
     }
 
     // One Costs row, sent through the Event Hub and typed by fnRouteCosts, so a call's charge is never a command Data Explorer can throttle.
-    public static eve.Data.CostCapture BuildCostRecord(
+    public static maas.Data.CostCapture BuildCostRecord(
         string timestamp,
         string callId,
         string? caller,
@@ -466,7 +466,7 @@ public static partial class GenerateModelCall
     {
         usage ??= new JsonObject();
         UtcLiteral(timestamp);
-        return new eve.Data.CostCapture(
+        return new maas.Data.CostCapture(
             DateTimeOffset.Parse(timestamp, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal),
             callId,
             caller ?? string.Empty,

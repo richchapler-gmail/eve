@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The costs and trial pipelines as Azure Data Factory definitions, built apart from the deploy step so tests can drive them without a factory.
 // Observe is handed what the factory returned, never what was sent, so the check and the thing checked stay independent.

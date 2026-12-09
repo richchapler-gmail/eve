@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
 
-namespace eve.Azure;
+namespace maas.Azure;
 
 // Who is signed in, as the header's upper right shows it: the name and photo Microsoft Graph holds for the person.
 public sealed record SignedInPerson(string DisplayName, string? Email, byte[]? Photo)

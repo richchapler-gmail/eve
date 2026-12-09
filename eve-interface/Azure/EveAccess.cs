@@ -2,9 +2,9 @@
 using System.Collections.Generic;
 using System.Linq;
 
-using eve.Deploy;
+using maas.Deploy;
 
-namespace eve.Azure;
+namespace maas.Azure;
 
 public enum EveAccessLevel
 {

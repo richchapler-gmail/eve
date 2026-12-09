@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using eve.Data;
+using maas.Data;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // What each table and function in Eve's Azure Data Explorer database is, and the commands that make it, one Deploy row apiece.
 // eve-documentation/DECISIONS.md#decision-every-table-in-data-explorer-is-its-own-deploy-row

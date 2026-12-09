@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One prompt word's best score against one chunk: against the chunk's whole vector, or against a noun or place the chunk says.
 public sealed record ChunkTerm(string Noun, double Similarity, string Matched);

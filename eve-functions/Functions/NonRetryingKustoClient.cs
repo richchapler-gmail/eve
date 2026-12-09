@@ -9,9 +9,9 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // Azure Data Explorer's REST routes as the function app's managed identity, sending each request exactly once.
 // KustoStore retries, and a retried .set-or-append can write a Costs or HeuristicScores row twice: eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries.

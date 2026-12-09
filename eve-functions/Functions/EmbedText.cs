@@ -12,7 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // One text's vector, or none and the reason.
 public sealed record TextEmbedding(List<double>? Vector, string Refusal);

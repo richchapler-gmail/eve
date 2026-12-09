@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.UI.Xaml;
-using eve.Data;
-using eve.Deploy;
+using maas.Data;
+using maas.Deploy;
 
-namespace eve;
+namespace maas;
 
 // One catalog model as Configure's Models group draws it: which model, who sells it, its four editable prices, and the minutiae behind Details.
 public sealed class ModelRateCard

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Where a remembered turn came from: the channel, who said it, and, for a test's turn, the trial, case and step that planted it.
 // Nodes and Edges carry the turn as TranscriptId, so a node or an edge reaches this by that join: eve-documentation/DECISIONS.md#decision-memory-records-which-test-and-user-made-it

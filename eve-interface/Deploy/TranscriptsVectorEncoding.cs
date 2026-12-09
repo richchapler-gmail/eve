@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
-using eve.Data;
+using maas.Data;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The Transcripts vector columns stored at 16-bit precision, a quarter of the default, which vector recall scans on every prompt.
 // eve-documentation/DECISIONS.md#decision-transcripts-vectors-are-stored-as-vector16

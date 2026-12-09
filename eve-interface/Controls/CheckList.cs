@@ -4,7 +4,7 @@ using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // Check boxes over a set of values: in a drop-down with All, None and a search once the list is long, as Graph's node and edge types are, or laid
 // open in a pane under a heading that checks them all, as Words' filters are. The caller owns the set; the boxes start as the set holds them.

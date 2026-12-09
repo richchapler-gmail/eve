@@ -1,8 +1,8 @@
-using eve.Data;
-using eve.Providers;
+using maas.Data;
+using maas.Providers;
 using System.Text.RegularExpressions;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Raw is given the bare prompt and makes one stateless call, and nothing it produces re-enters the system.
 // See eve-documentation/DECISIONS.md#decision-the-raw-baseline-is-isolated-in-both-directions.

@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The Key Vault as a permanent resource this engine creates, so it can be declared in the manifest and checked.
 // Every step checks before it acts, and the secret value is never logged, returned or put in a result: only its name, source vault and byte count.

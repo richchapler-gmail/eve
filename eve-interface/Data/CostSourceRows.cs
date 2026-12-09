@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One AzureCosts row: one capture of one UTC day's cost for one resource and meter. The pipeline appends and re-reads a trailing window, so each day reads as the whole of its latest capture.
 public sealed record AzureCostRow(

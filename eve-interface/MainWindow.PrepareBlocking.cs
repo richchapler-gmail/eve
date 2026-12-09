@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Diagnostics;
-using eve.Providers;
+using maas.Data;
+using maas.Diagnostics;
+using maas.Providers;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve;
+namespace maas;
 
 // The desktop's view of Prepare's blocking items: the footer's line while they resolve, and the one door a failed read uses to ask for them again.
 // No popup: the footer says it.

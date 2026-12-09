@@ -10,10 +10,10 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Diagnostics;
-using eve.Providers;
+using maas.Diagnostics;
+using maas.Providers;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One step of preparing a conversation, on Prepare's own clock, which starts when the conversation does.
 public sealed record PrepareConversationStep(

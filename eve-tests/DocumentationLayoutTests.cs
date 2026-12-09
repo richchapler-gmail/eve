@@ -1,6 +1,6 @@
-﻿using eve.Deploy;
+﻿using maas.Deploy;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // A tripwire on eve-documentation, which nothing compiles or references, so a stray file or an emptied record leaves no other trace.
 public sealed class DocumentationLayoutTests

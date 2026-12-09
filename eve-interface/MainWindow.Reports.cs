@@ -5,11 +5,11 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve;
+namespace maas;
 
 // Results reports on Trials: a finished run's report and its evaluation's are written to Reports once, and Copy report and Save report hand either
 // out whole.
@@ -22,7 +22,7 @@ public sealed partial class MainWindow
     private bool _reportsUnreadableSaid;
 
     private static ReportRunSource ReportSourceOf(AuthorRun run)
-        => new(run.Run, run.Questions, run.Spent, run.Record, run.Steps ?? new Dictionary<string, eve.Data.TrialStepRow[]>(StringComparer.Ordinal));
+        => new(run.Run, run.Questions, run.Spent, run.Record, run.Steps ?? new Dictionary<string, maas.Data.TrialStepRow[]>(StringComparer.Ordinal));
 
     private ResultsReport RunReportOf(EvaluationCard card, AuthorRun run)
         => BuildReport.ForRun(card.Evaluation, ReportSourceOf(run), BuildReport.NewReportId(), DateTimeOffset.UtcNow, SignedInAuthor(), EvaluationsEveBuild());

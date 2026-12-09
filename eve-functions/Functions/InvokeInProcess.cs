@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // The clients' HTTP calls answered inside this function app by the same entry points the routes call, with the same envelope.
 // run_turn drives the desktop's EnrichClient, GenerateClient and TranscribeClient through this, so their parsing is the one the channels use.

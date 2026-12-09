@@ -1,6 +1,6 @@
 using System;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Whose memory a desktop turn reads and writes: the signed-in person, or a Test User who is new each time and starts with no memory.
 // eve-documentation/DECISIONS.md#decision-memory-is-recalled-by-user

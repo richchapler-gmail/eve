@@ -5,11 +5,11 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using ThreadModes = eve.Providers.ThreadModes;
-using TranscribeOutcome = eve.Providers.TranscribeOutcome;
+using maas.Data;
+using ThreadModes = maas.Providers.ThreadModes;
+using TranscribeOutcome = maas.Providers.TranscribeOutcome;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // Where load_history got to: how many exchanges are in Transcripts, of how many, the last one's turn id, and why it stopped if it failed.
 // Waiting is a kept history every exchange of which was sent but not all of which has landed, so the copy waits for the next call.

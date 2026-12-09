@@ -10,10 +10,10 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using eve.Azure;
-using eve.Diagnostics;
+using maas.Azure;
+using maas.Diagnostics;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Read path for Analyze, shaped like DataExplorerCostStore because it is the same transport.
 // It is read-only and costs nothing: no model is called, here or in Data Explorer.

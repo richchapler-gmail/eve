@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // The text of the Costs and Rates reads and the names of the tables they read, apart from the store so the query can be asserted against the schema without sending it.
 // See eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.

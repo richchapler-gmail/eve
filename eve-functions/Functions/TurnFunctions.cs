@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // run_turn's HTTP entry point, on the invoke pattern and the Functions.Invoke check every other item uses.
 // eve-documentation/DECISIONS.md#decision-run-turn-is-the-shared-turn

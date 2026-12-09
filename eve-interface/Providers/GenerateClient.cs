@@ -8,12 +8,12 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
-using eve.Diagnostics;
+using maas.Data;
+using maas.Diagnostics;
 
-using static eve.Providers.JsonFields;
+using static maas.Providers.JsonFields;
 
-namespace eve.Providers;
+namespace maas.Providers;
 
 // One model call through fnGenerate in the function app: see eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries.
 public sealed class GenerateClient

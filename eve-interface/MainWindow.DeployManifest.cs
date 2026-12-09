@@ -1,10 +1,10 @@
 using System;
-using eve.Deploy;
+using maas.Deploy;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
-namespace eve;
+namespace maas;
 
 // The Manifest button opens deploy-manifest.json as it is on disk, so what the Deploy tab is built from can be read whole.
 public sealed partial class MainWindow

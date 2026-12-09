@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 
-namespace eve.Functions;
+namespace maas.Functions;
 
 // get_citation, Eve MCP's tool for the exact exchange behind a memory, on demand: the caller's own turns alone, the user named by NameAskingUser
 // from the token, never by the body.

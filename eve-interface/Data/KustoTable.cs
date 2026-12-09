@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Reads a Kusto v2 response into rows that outlive the JsonDocument, by cloning each element so it is detached from the pooled buffer.
 // There is one reader, so every caller gets detached rows.

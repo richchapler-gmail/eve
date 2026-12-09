@@ -1,10 +1,10 @@
 using System;
 using System.Threading.Tasks;
 using Azure;
-using eve.Diagnostics;
+using maas.Diagnostics;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Holds "it is not there" apart from "I was not allowed to look": eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
 internal readonly record struct DeployProbeRead<T>

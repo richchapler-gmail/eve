@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Text.Json;
-using eve.Data;
-using eve.Providers;
-using eve.Deploy;
+using maas.Data;
+using maas.Providers;
+using maas.Deploy;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 [CollectionDefinition(nameof(GraphBrowserCollection), DisableParallelization = true)]
 public sealed class GraphBrowserCollection { }

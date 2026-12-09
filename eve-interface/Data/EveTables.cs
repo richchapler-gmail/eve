@@ -1,4 +1,4 @@
-﻿namespace eve.Data;
+﻿namespace maas.Data;
 
 using System;
 using System.Collections.Generic;

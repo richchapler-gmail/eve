@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // One display clock for the desktop: Kusto values stay UTC, and only the last-inch
 // rendering moves them into the zone the owner chose on Configure.

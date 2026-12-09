@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // What the application registration must expose for the function app to accept a caller; it holds no secret.
 // Graph's application object replaces api and appRoles whole, so a patch carries what is already there.
@@ -23,9 +23,9 @@ public static class ApplicationApiExposure
     public static string IdentifierUri(string clientId) => $"api://{clientId}";
 
     // Fixed per registration, so a re-run writes the same ids and never a second scope or role.
-    public static string ScopeId(string clientId) => DeployArm.DeterministicGuid($"{clientId}|scope|{eve.Providers.FunctionAppRoutes.UserScopeName}");
+    public static string ScopeId(string clientId) => DeployArm.DeterministicGuid($"{clientId}|scope|{maas.Providers.FunctionAppRoutes.UserScopeName}");
 
-    public static string InvokeRoleId(string clientId) => DeployArm.DeterministicGuid($"{clientId}|role|{eve.Providers.FunctionAppRoutes.InvokeRole}");
+    public static string InvokeRoleId(string clientId) => DeployArm.DeterministicGuid($"{clientId}|role|{maas.Providers.FunctionAppRoutes.InvokeRole}");
 
     // Every way the registration falls short, one sentence each; the token version is a manifest setting and reported with the others.
     // Claude sends Eve MCP's address as the resource beside the scope, and Entra refuses the pair unless the address is also one of this registration's identifier URIs (AADSTS9010010).
@@ -39,11 +39,11 @@ public static class ApplicationApiExposure
         if (mcpResourceUri is not null && !IdentifierUris(application).Contains(mcpResourceUri, StringComparer.OrdinalIgnoreCase))
             faults.Add($"it does not expose {mcpResourceUri}, so Entra refuses Claude's sign-in to Eve MCP as a resource that does not match its scope");
 
-        if (!HasValue(Api(application)?["oauth2PermissionScopes"], eve.Providers.FunctionAppRoutes.UserScopeName))
-            faults.Add($"it defines no {eve.Providers.FunctionAppRoutes.UserScopeName} scope, so the desktop cannot call the functions as you");
+        if (!HasValue(Api(application)?["oauth2PermissionScopes"], maas.Providers.FunctionAppRoutes.UserScopeName))
+            faults.Add($"it defines no {maas.Providers.FunctionAppRoutes.UserScopeName} scope, so the desktop cannot call the functions as you");
 
-        if (!HasValue(Node(application, "appRoles"), eve.Providers.FunctionAppRoutes.InvokeRole))
-            faults.Add($"it defines no {eve.Providers.FunctionAppRoutes.InvokeRole} app role, so nobody can be assigned the right to call the functions");
+        if (!HasValue(Node(application, "appRoles"), maas.Providers.FunctionAppRoutes.InvokeRole))
+            faults.Add($"it defines no {maas.Providers.FunctionAppRoutes.InvokeRole} app role, so nobody can be assigned the right to call the functions");
 
         if (!PreAuthorizes(Api(application), ScopeIdIn(Api(application)) ?? ScopeId(clientId)))
             faults.Add($"the desktop's sign-in client {DesktopSignInClientId} is not pre-authorized for the scope, so calling as you asks for a consent your tenant may refuse");
@@ -124,12 +124,12 @@ public static class ApplicationApiExposure
 
         var roles = Node(application, "appRoles") as JsonArray ?? new JsonArray();
 
-        if (!HasValue(roles, eve.Providers.FunctionAppRoutes.InvokeRole))
+        if (!HasValue(roles, maas.Providers.FunctionAppRoutes.InvokeRole))
         {
             roles.Add(new JsonObject
             {
                 ["id"] = InvokeRoleId(clientId),
-                ["value"] = eve.Providers.FunctionAppRoutes.InvokeRole,
+                ["value"] = maas.Providers.FunctionAppRoutes.InvokeRole,
                 ["displayName"] = "Invoke Eve's functions",
                 ["description"] = "Call fnGenerate, fnEnrich, Learn and Transcribe in the function app.",
                 ["allowedMemberTypes"] = new JsonArray("User", "Application"),
@@ -173,7 +173,7 @@ public static class ApplicationApiExposure
     private static JsonObject UserScope(string clientId) => new()
     {
         ["id"] = ScopeId(clientId),
-        ["value"] = eve.Providers.FunctionAppRoutes.UserScopeName,
+        ["value"] = maas.Providers.FunctionAppRoutes.UserScopeName,
         ["type"] = "User",
         ["isEnabled"] = true,
         ["adminConsentDisplayName"] = "Call Eve's functions as you",
@@ -215,7 +215,7 @@ public static class ApplicationApiExposure
     private static string? ScopeIdIn(JsonObject? api)
         => (api?["oauth2PermissionScopes"] as JsonArray)?
             .OfType<JsonObject>()
-            .FirstOrDefault(scope => (string?)scope["value"] == eve.Providers.FunctionAppRoutes.UserScopeName)?["id"]?.GetValue<string>();
+            .FirstOrDefault(scope => (string?)scope["value"] == maas.Providers.FunctionAppRoutes.UserScopeName)?["id"]?.GetValue<string>();
 
     private static bool PreAuthorizes(JsonObject? api, string scopeId)
         => (api?["preAuthorizedApplications"] as JsonArray)?

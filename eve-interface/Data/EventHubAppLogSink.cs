@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Diagnostics;
+using maas.Diagnostics;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Narration, onto the records Event Hub, so the call handler reaches Logs with the credential it already holds.
 // One event per line, batched into one send; a failed write throws so AppLog leaves the batch pending and retries.

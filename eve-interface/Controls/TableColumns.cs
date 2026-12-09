@@ -1,9 +1,9 @@
-using eve.Data;
+using maas.Data;
 using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A grid given its columns as one string, controls:TableColumns.Widths="190,80,*", so a table's heading and each of its rows are laid out from
 // the same written widths, kept once as a resource, and never drift apart.

@@ -2,11 +2,11 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using eve.Data;
-using eve.Providers;
+using maas.Data;
+using maas.Providers;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // The prefixes and region every resource name is composed from, as appsettings.json spells them; nullable because
 // the file may omit any, and what an omission means is decided once in DeployContextBuilder.

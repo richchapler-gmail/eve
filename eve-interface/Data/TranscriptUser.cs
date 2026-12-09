@@ -1,4 +1,4 @@
-namespace eve.Data;
+namespace maas.Data;
 
 // Whose a Transcripts row is: the UserId column captured as the row is written, and Payload.UserId only for a row written before that column
 // existed, so a reader filters on the column and parses Payload for the old rows alone. eve-documentation/DECISIONS.md#decision-a-turn-records-the-turn-before-it

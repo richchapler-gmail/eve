@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 public enum DeployRowState
 {

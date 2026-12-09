@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // Two decimals once there is a cent to show, then only as many as it takes to show something, to a ceiling of eight places.
 // Always invariant culture because the rates are USD, and only ever handed an amount that is known.

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 
-namespace eve.Controls;
+namespace maas.Controls;
 
 // A row a page's check box picks, so one bar of buttons at the top acts on the rows checked, as Deploy does.
 public interface ICheckableRow : INotifyPropertyChanged

@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Azure.ResourceManager.Resources;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Ensures a resource provider is registered before a step creates something in it, and waits for Registered because a create issued while Registering fails intermittently.
 // Silent on the common path where everything is already registered; it narrates only when it actually registers something.

@@ -4,14 +4,14 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using eve.Data;
+using maas.Data;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace eve;
+namespace maas;
 
 // A question, drawn one way wherever it appears: Questions, a challenge's evidence and each trial pass it its number and what it opens to first,
 // and get back the line, its badge, every memory's results and its sessions and graph.

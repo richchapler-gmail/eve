@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // Every table's and function's commands as one database script, applied by ARM in one call, so the cluster runs them in order itself and Deploy
 // sends no command at a time to throttle. eve-documentation/DECISIONS.md#decision-the-database-schema-is-one-arm-script

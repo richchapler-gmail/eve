@@ -14,13 +14,13 @@ using Azure.ResourceManager.AppService;
 using Azure.ResourceManager;
 using Azure;
 using Xunit;
-using eve.Data;
-using eve.Diagnostics;
-using eve.Providers;
-using eve.Deploy;
-using eve;
+using maas.Data;
+using maas.Diagnostics;
+using maas.Providers;
+using maas.Deploy;
+using maas;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Exercises probe retries, deployment startup decisions and failure reporting.
 public class ConnectionAndProbeGuardTests
@@ -412,24 +412,24 @@ public class ProbeAbsenceVersusRefusalTests
     [Fact]
     public void ProbeProgressDoesNotInheritThePreviousDeployFailureLevel()
     {
-        var log = new eve.Diagnostics.AppLog();
-        var entries = new System.Collections.Generic.List<eve.Diagnostics.LogEntry>();
+        var log = new maas.Diagnostics.AppLog();
+        var entries = new System.Collections.Generic.List<maas.Diagnostics.LogEntry>();
         log.EntryAdded += (_, entry) => entries.Add(entry);
         DeployProbe.Narrate(log, "saved rule matches", DeployStepPresence.NotProven("awaiting runs").Showing(
             "GET definition", "Saved definition matches"), priorDeployFailed: true);
-        Assert.All(entries, entry => Assert.Equal(eve.Data.LogLevels.Info, entry.Level));
+        Assert.All(entries, entry => Assert.Equal(maas.Data.LogLevels.Info, entry.Level));
     }
 
     // A failed readback's summary is an Error and its request an Info, so Logs' error filter shows the finding without the request noise.
     [Fact]
     public void ProbeFailureSummaryIsErrorButItsRequestIsInfo()
     {
-        var log = new eve.Diagnostics.AppLog();
-        var entries = new System.Collections.Generic.List<eve.Diagnostics.LogEntry>();
+        var log = new maas.Diagnostics.AppLog();
+        var entries = new System.Collections.Generic.List<maas.Diagnostics.LogEntry>();
         log.EntryAdded += (_, entry) => entries.Add(entry);
         DeployProbe.Narrate(log, "table missing", DeployStepPresence.Missing("nodes").Showing("GET tables"), priorDeployFailed: false);
-        Assert.Equal(eve.Data.LogLevels.Error, entries[0].Level);
-        Assert.Equal(eve.Data.LogLevels.Info, entries[1].Level);
+        Assert.Equal(maas.Data.LogLevels.Error, entries[0].Level);
+        Assert.Equal(maas.Data.LogLevels.Info, entries[1].Level);
     }
 
     // GuardAsync has to classify what it catches, because a refusal reported as Unknown would still hide the access problem.
@@ -646,12 +646,12 @@ public sealed class StaleConnectionCheckTests
         Assert.Contains(PermanentResourceCheck.DifferMarker, differs, StringComparison.Ordinal);
         Assert.Contains(PermanentResourceCheck.MatchMarker, matches, StringComparison.Ordinal);
 
-        var log = new eve.Diagnostics.AppLog();
-        var entries = new List<eve.Diagnostics.LogEntry>();
+        var log = new maas.Diagnostics.AppLog();
+        var entries = new List<maas.Diagnostics.LogEntry>();
         log.EntryAdded += (_, entry) => entries.Add(entry);
         DeployProbe.Narrate(log, "connection differs", DeployStepPresence.Differs("connection").Showing(matches, differs), priorDeployFailed: true);
-        Assert.Equal(eve.Data.LogLevels.Error, entries[0].Level);
-        Assert.All(entries.Skip(1), entry => Assert.Equal(eve.Data.LogLevels.Info, entry.Level));
+        Assert.Equal(maas.Data.LogLevels.Error, entries[0].Level);
+        Assert.All(entries.Skip(1), entry => Assert.Equal(maas.Data.LogLevels.Info, entry.Level));
     }
 }
 

@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // A deployment grant is its own step so a failed role assignment cannot hide behind a green resource row.
 // Rows are per grantee-purpose, and Optional changes whether the step fails, not whether the grant is reported.

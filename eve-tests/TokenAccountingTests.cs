@@ -1,6 +1,6 @@
-using eve.Data;
+using maas.Data;
 
-namespace eve.Tests;
+namespace maas.Tests;
 
 // Guards runtime token accounting: model calls are charged to their own ledger and totals retain the usage breakdown.
 public sealed class TokenAccountingTests

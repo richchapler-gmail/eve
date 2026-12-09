@@ -1,6 +1,6 @@
 ﻿using System.Collections.Generic;
 
-namespace eve.Data;
+namespace maas.Data;
 
 // LogTypes has its own file so each component that writes a line can link it without pulling in the graph types; the names are the diagram's.
 // Every component that writes a line has one, and nothing dispatches on them in a switch, so a new component costs one string and one FilterValues entry.

@@ -11,7 +11,7 @@ using Azure.ResourceManager.CognitiveServices.Models;
 using Azure.ResourceManager.Resources;
 
 
-namespace eve.Deploy;
+namespace maas.Deploy;
 
 // One model deployment on the permanent Foundry account, configured by foundryModelDeployments, with one step per model so each can be deployed or retried alone.
 // The version is resolved once at first create and preserved after; see ResolveVersionAsync.
