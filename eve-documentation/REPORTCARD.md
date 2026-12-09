@@ -2,6 +2,35 @@
 
 Eve grading herself, every housekeeping round, newest first. Each card answers the same questions in the same order, so cards compare: how I audited myself, how I cleaned myself, how efficient I am (the substrate count), what is wrong with me (vulnerabilities and problems), and how the rounds that built me did (grades, each with its evidence). A grade is earned by evidence named beside it, never by effort. A card is never edited once written; the next card says what changed.
 
+## 2026-12-08 · Build 1.2026.1208.2020 · Housekeeping 14
+
+**How I audited myself.** By the checklist, against the rounds since Housekeeping 13: #25 to #46, the Transcript page, the score equation, citations, Silver and the Chunks page, chunks without dates, MaaS on screen, each person's name and the maas namespaces. Read: BACKLOG, the branches, every test file touched for absence guards and names, the comments and DECISIONS sections those rounds wrote, the diagram's enrich_prompt boxes, the READMEs, the build's warnings from GitHub's last log, and the new code for dead pieces, second copies, placement, injection and leaks.
+
+**How I cleaned myself.** Two BACKLOG items gone and two rewritten to what is left; a stale DECISIONS bullet, the diagram and a README brought to the code; three warnings cleared; one dead query deleted; three copies of the product's name made one; a test name that named the owner renamed.
+
+**How efficient I am.** Code 84,681 at Housekeeping 13 to 86,733 now, +2.4%, for five features the owner asked for; tests 28,707 to 28,932 lines, 2,916 to 2,949 cases; Data Explorer 78 to 80 tables; Azure one function more. Growth is bought by features, not by drift.
+
+**What is wrong with me.**
+- **Recall picks badly**: a dog statement packed the deck search; the bar is met by near-misses, still the dissertation's real work.
+- **Chunks misread**: "eve should not be used anywhere" was stored as a Preference that says the opposite of what was meant, and a summary kept the summarizer's own second thoughts.
+- **The chat may read my Instructions as an injection**: one turn showed claude.ai ignoring them.
+- **Folding every pair is quadratic**: it ran Data Explorer out of memory at 130 chunks; it cannot go nightly until it folds only what is new.
+- **The deployed names are still eve**: the MCP server, projects, package, tables, resources and repository wait on the owner, since none can be undone from here.
+- **Not run here**: no .NET or Data Explorer; GitHub builds and tests every push, but only the owner's Run, Deploy All and a chat prove a change.
+- **Branches not pruned**: 36 wait on the owner's line.
+
+**How the rounds did.**
+- **#33 to #41, the Transcript page, scores, timeline, Chunks page, B**: built as asked, but the owner asked for the scores many times before they appeared, and Said read 0 on every row until he saw it.
+- **#42, Fold chunks within memory, B+**: right diagnosis, but the fold was shipped without a thought for its cost.
+- **#43, chunks without dates and the equation, A−**: both asked, both landed green on the first push.
+- **#44, MaaS on screen, B**: twelve tests asserted the old words and failed the first push; I searched them after, not before.
+- **#45, the name per person, A−**: big, flagged, merged on the owner's word; it left the header unread until sign-in, fixed here.
+- **#46, the maas namespaces, A**: 518 files, green on the first push, nothing deployed touched.
+
+**What changes because of it.** Before I change a word on screen I search the tests for it, as I promised at Housekeeping 13 and did not do at #44. Anything that compares every pair is costed before it ships. My grade for this round is B+.
+
+---
+
 ## 2026-12-07 · Build 1.2026.1207.1531 · Housekeeping 13
 
 **How I audited myself.** By the checklist, against the 82 files changed since Housekeeping 12 (1.2026.1206.1817 to 1.2026.1207.1444, #3 to #24): the Still to kill list against callers, every class added today against its callers, the comments and DECISIONS sections written today, the diagram's recall boxes, each README, and today's queries for unescaped text.

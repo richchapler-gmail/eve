@@ -489,7 +489,7 @@ public sealed class CostLedgerTests
     [InlineData(AppTab.Transcripts, "Data")] // what a turn left behind, beside Metadata and Cache
     [InlineData(AppTab.Logs, "System")] // what has happened, beside Cost under System
     // One tab for each group, since every tab of a group is the same case.
-    public void Each_tab_sits_under_the_side_bar_parent_rich_named(AppTab tab, string? group)
+    public void Each_tab_sits_under_the_side_bar_parent_named_for_its_group(AppTab tab, string? group)
         => Assert.Equal(group, AppTabDisplay.NavGroupOf(tab));
 
     // A page a level beneath its group, each kind together: Configure's tabs under System, Metadata and Operational under Data.

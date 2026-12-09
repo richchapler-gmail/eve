@@ -87,9 +87,14 @@ public sealed partial class MainWindow
         }
         ShowAssistantName();
         var user = CurrentActingUser();
+        if (_graphStore is not { } store)
+        {
+            _log.Warn($"Assistant Name: not kept for {user.DisplayName}, Data Explorer is not ready");
+            return;
+        }
         try
         {
-            await _graphStore.ExecuteCommandAsync(
+            await store.ExecuteCommandAsync(
                 AssistantNames.AppendCommand(user.RecordedUserId, ConfigureSettings.AssistantName, SignedInAuthor(), DateTimeOffset.UtcNow),
                 System.Threading.CancellationToken.None).ConfigureAwait(true);
             _log.Info($"Assistant Name: {user.DisplayName}'s assistant is {ConfigureSettings.AssistantName}");
@@ -105,9 +110,11 @@ public sealed partial class MainWindow
     // The acting person's name read back from Data Explorer, so the header shows what their chats answer to; a failed read keeps this computer's.
     private async System.Threading.Tasks.Task ReadAssistantNameAsync()
     {
+        if (_graphStore is not { } store)
+            return;
         try
         {
-            var rows = KustoTable.Read(await _graphStore.QueryAsync(AssistantNames.LatestQuery(CurrentActingUser().RecordedUserId), System.Threading.CancellationToken.None).ConfigureAwait(true));
+            var rows = KustoTable.Read(await store.QueryAsync(AssistantNames.LatestQuery(CurrentActingUser().RecordedUserId), System.Threading.CancellationToken.None).ConfigureAwait(true));
             ConfigureSettings.SaveAssistantName(AssistantNames.Chosen(rows.Select(row => row.Text("Name") ?? string.Empty)));
             ShowAssistantName();
         }

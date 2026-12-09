@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-08 · Build 1.2026.1208.2020 · Housekeeping 14
+
+Substrate before and after are in BACKLOG; code grew 2.4% since Housekeeping 13 for the Chunks page, citations, Silver, the score equation and the name, and the round itself moved it by 6 lines. BACKLOG: the assistant's name in what she writes and the nightly Sleep item left, done or overtaken by fold only what is new; the MaaS item and the Chunks page item rewritten to what is left. Branches: 36 old dated branches, all merged, wait on the owner's line, since deleting is refused from here. Tests: no absence guard due; a test named for the owner renamed; the CS0219 warning in GraphSchemaTests and the two CS8602 in MainWindow.Configure cleared. A DECISIONS bullet that still told the summarizer to date chunks rewritten; the diagram's get_instructions and Data Explorer boxes name AssistantNames; eve-interface's README names Chunks and the plainer Governance. ChunkFolding.SilverCountQuery, called by nothing since Governance lost its counts, deleted; MaaS and its 24-character limit written once, in AssistantNames, where three copies stood. The header now reads the acting person's name once Data Explorer is connected, which #45 left to sign-in alone. Tests 2,949.
+Substrate: Code 86,727 to 86,733 lines, tests 28,933 to 28,932, Azure and Data Explorer unchanged.
+
 ### 2026-12-08 · Build 1.2026.1208.2011 · The code's namespaces are maas
 
 Every C# namespace, using, qualified name and XAML class is maas where it was eve, in 518 files, and both projects' RootNamespace follows, so the code names the product as the standard does, lowercase. Nothing deployed or stored changes: embedded resources keep their logical names, assemblies and projects keep their names, functions keep their routes, and stored values such as an Author of eve stay. Tests 2,949, unchanged but for test names now read as maas.Tests.
