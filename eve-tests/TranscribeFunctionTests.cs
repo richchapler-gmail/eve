@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using System.Text.Json.Nodes;
 using maas.Functions;
 
@@ -65,23 +65,24 @@ public sealed class TranscribeFunctionTests
         Assert.True(result["totalMs"]!.GetValue<long>() >= 0);
     }
 
-    // The response and the prompt are embedded by Foundry directly, one call each, as the app's identity, and Data Explorer is not asked.
+    // The prompt is embedded by Foundry directly as the app's identity and the Response is not, since it is read through its summary and chunks.
     [Fact]
-    public async Task The_response_is_embedded_by_embed_text_before_the_row_is_sent()
+    public async Task The_prompt_is_embedded_and_the_response_is_not()
     {
         var host = Host();
 
         var result = await host.EntryPoints.EmbedTurnAsync(Wire(ATurn()), null, CancellationToken.None);
 
         var row = JsonNode.Parse(host.Sent[0])!;
-        Assert.Equal(Vector, row["ResponseEmbedding"]!.AsArray().Select(value => value!.GetValue<double>()));
-        Assert.Equal("""{"embedded":true,"dimensions":3}""", result["responseEmbedding"]!.ToJsonString());
-        Assert.Equal("Harold.", host.Foundry.Inputs.First());
+        Assert.Null(row["ResponseEmbedding"]);
+        Assert.Equal(Vector, row["PromptEmbedding"]!.AsArray().Select(value => value!.GetValue<double>()));
+        Assert.False(result["responseEmbedding"]!["embedded"]!.GetValue<bool>());
+        Assert.DoesNotContain("Harold.", host.Foundry.Inputs);
         Assert.All(host.Foundry.Sent, sent => Assert.Equal("Bearer token-for-" + EmbedText.Scope, sent.Headers["Authorization"]));
         Assert.Empty(host.Kusto.Sent);
     }
 
-    // A response Foundry gives no vector for is still recorded, and says why it has no vector.
+    // A prompt Foundry gives no vector for is still recorded, and says why it has no vector.
     [Fact]
     public async Task A_text_with_no_vector_still_records_the_turn_and_says_why()
     {
@@ -90,8 +91,8 @@ public sealed class TranscribeFunctionTests
         var result = await host.EntryPoints.EmbedTurnAsync(Wire(ATurn()), null, CancellationToken.None);
 
         Assert.True(result["ok"]!.GetValue<bool>());
-        Assert.Null(JsonNode.Parse(host.Sent[0])!["ResponseEmbedding"]);
-        Assert.Equal("""{"embedded":false,"error":"Foundry returned no vector for this text"}""", result["responseEmbedding"]!.ToJsonString());
+        Assert.Null(JsonNode.Parse(host.Sent[0])!["PromptEmbedding"]);
+        Assert.Equal("""{"embedded":false,"error":"Foundry returned no vector for this text"}""", result["promptEmbedding"]!.ToJsonString());
     }
 
     // A refused embedding is reported and the turn still sent, so an embedding outage never loses a turn.
@@ -104,7 +105,7 @@ public sealed class TranscribeFunctionTests
 
         Assert.True(result["ok"]!.GetValue<bool>());
         Assert.Single(NotLogs(host.Sent));
-        Assert.Equal("Foundry answered 403: Principal is not authorized", result["responseEmbedding"]!["error"]!.GetValue<string>());
+        Assert.Equal("Foundry answered 403: Principal is not authorized", result["promptEmbedding"]!["error"]!.GetValue<string>());
     }
 
     // A refused send is reported as the send step with the turn's id, so a lost turn can be found and sent again.
@@ -120,7 +121,7 @@ public sealed class TranscribeFunctionTests
         Assert.Equal("InvalidOperationException: send refused", result["failure"]!["message"]!.GetValue<string>());
         Assert.Equal("d0881f", result["turnId"]!.GetValue<string>());
         Assert.True(result["bytes"]!.GetValue<int>() > 0);
-        Assert.True(result["responseEmbedding"]!["embedded"]!.GetValue<bool>());
+        Assert.False(result["responseEmbedding"]!["embedded"]!.GetValue<bool>());
     }
 
     // An MCP client sends what was said and answered and nothing else, and the gateway names its channel: one function records both channels.
@@ -285,7 +286,7 @@ public sealed class TranscribeFunctionTests
         Assert.Equal("4c2b6e1a", row["UserId"]!.GetValue<string>());
         Assert.Equal("claude", row["Payload"]!["Channel"]!.GetValue<string>());
         Assert.NotNull(row["PromptEmbedding"]);
-        Assert.NotNull(row["ResponseEmbedding"]);
+        Assert.Null(row["ResponseEmbedding"]);
     }
 
     // embed_turn asks for each speaker's summary and embeds it beside the words, so recall has four texts to match, and sends each fact of it as a

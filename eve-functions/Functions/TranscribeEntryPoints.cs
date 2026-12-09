@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -208,7 +208,9 @@ public sealed class TranscribeEntryPoints
         long built = clock.ElapsedMilliseconds;
         // Each speaker's summary is asked for and embedded while the raw words are, so it costs the turn no time of its own.
         var summaries = SummarizeAsync(row, cancellationToken);
-        var embedding = await TranscribeTurn.EmbedResponseAsync(row, Embed, cancellationToken).ConfigureAwait(false);
+        // The Response is read through its summary and chunks, never matched whole, so its own vector is not made: one embedding call and a
+        // quarter of the row saved a turn. eve-documentation/DECISIONS.md#decision-the-response-is-read-through-its-summary-and-chunks
+        var embedding = TranscribeTurn.ResponseNotEmbedded();
         long responseEmbedded = clock.ElapsedMilliseconds;
         var promptEmbedding = await TranscribeTurn.EmbedPromptAsync(row, Embed, cancellationToken).ConfigureAwait(false);
         long promptEmbedded = clock.ElapsedMilliseconds;

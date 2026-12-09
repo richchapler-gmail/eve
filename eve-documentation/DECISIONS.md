@@ -4382,6 +4382,10 @@ Silver chunks are made by `{prefix}pipeline_fold` in the Data Factory, run hourl
 
 What breaks if undone: rebuilding Silver whole each run costs every chunk against every other, which grows without bound; folding from the desktop leaves Silver unmade while it is closed; two folds at once take in the same Bronze twice, so the pipeline's concurrency is 1. Replacing SilverChunks needs Table Admin, and the grant mechanism grants by database, so the factory holds database admin, more than the one table needs. A purge deletes the Silver rows of the turns it removes; when that removes the newest Folded, Bronze after the new mark is folded again and counted twice. At 3 new Silver chunks an hour, a day brings at most 72; a day with more new facts leaves a backlog that grows.
 
+## decision-the-response-is-read-through-its-summary-and-chunks
+
+embed_turn embeds the Prompt, each side's summary and each chunk, and not the Response: recall reads an answer through what its summary and chunks say, as it reads a whole transcript, never by matching the answer's own words. query_transcript and the recall list score no Response lane. A Response vector cost an embedding call and about a quarter of every Transcripts row on the Event Hub; rows written before 1.2026.1209.1600 keep theirs, unread. Undoing it brings back the call, the weight and a lane that lets a long answer outscore the facts drawn from it.
+
 ## platform-a-function-name-cannot-start-with-an-underscore
 
 The naming standard marked a private function with one underscore and one nothing on MCP touches with two, `__run_turn`. Neither platform takes that: Data Explorer refused `.create-or-alter function __fold_chunks` as not complying with its naming rules, failing the whole schema script and with it Deploy All, and Azure Functions requires a function name to start with a letter. The standard now says so: every name is plain verb_object and starts with a letter, and whether a function is offered on MCP is said in the first words of its docstring or summary comment instead.

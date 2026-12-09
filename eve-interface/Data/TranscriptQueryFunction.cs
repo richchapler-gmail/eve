@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 
 namespace maas.Data;
 
@@ -31,23 +31,23 @@ public static class TranscriptQueryFunction
 
     public static string Body => string.Join("\n",
         "let Vectors = nouns | where isnotempty(Noun) and array_length(Embedding) > 0 | extend Join = 1;",
-        "let Turns = materialize(" + SaidKql("PromptEmbedding, ResponseEmbedding, PromptSummaryEmbedding, ResponseSummaryEmbedding, Answered"),
+        "let Turns = materialize(" + SaidKql("PromptEmbedding, PromptSummaryEmbedding, ResponseSummaryEmbedding, Answered"),
         // A turn Eve could not answer holds no fact, however close its words; a row from before the column is kept.
         "| where isnull(Answered) or Answered == true);",
         "let Sentences = Turns",
-        "| where array_length(PromptEmbedding) > 0 or array_length(ResponseEmbedding) > 0 or array_length(PromptSummaryEmbedding) > 0 or array_length(ResponseSummaryEmbedding) > 0",
+        "| where array_length(PromptEmbedding) > 0 or array_length(PromptSummaryEmbedding) > 0 or array_length(ResponseSummaryEmbedding) > 0",
         "| extend Join = 1",
         "| join kind=inner hint.strategy=broadcast Vectors on Join",
         "| extend PromptSimilarity = iff(array_length(PromptEmbedding) > 0, series_cosine_similarity(PromptEmbedding, Embedding), real(null)),",
-        "    ResponseSimilarity = iff(array_length(ResponseEmbedding) > 0, series_cosine_similarity(ResponseEmbedding, Embedding), real(null)),",
         "    PromptSummarySimilarity = iff(array_length(PromptSummaryEmbedding) > 0, series_cosine_similarity(PromptSummaryEmbedding, Embedding), real(null)),",
         "    ResponseSummarySimilarity = iff(array_length(ResponseSummaryEmbedding) > 0, series_cosine_similarity(ResponseSummaryEmbedding, Embedding), real(null))",
-        // Each lane scored on its own, the Response's weighed, and the best names the lane, so a summary that fits better than the words says so.
+        // Each lane scored on its own, the Response's summary weighed, and the best names the lane; the Response itself has no vector, since
+        // it is read through its summary and chunks: eve-documentation/DECISIONS.md#decision-the-response-is-read-through-its-summary-and-chunks.
         "| extend PromptLane = coalesce(PromptSimilarity, -1.0), PromptSummaryLane = coalesce(PromptSummarySimilarity, -1.0),",
-        "    ResponseLane = iff(isnull(ResponseSimilarity), -1.0, ResponseSimilarity * eveWeight), ResponseSummaryLane = iff(isnull(ResponseSummarySimilarity), -1.0, ResponseSummarySimilarity * eveWeight)",
-        "| extend Similarity = max_of(PromptLane, PromptSummaryLane, ResponseLane, ResponseSummaryLane)",
-        $"| extend Lane = case(Similarity == PromptLane, \"{TranscriptLanes.Prompt}\", Similarity == PromptSummaryLane, \"{TranscriptLanes.PromptSummary}\", Similarity == ResponseLane, \"{TranscriptLanes.Response}\", \"{TranscriptLanes.ResponseSummary}\")",
-        $"| project TurnId, Match = strcat(Kind, \">{SentenceMatch}\"), Noun, Matched = \"\", Lane, Similarity, PromptSimilarity, ResponseSimilarity;",
+        "    ResponseSummaryLane = iff(isnull(ResponseSummarySimilarity), -1.0, ResponseSummarySimilarity * eveWeight)",
+        "| extend Similarity = max_of(PromptLane, PromptSummaryLane, ResponseSummaryLane)",
+        $"| extend Lane = case(Similarity == PromptLane, \"{TranscriptLanes.Prompt}\", Similarity == PromptSummaryLane, \"{TranscriptLanes.PromptSummary}\", \"{TranscriptLanes.ResponseSummary}\")",
+        $"| project TurnId, Match = strcat(Kind, \">{SentenceMatch}\"), Noun, Matched = \"\", Lane, Similarity, PromptSimilarity, ResponseSimilarity = real(null);",
         $"let TurnEntities = materialize({EveTables.TranscriptEntities} | where TranscriptId in ((Turns | project TurnId)) | distinct TranscriptId, Author, Entity, Kind);",
         // Each distinct text is scored once against each prompt term of its kind, then given back to every turn that said it; the join on Kind
         // is the rule that a noun never meets a place.

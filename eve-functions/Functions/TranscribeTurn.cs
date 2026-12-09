@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -242,9 +242,10 @@ public static class TranscribeTurn
     private static JsonNode? Node(JsonObject turn, string name)
         => turn[name] is JsonObject or JsonArray ? turn[name]!.DeepClone() : null;
 
-    // Fills ResponseEmbedding in place and never throws: a turn whose answer could not be embedded is still recorded.
-    public static Task<JsonObject> EmbedResponseAsync(JsonObject row, EmbedTexts embed, CancellationToken cancellationToken)
-        => EmbedAsync(row, "Response", "ResponseEmbedding", "response", timed: true, embed, cancellationToken);
+    // What embed_turn reports for the Response, which it no longer embeds, so the desktop's Deliver line says why rather than nothing.
+    public const string ResponseNotEmbeddedReason = "the response is read through its summary and chunks, so it is not embedded";
+
+    public static JsonObject ResponseNotEmbedded() => new() { ["embedded"] = false, ["reason"] = ResponseNotEmbeddedReason };
 
     // A channel that ran no Enrich sends no prompt vector, and recall searches prompts by vector, so the prompt is embedded here as the response is.
     public static Task<JsonObject> EmbedPromptAsync(JsonObject row, EmbedTexts embed, CancellationToken cancellationToken)
@@ -311,7 +312,8 @@ public static class TranscribeTurn
 
     // The transcribe row's message: every step's time and the row's size, on one line.
     public static string TimingsLine(JsonObject steps, int bytes)
-        => $"Transcribed a turn in {Ms(steps["totalMs"])} ms: build {Ms(steps["buildMs"])} ms, embed response {Ms(steps["embedResponseMs"])} ms, "
+        => $"Transcribed a turn in {Ms(steps["totalMs"])} ms: build {Ms(steps["buildMs"])} ms, "
+            + (Ms(steps["embedResponseMs"]) > 0 ? $"embed response {Ms(steps["embedResponseMs"])} ms, " : string.Empty)
             + $"embed prompt {Ms(steps["embedPromptMs"])} ms, "
             + (steps["summarizeMs"] is not null ? $"summarize and embed summaries {Ms(steps["summarizeMs"])} ms alongside, " : string.Empty)
             + $"send {Ms(steps["sendMs"])} ms ({bytes.ToString("N0", CultureInfo.InvariantCulture)} bytes)";
