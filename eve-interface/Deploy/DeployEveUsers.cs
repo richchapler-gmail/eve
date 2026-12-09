@@ -201,17 +201,26 @@ public sealed class DeployEveUsers : IDeployStep
         return listed.Length == 0 ? "nobody named" : string.Join("; ", listed);
     }
 
+    private static readonly TimeSpan SignInReportBudget = TimeSpan.FromSeconds(20);
+
     // Reading sign-ins and policies needs Graph rights the deploy sign-in may not hold; a refusal is said, never fails the row, since the group is already right.
     private static async Task ReportSignInsAsync(string token, IReadOnlyList<string> declared, IDeployStepLog log, CancellationToken cancellationToken)
     {
         foreach (string email in declared)
         {
+            // Entra's sign-in log often takes a minute or more and then answers 429, so it gets a short budget of its own: a report, never the step's wait.
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            budget.CancelAfter(SignInReportBudget);
             try
             {
                 string quoted = email.Replace("'", "''", StringComparison.Ordinal);
                 using var page = await DeployAzureApplicationRegistration.SendAsync(HttpMethod.Get,
-                    $"auditLogs/signIns?$filter=userPrincipalName eq '{quoted}'&$top=1", token, null, cancellationToken);
+                    $"auditLogs/signIns?$filter=userPrincipalName eq '{quoted}'&$top=1", token, null, budget.Token);
                 log.Detail($"{email} last signed in {(page is null ? null : LastSignIn(page.RootElement)) ?? "never, as far as Entra's sign-in log holds"}");
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                log.Detail($"{email}'s sign-ins were not read, since Entra's sign-in log did not answer within {SignInReportBudget.TotalSeconds:0} seconds");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

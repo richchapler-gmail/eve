@@ -4407,3 +4407,7 @@ When a bulk ingest or set-or-append meets Data Explorer's ingestion capacity, wh
 ## platform-a-new-apps-first-authentication-write-adds-an-empty-client-list
 
 The first authsettingsV2 write to a function app that has never had authentication reads back with `defaultAuthorizationPolicy.allowedApplications` set to `[]`, though the body sent names no client applications, and `[]` is the portal's "specific client applications, none listed", which refuses every token. The same write sent a second time reads back without it. The Call Handler step writes at most twice and fails only when the second read-back still differs, so a first Deploy All on bare metal finishes the function app instead of stopping at Call Handler until the next run.
+
+## platform-entras-sign-in-log-answers-slowly-and-then-throttles
+
+Graph's `auditLogs/signIns` can take a minute and more to answer one filtered row, then answer 429, and past HttpClient's 100 seconds the request ends as a cancellation, which a step reads as itself cancelled. Eve Users reads it only to report when each member last signed in, so that read has a 20-second budget of its own and a miss is a line in the log. Graph's shared SendAsync turns any request that runs out of time into a TimeoutException naming the call, so no deploy step reports a slow Graph as "Cancelled" again.
