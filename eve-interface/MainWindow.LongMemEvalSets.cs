@@ -430,8 +430,7 @@ public sealed partial class MainWindow
         decimal? hourly = null;
         try
         {
-            var rate = KustoTable.Read(await kusto.QueryAsync(CostQuery.BuildClusterHourly(EveTables.AzureCosts, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-7))), token)).FirstOrDefault();
-            if (rate is not null)
+            foreach (var rate in KustoTable.Read(await kusto.QueryAsync(CostQuery.BuildClusterHourly(EveTables.AzureCosts, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-7))), token)).Take(1))
                 hourly = rate.Money("HourlyCost");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
