@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1142 · New on Evaluation's bar
+
+Making an evaluation was the selector's first choice, "<New evaluation>", hidden among the evaluations; it is now a New button, first on the page bar's standard buttons, and the selector lists only evaluations (MainWindow.RunReview, MainWindow.EvaluationSelector). The other page's New Evaluation button reads New, the same word. BACKLOG gains four items found on the bare-metal setup today: Words opens on punctuation, a part-loaded set counts as imported, the evaluation editor's Recall row runs off its edge, and Locations' two counts. Deploy All: no. Tests 2,968, unchanged.
+Substrate: Azure and Data Explorer unchanged; code about the same in eve-interface.
+
 ### 2026-12-09 · Build 1.2026.1209.1128 · Eve Users no longer waits on Entra's sign-in log
 
 Deploy All kept stopping at Eve Users with "Cancelled" after 100 seconds, and the MCP server row behind it was not attempted, so the yellow bar kept saying Deploy Pending. The group was right; the step's report of when each member last signed in asks Entra's sign-in log, which took past the request's 100 seconds, and a request that runs out of time ends as a cancellation. That read now has a 20-second budget and a miss is a line in the log (Deploy/DeployEveUsers), and Graph's SendAsync says a timeout as a timeout, naming the call, for every step that uses it (Deploy/DeployAzureApplicationRegistration; DECISIONS platform-entras-sign-in-log-answers-slowly-and-then-throttles). Deploy All: yes, to finish Eve Users and the MCP server row. Tests 2,968, unchanged; the timeout needs a live Graph to show.

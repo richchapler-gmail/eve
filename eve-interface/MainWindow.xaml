@@ -2612,7 +2612,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <!-- The page bar: Refresh and New Evaluation at the left; a problem, when there is one, is on the footer's line. -->
+                <!-- The page bar: Refresh and New at the left; a problem, when there is one, is on the footer's line. -->
                 <Border Grid.Row="0" Style="{StaticResource PageBarFrameStyle}">
                     <controls:PageBar>
                         <Button x:Name="RefreshEvaluationsButton" Style="{StaticResource StandardButtonStyle}" Click="RefreshEvaluationsButton_Click" ToolTipService.ToolTip="Read the evaluations again" AutomationProperties.Name="Refresh">
@@ -2625,7 +2625,7 @@
                                 ToolTipService.ToolTip="Opens one popup: a LongMemEval source and how many questions, or no source for an empty evaluation built in the editor">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <FontIcon Glyph="&#xE710;" FontSize="{StaticResource BodyFontSize}" />
-                                <TextBlock Text="New Evaluation" VerticalAlignment="Center" />
+                                <TextBlock Text="New" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                     </controls:PageBar>

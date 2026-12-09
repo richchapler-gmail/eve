@@ -90,7 +90,7 @@ public sealed partial class MainWindow
         EvaluationDetailPanel.Children.Clear();
         var ordered = OrderedEvaluationCards();
         if (ordered.Count == 0)
-            EvaluationDetailPanel.Children.Add(AuthorText("No evaluation yet; New Evaluation starts one.", StyleSizes.Body, AuthorDetailColor));
+            EvaluationDetailPanel.Children.Add(AuthorText("No evaluation yet; New starts one.", StyleSizes.Body, AuthorDetailColor));
         else
         {
             int pages = (ordered.Count + AuthorPageSize - 1) / AuthorPageSize;
