@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -60,6 +61,8 @@ public sealed partial class MainWindow
         }
         var running = Windows.ApplicationModel.Package.Current.Id.Version;
         string runningText = $"{running.Major}.{running.Minor}.{running.Build}.{running.Revision}";
+        if (look && _lastOffer?.Branch is { Length: > 0 } offeredBranch)
+            _offerTitles = maas.Data.ChangelogTitles.Since(await DesktopPackage.ReadOfferedChangelogAsync(root, offeredBranch, CancellationToken.None), runningText);
         string? testSource = await Task.Run(RunTests.TestedSourceFingerprint);
         string? deploySource = await Task.Run(() => DeploySource.Fingerprint());
         var work = PendingWork.Decide(_lastOffer?.Build, _lastOffer?.Branch, runningText,
@@ -71,8 +74,10 @@ public sealed partial class MainWindow
             _log.Info($"Update: {work.Title.ToLowerInvariant()} {work.Message}" + (work.Kind == PendingKind.Update ? $", from {_lastOffer?.Branch}; build {runningText} is running." : "."), maas.Data.LogTypes.Update);
         _pendingWork = work;
         PendingWorkTitle.Text = work.Title;
-        PendingWorkMessage.Text = work.Message;
-        ToolTipService.SetToolTip(PendingWorkMessage, work.Message);
+        // An update says what it brings, each round's title from the offered CHANGELOG, so pressing it is not a guess.
+        string said = work.Kind == PendingKind.Update && _offerTitles.Count > 0 ? $"{work.Message}: {string.Join(" | ", _offerTitles)}" : work.Message;
+        PendingWorkMessage.Text = said;
+        ToolTipService.SetToolTip(PendingWorkMessage, work.Kind == PendingKind.Update && _offerTitles.Count > 0 ? string.Join("\n", _offerTitles) : work.Message);
         string action = work.Kind == PendingKind.Update && _updatePutOff == work.Message ? PendingWork.UpdateNow : work.Action;
         PendingWorkButton.Content = action;
         AutomationProperties.SetName(PendingWorkButton, action);
@@ -81,6 +86,9 @@ public sealed partial class MainWindow
         CountDownToUpdate(work);
         return work.Kind;
     }
+
+    // The titles of the rounds the offered build brings, newest first, read with each look.
+    private IReadOnlyList<string> _offerTitles = [];
 
     // A newer build installs three minutes after it is offered unless Update Later is pressed; a run in progress holds it until the run ends.
     private void CountDownToUpdate(PendingWork work)

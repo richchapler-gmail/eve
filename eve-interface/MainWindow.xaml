@@ -2784,6 +2784,13 @@
                         AutomationProperties.Name="Collapse the search" ToolTipService.ToolTip="Collapse the search">
                     <FontIcon x:Name="GraphSidePanelGlyph" Glyph="&#xE76C;" FontSize="12" Foreground="{StaticResource NavTextBrush}" />
                 </Button>
+                <!-- Collapsed, the bar still names what it holds, its word turned to run down it; pressed, it expands. A Canvas, since a turned
+                     TextBlock keeps its unturned width in layout and would widen the bar. -->
+                <Canvas x:Name="GraphSidePanelName" Grid.Row="1" Width="20" Visibility="Collapsed" Background="Transparent" Tapped="GraphSidePanelName_Tapped">
+                    <TextBlock Text="Search" Canvas.Left="17" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource NavTextBrush}">
+                        <TextBlock.RenderTransform><RotateTransform Angle="90" /></TextBlock.RenderTransform>
+                    </TextBlock>
+                </Canvas>
                 <ScrollViewer x:Name="GraphSidePanelContent" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="10">
                         <!-- Search, Hops and Go in one box, since they are one question asked of the graph.-->

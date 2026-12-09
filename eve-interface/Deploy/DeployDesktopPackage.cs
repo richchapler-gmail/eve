@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -231,6 +231,32 @@ public static class DesktopPackage
         return exitCode == 0 && UpdateOffer.Read(output) is { } offer
             ? offer
             : new UpdateOffer(null, null, LastLine(output) ?? $"publish-package.ps1 -Check exited with code {exitCode}.");
+    }
+
+    // The offered branch's CHANGELOG as the look just fetched it, without moving the clone; null when git cannot read it.
+    public static async Task<string?> ReadOfferedChangelogAsync(string root, string branch, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo("git", ["-C", root, "show", $"origin/{branch}:eve-documentation/CHANGELOG.md"])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardOutputEncoding = System.Text.Encoding.UTF8
+        };
+        try
+        {
+            using var process = Process.Start(start);
+            if (process is null)
+                return null;
+            string text = await process.StandardOutput.ReadToEndAsync(cancellationToken);
+            await process.WaitForExitAsync(cancellationToken);
+            return process.ExitCode == 0 ? text : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     // publish-package.ps1's lines for a pull it did not make, each said in yellow there and here what Update says instead of "current".

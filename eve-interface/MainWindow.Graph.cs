@@ -727,9 +727,13 @@ public sealed partial class MainWindow
         ShowGraphSidePanel(!collapse);
     }
 
+    private void GraphSidePanelName_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+        => GraphSidePanelButton_Click(sender, e);
+
     private void ShowGraphSidePanel(bool expanded)
     {
         GraphSidePanelContent.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        GraphSidePanelName.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
         GraphSidePanelColumn.Width = expanded ? new GridLength(320) : GridLength.Auto;
         GraphSidePanel.Padding = expanded ? new Thickness(14) : new Thickness(4);
         GraphSidePanelGlyph.Glyph = expanded ? "\uE76C" : "\uE76B";

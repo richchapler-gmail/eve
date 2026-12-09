@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -1203,6 +1203,17 @@ public sealed class DesktopPackageTests
 
 public sealed class DesktopUpdateTests
 {
+    // The Update bar names what an offered build brings: every CHANGELOG title newer than the build running, newest first, and none it already has.
+    [Theory]
+    [InlineData("1.2026.1209.1513", "Sonnet judges|fold_chunks")] // two rounds newer than the one running
+    [InlineData("1.2026.1209.1534", "")] // running the newest: nothing to name
+    [InlineData("not a build", "")] // an unreadable running build names nothing rather than everything
+    public void The_update_bar_names_what_the_offered_build_brings(string running, string expected)
+    {
+        const string changelog = "# Changelog\n\n### 2026-12-09 · Build 1.2026.1209.1534 · Sonnet judges\n\ntext\n\n### 2026-12-09 · Build 1.2026.1209.1528 · fold_chunks\n\n### 2026-12-09 · Build 1.2026.1209.1513 · the fold\n";
+        Assert.Equal(expected, string.Join("|", maas.Data.ChangelogTitles.Since(changelog, running)));
+    }
+
     // The bar says the first thing left, since each needs the one before it: a newer build, then tests not passed on this one, then a deploy.
     [Theory]
     [InlineData("1.2026.1204.1700", "src", "src", true, "pub", "pub", PendingKind.Update, "a newer build, ahead of all else")]
