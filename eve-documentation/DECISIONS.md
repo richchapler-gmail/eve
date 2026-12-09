@@ -4394,3 +4394,7 @@ Folding paired every person's Bronze chunks with each other carrying both 3,072-
 ## decision-a-chunk-holds-no-date
 
 A chunk's words hold no date unless the text named one; the day it was said is its Created, kept beside it and shown wherever the chunk is, as the Packed Prompt's stamp and the Chunks page's Last Turn. Dated words made every chunk of one minute open alike, filled each pill with the date rather than the fact, and would let folding join chunks by their date instead of their meaning. Putting the day back into the words brings all three back.
+
+## decision-the-assistant-answers-to-the-name-its-person-chose
+
+The product is MaaS; each person may give their assistant a name of their own with the header's pencil. The name is kept per person in Data Explorer's AssistantNames, append-only with the newest save winning, and enrich_prompt packs "You are {name}." first among the instructions, so every chat the person uses answers to it. A person who never chose one, a blank save and a failed read are all MaaS, so a missing table or a slow read never costs a turn. Keeping the name only on one computer would leave the chats answering to MaaS; packing it anywhere but the instructions would let the chat treat it as a memory.

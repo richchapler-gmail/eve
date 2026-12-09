@@ -75,16 +75,46 @@ public sealed partial class MainWindow
             SaveAssistantName();
     }
 
-    private void SaveAssistantName()
+    // Kept on this computer so the header shows it at once, and with the person in Data Explorer so every chat they use answers to it.
+    private async void SaveAssistantName()
     {
         var result = ConfigureSettings.SaveAssistantName(AssistantNameTextBox.Text);
-        if (!result.Accepted)
-            _log.Warn($"Assistant Name: {result.Reason}");
         AssistantNameFlyout.Hide();
+        if (!result.Accepted)
+        {
+            _log.Warn($"Assistant Name: {result.Reason}");
+            return;
+        }
         ShowAssistantName();
+        var user = CurrentActingUser();
+        try
+        {
+            await _graphStore.ExecuteCommandAsync(
+                AssistantNames.AppendCommand(user.RecordedUserId, ConfigureSettings.AssistantName, SignedInAuthor(), DateTimeOffset.UtcNow),
+                System.Threading.CancellationToken.None).ConfigureAwait(true);
+            _log.Info($"Assistant Name: {user.DisplayName}'s assistant is {ConfigureSettings.AssistantName}");
+        }
+        catch (Exception exception)
+        {
+            _log.Warn($"Assistant Name: not kept for {user.DisplayName}, {exception.Message}");
+        }
     }
 
     private void ShowAssistantName() => HeaderTitleTextBlock.Text = ConfigureSettings.AssistantName;
+
+    // The acting person's name read back from Data Explorer, so the header shows what their chats answer to; a failed read keeps this computer's.
+    private async System.Threading.Tasks.Task ReadAssistantNameAsync()
+    {
+        try
+        {
+            var rows = KustoTable.Read(await _graphStore.QueryAsync(AssistantNames.LatestQuery(CurrentActingUser().RecordedUserId), System.Threading.CancellationToken.None).ConfigureAwait(true));
+            ConfigureSettings.SaveAssistantName(AssistantNames.Chosen(rows.Select(row => row.Text("Name") ?? string.Empty)));
+            ShowAssistantName();
+        }
+        catch (Exception)
+        {
+        }
+    }
 
     // One group is shown and the others are collapsed, rather than one pane being rebuilt, so a half-typed price is still there when a person
     // looks at Models and comes back.

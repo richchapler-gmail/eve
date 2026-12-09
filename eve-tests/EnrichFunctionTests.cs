@@ -301,7 +301,7 @@ public sealed class EnrichFunctionTests
         var result = await EnrichPrompt.EnrichCoreAsync("Ask about a frog", [Finding("when, said", "2026-10-12 14:00")], kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
 
         Assert.Equal(
-            "Instructions: Do not close with a question.\n\nAsk about a frog",
+            "Instructions: You are MaaS. | Do not close with a question.\n\nAsk about a frog",
             result["enrichedPrompt"]!.GetValue<string>());
     }
 
@@ -603,7 +603,7 @@ public sealed class EnrichFunctionTests
         Assert.Equal(["**when**: 2026-10-12 14:00"], lines);
     }
 
-    // With no turn recalled the prompt goes as it came: Analyze's when-lines are metadata, never packed.
+    // With no turn recalled the prompt goes with the assistant's name alone: Analyze's when-lines are metadata, never packed.
     [Fact]
     public async Task No_match_packs_the_prompt_alone()
     {
@@ -611,17 +611,17 @@ public sealed class EnrichFunctionTests
 
         var result = await EnrichPrompt.EnrichCoreAsync("Ask about a frog", [Finding("when, said", "2026-10-12 14:00")], kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
 
-        Assert.Equal("Ask about a frog", result["enrichedPrompt"]!.GetValue<string>());
+        Assert.Equal("Instructions: You are MaaS.\n\nAsk about a frog", result["enrichedPrompt"]!.GetValue<string>());
         Assert.Empty(result["packedTurns"]!.AsArray());
     }
 
-    // With nothing recalled and no when line the prompt goes out unchanged.
+    // With nothing recalled and no when line the prompt goes out under the assistant's name alone.
     [Fact]
     public async Task No_match_and_no_when_line_leave_the_prompt_unchanged()
     {
         var result = await EnrichPrompt.EnrichCoreAsync("Ask", null, new ScriptedKusto().QueryAsync, userId: User, embed: new ScriptedKusto().EmbedAsync);
 
-        Assert.Equal("Ask", result["enrichedPrompt"]!.GetValue<string>());
+        Assert.Equal("Instructions: You are MaaS.\n\nAsk", result["enrichedPrompt"]!.GetValue<string>());
     }
 
     // A noun embed_text gave no vector matches nothing, so Logs is told which and why, while the turn goes on.
@@ -1174,6 +1174,16 @@ public sealed class EnrichFunctionTests
     [InlineData("", "", "")] // nothing kept
     public void A_kept_report_reads_back_as_what_was_sent_and_why(string kept, string sent, string notSent)
         => Assert.Equal((sent, notSent), eve.Data.PackedPromptReport.Halves(kept));
+
+    // The assistant answers to the name its person chose, MaaS when none was chosen, a blank save or a failed read; the name leads the instructions.
+    [Fact]
+    public void The_assistant_answers_to_the_name_its_person_chose()
+    {
+        Assert.Equal("You are MaaS.", eve.Data.AssistantNames.Instruction(eve.Data.AssistantNames.Chosen([])));
+        Assert.Equal("You are MaaS.", eve.Data.AssistantNames.Instruction(eve.Data.AssistantNames.Chosen(["  "])));
+        Assert.Equal("You are eve.", eve.Data.AssistantNames.Instruction(eve.Data.AssistantNames.Chosen([" eve "])));
+        Assert.Contains("where UserId == \"alex-object-id\"", eve.Data.AssistantNames.LatestQuery("alex-object-id"), StringComparison.Ordinal);
+    }
 
     // A score written as its sum, each matched word's similarity times its rarity over every word's rarity, beside the prompt's cosine, and read
     // back onto the memory it sits under, packed or left out, so the Transcript page shows how each score was made.
