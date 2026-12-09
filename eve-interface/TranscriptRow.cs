@@ -175,7 +175,11 @@ public sealed class TranscriptRow
     // failed in the Why box under it.
     private (string Sent, string NotSent) Halves => maas.Data.PackedPromptReport.Halves(maas.Data.PackedPromptReport.WithoutHeading(PackedPrompt));
 
-    public string PackedPromptDisplay => HasPackedPrompt ? RunReview.PackedMarkdown(Halves.Sent) : PackedPromptEmptyText;
+    public string PackedPromptDisplay => HasPackedPrompt ? RunReview.PackedMarkdown(PackedInstructions.Without(Halves.Sent)) : PackedPromptEmptyText;
+
+    // The instructions packed, a pill each above the rest of the Packed Prompt, each at most half the box wide and whole on hover.
+    public IReadOnlyList<string> PackedInstructionPills => HasPackedPrompt ? PackedInstructions.Of(Halves.Sent) : [];
+    public Visibility PackedInstructionsVisibility => PackedInstructionPills.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     // Markdown comes off for display only, so the stored response stays the evidence of what the model returned.
     private string ResponseText => MarkdownPlainText.Strip(Response);

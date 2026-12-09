@@ -202,12 +202,12 @@ public static class EnrichPrompt
 
     // The instructions in force on one line right after the prompt, so each is read before any memory and the label is sent once:
     // eve-documentation/DECISIONS.md#decision-instructions-are-packed-into-every-prompt
-    public const string InstructionsLabel = "Instructions: ";
+    public const string InstructionsLabel = maas.Data.PackedInstructions.Label;
 
     public static IEnumerable<string> InstructionParts(IEnumerable<string>? instructions)
     {
         var said = (instructions ?? []).Select(OneLine).Where(text => text.Length > 0).ToArray();
-        return said.Length == 0 ? [] : [InstructionsLabel + string.Join(" | ", said)];
+        return said.Length == 0 ? [] : [InstructionsLabel + string.Join(maas.Data.PackedInstructions.Separator, said)];
     }
 
     // A prompt that carries no memory still carries the instructions, so an arm answered without Enrich is told the same things.

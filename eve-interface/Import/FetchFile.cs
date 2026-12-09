@@ -14,8 +14,11 @@ namespace maas.Import;
 // how far it has got every half minute.
 public static class FetchFile
 {
-    // Times a dropped connection is picked up again before the download fails, enough for Wiktionary's 2.9 GB dump on a shaky line.
-    private const int Attempts = 6;
+    // Times a dropped connection or a lost network is tried again before the download fails: the waits double from 5 seconds to a minute and add
+    // to about ten minutes, enough to ride out the machine's network going away and coming back; what is already down is kept each time.
+    private const int Attempts = 14;
+
+    public static TimeSpan RetryWait(int attempt) => TimeSpan.FromSeconds(Math.Min(60, 5 << Math.Min(attempt - 1, 4)));
     private static readonly TimeSpan ProgressEvery = TimeSpan.FromSeconds(30);
 
     // The file's bytes once it stands at path. A source with refusals of its own to explain, as Hugging Face's terms, names them in refused.
@@ -53,8 +56,9 @@ public static class FetchFile
             }
             catch (Exception exception) when (Retries(exception) && attempt < Attempts && !cancellationToken.IsCancellationRequested)
             {
-                log.Detail($"{name}: the connection dropped, picking up again, try {attempt + 1} of {Attempts}");
-                await Task.Delay(TimeSpan.FromSeconds(5 * attempt), cancellationToken);
+                var wait = RetryWait(attempt);
+                log.Detail($"{name}: the connection dropped, {exception.Message.TrimEnd('.')}, trying again in {(int)wait.TotalSeconds}s, try {attempt + 1} of {Attempts}");
+                await Task.Delay(wait, cancellationToken);
             }
         }
     }
