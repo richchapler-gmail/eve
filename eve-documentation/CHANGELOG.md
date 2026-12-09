@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1631 · Housekeeping 16: the Enrichment page's leftovers
+
+Follows Housekeeping 15, still unattended. The Enrichment page went long ago, and EnrichmentWalkthrough kept its whole walkthrough, the steps, the noun and meaning lines, the graph of a question, the sortable table of recalled turns and the run question, with nothing but tests calling it; only ReadPackedItems, which Transcript's packed prompt reads, is kept (Data/EnrichmentWalkthrough, 605 lines to 144). QuestionWords' noun badges and unused-word list went with it, and the RecallTree control, which nothing draws, with its layout. Thirteen tests that only reached that code go with it. Deploy All: no. Tests about 2,985 to 2,959.
+Substrate: Azure and Data Explorer unchanged; code 87,765 to 87,180 (−0.7%); tests 29,177 to 28,912 lines.
+
 ### 2026-12-09 · Build 1.2026.1209.1622 · Housekeeping 15: what nothing calls, and what costs
 
 Run unattended while the owner flew. Seventeen members nothing called are gone, about 170 lines, among them the desktop's hold on a turn until Data Explorer answered, kept since Chat went, with its decision table and two tests, and the judge's independent-family rule the owner set aside for Sonnet. The tokenizer keeps an n't contraction whole, so "don't" no longer gives the noun "don" (eve-graph-schema.kql fnParse, Data/LexiconTagging). BACKLOG gains the two items the owner asked for on Deploy and Test speed and contractions, five cost and pruning proposals, smaller vectors, Haiku summaries, resent history, what Chat left behind and the branch prune with its line, and the substrate rows; REPORTCARD gains its card. Deploy All: yes, fnParse changed. Tests about 3,006 to 2,985.

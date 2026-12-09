@@ -2849,22 +2849,6 @@ public sealed class TrialTests
         Assert.Equal("Score By Word: european 1.000 × 1.0417, maria 0.287 × 0.0128 · Word Sum: 1.054", TurnScore.InPackedOrder(recall)[0].Ranking!.Text);
     }
 
-    // A turn's recall tree draws the word that added most to its Word Sum thickest and first, the rest in proportion, with what each met.
-    [Fact]
-    public void A_recall_tree_draws_the_word_that_added_most_thickest()
-    {
-        var ranking = new PackRanking(
-            [new TermScore("maria", 0.2866, "Noun>Noun") { Share = 78.03, Weight = 0.012816 },
-             new TermScore("european", 1.0, "Location>Within") { Share = 0.96, Weight = 1.041667, Matched = "england" }], 1, 0, null, 0.3) { WordSum = 1.0538 };
-
-        var branches = RecallTreeLayout.Branches(ranking);
-
-        Assert.Equal(["european", "maria"], branches.Select(branch => branch.Word));
-        Assert.Equal((RecallTreeLayout.Thickest, true, "Within 1.000", "england"), (branches[0].Thickness, branches[0].Leads, branches[0].Match, branches[0].MatchDetail));
-        Assert.Equal(1.02, branches[1].Thickness);
-        Assert.Equal("0.96% of turns · ×1.042", branches[0].WordDetail);
-    }
-
     // Coverage counts a word at the bar as a hit and one under it not.
     [Theory]
     [InlineData(0.5, true)] // at the bar
