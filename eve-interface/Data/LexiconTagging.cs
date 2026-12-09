@@ -346,7 +346,8 @@ public static class LexiconSources
 // A running Download or Import's log line cut to what fits under its button.
 public static class LexiconProgress
 {
-    private static readonly System.Text.RegularExpressions.Regex Megabytes = new(@"([\d,]+ (?:of [\d,]+ )?MB)$");
+    // Anywhere in the line, since FetchFile goes on past the size with its share and time, "248.0 of 2939.7 MB, 8%, elapsed 2:00s".
+    private static readonly System.Text.RegularExpressions.Regex Megabytes = new(@"([\d,.]+ (?:of [\d,.]+ )?MB)");
     private static readonly System.Text.RegularExpressions.Regex Batch = new(@"batch (\d+)/(\d+)$");
     private static readonly System.Text.RegularExpressions.Regex Rows = new(@"holds (\S+) of (\d+) rows");
 

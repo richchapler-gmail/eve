@@ -1279,6 +1279,7 @@ public sealed class AnsweredWithoutMemoryTests
     [Theory]
     [InlineData("raw-wiktextract-data.jsonl.gz: 1,600 of 2,939 MB", "1,600 of 2,939 MB")]                 // a download whose size is known
     [InlineData("brown.zip: 12 MB", "12 MB")]                                                             // a download whose size is not
+    [InlineData("raw-wiktextract-data.jsonl.gz: 248.0 of 2939.7 MB, 8%, elapsed 2:00s", "248.0 of 2939.7 MB")] // FetchFile's line, its share and time after
     [InlineData("converting: 3,000,000 entries read, 410 of 2,939 MB", "converting 410 of 2,939 MB")]     // converting a big file
     [InlineData("loading Words_Treebank_Staged batch 3/41", "batch 3 of 41")]                               // a built-in list loading
     [InlineData("Words_WordNet holds 61000 of 73213 rows; waiting", "61000 of 73213 rows")]             // waiting for rows to land

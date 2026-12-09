@@ -34,6 +34,9 @@ public static class TurnSummary
         "A line \"Speaking:\" says who is speaking. Break the rest of the text into its salient chunks, one per line, each a short plain sentence: the nouns, " +
         "proper nouns, places, dates and numbers a later question might ask about, in the speaker's own words for names. Name the person each chunk " +
         "is about, the speaker by their name and never as \"the speaker\" or \"the user\", and anyone else by the name the text gives them. " +
+        "Each line is one thing: one who, one verb and one what, so a sentence joined by and, but, so or because is two lines. A fact from a named " +
+        "speaker begins with their name and says: \"fact: Alex says there is a squirrel in the backyard\" and \"fact: Alex says the squirrel teases " +
+        "Blu\", never \"fact: A squirrel is in the backyard and teases Blu\". " +
         "Begin each line with its kind and a colon: fact for something that is so, opinion for something someone thinks, preference for something " +
         "someone likes or wants, plan for something someone means to do, question for something someone asked; such as \"opinion: Alex thinks the " +
         "answers would be easier to see in bold\" or \"question: Alex asked whether instructions should come before the prompt\". " +
