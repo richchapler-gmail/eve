@@ -115,7 +115,7 @@ public sealed class EveAccessTests
     [Fact]
     public async Task ABrokerThatFailsFallsBackToTheBrowserOnce()
     {
-        var browserRecord = await RecordFor("someone@contoso.example");
+        var browserRecord = await RecordFor("someone@contoso.com");
         var broker = new FakeSignIn(null);
         var browser = new FakeSignIn(browserRecord);
         AuthenticationRecord? saved = null;
