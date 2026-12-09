@@ -45,6 +45,7 @@ public static class AnswerHttpInvoke
 
         string forwardedUser = request.Headers[TranscribeClient.UserHeader].ToString();
         string forwardedChannel = request.Headers[TranscribeClient.ChannelHeader].ToString();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var answer = await AnswerInvoke.RunNodeAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken)
             .ConfigureAwait(false);
 
@@ -59,6 +60,8 @@ public static class AnswerHttpInvoke
             log.LogError(answer.Fault, "{Function} failed.", functionName);
             AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(functionName, "failed", answer.Fault), LogTypes.Function);
         }
+        else if (FunctionFailureLine.Answered(functionName, clock.Elapsed) is { } answered)
+            AnswerInvoke.FailureLog?.Info(answered, LogTypes.Function);
 
         return new ContentResult
         {
@@ -111,6 +114,7 @@ public static class AnswerHttpInvoke
         await response.StartAsync(cancellationToken).ConfigureAwait(false);
 
         JsonObject envelope;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var output = await work(
@@ -123,6 +127,8 @@ public static class AnswerHttpInvoke
                 cancellationToken).ConfigureAwait(false);
 
             envelope = InvokeEnvelope.Succeeded(output);
+            if (FunctionFailureLine.Answered(functionName, clock.Elapsed) is { } answered)
+                AnswerInvoke.FailureLog?.Info(answered, LogTypes.Function);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {

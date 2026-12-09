@@ -111,6 +111,10 @@ public static class LogQuery
                 .Append($"| order by Timestamp {order} | take {rowCount}"));
     }
 
+    // A filter's values as the Logs page's multi-select and read_logs both send them, "ERROR,WARN", each trimmed; none is every value.
+    public static IReadOnlyList<string> Choices(string? joined)
+        => string.IsNullOrWhiteSpace(joined) ? [] : joined.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
     // The predicate every page shares, so a page read older or newer admits the same rows.
     private static List<string> Filters(string? type, string? level, DateTimeOffset? since = null)
     {
@@ -134,19 +138,19 @@ public static class LogQuery
 
         // Matched against every spelling the value has ever had, not just the current one, so
         // selecting a member does not show less history than selecting nothing. See LogVocabulary.
-        if (!string.IsNullOrWhiteSpace(type))
+        if (Choices(type) is { Count: > 0 } types)
         {
             string stored = string.Join(
                 ", ",
-                LogVocabulary.StoredValuesFor(type).Select(value => $"{KustoText.Quote(value)}"));
+                types.SelectMany(LogVocabulary.StoredValuesFor).Distinct(StringComparer.Ordinal).Select(value => $"{KustoText.Quote(value)}"));
 
             filters.Add($"| where Type in ({stored})");
         }
 
         // Narrows what the clause above admitted, rather than replacing it: selecting INFO is how the
         // deploy and remembered rows are read on their own. Case-insensitive, because four writers spelled Level differently.
-        if (!string.IsNullOrWhiteSpace(level))
-            filters.Add($"| where tolower(Level) == {KustoText.Quote(level.Trim().ToLowerInvariant())}");
+        if (Choices(level) is { Count: > 0 } chosenLevels)
+            filters.Add($"| where tolower(Level) in ({string.Join(", ", chosenLevels.Select(each => KustoText.Quote(each.ToLowerInvariant())))})");
 
         return filters;
     }

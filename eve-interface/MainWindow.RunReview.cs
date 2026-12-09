@@ -254,9 +254,13 @@ public sealed partial class MainWindow
                     }
                     body.Children.Add(charts);
                 }
-                // A run still playing has nothing to open yet; a finished one opens its detail on Run.
+                // A run still playing has nothing to open yet; a finished one opens its detail on Run, and one that failed says why on its card.
                 if (TrialStatuses.IsFinished(run.Run.Status))
-                    shown = body;
+                {
+                    foreach (string reason in run.Run.Trials.Where(trial => trial.Status == TrialStatuses.Failed && trial.Reason.Length > 0).Select(trial => $"{RunTable.MemoryLabel(trial.MemoryType)}: {trial.Reason}").Distinct())
+                        body.Children.Add(AuthorText(reason, StyleSizes.Body, AuthorDetailColor, selectable: true));
+                    shown = body.Children.Count > 0 ? body : null;
+                }
                 else
                 {
                     // What each trial is doing now goes to the footer's line, read again with the runs while the run plays, so the box holds the charts.
