@@ -303,8 +303,8 @@ public sealed record TranscriptExchange(
     public IReadOnlyList<ChunkShown> ResponseChunks { get; init; } = [];
 
     // Each side's nouns and places from TranscriptEntities, with whether each one's vector was cached, embedded for the turn, or missing.
-    public IReadOnlyList<ChunkShown> PromptEntities { get; init; } = [];
-    public IReadOnlyList<ChunkShown> ResponseEntities { get; init; } = [];
+    public IReadOnlyList<EntityShown> PromptEntities { get; init; } = [];
+    public IReadOnlyList<EntityShown> ResponseEntities { get; init; } = [];
 
     // A turn this young with no summary is still being summarized; one older was never sent, or failed.
     public static readonly TimeSpan StillSummarizing = TimeSpan.FromMinutes(5);

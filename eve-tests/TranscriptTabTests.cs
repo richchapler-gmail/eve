@@ -208,6 +208,17 @@ public sealed class TranscriptTabTests
     public void APagesChunksReadInTheirPlaceOrder(string json, string expected)
         => Assert.Equal(expected, string.Join("|", maas.Data.Chunks.Read(json).Select(chunk => chunk.Chunk)));
 
+    // Why holds why alone, not the times the chart draws nor the nouns, turns and vector shown beside it; nothing packed says why from the nouns.
+    [Theory]
+    [InlineData("Nothing was packed.\n----------------------------\nTook 696 ms\n• parse prompt: 108 ms\n----------------------------\n• nouns: squirrel | backyard\n• turns: 0 packed",
+        "Nothing was packed: no memory of yours shares squirrel or backyard, and none came close enough to the prompt in meaning.")] // nothing packed, nouns looked for
+    [InlineData("Nothing was packed.\n----------------------------\nTook 696 ms",
+        "Nothing was packed: the prompt named nothing to look for, and no memory of yours came close enough to it in meaning.")] // nothing packed, no nouns
+    [InlineData("How memories were picked: the 5 best.\n\nMemory 1, a saved fact: score 0.61\n----------------------------\nTook 1200 ms",
+        "How memories were picked: the 5 best.\n\nMemory 1, a saved fact: score 0.61")] // packed, its why kept and the times dropped
+    public void Why_holds_why_alone(string notSent, string expected)
+        => Assert.Equal(expected, maas.Data.TranscriptPlaceholders.WhyOnly(notSent));
+
     // A turn's nouns and places read as pills, nouns before places, each saying whether its vector was cached, made for the turn, or missing.
     [Theory]
     [InlineData("""[{"Entity":"Ohio","Kind":"Location","Cache":"embedded"},{"Entity":"squirrel","Kind":"Noun","Cache":"missing"},{"Entity":"backyard","Kind":"Noun","Cache":"cached"}]""",
@@ -215,7 +226,7 @@ public sealed class TranscriptTabTests
     [InlineData("", "")] // a turn with no nouns or places
     [InlineData("not json", "")] // a cell that cannot be read
     public void A_turns_nouns_and_places_say_whether_their_vectors_were_cached(string json, string expected)
-        => Assert.Equal(expected, string.Join("|", maas.Data.TranscriptEntities.ReadShown(json).Select(entity => $"{entity.Kind} {entity.Chunk}")));
+        => Assert.Equal(expected, string.Join("|", maas.Data.TranscriptEntities.ReadShown(json).Select(entity => $"{entity.Kind} {entity.Entity}, {entity.Cache}")));
 
     // The page reads each turn's nouns and places with their vectors' standing, for the page's turns only, the person's and eve's apart.
     [Fact]

@@ -3,6 +3,13 @@ using System.Linq;
 
 namespace maas.Data;
 
+// A noun or place as the Transcript page shows it: its kind, the words, and a glyph for where its vector stood, its meaning on hover.
+public sealed record EntityShown(string Kind, string Entity, string Cache)
+{
+    public string Glyph => TranscriptEntities.CacheGlyph(Cache);
+    public string Tip => TranscriptEntities.CacheMeaning(Cache);
+}
+
 // One EntityVectors row as the function app sends it to the records hub, routed there by its kind.
 public sealed record EntityVectorRecord(string Entity, IReadOnlyList<double> Embedding, System.DateTimeOffset Created);
 
@@ -22,9 +29,8 @@ public static class TranscriptEntities
     public const string Embedded = "embedded";
     public const string Missing = "missing";
 
-    // A turn's nouns and places as the Transcript page shows them, a pill each in the chunks' form: its kind, then the entity and its vector's
-    // standing, nouns before places, each alphabetical.
-    public static IReadOnlyList<ChunkShown> ReadShown(string? json)
+    // A turn's nouns and places as the Transcript page shows them, a pill each: nouns before places, each alphabetical.
+    public static IReadOnlyList<EntityShown> ReadShown(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
             return [];
@@ -35,7 +41,7 @@ public static class TranscriptEntities
                 .Select(item => (Entity: item["Entity"]?.ToString() ?? string.Empty, Kind: item["Kind"]?.ToString() ?? string.Empty, Cache: item["Cache"]?.ToString() ?? string.Empty))
                 .Where(item => item.Entity.Length > 0)
                 .OrderBy(item => item.Kind == LocationKind ? 1 : 0).ThenBy(item => item.Entity, System.StringComparer.OrdinalIgnoreCase)
-                .Select((item, position) => new ChunkShown(position + 1, $"{item.Entity}, {item.Cache}", CacheMeaning(item.Cache), item.Kind == LocationKind ? "place" : "noun"))
+                .Select(item => new EntityShown(item.Kind == LocationKind ? "place" : "noun", item.Entity, item.Cache))
                 .ToArray();
         }
         catch (System.Text.Json.JsonException)
@@ -43,6 +49,14 @@ public static class TranscriptEntities
             return [];
         }
     }
+
+    // A check for a vector already cached, a plus for one made for this turn, a warning for none; Segoe Fluent Icons.
+    public static string CacheGlyph(string cache) => cache switch
+    {
+        Cached => "\uE73E",
+        Embedded => "\uE710",
+        _ => "\uE7BA"
+    };
 
     public static string CacheMeaning(string cache) => cache switch
     {

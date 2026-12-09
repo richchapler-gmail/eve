@@ -144,16 +144,16 @@ public sealed class TranscriptRow
     public Brush TurnSummaryForeground => AskedSummary.Length > 0 || AnsweredSummary.Length > 0 ? StyleBrushes.Named("TextBrush") : LabelBrush;
     public Visibility TurnSummarizingVisibility => AskedSummary.Length == 0 && AnsweredSummary.Length == 0 ? SummarizingVisibility : Visibility.Collapsed;
     public IReadOnlyList<ChunkShown> ResponseChunks { get; }
-    public IReadOnlyList<ChunkShown> PromptEntities { get; }
-    public IReadOnlyList<ChunkShown> ResponseEntities { get; }
+    public IReadOnlyList<EntityShown> PromptEntities { get; }
+    public IReadOnlyList<EntityShown> ResponseEntities { get; }
     public Visibility PromptEntitiesVisibility => PromptEntities.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ResponseEntitiesVisibility => ResponseEntities.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PromptEntitiesEmptyVisibility => PromptEntities.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ResponseEntitiesEmptyVisibility => ResponseEntities.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public string PromptEntitiesText => EntitiesText(PromptEntities);
     public string ResponseEntitiesText => EntitiesText(ResponseEntities);
-    private static string EntitiesText(IReadOnlyList<ChunkShown> entities)
-        => entities.Count == 0 ? "No nouns or places found" : string.Join("\n", entities.Select(entity => $"{entity.Kind}  {entity.Chunk}: {entity.VectorStart}"));
+    private static string EntitiesText(IReadOnlyList<EntityShown> entities)
+        => entities.Count == 0 ? "No nouns or places found" : string.Join("\n", entities.Select(entity => $"{entity.Kind}  {entity.Entity}, {entity.Cache}: {entity.Tip}"));
     public Visibility PromptChunksVisibility => PromptChunks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ResponseChunksVisibility => ResponseChunks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PromptSummaryTextVisibility => PromptChunks.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -221,7 +221,7 @@ public sealed class TranscriptRow
     public string PromptChunksText => string.Join("\n", PromptChunks.Select(chunk => $"{chunk.Kind}  {chunk.Chunk}"));
     public string ResponseChunksText => string.Join("\n", ResponseChunks.Select(chunk => $"{chunk.Kind}  {chunk.Chunk}"));
 
-    public string WhyPackedDisplay => Halves.NotSent is { Length: > 0 } why ? why : TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
+    public string WhyPackedDisplay => Halves.NotSent is { Length: > 0 } why ? TranscriptPlaceholders.WhyOnly(why) : TranscriptPlaceholders.WhyPacked(HasPackedPrompt);
     public Brush WhyPackedForeground => Halves.NotSent.Length > 0 ? PackedBrush : LabelBrush;
 
     // The headline and its bar beside the prompt, to the page's one scale.

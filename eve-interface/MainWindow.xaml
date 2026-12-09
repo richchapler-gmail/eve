@@ -20,6 +20,17 @@
                     </TextBlock>
                 </Border>
             </DataTemplate>
+            <!-- A noun or place in the chunks' pill: its kind small, the words, and a glyph for whether its vector was cached, made for the turn, or missing. -->
+            <DataTemplate x:Key="EntityPillTemplate">
+                <Border Background="{StaticResource BarBrush}" BorderBrush="{StaticResource BarBorderBrush}" BorderThickness="1" CornerRadius="9" Padding="7,0" ToolTipService.ToolTip="{Binding Tip}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="Black" TextWrapping="NoWrap" VerticalAlignment="Center">
+                            <Run Text="{Binding Kind}" Foreground="{StaticResource HintBrush}" /><Run Text=" " /><Run Text="{Binding Entity}" />
+                        </TextBlock>
+                        <FontIcon Glyph="{Binding Glyph}" FontSize="10" Foreground="{StaticResource HintBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
             <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
             <!-- Turns LogRow.IsGroupMember into the rounded box that shows where an open group ends. -->
             <local:GroupMemberBoxConverter x:Key="GroupMemberBox" />
@@ -1661,7 +1672,7 @@
                                     <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding PromptEntitiesText}">
                                         <Grid>
                                             <ScrollViewer Visibility="{Binding PromptEntitiesVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
-                                                <ItemsControl ItemsSource="{Binding PromptEntities}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
+                                                <ItemsControl ItemsSource="{Binding PromptEntities}" ItemTemplate="{StaticResource EntityPillTemplate}" Margin="0,1,0,1">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
                                             </ScrollViewer>
@@ -1752,7 +1763,7 @@
                                     <Border Grid.Row="8" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding ResponseEntitiesText}">
                                         <Grid>
                                             <ScrollViewer Visibility="{Binding ResponseEntitiesVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
-                                                <ItemsControl ItemsSource="{Binding ResponseEntities}" ItemTemplate="{StaticResource ChunkPillTemplate}" Margin="0,1,0,1">
+                                                <ItemsControl ItemsSource="{Binding ResponseEntities}" ItemTemplate="{StaticResource EntityPillTemplate}" Margin="0,1,0,1">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
                                             </ScrollViewer>
