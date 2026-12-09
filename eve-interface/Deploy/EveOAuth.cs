@@ -10,28 +10,25 @@ namespace maas.Deploy;
 // eve-documentation/DECISIONS.md#decision-the-gateway-signs-claude-in-with-its-own-token
 public static class EveOAuth
 {
-    public const string ApiName = "eve-oauth";
-    public const string Path = "eve-oauth";
+    // Every name the gateway holds for the sign-in is the deployment's prefix and its part, so a deployment under another prefix holds its own.
+    public static string ApiName(DeployContext context) => $"{context.PermanentPrefix}-oauth";
+    public static string Path(DeployContext context) => ApiName(context);
 
     // Secret named values the policies read; made once by the deploy and never rewritten, since a new key signs everyone out.
-    public const string SigningKeyName = "eve-oauth-signing-key";
-    public const string BlockedName = "eve-oauth-blocked";
+    public static string SigningKeyName(DeployContext context) => $"{context.PermanentPrefix}-oauth-signing-key";
+    public static string BlockedName(DeployContext context) => $"{context.PermanentPrefix}-oauth-blocked";
 
     // A comma list of object ids refused a token and refused at the door; "none" while nobody is.
     public const string NobodyBlocked = "none";
 
     // The gateway's operations under Path, each answered wholly by its policy; Claude finds them through the metadata, under both addresses clients try.
-    public const string RegisterOperation = "eve-oauth-register";
-    public const string AuthorizeOperation = "eve-oauth-authorize";
-    public const string CallbackOperation = "eve-oauth-callback";
-    public const string TokenOperation = "eve-oauth-token";
-    public const string LocalMetadataOperation = "eve-oauth-local-metadata";
-    public static IReadOnlyList<string> OperationNames { get; } = [RegisterOperation, AuthorizeOperation, CallbackOperation, TokenOperation, LocalMetadataOperation];
+    public static IReadOnlyList<string> OperationNames(DeployContext context)
+        => new[] { "register", "authorize", "callback", "token", "local-metadata" }.Select(part => $"{ApiName(context)}-{part}").ToArray();
 
     // 32 random bytes, base64, as validate-jwt reads a symmetric key and the policies' HMAC is keyed.
     public static string NewSigningKey() => Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 
-    public const string Scope = "eve";
+    public static string Scope(DeployContext context) => context.PermanentPrefix;
     public const int AccessTokenDays = 30;
     public const int RefreshTokenDays = 180;
 
@@ -39,13 +36,19 @@ public static class EveOAuth
     private const int FlowSeconds = 900;
     private const int CodeSeconds = 300;
 
-    public static string Issuer(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{Path}";
+    public static string Issuer(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{Path(context)}";
 
     public static string CallbackUrl(DeployContext context) => $"{Issuer(context)}/callback";
 
     // The same address from Eve MCP's own, for the registration step, which knows the endpoint rather than the context.
+    // The prefix is read back from the endpoint's own path, "{prefix}-mcp/mcp".
     public static string CallbackFromMcpEndpoint(string mcpEndpoint)
-        => $"{new Uri(mcpEndpoint).GetLeftPart(UriPartial.Authority)}/{Path}/callback";
+    {
+        var uri = new Uri(mcpEndpoint);
+        string server = uri.Segments.Length > 1 ? uri.Segments[1].TrimEnd('/') : string.Empty;
+        string prefix = server.EndsWith("-mcp", StringComparison.Ordinal) ? server[..^4] : server;
+        return $"{uri.GetLeftPart(UriPartial.Authority)}/{prefix}-oauth/callback";
+    }
 
     public static string MetadataJson(DeployContext context) => JsonSerializer.Serialize(new Dictionary<string, object>
     {
@@ -57,7 +60,7 @@ public static class EveOAuth
         ["grant_types_supported"] = new[] { "authorization_code", "refresh_token" },
         ["code_challenge_methods_supported"] = new[] { "S256" },
         ["token_endpoint_auth_methods_supported"] = new[] { "none" },
-        ["scopes_supported"] = new[] { Scope }
+        ["scopes_supported"] = new[] { Scope(context) }
     });
 
     public static string MetadataPolicy(DeployContext context)
@@ -66,14 +69,14 @@ public static class EveOAuth
             + $"<set-body>{SecurityElement.Escape(MetadataJson(context))}</set-body></return-response>");
 
     // Any client may register, since the client is not who is trusted: the person is, at Entra, and only Claude's own callbacks are ever redirected to.
-    public static string RegisterPolicy()
+    public static string RegisterPolicy(DeployContext context)
         => Policy("<return-response><set-status code=\"201\" reason=\"Created\" />"
             + "<set-header name=\"Content-Type\" exists-action=\"override\"><value>application/json</value></set-header>"
             + "<set-body>" + Expression(Multi(
                 "JObject asked = new JObject();",
                 "try { asked = JObject.Parse(context.Request.Body.As<string>(preserveContent: true) ?? \"{}\"); } catch (Exception) { }",
                 "JObject answer = new JObject();",
-                "answer[\"client_id\"] = \"eve-claude\";",
+                $"answer[\"client_id\"] = \"{context.PermanentPrefix}-claude\";",
                 $"answer[\"client_id_issued_at\"] = {Now};",
                 "answer[\"redirect_uris\"] = asked[\"redirect_uris\"] ?? new JArray();",
                 "answer[\"client_name\"] = asked[\"client_name\"] ?? \"Claude\";",
@@ -101,8 +104,8 @@ public static class EveOAuth
                 "flow[\"c\"] = challenge;",
                 "flow[\"n\"] = nonce;",
                 $"flow[\"x\"] = {Now} + {FlowSeconds};",
-                Sign("flow.ToString(Newtonsoft.Json.Formatting.None)", "signedFlow"),
-                $"string verifier = {Base64Url(Hmac("Encoding.UTF8.GetBytes(\"verifier:\" + nonce)"))};",
+                Sign(context, "flow.ToString(Newtonsoft.Json.Formatting.None)", "signedFlow"),
+                $"string verifier = {Base64Url(Hmac(context, "Encoding.UTF8.GetBytes(\"verifier:\" + nonce)"))};",
                 $"string entraChallenge = {Base64Url("System.Security.Cryptography.SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes(verifier))")};",
                 $"return {Quote(EntraAuthorizeUrl(context, clientId))} + \"&state=\" + signedFlow + \"&code_challenge=\" + entraChallenge + \"&code_challenge_method=S256\";"))
             + "\" />"
@@ -118,7 +121,7 @@ public static class EveOAuth
         => Policy("<set-variable name=\"flow\" value=\"" + Expression(Multi(
                 "var query = context.Request.Url.Query;",
                 "if (System.Net.WebUtility.UrlDecode(query.GetValueOrDefault(\"error\", \"\")).Length > 0 || System.Net.WebUtility.UrlDecode(query.GetValueOrDefault(\"code\", \"\")).Length == 0) { return \"\"; }",
-                Verify("System.Net.WebUtility.UrlDecode(query.GetValueOrDefault(\"state\", \"\"))", "flowJson"),
+                Verify(context, "System.Net.WebUtility.UrlDecode(query.GetValueOrDefault(\"state\", \"\"))", "flowJson"),
                 "if (flowJson == null) { return \"\"; }",
                 $"if ((long)JObject.Parse(flowJson)[\"x\"] < {Now}) {{ return \"\"; }}",
                 "return flowJson;"))
@@ -130,7 +133,7 @@ public static class EveOAuth
             + "<set-header name=\"Content-Type\" exists-action=\"override\"><value>application/x-www-form-urlencoded</value></set-header>"
             + "<set-body>" + Expression(Multi(
                 "JObject flow = JObject.Parse((string)context.Variables[\"flow\"]);",
-                $"string verifier = {Base64Url(Hmac("Encoding.UTF8.GetBytes(\"verifier:\" + (string)flow[\"n\"])"))};",
+                $"string verifier = {Base64Url(Hmac(context, "Encoding.UTF8.GetBytes(\"verifier:\" + (string)flow[\"n\"])"))};",
                 $"return \"grant_type=authorization_code&client_id={clientId}&code=\" + System.Net.WebUtility.UrlEncode(System.Net.WebUtility.UrlDecode(context.Request.Url.Query.GetValueOrDefault(\"code\", \"\")))"
                     + $" + \"&redirect_uri=\" + System.Net.WebUtility.UrlEncode({Quote(CallbackUrl(context))})"
                     + $" + \"&scope=\" + System.Net.WebUtility.UrlEncode({Quote(EntraScope(context))})"
@@ -158,7 +161,7 @@ public static class EveOAuth
                 "held[\"o\"] = (string)context.Variables[\"person\"];",
                 "held[\"c\"] = (string)flow[\"c\"];",
                 $"held[\"x\"] = {Now} + {CodeSeconds};",
-                Sign("held.ToString(Newtonsoft.Json.Formatting.None)", "signedCode"),
+                Sign(context, "held.ToString(Newtonsoft.Json.Formatting.None)", "signedCode"),
                 "string redirect = (string)flow[\"r\"];",
                 "return redirect + (redirect.Contains(\"?\") ? \"&\" : \"?\") + \"code=\" + signedCode + \"&state=\" + System.Net.WebUtility.UrlEncode((string)flow[\"s\"]);"))
             + "</value></set-header></return-response>");
@@ -172,7 +175,7 @@ public static class EveOAuth
                 "string grant = form.ContainsKey(\"grant_type\") ? form[\"grant_type\"] : \"\";",
                 "if (grant != \"authorization_code\" && grant != \"refresh_token\") { return \"{\\\"error\\\":\\\"unsupported_grant_type\\\"}\"; }",
                 "string presented = grant == \"refresh_token\" ? (form.ContainsKey(\"refresh_token\") ? form[\"refresh_token\"] : \"\") : (form.ContainsKey(\"code\") ? form[\"code\"] : \"\");",
-                Verify("presented", "heldJson"),
+                Verify(context, "presented", "heldJson"),
                 "if (heldJson == null) { return \"{\\\"error\\\":\\\"invalid_grant\\\"}\"; }",
                 "JObject held = JObject.Parse(heldJson);",
                 $"long now = {Now};",
@@ -186,7 +189,7 @@ public static class EveOAuth
                 "if (challenge != (string)held[\"c\"]) { return \"{\\\"error\\\":\\\"invalid_grant\\\"}\"; }",
                 "}",
                 "string person = (string)held[\"o\"];",
-                $"foreach (string blocked in \"{{{{{BlockedName}}}}}\".Split(',')) {{ if (blocked.Trim() == person) {{ return \"{{\\\"error\\\":\\\"invalid_grant\\\"}}\"; }} }}",
+                $"foreach (string blocked in \"{{{{{BlockedName(context)}}}}}\".Split(',')) {{ if (blocked.Trim() == person) {{ return \"{{\\\"error\\\":\\\"invalid_grant\\\"}}\"; }} }}",
                 $"string header = {Base64Url("Encoding.UTF8.GetBytes(\"{\\\"alg\\\":\\\"HS256\\\",\\\"typ\\\":\\\"JWT\\\"}\")")};",
                 "JObject claims = new JObject();",
                 $"claims[\"iss\"] = {Quote(Issuer(context))};",
@@ -194,23 +197,23 @@ public static class EveOAuth
                 "claims[\"sub\"] = person;",
                 "claims[\"oid\"] = person;",
                 $"claims[\"groups\"] = new JArray({Quote(usersGroupId)});",
-                $"claims[\"scp\"] = {Quote(Scope)};",
+                $"claims[\"scp\"] = {Quote(Scope(context))};",
                 "claims[\"iat\"] = now;",
                 "claims[\"nbf\"] = now;",
                 $"claims[\"exp\"] = now + {AccessTokenDays * 86400L};",
                 $"string unsigned = header + \".\" + {Base64Url("Encoding.UTF8.GetBytes(claims.ToString(Newtonsoft.Json.Formatting.None))")};",
-                $"string access = unsigned + \".\" + {Base64Url(Hmac("Encoding.UTF8.GetBytes(unsigned)"))};",
+                $"string access = unsigned + \".\" + {Base64Url(Hmac(context, "Encoding.UTF8.GetBytes(unsigned)"))};",
                 "JObject refresh = new JObject();",
                 "refresh[\"k\"] = \"refresh\";",
                 "refresh[\"o\"] = person;",
                 $"refresh[\"x\"] = now + {RefreshTokenDays * 86400L};",
-                Sign("refresh.ToString(Newtonsoft.Json.Formatting.None)", "signedRefresh"),
+                Sign(context, "refresh.ToString(Newtonsoft.Json.Formatting.None)", "signedRefresh"),
                 "JObject answer = new JObject();",
                 "answer[\"access_token\"] = access;",
                 "answer[\"token_type\"] = \"Bearer\";",
                 $"answer[\"expires_in\"] = {AccessTokenDays * 86400L};",
                 "answer[\"refresh_token\"] = signedRefresh;",
-                $"answer[\"scope\"] = {Quote(Scope)};",
+                $"answer[\"scope\"] = {Quote(Scope(context))};",
                 "return answer.ToString(Newtonsoft.Json.Formatting.None);"))
             + "\" />"
             + "<choose><when condition=\"" + Expression("((string)context.Variables[\"tokenResponse\"]).Contains(\"\\\"error\\\"\")") + "\">"
@@ -225,17 +228,17 @@ public static class EveOAuth
     // The check at Eve MCP and again at Eve Functions: the gateway's own signature, its issuer and audience, and Eve Users in the groups it minted.
     public static string TokenCheck(DeployContext context, string usersGroupId, string tokenSource, string outputVariable)
         => $"<validate-jwt {tokenSource} failed-validation-httpcode=\"401\" failed-validation-error-message=\"Unauthorized\" require-expiration-time=\"true\" output-token-variable-name=\"{outputVariable}\">"
-            + $"<issuer-signing-keys><key>{{{{{SigningKeyName}}}}}</key></issuer-signing-keys>"
+            + $"<issuer-signing-keys><key>{{{{{SigningKeyName(context)}}}}}</key></issuer-signing-keys>"
             + $"<audiences><audience>{DeployApiManagementMcpServer.Endpoint(context)}</audience></audiences>"
             + $"<issuers><issuer>{Issuer(context)}</issuer></issuers>"
             + $"<required-claims><claim name=\"groups\" match=\"any\"><value>{usersGroupId}</value></claim></required-claims>"
             + "</validate-jwt>";
 
     // Refused at the door too, so blocking someone takes effect before their token runs out.
-    public static string BlockedCheck(string outputVariable)
+    public static string BlockedCheck(DeployContext context, string outputVariable)
         => "<choose><when condition=\"" + Expression(Multi(
                 $"string person = ((Jwt)context.Variables[{Quote(outputVariable)}]).Claims.GetValueOrDefault(\"oid\", \"\");",
-                $"foreach (string blocked in \"{{{{{BlockedName}}}}}\".Split(',')) {{ if (blocked.Trim() == person) {{ return true; }} }}",
+                $"foreach (string blocked in \"{{{{{BlockedName(context)}}}}}\".Split(',')) {{ if (blocked.Trim() == person) {{ return true; }} }}",
                 "return false;"))
             + "\"><return-response><set-status code=\"401\" reason=\"Unauthorized\" /></return-response></when></choose>";
 
@@ -265,8 +268,8 @@ public static class EveOAuth
 
     private const string Now = "(long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds";
 
-    private static string Hmac(string bytes)
-        => $"new System.Security.Cryptography.HMACSHA256(Convert.FromBase64String(\"{{{{{SigningKeyName}}}}}\")).ComputeHash({bytes})";
+    private static string Hmac(DeployContext context, string bytes)
+        => $"new System.Security.Cryptography.HMACSHA256(Convert.FromBase64String(\"{{{{{SigningKeyName(context)}}}}}\")).ComputeHash({bytes})";
 
     private static string Base64Url(string bytes)
         => $"Convert.ToBase64String({bytes}).TrimEnd('=').Replace('+', '-').Replace('/', '_')";
@@ -275,13 +278,13 @@ public static class EveOAuth
         => $"Convert.FromBase64String({text}.Replace('-', '+').Replace('_', '/') + new string('=', (4 - {text}.Length % 4) % 4))";
 
     // The payload, base64url, a dot and its HMAC: tamper with either and Verify answers null.
-    private static string Sign(string json, string output)
+    private static string Sign(DeployContext context, string json, string output)
         => $"string {output}Body = {Base64Url($"Encoding.UTF8.GetBytes({json})")}; "
-            + $"string {output} = {output}Body + \".\" + {Base64Url(Hmac($"Encoding.UTF8.GetBytes({output}Body)"))};";
+            + $"string {output} = {output}Body + \".\" + {Base64Url(Hmac(context, $"Encoding.UTF8.GetBytes({output}Body)"))};";
 
-    private static string Verify(string signed, string output)
+    private static string Verify(DeployContext context, string signed, string output)
         => $"string {output} = null; "
             + $"string[] {output}Parts = ({signed} ?? \"\").Split('.'); "
-            + $"if ({output}Parts.Length == 2 && {Base64Url(Hmac($"Encoding.UTF8.GetBytes({output}Parts[0])"))} == {output}Parts[1]) "
+            + $"if ({output}Parts.Length == 2 && {Base64Url(Hmac(context, $"Encoding.UTF8.GetBytes({output}Parts[0])"))} == {output}Parts[1]) "
             + $"{{ {output} = Encoding.UTF8.GetString({FromBase64Url($"{output}Parts[0]")}); }}";
 }

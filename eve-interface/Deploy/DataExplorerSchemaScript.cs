@@ -12,7 +12,7 @@ namespace maas.Deploy;
 // sends no command at a time to throttle. eve-documentation/DECISIONS.md#decision-the-database-schema-is-one-arm-script
 public static class DataExplorerSchemaScript
 {
-    public const string ScriptName = "eveschema";
+    public static string ScriptName(DeployContext context) => $"{context.PermanentPrefix}schema";
 
     // The verbs an ARM database script accepts; a seed (.set-or-append), a .drop or a .rename it refuses.
     // eve-documentation/DECISIONS.md#platform-an-arm-database-script-takes-only-create-and-alter

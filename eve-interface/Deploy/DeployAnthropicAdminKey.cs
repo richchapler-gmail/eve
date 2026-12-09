@@ -14,32 +14,36 @@ namespace maas.Deploy;
 // Optional: without it the Azure half of the capture still runs, so an unset key is a state the row reports, not a failed deploy.
 public sealed class DeployAnthropicAdminKey : IDeployStep
 {
-    // Asserted against the manifest by a test, for the reason DeployAnthropicKey.SecretName is.
-    public const string SecretName = "eve-anthropic-admin-key";
+    // Asserted against the manifest by a test, for the reason DeployAnthropicKey.SecretNameFor is.
+    // The deployment's prefix and its part, so the step, the manifest and the function app's setting name one secret under any prefix.
+    public static string SecretNameFor(string prefix) => $"{prefix}-anthropic-admin-key";
+    private string SecretName => SecretNameFor(_prefix());
 
     public const string ResourceId = "azure-anthropic-admin-key";
 
     private readonly Func<string, TokenCredential> _credentialFactory;
     private readonly Func<string> _vaultName;
+    private readonly Func<string> _prefix;
 
-    public DeployAnthropicAdminKey(Func<string, TokenCredential> credentialFactory, Func<string> vaultName)
+    public DeployAnthropicAdminKey(Func<string, TokenCredential> credentialFactory, Func<string> vaultName, Func<string> prefix)
     {
         _credentialFactory = credentialFactory;
         _vaultName = vaultName;
+        _prefix = prefix;
     }
 
     public string Id => ResourceId;
 
     public DeployStepKind Kind => DeployStepKind.Manual;
 
-    public string? ExpectedName(DeployContext context) => SecretName;
+    public string? ExpectedName(DeployContext context) => SecretNameFor(context.PermanentPrefix);
 
     public string? ManualInstruction =>
         $"Put an Anthropic Admin API key in {_vaultName()} as a secret named {SecretName}, then deploy this step to verify it. Until then the costs pipeline captures Azure cost only.\n\n" +
         "GET THE KEY:\n" +
         "• Admin keys exist only for a team organization, and only an organization admin can create one. An individual organization is converted in place, keeping its id and credits: platform.claude.com → Settings → Organization → Convert to team.\n" +
         "• platform.claude.com (the Claude Console) → Settings → Admin keys → Create admin key. Copy it now; it starts sk-ant-admin and is shown once.\n" +
-        "• It is not the API key Eve answers with; that one is eve-anthropic-key.\n\n" +
+        $"• It is not the API key MaaS answers with; that one is {DeployAnthropicKey.SecretNameFor(_prefix())}.\n\n" +
         "PUT IT IN THE VAULT:\n" +
         $"• portal.azure.com → Key Vaults → {_vaultName()} → Objects → Secrets → Generate/Import.\n" +
         $"• Name: {SecretName}. Secret value: the admin key. SET AN EXPIRATION DATE, and leave Enabled set to Yes.\n\n" +
@@ -54,7 +58,7 @@ public sealed class DeployAnthropicAdminKey : IDeployStep
         => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}" +
            $"/resourceGroups/{context.PermanentResourceGroupName}" +
            $"/providers/Microsoft.KeyVault/vaults/{context.KeyVaultName}" +
-           $"/secrets/{SecretName}" +
+           $"/secrets/{SecretNameFor(context.PermanentPrefix)}" +
            $"?api-version={DeployManifest.ApiVersion("azure-key-vault")}";
 
     // Whether the secret is in the vault, read from its attributes and never its value; null when the vault would not say.

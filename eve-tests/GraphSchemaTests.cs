@@ -700,7 +700,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.False(DeployApiManagementMcpServer.PolicyRequiresSignIn(rest));
         string[] signIn =
         [
-            EveOAuth.MetadataPolicy(context), EveOAuth.RegisterPolicy(), EveOAuth.AuthorizePolicy(context, clientId),
+            EveOAuth.MetadataPolicy(context), EveOAuth.RegisterPolicy(context), EveOAuth.AuthorizePolicy(context, clientId),
             EveOAuth.CallbackPolicy(context, clientId, UsersGroupId), EveOAuth.TokenPolicy(context, UsersGroupId)
         ];
         foreach (string policy in new[] { rest, server, metadata }.Concat(signIn))
@@ -752,7 +752,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Equal(DeployApiManagementMcpServer.Endpoint(context), metadata.RootElement.GetProperty("resource").GetString());
         Assert.Equal(EveOAuth.Issuer(context), metadata.RootElement.GetProperty("authorization_servers")[0].GetString());
-        Assert.Equal(EveOAuth.Scope, Assert.Single(metadata.RootElement.GetProperty("scopes_supported").EnumerateArray()).GetString());
+        Assert.Equal(EveOAuth.Scope(context), Assert.Single(metadata.RootElement.GetProperty("scopes_supported").EnumerateArray()).GetString());
         Assert.Contains(DeployApiManagementMcpServer.ProtectedResourceUrl(context), server, StringComparison.Ordinal);
     }
 
@@ -780,7 +780,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var context = DeployContexts.Create();
         var check = System.Xml.Linq.XDocument.Parse(DeployApiManagementMcpServer.McpServerPolicy(context, UsersGroupId)).Descendants("validate-jwt").Single();
 
-        Assert.Equal("{{" + EveOAuth.SigningKeyName + "}}", check.Descendants("key").Single().Value);
+        Assert.Equal("{{" + EveOAuth.SigningKeyName(context) + "}}", check.Descendants("key").Single().Value);
         Assert.Equal(EveOAuth.Issuer(context), check.Descendants("issuer").Single().Value);
         Assert.Equal(DeployApiManagementMcpServer.Endpoint(context), check.Descendants("audience").Single().Value);
         Assert.Equal("true", (string?)check.Attribute("require-expiration-time"));
@@ -801,6 +801,30 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [Fact]
     public void TheMcpEndpointIsTheGatewayTheServerAndMcp()
         => Assert.Equal(DeployAzureApiManagement.GatewayUrl(DeployContexts.Create()) + "/eve-mcp/mcp", DeployApiManagementMcpServer.Endpoint(DeployContexts.Create()));
+
+    // A deployment under the maas prefix names every resource, every gateway name and every secret maas, and none eve, so a new subscription is
+    // all maas from its first Deploy All; the sign-in finds its callback from the maas endpoint alone.
+    [Fact]
+    public void A_maas_prefix_names_the_whole_deployment_maas()
+    {
+        var context = DeployContexts.Create() with { PermanentPrefix = "maas" };
+        var names = new[]
+        {
+            context.PermanentResourceGroupName, context.ApplicationRegistrationName, context.FoundryAccountName, context.CallHandlerName,
+            context.CallHandlerPlanName, context.CallHandlerVnetName, context.CallHandlerPrivateEndpointName, context.KeyVaultName, context.DataFactoryName,
+            DeployAzureApiManagement.ServiceName(context), DeployAzureEventHub.NamespaceName(context), DeployAzureDataExplorer.ClusterName(context),
+            DeployAzureDataExplorer.DatabaseName(context), DeployEveUsers.Name(context), DeployApiManagementMcpServer.McpServerName(context),
+            DeployApiManagementMcpServer.RestApiName(context), DeployApiManagementMcpServer.ProtectedResourceApiName(context),
+            EveOAuth.ApiName(context), EveOAuth.SigningKeyName(context), EveOAuth.BlockedName(context), DataExplorerSchemaScript.ScriptName(context),
+            DeployAnthropicKey.SecretNameFor(context.PermanentPrefix), DeployAnthropicAdminKey.SecretNameFor(context.PermanentPrefix),
+        }.Concat(EveOAuth.OperationNames(context));
+
+        Assert.All(names, name => Assert.Contains("maas", name, StringComparison.Ordinal));
+        Assert.All(names, name => Assert.DoesNotContain("eve-", name, StringComparison.Ordinal));
+        Assert.EndsWith("/maas-mcp/mcp", DeployApiManagementMcpServer.Endpoint(context), StringComparison.Ordinal);
+        Assert.Equal(EveOAuth.CallbackUrl(context), EveOAuth.CallbackFromMcpEndpoint(DeployApiManagementMcpServer.Endpoint(context)));
+        Assert.Equal("maas", DeployApiManagementMcpServer.TemplateParameters(context, "host", "client", "group")["namePrefix"]);
+    }
 
     // Senders hold Data Sender and the cluster holds Data Receiver, each on the namespace, so no key exists to leak.
     [Fact]

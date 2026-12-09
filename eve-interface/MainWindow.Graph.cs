@@ -713,4 +713,28 @@ public sealed partial class MainWindow
             () => ShowTab(AppTab.Graph),
             () => RunFooterActivityAsync("Graph", "Reading graph memory", OpenGraphAsync));
     }
+
+    // The search collapses right to a narrow strip holding only its button, so the graph takes the width; kept between starts.
+    private const string GraphSidePanelCollapsedSetting = "MAAS_GRAPH_SEARCH_COLLAPSED";
+
+    private void GraphSidePanelButton_Click(object sender, RoutedEventArgs e)
+    {
+        bool collapse = GraphSidePanelContent.Visibility == Visibility.Visible;
+        if (collapse)
+            LocalSetting.Write(GraphSidePanelCollapsedSetting, "true");
+        else
+            LocalSetting.Remove(GraphSidePanelCollapsedSetting);
+        ShowGraphSidePanel(!collapse);
+    }
+
+    private void ShowGraphSidePanel(bool expanded)
+    {
+        GraphSidePanelContent.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        GraphSidePanelColumn.Width = expanded ? new GridLength(320) : GridLength.Auto;
+        GraphSidePanel.Padding = expanded ? new Thickness(14) : new Thickness(4);
+        GraphSidePanelGlyph.Glyph = expanded ? "\uE76C" : "\uE76B";
+        string tip = expanded ? "Collapse the search" : "Expand the search";
+        ToolTipService.SetToolTip(GraphSidePanelButton, tip);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(GraphSidePanelButton, tip);
+    }
 }

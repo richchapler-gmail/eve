@@ -8,6 +8,9 @@
     "serviceName": {
       "type": "string"
     },
+    "namePrefix": {
+      "type": "string"
+    },
     "functionAppHost": {
       "type": "string"
     },
@@ -37,17 +40,17 @@
     }
   },
   "variables": {
-    "restApiName": "eve-functions",
-    "mcpServerName": "eve-mcp",
+    "restApiName": "[concat(parameters('namePrefix'), '-functions')]",
+    "mcpServerName": "[concat(parameters('namePrefix'), '-mcp')]",
     "transcribeSchemaName": "transcribeTurnRequest",
     "sendEventName": "send_event",
     "enrichSchemaName": "enrichPromptRequest",
     "enrichPromptName": "enrich_prompt",
-    "protectedResourceApiName": "eve-oauth-protected-resource",
-    "protectedResourceOperationName": "eve-mcp-protected-resource",
-    "oauthApiName": "eve-oauth",
-    "oauthMetadataApiName": "eve-oauth-authorization-server",
-    "oauthMetadataOperationName": "eve-oauth-metadata",
+    "protectedResourceApiName": "[concat(parameters('namePrefix'), '-oauth-protected-resource')]",
+    "protectedResourceOperationName": "[concat(parameters('namePrefix'), '-mcp-protected-resource')]",
+    "oauthApiName": "[concat(parameters('namePrefix'), '-oauth')]",
+    "oauthMetadataApiName": "[concat(parameters('namePrefix'), '-oauth-authorization-server')]",
+    "oauthMetadataOperationName": "[concat(parameters('namePrefix'), '-oauth-metadata')]",
     "readLogsSchemaName": "readLogsRequest",
     "readLogsName": "read_logs",
     "getCitationSchemaName": "getCitationRequest",
@@ -87,9 +90,9 @@
       "name": "[format('{0}/{1}', parameters('serviceName'), variables('mcpServerName'))]",
       "properties": {
         "type": "mcp",
-        "displayName": "eve",
+        "displayName": "MaaS",
         "description": "Eve's functions as MCP tools.",
-        "path": "eve-mcp",
+        "path": "[variables('mcpServerName')]",
         "protocols": [
           "https"
         ],
@@ -455,7 +458,7 @@
         "displayName": "Eve MCP protected resource metadata",
         "description": "The sign-in Eve MCP asks for.",
         "method": "GET",
-        "urlTemplate": "/eve-mcp/mcp",
+        "urlTemplate": "[concat('/', variables('mcpServerName'), '/mcp')]",
         "responses": [
           {
             "statusCode": 200,
@@ -483,7 +486,7 @@
       "properties": {
         "displayName": "Eve Sign-In",
         "description": "The gateway's own OAuth sign-in for Claude's connector: Entra says who you are, the gateway issues the token Eve MCP checks.",
-        "path": "eve-oauth",
+        "path": "[variables('oauthApiName')]",
         "protocols": [
           "https"
         ],
@@ -493,7 +496,7 @@
     {
       "type": "Microsoft.ApiManagement/service/apis/operations",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-register')]",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-register'))]",
       "dependsOn": [
         "[resourceId('Microsoft.ApiManagement/service/apis', parameters('serviceName'), variables('oauthApiName'))]"
       ],
@@ -507,9 +510,9 @@
     {
       "type": "Microsoft.ApiManagement/service/apis/operations/policies",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-register')]",
+      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-register'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-register')]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-register'))]"
       ],
       "properties": {
         "format": "rawxml",
@@ -519,9 +522,9 @@
     {
       "type": "Microsoft.ApiManagement/service/apis/operations",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-authorize')]",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-authorize'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service/apis/operations/policies', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-register', 'policy')]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations/policies', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-register'), 'policy')]"
       ],
       "properties": {
         "displayName": "Authorize",
@@ -533,9 +536,9 @@
     {
       "type": "Microsoft.ApiManagement/service/apis/operations/policies",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-authorize')]",
+      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-authorize'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-authorize')]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-authorize'))]"
       ],
       "properties": {
         "format": "rawxml",
@@ -545,9 +548,9 @@
     {
       "type": "Microsoft.ApiManagement/service/apis/operations",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-callback')]",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-callback'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service/apis/operations/policies', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-authorize', 'policy')]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations/policies', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-authorize'), 'policy')]"
       ],
       "properties": {
         "displayName": "Callback",
@@ -559,9 +562,9 @@
     {
       "type": "Microsoft.ApiManagement/service/apis/operations/policies",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-callback')]",
+      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-callback'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-callback')]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-callback'))]"
       ],
       "properties": {
         "format": "rawxml",
@@ -571,9 +574,9 @@
     {
       "type": "Microsoft.ApiManagement/service/apis/operations",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-token')]",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-token'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service/apis/operations/policies', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-callback', 'policy')]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations/policies', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-callback'), 'policy')]"
       ],
       "properties": {
         "displayName": "Token",
@@ -585,9 +588,9 @@
     {
       "type": "Microsoft.ApiManagement/service/apis/operations/policies",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-token')]",
+      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-token'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-token')]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-token'))]"
       ],
       "properties": {
         "format": "rawxml",
@@ -597,9 +600,9 @@
     {
       "type": "Microsoft.ApiManagement/service/apis/operations",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-local-metadata')]",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-local-metadata'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service/apis/operations/policies', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-token', 'policy')]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations/policies', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-token'), 'policy')]"
       ],
       "properties": {
         "displayName": "Metadata",
@@ -611,9 +614,9 @@
     {
       "type": "Microsoft.ApiManagement/service/apis/operations/policies",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-local-metadata')]",
+      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-local-metadata'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), 'eve-oauth-local-metadata')]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('oauthApiName'), concat(parameters('namePrefix'), '-oauth-local-metadata'))]"
       ],
       "properties": {
         "format": "rawxml",
@@ -644,7 +647,7 @@
       "properties": {
         "displayName": "Eve Sign-In Metadata",
         "method": "GET",
-        "urlTemplate": "/eve-oauth",
+        "urlTemplate": "[concat('/', variables('oauthApiName'))]",
         "responses": []
       }
     },

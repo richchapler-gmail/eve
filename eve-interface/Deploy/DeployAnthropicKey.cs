@@ -15,9 +15,11 @@ namespace maas.Deploy;
 public sealed class DeployAnthropicKey : IDeployStep
 {
     // Asserted against the manifest by a test rather than read from it, because Title and Description are context-free and the manifest needs a DeployContext.
-    public const string SecretName = "eve-anthropic-key";
+    // The deployment's prefix and its part, so the step, the manifest and the function app's setting name one secret under any prefix.
+    public static string SecretNameFor(string prefix) => $"{prefix}-anthropic-key";
+    private string SecretName => SecretNameFor(_prefix());
 
-    public string? ExpectedName(DeployContext context) => SecretName;
+    public string? ExpectedName(DeployContext context) => SecretNameFor(context.PermanentPrefix);
 
     // The manifest entry this step reconciles.
     public const string ResourceId = "azure-anthropic-key";
@@ -27,11 +29,13 @@ public sealed class DeployAnthropicKey : IDeployStep
 
     private readonly Func<string, TokenCredential> _credentialFactory;
     private readonly Func<string> _vaultName;
+    private readonly Func<string> _prefix;
 
-    public DeployAnthropicKey(Func<string, TokenCredential> credentialFactory, Func<string> vaultName)
+    public DeployAnthropicKey(Func<string, TokenCredential> credentialFactory, Func<string> vaultName, Func<string> prefix)
     {
         _credentialFactory = credentialFactory;
         _vaultName = vaultName;
+        _prefix = prefix;
     }
 
     public string Id => ResourceId;
@@ -268,6 +272,6 @@ public sealed class DeployAnthropicKey : IDeployStep
         => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}" +
            $"/resourceGroups/{context.PermanentResourceGroupName}" +
            $"/providers/Microsoft.KeyVault/vaults/{context.KeyVaultName}" +
-           $"/secrets/{SecretName}" +
+           $"/secrets/{SecretNameFor(context.PermanentPrefix)}" +
            $"?api-version={DeployManifest.ApiVersion("azure-key-vault")}";
 }

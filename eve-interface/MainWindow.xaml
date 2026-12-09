@@ -2684,13 +2684,13 @@
             <Grid x:Name="GraphPanel" Background="#0B1622" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="320" />
+                    <ColumnDefinition x:Name="GraphSidePanelColumn" Width="320" />
                 </Grid.ColumnDefinitions>
                 <Grid Grid.Column="0" Margin="12,12,6,12">
                     <!-- A plain host: the WebView2 is constructed in code once its runtime is confirmed, so a machine without it fails on a line that can catch it. -->
                     <Grid x:Name="GraphWebViewHost" />
-                    <!-- How much is drawn and when it was read, floating over the graph's lower right, clear of the zoom buttons at the lower left. -->
-                    <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10" Padding="10,5,10,5" CornerRadius="6" Background="#CC132A40" BorderBrush="#3A5878" BorderThickness="1" IsHitTestVisible="False">
+                    <!-- How much is drawn and when it was read, floating over the graph's upper right, clear of the zoom buttons at the lower left however narrow the graph is. -->
+                    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10" Padding="10,5,10,5" CornerRadius="6" Background="#CC132A40" BorderBrush="#3A5878" BorderThickness="1" IsHitTestVisible="False">
                         <TextBlock x:Name="GraphStatusTextBlock" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource NavTextBrush}" TextWrapping="Wrap" Text="Not read yet." />
                     </Border>
                     <Border
@@ -2720,8 +2720,9 @@
                     </Border>
                 </Grid>
 
-                <!-- Lighter than the canvas and outlined, so the controls read as their own bar beside the graph. -->
+                <!-- Lighter than the canvas and outlined, so the controls read as their own bar beside the graph; it collapses right to give the graph the width. -->
                 <Border
+                    x:Name="GraphSidePanel"
                     Grid.Column="1"
                     Margin="6,12,12,12"
                     Padding="14"
@@ -2729,7 +2730,13 @@
                     BorderBrush="#3A5878"
                     BorderThickness="1"
                     CornerRadius="8">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <Grid RowSpacing="6">
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                <Button x:Name="GraphSidePanelButton" HorizontalAlignment="Right" Padding="4" Background="Transparent" BorderThickness="0" Click="GraphSidePanelButton_Click"
+                        AutomationProperties.Name="Collapse the search" ToolTipService.ToolTip="Collapse the search">
+                    <FontIcon x:Name="GraphSidePanelGlyph" Glyph="&#xE76C;" FontSize="12" Foreground="{StaticResource NavTextBrush}" />
+                </Button>
+                <ScrollViewer x:Name="GraphSidePanelContent" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="10">
                         <!-- Search, Hops and Go in one box, since they are one question asked of the graph.-->
                         <Border BorderBrush="#3A5878" BorderThickness="1" CornerRadius="6" Padding="10">
@@ -2801,6 +2808,7 @@
                         <StackPanel x:Name="GraphDetailPanel" Spacing="4" />
                     </StackPanel>
                 </ScrollViewer>
+                </Grid>
                 </Border>
             </Grid>
 
