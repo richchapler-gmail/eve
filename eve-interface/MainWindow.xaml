@@ -2380,7 +2380,7 @@
                     <TextBlock x:Name="ChunksSummaryTextBlock" Foreground="Black" FontSize="{StaticResource BodyFontSize}" TextWrapping="Wrap" VerticalAlignment="Center" Visibility="Collapsed" />
                     <!-- Sleep's first step by hand: near-identical Bronze chunks folded into Silver, until a nightly schedule runs it. -->
                     <Button x:Name="FoldChunksButton" Grid.Column="1" Style="{StaticResource StandardButtonStyle}" Click="FoldChunksButton_Click"
-                            ToolTipService.ToolTip="Fold near-identical Bronze chunks into Silver now">
+                            ToolTipService.ToolTip="Run the hourly fold now: the Bronze chunks written since the last fold join the Silver they match, and at most 3 new Silver chunks are made">
                         <TextBlock Text="Fold chunks" />
                     </Button>
                 </Grid>

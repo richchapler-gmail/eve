@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using maas.Data;
+using maas.Deploy;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 
@@ -37,19 +38,26 @@ public sealed partial class MainWindow
         _chunksControlsReady = true;
     }
 
-    // Folds every person's Bronze chunks into Silver in Data Explorer, then reads the page again, so the change is seen where it was pressed.
+    // Starts a run of the fold pipeline, the same the Data Factory runs hourly, so a fold by hand is the scheduled one run now.
+    // eve-documentation/DECISIONS.md#decision-silver-chunks-fold-hourly-a-few-at-a-time-in-the-data-factory
     private async void FoldChunksButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_graphStore is null)
-            return;
         FoldChunksButton.IsEnabled = false;
         int activity = BeginFooterActivity("Folding chunks");
         try
         {
-            await _graphStore.ExecuteCommandAsync(ChunkFolding.Command, CancellationToken.None).ConfigureAwait(true);
-            _log.Info("Folded Bronze chunks into Silver");
+            var context = BuildDeployContext();
+            var credential = await GetDeploymentUserCredentialAsync(context, CancellationToken.None).ConfigureAwait(true);
+            using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromSeconds(60), CancellationToken.None).ConfigureAwait(true);
+            string uri = TrialRequests.CreateRunUri(DeployDataFactoryPipelines.FactoryId(context), DeployDataFactoryFoldPipeline.PipelineName(context), DeployDataFactoryPipelines.ApiVersion);
+            using var response = await http.PostAsync(uri, new System.Net.Http.StringContent("{}", System.Text.Encoding.UTF8, "application/json")).ConfigureAwait(true);
+            string body = await response.Content.ReadAsStringAsync().ConfigureAwait(true);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException($"{(int)response.StatusCode} {response.ReasonPhrase}: {DeployArm.Trim(body)}"
+                    + (response.StatusCode == System.Net.HttpStatusCode.NotFound ? " Run the Data Factory Fold Pipeline row on Deploy." : string.Empty));
+            _log.Info($"Fold chunks started in {context.DataFactoryName}: {DeployArm.Trim(body)}");
             CompleteFooterActivity(activity);
-            await RefreshChunksAsync().ConfigureAwait(true);
+            SetFooterPageLine(AppTab.Chunks, $"Folding chunks: started, at most {ChunkFolding.NewPerRun} new Silver, Refresh in a minute");
         }
         catch (Exception exception)
         {

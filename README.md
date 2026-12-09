@@ -126,6 +126,10 @@ Eve reaches a person through the desktop app and through MCP in any client that 
 
 Azure Data Factory `evedatafactory` runs the costs and trial pipelines. The trial pipeline's Web activities call the evaluate functions in `evefunctionapp` as the factory's own managed identity, with a token for `api://{clientId}`, and the factory reaches Azure Data Explorer through its linked service as that same identity. No secret is minted, stored or rotated for any of it. Learn, which once ran here too, is buried until it comes back with a purpose: `eve-documentation/DECISIONS.md#decision-learn-is-buried-until-it-comes-back-with-a-purpose`.
 
+### Folding chunks
+
+The same factory runs `{prefix}pipeline_fold` hourly on `{prefix}trigger_fold`: the Bronze chunks written since the last fold join the Silver chunk they match, and at most 3 new Silver chunks are made a run. It replaces `SilverChunks`, which needs admin on Data Explorer, so the factory holds it; the Chunks page's Fold chunks starts the same run.
+
 ### Costs
 
 The same factory runs `{prefix}pipeline_costs` daily on `evetrigger_costs`. It re-reads the last seven whole UTC days of Azure's cost for the `eve` resource group into `AzureCosts`, and Anthropic's cost report into `AnthropicCosts`; readers take each day's latest capture. Anthropic's half reads `eve-anthropic-admin-key` from Key Vault at run time, and is skipped, not failed, while that secret is unset. An Admin API key exists only for a team organization in the Claude Console, so an individual organization is converted first (Settings, Organization, Convert to team), which keeps its id and credits. Every call is also priced from its own tokens against the `Rates` table, which the chat's Cost line and the Costs table's call items show; the Costs dashboard shows only what the vendors billed.

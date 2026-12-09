@@ -583,6 +583,7 @@
     <!-- The cost capture: its commands, its pipeline row and the admin key it reads, built and judged here rather than read. -->
     <Compile Include="..\eve-interface\Data\CostCaptureCommands.cs" Link="Deploy\CostCaptureCommands.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployDataFactoryCostsPipeline.cs" Link="Deploy\DeployDataFactoryCostsPipeline.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployDataFactoryFoldPipeline.cs" Link="Deploy\DeployDataFactoryFoldPipeline.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployAnthropicAdminKey.cs" Link="Deploy\DeployAnthropicAdminKey.cs" />
 
     <!--

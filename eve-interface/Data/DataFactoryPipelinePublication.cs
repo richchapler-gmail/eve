@@ -162,6 +162,32 @@ public static class DataFactoryPipelinePublication
         });
     }
 
+    // The fold pipeline's one activity: Silver replaced by Silver with the newest Bronze folded in, run as the factory's identity.
+    public const string FoldChunksActivity = "Fold chunks";
+
+    // One fold at a time, the hourly run and a press of Fold chunks alike, since two folding at once would each take in the same Bronze.
+    public const int FoldConcurrency = 1;
+
+    // eve-documentation/DECISIONS.md#decision-silver-chunks-fold-hourly-a-few-at-a-time-in-the-data-factory
+    public static string BuildFoldContent(DataFactoryFoldSettings fold)
+    {
+        ArgumentNullException.ThrowIfNull(fold);
+
+        if (string.IsNullOrWhiteSpace(fold.FoldCommand))
+            throw new InvalidOperationException("The fold pipeline cannot be built: it was given no command to run.");
+
+        return Write(writer =>
+        {
+            writer.WriteStartObject("properties");
+            writer.WriteString("description", fold.Description);
+            writer.WriteStartArray("activities");
+            WriteCommand(writer, FoldChunksActivity, fold.FoldCommand, fold.References, null, SucceededCondition);
+            writer.WriteEndArray();
+            writer.WriteNumber("concurrency", FoldConcurrency);
+            writer.WriteEndObject();
+        });
+    }
+
     // A trial as a job: evaluate-start-trial until it is ready, then evaluate-run-step does one step per call and says how long to wait before the next; the loop ends when it says done.
     // eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
     public static string BuildTrialContent(DataFactoryTrialSettings trial)
@@ -789,6 +815,12 @@ public sealed record DataFactoryCostsSettings(
     string AppendAzureCostsCommand,
     string AppendAnthropicCostsCommand,
     int DefaultWindowDays);
+
+// Everything the fold pipeline needs: the linked service its one command runs through, and the command.
+public sealed record DataFactoryFoldSettings(
+    DataFactoryReferences References,
+    string Description,
+    string FoldCommand);
 
 // Everything the trial pipeline needs: where evaluate-run-step answers, the audience its token is for, and the command that marks a trial failed when the loop stops short.
 public sealed record DataFactoryTrialSettings(
