@@ -61,6 +61,13 @@ if ($Check) {
 	if ($LASTEXITCODE -ne 0) { Write-Output "git could not fetch, so no newer build could be looked for."; exit 1 }
 	$open = Find-OpenBranch $git
 	$next = if ($open -and $Track -ne 'main') { $open.Substring('origin/'.Length) } else { 'main' }
+	# Offer only what Pull will move to: a clone on a branch neither main nor the open branch contains stays where it is, so its own branch is
+	# what it can get, and offering another only loops Update.
+	& $git -C $root merge-base --is-ancestor HEAD "origin/$next"
+	if ($LASTEXITCODE -ne 0) {
+		& $git -C $root merge-base --is-ancestor HEAD origin/main
+		if ($LASTEXITCODE -ne 0) { $next = (& $git -C $root rev-parse --abbrev-ref HEAD).Trim() }
+	}
 	[xml]$offered = & $git -C $root show "origin/${next}:eve-interface/Package.appxmanifest"
 	if ($LASTEXITCODE -ne 0) { Write-Output "origin/$next holds no Package.appxmanifest."; exit 1 }
 	Write-Output "available $($offered.Package.Identity.Version) on $next"
