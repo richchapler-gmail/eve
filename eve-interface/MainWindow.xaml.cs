@@ -95,6 +95,10 @@ public sealed partial class MainWindow : Window
         {
             var version = Windows.ApplicationModel.Package.Current.Id.Version;
             BuildTextBlock.Text = BuildNumber.Text(version.Major, version.Minor, version.Build, version.Revision);
+            using var whatsNew = typeof(MainWindow).Assembly.GetManifestResourceStream(BuildNumber.WhatsNewResource);
+            using var reader = whatsNew is null ? null : new StreamReader(whatsNew);
+            if (BuildNumber.WhatsNew(reader?.ReadToEnd()) is { } lines)
+                ToolTipService.SetToolTip(BuildTextBlock, lines);
         }
         catch (InvalidOperationException)
         {

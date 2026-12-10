@@ -25,7 +25,8 @@ public enum AppTab
     Deploy,
     Cost,
     Logs,
-    ConfigureModels
+    ConfigureModels,
+    Dashboard
 }
 
 public static class AppTabDisplay
@@ -58,7 +59,7 @@ public static class AppTabDisplay
     public static string? NavGroupOf(AppTab tab) => tab switch
     {
         AppTab.History or AppTab.Run or AppTab.Conversation or AppTab.Evaluations or AppTab.LongMemEval or AppTab.Questions or AppTab.QuestionSets => EvaluationsGroup,
-        AppTab.Transcripts or AppTab.Graph or AppTab.Chunks or AppTab.Cache or AppTab.PurgeData or AppTab.Words or AppTab.Exclusions or AppTab.Locations => DataGroup,
+        AppTab.Dashboard or AppTab.Transcripts or AppTab.Graph or AppTab.Chunks or AppTab.Cache or AppTab.PurgeData or AppTab.Words or AppTab.Exclusions or AppTab.Locations => DataGroup,
         AppTab.Deploy or AppTab.Cost or AppTab.Logs or AppTab.ConfigureModels or AppTab.ConfigureChannels or AppTab.EnrichSettings or AppTab.Instructions => SystemGroup,
         _ => null
     };

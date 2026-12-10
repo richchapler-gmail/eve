@@ -158,4 +158,20 @@
     <!-- Never trimmed: the app reads JSON and its own attributes by reflection, and an installed Release build must behave as the Debug one the owner tests. -->
     <PublishTrimmed>False</PublishTrimmed>
   </PropertyGroup>
+  <!--
+    What's new: the newest commits' subjects, written by git when the app is built and shown under the build number, so the owner knows what
+    to try. A machine without git on its path builds with none, and the build number shows no list.
+  -->
+  <Target Name="WriteWhatsNew" BeforeTargets="BeforeBuild">
+    <Exec Command="git log --no-merges -n 8 --date=short --format=&quot;%25ad  %25s&quot;" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+          IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" EchoOff="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" ItemName="WhatsNewLine" />
+      <Output TaskParameter="ExitCode" PropertyName="WhatsNewExitCode" />
+    </Exec>
+    <WriteLinesToFile File="$(IntermediateOutputPath)WhatsNew.txt" Lines="@(WhatsNewLine)" Condition="'$(WhatsNewExitCode)' == '0'" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)WhatsNew.txt" Lines="" Condition="'$(WhatsNewExitCode)' != '0'" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(IntermediateOutputPath)WhatsNew.txt" LogicalName="eve.WhatsNew.txt" />
+    </ItemGroup>
+  </Target>
 </Project>

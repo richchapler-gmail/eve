@@ -744,7 +744,14 @@
                                 <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#240E2740" />
                             </Border.Resources>
                             <StackPanel Spacing="2">
-                                <!-- Operational first, collapsed like Metadata until pressed or one of its pages is opened. -->
+                                <!-- Dashboard first: eve's Data Explorer dashboard, the report pages that need no code of their own. -->
+                                <Button x:Name="DashboardTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="DashboardTabButton_Click">
+                                    <Grid>
+                                        <Border x:Name="DashboardTabHighlight" Background="Transparent" CornerRadius="4" />
+                                        <TextBlock x:Name="DashboardTabTextBlock" Text="Dashboard" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
+                                    </Grid>
+                                </Button>
+                                <!-- Operational next, collapsed like Metadata until pressed or one of its pages is opened. -->
                                 <Button x:Name="OperationalNavSubgroupButton" Tag="Operational" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="NavSubgroupButton_Click">
                                     <Grid ColumnSpacing="6" Margin="17,7,12,7">
                                         <Grid.ColumnDefinitions>
@@ -2735,6 +2742,27 @@
 
             <!-- Model-authored detail is drawn natively and the browser is only handed ids, labels and type names: eve-documentation/DECISIONS.md#decision-the-graph-view-receives-data-never-markup. -->
             <!-- Every state that is not a graph with nodes is drawn by GraphOverlay in front of the WebView, because the render-unavailable evaluation has no WebView to report in. -->
+            <!-- DASHBOARD. eve's Data Explorer dashboard, shown as Data Explorer draws it; its address is asked for once and kept on this machine. -->
+            <Grid x:Name="DashboardPanel" Padding="12" Background="White" RequestedTheme="Light" RowSpacing="8" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="DashboardAddressTextBox" PlaceholderText="The dashboard's address, from https://dataexplorer.azure.com/dashboards/" FontSize="{StaticResource BodyFontSize}" />
+                    <Button Grid.Column="1" x:Name="DashboardOpenButton" Content="Open" Click="DashboardOpenButton_Click" />
+                </Grid>
+                <Grid Grid.Row="1">
+                    <!-- A plain host: the WebView2 is constructed in code once its runtime is confirmed, as the Graph page's is. -->
+                    <Grid x:Name="DashboardWebViewHost" />
+                    <TextBlock x:Name="DashboardHintTextBlock" FontSize="{StaticResource BodyFontSize}" Foreground="Black" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Text="Import eve-dashboard.json in Data Explorer: Dashboards, New dashboard, Import dashboard from file. Then paste the address it opens on above and press Open." />
+                </Grid>
+            </Grid>
             <Grid x:Name="GraphPanel" Background="#0B1622" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
