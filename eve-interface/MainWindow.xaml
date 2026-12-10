@@ -2004,7 +2004,7 @@
                                                     <Grid>
                                                         <controls:TypesChart Parts="{Binding Parts}" Visibility="{Binding ChartVisibility}" />
                                                         <!-- Grafana's drawing of the same counts, where Deploy All has published it. -->
-                                                        <controls:GrafanaPanel Address="{Binding PanelAddress}" Height="96" Visibility="{Binding PanelVisibility}" />
+                                                        <controls:GrafanaPanel Address="{Binding PanelAddress}" Height="62" Visibility="{Binding PanelVisibility}" />
                                                     </Grid>
                                                 </Border>
                                                 </StackPanel>

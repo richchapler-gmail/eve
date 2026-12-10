@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1128 · What's New by release, and a small legend in place of leader lines
+
+Follows #102, merged on the owner's word after his Run passed 3,060 of 3,060 and Deploy All succeeded, with list_evaluations and read_run tried live. Two small asks. "In what's new can we show the last three releases from most recent to last recent, but grouped by the build number and release date": git now writes two marked logs at build, each manifest change with its Version line and every commit, and What's New shows the last three releases newest first, each headed by its build and date with its own commits as bullets (eve-interface.csproj, BuildNumber.WhatsNew, WhatsNewRelease, MainWindow.WhatsNew). "It looks like leading lines won't help... let's go to a formal legend with a very small font": the house style's parts bar now names each part and its count in a 10-point legend under the bar, the panel 62 pixels high, its info mark dropped and its hover menu hidden in the app's browser (GrafanaStyle, GrafanaPanel). Both items leave BACKLOG. Not built or run here; tests 3,055 to 3,057.
+Substrate: Azure unchanged, Data Explorer unchanged, code about the same, tests +2 cases.
+
 ### 2026-12-10 · Build 1.2026.1210.1023 · The evaluation tools' tests compile
 
 Follows 1015 on the same branch, whose check failed to compile the tests: the test project names each shared file it links, and Data/EvaluationToolNames was not among them. Linked; nothing else changed. Not built or run here; tests unchanged, 3,055.

@@ -14,19 +14,54 @@ public static class BuildNumber
 
     public const string WhatsNewResource = "eve.WhatsNew.txt";
 
-    // The most changes listed, newest first; enough to cover the pushes since the last Update.
+    // The releases shown, newest first, and the most changes listed under each.
+    public const int WhatsNewReleases = 3;
     public const int WhatsNewCount = 10;
 
-    // The build's newest changes as bullets, from the subjects git's log gave when it was built, so the owner knows what to try; a change to
-    // the build's notes alone is nothing to try and is left out. Empty when the build was made without git.
-    public static IReadOnlyList<string> WhatsNew(string? log)
-        => (log ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(line => !line.StartsWith("BACKLOG", StringComparison.Ordinal) && !GitComplaint(line))
-            .Take(WhatsNewCount)
-            .Select(line => "• " + line)
-            .ToArray();
+    // The last releases, newest first, each headed by its build number and date with its changes as bullets, read from the two marked logs
+    // git gave when the app was built: "@M" a manifest change, with its Version line in the diff under it, and "@C" each commit and its
+    // subject; a release is the commits from one manifest change back to the one before. A change to the build's notes alone is nothing to
+    // try and is left out. Empty when the build was made without git.
+    public static IReadOnlyList<WhatsNewRelease> WhatsNew(string? log)
+    {
+        var builds = new List<(string Hash, string Date, string Build)>();
+        var commits = new List<(string Hash, string Subject)>();
+        foreach (string raw in (log ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string line = raw.TrimEnd('\r');
+            string[] parts = line.Split('\t');
+            if (line.StartsWith("@M", StringComparison.Ordinal) && parts.Length >= 3)
+                builds.Add((parts[1].Trim(), parts[2].Trim(), string.Empty));
+            else if (line.StartsWith("@C", StringComparison.Ordinal) && parts.Length >= 3)
+                commits.Add((parts[1].Trim(), string.Join("\t", parts.Skip(2)).Trim()));
+            else if (builds.Count > 0 && builds[^1].Build.Length == 0 && line.StartsWith('+')
+                && VersionLine.Match(line) is { Success: true } version)
+                builds[^1] = builds[^1] with { Build = version.Groups[1].Value };
+        }
+
+        var releases = new List<WhatsNewRelease>();
+        for (int index = 0; index < builds.Count && releases.Count < WhatsNewReleases; index++)
+        {
+            int from = index == 0 ? 0 : commits.FindIndex(commit => commit.Hash == builds[index].Hash);
+            int until = index + 1 < builds.Count ? commits.FindIndex(commit => commit.Hash == builds[index + 1].Hash) : commits.Count;
+            if (from < 0 || until < 0 || until < from)
+                break;
+            var changes = commits.Skip(from).Take(until - from).Select(commit => commit.Subject)
+                .Where(subject => subject.Length > 0 && !subject.StartsWith("BACKLOG", StringComparison.Ordinal) && !GitComplaint(subject))
+                .Take(WhatsNewCount)
+                .Select(subject => "• " + subject)
+                .ToArray();
+            releases.Add(new WhatsNewRelease(builds[index].Build.Length > 0 ? builds[index].Build : "unknown build", builds[index].Date, changes));
+        }
+        return releases;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex VersionLine = new("Version=\"([0-9.]+)\"", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     // git's own complaint, which the build captures with its log, is not a change to try.
     private static bool GitComplaint(string line)
         => line.StartsWith("fatal:", StringComparison.Ordinal) || line.StartsWith("error:", StringComparison.Ordinal) || line.StartsWith("warning:", StringComparison.Ordinal);
 }
+
+// One release in What's New: its build number, the day it was made and its changes as bullets.
+public sealed record WhatsNewRelease(string Build, string Date, IReadOnlyList<string> Changes);

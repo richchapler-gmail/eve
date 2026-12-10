@@ -163,18 +163,24 @@
     <PublishTrimmed>False</PublishTrimmed>
   </PropertyGroup>
   <!--
-    What's new: the subjects of the commits since the manifest's previous build, written by git when the app is built, so the owner tries only
-    this build's changes. A machine without git builds with none. Exec runs a batch file, where a lone percent sign is eaten, so it is doubled; inside for's quoted
-    command an equals sign is read as a space, so that command has none.
+    What's new: the last releases, each the commits from one build's manifest change back to the one before, written by git when the app is
+    built, so the owner sees what each build brought. A machine without git builds with none. Exec runs a batch file, where a lone percent
+    sign is eaten, so it is doubled. Two reads, the manifest's changes with their Version lines and the commits with their subjects, each
+    line marked so BuildNumber.WhatsNew tells them apart.
   -->
   <Target Name="WriteWhatsNew" BeforeTargets="BeforeBuild">
-    <Exec Command="for /f %25%25c in ('git log -n 1 --skip 1 --oneline -- Package.appxmanifest') do @git log --no-merges --format=%25%25s %25%25c..HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+    <Exec Command="git log --no-merges -n 4 --format=@M%25%25x09%25%25H%25%25x09%25%25cs --unified=0 -p -- Package.appxmanifest" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
           IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" EchoOff="true" StandardOutputImportance="low" StandardErrorImportance="low">
-      <Output TaskParameter="ConsoleOutput" ItemName="WhatsNewLine" />
-      <Output TaskParameter="ExitCode" PropertyName="WhatsNewExitCode" />
+      <Output TaskParameter="ConsoleOutput" ItemName="WhatsNewBuildLine" />
+      <Output TaskParameter="ExitCode" PropertyName="WhatsNewBuildExitCode" />
     </Exec>
-    <WriteLinesToFile File="$(IntermediateOutputPath)WhatsNew.txt" Lines="@(WhatsNewLine)" Condition="'$(WhatsNewExitCode)' == '0'" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <WriteLinesToFile File="$(IntermediateOutputPath)WhatsNew.txt" Lines="" Condition="'$(WhatsNewExitCode)' != '0'" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Command="git log --no-merges -n 150 --format=@C%25%25x09%25%25H%25%25x09%25%25s" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+          IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" EchoOff="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" ItemName="WhatsNewCommitLine" />
+      <Output TaskParameter="ExitCode" PropertyName="WhatsNewCommitExitCode" />
+    </Exec>
+    <WriteLinesToFile File="$(IntermediateOutputPath)WhatsNew.txt" Lines="@(WhatsNewBuildLine);@(WhatsNewCommitLine)" Condition="'$(WhatsNewBuildExitCode)' == '0' And '$(WhatsNewCommitExitCode)' == '0'" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)WhatsNew.txt" Lines="" Condition="'$(WhatsNewBuildExitCode)' != '0' Or '$(WhatsNewCommitExitCode)' != '0'" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <EmbeddedResource Include="$(IntermediateOutputPath)WhatsNew.txt" LogicalName="eve.WhatsNew.txt" />
     </ItemGroup>

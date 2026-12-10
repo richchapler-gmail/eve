@@ -214,17 +214,42 @@ public sealed class SignedInUserAccessTests
     public void TheBuildIsLabelled()
         => Assert.Equal("Build: 1.2026.1130.629", BuildNumber.Text(1, 2026, 1130, 629));
 
-    // What's new is git's subjects as bullets, newest first, a change to the build's notes alone left out, and nothing when the build had no git.
-    [Theory]
-    [InlineData("A newer build installs after a minute\r\nBACKLOG: a spike\r\nA Dashboard page\r\n", "• A newer build installs after a minute|• A Dashboard page")] // git's lines, Windows endings
-    [InlineData("fatal: bad revision '%H'\nA Dashboard page\n", "• A Dashboard page")] // git's complaint, captured with its log
-    [InlineData("", "")]   // built without git
-    [InlineData(null, "")] // no list in the build at all
-    public void WhatsNewIsTheBuildsNewestChanges(string? log, string expected)
-        => Assert.Equal(expected, string.Join("|", BuildNumber.WhatsNew(log)));
+    // What's New reads git's two marked logs: each manifest change with its Version line, and every commit, newest first.
+    private static string ReleaseLog(int builds, int commitsEach)
+    {
+        var manifest = new System.Text.StringBuilder();
+        var commits = new System.Text.StringBuilder();
+        for (int build = 0; build < builds; build++)
+        {
+            manifest.Append($"@M\tb{build}\t2026-12-{10 - build:00}\r\n+++ b/eve-interface/Package.appxmanifest\n+    Version=\"1.2026.1210.{900 - build}\" />\n-    Version=\"1.2026.1210.{899 - build}\" />\n");
+            commits.Append($"@C\tb{build}\tRelease {build} itself\n");
+            for (int extra = 1; extra < commitsEach; extra++)
+                commits.Append($"@C\tc{build}-{extra}\t{(extra == 1 ? "BACKLOG: a note" : $"Release {build} change {extra}")}\n");
+        }
+        return manifest.ToString() + commits.ToString();
+    }
 
-    // No more than ten changes are listed, the newest.
+    // The last three releases, newest first, each under its build number and date, its own commits as bullets and a notes-only change left out.
     [Fact]
-    public void WhatsNewListsTheNewestTen()
-        => Assert.Equal(BuildNumber.WhatsNewCount, BuildNumber.WhatsNew(string.Join("\n", System.Linq.Enumerable.Range(1, 30).Select(n => $"change {n}"))).Count);
+    public void WhatsNewShowsTheLastThreeReleasesEachUnderItsBuild()
+    {
+        var releases = BuildNumber.WhatsNew(ReleaseLog(builds: 4, commitsEach: 3));
+
+        Assert.Equal(new[] { "1.2026.1210.900", "1.2026.1210.899", "1.2026.1210.898" }, releases.Select(release => release.Build));
+        Assert.Equal("2026-12-09", releases[1].Date);
+        Assert.Equal(new[] { "• Release 1 itself", "• Release 1 change 2" }, releases[1].Changes);
+    }
+
+    // Nothing is shown when the build had no git, or git said only that it could not answer.
+    [Theory]
+    [InlineData("")]                            // built without git
+    [InlineData(null)]                          // no list in the build at all
+    [InlineData("fatal: not a git repository")] // git's complaint, captured with its log
+    public void WhatsNewIsEmptyWithoutGitsLog(string? log)
+        => Assert.Empty(BuildNumber.WhatsNew(log));
+
+    // No more than ten changes are listed under a release, the newest.
+    [Fact]
+    public void WhatsNewListsTheNewestTenOfARelease()
+        => Assert.Equal(BuildNumber.WhatsNewCount, BuildNumber.WhatsNew(ReleaseLog(builds: 2, commitsEach: 30))[0].Changes.Count);
 }

@@ -12,11 +12,11 @@ public static class GrafanaStyle
 {
     public const string KindProperty = "maasStyle";
 
-    // The app's one bar chart: a whole as one bar of its parts, each named with its amount on a leader line above or below it, so no legend runs
-    // under the bar.
+    // The app's one bar chart: a whole as one bar of its parts, each named with its amount in a small legend under it, wrapping as it must;
+    // leader lines piled up where the parts are smallest.
     public const string PartsBar = "parts-bar";
 
-    // Grafana Labs' Apache ECharts panel, which draws labels on leader lines where Grafana's own bar chart cannot.
+    // Grafana Labs' Apache ECharts panel, which draws the app's bar and legend where Grafana's own bar chart cannot.
     public const string EChartsPanel = "volkovlabs-echarts-panel";
 
     // What the style is, so a change to it republishes every dashboard though no file changed.
@@ -35,6 +35,8 @@ public static class GrafanaStyle
         string value = panel["valueField"]?.GetValue<string>() ?? "Value";
         panel.Remove("labelField");
         panel.Remove("valueField");
+        // Its purpose stays in the file; shown, it is an info mark over the panel.
+        panel.Remove("description");
         panel["type"] = EChartsPanel;
         panel["options"] = new JsonObject
         {
@@ -45,8 +47,8 @@ public static class GrafanaStyle
         return panel;
     }
 
-    // The ECharts option, as the panel's own function returns it: the parts in the order the query gives, biggest first, labels alternating
-    // above and below the bar, and moved apart where they would overlap, their leader lines following.
+    // The ECharts option, as the panel's own function returns it: the parts in the order the query gives, biggest first, one 16-pixel bar,
+    // and each part's name and count in a 10-point legend under it, as the app's own legend reads.
     public static string PartsBarOption(string labelField, string valueField)
     {
         string hues = string.Join(", ", ChartHues.Hues.Select((_, index) => $"'{ChartHues.Hex(index)}'"));
@@ -58,12 +60,27 @@ public static class GrafanaStyle
             const values = field('{{valueField}}').map(Number);
             const hues = [{{hues}}];
             const total = values.reduce((sum, value) => sum + value, 0);
+            const legendTextOf = {};
+            labels.forEach((label, index) => { legendTextOf[label] = label + ' ' + values[index].toLocaleString('en-US'); });
             return {
               animation: false,
-              grid: { left: 4, right: 4, top: 34, bottom: 34 },
+              grid: { left: 2, right: 2, top: 2, height: 16 },
               xAxis: { type: 'value', show: false, max: total },
               yAxis: { type: 'category', show: false, data: [''] },
-              tooltip: { trigger: 'item', formatter: (item) => item.seriesName + ' ' + item.value.toLocaleString('en-US') },
+              tooltip: { trigger: 'item', formatter: (item) => legendTextOf[item.seriesName] },
+              legend: {
+                show: true,
+                top: 24,
+                left: 0,
+                right: 0,
+                icon: 'rect',
+                itemWidth: 9,
+                itemHeight: 9,
+                itemGap: 12,
+                selectedMode: false,
+                formatter: (name) => legendTextOf[name],
+                textStyle: { color: '#000000', fontFamily: 'Segoe UI', fontSize: 10 },
+              },
               series: labels.map((label, index) => ({
                 type: 'bar',
                 stack: 'whole',
@@ -71,17 +88,6 @@ public static class GrafanaStyle
                 data: [values[index]],
                 barWidth: 16,
                 itemStyle: { color: hues[index % hues.length] },
-                label: {
-                  show: true,
-                  position: index % 2 === 0 ? 'top' : 'bottom',
-                  distance: 12,
-                  formatter: label + ' ' + values[index].toLocaleString('en-US'),
-                  color: '#000000',
-                  fontFamily: 'Segoe UI',
-                  fontSize: 12,
-                },
-                labelLine: { show: true, length2: 4, lineStyle: { color: '#8A8A8A', width: 1 } },
-                labelLayout: { moveOverlap: 'shiftX' },
               })),
             };
             """;

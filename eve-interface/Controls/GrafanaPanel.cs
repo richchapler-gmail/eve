@@ -50,7 +50,7 @@ public sealed class GrafanaPanel : Grid
         }
     }
 
-    // Grafana's own badge, laid over the panel in the app's browser only; the link to grafana.com is its one mark, so it is found by that.
+    // Grafana's own badge and the panel's hover menu, hidden in the app's browser only; the badge's one mark is its link to grafana.com.
     private const string HideBranding = """
         (() => {
           const hide = () => document.querySelectorAll('a[href*="grafana.com"]').forEach((link) => {
@@ -58,6 +58,9 @@ public sealed class GrafanaPanel : Grid
             if (link.parentElement && link.parentElement.childElementCount === 1) { link.parentElement.style.display = 'none'; }
           });
           new MutationObserver(hide).observe(document, { childList: true, subtree: true });
+          const style = document.createElement('style');
+          style.textContent = '[aria-label^="Menu for panel"], [data-testid*="panel-menu"], .show-on-hover { display: none !important; }';
+          document.addEventListener('DOMContentLoaded', () => document.head.appendChild(style));
         })();
         """;
 
