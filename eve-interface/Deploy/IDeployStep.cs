@@ -51,6 +51,9 @@ public interface IDeployStep
     // eve-documentation/DECISIONS.md#decision-a-deploy-step-runs-only-when-its-lineage-changed
     string? Publishes(DeployContext context) => null;
 
+    // The class that does the work, whose own source file is part of its lineage; a wrapper answers its inner step's.
+    Type WorkType => GetType();
+
     // What state predating this run the step reads, named, or null when it reads none.
     // Name the resource, not the category.
     string? PriorStateRead => null;

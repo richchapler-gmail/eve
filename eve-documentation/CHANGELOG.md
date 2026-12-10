@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.2021 · Deploy and test, finer still
+
+Follows #85, which merged deploy and test by lineage and brought a second Deploy All from 6:04 to one second. An Azure or Data Explorer step now follows the templates and its own class's file rather than every file in eve-interface/Deploy, so an edit to one step's code reruns that step (Deploy/DeployLineage.For, IDeployStep.WorkType); the manifest's wrapper now passes on what a table or function publishes, which it had dropped, so those rows were following the whole source (ManifestDeployStep). Run asks NuGet for vulnerable packages only when a project file changed or a day has passed, not three calls every Run (Test/RunTests.AuditPackagesAsync, TestLineage). ChunkFolding.Paused is read at run time, clearing the unreachable-code warning 1.2026.1209.1956 added. BACKLOG gains an evaluation's start in the steps box. The first Deploy All on this build reruns every step once, since the lineage itself changed. Not built or run here; tests +7 cases.
+Substrate: Azure and Data Explorer unchanged; code about +60 lines.
+
 ### 2026-12-09 · Build 1.2026.1209.2012 · The Transcript legend in a box
 
 Follows 1.2026.1209.1956 on the same branch, a small change chosen to watch lineage work: the vector cached, vector embedded and no vector key under each turn now sits in a light blue box headed Legend, so it reads as a key (MainWindow.xaml), and it leaves BACKLOG. With it, a BACKLOG quote said without the word the Language audit flags. Nothing Deploy All publishes changed and no test reaches the change, so Deploy All should skip every row and Run should build and stop. Found on the way: the second Deploy All after 1.2026.1209.1956 confirmed all 92 rows in one second, against 6:04 for the first.

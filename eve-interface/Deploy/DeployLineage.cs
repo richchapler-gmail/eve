@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -43,16 +44,32 @@ public static class DeployLineage
 
     public static string SettingKey(string stepId) => "Deploy.Lineage." + stepId;
 
-    // A step that says exactly what it publishes follows that text alone, with the declared settings; the rest follow their source.
-    public static string? For(string stepId, string? publishes, Fingerprints? fingerprints)
-        => fingerprints is null ? null
-            : publishes is null ? fingerprints.For(stepId)
-            : Of(stepId) == Source.Always ? null
-            : Hash(publishes) + "-" + fingerprints.Settings;
+    // A step that says exactly what it publishes follows that text alone, with the declared settings. Any other Azure or Data Explorer step
+    // follows the templates, its own class's file and, for Data Explorer, eve-interface/Data, so an edit to another step's code reruns only that step.
+    public static string? For(string stepId, string? publishes, Fingerprints? fingerprints, string? workType = null)
+    {
+        if (fingerprints is null || Of(stepId) == Source.Always)
+            return null;
+        if (publishes is not null)
+            return Hash(publishes) + "-" + fingerprints.Settings;
+        if (Of(stepId) == Source.FunctionApp || workType is null || !fingerprints.DeployFiles.TryGetValue(workType + ".cs", out string? own))
+            return fingerprints.For(stepId);
+        return Of(stepId) == Source.DataExplorer
+            ? $"{fingerprints.Templates}-{own}-{fingerprints.Data}-{fingerprints.Settings}"
+            : $"{fingerprints.Templates}-{own}-{fingerprints.Settings}";
+    }
 
     // What a step's lineage is now: its source's fingerprint with the declared settings, or null when it always runs.
     public sealed record Fingerprints(string FunctionApp, string DataExplorer, string Azure, string Settings)
     {
+        // Everything in eve-interface/Deploy that is not code, the ARM templates, the KQL schema and the manifest.
+        public string Templates { get; init; } = string.Empty;
+
+        public string Data { get; init; } = string.Empty;
+
+        // Each code file in eve-interface/Deploy by name, so a step follows its own class's file.
+        public IReadOnlyDictionary<string, string> DeployFiles { get; init; } = new Dictionary<string, string>();
+
         public string? For(string stepId)
             => Of(stepId) switch
             {
@@ -69,7 +86,18 @@ public static class DeployLineage
         string deploy = SourceFingerprint.Short(Path.Combine(root, "eve-interface", "Deploy"), SourceFingerprint.BuildOutputDirectories);
         string data = SourceFingerprint.Short(Path.Combine(root, "eve-interface", "Data"), SourceFingerprint.BuildOutputDirectories);
         string functions = SourceFingerprint.ShortOfProject(Path.Combine(root, "eve-functions", "eve-functions.csproj"), SourceFingerprint.BuildOutputDirectories);
-        return new Fingerprints($"{functions}-{settings}", $"{deploy}-{data}-{settings}", $"{deploy}-{settings}", settings);
+        string folder = Path.Combine(root, "eve-interface", "Deploy");
+        var files = Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly).OrderBy(path => path, StringComparer.Ordinal).ToArray();
+        string templates = Hash(string.Concat(files.Where(path => !path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            .Select(path => Path.GetFileName(path) + "\n" + File.ReadAllText(path) + "\n")));
+        var code = files.Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(path => Path.GetFileName(path), path => Hash(File.ReadAllText(path)), StringComparer.Ordinal);
+        return new Fingerprints($"{functions}-{settings}", $"{deploy}-{data}-{settings}", $"{deploy}-{settings}", settings)
+        {
+            Templates = templates,
+            Data = data,
+            DeployFiles = code,
+        };
     }
 
     // Null outside the repository or when the source cannot be read, so nothing is skipped on a guess.
