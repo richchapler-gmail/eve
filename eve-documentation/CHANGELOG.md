@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1619 · The legend on one framed line, the numbers on the bar
+
+Follows 1545 on the same branch, #107, at the owner's word, "let's go smaller on the legend font, make sure it isn't bold and put a frame around it... centered not left aligned... i really want it to be a single line... could we put the numbers as data labels in the chart in white as well?": the one legend, ChartPalette.Legend, is a single line in a thin frame centred under its chart, in a new named size, ChartLegendFontSize 8, never bold, a line wider than the chart shrinking to fit rather than wrapping; the timeline's legends take the same. BarChart writes each part's number on it in white, in the same size, where the part is at least 4 percent of the whole; a thinner part keeps its number in the legend and on hover. Not built or run here; tests unchanged, 3,056.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-10 · Build 1.2026.1210.1545 · Updating says so, and the legend is smaller
 
 Follows #106, merged on the standing word. While the update itself is under way, the yellow bar says "Build …: updating" and Update Later and Update Now grey out, at the owner's word that a press there does nothing; a run of tests or a deploy still holds an update with "updating when the run in progress ends". Every chart's legend is in the charts' label size, 9, with an 8-pixel swatch and tighter gaps, as the timeline's already was ("can we try a smaller font on the legend?"). Not built or run here; tests 3,055 to 3,056, a row added for the updating words.

@@ -14,8 +14,8 @@ using SkiaSharp;
 
 namespace maas.Controls;
 
-// eve's one bar chart, drawn by LiveCharts2 on white: a whole as one bar of its parts, biggest first, each in ChartPalette's next colour, and
-// each part named with its amount in the legend under the bar; the order says what is biggest, and a part too thin to see names itself on hover.
+// eve's one bar chart, drawn by LiveCharts2 on white: a whole as one bar of its parts, biggest first, each in ChartPalette's next colour, its
+// amount written on it in white where the part is wide enough to hold it, and each part named in the one-line legend under the bar.
 public sealed class BarChart : UserControl
 {
     public static readonly DependencyProperty PartsProperty = DependencyProperty.Register(nameof(Parts), typeof(IReadOnlyList<ChartPart>), typeof(BarChart),
@@ -30,6 +30,9 @@ public sealed class BarChart : UserControl
 
     private const double ChartHeight = 30;
 
+    // A part narrower than this share of the whole has no room for its number, which its hover and the legend still give.
+    private const double LabelledShare = 0.04;
+
     // A UserControl draws no Background of its own, so the white is a Border round the chart.
     private readonly Border _frame = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.White), CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 4, 8, 4) };
 
@@ -41,6 +44,7 @@ public sealed class BarChart : UserControl
         if (Title.Length > 0)
             panel.Children.Add(new TextBlock { Text = Title, FontSize = StyleSizes.Hint, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black) });
         var steps = (Parts ?? []).Where(part => part.Value > 0).OrderByDescending(part => part.Value).ToArray();
+        double whole = steps.Sum(part => part.Value);
         if (steps.Length > 0)
             panel.Children.Add(new CartesianChart
             {
@@ -52,6 +56,10 @@ public sealed class BarChart : UserControl
                     Fill = new SolidColorPaint(ChartPalette.Sk(index)),
                     Stroke = null,
                     MaxBarWidth = 16,
+                    DataLabelsPaint = part.Value / whole >= LabelledShare ? new SolidColorPaint(SKColors.White) : null,
+                    DataLabelsSize = StyleSizes.ChartLegend,
+                    DataLabelsPosition = DataLabelsPosition.Middle,
+                    DataLabelsFormatter = _ => part.Value.ToString("N0", System.Globalization.CultureInfo.CurrentCulture),
                 }).ToArray(),
                 XAxes = [new Axis { IsVisible = false, MinLimit = 0 }],
                 YAxes = [new Axis { IsVisible = false }],
