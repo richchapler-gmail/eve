@@ -1,0 +1,164 @@
+{
+  "uid": "maas-chunks",
+  "title": "MaaS Chunks",
+  "tags": [
+    "maas"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "schemaVersion": 39,
+  "refresh": "",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "chunkSearch",
+        "label": "Search chunks",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Chunks by tier",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 8
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true
+        },
+        "textMode": "value_and_name",
+        "colorMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "union isfuzzy=true\n(Chunks | where isnotempty(Chunk) | extend Written = ingestion_time()\n  | summarize arg_max(Written, Chunk, Kind, Created, UserId) by TranscriptId, Author, Position\n  | project Tier = 'Bronze', Kind, Chunk, Folded = tolong(1), LastTurn = Created),\n(SilverChunks | project Tier = 'Silver', Kind, Chunk, Folded = tolong(Count), LastTurn = LastSaid)\n| summarize Chunks = count() by Tier",
+          "rawMode": true,
+          "resultFormat": "table",
+          "queryType": "KQL"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "barchart",
+      "title": "Chunks by kind and tier",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 16,
+        "h": 12
+      },
+      "options": {
+        "orientation": "horizontal",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "stacking": "normal",
+        "showValue": "auto",
+        "xTickLabelRotation": 0
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "union isfuzzy=true\n(Chunks | where isnotempty(Chunk) | extend Written = ingestion_time()\n  | summarize arg_max(Written, Chunk, Kind, Created, UserId) by TranscriptId, Author, Position\n  | project Tier = 'Bronze', Kind, Chunk, Folded = tolong(1), LastTurn = Created),\n(SilverChunks | project Tier = 'Silver', Kind, Chunk, Folded = tolong(Count), LastTurn = LastSaid)\n| summarize Chunks = count() by Kind, Tier",
+          "rawMode": true,
+          "resultFormat": "table",
+          "queryType": "KQL"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Newest chunks",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 18
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "let chunkSearch = ${chunkSearch:singlequote};\nunion isfuzzy=true\n(Chunks | where isnotempty(Chunk) | extend Written = ingestion_time()\n  | summarize arg_max(Written, Chunk, Kind, Created, UserId) by TranscriptId, Author, Position\n  | project Tier = 'Bronze', Kind, Chunk, Folded = tolong(1), LastTurn = Created),\n(SilverChunks | project Tier = 'Silver', Kind, Chunk, Folded = tolong(Count), LastTurn = LastSaid)\n| where isempty(chunkSearch) or Chunk contains chunkSearch\n| top 200 by LastTurn desc\n| project LastTurn, Tier, Kind, Folded, Chunk",
+          "rawMode": true,
+          "resultFormat": "table",
+          "queryType": "KQL"
+        }
+      ]
+    }
+  ]
+}

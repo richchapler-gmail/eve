@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.831 · ⚠️ Azure Managed Grafana, its dashboards as files
+
+A big change, alone, at the owner's word, "so deploy managed grafana", after Data Explorer's dashboards proved impossible to create from code. Deploy All gains four rows: Azure Managed Grafana, Standard, from an ARM template with its own identity and API keys off (DeployManagedGrafana, azure-managed-grafana.json); you as Grafana Admin on it; Grafana's identity as a viewer of maasdatabase; and Managed Grafana Dashboards, which adds the Data Explorer data source and publishes each file in Deploy/Grafana through Grafana's API, replacing one only when its file's fingerprint changed (DeployManagedGrafanaDashboards, GrafanaDashboardFiles). The eight dashboards hold the 26 tiles written earlier from the pages' own queries. Microsoft.Dashboard joins the providers the deploy registers. Recorded as decision-dashboards-are-grafana-files-deploy-all-publishes; the Managed Grafana item leaves BACKLOG for one that proves the dashboards and retires pages. It costs an always-on instance and a charge per active person a month, the first 30 days free. Not built or run here; tests 3,044 to 3,048.
+Substrate: Azure +1 resource and 4 deploy rows, Data Explorer unchanged, code grew by three C# files, a template and eight dashboard files, tests +4 cases.
+
 ### 2026-12-10 · Build 1.2026.1210.812 · What's New's git command fixed again
 
 Follows 801 on the same branch, whose What's New link was gone: 801's reason was wrong. Inside for's quoted command cmd reads an equals sign as a space, so git was given "--format %H" in 750 and "--pretty oneline" in 801, took the second word for a revision and refused; 801 hid the refusal, leaving the list empty and the link hidden. The command now uses --oneline, which has no equals sign (eve-interface.csproj). Not built or run here; tests unchanged, 3,044.

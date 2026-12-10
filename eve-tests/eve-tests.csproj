@@ -60,6 +60,8 @@
     <EmbeddedResource Include="..\eve-interface\Deploy\eve-graph-schema.kql" LogicalName="eve.Deploy.eve-graph-schema.kql" />
     <EmbeddedResource Include="..\eve-interface\Deploy\azure-data-explorer.json" LogicalName="eve.Deploy.azure-data-explorer.json" />
     <EmbeddedResource Include="..\eve-interface\Deploy\azure-event-hub.json" LogicalName="eve.Deploy.azure-event-hub.json" />
+    <EmbeddedResource Include="..\eve-interface\Deploy\azure-managed-grafana.json" LogicalName="eve.Deploy.azure-managed-grafana.json" />
+    <EmbeddedResource Include="..\eve-interface\Deploy\Grafana\*.json" LogicalName="eve.Deploy.Grafana.%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\eve-interface\Deploy\azure-api-management.json" LogicalName="eve.Deploy.azure-api-management.json" />
     <EmbeddedResource Include="..\eve-interface\Deploy\azure-api-management-mcp-server.json" LogicalName="eve.Deploy.azure-api-management-mcp-server.json" />
     <EmbeddedResource Include="..\eve-interface\Deploy\azure-data-factory.json" LogicalName="eve.Deploy.azure-data-factory.json" />
@@ -413,6 +415,8 @@
     <Compile Include="..\eve-interface\Deploy\DeployAccess.cs" Link="Deploy\DeployAccess.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployRoleAssignment.cs" Link="Deploy\DeployRoleAssignment.cs" />
     <Compile Include="..\eve-interface\Deploy\RoleAssignmentGrantee.cs" Link="Deploy\RoleAssignmentGrantee.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployManagedGrafana.cs" Link="Deploy\DeployManagedGrafana.cs" />
+    <Compile Include="..\eve-interface\Deploy\GrafanaDashboardFiles.cs" Link="Deploy\GrafanaDashboardFiles.cs" />
     <Compile Include="..\eve-interface\Deploy\RoleAssignmentPlanes.cs" Link="Deploy\RoleAssignmentPlanes.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployDependencyNames.cs" Link="Deploy\DeployDependencyNames.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployRowDisplay.cs" Link="Deploy\DeployRowDisplay.cs" />
