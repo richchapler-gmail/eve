@@ -48,6 +48,8 @@ public sealed class DeployDataExplorerTable : IDeployStep
 
     public string? ExpectedName(DeployContext context) => _name;
 
+    public string? Publishes(DeployContext context) => string.Join("\n", Definition.Commands.Select(command => command.Command));
+
     public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(60);
 
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)

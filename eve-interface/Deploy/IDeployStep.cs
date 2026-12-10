@@ -47,6 +47,10 @@ public interface IDeployStep
     // deploy-manifest.json declares it for every row; only a row built from data answers it in code.
     string ResourceType => "";
 
+    // Exactly what this step publishes, as text, so its lineage is that text rather than the whole source it is written in; null follows the source.
+    // eve-documentation/DECISIONS.md#decision-a-deploy-step-runs-only-when-its-lineage-changed
+    string? Publishes(DeployContext context) => null;
+
     // What state predating this run the step reads, named, or null when it reads none.
     // Name the resource, not the category.
     string? PriorStateRead => null;

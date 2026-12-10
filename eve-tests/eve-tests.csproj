@@ -419,6 +419,7 @@
     <Compile Include="..\eve-interface\Deploy\DeployManifest.cs" Link="Deploy\DeployManifest.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployStepManifest.cs" Link="Deploy\DeployStepManifest.cs" />
     <Compile Include="..\eve-interface\Test\RunTests.cs" Link="Test\RunTests.cs" />
+    <Compile Include="..\eve-interface\Test\TestLineage.cs" Link="Test\TestLineage.cs" />
     <Compile Include="..\eve-interface\Test\PackageAudit.cs" Link="Test\PackageAudit.cs" />
     <Compile Include="..\eve-interface\Test\GovernanceAudit.cs" Link="Test\GovernanceAudit.cs" />
     <Compile Include="..\eve-interface\Data\ChunkFolding.cs" Link="Test\ChunkFolding.cs" />
@@ -468,6 +469,7 @@
     -->
     <Compile Include="..\eve-interface\Deploy\SourceFingerprint.cs" Link="Deploy\SourceFingerprint.cs" />
     <Compile Include="..\eve-interface\Deploy\DeploySource.cs" Link="Deploy\DeploySource.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployLineage.cs" Link="Deploy\DeployLineage.cs" />
     <Compile Include="..\eve-interface\Deploy\PendingWork.cs" Link="Deploy\PendingWork.cs" />
     <Compile Include="..\eve-interface\Data\ChangelogTitles.cs" Link="Deploy\ChangelogTitles.cs" />
 

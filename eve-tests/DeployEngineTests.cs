@@ -661,6 +661,64 @@ public sealed class DeployRoundTests
         Assert.Equal(due, DeploySource.IsDue(DeploySource.Fingerprint(after.Root), DeploySource.Fingerprint(before.Root)));
     }
 
+    // A step runs again only when the source it publishes changed: a function edit reaches the function app alone, a Data file reaches Data
+    // Explorer alone, a template reaches every Azure step, and the desktop changes none.
+    [Theory]
+    [InlineData("eve-functions/Functions/Echo.cs", true, false, false)] // function app code
+    [InlineData("eve-interface/Data/ChunkFolding.cs", false, true, false)] // a Data Explorer command written in Data
+    [InlineData("eve-interface/Deploy/azure-event-hub.json", false, true, true)] // a template is Deploy, which Data Explorer's steps also read
+    [InlineData("eve-interface/MainWindow.xaml", false, false, false)] // the desktop is installed by Update, not deployed
+    [InlineData("appsettings.local.json", true, true, true)] // a declared setting reaches every step
+    public void A_steps_lineage_changes_only_with_the_source_it_publishes(string edited, bool functionApp, bool dataExplorer, bool azure)
+    {
+        (string, string)[] files =
+        [
+            ("eve-functions/eve-functions.csproj", "<Project />"), ("eve-functions/Functions/Echo.cs", "class Echo {}"),
+            ("eve-interface/Data/ChunkFolding.cs", "class ChunkFolding {}"), ("eve-interface/Deploy/azure-event-hub.json", "{}"),
+            ("eve-interface/MainWindow.xaml", "<Page />"), ("appsettings.local.json", "{}"),
+        ];
+        using var before = new Tree(files);
+        using var after = new Tree(files.Select(file => file.Item1 == edited ? (file.Item1, file.Item2 + " ") : file).ToArray());
+        var was = DeployLineage.Read(before.Root);
+        var now = DeployLineage.Read(after.Root);
+
+        Assert.Equal((functionApp, dataExplorer, azure), (was.FunctionApp != now.FunctionApp, was.DataExplorer != now.DataExplorer, was.Azure != now.Azure));
+    }
+
+    // Each step follows the source it publishes; the desktop package always runs, since it answers from its own record.
+    [Theory]
+    [InlineData("azure-call-handler-code", "FunctionApp")] // the function app's code
+    [InlineData("data-explorer-function-fold_chunks", "DataExplorer")] // a Data Explorer function
+    [InlineData("data-factory-fold-pipeline", "DataExplorer")] // a pipeline whose command is written in Data
+    [InlineData("azure-event-hub", "Azure")] // a resource from a template
+    [InlineData("eve-desktop-package", "Always")] // never skipped
+    public void Each_step_follows_the_source_it_publishes(string stepId, string expected)
+        => Assert.Equal(expected, DeployLineage.Of(stepId).ToString());
+
+    // A Data Explorer table or function follows exactly the commands it declares, so editing one function reruns that row alone, and a setting
+    // still reaches every row.
+    [Theory]
+    [InlineData(".create-or-alter function f() { 1 }", "abc", ".create-or-alter function f() { 1 }", "xyz", "s1", false)] // other source moved, this text did not
+    [InlineData(".create-or-alter function f() { 1 }", "abc", ".create-or-alter function f() { 2 }", "abc", "s1", true)] // this function's body changed
+    [InlineData(".create-or-alter function f() { 1 }", "abc", ".create-or-alter function f() { 1 }", "abc", "s2", true)] // a declared setting changed
+    public void A_step_that_says_what_it_publishes_follows_that_alone(string wasText, string wasSource, string nowText, string nowSource, string nowSettings, bool changed)
+    {
+        var was = new DeployLineage.Fingerprints("f", wasSource, "a", "s1");
+        var now = new DeployLineage.Fingerprints("f", nowSource, "a", nowSettings);
+
+        Assert.Equal(changed, DeployLineage.For("data-explorer-function-f", wasText, was) != DeployLineage.For("data-explorer-function-f", nowText, now));
+    }
+
+    // A step is skipped only on the same lineage, recorded within a week; anything else, or nothing recorded, runs it.
+    [Theory]
+    [InlineData("abc|2026-12-09T12:00:00Z", "abc", "2026-12-10T12:00:00Z", true)] // same lineage, a day ago
+    [InlineData("abc|2026-12-09T12:00:00Z", "abd", "2026-12-10T12:00:00Z", false)] // the source changed
+    [InlineData("abc|2026-12-01T12:00:00Z", "abc", "2026-12-10T12:00:00Z", false)] // older than the weekly full run
+    [InlineData("", "abc", "2026-12-10T12:00:00Z", false)] // cleared when the step last started and never confirmed
+    [InlineData("abc|2026-12-09T12:00:00Z", null, "2026-12-10T12:00:00Z", false)] // a step that always runs
+    public void A_step_is_skipped_only_on_the_same_lineage_within_a_week(string recorded, string? current, string now, bool skipped)
+        => Assert.Equal(skipped, DeployLineage.UnchangedSince(recorded, current, DateTimeOffset.Parse(now, CultureInfo.InvariantCulture)) is not null);
+
     // Never deployed is due, and an unreadable source never is, so no deploy starts on a guess.
     [Theory]
     [InlineData("abc", null, true)] // no deploy recorded yet

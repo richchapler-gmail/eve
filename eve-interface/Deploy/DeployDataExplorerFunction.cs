@@ -41,6 +41,9 @@ public sealed class DeployDataExplorerFunction : IDeployStep
 
     public string? ExpectedName(DeployContext context) => _name;
 
+    public string? Publishes(DeployContext context)
+        => string.Join("\n", DataExplorerTables.Functions(context.FoundryAccountName).Single(function => function.Name == _name).Commands.Select(command => command.Command));
+
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
         => DeployProbe.GuardAsync(async () =>
         {

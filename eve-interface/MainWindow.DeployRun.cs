@@ -193,6 +193,13 @@ public sealed partial class MainWindow
         }
     }
 
+    // Only a step its probe confirmed afterwards is remembered as deployed on this lineage.
+    private static void RecordLineageWhenConfirmed(DeployStepRow row, string? lineage)
+    {
+        if (lineage is not null && row.State == DeployStepState.Confirmed)
+            LocalSetting.Write(DeployLineage.SettingKey(row.Step.Id), DeployLineage.Record(lineage, DateTimeOffset.UtcNow));
+    }
+
     // What running one step produced. Skipped is distinct from both others: the step chose not to
     // act, which is neither a success to report nor a failure that makes the deployment incomplete.
     private enum DeployStepRunOutcome
@@ -209,6 +216,9 @@ public sealed partial class MainWindow
         Failed
     }
 
+    // This run's lineage, read once when it starts; null runs every step.
+    private DeployLineage.Fingerprints? _deployLineage;
+
     // Selection and dependency checks belong to the caller; this runs exactly one authorized step.
     private async Task<DeployStepRunOutcome> RunDeployStepAsync(DeployStepRow row, DeployContext context, CancellationToken cancellationToken)
     {
@@ -217,6 +227,20 @@ public sealed partial class MainWindow
 
         // Everything a deploy step narrates is the deploy's, not the desktop's, so Logs can tell deploy lines from lines about a turn.
         using var narration = AppLog.As(LogTypes.Deploy);
+
+        // A step whose source and settings are what it last deployed and confirmed is neither run nor probed: eve-documentation/DECISIONS.md#decision-a-deploy-step-runs-only-when-its-lineage-changed
+        string? publishes = null;
+        try { publishes = step.Publishes(context); }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException) { }
+        string? lineage = DeployLineage.For(step.Id, publishes, _deployLineage);
+        if (DeployLineage.UnchangedSince(LocalSetting.Read(DeployLineage.SettingKey(step.Id)), lineage, DateTimeOffset.UtcNow) is { } since)
+        {
+            string unchanged = $"unchanged since {DisplayClock.Format(since, "MMM d h:mm tt")}";
+            row.MarkExists(unchanged, DateTimeOffset.Now);
+            _log.Info($"Deploy step {step.Id} not run for timestamp {context.Timestamp}: {unchanged}");
+            return DeployStepRunOutcome.AlreadyMatched;
+        }
+        LocalSetting.Write(DeployLineage.SettingKey(step.Id), string.Empty);
 
         // Timed always and recorded whatever the outcome; the clock starts before sign-in because sign-in is part of what the step costs.
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
@@ -242,6 +266,7 @@ public sealed partial class MainWindow
 
                 await ConfirmStepAsync(row, context, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
+                RecordLineageWhenConfirmed(row, lineage);
                 return result.AlreadyMatched ? DeployStepRunOutcome.AlreadyMatched : DeployStepRunOutcome.Skipped;
             }
 
@@ -260,6 +285,7 @@ public sealed partial class MainWindow
 
                 await ConfirmStepAsync(row, context, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
+                RecordLineageWhenConfirmed(row, lineage);
                 return DeployStepRunOutcome.Succeeded;
             }
 
@@ -392,6 +418,7 @@ public sealed partial class MainWindow
 
         lock (_deployStepElapsed)
             _deployStepElapsed.Clear();
+        _deployLineage = await Task.Run(() => DeployLineage.Read());
 
         // Marked the moment Deploy is pressed, so the sign-in below never looks like nothing happening; the badge says Pending, so the comment stays empty.
         foreach (DeployStepRow row in selected)
