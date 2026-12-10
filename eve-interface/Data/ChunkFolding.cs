@@ -15,6 +15,10 @@ public static class ChunkFolding
     // New Silver chunks a run may make; one batch of Bronze, written together, is never split, so a run can make more when one batch holds more.
     public const int NewPerRun = 3;
 
+    // The Bronze chunks a run reads at most, oldest first, a batch never split; new chunks are compared with each other, so a run's memory grows
+    // with this squared, and the whole backlog read at once ran Data Explorer out of memory.
+    public const int MostReadPerRun = 500;
+
     // The embedding model's leading dimensions stand for the whole vector, so near-identical is judged on these; see DECISIONS.
     public const int LinkDimensions = 256;
 
@@ -37,10 +41,12 @@ public static class ChunkFolding
 
     public static string Body => string.Join("\n",
         $"let Since = coalesce(toscalar({EveTables.SilverChunks} | summarize max(Folded)), datetime(1900-01-01));",
+        // How far this run reads is found on ingestion times alone, before any vector is carried.
+        $"let ReadUpTo = toscalar({EveTables.Chunks} | extend Written = ingestion_time() | where Written > Since | project Written | top {MostReadPerRun} by Written asc | summarize max(Written));",
         $"let Bronze = materialize({EveTables.Chunks}",
         "| where isnotempty(Chunk) and array_length(Embedding) > 0",
         "| extend Written = ingestion_time()",
-        "| where Written > Since",
+        "| where Written > Since and Written <= ReadUpTo",
         "| summarize arg_max(Written, Chunk, Kind, Embedding, Created, UserId) by TranscriptId, Author, Position",
         $"| extend Key = strcat(TranscriptId, '|', Author, '|', tostring(Position)), Words = {Words("Chunk")}, Vector = {Short("Embedding")});",
         $"let Silver = materialize({EveTables.SilverChunks}",

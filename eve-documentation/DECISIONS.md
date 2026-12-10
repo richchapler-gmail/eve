@@ -64,7 +64,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-threaded-means-eve-sends-the-earlier-turns-on-every-vendor](#decision-threaded-means-eve-sends-the-earlier-turns-on-every-vendor)
 - [decision-a-question-reaches-eve-through-a-matrix-of-four-dimensions](#decision-a-question-reaches-eve-through-a-matrix-of-four-dimensions)
 - [decision-memory-is-recalled-by-user](#decision-memory-is-recalled-by-user)
-- [decision-only-a-waiting-prompt-is-held-while-data-explorer-starts](#decision-only-a-waiting-prompt-is-held-while-data-explorer-starts)
+- [decision-nothing-is-held-while-data-explorer-starts](#decision-nothing-is-held-while-data-explorer-starts)
 - [decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions](#decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions)
 - [decision-every-benchmark-shares-one-questions-table-and-one-conversations-table](#decision-every-benchmark-shares-one-questions-table-and-one-conversations-table)
 - [decision-there-is-no-vendor-arm-until-vendor-memory-can-be-shown](#decision-there-is-no-vendor-arm-until-vendor-memory-can-be-shown)
@@ -3620,10 +3620,10 @@ loaded set's questions are replaced and the others kept, and turns no question n
 the last only when there are some, because it rewrites the table. Every question row says which revision it
 came from, so a run can name the version of the benchmark it played.
 
-## decision-only-a-waiting-prompt-is-held-while-data-explorer-starts
+## decision-nothing-is-held-while-data-explorer-starts
 
-While Prepare starts Azure Data Explorer, only a prompt being sent is held, with the footer saying so and no popup
-, because only a turn needs memory. Every other view says one line, shows Prepare's progress in the footer, and is
+While Prepare starts Data Explorer nothing is held and no popup is raised, since turns reach memory through MCP
+and not through the desktop. Every view says one line, shows Prepare's progress in the footer, and is
 read again when the cluster is running. The wait is said once, on the footer's bar and its line, on every page: no page
 
 is front and center on the page so bottom bar only. The point is to have a common codebase and presentation for key messages
@@ -4382,6 +4382,10 @@ Silver chunks are made by `{prefix}pipeline_fold` in the Data Factory, run hourl
 
 What breaks if undone: rebuilding Silver whole each run costs every chunk against every other, which grows without bound; folding from the desktop leaves Silver unmade while it is closed; two folds at once take in the same Bronze twice, so the pipeline's concurrency is 1. Replacing SilverChunks needs Table Admin, and the grant mechanism grants by database, so the factory holds database admin, more than the one table needs. A purge deletes the Silver rows of the turns it removes; when that removes the newest Folded, Bronze after the new mark is folded again and counted twice. At 3 new Silver chunks an hour, a day brings at most 72; a day with more new facts leaves a backlog that grows.
 
+## decision-vectors-hold-1024-numbers
+
+Every vector MaaS stores, a turn's prompt, each summary, each chunk and each noun or place in EntityVectors, is text-embedding-3-large asked for 1,024 numbers rather than its 3,072 (EmbeddingSize.Dimensions, sent as the embeddings call's dimensions). The model is trained so its leading numbers carry the meaning, so a cut vector matches nearly as well at a third of the weight on the Event Hub, in Data Explorer and in every cosine. Vectors of different lengths cannot be compared: check_cache reads only cached vectors of this length, and the change shipped with a purge of everyone's memory so no 3,072-number turn is left to score. Changing the size again means the same: a purge, or every stored vector cut with array_slice to the new length, which keeps them comparable since the leading numbers are the same.
+
 ## decision-the-response-is-read-through-its-summary-and-chunks
 
 embed_turn embeds the Prompt, each side's summary and each chunk, and not the Response: recall reads an answer through what its summary and chunks say, as it reads a whole transcript, never by matching the answer's own words. query_transcript and the recall list score no Response lane. A Response vector cost an embedding call and about a quarter of every Transcripts row on the Event Hub; rows written before 1.2026.1209.1600 keep theirs, unread. Undoing it brings back the call, the weight and a lane that lets a long answer outscore the facts drawn from it.
@@ -4392,7 +4396,7 @@ The naming standard marked a private function with one underscore and one nothin
 
 ## platform-a-self-join-carrying-whole-vectors-runs-data-explorer-out-of-memory
 
-Folding paired every person's Bronze chunks with each other carrying both 3,072-dimension vectors on every pair, and Data Explorer refused it with LowMemoryCondition at 130 chunks. The pairs now carry the first 256 dimensions only, ChunkFolding.LinkDimensions, joined within one person and one kind, with a shuffle. text-embedding-3-large is trained so its leading dimensions stand for the whole vector, so the 0.95 bar is judged on the prefix; raising LinkDimensions buys fidelity at the price of memory, and carrying whole vectors into any self-join brings the refusal back.
+Folding paired every person's Bronze chunks with each other carrying both 3,072-dimension vectors on every pair, and Data Explorer refused it with LowMemoryCondition at 130 chunks. The pairs now carry the first 256 dimensions only, ChunkFolding.LinkDimensions, joined within one person and one kind, with a shuffle. text-embedding-3-large is trained so its leading dimensions stand for the whole vector, so the 0.95 bar is judged on the prefix; raising LinkDimensions buys fidelity at the price of memory, and carrying whole vectors into any self-join brings the refusal back. The prefix alone was not enough once the whole unfolded backlog was read in one run: with Silver empty every Bronze chunk ever written was paired with every other, and the hourly fold failed every Deploy All on 2026-12-09. A run now reads at most ChunkFolding.MostReadPerRun of the oldest unfolded Bronze, a batch never split, and the rest wait for the next hour; raising it buys catch-up speed at the price of memory, squared.
 
 ## decision-a-chunk-holds-no-date
 

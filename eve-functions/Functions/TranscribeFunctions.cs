@@ -61,8 +61,9 @@ public sealed class TranscribeFunctions
     private Task<IActionResult> SendAsync(HttpRequest request, string name, FunctionContext context)
     {
         var (channel, user) = Asking(request);
+        string? userName = user is null ? null : TranscribeTurn.ForwardedName(request.Headers[TranscribeClient.UserNameHeader].ToString());
         return AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, name,
-            async (body, token) => TranscribeEntryPoints.Shown(await _entryPoints.SendEventAsync(body, channel, user, token).ConfigureAwait(false),
+            async (body, token) => TranscribeEntryPoints.Shown(await _entryPoints.SendEventAsync(body, channel, user, token, userName).ConfigureAwait(false),
                 body["detail"] is JsonValue asked && asked.TryGetValue(out bool detail) && detail),
             context.CancellationToken);
     }

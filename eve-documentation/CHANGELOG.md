@@ -2,6 +2,41 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1923 · The forwarded name's reader moves where the tests can reach it
+
+Follows 1.2026.1209.1917, whose pull request #84 failed CI: the test of reading the gateway's escaped name called TranscribeFunctions, which eve-tests does not link. ForwardedName moves to TranscribeTurn beside CompleteTurn, which it feeds; nothing else changed.
+Substrate: unchanged.
+
+### 2026-12-09 · Build 1.2026.1209.1917 · Update offers only a build it can move to
+
+Follows 1.2026.1209.1914. The yellow bar offered the newest open branch while Update, rightly, would not move a clone off a branch that branch did not contain, so each press rebuilt the same build and the bar offered it again. The check now asks the same question Update does and offers the clone's own branch when it cannot move (tools/publish-package.ps1). BACKLOG gains: Deploy All waits for a fold already running; no update offered while one runs; incremental deploy and test, by lineage, first. Not run here.
+Substrate: unchanged; tooling +7 lines.
+
+### 2026-12-09 · Build 1.2026.1209.1914 · #83's smaller vectors carried onto this branch
+
+This branch was cut from main before #83 (vectors hold 1,024 numbers, build 1.2026.1209.1732) merged, and Update moves a clone only onto a branch its own commits are part of, so the owner's clone stayed on 1732 and every Deploy All tonight ran #83's code without the fold fixes. #83's branch is merged into this one, nothing rewritten, so Update moves the clone here and the vectors stay at 1,024. #83's changes leave this branch's diff once #83 merges to main.
+Substrate: unchanged beyond #83's own.
+
+### 2026-12-09 · Build 1.2026.1209.1852 · The fold tries again when Data Explorer is busy
+
+Follows 1.2026.1209.1834. With the read capped, the 6:51 PM deploy's fold no longer ran out of memory; it was throttled instead, 429 on the cluster's one ingestion slot, which a trial's history load held at the time. The fold's command now retries three times, thirty seconds apart, as a Logs write already does; a refused replace changes nothing, so trying again is safe (Data/DataFactoryPipelinePublication.RetryFor). BACKLOG gains two of the owner's asks: deploy and test incrementally, and the Transcript legend in a box. Not built or run here; one assertion added.
+Substrate: Azure and Data Explorer unchanged; code about +3 lines.
+
+### 2026-12-09 · Build 1.2026.1209.1834 · The hourly fold reads at most 500 chunks a run
+
+Follows 1.2026.1209.1821 on the same branch. Every Deploy All since 4:25 PM ended INCOMPLETE because the fold pipeline's one run read every Bronze chunk not yet folded, all of them while Silver was empty, and compared each with every other until Data Explorer refused with LowMemoryCondition. fold_chunks now reads at most ChunkFolding.MostReadPerRun, 500, of the oldest unfolded chunks, found on ingestion times before any vector is carried, an ingestion batch never split, and the rest wait for the next hour (Data/ChunkFolding; DECISIONS' platform-a-self-join-carrying-whole-vectors-runs-data-explorer-out-of-memory). Not built or run here; tests unchanged.
+Substrate: Azure and Data Explorer unchanged; code about +10 lines.
+
+### 2026-12-09 · Build 1.2026.1209.1821 · The signed-in person's name, and four small things
+
+The gateway now forwards the signed-in person's name from the token it already checks, beside their id, and send_event writes it as the turn's UserDisplayName, so a claude.ai turn's summary names who spoke rather than "the person" (Deploy/DeployApiManagementMcpServer.RestApiPolicy, Providers/TranscribeClient.UserNameHeader, eve-functions TranscribeFunctions.ForwardedName, TranscribeEntryPoints, TranscribeTurn.CompleteTurn). A summary is kept from its "Asked:" on, so the summarizer's second thoughts never become memory (Data/TurnSummary.Restatement). What Chat left is gone: the prompt-waiting hold nothing set, its HoldPrompt notice, and the thread idle setting nothing read; DECISIONS' section is renamed decision-nothing-is-held-while-data-explorer-starts to say what is true. Backfill writes its start and its end, sent, summarized, failed and elapsed, as Transcribe, so Logs keeps them (MainWindow.Backfill). Run's question boxes and History's run cards are ExpandingBox, its colour and press, in place of the hand-built RunReviewBox Border. Out of BACKLOG: the person's name from the token (both items), the summarizer's own thinking, Backfill leaves a record, Run cards on the standard box, what the desktop still keeps from Chat, and the contraction item Housekeeping 15 already did. Not built or run here; tests +8 cases, −2 rows.
+Substrate: Azure and Data Explorer unchanged; code 87,180 to 87,133 (−0.1%); tests 28,912 to 28,939 lines.
+
+### 2026-12-09 · Build 1.2026.1209.1732 · Vectors hold 1,024 numbers
+
+⚠️ Big change: what every stored vector is. On the owner's word, "let's purge and try it", every embedding is text-embedding-3-large asked for 1,024 numbers instead of 3,072, about a third of the weight in every row, on the Event Hub and in every cosine (Data/EmbeddingSize, eve-functions EmbedText). check_cache reads only cached vectors of that length, so a 3,072-number cache entry is embedded again rather than compared wrongly (Data/TextCache). Ships with a purge of everyone's memory, so no older turn is left to score. DECISIONS gains decision-vectors-hold-1024-numbers; BACKLOG's smaller-vectors proposal leaves. Deploy All: yes. Tests 2,959, one row's expected body changed.
+Substrate: Azure unchanged; Data Explorer check_cache's body changed; code about +15 lines.
+
 ### 2026-12-09 · Build 1.2026.1209.1631 · Housekeeping 16: the Enrichment page's leftovers
 
 Follows Housekeeping 15, still unattended. The Enrichment page went long ago, and EnrichmentWalkthrough kept its whole walkthrough, the steps, the noun and meaning lines, the graph of a question, the sortable table of recalled turns and the run question, with nothing but tests calling it; only ReadPackedItems, which Transcript's packed prompt reads, is kept (Data/EnrichmentWalkthrough, 605 lines to 144). QuestionWords' noun badges and unused-word list went with it, and the RecallTree control, which nothing draws, with its layout. Thirteen tests that only reached that code go with it. Deploy All: no. Tests about 2,985 to 2,959.

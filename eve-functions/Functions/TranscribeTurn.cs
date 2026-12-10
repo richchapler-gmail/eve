@@ -50,12 +50,16 @@ public static class TranscribeTurn
     // The ids a gateway turn never takes from its body, so no turn can claim another's id or follow another person's turn.
     public static readonly string[] MintedForAPerson = ["TurnId", "ExchangeId", "ConversationId", "PreviousTurnId", "Timestamp"];
 
+    // The gateway escapes the signed-in person's name so any name survives a header.
+    public static string? ForwardedName(string? header)
+        => string.IsNullOrWhiteSpace(header) ? null : Uri.UnescapeDataString(header).Trim() is { Length: > 0 } name ? name : null;
+
     public static JsonObject CompleteTurn(JsonObject turn, string? channel, DateTimeOffset now)
         => CompleteTurn(turn, channel, null, now);
 
     // An MCP client sends only the prompt and response and the desktop sends everything, so one function fills in what a channel leaves out.
     // When the gateway names the person, every id is minted here and the conversation is that person's, because a model wrote the body's.
-    public static JsonObject CompleteTurn(JsonObject turn, string? channel, string? user, DateTimeOffset now)
+    public static JsonObject CompleteTurn(JsonObject turn, string? channel, string? user, DateTimeOffset now, string? userName = null)
     {
         ArgumentNullException.ThrowIfNull(turn);
         var completed = (JsonObject)turn.DeepClone();
@@ -77,6 +81,8 @@ public static class TranscribeTurn
         if (!string.IsNullOrWhiteSpace(user))
         {
             completed["UserId"] = user.Trim();
+            if (!string.IsNullOrWhiteSpace(userName))
+                completed["UserDisplayName"] = userName.Trim();
             foreach (string minted in MintedForAPerson)
                 completed.Remove(minted);
         }

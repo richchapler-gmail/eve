@@ -467,16 +467,14 @@ public sealed class TurnRecordTests
         Assert.True((waiting ? string.Empty : line) == DataExplorerReadiness.PageStatusLine(viewState, line), equivalenceClass);
     }
 
-    // A failed Prepare holds a prompt only when the store does not answer and the prompt waits on it; otherwise it is a footer line and Logs.
+    // A failed Prepare is quiet when the store answers and a footer line otherwise; it never holds anything.
     [Theory]
-    [InlineData("Answered", true, "Quiet", "the cluster read was refused and the store answers")]
-    [InlineData("Stopped", true, "HoldPrompt", "a prompt waits and the store's host does not resolve")]
-    [InlineData("Failed", true, "HoldPrompt", "a prompt waits and the store refuses its read too")]
-    [InlineData("NotConfigured", true, "HoldPrompt", "a prompt waits and no store is built, so nothing says Data Explorer answers")]
-    [InlineData("Stopped", false, "Footer", "nothing waits on the store, so Deploy, Configure and the rest carry on")]
-    public void AFailedPrepareHoldsAPromptOnlyWhenItWaitsOnAStoreThatDoesNotAnswer(string probe, bool promptWaiting, string expected, string equivalenceClass)
+    [InlineData("Answered", "Quiet", "the cluster read was refused and the store answers")]
+    [InlineData("Stopped", "Footer", "the store's host does not resolve")]
+    [InlineData("NotConfigured", "Footer", "no store is built, so nothing says Data Explorer answers")]
+    public void AFailedPrepareIsQuietWhenTheStoreAnswersAndAFooterLineOtherwise(string probe, string expected, string equivalenceClass)
     {
-        var notice = DataExplorerReadiness.ForPrepareFailure(Enum.Parse<DataExplorerProbe>(probe), promptWaiting);
+        var notice = DataExplorerReadiness.ForPrepareFailure(Enum.Parse<DataExplorerProbe>(probe));
 
         Assert.True(expected == notice.ToString(), equivalenceClass);
     }

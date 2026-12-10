@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -73,8 +73,12 @@ public sealed class EmbedText
         return results;
     }
 
-    // The request body Azure OpenAI's embeddings route takes.
-    public static string RequestBody(IReadOnlyList<string> texts) => new JsonObject { ["input"] = new JsonArray(texts.Select(text => (JsonNode?)text).ToArray()) }.ToJsonString();
+    // The request body Azure OpenAI's embeddings route takes, asking for EmbeddingSize.Dimensions numbers a vector.
+    public static string RequestBody(IReadOnlyList<string> texts) => new JsonObject
+    {
+        ["input"] = new JsonArray(texts.Select(text => (JsonNode?)text).ToArray()),
+        ["dimensions"] = maas.Data.EmbeddingSize.Dimensions
+    }.ToJsonString();
 
     // Each input's vector by its index in data, or the reason Foundry gave for refusing them all.
     public static IReadOnlyList<TextEmbedding> ReadVectors(int status, string body, int count)

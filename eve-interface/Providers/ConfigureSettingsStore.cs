@@ -22,17 +22,10 @@ public sealed class ConfigureSettingsStore
     // How many rows Deploy All runs at once; read when a run starts, so a change takes effect on the next run.
     public const string DeployParallelStepsKey = "configure:deployParallelSteps";
 
-    // Minutes without a turn that end the app's thread: eve-documentation/DECISIONS.md#decision-a-thread-ends-after-an-idle-gap-that-defaults-to-thirty-minutes
-    public const string ThreadIdleMinutesKey = "configure:threadIdleMinutes";
-
     // The name the console's header shows; blank is MaaS, so a cleared box never leaves the header empty.
     public const string AssistantNameKey = "configure:assistantName";
     public const string DefaultAssistantName = maas.Data.AssistantNames.Default;
     public const int MostAssistantNameCharacters = maas.Data.AssistantNames.MostCharacters;
-
-    // A day is the longest gap a thread may span, so a forgotten window cannot carry a thread for weeks.
-    public const int MinimumThreadIdleMinutes = 1;
-    public const int MaximumThreadIdleMinutes = 1440;
 
     private readonly Func<string, string?> _read;
     private readonly Action<string, string> _write;
@@ -89,11 +82,6 @@ public sealed class ConfigureSettingsStore
 
     public int DeployParallelSteps
         => ReadInt(DeployParallelStepsKey, DeployConcurrency.DefaultSteps, DeployConcurrency.StepsIsAllowed);
-
-    public int ThreadIdleMinutes
-        => ReadInt(ThreadIdleMinutesKey, ThreadModes.DefaultIdleMinutes, ThreadIdleMinutesIsAllowed);
-
-    public static bool ThreadIdleMinutesIsAllowed(int value) => value is >= MinimumThreadIdleMinutes and <= MaximumThreadIdleMinutes;
 
     public string DeployParallelStepsText => DeployParallelSteps.ToString(CultureInfo.InvariantCulture);
 
