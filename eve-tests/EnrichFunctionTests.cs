@@ -1557,6 +1557,24 @@ public sealed class EnrichFunctionTests
         Assert.Equal(2127, line["durationMs"]!.GetValue<long>());
     }
 
+    // Every enrich_prompt call leaves one Logs row, so a turn with no Packed Prompt is told apart: none means the chat never called it, a WARN that it
+    // failed and why.
+    [Theory]
+    [InlineData(null, "Packed a prompt in 412 ms", "INFO", "packed")]
+    [InlineData("parse_nouns timed out", "Packed a prompt in 412 ms: parse_nouns timed out", "WARN", "failed")]
+    public void Every_enrich_prompt_call_leaves_one_logs_row(string? failure, string message, string level, string equivalenceClass)
+    {
+        var shown = new JsonObject { ["totalMs"] = 412 };
+        if (failure is not null)
+            shown["failure"] = new JsonObject { ["message"] = failure };
+
+        var line = EnrichEntryPoints.CallLine(shown);
+
+        Assert.True(message == line["message"]!.GetValue<string>(), equivalenceClass);
+        Assert.Equal(level, line["level"]!.GetValue<string>());
+        Assert.Equal(EnrichPrompt.LogTypeEnrich, line["type"]!.GetValue<string>());
+    }
+
     // A call that timed nothing has no time to keep, so no line is made.
     [Fact]
     public void No_timed_step_makes_no_timing_line()

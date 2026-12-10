@@ -41,7 +41,7 @@ public sealed class TranscriptTabTests
     [Fact]
     public void AnEmptyPackedPromptSaysWhyAndSoDoesItsScore()
     {
-        Assert.StartsWith("none saved: enrich_prompt", maas.Data.TranscriptPlaceholders.PackedPromptMissing(packerRan: false));
+        Assert.StartsWith("Not Enriched: answered without memory", maas.Data.TranscriptPlaceholders.PackedPromptMissing(packerRan: false));
         Assert.StartsWith("empty: the packer ran", maas.Data.TranscriptPlaceholders.PackedPromptMissing(packerRan: true));
         Assert.Equal("nothing packed, so nothing scored", maas.Data.TranscriptPlaceholders.WhyPacked(hasPackedPrompt: false));
     }

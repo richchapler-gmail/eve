@@ -88,7 +88,39 @@ public sealed class EnrichEntryPoints
         string kept = ShownText(shown);
         if (await RecordPackedPromptAsync(_sendRecords, userId, prompt, kept, now, cancellationToken).ConfigureAwait(false) is { } recordError)
             shown["packedPromptError"] = recordError;
+        if (await WriteCallLogAsync(shown, JsonKinds.StringOrNull(body["channel"]), JsonKinds.StringOrNull(body["turnId"]), cancellationToken).ConfigureAwait(false) is { } logError)
+            shown["logError"] = logError;
         return JsonValue.Create(ChatText(shown));
+    }
+
+    // One Logs row every enrich_prompt call, packed or failed, so a turn answered without a Packed Prompt is told from one whose packing failed.
+    public static JsonObject CallLine(JsonObject shown)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+        string? failure = JsonKinds.StringOrNull(shown["failure"]?["message"]) ?? JsonKinds.StringOrNull(shown["packedPromptError"]);
+        bool timed = JsonKinds.TryReadInteger(shown["totalMs"], out long ms);
+        string said = timed ? $"Packed a prompt in {ms} ms" : "Packed a prompt";
+        return new JsonObject
+        {
+            ["type"] = EnrichPrompt.LogTypeEnrich,
+            ["level"] = failure is null ? EnrichPrompt.LevelInfo : EnrichPrompt.LevelWarn,
+            ["message"] = failure is null ? said : $"{said}: {failure}",
+            ["durationMs"] = timed ? ms : 0,
+        };
+    }
+
+    private async Task<string?> WriteCallLogAsync(JsonObject shown, string? channel, string? turnId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var rows = EnrichPrompt.BuildLogRecords([CallLine(shown)], channel ?? string.Empty, turnId ?? string.Empty, GenerateModelCall.UtcText(_utcNow()), [_newLogId()]);
+            await _sendRecords(rows.Select(row => maas.Data.SendEvent.Encode(row, maas.Data.SendEvent.LogKind)).ToList(), cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return ExceptionText.Of(exception);
+        }
     }
 
     // record_packed_prompt, private, no route and no tool: what was packed for a person's prompt, sent to the records hub for PackedPrompts, since
