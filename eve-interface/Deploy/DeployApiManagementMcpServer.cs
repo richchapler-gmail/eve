@@ -92,6 +92,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         => "<policies><inbound><base />"
             + EveOAuth.TokenCheck(context, usersGroupId, $"token-value='@(context.Request.Headers.GetValueOrDefault(\"{ForwardedTokenHeader}\", \"\").Replace(\"Bearer \", \"\"))'", TokenVariable)
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserHeader}\" exists-action=\"override\"><value>@(((Jwt)context.Variables[\"{TokenVariable}\"]).Claims.GetValueOrDefault(\"oid\", \"\"))</value></set-header>"
+            + $"<set-header name=\"{maas.Providers.TranscribeClient.UserNameHeader}\" exists-action=\"override\"><value>@(System.Uri.EscapeDataString(((Jwt)context.Variables[\"{TokenVariable}\"]).Claims.GetValueOrDefault(\"name\", \"\")))</value></set-header>"
             + $"<set-header name=\"{ForwardedTokenHeader}\" exists-action=\"delete\" />"
             + $"<{IdentityPolicy} resource=\"{ApplicationApiExposure.IdentifierUri(clientId)}\" />"
             + $"<set-header name=\"{ChannelPolicy}\" exists-action=\"override\"><value>claude</value></set-header>"

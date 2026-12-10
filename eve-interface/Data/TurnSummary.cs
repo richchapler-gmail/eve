@@ -59,10 +59,13 @@ public static class TurnSummary
     public static string RestatePrompt(string prompt, string response, string person = "")
         => $"{(person.Trim().Length > 0 ? person.Trim() : "The person")} said:\n{(prompt ?? string.Empty).Trim()}\n\nThe answer:\n{(response ?? string.Empty).Trim()}";
 
-    // The model's restatement as the summary chunk: one line, and empty when it found nothing to keep.
+    // The model's restatement as the summary chunk: one line from its "Asked:" on, so second thoughts written before it are never kept as memory.
     public static string Restatement(string? reply)
     {
         string said = string.Join(' ', (reply ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim('"').Trim();
+        int asked = said.IndexOf("Asked:", StringComparison.Ordinal);
+        if (asked > 0)
+            said = said[asked..];
         return said.Length == 0 || string.Equals(said.TrimEnd('.'), NoFacts, StringComparison.OrdinalIgnoreCase) ? string.Empty : said;
     }
 

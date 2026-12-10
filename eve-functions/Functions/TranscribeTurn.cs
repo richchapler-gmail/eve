@@ -55,7 +55,7 @@ public static class TranscribeTurn
 
     // An MCP client sends only the prompt and response and the desktop sends everything, so one function fills in what a channel leaves out.
     // When the gateway names the person, every id is minted here and the conversation is that person's, because a model wrote the body's.
-    public static JsonObject CompleteTurn(JsonObject turn, string? channel, string? user, DateTimeOffset now)
+    public static JsonObject CompleteTurn(JsonObject turn, string? channel, string? user, DateTimeOffset now, string? userName = null)
     {
         ArgumentNullException.ThrowIfNull(turn);
         var completed = (JsonObject)turn.DeepClone();
@@ -77,6 +77,8 @@ public static class TranscribeTurn
         if (!string.IsNullOrWhiteSpace(user))
         {
             completed["UserId"] = user.Trim();
+            if (!string.IsNullOrWhiteSpace(userName))
+                completed["UserDisplayName"] = userName.Trim();
             foreach (string minted in MintedForAPerson)
                 completed.Remove(minted);
         }

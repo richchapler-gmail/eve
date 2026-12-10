@@ -82,7 +82,7 @@ public sealed class TranscribeEntryPoints
     // send_event's work: the turn completed, its ids minted for a gateway turn, and put on the hub as one turn record; nothing is embedded here.
     // The user, when the gateway names one, is the signed-in person the turn is recorded under. A trial's history load passes embedEntities false,
     // since it embeds a question's entities once when every turn has landed.
-    public async Task<JsonObject> SendTurnAsync(JsonObject body, string? channel, string? user, bool embedEntities, CancellationToken cancellationToken)
+    public async Task<JsonObject> SendTurnAsync(JsonObject body, string? channel, string? user, bool embedEntities, CancellationToken cancellationToken, string? userName = null)
     {
         ArgumentNullException.ThrowIfNull(body);
         var clock = Stopwatch.StartNew();
@@ -92,7 +92,7 @@ public sealed class TranscribeEntryPoints
         try
         {
             var turn = body["turn"] is null ? body : TranscribeTurn.ReadTurn(body["turn"]);
-            completed = TranscribeTurn.CompleteTurn(turn, channel, user, DateTimeOffset.UtcNow);
+            completed = TranscribeTurn.CompleteTurn(turn, channel, user, DateTimeOffset.UtcNow, userName);
             row = TranscribeTurn.BuildRow(completed);
         }
         catch (TranscribeRecordError error)
@@ -443,12 +443,12 @@ public sealed class TranscribeEntryPoints
     }
 
     // send_event, every channel's record of a turn: the turn put on the hub behind the one check a route needs, that the record is a transcript.
-    public async Task<JsonObject> SendEventAsync(JsonObject body, string? channel, string? user, CancellationToken cancellationToken)
+    public async Task<JsonObject> SendEventAsync(JsonObject body, string? channel, string? user, CancellationToken cancellationToken, string? userName = null)
     {
         ArgumentNullException.ThrowIfNull(body);
         if (RefusedKind(body) is { } refused)
             return new JsonObject { ["ok"] = false, ["turnId"] = string.Empty, ["failure"] = new JsonObject { ["step"] = "kind", ["message"] = refused } };
-        return await SendTurnAsync(body, channel, user, embedEntities: true, cancellationToken).ConfigureAwait(false);
+        return await SendTurnAsync(body, channel, user, embedEntities: true, cancellationToken, userName).ConfigureAwait(false);
     }
 
     // What a caller is shown: the whole record when it asks for detail, as the desktop does; otherwise one line, since an MCP client draws every field

@@ -158,6 +158,35 @@ public sealed class TranscribeFunctionTests
         Assert.True(completed["UserId"]!.GetValue<string>() == expected, equivalenceClass);
     }
 
+    // The gateway's name from the token is who the turn's person is called, so a summary names them; a model's name in the body loses to it.
+    [Theory]
+    [InlineData("Dana Example", "Dana Example", "a name the gateway forwarded")]
+    [InlineData(null, "made up by the model", "no name forwarded, so the body's stands")]
+    public void The_gateways_name_wins_over_the_bodys(string? userName, string expected, string equivalenceClass)
+    {
+        var turn = new JsonObject { ["prompt"] = "p", ["response"] = "r", ["UserDisplayName"] = "made up by the model" };
+
+        var completed = TranscribeTurn.CompleteTurn(turn, "claude", "4c2b6e1a", DateTimeOffset.UnixEpoch, userName);
+
+        Assert.True(completed["UserDisplayName"]!.GetValue<string>() == expected, equivalenceClass);
+    }
+
+    // The gateway escapes the name for the header; the function app reads it back whole, and a blank one is no name.
+    [Theory]
+    [InlineData("Dana%20Ex%C3%A1mple", "Dana Exámple", "an escaped name with an accent")]
+    [InlineData("", null, "the header is blank")]
+    [InlineData("Dana", "Dana", "a name with nothing to escape")]
+    public void A_forwarded_name_is_read_back_whole(string header, string? expected, string equivalenceClass)
+        => Assert.True(TranscribeFunctions.ForwardedName(header) == expected, equivalenceClass);
+
+    // A restatement is kept from its "Asked:" on, so the summarizer's second thoughts before it never become memory.
+    [Theory]
+    [InlineData("Asked: dogs. Answered: three.", "Asked: dogs. Answered: three.", "a clean restatement")]
+    [InlineData("Wait, no name was given. Asked: dogs. Answered: three.", "Asked: dogs. Answered: three.", "thinking written before it")]
+    [InlineData("NONE", "", "nothing worth keeping")]
+    public void A_restatement_keeps_only_what_starts_at_asked(string reply, string expected, string equivalenceClass)
+        => Assert.True(maas.Data.TurnSummary.Restatement(reply) == expected, equivalenceClass);
+
     // A model writes the body of a gateway turn, so every id is minted and the conversation is the person's own for the day.
     [Fact]
     public void A_gateway_turn_takes_none_of_its_ids_from_the_body()
