@@ -8,17 +8,15 @@ using SkiaSharp;
 
 namespace maas.Controls;
 
-// The charts' one set of colours: ten muted hues far enough apart to tell neighbours apart on white, given biggest part first, so the colour
+// The charts' one set of colours, ChartHues: ten muted hues far enough apart to tell neighbours apart on white, given biggest part first, so the colour
 // says nothing the order does not; and the one legend, a swatch and its words per part, wrapping on one line under the chart.
 public static class ChartPalette
 {
-    private static readonly uint[] Hues = [0x4E79A7, 0xF28E2B, 0x59A14F, 0xE15759, 0x76B7B2, 0xEDC948, 0xB07AA1, 0xFF9DA7, 0x9C755F, 0xBAB0AC];
-
     public static SKColor Sk(int index) => new(Red(index), Green(index), Blue(index));
 
     public static Windows.UI.Color Color(int index) => Microsoft.UI.ColorHelper.FromArgb(0xFF, Red(index), Green(index), Blue(index));
 
-    private static uint Hue(int index) => Hues[((index % Hues.Length) + Hues.Length) % Hues.Length];
+    private static uint Hue(int index) => maas.Data.ChartHues.Hue(index);
     private static byte Red(int index) => (byte)(Hue(index) >> 16);
     private static byte Green(int index) => (byte)(Hue(index) >> 8);
     private static byte Blue(int index) => (byte)Hue(index);

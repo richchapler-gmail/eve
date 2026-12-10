@@ -417,6 +417,8 @@
     <Compile Include="..\eve-interface\Deploy\RoleAssignmentGrantee.cs" Link="Deploy\RoleAssignmentGrantee.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployManagedGrafana.cs" Link="Deploy\DeployManagedGrafana.cs" />
     <Compile Include="..\eve-interface\Deploy\GrafanaDashboardFiles.cs" Link="Deploy\GrafanaDashboardFiles.cs" />
+    <Compile Include="..\eve-interface\Deploy\GrafanaStyle.cs" Link="Deploy\GrafanaStyle.cs" />
+    <Compile Include="..\eve-interface\Data\ChartHues.cs" Link="Deploy\ChartHues.cs" />
     <Compile Include="..\eve-interface\Deploy\RoleAssignmentPlanes.cs" Link="Deploy\RoleAssignmentPlanes.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployDependencyNames.cs" Link="Deploy\DeployDependencyNames.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployRowDisplay.cs" Link="Deploy\DeployRowDisplay.cs" />

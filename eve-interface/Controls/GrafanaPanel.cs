@@ -38,6 +38,7 @@ public sealed class GrafanaPanel : Grid
                 _webView = new WebView2();
                 Children.Add(_webView);
                 await _webView.EnsureCoreWebView2Async();
+                await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(HideBranding);
             }
             _webView.CoreWebView2.Navigate(Address);
         }
@@ -48,6 +49,17 @@ public sealed class GrafanaPanel : Grid
             Children.Add(new TextBlock { Text = $"Grafana: could not open, {exception.Message}", TextWrapping = TextWrapping.Wrap });
         }
     }
+
+    // Grafana's own badge, laid over the panel in the app's browser only; the link to grafana.com is its one mark, so it is found by that.
+    private const string HideBranding = """
+        (() => {
+          const hide = () => document.querySelectorAll('a[href*="grafana.com"]').forEach((link) => {
+            link.style.display = 'none';
+            if (link.parentElement && link.parentElement.childElementCount === 1) { link.parentElement.style.display = 'none'; }
+          });
+          new MutationObserver(hide).observe(document, { childList: true, subtree: true });
+        })();
+        """;
 
     // A panel's browser is let go with its page, so a list redrawn does not leave browsers running behind it.
     private void Close()

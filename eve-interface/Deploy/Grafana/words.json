@@ -252,7 +252,7 @@
       "id": 6,
       "type": "barchart",
       "title": "",
-      "description": "Universal Dependencies English: its words by type, drawn on the Words page in place of the app's own bar",
+      "description": "Universal Dependencies English: its words by type, shown on the Words page in place of the app's own bar",
       "datasource": {
         "type": "grafana-azure-data-explorer-datasource",
         "uid": "maas-data-explorer"
@@ -261,39 +261,7 @@
         "x": 0,
         "y": 56,
         "w": 24,
-        "h": 10
-      },
-      "options": {
-        "orientation": "horizontal",
-        "showValue": "always",
-        "stacking": "none",
-        "legend": {
-          "showLegend": false,
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "xField": "Type",
-        "barWidth": 0.8,
-        "groupWidth": 0.7,
-        "xTickLabelRotation": 0,
-        "tooltip": {
-          "mode": "single"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#4E79A7"
-          },
-          "custom": {
-            "axisPlacement": "auto",
-            "fillOpacity": 90,
-            "lineWidth": 0
-          },
-          "decimals": 0
-        },
-        "overrides": []
+        "h": 4
       },
       "targets": [
         {
@@ -308,7 +276,10 @@
           "resultFormat": "table",
           "queryType": "KQL"
         }
-      ]
+      ],
+      "maasStyle": "parts-bar",
+      "labelField": "Type",
+      "valueField": "Words"
     }
   ]
 }

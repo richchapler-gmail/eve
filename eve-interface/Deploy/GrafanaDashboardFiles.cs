@@ -38,8 +38,9 @@ public static class GrafanaDashboardFiles
         return new DashboardFile(uid, title, json, Fingerprint(json));
     }
 
+    // The file and the house style together, so a change to either republishes the dashboard.
     public static string Fingerprint(string json)
-        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json.Replace("\r\n", "\n")))).ToLowerInvariant()[..16];
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json.Replace("\r\n", "\n") + "\n" + GrafanaStyle.Signature))).ToLowerInvariant()[..16];
 
     // What POST /api/dashboards/db is sent: the file, marked with its fingerprint, replacing whatever holds its uid.
     public static JsonObject PublishBody(DashboardFile file)
@@ -47,6 +48,8 @@ public static class GrafanaDashboardFiles
         var dashboard = JsonNode.Parse(file.Json)!.AsObject();
         dashboard["id"] = null;
         dashboard["description"] = FingerprintMark + file.Fingerprint;
+        foreach (var panel in (dashboard["panels"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+            GrafanaStyle.Apply(panel);
         return new JsonObject
         {
             ["dashboard"] = dashboard,
