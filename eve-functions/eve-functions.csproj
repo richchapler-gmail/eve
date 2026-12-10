@@ -31,6 +31,8 @@
       identity through the app's network.
     -->
     <PackageReference Include="Azure.Storage.Blobs" Version="12.29.1" />
+    <!-- Azure.Storage.Blobs brings in a System.Text.Json the package audit flags; 10.0.16 is the first patched. -->
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
 
     <!--
