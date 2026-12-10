@@ -233,11 +233,22 @@ public sealed partial class MainWindow
         try { publishes = step.Publishes(context); }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException) { }
         string? lineage = DeployLineage.For(step.Id, publishes, _deployLineage, step.WorkType.Name);
-        if (DeployLineage.UnchangedSince(LocalSetting.Read(DeployLineage.SettingKey(step.Id)), lineage, DateTimeOffset.UtcNow) is { } since)
+        string? recorded = LocalSetting.Read(DeployLineage.SettingKey(step.Id));
+        if (DeployLineage.UnchangedSince(recorded, lineage, DateTimeOffset.UtcNow) is { } since)
         {
             string unchanged = $"unchanged since {DisplayClock.Format(since, "MMM d h:mm tt")}";
             row.MarkExists(unchanged, DateTimeOffset.Now);
             _log.Info($"Deploy step {step.Id} not run for timestamp {context.Timestamp}: {unchanged}");
+            return DeployStepRunOutcome.AlreadyMatched;
+        }
+
+        // Recorded under an older way of measuring: Azure is asked, and a step it already matches is recorded the new way instead of run.
+        if (lineage is not null && DeployLineage.MeasuredOtherwise(recorded)
+            && await ProbeStepAsync(row, context, cancellationToken) is { State: DeployStepPresenceState.Exists } presence)
+        {
+            row.MarkExists($"already matches Azure: {presence.Detail}", DateTimeOffset.Now);
+            LocalSetting.Write(DeployLineage.SettingKey(step.Id), DeployLineage.Record(lineage, DateTimeOffset.UtcNow));
+            _log.Info($"Deploy step {step.Id} not run for timestamp {context.Timestamp}: recorded under an older measure, and Azure already matches");
             return DeployStepRunOutcome.AlreadyMatched;
         }
         LocalSetting.Write(DeployLineage.SettingKey(step.Id), string.Empty);

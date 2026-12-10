@@ -116,15 +116,24 @@ public static class DeployLineage
         }
     }
 
+    // How a fingerprint is measured. Raised whenever DeployLineage measures differently, so a record made the old way is checked against Azure
+    // once rather than read as a change: lineage holds across builds that change only how it is counted.
+    public const string Format = "2";
+
     // What a step records once it has run and been confirmed.
     public static string Record(string fingerprint, DateTimeOffset at)
-        => fingerprint + "|" + at.UtcDateTime.ToString("o", CultureInfo.InvariantCulture);
+        => Format + "|" + fingerprint + "|" + at.UtcDateTime.ToString("o", CultureInfo.InvariantCulture);
+
+    // A record made before this way of measuring: the step is probed first, and if Azure already matches it is recorded anew and not run.
+    public static bool MeasuredOtherwise(string? recorded)
+        => !string.IsNullOrEmpty(recorded) && !recorded.StartsWith(Format + "|", StringComparison.Ordinal);
 
     // When the step last ran on this same lineage, if it did within FullRunEvery; null means it runs.
     public static DateTimeOffset? UnchangedSince(string? recorded, string? current, DateTimeOffset now)
     {
-        if (string.IsNullOrEmpty(recorded) || string.IsNullOrEmpty(current))
+        if (string.IsNullOrEmpty(recorded) || string.IsNullOrEmpty(current) || MeasuredOtherwise(recorded))
             return null;
+        recorded = recorded[(Format.Length + 1)..];
         int bar = recorded.LastIndexOf('|');
         if (bar <= 0 || !string.Equals(recorded[..bar], current, StringComparison.Ordinal))
             return null;
