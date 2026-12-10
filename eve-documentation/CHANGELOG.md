@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.600 · A newer build installs after a minute
+
+Follows 1.2026.1210.555 on the same branch, at the owner's ask that the update countdown start at one minute instead of three: PendingWork.UpdateWait is a minute, and the comments and the diagram's side bar box say so. Update Later still puts it off. Not built or run here; tests unchanged.
+Substrate: unchanged.
+
 ### 2026-12-10 · Build 1.2026.1210.555 · A Dashboard page for eve's Data Explorer dashboard
 
 Follows #90, the lexicon tools, merged on the owner's word after its Deploy All. The owner asked to see the dashboard handed to him as eve-dashboard.json, eight pages and 26 tiles from the app pages' own queries, inside the app: Data gains Dashboard at its top, which opens the dashboard in a WebView2 on the Graph page's profile, so Data Explorer's sign-in is kept between runs (MainWindow.Dashboard, AppTab.Dashboard, MainWindow.xaml). Its address is pasted once and kept on this machine, and only an address under https://dataexplorer.azure.com/dashboards/ is opened (Data/DashboardAddress). The diagram's side bar box names it. BACKLOG gains nouns shown as chips and Wiktionary loaded through the lexicon tools, which waits on Claude's connector being reconnected. Not built or run here; tests +7 cases.

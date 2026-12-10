@@ -13,7 +13,7 @@ public sealed record PendingWork(PendingKind Kind, string Title, string Message,
     // A newer build installs on its own after a wait unless put off, so a push is taken without a press; put off, the press installs it.
     public const string UpdateLater = "Update Later";
     public const string UpdateNow = "Update Now";
-    public static readonly TimeSpan UpdateWait = TimeSpan.FromMinutes(3);
+    public static readonly TimeSpan UpdateWait = TimeSpan.FromMinutes(1);
 
     // The bar's words while a newer build waits: how long until it installs, with no leading zero, or that it waits on a run in progress.
     public static string Countdown(string message, TimeSpan left, bool busy)

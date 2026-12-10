@@ -90,7 +90,7 @@ public sealed partial class MainWindow
     // The titles of the rounds the offered build brings, newest first, read with each look.
     private IReadOnlyList<string> _offerTitles = [];
 
-    // A newer build installs three minutes after it is offered unless Update Later is pressed; a run in progress holds it until the run ends.
+    // A newer build installs a minute after it is offered unless Update Later is pressed; a run in progress holds it until the run ends.
     private void CountDownToUpdate(PendingWork work)
     {
         bool counting = work.Kind == PendingKind.Update && _updatePutOff != work.Message;
@@ -131,7 +131,7 @@ public sealed partial class MainWindow
         _autoUpdateBuild = null;
         PendingWorkBar.Visibility = Visibility.Collapsed;
         try { await RunUpdateAsync(); }
-        catch (Exception ex) { _log.Error("Update: the update that waited three minutes could not finish: " + ex.Message, maas.Data.LogTypes.Update); }
+        catch (Exception ex) { _log.Error("Update: the update that waited a minute could not finish: " + ex.Message, maas.Data.LogTypes.Update); }
     }
 
     // One press does what is left and everything after it: a newer build installs and, opened again, tests and deploys; tests that have not passed
