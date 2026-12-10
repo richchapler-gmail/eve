@@ -256,6 +256,13 @@ public sealed class TranscriptTabTests
         Assert.Equal("Vector -0.0033, -0.0253, 0.01, ...: already in the cache, so nothing was embedded", shown[0].Tip);
     }
 
+    // The pressed list says each word in a line short enough to read down, in the legend's words.
+    [Theory]
+    [InlineData("cached", "squirrel, a noun: vector cached")]                                        // in the cache
+    [InlineData("missing", "squirrel, a noun: no vector, so recall cannot find this turn by it")]   // never embedded
+    public void An_entitys_line_is_short(string cache, string expected)
+        => Assert.Equal(expected, maas.Data.TranscriptEntities.ReadShown($$"""[{"Entity":"squirrel","Kind":"Noun","Cache":"{{cache}}"}]""")[0].Line);
+
     // The page reads each turn's nouns and places with their vectors' standing, for the page's turns only, the person's and eve's apart.
     [Fact]
     public void The_page_reads_each_turns_entities_with_their_cache()

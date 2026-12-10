@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.632 · No italics, a short entities list, and the legend lined up
+
+Follows #92, at the owner's asks while he read a turn. Nothing is set in italic any more: the Why box's equations, the Evaluation author's verbs and the diagram's box text, and CLAUDE.md's Standards gain "No italics". Pressing a turn's Entities box lists each word in a short line in the legend's words, "anomaly, a noun: no vector, so recall cannot find this turn by it", instead of its vector and a paragraph (EntityShown.Line, TranscriptEntities.CacheShort). The Legend box's left edge is the white boxes'. Showing each noun's weight, so a doubtful noun such as "makes" is seen to count less, is in BACKLOG to talk through first, since recall keeps its weights to itself. Not built or run here; tests +2 cases.
+Substrate: code about +10 lines.
+
 ### 2026-12-10 · Build 1.2026.1210.626 · A score's parts named, and how memories were picked in one sentence
 
 Follows 1.2026.1210.620 on the same branch, at the owner's asks on the Transcript page's Why box: "names like Weight (W) instead of just W and bold that", and that how memories were picked "could be one simple sentence". Each memory's equation now reads Words (W), Meaning (P) and Score (S), each name bold, from the equation as written, Words since W is the words' score; a turn's text in another shape is drawn as written (Data/RecallScoreLines RecallEquation, TranscriptRow ScoreRowView, MainWindow.xaml). Not Sent opens with one sentence, written by the function app, so new turns carry it after Deploy All and older turns keep their four lines (Data/PackedPromptReport.HowPicked). Not built or run here; tests +2 cases.

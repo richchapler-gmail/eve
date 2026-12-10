@@ -160,7 +160,7 @@ public sealed class TranscriptRow
     public string PromptEntitiesText => EntitiesText(PromptEntities);
     public string ResponseEntitiesText => EntitiesText(ResponseEntities);
     private static string EntitiesText(IReadOnlyList<EntityShown> entities)
-        => entities.Count == 0 ? "No nouns or places found" : string.Join("\n", entities.Select(entity => $"{entity.Kind}  {entity.Entity}, {entity.Cache}: {entity.Tip}"));
+        => entities.Count == 0 ? "No nouns or places found" : string.Join("\n", entities.Select(entity => entity.Line));
     public Visibility PromptChunksVisibility => PromptChunks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ResponseChunksVisibility => ResponseChunks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PromptSummaryTextVisibility => PromptChunks.Count > 0 ? Visibility.Collapsed : Visibility.Visible;

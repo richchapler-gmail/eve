@@ -8,6 +8,9 @@ public sealed record EntityShown(string Kind, string Entity, string Cache, strin
 {
     public string Glyph => TranscriptEntities.CacheGlyph(Cache);
 
+    // The pressed box's line, short enough to read down a list: "anomaly, a noun: no vector, so recall cannot find this turn by it".
+    public string Line => $"{Entity}, a {Kind}: {TranscriptEntities.CacheShort(Cache)}";
+
     // "Vector -0.0033, -0.0253, 0.0100, ...: already in the cache", or what a missing one means.
     public string Tip => VectorStart.Length > 0
         ? TranscriptEntities.CacheMeaning(Cache) is { Length: > 0 } meaning ? $"Vector {VectorStart}: {meaning}" : $"Vector {VectorStart}"
@@ -62,6 +65,15 @@ public static class TranscriptEntities
         Cached => "\uE76C",
         Embedded => "\uE8B5",
         _ => "\uE7BA"
+    };
+
+    // The legend's words for where a vector stood, as the pressed list says them.
+    public static string CacheShort(string cache) => cache switch
+    {
+        Cached => "vector cached",
+        Embedded => "vector embedded",
+        Missing => "no vector, so recall cannot find this turn by it",
+        _ => cache
     };
 
     public static string CacheMeaning(string cache) => cache switch
