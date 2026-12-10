@@ -16,6 +16,21 @@ public sealed record RecallScoreLine(string Name, bool Packed, double Score, dou
     public bool IsFact => What.StartsWith("a saved fact", System.StringComparison.Ordinal);
 }
 
+// An equation in its three named parts, each after its letter, for the Transcript page to set each name in bold: "= (0.82·3.1) / 4 = 0.64",
+// "= 0.61" and "= max(W, P) = ", then the score alone; null when the text is not in that shape, so it is drawn as written.
+public static class RecallEquation
+{
+    public static (string Words, string Meaning, string Formula, string Score)? Parts(string? equation)
+    {
+        string[] parts = (equation ?? string.Empty).Split(" | ");
+        int scoreAt = parts.Length == 3 ? parts[2].LastIndexOf("= ", StringComparison.Ordinal) : -1;
+        if (scoreAt < 0 || !parts[0].StartsWith("W = ", StringComparison.Ordinal) || !parts[1].StartsWith("P = ", StringComparison.Ordinal)
+            || !parts[2].StartsWith("S = ", StringComparison.Ordinal))
+            return null;
+        return (parts[0][2..], parts[1][2..], parts[2][2..(scoreAt + 2)], parts[2][(scoreAt + 2)..]);
+    }
+}
+
 // Not Sent's scores read back from the text a turn keeps, so the Transcript page draws each memory's score without a second record of it.
 public static class RecallScoreLines
 {

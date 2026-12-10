@@ -46,7 +46,7 @@ public static class AppTabDisplay
     // What a turn leaves behind, the record and the graph built from it, apart from Metadata's reference data.
     public const string OperationalSubgroup = "Operational";
 
-    // The level beneath its group a tab sits in, or null for a tab directly under its group; Configure's are tabs on its one page, not side bar entries.
+    // The level beneath its group a tab sits in, or null for a tab directly under its group; a level is one side bar entry and its pages are tabs across the canvas.
     public static string? NavSubgroupOf(AppTab tab) => tab switch
     {
         AppTab.Deploy or AppTab.ConfigureModels or AppTab.ConfigureChannels or AppTab.EnrichSettings or AppTab.Instructions => ConfigureSubgroup,

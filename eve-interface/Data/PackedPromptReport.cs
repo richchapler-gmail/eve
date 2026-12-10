@@ -294,15 +294,12 @@ public sealed class PackedPromptReport
 
     // Not Sent is read only by a person, so it says how each score was made in plain arithmetic: a line per memory, then each word's part of it, best
     // first, indented; nothing is padded into columns, since a chat wraps lines where it likes.
-    // The first lines of Not Sent: how memories are picked, in plain words, with the bar and the count this run used.
+    // The first line of Not Sent: how memories are picked, in one plain sentence, with the bar and the count this run used.
     public static IEnumerable<string> HowPicked(int? cap, double? bar)
     {
         string best = cap is int most ? $"the {most.ToString(CultureInfo.InvariantCulture)} best" : "the best";
         string least = bar is double floor ? $" that scored at least {floor.ToString("0.00", CultureInfo.InvariantCulture)}" : string.Empty;
-        yield return $"How memories were picked: every saved fact and summary got a score from 0 to 1, and {best}{least} were packed.";
-        yield return "Each one is scored two ways and keeps the higher score:";
-        yield return "  by its words: how well the words in your message match the words in it";
-        yield return "  by its meaning: how close your whole message is to it in meaning";
+        yield return $"How memories were picked: every saved fact and summary was scored from 0 to 1 by its words or its meaning, whichever came closer to your message, and {best}{least} were packed.";
     }
 
     // The line under a memory that writes its score as its sum, read back by RecallScoreLines.
