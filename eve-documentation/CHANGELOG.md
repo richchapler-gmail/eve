@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.607 · What's new under the build number
+
+Follows 1.2026.1210.600 on the same branch, at the owner's ask for a "what's new" on the build so he knows what to check: hovering the header's build number shows the build's eight newest commits, each with its date, newest first. git writes them when the app is built, so nothing reads eve-documentation at runtime; a machine that builds without git on its path shows no list (eve-interface.csproj WriteWhatsNew, BuildNumber.WhatsNew, MainWindow.xaml.cs). Not built or run here; tests +3 cases.
+Substrate: code about +30 lines.
+
 ### 2026-12-10 · Build 1.2026.1210.600 · A newer build installs after a minute
 
 Follows 1.2026.1210.555 on the same branch, at the owner's ask that the update countdown start at one minute instead of three: PendingWork.UpdateWait is a minute, and the comments and the diagram's side bar box say so. Update Later still puts it off. Not built or run here; tests unchanged.
