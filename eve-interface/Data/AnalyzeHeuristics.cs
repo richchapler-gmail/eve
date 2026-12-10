@@ -160,13 +160,6 @@ datatable(Id: string, Text: string, Timestamp: datetime, Source: string, Reason:
 	public const string Phrase = "phrase";
 
 	public const string Word = "word";
-
-	// `personalPossessive`'s two kinds: `my` and `our` claim the word that follows, `mine` and `ours` only themselves.
-	// The Configure box offers only these two, so an entry cannot be saved as a kind the query reads as neither.
-	public const string Possessive = "possessive";
-
-	public const string FirstPerson = "first person";
-
 }
 
 // The read of one Analyze heuristic's live version, as KQL and as a row reader. Here rather than in

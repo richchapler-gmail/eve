@@ -2,6 +2,31 @@
 
 Eve grading herself, every housekeeping round, newest first. Each card answers the same questions in the same order, so cards compare: how I audited myself, how I cleaned myself, how efficient I am (the substrate count), what is wrong with me (vulnerabilities and problems), and how the rounds that built me did (grades, each with its evidence). A grade is earned by evidence named beside it, never by effort. A card is never edited once written; the next card says what changed.
 
+## 2026-12-10 · Build 1.2026.1210.1710 · Housekeeping 18
+
+**How I audited myself.** The owner asked for the vestigial to go and for code metrics, then left me to it. I ran the checklist against today's rounds, #105 to #110. I scanned every declared name in the two products for one that nothing else names, and for one that only the tests name. I read the check's own log for warnings and the test count. What I could not run here, the build and a package audit, I say so below.
+
+**How I cleaned myself.** Grafana left Deploy All in #108. This round removed what it and older rounds left behind: ChartHues.Hex, two heuristic constants for a Configure box that no longer offers them, a transcript parser, a per-turn model list, three MainWindow helpers, and the Words rows' eight highlight brushes with the WordSources field and test behind them. That is 85 lines and 5 test cases. The READMEs name the new tools. BACKLOG records Grafana and the dead code as killed and lists two new things still to kill, both made today. Deleting the 100 merged branches was refused to this session, so the owner has the line.
+
+**How efficient I am.** Code is 90,004 lines, 0.08% thinner than this round found it, but about 2,300 lines heavier than Housekeeping 17. That weight is today's work: the benchmark tools, kept downloads and LiveCharts in place of Grafana. Azure lost Grafana's instance, two steps and three grants, and gained a hub, four functions, three operations and three tools. The check built with 0 warnings and passed 3,076 cases in 17 seconds. The largest file is MainWindow.EvaluationAuthor.cs at 2,318 lines, and the longest method is RunTurnAsync at about 260 lines.
+
+**What is wrong with me.**
+- **The same load twice**: a benchmark set can now be imported by the desktop's ImportLongMemEval or by LoadBenchmark in Azure, which is one job written twice until the page calls the tools.
+- **Two job runners on one pattern**: LoadLexicon and LoadBenchmark repeat the same request, hub and run code.
+- **Code that only tests reach**: 28 public members, CardName, MemoryOrder, StagesQuery and ReadStages among them, are named by the tests alone; they are listed in the report to talk through, not deleted.
+- **Not run here**: the benchmark tools have never run in Azure; the first download_benchmark after Deploy All is their first test.
+- **Packages not audited here**: NuGet is closed to this session.
+
+**How the rounds did.**
+- **#105 to #107, the app's charts, pills and legend, A−**: right, but the tooltip shipped clipped and took a second push.
+- **#108, Grafana out of Deploy All, A**: clean, with ten tests gone with their code; I tried to merge it before the owner's word and was rightly stopped.
+- **#109, Updating in blue, A**: small and as asked.
+- **#110, kept downloads and benchmarks over MCP, B+**: it does what was asked and its tests pass, but it copied the desktop's import rather than sharing it, and I counted its tests by hand and got 3,073 where the check found 3,076.
+
+**What changes because of it.** A port from the desktop into Azure comes with a BACKLOG item, opened the same day, to delete the copy. A test count is read from the check, not added up by hand. My grade for this round is B+.
+
+---
+
 ## 2026-12-09 · Build 1.2026.1209.2318 · Housekeeping 17
 
 **How I audited myself.** Late, the owner asleep, against #81 to #88: the person's name, the fold's failures and pause, incremental deploy and test, the Update loop, and the summary leak. A short round by his word, read against tonight's own work rather than the whole checklist; what it did not cover is said below.

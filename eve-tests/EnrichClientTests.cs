@@ -874,16 +874,6 @@ public sealed class AnsweredWithoutMemoryTests
         Assert.Equal("noun or verb, as the lexicons give it", words[1].Why);
     }
 
-    // enrich_prompt's Parse box colours a lexicon's cell as the part it gave that made the word a node or an edge, and only that lexicon's.
-    [Theory]
-    [InlineData("NOUN,VERB", "NOUN", "NOUN")]       // the lexicon gives the part that made a node
-    [InlineData("VERB", "NOUN", "")]                // the lexicon gives a part, but not the one used
-    [InlineData("", "NOUN", "")]                    // the lexicon does not hold the word
-    [InlineData("VERB", "NOUN,VERB", "VERB")]       // a node and an edge, the lexicon giving only the verb
-    [InlineData("NOUN", "", "")]                    // a word used for nothing
-    public void AUsedPartIsHighlightedOnlyWhereALexiconGivesIt(string lexicon, string used, string highlighted)
-        => Assert.Equal(highlighted, new WordSources("dog", "", lexicon, "", "", "", UsedParts: WordSources.Split(used)).UsedPartIn(lexicon));
-
     // An fnParse not yet redeployed gives one Tag, read as a list of one so the Parse box still draws until Deploy All.
     [Fact]
     public void AnFnParseBeforeEveryPartIsReadAsOnePart()

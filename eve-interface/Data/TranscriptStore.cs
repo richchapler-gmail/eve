@@ -213,26 +213,6 @@ public sealed class TranscriptStore
         return exchanges;
     }
 
-    private static IReadOnlyList<TranscriptItem> ParseTranscripts(string responseText)
-    {
-        var transcripts = new List<TranscriptItem>();
-        foreach (var row in KustoTable.Read(responseText))
-        {
-            transcripts.Add(new TranscriptItem(
-                row.Time("Timestamp") ?? DateTimeOffset.MinValue,
-                row.Text("ConversationId") ?? string.Empty,
-                row.Text("ExchangeId") ?? string.Empty,
-                row.Text("TurnId") ?? string.Empty,
-                row.Text("Role") ?? string.Empty,
-                row.Text("Text") ?? string.Empty,
-                row.Text("UserDisplayName") ?? string.Empty,
-                row.Text("PromptInterpretationKey") ?? string.Empty,
-                row.Text("Model") ?? string.Empty));
-        }
-
-        return transcripts;
-    }
-
     private static string BuildRecallScoreExpression(string term)
     {
         string quoted = KustoText.Quote(term);

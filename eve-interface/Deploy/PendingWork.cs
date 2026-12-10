@@ -4,7 +4,7 @@ namespace maas.Deploy;
 
 public enum PendingKind { None, Update, Test, Deploy }
 
-// What the one yellow bar says is left to do, the first of a newer build, tests that have not passed on this one, and a deploy Azure has not
+// What the one bar under the header says is left to do, yellow while it waits on a press and blue while an update runs: the first of a newer build, tests that have not passed on this one, and a deploy Azure has not
 // taken, since each needs the one before it; its one press does that and everything after it.
 public sealed record PendingWork(PendingKind Kind, string Title, string Message, string Action)
 {

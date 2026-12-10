@@ -34,8 +34,6 @@ public static class ModelCalls
 
     public static IReadOnlyList<string> All { get; } = [Submit, Judge];
 
-    public static IReadOnlyList<string> PerTurn { get; } = [Submit];
-
     public static string HeaderFor(string call) => call switch
     {
         Submit => "Submit",
