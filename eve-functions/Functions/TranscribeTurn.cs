@@ -50,6 +50,10 @@ public static class TranscribeTurn
     // The ids a gateway turn never takes from its body, so no turn can claim another's id or follow another person's turn.
     public static readonly string[] MintedForAPerson = ["TurnId", "ExchangeId", "ConversationId", "PreviousTurnId", "Timestamp"];
 
+    // The gateway escapes the signed-in person's name so any name survives a header.
+    public static string? ForwardedName(string? header)
+        => string.IsNullOrWhiteSpace(header) ? null : Uri.UnescapeDataString(header).Trim() is { Length: > 0 } name ? name : null;
+
     public static JsonObject CompleteTurn(JsonObject turn, string? channel, DateTimeOffset now)
         => CompleteTurn(turn, channel, null, now);
 

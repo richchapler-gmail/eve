@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1923 · The forwarded name's reader moves where the tests can reach it
+
+Follows 1.2026.1209.1917, whose pull request #84 failed CI: the test of reading the gateway's escaped name called TranscribeFunctions, which eve-tests does not link. ForwardedName moves to TranscribeTurn beside CompleteTurn, which it feeds; nothing else changed.
+Substrate: unchanged.
+
 ### 2026-12-09 · Build 1.2026.1209.1917 · Update offers only a build it can move to
 
 Follows 1.2026.1209.1914. The yellow bar offered the newest open branch while Update, rightly, would not move a clone off a branch that branch did not contain, so each press rebuilt the same build and the bar offered it again. The check now asks the same question Update does and offers the clone's own branch when it cannot move (tools/publish-package.ps1). BACKLOG gains: Deploy All waits for a fold already running; no update offered while one runs; incremental deploy and test, by lineage, first. Not run here.

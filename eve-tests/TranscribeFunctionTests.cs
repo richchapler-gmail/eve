@@ -177,7 +177,7 @@ public sealed class TranscribeFunctionTests
     [InlineData("", null, "the header is blank")]
     [InlineData("Dana", "Dana", "a name with nothing to escape")]
     public void A_forwarded_name_is_read_back_whole(string header, string? expected, string equivalenceClass)
-        => Assert.True(TranscribeFunctions.ForwardedName(header) == expected, equivalenceClass);
+        => Assert.True(TranscribeTurn.ForwardedName(header) == expected, equivalenceClass);
 
     // A restatement is kept from its "Asked:" on, so the summarizer's second thoughts before it never become memory.
     [Theory]
