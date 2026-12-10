@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.2012 · The Transcript legend in a box
+
+Follows 1.2026.1209.1956 on the same branch, a small change chosen to watch lineage work: the vector cached, vector embedded and no vector key under each turn now sits in a light blue box headed Legend, so it reads as a key (MainWindow.xaml), and it leaves BACKLOG. With it, a BACKLOG quote said without the word the Language audit flags. Nothing Deploy All publishes changed and no test reaches the change, so Deploy All should skip every row and Run should build and stop. Found on the way: the second Deploy All after 1.2026.1209.1956 confirmed all 92 rows in one second, against 6:04 for the first.
+Substrate: Azure and Data Explorer unchanged; code about +6 lines.
+
 ### 2026-12-09 · Build 1.2026.1209.1956 · The fold is paused until it is redesigned
 
 Follows 1.2026.1209.1939 on the same branch. The fold still ran Data Explorer out of memory at 7:18 PM with its 500-chunk cap, because a benchmark history arrives as one ingestion batch of thousands and the fold never splits a batch, so every Deploy All ended INCOMPLETE and hid whether the faster deploy works. On the owner's word the fold is paused: Deploy All writes the pipeline and leaves its hourly trigger stopped, and runs no fold to prove it (Data/ChunkFolding.Paused, Deploy/DeployDataFactoryFoldPipeline, DeployDataFactoryPipelines.WriteWithTriggerAsync's startTrigger). Redesigning the fold so it never compares everything with everything goes to BACKLOG. Not built or run here.

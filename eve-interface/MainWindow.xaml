@@ -1827,11 +1827,17 @@
                                 <StackPanel Grid.Row="2" Spacing="6">
                                         <TextBlock Visibility="{Binding FooterPartsVisibility}" local:HeaderedText.Parts="{Binding FooterParts}" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}"
                                                    TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was already in the cache"><FontIcon Glyph="&#xE76C;" FontSize="10" Foreground="{StaticResource BoxDetailBrush}" /><TextBlock Text="vector cached" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource BoxDetailBrush}" /></StackPanel>
-                                            <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was embedded"><FontIcon Glyph="&#xE8B5;" FontSize="10" Foreground="{StaticResource BoxDetailBrush}" /><TextBlock Text="vector embedded" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource BoxDetailBrush}" /></StackPanel>
-                                            <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="no vector, so recall cannot find this turn by it"><FontIcon Glyph="&#xE7BA;" FontSize="10" Foreground="{StaticResource BoxDetailBrush}" /><TextBlock Text="no vector" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource BoxDetailBrush}" /></StackPanel>
-                                        </StackPanel>
+                                        <!-- A light blue box headed Legend, so the key reads as a key and not as words left at the end of the turn. -->
+                                        <Border Background="{StaticResource CalloutBrush}" BorderBrush="{StaticResource CalloutBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,6" HorizontalAlignment="Left">
+                                            <StackPanel Orientation="Horizontal" Spacing="14">
+                                                <TextBlock Text="Legend" FontSize="{StaticResource HintFontSize}" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
+                                                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was already in the cache"><FontIcon Glyph="&#xE76C;" FontSize="10" Foreground="Black" /><TextBlock Text="vector cached" FontSize="{StaticResource HintFontSize}" Foreground="Black" /></StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="its vector was embedded"><FontIcon Glyph="&#xE8B5;" FontSize="10" Foreground="Black" /><TextBlock Text="vector embedded" FontSize="{StaticResource HintFontSize}" Foreground="Black" /></StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Spacing="3" ToolTipService.ToolTip="no vector, so recall cannot find this turn by it"><FontIcon Glyph="&#xE7BA;" FontSize="10" Foreground="Black" /><TextBlock Text="no vector" FontSize="{StaticResource HintFontSize}" Foreground="Black" /></StackPanel>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
                                 </StackPanel>
                             </Grid>
                                 </Border>
