@@ -79,7 +79,8 @@ public sealed partial class MainWindow
             BackfillCancelButton.IsEnabled = true;
             BackfillProgressBar.Value = 0;
             var began = DateTimeOffset.UtcNow.AddSeconds(-5);
-            _log.Info($"Backfill started for {ChosenPurgeUsersText()}: {chosen.Length} turns");
+            // Written as Transcribe, a narrated type, so Logs keeps how a backfill went.
+            _log.Info($"Backfill started for {ChosenPurgeUsersText()}: {chosen.Length} turns", LogTypes.Transcribe);
             var clock = Stopwatch.StartNew();
             int sent = 0, failed = 0;
             foreach (var batch in chosen.Chunk(SummaryBackfill.TurnsAtOnce))
@@ -116,7 +117,7 @@ public sealed partial class MainWindow
                 ShowBackfillProgress(sent, landed, chosen.Length, clock.Elapsed);
                 UpdateFooterActivity(activity, SummaryBackfill.Progress(sent, landed, chosen.Length, clock.Elapsed));
             }
-            _log.Info($"Backfill sent {sent - failed} of {chosen.Length} turns, {failed} failed");
+            _log.Info($"Backfill {(_backfillStop.IsCancellationRequested ? "cancelled" : "done")}: sent {sent - failed} of {chosen.Length}, summarized {landed}, {failed} failed, elapsed {clock.Elapsed:m\\:ss}s", LogTypes.Transcribe);
             PurgeDataStatusTextBlock.Text = $"Backfill {(_backfillStop.IsCancellationRequested ? "cancelled" : "done")}: {SummaryBackfill.Progress(sent, landed, chosen.Length, clock.Elapsed)}{(failed > 0 ? $", {failed} failed" : string.Empty)}; Costs shows what they cost";
             BackfillCancelButton.IsEnabled = false;
             CompleteFooterActivity(activity);
