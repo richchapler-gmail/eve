@@ -729,13 +729,22 @@ public sealed class DeployRoundTests
             != DeployLineage.For("azure-key-vault", null, DeployLineage.Read(after.Root), "DeployKeyVault"));
     }
 
+    // A record from an older way of measuring is told apart from a change, so the step is checked against Azure rather than redeployed.
+    [Theory]
+    [InlineData("abc|2026-12-09T12:00:00Z", true)] // made before the measure had a version
+    [InlineData("2|abc|2026-12-09T12:00:00Z", false)] // made the current way
+    [InlineData("", false)] // nothing recorded: the step runs
+    public void A_record_from_an_older_measure_is_checked_not_redeployed(string recorded, bool olderMeasure)
+        => Assert.Equal(olderMeasure, DeployLineage.MeasuredOtherwise(recorded));
+
     // A step is skipped only on the same lineage, recorded within a week; anything else, or nothing recorded, runs it.
     [Theory]
-    [InlineData("abc|2026-12-09T12:00:00Z", "abc", "2026-12-10T12:00:00Z", true)] // same lineage, a day ago
-    [InlineData("abc|2026-12-09T12:00:00Z", "abd", "2026-12-10T12:00:00Z", false)] // the source changed
-    [InlineData("abc|2026-12-01T12:00:00Z", "abc", "2026-12-10T12:00:00Z", false)] // older than the weekly full run
+    [InlineData("2|abc|2026-12-09T12:00:00Z", "abc", "2026-12-10T12:00:00Z", true)] // same lineage, a day ago
+    [InlineData("2|abc|2026-12-09T12:00:00Z", "abd", "2026-12-10T12:00:00Z", false)] // the source changed
+    [InlineData("2|abc|2026-12-01T12:00:00Z", "abc", "2026-12-10T12:00:00Z", false)] // older than the weekly full run
     [InlineData("", "abc", "2026-12-10T12:00:00Z", false)] // cleared when the step last started and never confirmed
-    [InlineData("abc|2026-12-09T12:00:00Z", null, "2026-12-10T12:00:00Z", false)] // a step that always runs
+    [InlineData("2|abc|2026-12-09T12:00:00Z", null, "2026-12-10T12:00:00Z", false)] // a step that always runs
+    [InlineData("abc|2026-12-09T12:00:00Z", "abc", "2026-12-10T12:00:00Z", false)] // recorded under an older measure: Azure is asked instead
     public void A_step_is_skipped_only_on_the_same_lineage_within_a_week(string recorded, string? current, string now, bool skipped)
         => Assert.Equal(skipped, DeployLineage.UnchangedSince(recorded, current, DateTimeOffset.Parse(now, CultureInfo.InvariantCulture)) is not null);
 
