@@ -674,7 +674,9 @@
                         </FontIcon.RenderTransform>
                     </FontIcon>
                 </Button>
-                <TextBlock x:Name="BuildTextBlock" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" Tapped="BuildTextBlock_Tapped" />
+                <TextBlock x:Name="BuildTextBlock" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
+                <!-- What's New beside the build, a link that reads as one, shown only when the build carries a list. -->
+                <HyperlinkButton x:Name="WhatsNewLink" Content="· What's New?" Padding="4,0,0,0" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" Visibility="Collapsed" Click="WhatsNewLink_Click" />
             </StackPanel>
             <!-- Only a real photo: initials beside the name repeat it. -->
             <PersonPicture x:Name="SignedInPersonPicture" Grid.Column="2" Grid.RowSpan="3" Width="36" Height="36" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Signed In" Visibility="Collapsed" />
@@ -1613,10 +1615,10 @@
                         </AutoSuggestBox>
                     </controls:PageBar>
                 </Border>
-                <!-- One turn a page, filling it: the turn's sections scroll inside it, so nothing runs past the page's foot, and its times stay under them. -->
+                <!-- One turn a page, scrolling past the page's foot when it is long, since the scores and what was packed are worth the room. -->
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
                 <ContentControl
                     x:Name="TranscriptTurnView"
-                    Grid.Row="2"
                     IsTabStop="False"
                     HorizontalAlignment="Stretch"
                     VerticalAlignment="Stretch"
@@ -1652,8 +1654,8 @@
                                            TextWrapping="NoWrap" Visibility="{Binding TimingVisibility}"
                                            ToolTipService.ToolTip="From the prompt being complete to the answer reaching the person" />
 
-                                <!-- Nothing past the page's foot and no scrolling of the page: every box two and a half lines tall, scrolling inside itself, so a
-                                     half line shows there is more, and pressed shows all of it over the page without moving anything. -->
+                                <!-- A one-line box is two and a half lines tall, scrolling inside itself and whole when pressed; the boxes that hold lists grow, and
+                                     the page scrolls for them. -->
                                 <Grid Grid.Row="1" ColumnSpacing="8" RowSpacing="4">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="112" />
@@ -1731,7 +1733,11 @@
                                                 <ItemsControl ItemsSource="{Binding PackedInstructionPills}" ItemTemplate="{StaticResource InstructionPillTemplate}" Visibility="{Binding PackedInstructionsVisibility}" Margin="0,1,0,1">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" MaxItemShare="0.5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 </ItemsControl>
-                                                <TextBlock local:MarkdownBoldText.Text="{Binding PackedPromptDisplay}" Foreground="{Binding PackedPromptValueForeground}" Style="{StaticResource TranscriptValueTextStyle}" />
+                                                <!-- Each memory packed as a pill of its kind, as the turn's own chunks are drawn, whole on hover. -->
+                                                <ItemsControl ItemsSource="{Binding PackedMemoryPills}" ItemTemplate="{StaticResource ChunkPillTemplate}" Visibility="{Binding PackedMemoriesVisibility}" Margin="0,1,0,1">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                </ItemsControl>
+                                                <TextBlock local:MarkdownBoldText.Text="{Binding PackedPromptDisplay}" Visibility="{Binding PackedPromptTextVisibility}" Foreground="{Binding PackedPromptValueForeground}" Style="{StaticResource TranscriptValueTextStyle}" />
                                             </StackPanel>
                                         </ScrollViewer>
                                     </Border>
@@ -1741,7 +1747,7 @@
                                         <StackPanel Spacing="4">
                                         <TextBlock Text="{Binding WhyBrief}" Foreground="{Binding WhyPackedForeground}" Style="{StaticResource TranscriptValueTextStyle}" />
                                         <Grid>
-                                            <ScrollViewer Visibility="{Binding ScoresVisibility}" MaxHeight="160" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                                            <ScrollViewer Visibility="{Binding ScoresVisibility}" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
                                                 <ItemsControl ItemsSource="{Binding ScoreRows}">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
@@ -1751,7 +1757,7 @@
                                                                 <!-- How the score was made, its own numbers in, the score itself set large and bold at the end. -->
                                                                 <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Visibility="{Binding EquationVisibility}"
                                                                            FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource DimTextBrush}" TextWrapping="Wrap" Margin="0,0,0,4" IsTextSelectionEnabled="True"
-                                                                           ToolTipService.ToolTip="W is the words: for each word you used that this memory also has, how close the match is, s, times how rare the word is, ρ, all added up and divided by how rare all your words are together. P is the meaning: how close your whole message is to this memory. S is the score, whichever of W and P is bigger. 1 means the same, 0 means nothing in common.">
+                                                                           ToolTipService.ToolTip="W is the words: for each word you used that this memory also has, how close the match is, s, times how rare the word is, ρ, all added up and divided by how rare all your words are together. M is the meaning: how close your whole message is to this memory, by their vectors. S is the score, whichever of W and M is bigger. 1 means the same, 0 means nothing in common.">
                                                                     <Run Text="{Binding WordsLabel}" FontWeight="Bold" /><Run Text="{Binding EquationBody}" /><Run Text="{Binding MeaningLabel}" FontWeight="Bold" /><Run Text="{Binding MeaningBody}" /><Run Text="{Binding ScoreLabel}" FontWeight="Bold" /><Run Text="{Binding ScoreFormula}" /><Run Text="{Binding EquationScore}" FontWeight="Bold" FontSize="{StaticResource BodyFontSize}" Foreground="Black" />
                                                                 </TextBlock>
                                                                 <TextBlock Text="{Binding Name}" Style="{StaticResource TranscriptValueTextStyle}" TextWrapping="NoWrap" VerticalAlignment="Center" />
@@ -1854,6 +1860,7 @@
                         </DataTemplate>
                     </ContentControl.ContentTemplate>
                 </ContentControl>
+                </ScrollViewer>
 
                 <!-- Under the rows, at the right: the pager, Auto Refresh off by default because a re-query replaces the rows under a reader. -->
                 <controls:TableFooter Grid.Row="3" x:Name="TranscriptsFooter" ShowsAutoRefresh="True" IsAutoRefreshOn="True"

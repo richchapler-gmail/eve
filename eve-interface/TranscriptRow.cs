@@ -182,7 +182,10 @@ public sealed class TranscriptRow
     // failed in the Why box under it.
     private (string Sent, string NotSent) Halves => maas.Data.PackedPromptReport.Halves(maas.Data.PackedPromptReport.WithoutHeading(PackedPrompt));
 
-    public string PackedPromptDisplay => HasPackedPrompt ? RunReview.PackedMarkdown(PackedInstructions.Without(Halves.Sent)) : PackedPromptEmptyText;
+    public string PackedPromptDisplay => HasPackedPrompt ? RunReview.PackedMarkdown(PackedMemories.Lead(PackedInstructions.Without(Halves.Sent))) : PackedPromptEmptyText;
+    public IReadOnlyList<PackedMemoryShown> PackedMemoryPills => HasPackedPrompt ? maas.Data.PackedMemoryPills.Of(Halves.Sent) : [];
+    public Visibility PackedMemoriesVisibility => PackedMemoryPills.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility PackedPromptTextVisibility => PackedPromptDisplay.Trim().Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     // The instructions packed, a pill each above the rest of the Packed Prompt, each at most half the box wide and whole on hover.
     public IReadOnlyList<string> PackedInstructionPills => HasPackedPrompt ? PackedInstructions.Of(Halves.Sent) : [];
@@ -289,10 +292,11 @@ public sealed record ScoreRowView(string Name, double BarWidth, Brush Bar, strin
     private int ScoreAt => Equation.LastIndexOf("= ", StringComparison.Ordinal);
     public string WordsLabel => Parts is null ? string.Empty : "Words (W) ";
     public string EquationBody => Parts is { } parts ? parts.Words : ScoreAt < 0 ? Equation : Equation[..(ScoreAt + 2)];
-    public string MeaningLabel => Parts is null ? string.Empty : "  |  Meaning (P) ";
+    public string MeaningLabel => Parts is null ? string.Empty : "  |  Meaning (M) ";
     public string MeaningBody => Parts?.Meaning ?? string.Empty;
     public string ScoreLabel => Parts is null ? string.Empty : "  |  Score (S) ";
-    public string ScoreFormula => Parts?.Formula ?? string.Empty;
+    // The equation's P, the prompt's closeness, is shown as M for Meaning, its name on the page; the text a turn keeps is not changed.
+    public string ScoreFormula => Parts?.Formula.Replace("max(W, P)", "max(W, M)", StringComparison.Ordinal) ?? string.Empty;
     public string EquationScore => Parts is { } parts ? parts.Score : ScoreAt < 0 ? string.Empty : Equation[(ScoreAt + 2)..];
     public Microsoft.UI.Xaml.Visibility EquationVisibility => Equation.Length > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
