@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.638 · Prices on Budget
+
+Follows #93, and takes part of BACKLOG's "Configure keeps only what is not set elsewhere", agreed on 2026-12-09: the model price cards leave Configure's Models tab for the foot of Budget, headed Prices, beside what was billed (MainWindow.xaml, ModelRateCardItems). The Response and Judge seats stay until their fallbacks are talked through, and BACKLOG says so. BACKLOG gains the costs pipeline writing how its Anthropic step went, since Budget shows Anthropic never pulled and nothing the pipeline does reaches Logs. Not built or run here; tests unchanged.
+Substrate: unchanged.
+
 ### 2026-12-10 · Build 1.2026.1210.632 · No italics, a short entities list, and the legend lined up
 
 Follows #92, at the owner's asks while he read a turn. Nothing is set in italic any more: the Why box's equations, the Evaluation author's verbs and the diagram's box text, and CLAUDE.md's Standards gain "No italics". Pressing a turn's Entities box lists each word in a short line in the legend's words, "anomaly, a noun: no vector, so recall cannot find this turn by it", instead of its vector and a paragraph (EntityShown.Line, TranscriptEntities.CacheShort). The Legend box's left edge is the white boxes'. Showing each noun's weight, so a doubtful noun such as "makes" is seen to count less, is in BACKLOG to talk through first, since recall keeps its weights to itself. Not built or run here; tests +2 cases.

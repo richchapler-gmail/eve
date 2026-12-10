@@ -1093,16 +1093,6 @@
                                 </Grid>
                             </Border>
                             </controls:ColumnPanel>
-                            <!-- COSTS. One card per catalog model, cheapest first. -->
-                            <TextBlock Text="Costs" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" Margin="0,8,0,2" />
-                            <TextBlock Text="per million tokens, cheapest first" FontSize="{StaticResource BodyFontSize}" Opacity="0.75" Foreground="Black" Margin="0,0,0,6" />
-                            <ItemsControl x:Name="ConfigureModelRateCardItems" ItemTemplate="{StaticResource ModelRateCardTemplate}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <controls:WrapPanel ColumnGap="10" RowGap="10" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
                         </StackPanel>
                     </ScrollViewer>
 
@@ -1390,6 +1380,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <!-- The page bar: Copy puts the section on screen on the clipboard as tab-separated rows; Refresh, last as on every bar, reads every cost table again;
@@ -1575,6 +1566,18 @@
                         </ListView.ItemTemplate>
                     </ListView>
                 </Grid>
+                <!-- PRICES. One card per catalog model, cheapest first, beside what was billed, since a price decides what a call cost. -->
+                <StackPanel Grid.Row="5" Spacing="2">
+                    <TextBlock Text="Prices" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
+                    <TextBlock Text="per million tokens, cheapest first" FontSize="{StaticResource BodyFontSize}" Opacity="0.75" Foreground="Black" Margin="0,0,0,6" />
+                    <ItemsControl x:Name="ModelRateCardItems" ItemTemplate="{StaticResource ModelRateCardTemplate}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <controls:WrapPanel ColumnGap="10" RowGap="10" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
             </Grid>
 
             <!-- RequestedTheme is load-bearing here for the same reason as on the Logs panel: the panel is white whatever the system theme, and dark-theme control fills vanish on it. -->
