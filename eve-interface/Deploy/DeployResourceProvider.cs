@@ -38,9 +38,6 @@ internal static class DeployResourceProvider
     public const string EventHub = "Microsoft.EventHub";
     public const string ApiManagement = "Microsoft.ApiManagement";
 
-    // Managed Grafana's, registered by its own step, since a subscription that never held one has never registered it.
-    public const string Dashboard = "Microsoft.Dashboard";
-
     // Microsoft.Resources and Microsoft.Authorization are absent because every subscription has them registered by definition.
 
     // Every namespace the deployment touches, in one place, because the failures do not name the missing provider and a deploy only finds one per attempt.
@@ -56,8 +53,7 @@ internal static class DeployResourceProvider
         Kusto,
         EventHub,
         KeyVault,
-        ApiManagement,
-        Dashboard
+        ApiManagement
     };
 
     // What has to exist before the Function App is created. All four are needed by the site create
