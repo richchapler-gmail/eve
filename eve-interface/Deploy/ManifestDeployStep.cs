@@ -49,6 +49,10 @@ public sealed class ManifestDeployStep : IDeployStep
 
     public TimeSpan ProbeTimeout => _inner.ProbeTimeout;
 
+    public string? Publishes(DeployContext context) => _inner.Publishes(context);
+
+    public Type WorkType => _inner.WorkType;
+
     public Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
         => _inner.RunAsync(context, log, cancellationToken);
 

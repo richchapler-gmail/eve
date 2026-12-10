@@ -751,6 +751,20 @@ public class DeploySurfaceTests
         Assert.Equal(expected, classes is null ? null : string.Join(",", classes));
     }
 
+    // The package audit is reused only for the same project files, under a day old, when it was actually checked; anything else asks NuGet.
+    [Theory]
+    [InlineData("p1", 2, true, "p1", true)] // same projects, two hours old, checked
+    [InlineData("p1", 2, true, "p2", false)] // a project file changed
+    [InlineData("p1", 25, true, "p1", false)] // a day old
+    [InlineData("p1", 2, false, "p1", false)] // NuGet could not be asked last time
+    public void The_package_audit_is_asked_again_only_when_it_could_have_changed(string was, int hoursAgo, bool checkedThen, string now, bool reused)
+    {
+        var at = new DateTimeOffset(2026, 12, 9, 20, 0, 0, TimeSpan.Zero);
+        var last = new TestLineage.PackageAuditRecord(was, at.AddHours(-hoursAgo), new PackageAudit(checkedThen, 3, [], checkedThen ? "" : "offline"));
+
+        Assert.Equal(reused, TestLineage.PackageAuditStillGood(last, now, at) is not null);
+    }
+
     // With nothing recorded, or a day past the last full run, the whole suite runs, since a test can break through a type it never names.
     [Theory]
     [InlineData(false, 1, true)] // nothing recorded yet

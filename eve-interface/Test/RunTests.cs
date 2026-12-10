@@ -142,15 +142,27 @@ public static class RunTests
     }
 
     // Each project asked of NuGet's advisories in turn, transitive packages included, after the builds have restored them.
+    // Asked of NuGet at most daily, or when a project file changed, since each ask is three slow calls online.
     private static async Task<PackageAudit> AuditPackagesAsync(string root, CancellationToken cancellationToken)
     {
+        string[] projects = [Path.Combine("eve-interface", "eve-interface.csproj"), Path.Combine("eve-functions", "eve-functions.csproj"), Path.Combine("eve-tests", "eve-tests.csproj")];
+        string fingerprint = TestLineage.ProjectsFingerprint(root, projects);
+        string path = TestLineage.PackageAuditPath();
+        if (TestLineage.PackageAuditStillGood(TestLineage.ReadPackageAudit(path), fingerprint, DateTimeOffset.UtcNow) is { } kept)
+            return kept;
         var outputs = new List<string>();
-        foreach (string project in new[] { Path.Combine("eve-interface", "eve-interface.csproj"), Path.Combine("eve-functions", "eve-functions.csproj"), Path.Combine("eve-tests", "eve-tests.csproj") })
+        foreach (string project in projects)
         {
             var listed = await RunDotnetAsync(root, ["list", project, "package", "--vulnerable", "--include-transitive"], null, cancellationToken);
             outputs.Add(listed.Output);
         }
-        return PackageAudit.Read(outputs);
+        var audit = PackageAudit.Read(outputs);
+        if (audit.Checked)
+        {
+            try { TestLineage.WritePackageAudit(path, new TestLineage.PackageAuditRecord(fingerprint, DateTimeOffset.UtcNow, audit)); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        return audit;
     }
 
     // The tracked files as git lists them, read against what the local settings file says is private; none when git cannot be asked.

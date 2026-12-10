@@ -709,6 +709,26 @@ public sealed class DeployRoundTests
         Assert.Equal(changed, DeployLineage.For("data-explorer-function-f", wasText, was) != DeployLineage.For("data-explorer-function-f", nowText, now));
     }
 
+    // An Azure step follows the templates and its own class's file, so editing another step's code does not rerun it, and editing a template does.
+    [Theory]
+    [InlineData("eve-interface/Deploy/DeployEventHub.cs", false)] // another step's code
+    [InlineData("eve-interface/Deploy/DeployKeyVault.cs", true)] // its own code
+    [InlineData("eve-interface/Deploy/azure-key-vault.json", true)] // a template
+    public void An_azure_step_follows_its_own_file_and_the_templates(string edited, bool changed)
+    {
+        (string, string)[] files =
+        [
+            ("eve-functions/eve-functions.csproj", "<Project />"), ("eve-interface/Data/ChunkFolding.cs", "class ChunkFolding {}"),
+            ("eve-interface/Deploy/DeployKeyVault.cs", "class DeployKeyVault {}"), ("eve-interface/Deploy/DeployEventHub.cs", "class DeployEventHub {}"),
+            ("eve-interface/Deploy/azure-key-vault.json", "{}"), ("appsettings.local.json", "{}"),
+        ];
+        using var before = new Tree(files);
+        using var after = new Tree(files.Select(file => file.Item1 == edited ? (file.Item1, file.Item2 + " ") : file).ToArray());
+
+        Assert.Equal(changed, DeployLineage.For("azure-key-vault", null, DeployLineage.Read(before.Root), "DeployKeyVault")
+            != DeployLineage.For("azure-key-vault", null, DeployLineage.Read(after.Root), "DeployKeyVault"));
+    }
+
     // A step is skipped only on the same lineage, recorded within a week; anything else, or nothing recorded, runs it.
     [Theory]
     [InlineData("abc|2026-12-09T12:00:00Z", "abc", "2026-12-10T12:00:00Z", true)] // same lineage, a day ago

@@ -232,7 +232,7 @@ public sealed partial class MainWindow
         string? publishes = null;
         try { publishes = step.Publishes(context); }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException) { }
-        string? lineage = DeployLineage.For(step.Id, publishes, _deployLineage);
+        string? lineage = DeployLineage.For(step.Id, publishes, _deployLineage, step.WorkType.Name);
         if (DeployLineage.UnchangedSince(LocalSetting.Read(DeployLineage.SettingKey(step.Id)), lineage, DateTimeOffset.UtcNow) is { } since)
         {
             string unchanged = $"unchanged since {DisplayClock.Format(since, "MMM d h:mm tt")}";
