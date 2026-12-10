@@ -214,11 +214,16 @@ public sealed class SignedInUserAccessTests
     public void TheBuildIsLabelled()
         => Assert.Equal("Build: 1.2026.1130.629", BuildNumber.Text(1, 2026, 1130, 629));
 
-    // What's new under the build number is git's lines as written, newest first, and nothing at all when the build had no git.
+    // What's new is git's subjects as bullets, newest first, a change to the build's notes alone left out, and nothing when the build had no git.
     [Theory]
-    [InlineData("2026-12-10  A newer build installs after a minute\r\n2026-12-10  A Dashboard page\r\n", "What's new\n2026-12-10  A newer build installs after a minute\n2026-12-10  A Dashboard page")] // git's lines, Windows endings
-    [InlineData("", null)]   // built without git
-    [InlineData(null, null)] // no list in the build at all
-    public void WhatsNewIsTheBuildsNewestChanges(string? log, string? expected)
-        => Assert.Equal(expected, BuildNumber.WhatsNew(log));
+    [InlineData("A newer build installs after a minute\r\nBACKLOG: a spike\r\nA Dashboard page\r\n", "• A newer build installs after a minute|• A Dashboard page")] // git's lines, Windows endings
+    [InlineData("", "")]   // built without git
+    [InlineData(null, "")] // no list in the build at all
+    public void WhatsNewIsTheBuildsNewestChanges(string? log, string expected)
+        => Assert.Equal(expected, string.Join("|", BuildNumber.WhatsNew(log)));
+
+    // No more than ten changes are listed, the newest.
+    [Fact]
+    public void WhatsNewListsTheNewestTen()
+        => Assert.Equal(BuildNumber.WhatsNewCount, BuildNumber.WhatsNew(string.Join("\n", System.Linq.Enumerable.Range(1, 30).Select(n => $"change {n}"))).Count);
 }

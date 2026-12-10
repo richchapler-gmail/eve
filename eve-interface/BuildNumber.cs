@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace maas;
 
 // The build number is the package version, read as version.year.monthday.hhmm: version 1, then the date and minute the round's branch was cut.
@@ -10,11 +14,15 @@ public static class BuildNumber
 
     public const string WhatsNewResource = "eve.WhatsNew.txt";
 
-    // The build's newest changes, a line each, newest first, as git's log gave them when it was built, so the owner knows what to try;
-    // null when the build was made without git.
-    public static string? WhatsNew(string? log)
-    {
-        var lines = (log ?? string.Empty).Split('\n', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries);
-        return lines.Length == 0 ? null : "What's new\n" + string.Join("\n", lines);
-    }
+    // The most changes listed, newest first; enough to cover the pushes since the last Update.
+    public const int WhatsNewCount = 10;
+
+    // The build's newest changes as bullets, from the subjects git's log gave when it was built, so the owner knows what to try; a change to
+    // the build's notes alone is nothing to try and is left out. Empty when the build was made without git.
+    public static IReadOnlyList<string> WhatsNew(string? log)
+        => (log ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(line => !line.StartsWith("BACKLOG", StringComparison.Ordinal))
+            .Take(WhatsNewCount)
+            .Select(line => "• " + line)
+            .ToArray();
 }

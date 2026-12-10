@@ -159,11 +159,11 @@
     <PublishTrimmed>False</PublishTrimmed>
   </PropertyGroup>
   <!--
-    What's new: the newest commits' subjects, written by git when the app is built and shown under the build number, so the owner knows what
-    to try. A machine without git on its path builds with none, and the build number shows no list.
+    What's new: the newest commits' subjects, written by git when the app is built and opened from the build number, so the owner knows what
+    to try. A machine without git on its path builds with none. Exec runs a batch file, where a lone percent sign is eaten, so it is doubled.
   -->
   <Target Name="WriteWhatsNew" BeforeTargets="BeforeBuild">
-    <Exec Command="git log --no-merges -n 8 --date=short --format=&quot;%25ad  %25s&quot;" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+    <Exec Command="git log --no-merges -n 30 --format=%25%25s" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
           IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" EchoOff="true" StandardOutputImportance="low" StandardErrorImportance="low">
       <Output TaskParameter="ConsoleOutput" ItemName="WhatsNewLine" />
       <Output TaskParameter="ExitCode" PropertyName="WhatsNewExitCode" />
