@@ -754,13 +754,6 @@
                                 <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#240E2740" />
                             </Border.Resources>
                             <StackPanel Spacing="2">
-                                <!-- Dashboard first: eve's Data Explorer dashboard, the report pages that need no code of their own. -->
-                                <Button x:Name="DashboardTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="DashboardTabButton_Click">
-                                    <Grid>
-                                        <Border x:Name="DashboardTabHighlight" Background="Transparent" CornerRadius="4" />
-                                        <TextBlock x:Name="DashboardTabTextBlock" Text="Dashboard" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
-                                    </Grid>
-                                </Button>
                                 <!-- One entry, its pages tabs across the top of the canvas, as Configure is. -->
                                 <Button x:Name="OperationalTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OperationalTab_Click">
                                     <Grid>
@@ -2008,7 +2001,11 @@
                                                 </Grid>
                                                 <!-- What the lexicon holds, counted from the list on this machine: its words by type. -->
                                                 <Border Background="White" CornerRadius="4" Padding="4" Visibility="{Binding CountsVisibility}">
-                                                    <controls:TypesChart Parts="{Binding Parts}" />
+                                                    <Grid>
+                                                        <controls:TypesChart Parts="{Binding Parts}" Visibility="{Binding ChartVisibility}" />
+                                                        <!-- Grafana's drawing of the same counts, where Deploy All has published it. -->
+                                                        <controls:GrafanaPanel Address="{Binding PanelAddress}" Height="300" Visibility="{Binding PanelVisibility}" />
+                                                    </Grid>
                                                 </Border>
                                                 </StackPanel>
                                             </Border>
@@ -2763,11 +2760,6 @@
 
             <!-- Model-authored detail is drawn natively and the browser is only handed ids, labels and type names: eve-documentation/DECISIONS.md#decision-the-graph-view-receives-data-never-markup. -->
             <!-- Every state that is not a graph with nodes is drawn by GraphOverlay in front of the WebView, because the render-unavailable evaluation has no WebView to report in. -->
-            <!-- DASHBOARD. eve's Data Explorer dashboard, shown as Data Explorer draws it: the last dashboard opened here, or Data Explorer's list of them. -->
-            <Grid x:Name="DashboardPanel" Padding="12" Background="White" RequestedTheme="Light" Visibility="Collapsed">
-                <!-- A plain host: the WebView2 is constructed in code once its runtime is confirmed, as the Graph page's is. -->
-                <Grid x:Name="DashboardWebViewHost" />
-            </Grid>
             <Grid x:Name="GraphPanel" Background="#0B1622" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

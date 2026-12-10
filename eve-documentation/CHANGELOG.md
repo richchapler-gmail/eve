@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.928 · Universal Dependencies drawn by Grafana, and the Dashboard page gone
+
+Follows #100, merged on the owner's word once its Deploy All published the eight Grafana dashboards. At the owner's ask, "can you implement a single working example (like Universal Dependences English) chart?", the Words page's Universal Dependencies box shows a Grafana panel in place of the app's own bar: a sixth panel on the Words dashboard, its types as labelled horizontal bars, shown alone by its d-solo address in a small browser (Controls/GrafanaPanel, Data/GrafanaPanelAddress), the address Deploy All records as grafanaEndpoint; where none is recorded the app draws the bar as before. The browsers share one profile (Controls/WebViewProfile), which the Graph page now uses too. The Data Explorer Dashboard page is removed, its spike having failed (MainWindow.Dashboard, DashboardAddress, its navigation item and its tests); that item leaves BACKLOG. Not built or run here; tests 3,048 to 3,044: the dashboard address's 6 cases and the page's navigation row gone, the panel address's 3 added.
+Substrate: Azure unchanged, Data Explorer unchanged, code grew by three small files and lost two, tests −4 cases.
+
 ### 2026-12-10 · Build 1.2026.1210.915 · Managed Grafana Dashboards waits for its sign-in
 
 Follows 831 on the same branch, whose first Deploy All made the instance and both role assignments and then failed Managed Grafana Dashboards with 401, a second after Grafana Admin was granted: a new Grafana role takes minutes to reach Grafana. The row now asks Grafana who is signed in first and asks again every 30 seconds, up to ten times, before it adds the data source, and a refusal answered with Grafana's sign-in page is logged as such rather than as its markup (DeployManagedGrafanaDashboards). BACKLOG gains a one-minute countdown on the Deploy Pending bar. Not built or run here; tests unchanged, 3,048.

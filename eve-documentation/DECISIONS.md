@@ -3356,6 +3356,7 @@ A report page is a Grafana dashboard: a JSON file in eve-interface/Deploy/Grafan
 - **Published only when changed**: each dashboard carries its file's fingerprint in its description, and the row's lineage is those fingerprints, so an unchanged dashboard is neither sent nor rerun
 - **Portable**: the files are plain Grafana, so they open in any Grafana, self-hosted or another cloud's
 - **A page's code goes only after its dashboard has replaced it in use**
+- **A panel can stand in for a piece of a page**: a page keeps its own layout, buttons and checkboxes, and shows one panel alone, its d-solo address, in a small browser of the app's own profile; opened as a page, not framed, since Managed Grafana refuses to be framed; Universal Dependencies' bar on Words is the first
 
 **Breaks if undone.** Edit a dashboard in Grafana's own editor and the next Deploy All that changes its file replaces the edit; change it in the file instead. Turn API keys back on and there is a credential nothing rotates.
 

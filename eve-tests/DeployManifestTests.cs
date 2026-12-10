@@ -383,4 +383,12 @@ public sealed class ManifestReasonTokenTests
         Assert.True(GrafanaDashboardFiles.DataSourceIsCurrent(body.ToJsonString(), "https://example.westus3.kusto.windows.net", "exampledatabase"));
         Assert.False(GrafanaDashboardFiles.DataSourceIsCurrent(body.ToJsonString(), "https://other.westus3.kusto.windows.net", "exampledatabase"));
     }
+
+    // A page shows a Grafana panel alone, in the light theme, only where Deploy All recorded a Grafana address; otherwise it draws the piece itself.
+    [Theory]
+    [InlineData("https://example-abc.wus3.grafana.azure.com/", "https://example-abc.wus3.grafana.azure.com/d-solo/maas-words/panel?orgId=1&panelId=6&theme=light")] // the recorded address
+    [InlineData(null, null)]                                       // no Grafana recorded yet
+    [InlineData("http://example-abc.wus3.grafana.azure.com", null)] // not https
+    public void AGrafanaPanelIsShownOnlyWhereGrafanaWasRecorded(string? endpoint, string? expected)
+        => Assert.Equal(expected, maas.Data.GrafanaPanelAddress.For(endpoint, maas.Data.GrafanaPanelAddress.WordsDashboard, maas.Data.GrafanaPanelAddress.UniversalDependenciesPanel));
 }

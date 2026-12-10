@@ -247,6 +247,68 @@
           "queryType": "KQL"
         }
       ]
+    },
+    {
+      "id": 6,
+      "type": "barchart",
+      "title": "",
+      "description": "Universal Dependencies English: its words by type, drawn on the Words page in place of the app's own bar",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 24,
+        "h": 10
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "always",
+        "stacking": "none",
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "xField": "Type",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "xTickLabelRotation": 0,
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#4E79A7"
+          },
+          "custom": {
+            "axisPlacement": "auto",
+            "fillOpacity": 90,
+            "lineWidth": 0
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "Words\n| where Source == 'Treebank'\n| extend Type = case(Tag in ('NOUN'), 'noun', Tag in ('PROPN'), 'name', Tag in ('VERB'), 'verb', Tag in ('AUX'), 'helper verb', Tag in ('ADJ'), 'adjective', Tag in ('ADV'), 'adverb', Tag in ('PRON'), 'pronoun', Tag in ('DET'), 'determiner', Tag in ('ADP'), 'preposition', Tag in ('CCONJ', 'SCONJ'), 'conjunction', Tag in ('PART'), 'particle', Tag in ('NUM'), 'number', Tag in ('INTJ'), 'interjection', Tag in ('X', 'SYM'), 'other', '')\n| where isnotempty(Type)\n| distinct Type, Word\n| summarize Words = count() by Type\n| order by Words desc",
+          "rawMode": true,
+          "resultFormat": "table",
+          "queryType": "KQL"
+        }
+      ]
     }
   ]
 }

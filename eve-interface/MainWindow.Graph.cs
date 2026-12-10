@@ -14,7 +14,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Web.WebView2.Core;
-using Windows.Storage;
 using Windows.UI;
 
 namespace maas;
@@ -286,11 +285,7 @@ public sealed partial class MainWindow
             var webView = new WebView2();
             GraphWebViewHost.Children.Add(webView);
 
-            // The install directory is read only, so the profile goes to LocalFolder; set by environment variable because the WinUI CoreWebView2Environment lacks the three-argument CreateAsync.
-            // It must be set before EnsureCoreWebView2Async.
-            string userDataFolder = Path.Combine(ApplicationData.Current.LocalFolder.Path, "WebView2", "Graph");
-            Directory.CreateDirectory(userDataFolder);
-            Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", userDataFolder);
+            Controls.WebViewProfile.Use();
 
             await webView.EnsureCoreWebView2Async();
 

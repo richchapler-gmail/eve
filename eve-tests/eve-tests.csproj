@@ -399,7 +399,7 @@
     <Compile Include="..\eve-interface\Data\ConvertBrown.cs" Link="Deploy\ConvertBrown.cs" />
     <Compile Include="..\eve-interface\Import\IngestInBulk.cs" Link="Import\IngestInBulk.cs" />
     <Compile Include="..\eve-interface\Data\LexiconDefinitions.cs" Link="Deploy\LexiconDefinitions.cs" />
-    <Compile Include="..\eve-interface\Data\DashboardAddress.cs" Link="Providers\DashboardAddress.cs" />
+    <Compile Include="..\eve-interface\Data\GrafanaPanelAddress.cs" Link="Providers\GrafanaPanelAddress.cs" />
     <Compile Include="..\eve-interface\Data\LexiconReadProgress.cs" Link="Deploy\LexiconReadProgress.cs" />
     <Compile Include="..\eve-interface\Data\FollowDataExplorerOperation.cs" Link="Import\FollowDataExplorerOperation.cs" />
     <Compile Include="..\eve-interface\Data\UploadToIngestionStorage.cs" Link="Import\UploadToIngestionStorage.cs" />
