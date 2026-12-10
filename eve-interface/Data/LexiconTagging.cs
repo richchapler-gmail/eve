@@ -116,11 +116,8 @@ public static class LexiconTagging
 // One word as the Words page shows it: every part fnParse gives it, every part each lexicon gives it, comma joined, or none, and for a tagged
 // sentence what the graph makes of it and why.
 public sealed record WordSources(string Word, string Tag, string Treebank, string WordNet, string Wiktionary, string Brown,
-    string Role = "", string Why = "", bool Used = true, IReadOnlyList<string>? UsedParts = null)
+    string Role = "", string Why = "", bool Used = true)
 {
-    // The first part that made the word a node or an edge that this lexicon gives it, or empty: what enrich_prompt's Parse box highlights in its column.
-    public string UsedPartIn(string tags) => (UsedParts ?? []).FirstOrDefault(Split(tags).Contains) ?? string.Empty;
-
     // How many of the four hold it, the column Words sorts by to find what every lexicon agrees on or only one holds.
     public int Lexicons => new[] { Treebank, WordNet, Wiktionary, Brown }.Count(tags => tags.Length > 0);
 
@@ -266,7 +263,7 @@ public static class LexiconWords
         => (rows ?? []).Select((row, index) =>
         {
             var word = Row(row, index < parsed.Count ? string.Join(",", parsed[index].Tags) : string.Empty);
-            return index < graphed.Count ? word with { Role = graphed[index].Role, Why = graphed[index].Why, Used = graphed[index].Used, UsedParts = graphed[index].Parts } : word;
+            return index < graphed.Count ? word with { Role = graphed[index].Role, Why = graphed[index].Why, Used = graphed[index].Used } : word;
         }).ToArray();
 
     // "1–50 of 1,234 words holding "to"", with Previous and Next for the rest.

@@ -255,10 +255,4 @@ public sealed partial class MainWindow
             ? $"{header} is back on the baseline, {row.ModelDisplayName}, {row.ModelId} today."
             : $"{header} set to {row.ModelDisplayName}, {row.ModelId} today. It travels with the next desktop turn.");
     }
-
-    // What this turn sends for each call: the row's family resolved now. The fallback itself lives in
-    // ModelSelectionStore.ModelForTurn, where a test can reach it; this only supplies the row.
-    private string ModelForThisTurn(string call)
-        => ModelSelectionStore.ModelForTurn(DeployManifest.Catalog(), _lastAppliedModelRow[call]?.StoredValue);
-
 }

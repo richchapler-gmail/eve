@@ -116,21 +116,6 @@ public sealed partial class MainWindow
     private PrepareConversation? CurrentPrepare()
         => _prepareConversation is { HasBlockingItems: true } prepare && prepare.ConversationId == _conversationId ? prepare : null;
 
-    // Resolving if any blocking item is, failed if any failed, ready otherwise; null with no Prepare.
-    private static PrepareConversationBlockingState? PrepareBlockingState(PrepareConversation? prepare)
-    {
-        if (prepare is null)
-            return null;
-
-        var items = prepare.Blocking;
-        if (items.Any(item => item.State == PrepareConversationBlockingState.Resolving))
-            return PrepareConversationBlockingState.Resolving;
-
-        return items.Any(item => item.State == PrepareConversationBlockingState.Failed)
-            ? PrepareConversationBlockingState.Failed
-            : PrepareConversationBlockingState.Ready;
-    }
-
     private static string CurrentBlockingLine(PrepareConversation prepare)
         => prepare.Blocking.FirstOrDefault(item => item.State == PrepareConversationBlockingState.Resolving && item.Line.Length > 0)?.Line
             ?? PrepareStatusText.Checking;
@@ -349,8 +334,6 @@ public sealed partial class MainWindow
         CompleteFooterActivity(id);
         ClearDeployBannerIfCauseIsGone();
     }
-
-    private void ShowBlockingLine(string line) => ShowPrepareProgress(line);
 
     // Second 0 of the conversation: the Prepare function readies what the turn needs, as the function app's identity, and this window only shows it.
     private void StartPrepareConversation()

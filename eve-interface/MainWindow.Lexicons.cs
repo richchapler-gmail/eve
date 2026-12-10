@@ -591,22 +591,6 @@ public sealed class WordSourcesView(WordSources word, int index, IReadOnlyList<s
     public string WordNet => Cell(word.WordNet);
     public string Wiktionary => Cell(word.Wiktionary);
     public string Brown => Cell(word.Brown);
-    // A lexicon's cell in enrich_prompt's Parse box is coloured as the part it gave that made the word a node or an edge, the colour Lexicons charts it in.
-    public Microsoft.UI.Xaml.Media.Brush TreebankHighlight => Highlight(word.Treebank);
-    public Microsoft.UI.Xaml.Media.Brush WordNetHighlight => Highlight(word.WordNet);
-    public Microsoft.UI.Xaml.Media.Brush WiktionaryHighlight => Highlight(word.Wiktionary);
-    public Microsoft.UI.Xaml.Media.Brush BrownHighlight => Highlight(word.Brown);
-    public Microsoft.UI.Xaml.Media.Brush TreebankText => HighlightText(word.Treebank);
-    public Microsoft.UI.Xaml.Media.Brush WordNetText => HighlightText(word.WordNet);
-    public Microsoft.UI.Xaml.Media.Brush WiktionaryText => HighlightText(word.Wiktionary);
-    public Microsoft.UI.Xaml.Media.Brush BrownText => HighlightText(word.Brown);
-
-    // One light highlight for the part that made the word a node or an edge, whichever part it is.
-    private Microsoft.UI.Xaml.Media.Brush Highlight(string tags)
-        => word.UsedPartIn(tags).Length > 0 ? StyleBrushes.Named("CalloutBrush") : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
-
-    private Microsoft.UI.Xaml.Media.Brush HighlightText(string tags)
-        => StyleBrushes.Named(word.UsedPartIn(tags).Length > 0 ? "TableNameBrush" : "TextBrush");
     // "3 of 4", how many of the four lexicons hold the word.
     public string Lexicons => $"{word.Lexicons} of 4";
     public double Opacity => word.Used ? 1.0 : 0.6;
