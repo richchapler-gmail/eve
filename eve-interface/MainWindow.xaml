@@ -696,7 +696,7 @@
         <!-- What is left to do, a newer build, tests or a deploy, said on one line across the window under the header as Outlook says an update, with one
              press that does it and everything after it (Deploy/PendingWork.cs); drawn here rather than as an InfoBar, whose title and message keep their own size. -->
         <Border x:Name="PendingWorkBar" Grid.Row="1" Grid.ColumnSpan="2" Margin="12,8,12,0" Padding="10,1,4,1" CornerRadius="4" Visibility="Collapsed"
-                Background="#FFF4CE" BorderBrush="#E6D9A8" BorderThickness="1" RequestedTheme="Light">
+                Background="{StaticResource PendingBarBrush}" BorderBrush="{StaticResource PendingBarBorderBrush}" BorderThickness="1" RequestedTheme="Light">
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -706,7 +706,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <FontIcon Glyph="&#xE7BA;" FontSize="{StaticResource BodyFontSize}" Foreground="#9D5D00" VerticalAlignment="Center" />
+                <FontIcon x:Name="PendingWorkIcon" Glyph="&#xE7BA;" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource PendingBarIconBrush}" VerticalAlignment="Center" />
                 <TextBlock x:Name="PendingWorkTitle" Grid.Column="1" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
                 <TextBlock x:Name="PendingWorkMessage" Grid.Column="2" FontSize="{StaticResource BodyFontSize}" Foreground="Black" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <Button x:Name="PendingWorkButton" Grid.Column="3" Style="{StaticResource StandardButtonStyle}" Height="22" Padding="8,0" FontSize="{StaticResource HintFontSize}" VerticalAlignment="Center" Click="PendingWorkButton_Click" />

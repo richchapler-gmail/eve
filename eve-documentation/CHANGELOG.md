@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1655 · Updating says so, in blue
+
+Follows #108, merged at the owner's word. While the update itself runs, the bar under the header no longer reads "UPDATES AVAILABLE: Build …: updating" in yellow with greyed buttons: it reads "UPDATING: Build …", in blue with the update glyph, and offers no button, at the owner's word to "just say UPDATING: Build blah and maybe change the color from yellow notification to something in progress". PendingWork.Updating gives the words, PendingWork.Countdown loses its updating case, the bar's colours are six named brushes in Styles.xaml, and the bar goes back to what is left to do when an update installs nothing. Not built or run here; tests 3,051 to 3,052.
+Substrate: Azure unchanged, Data Explorer unchanged, code a few lines more, tests 1 case more.
+
 ### 2026-12-10 · Build 1.2026.1210.1640 · Managed Grafana leaves Deploy All
 
 ⚠️ Big change. Follows #107, merged on the standing word, and 1.2026.1210.1221, which stopped the app showing Grafana. At the owner's word, "go ahead and remove grafana": Deploy All no longer builds Managed Grafana. Deleted: DeployManagedGrafana and DeployManagedGrafanaDashboards with their two steps, azure-managed-grafana.json, GrafanaStyle, GrafanaDashboardFiles, the eight files in Deploy/Grafana, the Microsoft.Dashboard provider, the ManagedGrafana grantee, the Grafana Admin role, the instance's manifest entry and its four rows, two of them role assignments, and the Data Explorer viewers grant to Grafana's identity, which was the third, with grafanaEndpoint in the result file. The three deploy files that named the old DECISIONS section went with the rest. The instance already in Azure stays and bills until the owner deletes it, since Deploy All retires nothing. BACKLOG's Grafana item leaves; its benchmarks item names PerLTQA first, then BEAM. Not built or run here; tests 3,061 to 3,051.

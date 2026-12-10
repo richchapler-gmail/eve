@@ -32,6 +32,13 @@
     <SolidColorBrush x:Key="BoxRuleBrush" Color="#FF3A5F84" />
     <SolidColorBrush x:Key="BarBrush" Color="#FFF2F2F2" />
     <SolidColorBrush x:Key="BarBorderBrush" Color="#FFD0D0D0" />
+    <!-- The bar under the header: yellow while something waits on a press, blue while it is under way. -->
+    <SolidColorBrush x:Key="PendingBarBrush" Color="#FFFFF4CE" />
+    <SolidColorBrush x:Key="PendingBarBorderBrush" Color="#FFE6D9A8" />
+    <SolidColorBrush x:Key="PendingBarIconBrush" Color="#FF9D5D00" />
+    <SolidColorBrush x:Key="InProgressBarBrush" Color="#FFE5F1FB" />
+    <SolidColorBrush x:Key="InProgressBarBorderBrush" Color="#FFB4D6F0" />
+    <SolidColorBrush x:Key="InProgressBarIconBrush" Color="#FF005FB8" />
 
     <!-- The state theme: a fill, an edge and the text on it for at rest, running, done and failed, so whatever says a state says it in the same
          colours. At rest is the side bar's dark blue a shade lighter and running is light blue. -->

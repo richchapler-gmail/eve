@@ -73,6 +73,13 @@ public sealed partial class MainWindow
         if (work != _pendingWork && work.Kind != PendingKind.None)
             _log.Info($"Update: {work.Title.ToLowerInvariant()} {work.Message}" + (work.Kind == PendingKind.Update ? $", from {_lastOffer?.Branch}; build {runningText} is running." : "."), maas.Data.LogTypes.Update);
         _pendingWork = work;
+        if (Volatile.Read(ref _updating) != 0)
+        {
+            ShowUpdatingBar(_lastOffer?.Build);
+            return work.Kind;
+        }
+        SetPendingBarInProgress(false);
+        PendingWorkButton.Visibility = Visibility.Visible;
         PendingWorkTitle.Text = work.Title;
         // An update says what it brings, each round's title from the offered CHANGELOG, so pressing it is not a guess.
         string said = work.Kind == PendingKind.Update && _offerTitles.Count > 0 ? $"{work.Message}: {string.Join(" | ", _offerTitles)}" : work.Message;
@@ -122,12 +129,14 @@ public sealed partial class MainWindow
             _autoUpdateTimer?.Stop();
             return;
         }
-        bool updating = Volatile.Read(ref _updating) != 0;
-        bool busy = _testRunCancellation is not null || _isDeployRunning || updating;
+        if (Volatile.Read(ref _updating) != 0)
+        {
+            ShowUpdatingBar(_lastOffer?.Build);
+            return;
+        }
+        bool busy = _testRunCancellation is not null || _isDeployRunning;
         TimeSpan left = _autoUpdateDue - DateTimeOffset.Now;
-        PendingWorkMessage.Text = PendingWork.Countdown(_autoUpdateBuild, left, busy, updating);
-        // An update already under way leaves nothing to press, so both buttons grey out until it ends.
-        PendingWorkButton.IsEnabled = PendingWorkNowButton.IsEnabled = !updating;
+        PendingWorkMessage.Text = PendingWork.Countdown(_autoUpdateBuild, left, busy);
         if (busy || left > TimeSpan.Zero)
             return;
         _autoUpdateTimer?.Stop();
@@ -295,6 +304,9 @@ public sealed partial class MainWindow
 
         if (Interlocked.Exchange(ref _updating, 1) == 1)
             return false;
+        // An offered build is named at once; a look that finds one only now names it when it installs.
+        if (_pendingWork.Kind == PendingKind.Update && _lastOffer?.Build is { } offered)
+            ShowUpdatingBar(offered);
 
         int activity = BeginFooterActivity("Checking for a newer MaaS");
         try
@@ -326,6 +338,7 @@ public sealed partial class MainWindow
                 return true;
             }
 
+            ShowUpdatingBar(published);
             await InstallWhenIdleAsync(root, published!);
             return false;
         }
@@ -337,7 +350,34 @@ public sealed partial class MainWindow
         finally
         {
             Interlocked.Exchange(ref _updating, 0);
+            // Reached when nothing installed, so the bar goes back to what is left to do.
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                try { await ShowPendingWorkAsync(look: false); }
+                catch (Exception ex) { _log.Warn("Update: the bar could not be shown again: " + ex.Message, maas.Data.LogTypes.Update); }
+            });
         }
+    }
+
+    // While the update itself runs the bar turns blue, says UPDATING and the build, and offers nothing to press.
+    private void ShowUpdatingBar(string? build)
+    {
+        var work = PendingWork.Updating(build);
+        PendingWorkTitle.Text = work.Title;
+        PendingWorkMessage.Text = work.Message;
+        ToolTipService.SetToolTip(PendingWorkMessage, null);
+        PendingWorkButton.Visibility = PendingWorkNowButton.Visibility = Visibility.Collapsed;
+        SetPendingBarInProgress(true);
+        PendingWorkBar.Visibility = Visibility.Visible;
+    }
+
+    // Yellow with a warning while something waits on a press, blue with the update glyph while it is under way.
+    private void SetPendingBarInProgress(bool inProgress)
+    {
+        PendingWorkBar.Background = StyleBrushes.Named(inProgress ? "InProgressBarBrush" : "PendingBarBrush");
+        PendingWorkBar.BorderBrush = StyleBrushes.Named(inProgress ? "InProgressBarBorderBrush" : "PendingBarBorderBrush");
+        PendingWorkIcon.Foreground = StyleBrushes.Named(inProgress ? "InProgressBarIconBrush" : "PendingBarIconBrush");
+        PendingWorkIcon.Glyph = inProgress ? "\uE895" : "\uE7BA";
     }
 
     // Update's verdict, in the status bar and on its page, so the page says how the last one ended.
