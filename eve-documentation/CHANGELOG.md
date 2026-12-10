@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1917 · Update offers only a build it can move to
+
+Follows 1.2026.1209.1914. The yellow bar offered the newest open branch while Update, rightly, would not move a clone off a branch that branch did not contain, so each press rebuilt the same build and the bar offered it again. The check now asks the same question Update does and offers the clone's own branch when it cannot move (tools/publish-package.ps1). BACKLOG gains: Deploy All waits for a fold already running; no update offered while one runs; incremental deploy and test, by lineage, first. Not run here.
+Substrate: unchanged; tooling +7 lines.
+
 ### 2026-12-09 · Build 1.2026.1209.1914 · #83's smaller vectors carried onto this branch
 
 This branch was cut from main before #83 (vectors hold 1,024 numbers, build 1.2026.1209.1732) merged, and Update moves a clone only onto a branch its own commits are part of, so the owner's clone stayed on 1732 and every Deploy All tonight ran #83's code without the fold fixes. #83's branch is merged into this one, nothing rewritten, so Update moves the clone here and the vectors stay at 1,024. #83's changes leave this branch's diff once #83 merges to main.
