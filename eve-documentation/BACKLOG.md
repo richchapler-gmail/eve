@@ -154,7 +154,7 @@ Re-sorted on 2026-11-27, after the six housekeeping rounds. The evaluation first
 
 
 - **Housekeeping spends its time on cost (2026-12-09)**: "in housekeeping lets spend even more time focused on costs"; item 9 reads each stage for what it spends as well as how long it takes: vectors at 3,072 numbers where 256 or 1,024 may do, Sonnet summarizing every benchmark history turn where Haiku may do, a trial re-sending the kept history's missing turns each run, and each Azure resource's bill against its use
-- **Housekeeping: one history capture (2026-12-09)**: "review all of the history capture and consolidate it because i feel like we're repeating shit"; CHANGELOG, BACKLOG, DECISIONS, REPORTCARD and the pull requests each retell rounds; the next housekeeping finds what is said twice and keeps it in one place
+- **Housekeeping: one history capture (2026-12-09)**: "review all of the history capture and consolidate it because i feel like we're repeating ourselves"; CHANGELOG, BACKLOG, DECISIONS, REPORTCARD and the pull requests each retell rounds; the next housekeeping finds what is said twice and keeps it in one place
 
 
 - **Cost: summaries on Haiku (2026-12-09, Housekeeping 15)**: TurnSummary.Model is Sonnet for every turn and every benchmark history turn, 216 a trial; Haiku costs about a twentieth as much; one Smoke Test with each, chunks compared side by side, before it moves
