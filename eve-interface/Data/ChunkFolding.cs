@@ -10,6 +10,10 @@ public static class ChunkFolding
 {
     public const string FunctionName = "fold_chunks";
 
+    // Paused on the owner's word: a benchmark's history lands as one batch of thousands, which the fold will not split, and comparing them all ran
+    // Data Explorer out of memory on every run; Deploy All leaves the hourly trigger stopped and runs no fold until the fold is redesigned.
+    public const bool Paused = true;
+
     public const double SameBar = 0.95;
 
     // New Silver chunks a run may make; one batch of Bronze, written together, is never split, so a run can make more when one batch holds more.

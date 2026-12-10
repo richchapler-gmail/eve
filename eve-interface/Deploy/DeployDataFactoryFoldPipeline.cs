@@ -83,10 +83,8 @@ public sealed class DeployDataFactoryFoldPipeline : IDeployStep
 
             var trigger = await DeployDataFactoryPipelines.ReadTriggerAsync(http, factoryId, TriggerName(context), cancellationToken);
 
-            return DataFactoryTriggerRules.WithTriggerState(
-                DeployDataFactoryPipelines.Compare(StepId, PipelineName(context), published, trigger, context),
-                TriggerName(context),
-                trigger);
+            var compared = DeployDataFactoryPipelines.Compare(StepId, PipelineName(context), published, trigger, context);
+            return ChunkFolding.Paused ? compared : DataFactoryTriggerRules.WithTriggerState(compared, TriggerName(context), trigger);
         });
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
@@ -112,9 +110,13 @@ public sealed class DeployDataFactoryFoldPipeline : IDeployStep
 
             var trigger = await DeployDataFactoryPipelines.WriteWithTriggerAsync(
                 http, factoryId, triggerName, "foldPipeline", content, before => TriggerParameters(before, DateTimeOffset.UtcNow),
-                $"{context.DataFactoryName}-pipeline-fold", "folding chunks hourly", queryUri, databaseName, context, log, cancellationToken);
+                $"{context.DataFactoryName}-pipeline-fold", "folding chunks hourly", queryUri, databaseName, context, log, cancellationToken,
+                startTrigger: !ChunkFolding.Paused);
 
-            await ProveAsync(http, factoryId, pipelineName, definitionChanged, log, cancellationToken);
+            if (ChunkFolding.Paused)
+                log.Detail("the fold is paused until it is redesigned, so no run proves it and its hourly trigger stays stopped");
+            else
+                await ProveAsync(http, factoryId, pipelineName, definitionChanged, log, cancellationToken);
 
             var verified = await DeployDataFactoryPipelines.VerifyAsync(http, StepId, factoryId, pipelineName, triggerName, content, context, log, cancellationToken);
 

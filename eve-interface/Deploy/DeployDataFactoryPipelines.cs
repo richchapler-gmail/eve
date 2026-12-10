@@ -143,7 +143,7 @@ internal static class DeployDataFactoryPipelines
     }
 
     // A pipeline and its schedule written by the factory's template. The factory will not update a started trigger, so a running one is stopped
-    // for the write; every one is started after it, since each schedule is a standing decision, and a failed write starts the old one again.
+    // for the write; it is started after it unless the step has paused its schedule, and a failed write starts the old one again.
     public static async Task<DataFactoryTrigger?> WriteWithTriggerAsync(
         HttpClient http,
         string factoryId,
@@ -157,11 +157,14 @@ internal static class DeployDataFactoryPipelines
         string databaseName,
         DeployContext context,
         IDeployStepLog log,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool startTrigger = true)
     {
         var before = await ReadTriggerAsync(http, factoryId, triggerName, cancellationToken);
 
-        log.Detail(before is null
+        log.Detail(!startTrigger
+            ? $"{triggerName} is left STOPPED: {standingDecision} is paused"
+            : before is null
             ? $"there is no {triggerName} yet, so one is created and STARTED: {standingDecision} is a standing decision"
             : $"{triggerName} reads {before.RuntimeState ?? "state unknown"} and is STARTED after the write: {standingDecision} is a standing decision");
 
@@ -189,6 +192,8 @@ internal static class DeployDataFactoryPipelines
             throw;
         }
 
+        if (!startTrigger)
+            return await ReadTriggerAsync(http, factoryId, triggerName, cancellationToken);
         log.Step($"Starting {triggerName}");
         return await SetTriggerAsync(http, factoryId, triggerName, start: true, log, cancellationToken);
     }

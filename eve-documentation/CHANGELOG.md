@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1956 · The fold is paused until it is redesigned
+
+Follows 1.2026.1209.1939 on the same branch. The fold still ran Data Explorer out of memory at 7:18 PM with its 500-chunk cap, because a benchmark history arrives as one ingestion batch of thousands and the fold never splits a batch, so every Deploy All ended INCOMPLETE and hid whether the faster deploy works. On the owner's word the fold is paused: Deploy All writes the pipeline and leaves its hourly trigger stopped, and runs no fold to prove it (Data/ChunkFolding.Paused, Deploy/DeployDataFactoryFoldPipeline, DeployDataFactoryPipelines.WriteWithTriggerAsync's startTrigger). Redesigning the fold so it never compares everything with everything goes to BACKLOG. Not built or run here.
+Substrate: Azure and Data Explorer unchanged; code about +12 lines.
+
 ### 2026-12-09 · Build 1.2026.1209.1939 · Run tests what changed, and Data Explorer rows follow their own commands
 
 Follows 1.2026.1209.1932 on the same branch, the other half of incremental deploy and test by lineage, which leaves BACKLOG with this round. Run keeps the hash of every file the suite compiles after each pass, and the next Run tests only the classes in test files that name a changed type or changed themselves, after the same build; nothing recorded, a daily full run due, a project file changed, or most of the suite reached, and everything runs. The verdict says how many classes a change reached (Test/TestLineage, Test/RunTests; DECISIONS' decision-run-tests-only-the-classes-a-change-reaches). Deploy's lineage gets finer: a Data Explorer table or function row follows exactly the commands it declares, through IDeployStep.Publishes, so one edited function reruns one row (DeployDataExplorerTable, DeployDataExplorerFunction, DeployLineage.For). Not built or run here; tests +10 cases.
