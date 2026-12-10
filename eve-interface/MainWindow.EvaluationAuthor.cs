@@ -1992,7 +1992,6 @@ public sealed partial class MainWindow
             bool lit = Lit(edge.Type);
             canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Line { X1 = edge.From.X, Y1 = edge.From.Y, X2 = edge.To.X, Y2 = edge.To.Y, Stroke = lit ? new SolidColorBrush(bright) : ink, StrokeThickness = lit ? 2 : 1, Opacity = lit ? 1 : 0.6 });
             var verb = AuthorText(edge.Type, StyleSizes.ChartLabel, lit ? bright : AuthorGraphVerbColor, selectable: false);
-            verb.FontStyle = Windows.UI.Text.FontStyle.Italic;
             Canvas.SetLeft(verb, (edge.From.X + edge.To.X) / 2 - 10);
             Canvas.SetTop(verb, (edge.From.Y + edge.To.Y) / 2 - 7);
             Pickable(verb, edge.Type);
