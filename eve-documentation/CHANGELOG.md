@@ -2,6 +2,21 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1023 · The evaluation tools' tests compile
+
+Follows 1015 on the same branch, whose check failed to compile the tests: the test project names each shared file it links, and Data/EvaluationToolNames was not among them. Linked; nothing else changed. Not built or run here; tests unchanged, 3,055.
+Substrate: unchanged.
+
+### 2026-12-10 · Build 1.2026.1210.1015 · The evaluation tools compile
+
+Follows 1001 on the same branch, whose check failed to compile: EvaluationFunctions named the routes without the namespace they live in. Fixed with its using; nothing else changed. Not built or run here; tests unchanged, 3,055.
+Substrate: unchanged.
+
+### 2026-12-10 · Build 1.2026.1210.1001 · ⚠️ eve lists, writes, runs and reads evaluations over MCP
+
+A big change, alone, at the owner's word, "our goal for today is to have it so that you can create an evaluation and you choose what it is. That you can run the evaluation and you can monitor the evaluation", and "merge and branch at will" while he was away. Four functions, each an MCP tool of one name (EvaluationTools, EvaluationFunctions, Data/EvaluationToolNames): list_evaluations, every evaluation a line each or one written out to copy; create_evaluation, a save from that JSON through the editor's own paste reader and checks; run_evaluation, which queues every trial of an evaluation's latest version, writes its run, and starts the trial pipeline for each as the function app's own identity, held to 20 questions and 4 trials; and read_run, a run's trials as they stand or the newest runs. create and run are an admin's or eve's alone. The function app embeds the deploy manifest for the model catalog and finds the factory beside its cluster by the prefix; Role Assignment Call Handler Data Factory, a new row, grants it Data Factory Contributor on the factory. Recorded as decision-eve-runs-evaluations-over-mcp. The desktop's Run still queues on its own, a second copy now in BACKLOG; today's goal item leaves BACKLOG for it. Not built or run here; tests 3,050 to 3,055.
+Substrate: Azure gains four functions, four gateway operations and tools, and one role assignment; Data Explorer unchanged; code grew by three files; tests +5 cases.
+
 ### 2026-12-10 · Build 1.2026.1210.941 · One Grafana house style, with leader lines
 
 Follows 928 on the same branch, at the owner's word after seeing it: "match formatting and try to use leading lines so we can compress vertically rather than having the long legend under each chart", "can we get rid of powered by grafana" and "can we standardize our use of grafana to match our class / style for chart use". GrafanaStyle, new, gives every panel eve's look as Deploy All publishes it: a panel whose file names maasStyle parts-bar becomes the app's one stacked bar, biggest part first, in ChartHues' colours, which the app's ChartPalette now reads too, each part named with its count on a leader line above or below the bar instead of a legend, so the Universal Dependencies box drops from 300 to 96 pixels. Leader lines take Grafana Labs' Business Charts plugin (Apache ECharts), which the template installs and the instance's row checks for; the template moves to API version 2025-08-01, which lists plugins. The house style is part of every dashboard's fingerprint. The panel's browser hides Grafana's badge. Code saved so far: none; the example added about 110 lines and the Dashboard page's removal took out about 120. Not built or run here; tests 3,044 to 3,050.

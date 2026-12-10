@@ -688,6 +688,9 @@
     <Compile Include="..\eve-functions\Functions\InvokeInProcess.cs" Link="Functions\Functions\InvokeInProcess.cs" />
     <Compile Include="..\eve-functions\Functions\TurnEntryPoints.cs" Link="Functions\Functions\TurnEntryPoints.cs" />
     <Compile Include="..\eve-functions\Functions\TrialEntryPoints.cs" Link="Functions\Functions\TrialEntryPoints.cs" />
+    <Compile Include="..\eve-functions\Functions\EvaluationTools.cs" Link="Functions\Functions\EvaluationTools.cs" />
+    <Compile Include="..\eve-interface\Data\EvaluationToolNames.cs" Link="Functions\Functions\EvaluationToolNames.cs" />
+    <EmbeddedResource Include="..\eve-interface\Deploy\deploy-manifest.json" LogicalName="maas.deploy-manifest.json" />
     <Compile Include="..\eve-functions\Functions\JudgeResponse.cs" Link="Functions\Functions\JudgeResponse.cs" />
     <Compile Include="..\eve-functions\Functions\ReadFingerprint.cs" Link="Functions\Functions\ReadFingerprint.cs" />
     <Compile Include="..\eve-functions\Functions\CheckRecorded.cs" Link="Functions\Functions\CheckRecorded.cs" />

@@ -30,6 +30,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-enrich-prompt-is-the-one-enrichment](#decision-enrich-prompt-is-the-one-enrichment)
 - [decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp](#decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp)
 - [decision-dashboards-are-grafana-files-deploy-all-publishes](#decision-dashboards-are-grafana-files-deploy-all-publishes)
+- [decision-eve-runs-evaluations-over-mcp](#decision-eve-runs-evaluations-over-mcp)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
 - [decision-a-turns-entities-are-embedded-as-said](#decision-a-turns-entities-are-embedded-as-said)
@@ -3361,6 +3362,18 @@ A report page is a Grafana dashboard: a JSON file in eve-interface/Deploy/Grafan
 - **A panel can stand in for a piece of a page**: a page keeps its own layout, buttons and checkboxes, and shows one panel alone, its d-solo address, in a small browser of the app's own profile; opened as a page, not framed, since Managed Grafana refuses to be framed; Universal Dependencies' bar on Words is the first
 
 **Breaks if undone.** Edit a dashboard in Grafana's own editor and the next Deploy All that changes its file replaces the edit; change it in the file instead. Turn API keys back on and there is a credential nothing rotates.
+
+---
+
+## decision-eve-runs-evaluations-over-mcp
+
+eve lists, writes, runs and reads evaluations herself, through four MCP tools in the function app, so an evaluation can be started at night and read in the morning without the owner at the desktop: list_evaluations, create_evaluation, run_evaluation and read_run.
+- **The desktop's own pieces, not a copy**: the tools use the same shared code the Evaluations page does, EvaluationJson's paste reader and EvaluationValidation for a save, TrialRequests, TrialTable and RunsTable for a run, and the trial pipeline that plays it; the model catalog is the deploy manifest, embedded in the function app
+- **Run moved across the boundary, on the owner's word**: queueing and starting a run now also happens in the function app, which starts the trial pipeline as its own identity, granted Data Factory Contributor on the factory alone by Role Assignment Call Handler Data Factory; the desktop's Run still queues on its own until it calls run_evaluation, a second copy listed in BACKLOG
+- **Found by the prefix**: the function app finds the factory and pipeline beside the cluster its setting already names, {prefix}datafactory and {prefix}pipeline_trial, so it needs no new setting
+- **Held to Smoke Test sizes**: a run over MCP plays at most 20 questions in 4 trials, and create and run are an admin's or eve's alone, so a chat cannot start an expensive run
+
+**Breaks if undone.** Without the role, run_evaluation queues trials and marks each failed with Data Factory's refusal; without the cap, any chat with an admin's sign-in could start a full benchmark.
 
 ---
 

@@ -100,6 +100,10 @@ datatable(RunId: string, EvaluationId: string, EvaluationVersion: int, StartedAt
     public static string ForEvaluationQuery(string evaluationId)
         => $"{EveTables.Runs} | where EvaluationId == {KustoText.Quote(evaluationId)} | summarize arg_max(RecordedAt, *) by RunId | project {Columns}";
 
+    // The newest runs of every evaluation, each by its latest row, for read_run when no run is named.
+    public static string LatestQuery(int take)
+        => $"{EveTables.Runs} | summarize arg_max(RecordedAt, *) by RunId | top {take} by StartedAt desc | project {Columns}";
+
     // The latest row of each trial of one run, with the run id any of its rows carries, as TrialTable reads an evaluation's.
     public static string RunTrialsQuery(string runId)
         => $"{EveTables.Trials} | extend RowRunId = tostring(Detail.runId) | summarize arg_max(RecordedAt, *), StickyRunId = take_anyif(RowRunId, isnotempty(RowRunId)) by TrialId | where StickyRunId == {KustoText.Quote(runId)} | project TrialId, EvaluationId, EvaluationVersion, Evaluation = tostring(Evaluation), StartedAt, StartedBy, Model, MemoryType, Status, EndedAt, Detail = tostring(Detail), ParentTrialId, RunNumber, EveBuild, FunctionBuild, InstructionSha256, LearnHeuristicsVersion, BatteryRunId, RecordedAt, StickyRunId";

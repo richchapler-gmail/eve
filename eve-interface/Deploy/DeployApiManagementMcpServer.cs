@@ -31,7 +31,10 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Only an admin's call goes further than the function app's own check; the gateway says who is one in the admin header.
     public static IReadOnlyList<string> LexiconToolNames { get; } = [DownloadLexiconToolName, StageLexiconToolName, ImportLexiconToolName];
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames];
+    // eve's evaluation tools; create and run are an admin's or eve's alone, which the function app checks from the same admin header.
+    public static IReadOnlyList<string> EvaluationToolNames { get; } = [maas.Data.EvaluationToolNames.List, maas.Data.EvaluationToolNames.Create, maas.Data.EvaluationToolNames.Run, maas.Data.EvaluationToolNames.Read];
+
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
