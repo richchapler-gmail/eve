@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.750 · What's New lists only its own build
+
+Follows #98, merged on the owner's word. A defect the owner found: What's New for 737 listed 710's and older work, since it took the newest 30 commits; it now takes the commits since the manifest's previous build, git's log from the second-newest commit that touched Package.appxmanifest to HEAD (eve-interface.csproj, WriteWhatsNew). The item leaves BACKLOG. Not built or run here; tests unchanged.
+Substrate: unchanged.
+
 ### 2026-12-10 · Build 1.2026.1210.737 · The Packed Prompt on every turn, over MCP
 
 Follows 1.2026.1210.715 on the same branch, at the owner's word, "MCP is a must, Packed Prompt is a must... do whatever you must do to make it work", after a turn was answered without enrich_prompt and its Transcript row read "none saved". Three layers, recorded as decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp: maas-plugin, new, carries the MaaS MCP server and a UserPromptSubmit hook that calls enrich_prompt before the model reads the prompt in Claude Code and Cowork, built but not run; enrich_prompt's tool description tells every client to call it first on every message; and enrich_prompt writes one Logs row a call under enrich, WARN when it failed (EnrichEntryPoints.CallLine), while a turn with no Packed Prompt reads Not Enriched on the Transcript page, found as before with no new column. Also on the branch: the Transcript's "Entities" label reads Words and Locations, and BACKLOG gains Grafana dashboards, the plugin's proving, a second vendor such as Grok, and the housekeeping that redraws how a turn is packed. Not built or run here; tests 1 added, a theory of 2 rows, and 1 changed.
