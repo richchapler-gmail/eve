@@ -82,7 +82,7 @@ public sealed class TimelineChart : UserControl
 
             var legend = ChartPalette.Legend(timeline.Rows.SelectMany(row => row.Steps)
                 .Where(step => step.StartMs >= stretch.FromMs && step.StartMs < stretch.ToMs).OrderBy(step => step.StartMs)
-                .Select(step => ($"{step.Name} {TurnTimingAnalysis.Seconds(step.Ms)}", colours[step])), StyleSizes.ChartLabel);
+                .Select(step => ($"{step.Name} {TurnTimingAnalysis.Seconds(step.Ms)}", colours[step])));
             Grid.SetRow(legend, 1);
             Grid.SetColumn(legend, column);
             grid.Children.Add(legend);

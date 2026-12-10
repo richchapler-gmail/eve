@@ -714,4 +714,14 @@ public sealed class TurnRecordTests
     [InlineData(3_900_000, "1 h 5 min")] // over an hour
     public void A_cut_in_the_timeline_reads_in_its_largest_unit(long ms, string shown)
         => Assert.Equal(shown, TurnTimingAnalysis.Short(ms));
+
+    // A bar chart's hover names the part under the pointer, the parts laid end to end across the bar's width: 60, 30, 10.
+    [Theory]
+    [InlineData(0.0, 0)] // the left edge is the first part
+    [InlineData(0.6, 0)] // a boundary belongs to the part it closes
+    [InlineData(0.75, 1)] // the middle of the second part
+    [InlineData(0.95, 2)] // the thin last part
+    [InlineData(1.2, -1)] // off the bar
+    public void A_bar_charts_hover_names_the_part_under_the_pointer(double share, int index)
+        => Assert.Equal(index, ChartPart.At([new("noun", 60), new("verb", 30), new("particle", 10)], share));
 }

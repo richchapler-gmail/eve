@@ -122,9 +122,12 @@ public sealed partial class MainWindow
             _autoUpdateTimer?.Stop();
             return;
         }
-        bool busy = _testRunCancellation is not null || _isDeployRunning || Volatile.Read(ref _updating) != 0;
+        bool updating = Volatile.Read(ref _updating) != 0;
+        bool busy = _testRunCancellation is not null || _isDeployRunning || updating;
         TimeSpan left = _autoUpdateDue - DateTimeOffset.Now;
-        PendingWorkMessage.Text = PendingWork.Countdown(_autoUpdateBuild, left, busy);
+        PendingWorkMessage.Text = PendingWork.Countdown(_autoUpdateBuild, left, busy, updating);
+        // An update already under way leaves nothing to press, so both buttons grey out until it ends.
+        PendingWorkButton.IsEnabled = PendingWorkNowButton.IsEnabled = !updating;
         if (busy || left > TimeSpan.Zero)
             return;
         _autoUpdateTimer?.Stop();

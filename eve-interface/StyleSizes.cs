@@ -2,7 +2,7 @@
 
 namespace maas;
 
-// The named font sizes of Styles.xaml, read from the one place they are set, so code draws on the same eight sizes as the pages.
+// The named font sizes of Styles.xaml, read from the one place they are set, so code draws on the same sizes as the pages.
 public static class StyleSizes
 {
     public static double Named(string key) => (double)Application.Current.Resources[key];
@@ -14,4 +14,6 @@ public static class StyleSizes
     public static double Body => Named("BodyFontSize");
     public static double Hint => Named("HintFontSize");
     public static double ChartLabel => Named("ChartLabelFontSize");
+    public static double ChartLegend => Named("ChartLegendFontSize");
+    public static double ChartDataLabel => Named("ChartDataLabelFontSize");
 }

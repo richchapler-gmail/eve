@@ -1311,13 +1311,15 @@ public sealed class DesktopUpdateTests
     public void TheBarSaysTheFirstThingLeft(string? offered, string testSource, string tested, bool passed, string deploySource, string deployed, PendingKind kind, string equivalenceClass)
         => Assert.True(PendingWork.Decide(offered, "202612041700", "1.2026.1204.1635", testSource, tested, passed, deploySource, deployed).Kind == kind, equivalenceClass);
 
-    // A waiting build says when it installs, minutes with no leading zero, and that it waits when a run is in progress.
+    // A waiting build says when it installs, minutes with no leading zero, that it waits when a run is in progress, and that it is updating
+    // when the update itself is the run.
     [Theory]
-    [InlineData(161, false, "Build 1.2026.1206.1731: updating in 2:41")] // counting down
-    [InlineData(-5, false, "Build 1.2026.1206.1731: updating in 0:00")] // due, never negative
-    [InlineData(100, true, "Build 1.2026.1206.1731: updating when the run in progress ends")] // held by a run
-    public void AWaitingBuildSaysWhenItInstalls(int secondsLeft, bool busy, string shown)
-        => Assert.Equal(shown, PendingWork.Countdown("Build 1.2026.1206.1731", TimeSpan.FromSeconds(secondsLeft), busy));
+    [InlineData(161, false, false, "Build 1.2026.1206.1731: updating in 2:41")] // counting down
+    [InlineData(-5, false, false, "Build 1.2026.1206.1731: updating in 0:00")] // due, never negative
+    [InlineData(100, true, false, "Build 1.2026.1206.1731: updating when the run in progress ends")] // held by a run
+    [InlineData(100, true, true, "Build 1.2026.1206.1731: updating")] // the update itself under way
+    public void AWaitingBuildSaysWhenItInstalls(int secondsLeft, bool busy, bool updating, string shown)
+        => Assert.Equal(shown, PendingWork.Countdown("Build 1.2026.1206.1731", TimeSpan.FromSeconds(secondsLeft), busy, updating));
 
     // A newer build is offered with Update Later, since it installs on its own unless put off.
     [Fact]
