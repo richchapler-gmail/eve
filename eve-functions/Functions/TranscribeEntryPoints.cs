@@ -300,7 +300,7 @@ public sealed class TranscribeEntryPoints
             string error = string.Empty;
             foreach (string piece in TurnSummary.Prompts(text, speakers[side.Item1]))
             {
-                (string pieceReply, string pieceError) = await _summarize(turnId, piece, cancellationToken).ConfigureAwait(false);
+                (string pieceReply, string pieceError) = await AskAsync(_summarize, TurnSummary.Instruction, row, turnId, piece, cancellationToken).ConfigureAwait(false);
                 if (pieceError.Length > 0 && error.Length == 0)
                     error = pieceError;
                 if (TurnSummary.Clean(pieceReply).Length > 0)
@@ -364,12 +364,39 @@ public sealed class TranscribeEntryPoints
         string response = JsonKinds.StringOrNull(row["Response"]) ?? string.Empty;
         if (_restate is null || (string.IsNullOrWhiteSpace(prompt) && string.IsNullOrWhiteSpace(response)))
             return ([], string.Empty);
-        var (reply, error) = await _restate(turnId, TurnSummary.RestatePrompt(prompt, response, person), cancellationToken).ConfigureAwait(false);
+        var (reply, error) = await AskAsync(_restate, TurnSummary.RestateInstruction, row, turnId, TurnSummary.RestatePrompt(prompt, response, person), cancellationToken).ConfigureAwait(false);
         string line = TurnSummary.Restatement(reply);
         if (line.Length == 0)
             return ([], error);
         var (made, chunkError) = await EmbedChunksAsync(turnId, userId, TranscriptLanes.TurnSummaryAuthor, $"{ChunkKinds.Summary}: {line}", said, cancellationToken).ConfigureAwait(false);
         return (made.Select(chunk => chunk with { Position = 0 }).ToArray(), string.Join("; ", new[] { error, chunkError }.Where(reason => reason.Length > 0)));
+    }
+
+    // A summary or restatement asked of the model, or, for a benchmark's history turn, read from SummaryCache when the same question was asked
+    // before; a cache that cannot be read or written only costs the model call it would have saved.
+    // eve-documentation/DECISIONS.md#decision-a-benchmark-turn-is-summarized-once-ever
+    private async Task<(string Reply, string Error)> AskAsync(
+        Func<string, string, CancellationToken, Task<(string Summary, string Error)>> ask, string instruction, JsonObject row, string turnId, string prompt, CancellationToken cancellationToken)
+    {
+        if (!SummaryCache.Keeps(JsonKinds.StringOrNull(row["Channel"])))
+            return await ask(turnId, prompt, cancellationToken).ConfigureAwait(false);
+        string key = SummaryCache.Key(TurnSummary.Model, instruction, prompt);
+        try
+        {
+            if ((await QueryRowsAsync(SummaryCache.LookupQuery(key), cancellationToken).ConfigureAwait(false)).FirstOrDefault() is { } kept
+                && JsonKinds.StringOrNull(kept["Reply"]) is { Length: > 0 } reply)
+                return (reply, string.Empty);
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+        }
+        var asked = await ask(turnId, prompt, cancellationToken).ConfigureAwait(false);
+        if (asked.Error.Length == 0 && asked.Summary.Length > 0)
+        {
+            try { await _send(SendEvent.Encode(new SummaryCache.SummaryRecord(key, asked.Summary, DateTime.UtcNow), SendEvent.SummaryKind), cancellationToken).ConfigureAwait(false); }
+            catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested) { }
+        }
+        return asked;
     }
 
     // embed_chunks, private, no route and no tool: each chunk of one speaker's summary with its own vector, in one embed_text call; a

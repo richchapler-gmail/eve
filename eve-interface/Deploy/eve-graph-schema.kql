@@ -73,6 +73,14 @@
 	Created: datetime
 )
 
+// A model's summary of a benchmark's history turn, kept by a checksum of the model, instruction and words, so a history every trial copies is
+// summarized once ever; only invented people's turns, never a person's own.
+.create-merge table SummaryCache (
+	Key: string,
+	Reply: string,
+	Created: datetime
+)
+
 // Each distinct text a turn said, embedded once, so a word said in many turns has one vector.
 .create-merge table EntityVectors (
 	Entity: string,
