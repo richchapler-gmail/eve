@@ -25,11 +25,8 @@ public enum PrepareFailureNotice
     // The store answers, so nothing is blocked: the failure goes to Logs and one line in the footer.
     Quiet,
 
-    // The store does not answer either, and nothing waits on it: one line in the footer, and the next prompt asks Prepare again.
+    // The store does not answer either: one line in the footer, and the next read asks Prepare again.
     Footer,
-
-    // The store does not answer either, and a prompt is waiting on it, so the footer says Prepare's sentence and the prompt is held.
-    HoldPrompt,
 }
 
 // What one cheap read of the store found before a turn.
@@ -90,12 +87,9 @@ public static class DataExplorerReadiness
     public static string PageStatusLine(DataExplorerViewState state, string? line)
         => IsWaiting(state) ? string.Empty : line ?? string.Empty;
 
-    // A failed Prepare stops a person only when the store does not answer and a prompt is waiting on it; no store to ask counts as not answering.
-    // eve-documentation/DECISIONS.md#decision-only-a-waiting-prompt-is-held-while-data-explorer-starts
-    public static PrepareFailureNotice ForPrepareFailure(DataExplorerProbe probe, bool promptWaiting)
-        => probe == DataExplorerProbe.Answered ? PrepareFailureNotice.Quiet
-            : promptWaiting ? PrepareFailureNotice.HoldPrompt
-            : PrepareFailureNotice.Footer;
+    // A failed Prepare never stops a person; no store to ask counts as not answering, so it is said on the footer.
+    public static PrepareFailureNotice ForPrepareFailure(DataExplorerProbe probe)
+        => probe == DataExplorerProbe.Answered ? PrepareFailureNotice.Quiet : PrepareFailureNotice.Footer;
 
     // The footer's line for a Prepare failure the store answered past; the sentence itself is Prepare's.
     public static string QuietPrepareFailureLine(string failure)

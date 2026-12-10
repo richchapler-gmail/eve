@@ -19,9 +19,6 @@ public sealed partial class MainWindow
 
     private DateTimeOffset _blockingFailedAt = DateTimeOffset.MinValue;
 
-    // Only a prompt waits on memory; everything else carries on with Prepare's progress in the footer.
-    // eve-documentation/DECISIONS.md#decision-only-a-waiting-prompt-is-held-while-data-explorer-starts
-    private bool _promptWaitingOnMemory;
     private int? _prepareFooterActivity;
     private readonly Dictionary<string, Func<Task>> _refreshWhenPrepareReady = new(StringComparer.Ordinal);
 
@@ -92,7 +89,7 @@ public sealed partial class MainWindow
                 || !prepare.Blocking.Any(current => current.Name == item.Name && current.State == PrepareConversationBlockingState.Failed))
                 return;
 
-            switch (DataExplorerReadiness.ForPrepareFailure(probe, _promptWaitingOnMemory))
+            switch (DataExplorerReadiness.ForPrepareFailure(probe))
             {
                 case PrepareFailureNotice.Quiet:
                     _log.Info($"Azure Data Explorer answers, so Prepare's failure to resolve {item.Name} blocks nothing.");
@@ -102,19 +99,12 @@ public sealed partial class MainWindow
                 case PrepareFailureNotice.Footer:
                     ReportFooterActivityFailure(item.Line);
                     break;
-
-                case PrepareFailureNotice.HoldPrompt:
-                    ShowBlockingFailure(item.Line);
-                    break;
             }
         }
         catch (Exception ex)
         {
             _log.Error($"Prepare's failure could not be weighed against a read of Azure Data Explorer: {FailureChain.Describe(ex)}");
-            if (_promptWaitingOnMemory)
-                ShowBlockingFailure(item.Line);
-            else
-                ReportFooterActivityFailure(item.Line);
+            ReportFooterActivityFailure(item.Line);
         }
         finally
         {
@@ -361,13 +351,6 @@ public sealed partial class MainWindow
     }
 
     private void ShowBlockingLine(string line) => ShowPrepareProgress(line);
-
-    // A prompt held, or a failure only a waiting prompt is told of, ends the progress line in the footer's red failure line.
-    private void ShowBlockingFailure(string sentence)
-    {
-        EndPrepareProgress();
-        ReportFooterActivityFailure(sentence);
-    }
 
     // Second 0 of the conversation: the Prepare function readies what the turn needs, as the function app's identity, and this window only shows it.
     private void StartPrepareConversation()

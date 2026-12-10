@@ -64,7 +64,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-threaded-means-eve-sends-the-earlier-turns-on-every-vendor](#decision-threaded-means-eve-sends-the-earlier-turns-on-every-vendor)
 - [decision-a-question-reaches-eve-through-a-matrix-of-four-dimensions](#decision-a-question-reaches-eve-through-a-matrix-of-four-dimensions)
 - [decision-memory-is-recalled-by-user](#decision-memory-is-recalled-by-user)
-- [decision-only-a-waiting-prompt-is-held-while-data-explorer-starts](#decision-only-a-waiting-prompt-is-held-while-data-explorer-starts)
+- [decision-nothing-is-held-while-data-explorer-starts](#decision-nothing-is-held-while-data-explorer-starts)
 - [decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions](#decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions)
 - [decision-every-benchmark-shares-one-questions-table-and-one-conversations-table](#decision-every-benchmark-shares-one-questions-table-and-one-conversations-table)
 - [decision-there-is-no-vendor-arm-until-vendor-memory-can-be-shown](#decision-there-is-no-vendor-arm-until-vendor-memory-can-be-shown)
@@ -3620,10 +3620,10 @@ loaded set's questions are replaced and the others kept, and turns no question n
 the last only when there are some, because it rewrites the table. Every question row says which revision it
 came from, so a run can name the version of the benchmark it played.
 
-## decision-only-a-waiting-prompt-is-held-while-data-explorer-starts
+## decision-nothing-is-held-while-data-explorer-starts
 
-While Prepare starts Azure Data Explorer, only a prompt being sent is held, with the footer saying so and no popup
-, because only a turn needs memory. Every other view says one line, shows Prepare's progress in the footer, and is
+While Prepare starts Data Explorer nothing is held and no popup is raised, since turns reach memory through MCP
+and not through the desktop. Every view says one line, shows Prepare's progress in the footer, and is
 read again when the cluster is running. The wait is said once, on the footer's bar and its line, on every page: no page
 
 is front and center on the page so bottom bar only. The point is to have a common codebase and presentation for key messages
