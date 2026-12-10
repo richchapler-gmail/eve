@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.2306 · SummaryCache is staged data, kept by every purge box
+
+Follows 1.2026.1209.2301, whose check failed EveryDataExplorerTableIsClassifiedForAPurge: SummaryCache was in no purge class. It joins StagedBenchmarkTurns as benchmark master data no purge box empties, since keeping a benchmark's summaries past a trial is its point (Purge/PurgeRecordedData.StagedTables).
+Substrate: unchanged.
+
 ### 2026-12-09 · Build 1.2026.1209.2301 · SummaryCache's tests name its namespace
 
 Follows 1.2026.1209.2216, whose check failed to compile: TranscribeFunctionTests has no using for maas.Data, so the new SummaryCache cases name it in full, as the file's other Data types are. Nothing else changed.

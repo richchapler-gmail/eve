@@ -76,9 +76,9 @@ public static class PurgeRecordedData
     // ContestedQuestions among them, because a contest is a person's judgment of the benchmark and no run should erase it.
     public static readonly IReadOnlyList<string> AuthoredTables = [EveTables.Evaluations, EveTables.Runs, EveTables.Reports, EveTables.Trials, EveTables.TrialSteps, EveTables.Judgments, EveTables.Instructions, EveTables.AssistantNames, EveTables.ContestedQuestions, EveTables.ExcludedWords];
 
-    // A benchmark's questions made ready by Stage, master data no purge box empties; Purge on Benchmarks takes a set's with its questions.
-    // eve-documentation/DECISIONS.md#decision-a-benchmark-is-staged-once-and-copied-on-demand
-    public static readonly IReadOnlyList<string> StagedTables = [EveTables.StagedBenchmarkTurns];
+    // A benchmark's questions made ready by Stage, and the summaries of their turns kept once, master data no purge box empties; Purge on
+    // Benchmarks takes a set's with its questions. eve-documentation/DECISIONS.md#decision-a-benchmark-is-staged-once-and-copied-on-demand
+    public static readonly IReadOnlyList<string> StagedTables = [EveTables.StagedBenchmarkTurns, EveTables.SummaryCache];
 
     // What Learn wrote, kept whole and unread until Learn comes back, so no box empties it.
     // eve-documentation/DECISIONS.md#decision-learn-is-buried-until-it-comes-back-with-a-purpose
