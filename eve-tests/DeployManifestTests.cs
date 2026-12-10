@@ -420,4 +420,11 @@ public sealed class ManifestReasonTokenTests
     [InlineData("""{"properties":{}}""", false)]                                                 // an instance from before plugins were listed
     public void TheInstanceHoldsTheHouseStylesPlugin(string body, bool held)
         => Assert.Equal(held, DeployManagedGrafana.HoldsPlugin(body, GrafanaStyle.EChartsPanel));
+
+    // Each lexicon has its own panel on the Words dashboard, found by its key; one the dashboard does not draw keeps the app's bar.
+    [Theory]
+    [InlineData("Brown", "https://example.grafana.azure.com/d-solo/maas-words/panel?orgId=1&panelId=9&theme=light")] // a lexicon the dashboard draws
+    [InlineData("Unknown", null)]                                                                                     // one it does not
+    public void EachLexiconHasItsOwnPanel(string key, string? expected)
+        => Assert.Equal(expected, maas.Data.GrafanaPanelAddress.ForLexicon("https://example.grafana.azure.com", key));
 }

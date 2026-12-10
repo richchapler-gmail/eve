@@ -1955,7 +1955,10 @@
                                             </StackPanel>
                                         </Grid>
                                         <Border x:Name="GeoNamesCountsBorder" Background="White" CornerRadius="4" Padding="4" Visibility="Collapsed">
-                                            <controls:TypesChart x:Name="GeoNamesCountsChart" />
+                                            <Grid>
+                                                <controls:TypesChart x:Name="GeoNamesCountsChart" />
+                                                <controls:GrafanaPanel x:Name="GeoNamesCountsPanel" Height="62" Visibility="Collapsed" />
+                                            </Grid>
                                         </Border>
                                     </StackPanel>
                                 </Border>
@@ -2022,7 +2025,10 @@
                             <!-- Total, the four counted together, one box that expands and collapses, its title at Words' left edge; the Venn diagram sits at the sources' right. -->
                             <controls:ExpandingBox Title="Total" IsExpanded="True" Margin="-8,0,-8,0">
                                 <StackPanel Spacing="6" Margin="0,4,0,0">
-                                    <controls:TypesChart x:Name="LexiconCombinedChart" />
+                                    <Grid>
+                                        <controls:TypesChart x:Name="LexiconCombinedChart" />
+                                        <controls:GrafanaPanel x:Name="LexiconCombinedPanel" Height="62" Visibility="Collapsed" />
+                                    </Grid>
                                 </StackPanel>
                             </controls:ExpandingBox>
                         </StackPanel>
