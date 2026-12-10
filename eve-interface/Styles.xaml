@@ -310,12 +310,31 @@
         <Setter Property="Height" Value="28" />
         <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
-    <!-- The one pill: a chunk, a noun or place, an instruction; rounded, its edge the bars', its fill the bars' unless the pill's kind gives one. -->
+    <!-- The one pill: an instruction, a summary's fact, a named value; rounded, its edge and fill the bars'. -->
     <Style x:Key="PillBorderStyle" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource BarBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource BarBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="9" />
         <Setter Property="Padding" Value="7,0" />
+    </Style>
+    <!-- The kind pill, the one pill with its kind: white, then a small box per kind inside its right end, a noun's "noun", a chunk's "opinion"
+         and its tier. The box's corner is the pill's less the 2 between them, so the gap reads the same all round. -->
+    <Style x:Key="KindPillBorderStyle" TargetType="Border" BasedOn="{StaticResource PillBorderStyle}">
+        <Setter Property="Background" Value="White" />
+        <Setter Property="Padding" Value="7,1,2,1" />
+    </Style>
+    <Style x:Key="KindBoxBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource BarBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BarBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="7" />
+        <Setter Property="Padding" Value="5,0,5,1" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="KindBoxTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="Foreground" Value="{StaticResource HintBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 </ResourceDictionary>

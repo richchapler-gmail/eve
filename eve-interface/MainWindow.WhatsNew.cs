@@ -49,12 +49,13 @@ public sealed partial class MainWindow
         {
             list.Children.Add(new TextBlock
             {
-                Text = $"Build {release.Build} · {release.When}",
+                Text = $"Build {release.Build}",
                 FontSize = 17,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = black,
                 Margin = new Thickness(0, 10, 0, 0)
             });
+            list.Children.Add(new TextBlock { Text = release.When, FontSize = 13, Foreground = black, Margin = new Thickness(0, 0, 0, 2) });
             foreach (string line in release.Changes.Count > 0 ? release.Changes : new[] { "• Notes only, nothing to try" })
                 list.Children.Add(new TextBlock { Text = line, FontSize = 16, Foreground = black, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
         }

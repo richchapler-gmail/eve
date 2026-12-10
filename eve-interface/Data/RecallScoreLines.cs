@@ -5,10 +5,9 @@ using System.Text.RegularExpressions;
 
 namespace maas.Data;
 
-// One memory recall weighed, as Not Sent's text says it: packed or the next left out, its score, both scores it kept the higher of, which won or
-// why it was left out, what it is, a saved fact or a past conversation, and, for one left out, its first words.
-// WordsSum is the words' arithmetic where the text kept it, "13.6091 ÷ 23.5339".
-public sealed record RecallScoreLine(string Name, bool Packed, double Score, double? Words, double? Meaning, string Won, string What, string Text = "", string WordsSum = "")
+// One packed memory as Not Sent's text says it: its score, both scores it kept the higher of, which won, and what it is, a saved fact or a past
+// conversation. WordsSum is the words' arithmetic where the text kept it, "13.6091 ÷ 23.5339".
+public sealed record RecallScoreLine(string Name, double Score, double? Words, double? Meaning, string Won, string What, string WordsSum = "")
 {
     // Its score written as its sum, "W = (0.8200·3.1000) / 4.0000 = 0.6355 | P = 0.6100 | S = max(W, P) = 0.6355", where the text kept it.
     public string Equation { get; init; } = string.Empty;
@@ -38,7 +37,6 @@ public static class RecallScoreLines
     private static readonly Regex WordsLine = new(@"^Its words: (?<value>[\d.]+)");
     private static readonly Regex WordsSum = new(@"(?<sum>[\d.]+ ÷ [\d.]+) = (?<value>[\d.]+)$");
     private static readonly Regex MeaningLine = new(@"^Its meaning: (?<value>[\d.]+)");
-    private static readonly Regex NotPackedLine = new(@"^(?<score>[\d.]+), (?<what>a saved fact|a past conversation)(?: from .+? UTC)?: ""(?<text>.*)""; words (?<words>[\d.]+), meaning (?<meaning>[\d.]+); (?<why>.*)$");
 
     public static IReadOnlyList<RecallScoreLine> Read(string? notSent)
     {
@@ -51,7 +49,7 @@ public static class RecallScoreLines
         void Close()
         {
             if (name is not null)
-                lines.Add(new RecallScoreLine(name, true, score, words, meaning, won ?? string.Empty, what ?? string.Empty, WordsSum: sum ?? string.Empty) { Equation = equation ?? string.Empty });
+                lines.Add(new RecallScoreLine(name, score, words, meaning, won ?? string.Empty, what ?? string.Empty, WordsSum: sum ?? string.Empty) { Equation = equation ?? string.Empty });
             name = sum = equation = null;
             words = meaning = null;
             wordsPending = false;
@@ -68,21 +66,8 @@ public static class RecallScoreLines
                 won = heading.Groups["won"].Value;
                 score = Number(heading.Groups["score"].Value);
             }
-            else if (NotPackedLine.Match(line) is { Success: true } next)
-            {
-                Close();
-                lines.Add(new RecallScoreLine("Not packed", false, Number(next.Groups["score"].Value), Number(next.Groups["words"].Value),
-                    Number(next.Groups["meaning"].Value), next.Groups["why"].Value, next.Groups["what"].Value, next.Groups["text"].Value));
-            }
-            else if (line.StartsWith(PackedPromptReport.EquationLabel, StringComparison.Ordinal))
-            {
-                // A packed memory's equation belongs to the memory still open; a left-out one's to the line just read.
-                string written = line[PackedPromptReport.EquationLabel.Length..].Trim();
-                if (name is not null)
-                    equation = written;
-                else if (lines.Count > 0 && !lines[^1].Packed)
-                    lines[^1] = lines[^1] with { Equation = written };
-            }
+            else if (name is not null && line.StartsWith(PackedPromptReport.EquationLabel, StringComparison.Ordinal))
+                equation = line[PackedPromptReport.EquationLabel.Length..].Trim();
             else if (name is not null && line.StartsWith("Its words:", StringComparison.Ordinal))
             {
                 // "Its words: 13.6 ÷ 23.5 = 0.5783" is a sum, its score after the equals; "Its words: 0.58, closest…" is the score; the long

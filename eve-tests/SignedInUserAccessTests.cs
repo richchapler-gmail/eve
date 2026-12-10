@@ -252,4 +252,12 @@ public sealed class SignedInUserAccessTests
     [Fact]
     public void WhatsNewListsTheNewestTenOfARelease()
         => Assert.Equal(BuildNumber.WhatsNewCount, BuildNumber.WhatsNew(ReleaseLog(builds: 2, commitsEach: 30))[0].Changes.Count);
+
+    // A release's time reads as a person writes it, in this machine's zone by its plain name, the hour with no leading zero.
+    [Fact]
+    public void WhatsNewWritesWhenAsAPersonWould()
+    {
+        var central = System.TimeZoneInfo.CreateCustomTimeZone("Test Central", System.TimeSpan.FromHours(-6), "Central Standard Time", "Central Standard Time");
+        Assert.Equal("December 10, 2026 2:35pm Central", WhatsNewRelease.Written(new System.DateTimeOffset(2026, 12, 10, 20, 35, 0, System.TimeSpan.Zero), central));
+    }
 }

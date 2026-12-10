@@ -1193,7 +1193,7 @@ public sealed class EnrichFunctionTests
         => Assert.Equal(expected, maas.Data.RecallEquation.Parts(equation) is { } parts ? $"{parts.Words}|{parts.Meaning}|{parts.Formula}|{parts.Score}" : null);
 
     // A score written as its sum, each matched word's similarity times its rarity over every word's rarity, beside the prompt's cosine, and read
-    // back onto the memory it sits under, packed or left out, so the Transcript page shows how each score was made.
+    // back onto the packed memory it sits under, never onto one left out, so the Transcript page shows how each score was made.
     [Fact]
     public void Each_score_is_written_as_its_equation_and_read_back()
     {
@@ -1207,11 +1207,10 @@ public sealed class EnrichFunctionTests
             + "  0.3000, a saved fact: \"Alex has a husky.\"; words 0.3000, meaning 0.2000; past the 3 packed\n"
             + "    Equation: W = 0.6·0.5 / 1 = 0.3 | P = 0.2 | S = max(W, P) = 0.3\n";
         var lines = maas.Data.RecallScoreLines.Read(notSent);
-        Assert.Equal(equation, lines[0].Equation);
-        Assert.Equal("W = 0.6·0.5 / 1 = 0.3 | P = 0.2 | S = max(W, P) = 0.3", lines[1].Equation);
+        Assert.Equal(equation, Assert.Single(lines).Equation);
     }
 
-    // Not Sent's scores read back from the kept text, each memory packed and each left out a line, so the Transcript page draws them.
+    // Not Sent's scores read back from the kept text, a line per memory packed and none for those left out, so the Transcript page draws them.
     [Fact]
     public void Each_memorys_scores_are_read_back_from_not_sent()
     {
@@ -1233,10 +1232,9 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal(new[]
         {
-            new maas.Data.RecallScoreLine("Memory 1", true, 0.5963, 0.5963, 0.5242, "its words", "a past conversation", WordsSum: "14.0343 ÷ 23.5339"),
-            new maas.Data.RecallScoreLine("Memory 2", true, 0.5783, 0.5783, 0.4457, "its words", "a past conversation", WordsSum: "13.6091 ÷ 23.5339"), // a sum on its heading's line
-            new maas.Data.RecallScoreLine("Memory 3", true, 0.58, 0.58, 0.1521, "its words", "a saved fact"),
-            new maas.Data.RecallScoreLine("Not packed", false, 0.5421, 0.3755, 0.5421, "past the 3 packed", "a saved fact", "Alex wants the legend aligned."),
+            new maas.Data.RecallScoreLine("Memory 1", 0.5963, 0.5963, 0.5242, "its words", "a past conversation", WordsSum: "14.0343 ÷ 23.5339"),
+            new maas.Data.RecallScoreLine("Memory 2", 0.5783, 0.5783, 0.4457, "its words", "a past conversation", WordsSum: "13.6091 ÷ 23.5339"), // a sum on its heading's line
+            new maas.Data.RecallScoreLine("Memory 3", 0.58, 0.58, 0.1521, "its words", "a saved fact"),
         }, maas.Data.RecallScoreLines.Read(notSent));
     }
 
