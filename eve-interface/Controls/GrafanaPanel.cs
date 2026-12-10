@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -12,6 +13,13 @@ public sealed class GrafanaPanel : Grid
         new PropertyMetadata(null, (panel, _) => ((GrafanaPanel)panel).Show()));
 
     private WebView2? _webView;
+
+    // One panel signs in for all: the first to open goes to Grafana while the rest wait, and opens tall while Entra asks for the account;
+    // once it reaches Grafana, the profile they share holds Grafana's session and the rest open signed in.
+    private static TaskCompletionSource<bool>? _signedIn;
+    private static GrafanaPanel? _signingIn;
+    private const double SignInHeight = 480;
+    private double _heightBeforeSignIn = double.NaN;
 
     public GrafanaPanel()
     {
@@ -30,6 +38,7 @@ public sealed class GrafanaPanel : Grid
         // A browser starts only in a page on screen; one bound before its page loads starts on Loaded.
         if (string.IsNullOrEmpty(Address) || !IsLoaded)
             return;
+        string address = Address;
         try
         {
             if (_webView is null)
@@ -40,7 +49,16 @@ public sealed class GrafanaPanel : Grid
                 await _webView.EnsureCoreWebView2Async();
                 await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(HideBranding);
             }
-            _webView.CoreWebView2.Navigate(Address);
+            if (_signedIn is null)
+            {
+                _signedIn = new TaskCompletionSource<bool>();
+                _signingIn = this;
+                _webView.CoreWebView2.NavigationCompleted += SigningIn_NavigationCompleted;
+            }
+            else if (_signingIn != this)
+                await _signedIn.Task;
+            if (_webView is not null && Address == address)
+                _webView.CoreWebView2.Navigate(address);
         }
         catch (Exception exception)
         {
@@ -48,6 +66,35 @@ public sealed class GrafanaPanel : Grid
             _webView = null;
             Children.Add(new TextBlock { Text = $"Grafana: could not open, {exception.Message}", TextWrapping = TextWrapping.Wrap });
         }
+    }
+
+    // Reaching a Grafana page other than its sign-in is the sign-in done; anywhere else, Entra or Grafana's /login, is room asked to sign in.
+    private void SigningIn_NavigationCompleted(Microsoft.Web.WebView2.Core.CoreWebView2 sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs args)
+    {
+        if (!Uri.TryCreate(sender.Source, UriKind.Absolute, out var at) || !Uri.TryCreate(Address, UriKind.Absolute, out var grafana))
+            return;
+        bool signedIn = string.Equals(at.Host, grafana.Host, StringComparison.OrdinalIgnoreCase) && !at.AbsolutePath.StartsWith("/login", StringComparison.OrdinalIgnoreCase);
+        if (!signedIn)
+        {
+            if (double.IsNaN(_heightBeforeSignIn))
+            {
+                _heightBeforeSignIn = Height;
+                Height = SignInHeight;
+            }
+            return;
+        }
+        sender.NavigationCompleted -= SigningIn_NavigationCompleted;
+        RestoreHeight();
+        _signingIn = null;
+        _signedIn?.TrySetResult(true);
+    }
+
+    private void RestoreHeight()
+    {
+        if (double.IsNaN(_heightBeforeSignIn))
+            return;
+        Height = _heightBeforeSignIn;
+        _heightBeforeSignIn = double.NaN;
     }
 
     // Grafana's own badge and the panel's hover menu, hidden in the app's browser only; the badge's one mark is its link to grafana.com.
@@ -67,6 +114,15 @@ public sealed class GrafanaPanel : Grid
     // A panel's browser is let go with its page, so a list redrawn does not leave browsers running behind it.
     private void Close()
     {
+        // A panel closed before it signed in lets the others go on and try for themselves, and the next to open signs in again.
+        if (_signingIn == this)
+        {
+            _signingIn = null;
+            var waiting = _signedIn;
+            _signedIn = null;
+            waiting?.TrySetResult(false);
+            RestoreHeight();
+        }
         _webView?.Close();
         Children.Clear();
         _webView = null;

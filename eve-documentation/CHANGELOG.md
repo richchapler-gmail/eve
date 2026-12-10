@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1151 · One sign-in for every Grafana panel
+
+Follows 1140 on the same branch, after the owner saw each of the five panels on Words ask him to pick his account: "can we make this used the already signed in credentials rather than making me sign in for each?". The panels share one browser profile, but each went to Grafana at once, so each met Entra's account picker. Now the first panel to open goes alone, opening tall while Entra asks, and the rest wait until it reaches Grafana, then open on the session the profile now holds; a panel closed before it signs in lets the others go on (Controls/GrafanaPanel). Grafana's session is kept in the profile between runs. Not built or run here; tests unchanged, 3,059.
+Substrate: unchanged.
+
 ### 2026-12-10 · Build 1.2026.1210.1140 · Every Words bar and GeoNames drawn by Grafana
 
 Follows 1128 on the same branch, at the owner's asks, "convert the rest of the words charts" and "and locations too please". The Words dashboard gains a parts-bar panel for WordNet, Wiktionary, Brown and the Total, and the Locations dashboard one for GeoNames' names by level, all in the house style; each lexicon box, the Total and the GeoNames box show Grafana's panel where Deploy All recorded Grafana, and the app's own bar otherwise (GrafanaPanelAddress.ForLexicon, ShowPanelOrChart). The app's bars stay as that fallback, so no code is saved yet: dropping the fallback would take out TypesChart, BarChart, LexiconCounts and the counting queries behind them, about 300 lines, with LiveCharts and ChartPalette kept for the Transcript's timeline. Not built or run here; tests 3,057 to 3,059.
