@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.710 · The Dashboard finds its own address, and a turn's notes as pills
+
+Follows #96, at the owner's asks. "I shouldn't have to paste an address": the Dashboard page opens the last dashboard shown in it, or Data Explorer's list of dashboards, where eve-dashboard.json is imported once, and keeps whichever dashboard is opened there; the address box and Open are gone (MainWindow.Dashboard, DashboardAddress.List). What a turn recorded of how it ran, such as "Original Prompt: true", is a pill with its name bold, lined up with the white boxes, rather than a line under them (HeaderedPillTemplate); HeaderedText, which drew that line and nothing else, is deleted. BACKLOG gains get_cost as an MCP tool. Not built or run here; tests unchanged.
+Substrate: code about -50 lines.
+
 ### 2026-12-10 · Build 1.2026.1210.702 · Budget scrolls, and the test count stops guessing once passed
 
 Follows #95. 1.2026.1210.638 put Prices beneath Budget's vendor table, and the table, sized to what the page had left, was squeezed to nothing: the page now scrolls, the table keeps its rows and Prices sits whole beneath it (MainWindow.xaml CostPanel). Found on the same screen: the status bar read "Testing 3,041 of about 1,228", the last run's count, from a run of a few classes, taken as this full run's; once a run passes the guess, its count stands alone (TestProgress.Line). Not built or run here; tests +1 case.

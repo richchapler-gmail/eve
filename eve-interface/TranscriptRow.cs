@@ -285,7 +285,7 @@ public sealed record ScoreRowView(string Name, double BarWidth, Brush Bar, strin
     public const double FullBar = 160;
     private const int PulledLength = 60;
 
-    // "W = … | P = … | S = max(W, P) = " drawn as Words (W), Meaning (P) and Score (S), each name bold, then the score on its own, set large
+    // "W = … | P = … | S = max(W, P) = " drawn as Words (W), Meaning (M) and Score (S), each name bold, then the score on its own, set large
     // where the sum is small; an equation not in that shape is drawn as written.
     public string Equation { get; init; } = string.Empty;
     private (string Words, string Meaning, string Formula, string Score)? Parts => RecallEquation.Parts(Equation);
