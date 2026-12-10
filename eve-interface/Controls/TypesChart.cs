@@ -24,7 +24,8 @@ public sealed class TypesChart : StackPanel
             return;
         Children.Add(new BarChart
         {
-            Parts = parts.Select(part => new ChartPart($"{part.Part} {part.Words.ToString("N0", CultureInfo.InvariantCulture)} · {(double)part.Words / total:P0}", part.Words)).ToArray(),
+            // Each type's count alone: a lexicon's share of nouns says nothing a reader acts on, and the bar already shows the proportion.
+            Parts = parts.Select(part => new ChartPart($"{part.Part} {part.Words.ToString("N0", CultureInfo.InvariantCulture)}", part.Words)).ToArray(),
         });
     }
 }
