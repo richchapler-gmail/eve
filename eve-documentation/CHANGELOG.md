@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1023 · The evaluation tools' tests compile
+
+Follows 1015 on the same branch, whose check failed to compile the tests: the test project names each shared file it links, and Data/EvaluationToolNames was not among them. Linked; nothing else changed. Not built or run here; tests unchanged, 3,055.
+Substrate: unchanged.
+
 ### 2026-12-10 · Build 1.2026.1210.1015 · The evaluation tools compile
 
 Follows 1001 on the same branch, whose check failed to compile: EvaluationFunctions named the routes without the namespace they live in. Fixed with its using; nothing else changed. Not built or run here; tests unchanged, 3,055.
