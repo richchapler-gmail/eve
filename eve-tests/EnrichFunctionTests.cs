@@ -1185,6 +1185,13 @@ public sealed class EnrichFunctionTests
         Assert.Contains("where UserId == \"alex-object-id\"", maas.Data.AssistantNames.LatestQuery("alex-object-id"), StringComparison.Ordinal);
     }
 
+    // The Transcript page names each part of a score, Words (W), Meaning (P) and Score (S), from the equation as written; one in another shape is drawn as written.
+    [Theory]
+    [InlineData("W = (0.9·0.8 + 0.5·0.2) / 2 = 0.41 | P = 0.61 | S = max(W, P) = 0.61", "= (0.9·0.8 + 0.5·0.2) / 2 = 0.41|= 0.61|= max(W, P) = |0.61")] // as RecallList writes it
+    [InlineData("score 0.61", null)] // an older turn's text, not in three parts
+    public void A_score_is_drawn_in_its_named_parts(string equation, string? expected)
+        => Assert.Equal(expected, maas.Data.RecallEquation.Parts(equation) is { } parts ? $"{parts.Words}|{parts.Meaning}|{parts.Formula}|{parts.Score}" : null);
+
     // A score written as its sum, each matched word's similarity times its rarity over every word's rarity, beside the prompt's cosine, and read
     // back onto the memory it sits under, packed or left out, so the Transcript page shows how each score was made.
     [Fact]

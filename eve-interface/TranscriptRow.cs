@@ -282,11 +282,18 @@ public sealed record ScoreRowView(string Name, double BarWidth, Brush Bar, strin
     public const double FullBar = 160;
     private const int PulledLength = 60;
 
-    // "W = … | P = … | S = max(W, P) = " then the score on its own, so the score can be set large where the sum is small.
+    // "W = … | P = … | S = max(W, P) = " drawn as Words (W), Meaning (P) and Score (S), each name bold, then the score on its own, set large
+    // where the sum is small; an equation not in that shape is drawn as written.
     public string Equation { get; init; } = string.Empty;
+    private (string Words, string Meaning, string Formula, string Score)? Parts => RecallEquation.Parts(Equation);
     private int ScoreAt => Equation.LastIndexOf("= ", StringComparison.Ordinal);
-    public string EquationBody => ScoreAt < 0 ? Equation : Equation[..(ScoreAt + 2)];
-    public string EquationScore => ScoreAt < 0 ? string.Empty : Equation[(ScoreAt + 2)..];
+    public string WordsLabel => Parts is null ? string.Empty : "Words (W) ";
+    public string EquationBody => Parts is { } parts ? parts.Words : ScoreAt < 0 ? Equation : Equation[..(ScoreAt + 2)];
+    public string MeaningLabel => Parts is null ? string.Empty : "  |  Meaning (P) ";
+    public string MeaningBody => Parts?.Meaning ?? string.Empty;
+    public string ScoreLabel => Parts is null ? string.Empty : "  |  Score (S) ";
+    public string ScoreFormula => Parts?.Formula ?? string.Empty;
+    public string EquationScore => Parts is { } parts ? parts.Score : ScoreAt < 0 ? string.Empty : Equation[(ScoreAt + 2)..];
     public Microsoft.UI.Xaml.Visibility EquationVisibility => Equation.Length > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
     public static ScoreRowView Of(RecallScoreLine line, (string Kind, string Text) pulled) => new(

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.626 · A score's parts named, and how memories were picked in one sentence
+
+Follows 1.2026.1210.620 on the same branch, at the owner's asks on the Transcript page's Why box: "names like Weight (W) instead of just W and bold that", and that how memories were picked "could be one simple sentence". Each memory's equation now reads Words (W), Meaning (P) and Score (S), each name bold, from the equation as written, Words since W is the words' score; a turn's text in another shape is drawn as written (Data/RecallScoreLines RecallEquation, TranscriptRow ScoreRowView, MainWindow.xaml). Not Sent opens with one sentence, written by the function app, so new turns carry it after Deploy All and older turns keep their four lines (Data/PackedPromptReport.HowPicked). Not built or run here; tests +2 cases.
+Substrate: code about +20 lines.
+
 ### 2026-12-10 · Build 1.2026.1210.620 · What's new opens in a window of its own
 
 Follows 1.2026.1210.615 on the same branch, and fixes 1.2026.1210.607's what's new, which showed git's whole log, commit ids and authors among it: Exec runs a batch file, which ate the single percent signs of git's format, so they are doubled. At the owner's ask, "click into it and be able to read it... keep it as a window on the side... white background and black text... just the simple bullets", pressing the build number opens What's new, a window of its own that stays open beside eve, the ten newest changes as bullets in black on white, a change to the build's notes alone left out (MainWindow.WhatsNew, BuildNumber.WhatsNew). Not built or run here; tests +1 case.
