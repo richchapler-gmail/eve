@@ -186,7 +186,7 @@ public sealed class TranscribeFunctionTests
     [InlineData("claude-sonnet-5-5", "restate", "Asked: dogs.", false)] // another instruction
     [InlineData("claude-sonnet-5-5", "summarize", "Asked: cats.", false)] // other words
     public void A_summary_is_reused_only_for_the_same_question(string model, string instruction, string prompt, bool same)
-        => Assert.Equal(same, SummaryCache.Key("claude-sonnet-5-5", "summarize", "Asked: dogs.") == SummaryCache.Key(model, instruction, prompt));
+        => Assert.Equal(same, maas.Data.SummaryCache.Key("claude-sonnet-5-5", "summarize", "Asked: dogs.") == maas.Data.SummaryCache.Key(model, instruction, prompt));
 
     // Only a benchmark's invented turns are kept, so the cache never holds a person's own words.
     [Theory]
@@ -195,7 +195,7 @@ public sealed class TranscribeFunctionTests
     [InlineData("windows", false)] // a person at the desktop
     [InlineData(null, false)] // no channel said
     public void Only_a_benchmarks_turns_are_kept(string? channel, bool kept)
-        => Assert.Equal(kept, SummaryCache.Keeps(channel));
+        => Assert.Equal(kept, maas.Data.SummaryCache.Keeps(channel));
 
     // A restatement is kept from its "Asked:" on, so the summarizer's second thoughts before it never become memory.
     [Theory]
