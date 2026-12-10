@@ -699,6 +699,7 @@ public class DeploySurfaceTests
     [InlineData("Building eve-tests", 0, 2342, 7, "Building eve-tests: elapsed 0:07s")] // building: the stage and the time
     [InlineData("Testing", 1204, 2342, 83, "Testing 1,204 of about 2,342: elapsed 1:23s")] // testing against the last run's total
     [InlineData("Testing", 12, 0, 3, "Testing 12 so far: elapsed 0:03s")] // no total remembered yet
+    [InlineData("Testing", 3041, 1228, 157, "Testing 3,041 so far: elapsed 2:37s")] // a full run after a run of a few classes, past the guess
     public void TheRunsLineAlwaysMoves(string stage, int done, int expected, int seconds, string line)
         => Assert.Equal(line, TestProgress.Line(stage, done, expected, TimeSpan.FromSeconds(seconds)));
 
