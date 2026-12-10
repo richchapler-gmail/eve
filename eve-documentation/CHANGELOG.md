@@ -2,6 +2,26 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1159 · What's New tells the time, and waiting panels are white
+
+Follows 1151 on the same branch. "The date time should show the time": each release in What's New now shows when it was made, on this machine's clock to the minute, read from git's commit time (BuildNumber, WhatsNewRelease.When). The one-sign-in fix of 1151 worked as meant, the Total opening tall for Entra while the rest waited, but the waiting panels showed the browser's black; they are white now (GrafanaPanel). Not built or run here; tests unchanged, 3,059.
+Substrate: unchanged.
+
+### 2026-12-10 · Build 1.2026.1210.1151 · One sign-in for every Grafana panel
+
+Follows 1140 on the same branch, after the owner saw each of the five panels on Words ask him to pick his account: "can we make this used the already signed in credentials rather than making me sign in for each?". The panels share one browser profile, but each went to Grafana at once, so each met Entra's account picker. Now the first panel to open goes alone, opening tall while Entra asks, and the rest wait until it reaches Grafana, then open on the session the profile now holds; a panel closed before it signs in lets the others go on (Controls/GrafanaPanel). Grafana's session is kept in the profile between runs. Not built or run here; tests unchanged, 3,059.
+Substrate: unchanged.
+
+### 2026-12-10 · Build 1.2026.1210.1140 · Every Words bar and GeoNames drawn by Grafana
+
+Follows 1128 on the same branch, at the owner's asks, "convert the rest of the words charts" and "and locations too please". The Words dashboard gains a parts-bar panel for WordNet, Wiktionary, Brown and the Total, and the Locations dashboard one for GeoNames' names by level, all in the house style; each lexicon box, the Total and the GeoNames box show Grafana's panel where Deploy All recorded Grafana, and the app's own bar otherwise (GrafanaPanelAddress.ForLexicon, ShowPanelOrChart). The app's bars stay as that fallback, so no code is saved yet: dropping the fallback would take out TypesChart, BarChart, LexiconCounts and the counting queries behind them, about 300 lines, with LiveCharts and ChartPalette kept for the Transcript's timeline. Not built or run here; tests 3,057 to 3,059.
+Substrate: Azure unchanged, Data Explorer unchanged, code grew by about 40 lines and five dashboard panels, tests +2 cases.
+
+### 2026-12-10 · Build 1.2026.1210.1128 · What's New by release, and a small legend in place of leader lines
+
+Follows #102, merged on the owner's word after his Run passed 3,060 of 3,060 and Deploy All succeeded, with list_evaluations and read_run tried live. Two small asks. "In what's new can we show the last three releases from most recent to last recent, but grouped by the build number and release date": git now writes two marked logs at build, each manifest change with its Version line and every commit, and What's New shows the last three releases newest first, each headed by its build and date with its own commits as bullets (eve-interface.csproj, BuildNumber.WhatsNew, WhatsNewRelease, MainWindow.WhatsNew). "It looks like leading lines won't help... let's go to a formal legend with a very small font": the house style's parts bar now names each part and its count in a 10-point legend under the bar, the panel 62 pixels high, its info mark dropped and its hover menu hidden in the app's browser (GrafanaStyle, GrafanaPanel). Both items leave BACKLOG. Not built or run here; tests 3,055 to 3,057.
+Substrate: Azure unchanged, Data Explorer unchanged, code about the same, tests +2 cases.
+
 ### 2026-12-10 · Build 1.2026.1210.1023 · The evaluation tools' tests compile
 
 Follows 1015 on the same branch, whose check failed to compile the tests: the test project names each shared file it links, and Data/EvaluationToolNames was not among them. Linked; nothing else changed. Not built or run here; tests unchanged, 3,055.

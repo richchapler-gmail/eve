@@ -9,11 +9,11 @@ using Windows.Graphics;
 
 namespace maas;
 
-// What's new: the build's newest changes, opened from the build number into a window of their own that stays open beside eve, so the owner
-// can work down the list while he tries each one.
+// What's new: the last three releases, each under its build number and date, opened from the build number into a window of their own that
+// stays open beside eve, so the owner can work down the list while he tries each one.
 public sealed partial class MainWindow
 {
-    private IReadOnlyList<string> _whatsNew = [];
+    private IReadOnlyList<WhatsNewRelease> _whatsNew = [];
     private Window? _whatsNewWindow;
 
     // Read once from the build, where git wrote it; the link beside the build number shows only when there is something to show.
@@ -39,14 +39,25 @@ public sealed partial class MainWindow
         var list = new StackPanel { Spacing = 10 };
         list.Children.Add(new TextBlock
         {
-            Text = $"What's new in {BuildTextBlock.Text.Replace("Build: ", "build ", StringComparison.Ordinal)}",
+            Text = "What's new",
             FontSize = 22,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = black,
-            Margin = new Thickness(0, 0, 0, 6)
+            Margin = new Thickness(0, 0, 0, 2)
         });
-        foreach (string line in _whatsNew)
-            list.Children.Add(new TextBlock { Text = line, FontSize = 16, Foreground = black, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        foreach (var release in _whatsNew)
+        {
+            list.Children.Add(new TextBlock
+            {
+                Text = $"Build {release.Build} · {release.When}",
+                FontSize = 17,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = black,
+                Margin = new Thickness(0, 10, 0, 0)
+            });
+            foreach (string line in release.Changes.Count > 0 ? release.Changes : new[] { "• Notes only, nothing to try" })
+                list.Children.Add(new TextBlock { Text = line, FontSize = 16, Foreground = black, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        }
 
         var window = new Window
         {

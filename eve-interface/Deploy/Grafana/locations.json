@@ -147,6 +147,39 @@
           "queryType": "KQL"
         }
       ]
+    },
+    {
+      "id": 4,
+      "type": "barchart",
+      "title": "",
+      "description": "GeoNames' names by level, shown on the Locations page in place of the app's own bar",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 4
+      },
+      "maasStyle": "parts-bar",
+      "labelField": "Level",
+      "valueField": "Names",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "Locations_GeoNames\n| summarize Names = count() by Level\n| order by Names desc",
+          "rawMode": true,
+          "resultFormat": "table",
+          "queryType": "KQL"
+        }
+      ]
     }
   ]
 }

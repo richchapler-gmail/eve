@@ -280,6 +280,138 @@
       "maasStyle": "parts-bar",
       "labelField": "Type",
       "valueField": "Words"
+    },
+    {
+      "id": 7,
+      "type": "barchart",
+      "title": "",
+      "description": "Open English WordNet: its words by type, shown on the Words page in place of the app's own bar",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 60,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "Words\n| where Source == 'WordNet'\n| extend Type = case(Tag in ('NOUN'), 'noun', Tag in ('PROPN'), 'name', Tag in ('VERB'), 'verb', Tag in ('AUX'), 'helper verb', Tag in ('ADJ'), 'adjective', Tag in ('ADV'), 'adverb', Tag in ('PRON'), 'pronoun', Tag in ('DET'), 'determiner', Tag in ('ADP'), 'preposition', Tag in ('CCONJ', 'SCONJ'), 'conjunction', Tag in ('PART'), 'particle', Tag in ('NUM'), 'number', Tag in ('INTJ'), 'interjection', Tag in ('X', 'SYM'), 'other', '')\n| where isnotempty(Type)\n| distinct Type, Word\n| summarize Words = count() by Type\n| order by Words desc",
+          "rawMode": true,
+          "resultFormat": "table",
+          "queryType": "KQL"
+        }
+      ],
+      "maasStyle": "parts-bar",
+      "labelField": "Type",
+      "valueField": "Words"
+    },
+    {
+      "id": 8,
+      "type": "barchart",
+      "title": "",
+      "description": "English Wiktionary: its words by type, shown on the Words page in place of the app's own bar",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "Words\n| where Source == 'Wiktionary'\n| extend Type = case(Tag in ('NOUN'), 'noun', Tag in ('PROPN'), 'name', Tag in ('VERB'), 'verb', Tag in ('AUX'), 'helper verb', Tag in ('ADJ'), 'adjective', Tag in ('ADV'), 'adverb', Tag in ('PRON'), 'pronoun', Tag in ('DET'), 'determiner', Tag in ('ADP'), 'preposition', Tag in ('CCONJ', 'SCONJ'), 'conjunction', Tag in ('PART'), 'particle', Tag in ('NUM'), 'number', Tag in ('INTJ'), 'interjection', Tag in ('X', 'SYM'), 'other', '')\n| where isnotempty(Type)\n| distinct Type, Word\n| summarize Words = count() by Type\n| order by Words desc",
+          "rawMode": true,
+          "resultFormat": "table",
+          "queryType": "KQL"
+        }
+      ],
+      "maasStyle": "parts-bar",
+      "labelField": "Type",
+      "valueField": "Words"
+    },
+    {
+      "id": 9,
+      "type": "barchart",
+      "title": "",
+      "description": "Brown Corpus: its words by type, shown on the Words page in place of the app's own bar",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "Words\n| where Source == 'Brown'\n| extend Type = case(Tag in ('NOUN'), 'noun', Tag in ('PROPN'), 'name', Tag in ('VERB'), 'verb', Tag in ('AUX'), 'helper verb', Tag in ('ADJ'), 'adjective', Tag in ('ADV'), 'adverb', Tag in ('PRON'), 'pronoun', Tag in ('DET'), 'determiner', Tag in ('ADP'), 'preposition', Tag in ('CCONJ', 'SCONJ'), 'conjunction', Tag in ('PART'), 'particle', Tag in ('NUM'), 'number', Tag in ('INTJ'), 'interjection', Tag in ('X', 'SYM'), 'other', '')\n| where isnotempty(Type)\n| distinct Type, Word\n| summarize Words = count() by Type\n| order by Words desc",
+          "rawMode": true,
+          "resultFormat": "table",
+          "queryType": "KQL"
+        }
+      ],
+      "maasStyle": "parts-bar",
+      "labelField": "Type",
+      "valueField": "Words"
+    },
+    {
+      "id": 10,
+      "type": "barchart",
+      "title": "",
+      "description": "Every lexicon's words by type added together, shown as the Words page's Total in place of the app's own bar",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 72,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "Words\n| extend Type = case(Tag in ('NOUN'), 'noun', Tag in ('PROPN'), 'name', Tag in ('VERB'), 'verb', Tag in ('AUX'), 'helper verb', Tag in ('ADJ'), 'adjective', Tag in ('ADV'), 'adverb', Tag in ('PRON'), 'pronoun', Tag in ('DET'), 'determiner', Tag in ('ADP'), 'preposition', Tag in ('CCONJ', 'SCONJ'), 'conjunction', Tag in ('PART'), 'particle', Tag in ('NUM'), 'number', Tag in ('INTJ'), 'interjection', Tag in ('X', 'SYM'), 'other', '')\n| where isnotempty(Type)\n| distinct Source, Type, Word\n| summarize Words = count() by Type\n| order by Words desc",
+          "rawMode": true,
+          "resultFormat": "table",
+          "queryType": "KQL"
+        }
+      ],
+      "maasStyle": "parts-bar",
+      "labelField": "Type",
+      "valueField": "Words"
     }
   ]
 }

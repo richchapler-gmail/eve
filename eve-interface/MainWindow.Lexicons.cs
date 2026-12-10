@@ -57,6 +57,14 @@ public sealed partial class MainWindow
 
     private IReadOnlyList<LexiconSource> Lexicons() => LexiconSources.All(Treebank(), WordNet(), Wiktionary(), Brown());
 
+    // Grafana's drawing of a piece where Deploy All recorded it, else the app's own chart.
+    private static void ShowPanelOrChart(Controls.GrafanaPanel panel, FrameworkElement chart, string? address)
+    {
+        panel.Address = address;
+        panel.Visibility = address is null ? Visibility.Collapsed : Visibility.Visible;
+        chart.Visibility = address is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     // A box per lexicon: where it stands, and its stacked bar of types counted from the list on this machine.
     private void ShowLexiconLists(IReadOnlyDictionary<string, IReadOnlyDictionary<string, long>>? deployed)
     {
@@ -71,6 +79,7 @@ public sealed partial class MainWindow
             ShowMostTypes(_tableMostTypes ?? _lexiconCounts!.Value.MostTypes);
         }
         LexiconCombinedChart.Parts = LexiconCounts.Combine(parts);
+        ShowPanelOrChart(LexiconCombinedPanel, LexiconCombinedChart, GrafanaPanelAddress.For(GetGrafanaEndpoint(), GrafanaPanelAddress.WordsDashboard, GrafanaPanelAddress.WordsTotalPanel));
         LexiconSourcesItems.ItemsSource = sources.Select((source, index) =>
         {
             var standing = LexiconTagging.Standing(source.Rows, Held(source));
@@ -86,10 +95,8 @@ public sealed partial class MainWindow
                 Running = running.Step,
                 Progress = running.Progress ?? string.Empty,
                 Failed = _failedLexicons.Contains(source.Key),
-                // Universal Dependencies alone, as the first piece Grafana draws: eve-documentation/DECISIONS.md#decision-dashboards-are-grafana-files-deploy-all-publishes
-                PanelAddress = source.Key == LexiconSources.Treebank
-                    ? GrafanaPanelAddress.For(GetGrafanaEndpoint(), GrafanaPanelAddress.WordsDashboard, GrafanaPanelAddress.UniversalDependenciesPanel)
-                    : null
+                // Grafana draws each lexicon's bar where Deploy All recorded it: eve-documentation/DECISIONS.md#decision-dashboards-are-grafana-files-deploy-all-publishes
+                PanelAddress = GrafanaPanelAddress.ForLexicon(GetGrafanaEndpoint(), source.Key)
             };
             _lexiconViews[source.Key] = view;
             return view;
@@ -636,7 +643,7 @@ public sealed class LexiconSourceView(LexiconSource source, IReadOnlyList<TypeCo
     public string Name => source.Name;
     public string Tip => TipOf(source);
     public IReadOnlyList<TypeCount> Parts => parts;
-    public Visibility CountsVisibility => parts.Count > 0 || PanelAddress is not null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CountsVisibility => parts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     // Where Grafana draws this lexicon's types, in place of the app's own bar, when Deploy All has published it.
     public string? PanelAddress { get; init; }
