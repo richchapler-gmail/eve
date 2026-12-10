@@ -605,8 +605,10 @@ public static class DataFactoryPipelinePublication
         writer.WriteEndObject();
     }
 
+    // A Logs write and the fold's replace of Silver are throttled by the cluster's one ingestion slot when another write holds it, and both are whole
+    // or nothing, so each tries again a little later.
     private static int RetryFor(string command)
-        => command.Contains(EveTables.Logs, StringComparison.Ordinal) ? LogWriteRetryCount : 0;
+        => command.Contains(EveTables.Logs, StringComparison.Ordinal) || command == ChunkFolding.Command ? LogWriteRetryCount : 0;
 
     // ---- reading a definition back ------------------------------------------------------------------
 

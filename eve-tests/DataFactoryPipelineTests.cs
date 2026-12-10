@@ -422,6 +422,9 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(1, document.RootElement.GetProperty("properties").GetProperty("concurrency").GetInt32());
         Assert.Equal($".set-or-replace SilverChunks <| {ChunkFolding.FunctionName}()",
             document.RootElement.GetProperty("properties").GetProperty("activities")[0].GetProperty("typeProperties").GetProperty("command").GetString());
+        // Throttled when another write holds the cluster's one ingestion slot, so the fold tries again rather than failing the run.
+        Assert.Equal(DataFactoryPipelinePublication.LogWriteRetryCount,
+            document.RootElement.GetProperty("properties").GetProperty("activities")[0].GetProperty("policy").GetProperty("retry").GetInt32());
         Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkFolding.Body));
     }
 

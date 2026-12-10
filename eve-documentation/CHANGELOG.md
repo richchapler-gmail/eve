@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1852 · The fold tries again when Data Explorer is busy
+
+Follows 1.2026.1209.1834. With the read capped, the 6:51 PM deploy's fold no longer ran out of memory; it was throttled instead, 429 on the cluster's one ingestion slot, which a trial's history load held at the time. The fold's command now retries three times, thirty seconds apart, as a Logs write already does; a refused replace changes nothing, so trying again is safe (Data/DataFactoryPipelinePublication.RetryFor). BACKLOG gains two of the owner's asks: deploy and test incrementally, and the Transcript legend in a box. Not built or run here; one assertion added.
+Substrate: Azure and Data Explorer unchanged; code about +3 lines.
+
 ### 2026-12-09 · Build 1.2026.1209.1834 · The hourly fold reads at most 500 chunks a run
 
 Follows 1.2026.1209.1821 on the same branch. Every Deploy All since 4:25 PM ended INCOMPLETE because the fold pipeline's one run read every Bronze chunk not yet folded, all of them while Silver was empty, and compared each with every other until Data Explorer refused with LowMemoryCondition. fold_chunks now reads at most ChunkFolding.MostReadPerRun, 500, of the oldest unfolded chunks, found on ingestion times before any vector is carried, an ingestion batch never split, and the rest wait for the next hour (Data/ChunkFolding; DECISIONS' platform-a-self-join-carrying-whole-vectors-runs-data-explorer-out-of-memory). Not built or run here; tests unchanged.
