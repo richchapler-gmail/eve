@@ -110,7 +110,6 @@ public sealed partial class MainWindow
     private void ShowGeoNamesBox(IReadOnlyList<TypeCount> counts)
     {
         GeoNamesCountsChart.Parts = counts;
-        ShowPanelOrChart(GeoNamesCountsPanel, GeoNamesCountsChart, GrafanaPanelAddress.For(GetGrafanaEndpoint(), GrafanaPanelAddress.LocationsDashboard, GrafanaPanelAddress.GeoNamesPanel));
         GeoNamesCountsBorder.Visibility = counts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _geoNamesImported = counts.Count > 0;
         ShowGeoNamesBadge();

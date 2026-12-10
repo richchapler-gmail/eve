@@ -1,6 +1,6 @@
 namespace maas.Data;
 
-// The charts' one set of colours, as numbers both the app's charts and the Grafana house style read, so a type is the same colour in both.
+// The charts' one set of colours, as numbers, so a type is the same colour on every chart.
 public static class ChartHues
 {
     public static readonly uint[] Hues = [0x4E79A7, 0xF28E2B, 0x59A14F, 0xE15759, 0x76B7B2, 0xEDC948, 0xB07AA1, 0xFF9DA7, 0x9C755F, 0xBAB0AC];
