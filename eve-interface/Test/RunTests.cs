@@ -271,7 +271,8 @@ public static class TestProgress
     public static string Line(string stage, int done, int expected, TimeSpan elapsed)
     {
         string what = done == 0 ? (stage.Length == 0 ? "Starting" : stage)
-            : expected > 0 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Testing {done:N0} of about {expected:N0}")
+            // The last run's count is only a guess at this one's, so once this run passes it the count stands alone.
+            : expected >= done ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Testing {done:N0} of about {expected:N0}")
             : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Testing {done:N0} so far");
         return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{what}: elapsed {(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}s");
     }

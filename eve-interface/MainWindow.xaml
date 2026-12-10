@@ -1374,14 +1374,15 @@
                     </Border>
                 </Grid>
             <!-- What it cost: the totals come first, then any status, then one section at a time chosen from the bar. -->
-            <Grid x:Name="CostPanel" Padding="12" RowSpacing="10" Background="White"
-                  RequestedTheme="Light" Visibility="Collapsed">
+            <!-- The page scrolls, so the vendor table keeps its rows and Prices sits whole beneath it. -->
+            <ScrollViewer x:Name="CostPanel" Background="White" RequestedTheme="Light" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+            <Grid Padding="12" RowSpacing="10">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
@@ -1581,6 +1582,7 @@
                     </ItemsControl>
                 </StackPanel>
             </Grid>
+            </ScrollViewer>
 
             <!-- RequestedTheme is load-bearing here for the same reason as on the Logs panel: the panel is white whatever the system theme, and dark-theme control fills vanish on it. -->
             <!-- The toolbar strip is #F2F2F2 rather than white so light-theme control fills do not wash out. -->
