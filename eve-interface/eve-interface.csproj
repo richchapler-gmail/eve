@@ -162,10 +162,11 @@
   </PropertyGroup>
   <!--
     What's new: the subjects of the commits since the manifest's previous build, written by git when the app is built, so the owner tries only
-    this build's changes. A machine without git builds with none. Exec runs a batch file, where a lone percent sign is eaten, so it is doubled.
+    this build's changes. A machine without git builds with none. Exec runs a batch file, where a lone percent sign is eaten, so it is doubled, except inside for's
+    quoted command, which keeps both, so that command uses no percent sign.
   -->
   <Target Name="WriteWhatsNew" BeforeTargets="BeforeBuild">
-    <Exec Command="for /f %25%25c in ('git log -n 1 --skip 1 --format=%25%25H -- Package.appxmanifest') do @git log --no-merges --format=%25%25s %25%25c..HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+    <Exec Command="for /f %25%25c in ('git log -n 1 --skip 1 --pretty=oneline -- Package.appxmanifest') do @git log --no-merges --format=%25%25s %25%25c..HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
           IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" EchoOff="true" StandardOutputImportance="low" StandardErrorImportance="low">
       <Output TaskParameter="ConsoleOutput" ItemName="WhatsNewLine" />
       <Output TaskParameter="ExitCode" PropertyName="WhatsNewExitCode" />

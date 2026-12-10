@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.801 · What's New's git command fixed
+
+Follows 750 on the same branch, after the owner's What's New read "fatal: bad revision '%H'": inside for's quoted command the batch file keeps a doubled percent sign, so git was handed %%H and printed it as text; the command now asks git for its one-line form, which needs no percent sign (eve-interface.csproj), and a line of git's own complaint is never listed as a change (BuildNumber.WhatsNew). Not built or run here; tests 1 row added, 3,044.
+Substrate: unchanged.
+
 ### 2026-12-10 · Build 1.2026.1210.750 · What's New lists only its own build
 
 Follows #98, merged on the owner's word. A defect the owner found: What's New for 737 listed 710's and older work, since it took the newest 30 commits; it now takes the commits since the manifest's previous build, git's log from the second-newest commit that touched Package.appxmanifest to HEAD (eve-interface.csproj, WriteWhatsNew). The item leaves BACKLOG. Not built or run here; tests unchanged.
