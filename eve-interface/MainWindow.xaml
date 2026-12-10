@@ -20,6 +20,14 @@
                     </TextBlock>
                 </Border>
             </DataTemplate>
+            <!-- A named value in the standard pill, its name bold, such as what the turn recorded of how it ran. -->
+            <DataTemplate x:Key="HeaderedPillTemplate">
+                <Border Style="{StaticResource PillBorderStyle}">
+                    <TextBlock FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="Black" TextWrapping="NoWrap" IsTextSelectionEnabled="True">
+                        <Run Text="{Binding Header}" FontWeight="SemiBold" /><Run Text=": " /><Run Text="{Binding Value}" />
+                    </TextBlock>
+                </Border>
+            </DataTemplate>
             <!-- A line of text in the standard pill, an instruction packed or a summary's fact, cut at the pill's edge and whole on hover. -->
             <DataTemplate x:Key="InstructionPillTemplate">
                 <Border Style="{StaticResource PillBorderStyle}" ToolTipService.ToolTip="{Binding}">
@@ -1841,8 +1849,10 @@
 
                                 <!-- Under the sections, with no rule: what else the turn recorded, then the entity glyphs' legend, once for the turn. -->
                                 <StackPanel Grid.Row="2" Spacing="6">
-                                        <TextBlock Visibility="{Binding FooterPartsVisibility}" local:HeaderedText.Parts="{Binding FooterParts}" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="{StaticResource BoxDetailBrush}"
-                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                        <!-- What else the turn recorded, a pill each, its name bold, lined up with the white boxes as the Legend is. -->
+                                        <ItemsControl Visibility="{Binding FooterPartsVisibility}" ItemsSource="{Binding FooterParts}" ItemTemplate="{StaticResource HeaderedPillTemplate}" Margin="120,0,0,0">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel ColumnGap="4" RowGap="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        </ItemsControl>
                                         <!-- A light blue box headed Legend, so the key reads as a key and not as words left at the end of the turn; its left edge is the
                                              white boxes', past the 112 of the names' column and the 8 between. -->
                                         <Border Background="{StaticResource CalloutBrush}" BorderBrush="{StaticResource CalloutBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,6" HorizontalAlignment="Left" Margin="120,0,0,0">
@@ -2753,26 +2763,10 @@
 
             <!-- Model-authored detail is drawn natively and the browser is only handed ids, labels and type names: eve-documentation/DECISIONS.md#decision-the-graph-view-receives-data-never-markup. -->
             <!-- Every state that is not a graph with nodes is drawn by GraphOverlay in front of the WebView, because the render-unavailable evaluation has no WebView to report in. -->
-            <!-- DASHBOARD. eve's Data Explorer dashboard, shown as Data Explorer draws it; its address is asked for once and kept on this machine. -->
-            <Grid x:Name="DashboardPanel" Padding="12" Background="White" RequestedTheme="Light" RowSpacing="8" Visibility="Collapsed">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="DashboardAddressTextBox" PlaceholderText="The dashboard's address, from https://dataexplorer.azure.com/dashboards/" FontSize="{StaticResource BodyFontSize}" />
-                    <Button Grid.Column="1" x:Name="DashboardOpenButton" Content="Open" Click="DashboardOpenButton_Click" />
-                </Grid>
-                <Grid Grid.Row="1">
-                    <!-- A plain host: the WebView2 is constructed in code once its runtime is confirmed, as the Graph page's is. -->
-                    <Grid x:Name="DashboardWebViewHost" />
-                    <TextBlock x:Name="DashboardHintTextBlock" FontSize="{StaticResource BodyFontSize}" Foreground="Black" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Text="Import eve-dashboard.json in Data Explorer: Dashboards, New dashboard, Import dashboard from file. Then paste the address it opens on above and press Open." />
-                </Grid>
+            <!-- DASHBOARD. eve's Data Explorer dashboard, shown as Data Explorer draws it: the last dashboard opened here, or Data Explorer's list of them. -->
+            <Grid x:Name="DashboardPanel" Padding="12" Background="White" RequestedTheme="Light" Visibility="Collapsed">
+                <!-- A plain host: the WebView2 is constructed in code once its runtime is confirmed, as the Graph page's is. -->
+                <Grid x:Name="DashboardWebViewHost" />
             </Grid>
             <Grid x:Name="GraphPanel" Background="#0B1622" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
