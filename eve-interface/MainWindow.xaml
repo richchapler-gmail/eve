@@ -1693,7 +1693,7 @@
                                         </Grid>
                                     </Border>
                                     <!-- The nouns and places found in the prompt, a pill each, with whether its vector was cached, made for this turn, or missing. -->
-                                    <TextBlock Grid.Row="1" Text="└ Nouns and Places" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The nouns and places found in the text above, each with whether its vector was already cached, embedded for this turn, or missing" />
+                                    <TextBlock Grid.Row="1" Text="└ Words and Locations" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The words and locations found in the text above, each with whether its vector was already cached, embedded for this turn, or missing" />
                                     <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding PromptEntitiesText}">
                                         <Grid>
                                             <ScrollViewer Visibility="{Binding PromptEntitiesVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
@@ -1801,7 +1801,7 @@
                                         </Grid>
                                     </Border>
                                     <!-- The nouns and places found in the response, a pill each, with whether its vector was cached, made for this turn, or missing. -->
-                                    <TextBlock Grid.Row="7" Text="└ Nouns and Places" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The nouns and places found in the text above, each with whether its vector was already cached, embedded for this turn, or missing" />
+                                    <TextBlock Grid.Row="7" Text="└ Words and Locations" Style="{StaticResource TranscriptSubLabelStyle}" ToolTipService.ToolTip="The words and locations found in the text above, each with whether its vector was already cached, embedded for this turn, or missing" />
                                     <Border Grid.Row="7" Grid.Column="1" Style="{StaticResource TranscriptValueFrameStyle}" controls:OverlayOnPress.Text="{Binding ResponseEntitiesText}">
                                         <Grid>
                                             <ScrollViewer Visibility="{Binding ResponseEntitiesVisibility}" Style="{StaticResource TranscriptTallBoxScrollStyle}">
