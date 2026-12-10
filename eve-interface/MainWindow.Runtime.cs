@@ -407,6 +407,10 @@ public sealed partial class MainWindow
     private string? GetKustoQueryUri()
         => GetOverride("dataExplorerQueryUri") ?? GetDeployedValue(LoadLatestDeployResult(), "dataExplorerQueryUri");
 
+    // Managed Grafana's address, as the Dashboards row recorded it.
+    private string? GetGrafanaEndpoint()
+        => GetOverride(GrafanaPanelAddress.EndpointKey) ?? GetDeployedValue(LoadLatestDeployResult(), GrafanaPanelAddress.EndpointKey);
+
     private string GetKustoDatabase()
         => GetOverride("dataExplorerDatabase")
             ?? GetDeployedValue(LoadLatestDeployResult(), "dataExplorerDatabase")

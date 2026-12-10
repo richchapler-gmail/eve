@@ -383,4 +383,41 @@ public sealed class ManifestReasonTokenTests
         Assert.True(GrafanaDashboardFiles.DataSourceIsCurrent(body.ToJsonString(), "https://example.westus3.kusto.windows.net", "exampledatabase"));
         Assert.False(GrafanaDashboardFiles.DataSourceIsCurrent(body.ToJsonString(), "https://other.westus3.kusto.windows.net", "exampledatabase"));
     }
+
+    // A page shows a Grafana panel alone, in the light theme, only where Deploy All recorded a Grafana address; otherwise it draws the piece itself.
+    [Theory]
+    [InlineData("https://example-abc.wus3.grafana.azure.com/", "https://example-abc.wus3.grafana.azure.com/d-solo/maas-words/panel?orgId=1&panelId=6&theme=light")] // the recorded address
+    [InlineData(null, null)]                                       // no Grafana recorded yet
+    [InlineData("http://example-abc.wus3.grafana.azure.com", null)] // not https
+    public void AGrafanaPanelIsShownOnlyWhereGrafanaWasRecorded(string? endpoint, string? expected)
+        => Assert.Equal(expected, maas.Data.GrafanaPanelAddress.For(endpoint, maas.Data.GrafanaPanelAddress.WordsDashboard, maas.Data.GrafanaPanelAddress.UniversalDependenciesPanel));
+
+    // Every panel takes eve's one chart look as it is published: a parts bar becomes the ECharts panel drawn in ChartHues' colours, and a
+    // panel naming no kind keeps its own type, framed out all the same.
+    [Theory]
+    [InlineData("""{"type":"barchart","maasStyle":"parts-bar","labelField":"Type","valueField":"Words"}""", GrafanaStyle.EChartsPanel)] // a parts bar
+    [InlineData("""{"type":"table"}""", "table")]                                                                                        // no kind named
+    public void EveryPanelTakesTheHouseStyle(string panelJson, string expectedType)
+    {
+        var panel = GrafanaStyle.Apply(System.Text.Json.Nodes.JsonNode.Parse(panelJson)!.AsObject());
+
+        Assert.Equal(expectedType, panel["type"]!.GetValue<string>());
+        Assert.True(panel["transparent"]!.GetValue<bool>());
+        Assert.Null(panel[GrafanaStyle.KindProperty]);
+        if (expectedType == GrafanaStyle.EChartsPanel)
+            Assert.All(ChartHues.Hues.Select((_, index) => ChartHues.Hex(index)), hex => Assert.Contains(hex, panel["options"]!["getOption"]!.GetValue<string>(), StringComparison.Ordinal));
+    }
+
+    // A kind the style does not draw is refused at publish, rather than shown as an empty panel.
+    [Fact]
+    public void AnUnknownPanelKindIsRefused()
+        => Assert.Throws<InvalidOperationException>(() => GrafanaStyle.Apply(System.Text.Json.Nodes.JsonNode.Parse("""{"maasStyle":"pie"}""")!.AsObject()));
+
+    // The instance is checked for the plugin the house style draws with, since a template that adds it changes no setting the probe reads.
+    [Theory]
+    [InlineData("""{"properties":{"grafanaPlugins":{"volkovlabs-echarts-panel":{}}}}""", true)] // installed
+    [InlineData("""{"properties":{"grafanaPlugins":{}}}""", false)]                              // none installed
+    [InlineData("""{"properties":{}}""", false)]                                                 // an instance from before plugins were listed
+    public void TheInstanceHoldsTheHouseStylesPlugin(string body, bool held)
+        => Assert.Equal(held, DeployManagedGrafana.HoldsPlugin(body, GrafanaStyle.EChartsPanel));
 }

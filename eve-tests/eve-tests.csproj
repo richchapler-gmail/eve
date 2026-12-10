@@ -399,7 +399,7 @@
     <Compile Include="..\eve-interface\Data\ConvertBrown.cs" Link="Deploy\ConvertBrown.cs" />
     <Compile Include="..\eve-interface\Import\IngestInBulk.cs" Link="Import\IngestInBulk.cs" />
     <Compile Include="..\eve-interface\Data\LexiconDefinitions.cs" Link="Deploy\LexiconDefinitions.cs" />
-    <Compile Include="..\eve-interface\Data\DashboardAddress.cs" Link="Providers\DashboardAddress.cs" />
+    <Compile Include="..\eve-interface\Data\GrafanaPanelAddress.cs" Link="Providers\GrafanaPanelAddress.cs" />
     <Compile Include="..\eve-interface\Data\LexiconReadProgress.cs" Link="Deploy\LexiconReadProgress.cs" />
     <Compile Include="..\eve-interface\Data\FollowDataExplorerOperation.cs" Link="Import\FollowDataExplorerOperation.cs" />
     <Compile Include="..\eve-interface\Data\UploadToIngestionStorage.cs" Link="Import\UploadToIngestionStorage.cs" />
@@ -417,6 +417,8 @@
     <Compile Include="..\eve-interface\Deploy\RoleAssignmentGrantee.cs" Link="Deploy\RoleAssignmentGrantee.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployManagedGrafana.cs" Link="Deploy\DeployManagedGrafana.cs" />
     <Compile Include="..\eve-interface\Deploy\GrafanaDashboardFiles.cs" Link="Deploy\GrafanaDashboardFiles.cs" />
+    <Compile Include="..\eve-interface\Deploy\GrafanaStyle.cs" Link="Deploy\GrafanaStyle.cs" />
+    <Compile Include="..\eve-interface\Data\ChartHues.cs" Link="Deploy\ChartHues.cs" />
     <Compile Include="..\eve-interface\Deploy\RoleAssignmentPlanes.cs" Link="Deploy\RoleAssignmentPlanes.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployDependencyNames.cs" Link="Deploy\DeployDependencyNames.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployRowDisplay.cs" Link="Deploy\DeployRowDisplay.cs" />

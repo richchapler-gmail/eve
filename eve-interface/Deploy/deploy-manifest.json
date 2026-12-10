@@ -432,7 +432,7 @@
       "id": "azure-managed-grafana",
       "name": "{permanentPrefix}grafana",
       "type": "Microsoft.Dashboard/grafana",
-      "apiVersion": "2023-09-01",
+      "apiVersion": "2025-08-01",
       "lifetime": "permanent",
       "costTieOff": "shared",
       "$comment": [

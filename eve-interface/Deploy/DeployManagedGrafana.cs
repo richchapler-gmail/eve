@@ -13,7 +13,7 @@ namespace maas.Deploy;
 public sealed class DeployManagedGrafana : IDeployStep
 {
     public const string StepId = "azure-managed-grafana";
-    public const string ApiVersion = "2023-09-01";
+    public const string ApiVersion = "2025-08-01";
 
     private const string TemplateResource = "eve.Deploy.azure-managed-grafana.json";
 
@@ -60,6 +60,9 @@ public sealed class DeployManagedGrafana : IDeployStep
             if (verdict.Outcome != PermanentResourceOutcome.PresentAndCorrect)
                 return DeployStepPresence.Differs($"{GrafanaName(context)}: {verdict.Describe()}").Showing([.. evidence]);
 
+            if (!HoldsPlugin(body, GrafanaStyle.EChartsPanel))
+                return DeployStepPresence.Differs($"{GrafanaName(context)} lacks the {GrafanaStyle.EChartsPanel} plugin the house style draws with").Showing([.. evidence]);
+
             return DeployStepPresence.Exists($"{GrafanaName(context)} at {EndpointIn(body) ?? "an endpoint not yet listed"}").Showing([.. evidence]);
         });
 
@@ -72,6 +75,16 @@ public sealed class DeployManagedGrafana : IDeployStep
             && endpoint.GetString() is { Length: > 0 } address
                 ? address.TrimEnd('/')
                 : null;
+    }
+
+    // Whether the instance lists a plugin among those it installed.
+    public static bool HoldsPlugin(string body, string pluginId)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(body);
+        return document.RootElement.TryGetProperty("properties", out var properties)
+            && properties.TryGetProperty("grafanaPlugins", out var plugins)
+            && plugins.ValueKind == System.Text.Json.JsonValueKind.Object
+            && plugins.TryGetProperty(pluginId, out _);
     }
 
     public static Dictionary<string, string> TemplateParameters(DeployContext context) => new()

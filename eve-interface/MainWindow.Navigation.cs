@@ -230,7 +230,6 @@ public sealed partial class MainWindow
         (AppTab.Logs, LogsPanel, LogsTabTextBlock, LogsTabHighlight),
         (AppTab.Cache, CachePanel, CacheTabTextBlock, CacheTabHighlight),
         (AppTab.Chunks, ChunksPanel, ChunksTabTextBlock, ChunksTabHighlight),
-        (AppTab.Dashboard, DashboardPanel, DashboardTabTextBlock, DashboardTabHighlight),
         // Configure's three groups share its page, each shown by ShowConfigureGroup.
         (AppTab.ConfigureModels, ConfigurePanel, ConfigureModelsTabTextBlock, ConfigureModelsTabHighlight),
         (AppTab.ConfigureChannels, ConfigurePanel, ConfigureChannelsTabTextBlock, ConfigureChannelsTabHighlight),
