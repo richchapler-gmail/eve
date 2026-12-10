@@ -1,12 +1,13 @@
 {
   "version": "2.0",
+  "functionTimeout": "02:00:00",
   "extensions": {
     "http": {
       "routePrefix": "api"
     },
     "eventHubs": {
       "initialOffsetOptions": {
-        "type": "fromEnd"
+        "type": "fromStart"
       }
     }
   }

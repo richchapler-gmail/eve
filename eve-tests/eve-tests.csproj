@@ -394,6 +394,12 @@
     <Compile Include="..\eve-interface\Data\ConvertWiktionary.cs" Link="Deploy\ConvertWiktionary.cs" />
     <Compile Include="..\eve-interface\Data\ConvertBrown.cs" Link="Deploy\ConvertBrown.cs" />
     <Compile Include="..\eve-interface\Import\IngestInBulk.cs" Link="Import\IngestInBulk.cs" />
+    <Compile Include="..\eve-interface\Data\LexiconDefinitions.cs" Link="Deploy\LexiconDefinitions.cs" />
+    <Compile Include="..\eve-interface\Data\LexiconReadProgress.cs" Link="Deploy\LexiconReadProgress.cs" />
+    <Compile Include="..\eve-interface\Data\FollowDataExplorerOperation.cs" Link="Import\FollowDataExplorerOperation.cs" />
+    <Compile Include="..\eve-interface\Data\UploadToIngestionStorage.cs" Link="Import\UploadToIngestionStorage.cs" />
+    <Compile Include="..\eve-functions\Functions\CheckAdmin.cs" Link="Functions\Functions\CheckAdmin.cs" />
+    <Compile Include="..\eve-functions\Functions\LoadLexicon.cs" Link="Functions\Functions\LoadLexicon.cs" />
     <Compile Include="..\eve-interface\Data\BulkIngestCommands.cs" Link="Deploy\BulkIngestCommands.cs" />
     <Compile Include="..\eve-interface\Deploy\EmbeddingFunction.cs" Link="Deploy\EmbeddingFunction.cs" />
     <Compile Include="..\eve-interface\Deploy\TranscriptsVectorEncoding.cs" Link="Deploy\TranscriptsVectorEncoding.cs" />

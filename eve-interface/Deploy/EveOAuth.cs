@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security;
@@ -17,6 +17,16 @@ public static class EveOAuth
     // Secret named values the policies read; made once by the deploy and never rewritten, since a new key signs everyone out.
     public static string SigningKeyName(DeployContext context) => $"{context.PermanentPrefix}-oauth-signing-key";
     public static string BlockedName(DeployContext context) => $"{context.PermanentPrefix}-oauth-blocked";
+
+    // Who may load a lexicon through the MCP tools: object ids, comma-separated, seeded with whoever first deployed it and the owner's to edit in the portal.
+    public static string AdminsName(DeployContext context) => $"{context.PermanentPrefix}-oauth-admins";
+
+    // "true" for a person on the admins list and "false" for anyone else, read from the token the gateway checked.
+    public static string AdminExpression(DeployContext context, string tokenVariable)
+        => Expression(Multi(
+                $"string person = ((Jwt)context.Variables[{Quote(tokenVariable)}]).Claims.GetValueOrDefault(\"oid\", \"\");",
+                $"foreach (string admin in \"{{{{{AdminsName(context)}}}}}\".Split(',')) {{ if (person.Length > 0 && admin.Trim() == person) {{ return \"true\"; }} }}",
+                "return \"false\";"));
 
     // A comma list of object ids refused a token and refused at the door; "none" while nobody is.
     public const string NobodyBlocked = "none";

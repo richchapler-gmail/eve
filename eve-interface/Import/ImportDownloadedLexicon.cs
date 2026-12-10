@@ -12,16 +12,15 @@ namespace maas.Import;
 // does not carry it; through staging, so fnParse never reads half a list.
 public static class ImportDownloadedLexicon
 {
-    public static string Table(string key) => key == LexiconSources.Brown ? EveTables.LexiconBrown : EveTables.LexiconWiktionary;
+    private static LexiconDefinition Definition(string key) => LexiconDefinitions.Find(key) ?? LexiconDefinitions.Wiktionary;
 
-    public static string StagingTable(string key) => Table(key) + "_Staged";
+    public static string Table(string key) => Definition(key).Table;
 
-    public static string IngestCommand(string key, string fileAddress)
-        => BulkIngestCommands.IngestFromUrl(StagingTable(key), fileAddress, "multijson",
-            [new("Word", Path: "$.Word"), new("Tag", Path: "$.Tag"), new("Count", Path: "$.Count")]);
+    public static string StagingTable(string key) => Definition(key).StagingTable;
 
-    public static string PublishCommand(string key)
-        => $".set-or-replace async {Table(key)} <| {StagingTable(key)} | project Word, Tag, Count";
+    public static string IngestCommand(string key, string fileAddress) => LexiconDefinitions.IngestCommand(Definition(key), fileAddress);
+
+    public static string PublishCommand(string key) => LexiconDefinitions.PublishCommand(Definition(key));
 
     public static async Task<string> RunAsync(string key, DataExplorerClient kusto, DataExplorerClient ingestion, string root, IDeployStepLog log, CancellationToken cancellationToken)
     {

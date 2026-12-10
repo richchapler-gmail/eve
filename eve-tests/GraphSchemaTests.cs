@@ -702,6 +702,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string metadata = DeployApiManagementMcpServer.ProtectedResourcePolicy(context);
 
         Assert.True(DeployApiManagementMcpServer.PolicyCallsAsTheGateway(rest));
+        Assert.True(DeployApiManagementMcpServer.PolicyNamesAdmins(rest, context));
+        Assert.False(DeployApiManagementMcpServer.PolicyNamesAdmins(server, context));
         Assert.True(DeployApiManagementMcpServer.PolicyRequiresSignIn(server));
         Assert.False(DeployApiManagementMcpServer.PolicyRequiresSignIn(rest));
         string[] signIn =
@@ -725,6 +727,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(DeployApiManagementMcpServer.PolicyShowsPlainOutput(rest));
         Assert.False(DeployApiManagementMcpServer.PolicyShowsPlainOutput(rest.Replace(DeployApiManagementMcpServer.PlainOutputPolicy, string.Empty, StringComparison.Ordinal)));
     }
+
+    // The admins list starts as whoever first deploys the gateway, or as no one, since a named value cannot be empty.
+    [Theory]
+    [InlineData(" 4c2b6e1a ", "4c2b6e1a")] // the signed-in person, trimmed
+    [InlineData(null, "none")]            // no one signed in
+    public void TheAdminsListStartsAsWhoeverDeploysIt(string? signedIn, string expected)
+        => Assert.Equal(expected, DeployApiManagementMcpServer.FirstAdmins(signedIn));
+
+    // The three lexicon tools are offered on MCP beside the rest, each under the name of the function behind it.
+    [Fact]
+    public void TheLexiconToolsAreOfferedUnderTheirFunctionsNames()
+        => Assert.Equal(
+            new[] { maas.Functions.LoadLexicon.DownloadFunctionName, maas.Functions.LoadLexicon.StageFunctionName, maas.Functions.LoadLexicon.ImportFunctionName },
+            DeployApiManagementMcpServer.ToolNames.Where(name => DeployApiManagementMcpServer.LexiconToolNames.Contains(name)));
 
     private const string UsersGroupId = "00000000-0000-0000-0000-0000000000aa";
 
@@ -1176,13 +1192,115 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [Fact]
     public void DownloadFetchesTheSourceTheBuildsListsCameFrom()
     {
-        var wordNet = new WordListData("Open English WordNet 9b6aca7 (2026-11-13)", "https://github.com/globalwordnet/english-wordnet/tree/9b6aca775ae1", "l", "t", []);
-
-        Assert.Equal(27, DownloadLexicon.WordNetFiles.Count);
-        Assert.Equal("https://raw.githubusercontent.com/globalwordnet/english-wordnet/9b6aca775ae1/src/yaml/entries-t.yaml",
-            DownloadLexicon.FileUrl(LexiconSources.WordNet, "entries-t.yaml", wordNet));
+        Assert.Equal(27, LexiconDefinitions.WordNet.Files.Count);
+        Assert.EndsWith(LexiconDefinitions.WordNetCommit, WordListPublication.ReadEmbeddedWordNet().SourceUrl, StringComparison.Ordinal);
+        Assert.Equal($"https://raw.githubusercontent.com/globalwordnet/english-wordnet/{LexiconDefinitions.WordNetCommit}/src/yaml/entries-t.yaml",
+            LexiconDefinitions.WordNet.Files.Single(file => file.Name == "entries-t.yaml").Url);
         Assert.Equal("https://raw.githubusercontent.com/UniversalDependencies/UD_English-EWT/r2.18/en_ewt-ud-dev.conllu",
-            DownloadLexicon.FileUrl(LexiconSources.Treebank, "en_ewt-ud-dev.conllu", wordNet));
+            LexiconDefinitions.Treebank.Files.Single(file => file.Name == "en_ewt-ud-dev.conllu").Url);
+    }
+
+    // A lexicon is named by key alone, in any case, and a name not listed finds nothing, so a tool can fetch only what is listed.
+    [Theory]
+    [InlineData("Wiktionary", "Wiktionary")] // as listed
+    [InlineData(" wordnet ", "WordNet")]     // another case, with spaces
+    [InlineData("https://example.com/x", null)] // an address, never followed
+    [InlineData(null, null)]                 // nothing named
+    public void ALexiconIsFoundByItsKeyAlone(string? named, string? found)
+        => Assert.Equal(found, LexiconDefinitions.Find(named)?.Key);
+
+    // Every lexicon is fetched over https from a pinned source into its own table, through a staging table beside it.
+    [Fact]
+    public void EveryLexiconHasPinnedFilesAndItsOwnTables()
+    {
+        Assert.Equal(LexiconSources.Keys, LexiconDefinitions.All.Select(definition => definition.Key));
+        Assert.All(LexiconDefinitions.All, definition =>
+        {
+            Assert.NotEmpty(definition.Files);
+            Assert.All(definition.Files, file => Assert.StartsWith("https://", file.Url, StringComparison.Ordinal));
+            Assert.Equal(definition.Table + "_Staged", definition.StagingTable);
+        });
+        Assert.Equal(LexiconDefinitions.All.Count, LexiconDefinitions.All.Select(definition => definition.Table).Distinct().Count());
+    }
+
+    // A converter reads each file by name through whatever opens it, the desktop's folder or the function app's blobs alike.
+    [Fact]
+    public void ALexiconConvertsFromFilesOpenedByName()
+    {
+        Stream Open(string file) => new MemoryStream(System.Text.Encoding.UTF8.GetBytes(file == "en_ewt-ud-train.conllu" ? "1\tDogs\tdog\tNOUN\n" : string.Empty));
+
+        Assert.Equal(new PosTagEntry[] { new("dogs", "NOUN") }, LexiconDefinitions.Treebank.Convert(Open));
+    }
+
+    // A tool's call becomes a job for a listed lexicon only; anything else is refused before it is sent.
+    [Theory]
+    [InlineData("download", """{"lexicon":"brown","userId":"4c2b6e1a"}""", "Brown", "a listed lexicon, by any case")]
+    [InlineData("download", """{"lexicon":"https://example.com/big.gz"}""", null, "an address in place of a lexicon")]
+    [InlineData("download", "{}", null, "no lexicon named")]
+    [InlineData("delete", """{"lexicon":"Brown"}""", null, "a step that is not download, stage or import")]
+    public void ALexiconJobIsOnlyForAListedLexicon(string action, string body, string? lexicon, string equivalenceClass)
+    {
+        var parsed = System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject();
+        if (lexicon is null)
+            Assert.Throws<ArgumentException>(() => maas.Functions.LoadLexicon.Request(action, parsed));
+        else
+            Assert.True(maas.Functions.LoadLexicon.Request(action, parsed) == new maas.Functions.LexiconJob(action, lexicon, "4c2b6e1a"), equivalenceClass);
+    }
+
+    // A job survives the hub as sent, and a message that is not one reads as nothing.
+    [Fact]
+    public void ALexiconJobRoundTripsThroughTheHub()
+    {
+        var job = new maas.Functions.LexiconJob("stage", "Wiktionary", null);
+
+        Assert.Equal(job, maas.Functions.LoadLexicon.Parse(maas.Functions.LoadLexicon.Serialize(job)));
+        Assert.Null(maas.Functions.LoadLexicon.Parse("not json"));
+    }
+
+    // Download fetches only the files not yet kept, then converts and keeps the rows; a failing step is written to Logs, never thrown.
+    [Fact]
+    public async System.Threading.Tasks.Task ALexiconStepFetchesWhatIsMissingAndLogsWhatFails()
+    {
+        var store = new LexiconStoreDouble();
+        store.Files["treebank/en_ewt-ud-train.conllu"] = "1\tDogs\tdog\tNOUN\n";
+        var errors = new System.Collections.Generic.List<string>();
+        var load = new maas.Functions.LoadLexicon(store, (_, _) => System.Threading.Tasks.Task.CompletedTask,
+            (_, _) => throw new InvalidOperationException("refused"), (_, _) => throw new InvalidOperationException("refused"),
+            _ => System.Threading.Tasks.Task.FromResult(string.Empty), _ => { }, errors.Add);
+
+        await load.RunAsync(maas.Functions.LoadLexicon.Serialize(new("download", "Treebank", null)), System.Threading.CancellationToken.None);
+        await load.RunAsync(maas.Functions.LoadLexicon.Serialize(new("import", "Treebank", null)), System.Threading.CancellationToken.None);
+        await load.RunAsync("not json", System.Threading.CancellationToken.None);
+
+        Assert.Equal(new[] { "en_ewt-ud-dev.conllu", "en_ewt-ud-test.conllu" }, store.Fetched.Select(path => Path.GetFileName(path)));
+        Assert.Equal("""{"Word":"dogs","Tag":"NOUN","Count":1}""", store.Files["treebank/treebank-word-tags.jsonl"].Trim());
+        Assert.Equal(2, errors.Count); // import with nothing staged, and the message that names no step
+        Assert.Contains("stage_lexicon first", errors[0], StringComparison.Ordinal);
+    }
+
+    // A store held in memory, each fetched file empty, so a step's reading and writing can be watched.
+    private sealed class LexiconStoreDouble : maas.Functions.ILexiconStore
+    {
+        public System.Collections.Generic.Dictionary<string, string> Files { get; } = new();
+        public System.Collections.Generic.List<string> Fetched { get; } = new();
+
+        public System.Threading.Tasks.Task<bool> ExistsAsync(string path, System.Threading.CancellationToken cancellationToken)
+            => System.Threading.Tasks.Task.FromResult(Files.ContainsKey(path));
+
+        public System.Threading.Tasks.Task FetchAsync(string url, string path, System.Threading.CancellationToken cancellationToken)
+        {
+            Fetched.Add(path);
+            Files[path] = string.Empty;
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
+
+        public Stream OpenRead(string path) => new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Files[path]));
+
+        public System.Threading.Tasks.Task WriteLinesAsync(string path, System.Collections.Generic.IEnumerable<string> lines, System.Threading.CancellationToken cancellationToken)
+        {
+            Files[path] = string.Join("\n", lines);
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
     }
 
     // WordNet's list, as ConvertWordNet builds it: every entry and part, phrases and irregular forms such as "tomatoes" among them,

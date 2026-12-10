@@ -30,6 +30,9 @@ public sealed class TranscribeClient
     // The header the gateway sets to the signed-in person's name from the same token, escaped as a URI part so any name survives a header.
     public const string UserNameHeader = "Eve-User-Name";
 
+    // The header the gateway sets on every call, over anything the caller sent, to "true" only for a person on its admins list.
+    public const string AdminHeader = "Eve-Admin";
+
     // One small POST. Long enough for a cold worker, short enough that a wedged send does not outlive
     // the turn it describes.
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);

@@ -34,7 +34,8 @@ public static class AnswerHttpInvoke
         ILogger log,
         string functionName,
         Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool adminOnly = false)
     {
         string principal = request.Headers[CheckCaller.PrincipalHeader].ToString();
         using var source = AppLog.From(request.Headers[FunctionAppRoutes.SourceHeader].ToString());
@@ -46,10 +47,13 @@ public static class AnswerHttpInvoke
         string forwardedUser = request.Headers[TranscribeClient.UserHeader].ToString();
         string forwardedChannel = request.Headers[TranscribeClient.ChannelHeader].ToString();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var answer = await AnswerInvoke.RunNodeAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken)
-            .ConfigureAwait(false);
+        var answer = adminOnly
+            ? await AnswerInvoke.RunAdminAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, request.Headers[TranscribeClient.AdminHeader].ToString(), bodyText, work, cancellationToken)
+                .ConfigureAwait(false)
+            : await AnswerInvoke.RunNodeAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken)
+                .ConfigureAwait(false);
 
-        if (answer.StatusCode == 401)
+        if (answer.StatusCode is 401 or 403)
         {
             string? reason = answer.Envelope["errors"]?[0]?["message"]?.ToString();
             log.LogWarning("{Function} refused a caller: {Reason}", functionName, reason);
