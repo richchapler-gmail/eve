@@ -742,6 +742,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             new[] { maas.Functions.LoadLexicon.DownloadFunctionName, maas.Functions.LoadLexicon.StageFunctionName, maas.Functions.LoadLexicon.ImportFunctionName },
             DeployApiManagementMcpServer.ToolNames.Where(name => DeployApiManagementMcpServer.LexiconToolNames.Contains(name)));
 
+    // The three benchmark tools are offered on MCP beside the rest, each under the name of the function behind it.
+    [Fact]
+    public void TheBenchmarkToolsAreOfferedUnderTheirFunctionsNames()
+        => Assert.Equal(
+            new[] { maas.Functions.LoadBenchmark.DownloadFunctionName, maas.Functions.LoadBenchmark.ImportFunctionName, maas.Functions.LoadBenchmark.StageFunctionName },
+            DeployApiManagementMcpServer.ToolNames.Where(name => DeployApiManagementMcpServer.BenchmarkToolNames.Contains(name)));
+
     private const string UsersGroupId = "00000000-0000-0000-0000-0000000000aa";
 
     // Being in the tenant is not enough: both policies refuse a token whose groups claim lacks Eve Users, and a policy naming another group, or none, is a fault.
@@ -1261,7 +1268,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [Fact]
     public async System.Threading.Tasks.Task ALexiconStepFetchesWhatIsMissingAndLogsWhatFails()
     {
-        var store = new LexiconStoreDouble();
+        var store = new DownloadStoreDouble();
         store.Files["treebank/en_ewt-ud-train.conllu"] = "1\tDogs\tdog\tNOUN\n";
         var errors = new System.Collections.Generic.List<string>();
         var load = new maas.Functions.LoadLexicon(store, (_, _) => System.Threading.Tasks.Task.CompletedTask,
@@ -1278,8 +1285,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("stage_lexicon first", errors[0], StringComparison.Ordinal);
     }
 
-    // A store held in memory, each fetched file empty, so a step's reading and writing can be watched.
-    private sealed class LexiconStoreDouble : maas.Functions.ILexiconStore
+    // A store held in memory, each fetched file empty and every source silent on its version, so a kept file stays kept and a step's reading
+    // and writing can be watched.
+    private sealed class DownloadStoreDouble : maas.Functions.IDownloadStore
     {
         public System.Collections.Generic.Dictionary<string, string> Files { get; } = new();
         public System.Collections.Generic.List<string> Fetched { get; } = new();
@@ -1287,7 +1295,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         public System.Threading.Tasks.Task<bool> ExistsAsync(string path, System.Threading.CancellationToken cancellationToken)
             => System.Threading.Tasks.Task.FromResult(Files.ContainsKey(path));
 
-        public System.Threading.Tasks.Task FetchAsync(string url, string path, System.Threading.CancellationToken cancellationToken)
+        public System.Threading.Tasks.Task<ServedVersion> ReadServedAsync(string url, System.Threading.CancellationToken cancellationToken)
+            => System.Threading.Tasks.Task.FromResult(new ServedVersion(null, null));
+
+        public System.Threading.Tasks.Task<KeptVersion?> ReadKeptAsync(string path, System.Threading.CancellationToken cancellationToken)
+            => System.Threading.Tasks.Task.FromResult(Files.ContainsKey(path) ? new KeptVersion(DateTimeOffset.UnixEpoch, null) : null);
+
+        public System.Threading.Tasks.Task FetchAsync(string url, string path, string? tag, System.Threading.CancellationToken cancellationToken)
         {
             Fetched.Add(path);
             Files[path] = string.Empty;
@@ -1296,12 +1310,109 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         public Stream OpenRead(string path) => new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Files[path]));
 
+        public System.Threading.Tasks.Task<Stream> OpenWriteAsync(string path, System.Threading.CancellationToken cancellationToken)
+            => throw new NotSupportedException("no step tested here writes a file whole");
+
         public System.Threading.Tasks.Task WriteLinesAsync(string path, System.Collections.Generic.IEnumerable<string> lines, System.Threading.CancellationToken cancellationToken)
         {
             Files[path] = string.Join("\n", lines);
             return System.Threading.Tasks.Task.CompletedTask;
         }
     }
+
+    // A kept copy is fetched again only when its source says it changed: by tag where both carry one, by time otherwise, and never when the
+    // source says nothing.
+    [Theory]
+    [InlineData(null, null, false, null, true, "nothing kept")]
+    [InlineData("v2", null, true, "v1", true, "the source's tag moved on")]
+    [InlineData("v1", null, true, "v1", false, "the same tag")]
+    [InlineData(null, 5, true, null, true, "the source changed after the copy was kept")]
+    [InlineData(null, -5, true, null, false, "the source changed before the copy was kept")]
+    [InlineData("v1", null, true, null, true, "a copy kept before tags were recorded, from a source that gives only a tag")]
+    [InlineData(null, null, true, null, false, "a source that names neither tag nor time")]
+    public void AKeptDownloadIsFetchedAgainOnlyWhenItsSourceChanged(string? servedTag, int? servedMinutesAfterKept, bool kept, string? keptTag, bool fetch, string equivalenceClass)
+    {
+        var keptAt = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+        var served = new ServedVersion(servedTag, servedMinutesAfterKept is { } minutes ? keptAt.AddMinutes(minutes) : null);
+
+        Assert.True((DownloadFreshness.FetchReason(served, kept ? new KeptVersion(keptAt, keptTag) : null) is not null) == fetch, equivalenceClass);
+    }
+
+    // A lexicon whose sources have not changed is neither fetched nor converted again.
+    [Fact]
+    public async System.Threading.Tasks.Task ALexiconWhoseSourcesHaveNotChangedIsLeftAsItIs()
+    {
+        var store = new DownloadStoreDouble();
+        foreach (var file in LexiconDefinitions.Treebank.Files)
+            store.Files[$"treebank/{file.Name}"] = string.Empty;
+        store.Files["treebank/treebank-word-tags.jsonl"] = "kept";
+        var said = new System.Collections.Generic.List<string>();
+        var load = new maas.Functions.LoadLexicon(store, (_, _) => System.Threading.Tasks.Task.CompletedTask,
+            (_, _) => throw new InvalidOperationException("refused"), (_, _) => throw new InvalidOperationException("refused"),
+            _ => System.Threading.Tasks.Task.FromResult(string.Empty), said.Add, _ => { });
+
+        await load.RunAsync(maas.Functions.LoadLexicon.Serialize(new("download", "Treebank", null)), System.Threading.CancellationToken.None);
+
+        Assert.Empty(store.Fetched);
+        Assert.Equal("kept", store.Files["treebank/treebank-word-tags.jsonl"]);
+        Assert.Contains(said, line => line.Contains("is current", StringComparison.Ordinal));
+    }
+
+    // A benchmark tool's call becomes a job for a listed set only, named by its id or its title; anything else is refused before it is sent.
+    [Theory]
+    [InlineData("download", """{"set":"PerLTQA","userId":"4c2b6e1a"}""", "perltqa", "a set by its title, in another case")]
+    [InlineData("stage", """{"set":"beam-100k","userId":"4c2b6e1a"}""", "beam-100k", "a set by its id")]
+    [InlineData("download", """{"set":"https://example.com/big.json"}""", null, "an address in place of a set")]
+    [InlineData("download", "{}", null, "no set named")]
+    [InlineData("purge", """{"set":"perltqa"}""", null, "a step that is not download, import or stage")]
+    public void ABenchmarkJobIsOnlyForAListedSet(string action, string body, string? set, string equivalenceClass)
+    {
+        var parsed = System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject();
+        if (set is null)
+            Assert.Throws<ArgumentException>(() => maas.Functions.LoadBenchmark.Request(action, parsed));
+        else
+            Assert.True(maas.Functions.LoadBenchmark.Request(action, parsed) == new maas.Functions.BenchmarkJob(action, set, "4c2b6e1a"), equivalenceClass);
+    }
+
+    // A set's files are its own, its second file where it has one, and each of BEAM's conversations' chat and questions.
+    [Theory]
+    [InlineData("locomo", 1, "one file")]
+    [InlineData("perltqa", 2, "questions and memories kept apart")]
+    [InlineData("beam-100k", 40, "twenty conversations, two files each")]
+    public void ABenchmarkSetIsKeptAsTheFilesItsSourceServes(string set, int files, string equivalenceClass)
+    {
+        var kept = BenchmarkFiles.Files(LongMemEvalPublication.Flavor(set));
+
+        Assert.True(kept.Count == files, equivalenceClass);
+        Assert.All(kept, file => Assert.StartsWith($"{set}/", file.Path, StringComparison.Ordinal));
+        Assert.Equal(kept.Count, kept.Select(file => file.Path).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    // A set downloaded once is not fetched again while its source is unchanged, and a job that is not one is dropped to Logs.
+    [Fact]
+    public async System.Threading.Tasks.Task ABenchmarkDownloadFetchesOnlyWhatIsMissing()
+    {
+        var store = new DownloadStoreDouble();
+        var errors = new System.Collections.Generic.List<string>();
+        var load = new maas.Functions.LoadBenchmark(store, (_, _) => System.Threading.Tasks.Task.CompletedTask,
+            new maas.Functions.DataExplorerCalls((_, _) => throw new InvalidOperationException("refused"), (_, _) => throw new InvalidOperationException("refused"),
+                _ => System.Threading.Tasks.Task.FromResult(string.Empty)), _ => { }, errors.Add);
+
+        await load.RunAsync(maas.Functions.LoadBenchmark.Serialize(new("download", "perltqa", null)), System.Threading.CancellationToken.None);
+        await load.RunAsync(maas.Functions.LoadBenchmark.Serialize(new("download", "perltqa", null)), System.Threading.CancellationToken.None);
+        await load.RunAsync("not json", System.Threading.CancellationToken.None);
+
+        Assert.Equal(new[] { "perltqa/perltqa_en_v2.json", "perltqa/perltmem_en_v2.json" }, store.Fetched);
+        Assert.Single(errors);
+    }
+
+    // A set's revision is BEAM's fixed commit, or the version its main file was fetched at, so an import knows when the files moved on.
+    [Theory]
+    [InlineData("beam-100k", "\"etag\"", BEAMConversion.Commit)] // read at a fixed commit
+    [InlineData("perltqa", "\"etag\"", "etag")] // the tag it was fetched at
+    [InlineData("perltqa", null, "2026-12-10T12:00:00Z")] // no tag kept, so its time
+    public void ABenchmarkSetsRevisionIsWhatItWasFetchedAt(string set, string? tag, string revision)
+        => Assert.Equal(revision, maas.Functions.LoadBenchmark.Revision(LongMemEvalPublication.Flavor(set), new KeptVersion(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero), tag)));
 
     // WordNet's list, as ConvertWordNet builds it: every entry and part, phrases and irregular forms such as "tomatoes" among them,
     // loaded in batches large enough to keep its load to under a hundred commands.

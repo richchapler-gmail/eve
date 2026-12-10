@@ -46,7 +46,20 @@ public static class BEAMConversion
     // ".. ->-> 1,1": the generator's mark of a turn's batch and place, not part of what was said.
     private static readonly Regex TurnMark = new(@"\s*->->\s*\d+\s*,\s*\d+\s*$", RegexOptions.Compiled);
 
-    // The file Download writes: an array of { conversation, chat, probing_questions }, the last two as the repository serves them.
+    // One conversation of the file Download writes, an array of { conversation, chat, probing_questions }, the last two as the repository
+    // serves them; the desktop and the function app gather through it alike.
+    public static void WriteConversation(Utf8JsonWriter writer, int conversation, string chat, string questions)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteStartObject();
+        writer.WriteNumber("conversation", conversation);
+        writer.WritePropertyName("chat");
+        writer.WriteRawValue(chat);
+        writer.WritePropertyName("probing_questions");
+        writer.WriteRawValue(questions);
+        writer.WriteEndObject();
+    }
+
     public static int QuestionCount(string gathered)
     {
         using var document = JsonDocument.Parse(gathered);

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -34,7 +35,10 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // eve's evaluation tools; create and run are an admin's or eve's alone, which the function app checks from the same admin header.
     public static IReadOnlyList<string> EvaluationToolNames { get; } = [maas.Data.EvaluationToolNames.List, maas.Data.EvaluationToolNames.Create, maas.Data.EvaluationToolNames.Run, maas.Data.EvaluationToolNames.Read];
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames];
+    // eve's benchmark tools, an admin's alone as the lexicon tools are, in the order a set is loaded: download, import, stage.
+    public static IReadOnlyList<string> BenchmarkToolNames { get; } = [maas.Data.BenchmarkFiles.DownloadFunctionName, maas.Data.BenchmarkFiles.ImportFunctionName, maas.Data.BenchmarkFiles.StageFunctionName];
+
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
@@ -331,7 +335,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ["Tools"] = string.Join(", ", ToolNames),
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
                 ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value",
-                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames)}"
+                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames))}"
             });
         }
         catch (OperationCanceledException)
