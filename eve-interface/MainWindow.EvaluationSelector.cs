@@ -275,47 +275,20 @@ public sealed partial class MainWindow
         ConversationThreadScrollViewer.ChangeView(null, 0, null, disableAnimation: true);
     }
 
-    // Every box on History and Run: dark blue, its title a section heading with what it reports under it, and what it holds on white at 12, a box
-    // inside it a point smaller.
-    // A heading line pressed calls pressed, where the box expands and collapses; with no body it shows the heading alone. An action, such as Detail,
-    // stands at the heading's right, outside what a press expands, so it takes no width from the body.
-    private static Border RunReviewBox(string title, string? right, FrameworkElement? body, Action? pressed = null, FrameworkElement? action = null)
+    // Every box on History and Run is the standard ExpandingBox, what it holds on white; what it reports stands beside its title, an action at its right.
+    // pressed is told when the box expands or collapses, for a page that builds the body only while expanded; with no body it shows the heading alone.
+    private static FrameworkElement RunReviewBox(string title, string? right, FrameworkElement? body, Action? pressed = null, FrameworkElement? action = null)
     {
-        // Only the box's name is bold, "Run 2"; what follows it, how it played, when and with which models, is read in the regular weight.
-        var heading = AuthorText(string.Empty, StyleSizes.SectionHeading, Colors.White, selectable: false);
-        string[] parts = title.Split(" · ", 2);
-        heading.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = parts[0], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        if (parts.Length > 1)
-            heading.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " · " + parts[1] });
-        FrameworkElement line = heading;
-        if (right is { Length: > 0 })
+        var box = new Controls.ExpandingBox
         {
-            // Under the title rather than beside it: an Auto column beside a star one took the width and squeezed the title to a letter a line.
-            var said = AuthorText(right, StyleSizes.Body, Colors.White, selectable: false);
-            said.TextWrapping = TextWrapping.Wrap;
-            line = new StackPanel { Spacing = 2, Children = { heading, said } };
-        }
+            Title = title,
+            Reference = right ?? string.Empty,
+            Body = body is null ? null : Controls.HeadedFrame.Create(null, body, Controls.FrameTone.Light),
+            Actions = action,
+            IsExpanded = body is not null,
+        };
         if (pressed is not null)
-        {
-            var hit = new Grid { Background = new SolidColorBrush(Colors.Transparent), Children = { line } };
-            hit.Tapped += (_, _) => pressed();
-            line = hit;
-        }
-        if (action is not null)
-        {
-            var row = new Grid { ColumnSpacing = 10 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            action.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(action, 1);
-            row.Children.Add(line);
-            row.Children.Add(action);
-            line = row;
-        }
-        var panel = new StackPanel { Spacing = 6, Children = { line } };
-        if (body is not null)
-            panel.Children.Add(Controls.HeadedFrame.Create(null, body, Controls.FrameTone.Light));
-        // As much dark blue at the sides as under the white.
-        return new Border { Background = new SolidColorBrush(AuthorSelectedColor), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 6, 8, 8), Child = panel };
+            box.RegisterPropertyChangedCallback(Controls.ExpandingBox.IsExpandedProperty, (_, _) => pressed());
+        return box;
     }
 }
