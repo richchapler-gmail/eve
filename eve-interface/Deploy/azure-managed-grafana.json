@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Azure Managed Grafana, where eve's dashboards live as files Deploy All publishes. Its system-assigned identity reads Data Explorer as a database viewer, granted by its Role Assignment row; API keys are off, so every caller signs in with Entra."
+  },
+  "parameters": {
+    "grafanaName": { "type": "string" },
+    "location": { "type": "string" }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Dashboard/grafana",
+      "apiVersion": "2023-09-01",
+      "name": "[parameters('grafanaName')]",
+      "location": "[parameters('location')]",
+      "sku": { "name": "Standard" },
+      "identity": { "type": "SystemAssigned" },
+      "properties": {
+        "publicNetworkAccess": "Enabled",
+        "zoneRedundancy": "Disabled",
+        "apiKey": "Disabled",
+        "deterministicOutboundIP": "Disabled"
+      }
+    }
+  ],
+  "outputs": {
+    "endpoint": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Dashboard/grafana', parameters('grafanaName')), '2023-09-01').endpoint]"
+    }
+  }
+}

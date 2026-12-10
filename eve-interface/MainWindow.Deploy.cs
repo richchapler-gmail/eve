@@ -262,6 +262,8 @@ public sealed partial class MainWindow
             [DeployDataFactoryTrialPipeline.StepId] = () => new DeployDataFactoryTrialPipeline(GetDeployCredential),
             [DeployDataExplorerSchema.StepId] = () => new DeployDataExplorerSchema(GetDeployCredential),
             ["azure-event-hub"] = () => new DeployAzureEventHub(GetDeployCredential),
+            [DeployManagedGrafana.StepId] = () => new DeployManagedGrafana(GetDeployCredential),
+            [DeployManagedGrafanaDashboards.StepId] = () => new DeployManagedGrafanaDashboards(GetDeployCredential),
             [DeployAzureApiManagement.StepId] = () => new DeployAzureApiManagement(GetDeployCredential),
             [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(GetDeployCredential, GetSignedInObjectId),
             ["microsoft-foundry"] = () => new DeployMicrosoftFoundry(GetDeployCredential, SaveFoundryConnection),

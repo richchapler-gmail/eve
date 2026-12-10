@@ -340,4 +340,47 @@ public sealed class ManifestReasonTokenTests
 
         Assert.Contains(reasons, reason => reason.Contains(context.PermanentPrefix, StringComparison.Ordinal));
     }
+
+    // ---- the Grafana dashboards ---------------------------------------------------------------------
+
+    // Every dashboard file names the data source Deploy All adds, by its uid, and has a uid of its own, or Grafana would show it empty or
+    // publish one over another.
+    [Fact]
+    public void EveryDashboardFileReadsTheDataExplorerDataSourceAndHasItsOwnUid()
+    {
+        var files = GrafanaDashboardFiles.All();
+
+        Assert.NotEmpty(files);
+        Assert.Equal(files.Count, files.Select(file => file.Uid).Distinct(StringComparer.Ordinal).Count());
+        foreach (var file in files)
+        {
+            var panels = System.Text.Json.Nodes.JsonNode.Parse(file.Json)!["panels"]!.AsArray();
+            Assert.All(panels, panel => Assert.Equal(GrafanaDashboardFiles.DataSourceUid, panel!["datasource"]!["uid"]!.GetValue<string>()));
+        }
+    }
+
+    // A published dashboard carries its file's fingerprint, so the next deploy leaves it alone, and a changed file is published again.
+    [Theory]
+    [InlineData("""{"uid":"maas-test","title":"MaaS Test","panels":[]}""", true)]   // the same file
+    [InlineData("""{"uid":"maas-test","title":"MaaS Test Changed","panels":[]}""", false)] // the file changed since
+    public void APublishedDashboardIsCurrentOnlyForItsOwnFile(string fileNow, bool current)
+    {
+        var published = GrafanaDashboardFiles.Read("""{"uid":"maas-test","title":"MaaS Test","panels":[]}""");
+        var body = GrafanaDashboardFiles.PublishBody(published);
+        string live = new System.Text.Json.Nodes.JsonObject { ["dashboard"] = body["dashboard"]!.DeepClone() }.ToJsonString();
+
+        Assert.Equal(current, GrafanaDashboardFiles.IsCurrent(live, GrafanaDashboardFiles.Read(fileNow)));
+        Assert.True(body["overwrite"]!.GetValue<bool>());
+    }
+
+    // The data source reads the database as Grafana's own identity, so no secret is stored, and it is current only for this cluster.
+    [Fact]
+    public void TheDataSourceReadsAsGrafanasIdentityAndMatchesItsCluster()
+    {
+        var body = GrafanaDashboardFiles.DataSourceBody("https://example.westus3.kusto.windows.net/", "exampledatabase");
+
+        Assert.Equal("msi", body["jsonData"]!["azureCredentials"]!["authType"]!.GetValue<string>());
+        Assert.True(GrafanaDashboardFiles.DataSourceIsCurrent(body.ToJsonString(), "https://example.westus3.kusto.windows.net", "exampledatabase"));
+        Assert.False(GrafanaDashboardFiles.DataSourceIsCurrent(body.ToJsonString(), "https://other.westus3.kusto.windows.net", "exampledatabase"));
+    }
 }

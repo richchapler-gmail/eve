@@ -1,0 +1,259 @@
+{
+  "uid": "maas-logs",
+  "title": "MaaS Logs",
+  "tags": [
+    "maas"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "schemaVersion": 39,
+  "refresh": "",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "logSearch",
+        "label": "Search Logs",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Errors and warnings by hour, last 7 days",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 12
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "Logs\n| where Timestamp > ago(7d) and Level in ('ERROR', 'WARN')\n| summarize Rows = count() by bin(Timestamp, 1h), Level",
+          "rawMode": true,
+          "resultFormat": "time_series",
+          "queryType": "KQL"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "barchart",
+      "title": "Rows by Type, last 24 hours",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 12
+      },
+      "options": {
+        "orientation": "horizontal",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "stacking": "normal",
+        "showValue": "auto",
+        "xTickLabelRotation": 0
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "Logs\n| where Timestamp > ago(24h)\n| summarize Rows = count() by Type\n| order by Rows desc",
+          "rawMode": true,
+          "resultFormat": "table",
+          "queryType": "KQL"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Search Logs, last 7 days",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 16
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "let logSearch = ${logSearch:singlequote};\nLogs\n| where Timestamp > ago(7d)\n| where isempty(logSearch) or Message contains logSearch or tostring(Detail) contains logSearch\n| top 200 by Timestamp desc\n| project Timestamp, Type, Level, Source, Activity, Message",
+          "rawMode": true,
+          "resultFormat": "table",
+          "queryType": "KQL"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Latest errors",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 14
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "Logs\n| where Level == 'ERROR'\n| top 50 by Timestamp desc\n| project Timestamp, Type, Source, Activity, Message",
+          "rawMode": true,
+          "resultFormat": "table",
+          "queryType": "KQL"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Slowest work, last 7 days",
+      "datasource": {
+        "type": "grafana-azure-data-explorer-datasource",
+        "uid": "maas-data-explorer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 24,
+        "h": 14
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-data-explorer-datasource",
+            "uid": "maas-data-explorer"
+          },
+          "database": "maasdatabase",
+          "query": "Logs\n| where Timestamp > ago(7d) and DurationMs > 0\n| summarize P95Seconds = round(percentile(DurationMs, 95) / 1000.0, 1), Runs = count() by Type, Activity\n| top 20 by P95Seconds desc",
+          "rawMode": true,
+          "resultFormat": "table",
+          "queryType": "KQL"
+        }
+      ]
+    }
+  ]
+}

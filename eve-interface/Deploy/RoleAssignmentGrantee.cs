@@ -72,6 +72,7 @@ public sealed class RoleAssignmentGrantee
         "data-factory-identity" => DataFactory,
         "data-explorer-identity" => DataExplorer,
         "api-management-identity" => ApiManagement,
+        "managed-grafana-identity" => ManagedGrafana,
         _ => throw new InvalidOperationException($"deploy-manifest.json names a role assignment grantee '{key}' that no code reads a principal for.")
     };
 
@@ -139,6 +140,26 @@ public sealed class RoleAssignmentGrantee
                 : null,
             false,
             $"{where} -> 200");
+    });
+
+    public static RoleAssignmentGrantee ManagedGrafana { get; } = new("managed-grafana-identity", "Managed Grafana", async (credential, context, _, cancellationToken) =>
+    {
+        string grafanaId = DeployManagedGrafana.ResourceId(context);
+        string where = $"GET grafana/{DeployManagedGrafana.GrafanaName(context)}";
+
+        using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromSeconds(30), cancellationToken);
+        using var response = await http.GetAsync($"{DeployArm.BaseUri}{grafanaId}?api-version={DeployManagedGrafana.ApiVersion}", cancellationToken);
+        string body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return new RoleAssignmentGranteeRead(null, false, $"{where} -> 404; deploy the Azure Managed Grafana step");
+
+        if (!response.IsSuccessStatusCode)
+            return new RoleAssignmentGranteeRead(null, true, $"{where} -> {(int)response.StatusCode} {response.ReasonPhrase}: {DeployArm.Trim(body)}");
+
+        return DataFactoryIdentity.PrincipalIdIn(body) is { Length: > 0 } principalId
+            ? new RoleAssignmentGranteeRead(new RoleAssignmentPrincipal(principalId, null, RoleAssignmentPrincipal.ServicePrincipal), false, $"{where} -> 200, principalId {principalId}")
+            : new RoleAssignmentGranteeRead(null, false, $"{where} -> 200 with no identity; deploy the Azure Managed Grafana step");
     });
 
     public static RoleAssignmentGrantee ApiManagement { get; } = new("api-management-identity", "API Management", async (credential, context, _, cancellationToken) =>

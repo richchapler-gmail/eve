@@ -29,6 +29,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-function-is-one-name-in-data-explorer-and-the-function-app](#decision-a-function-is-one-name-in-data-explorer-and-the-function-app)
 - [decision-enrich-prompt-is-the-one-enrichment](#decision-enrich-prompt-is-the-one-enrichment)
 - [decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp](#decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp)
+- [decision-dashboards-are-grafana-files-deploy-all-publishes](#decision-dashboards-are-grafana-files-deploy-all-publishes)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
 - [decision-a-turns-entities-are-embedded-as-said](#decision-a-turns-entities-are-embedded-as-said)
@@ -3344,6 +3345,19 @@ Over MCP the model chooses whether to call a tool, so a chat can answer without 
 - **send_event stays the model's**: the hook after an answer is given the answer but not the prompt, so recording the turn is still asked for in the description
 
 **Breaks if undone.** A gateway in front of the model would guarantee packing but makes a second channel; dropping the log row makes a skipped call and a failed one look alike, and the dissertation cannot say which answers had memory.
+
+---
+
+## decision-dashboards-are-grafana-files-deploy-all-publishes
+
+A report page is a Grafana dashboard: a JSON file in eve-interface/Deploy/Grafana, published to Azure Managed Grafana by Deploy All, so a dashboard is made and changed as code, by an agent, and never imported by hand. Data Explorer's own dashboards were tried first and have no API, command or template to create one, so they could not be built that way.
+- **Managed, not the free Grafana in Azure Monitor**: the free one reads data only as whoever is signed in, so nothing but a person could ever drive it; Managed Grafana reads as its own identity, a database viewer, and offers its own MCP server
+- **One data source, by uid**: every panel names maas-data-explorer, which the Dashboards row creates or replaces to match the cluster and database
+- **Published only when changed**: each dashboard carries its file's fingerprint in its description, and the row's lineage is those fingerprints, so an unchanged dashboard is neither sent nor rerun
+- **Portable**: the files are plain Grafana, so they open in any Grafana, self-hosted or another cloud's
+- **A page's code goes only after its dashboard has replaced it in use**
+
+**Breaks if undone.** Edit a dashboard in Grafana's own editor and the next Deploy All that changes its file replaces the edit; change it in the file instead. Turn API keys back on and there is a credential nothing rotates.
 
 ---
 
