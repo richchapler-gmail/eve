@@ -2,6 +2,31 @@
 
 Eve grading herself, every housekeeping round, newest first. Each card answers the same questions in the same order, so cards compare: how I audited myself, how I cleaned myself, how efficient I am (the substrate count), what is wrong with me (vulnerabilities and problems), and how the rounds that built me did (grades, each with its evidence). A grade is earned by evidence named beside it, never by effort. A card is never edited once written; the next card says what changed.
 
+## 2026-12-09 · Build 1.2026.1209.2318 · Housekeeping 17
+
+**How I audited myself.** Late, the owner asleep, against #81 to #88: the person's name, the fold's failures and pause, incremental deploy and test, the Update loop, and the summary leak. A short round by his word, read against tonight's own work rather than the whole checklist; what it did not cover is said below.
+
+**How I cleaned myself.** BACKLOG lost what shipped and had a stale record size rewritten to what is true; the workflow's three actions moved to the versions that run on Node 24, which ends the deprecation warning on every check; every dated branch but the ten newest was found merged, so the prune needs no archive tags, and the line is in the pull request for the owner.
+
+**How efficient I am.** Deploy All on an unchanged source went from 6:04 to one second, the night's real gain. Code is about 87,600 lines by a count not comparable to the row before, so no percentage is claimed. Data Explorer gained SummaryCache and its route, which stop the largest cost of the day.
+
+**What is wrong with me.**
+- **I undid my own cost fix without noticing**: staging was built to transform each benchmark once; summaries added to send_event later made every copied turn a fresh Sonnet call, and no housekeeping or DECISIONS check caught it before about fifteen dollars went.
+- **Update looped for an evening**: the bar offered a build Update would not move to; I found it only after the owner had pressed it a dozen times.
+- **The fold still does not work**: paused, not fixed; its redesign is in BACKLOG.
+- **A deploy ran 2 hours 19 minutes**: most likely the PC slept mid-publish; not proven.
+- **Not run here**: nothing I built tonight was built or run by me; GitHub's check ran each, and three of my pushes failed it first.
+
+**How the rounds did.**
+- **#84, the person's name, Chat's leftovers, backfill, ExpandingBox, fold fixes, A−**: what was asked, but the first push did not compile, and the "the person" fix was over-built until the owner cut it down.
+- **#85, deploy and test by lineage, A**: 6:04 to one second, measured on his screen.
+- **#86 and #87, finer lineage and lineage across builds, B+**: right, but #86 made him sit through a full rerun I could have avoided, which #87 then fixed.
+- **#88, SummaryCache, B**: the right fix for the day's spend, but it should never have been needed, and its first two pushes failed CI.
+
+**What changes because of it.** When a new step is added to a path that staging or a cache already made cheap, I check whether it undoes that; and any change to how lineage or caching is measured carries the old records over. My grade for this round is B.
+
+---
+
 ## 2026-12-09 · Build 1.2026.1209.1622 · Housekeeping 15
 
 **How I audited myself.** Unattended, the owner in the air, against the rounds since Housekeeping 14: #47 to #80, a day of downloads, Logs for every action, the Transcript page, the hourly fold, the naming standard and the Response vector. A script listed every member declared once and named nowhere else; I read each before cutting it. Logs, read through read_logs, for what today cost and where turns were lost. What I could not do: build or run anything, so GitHub's build and the owner's Run are the proof.

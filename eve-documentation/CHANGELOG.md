@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.2335 · Housekeeping 17
+
+A short round after #84 to #88, run while the owner slept. BACKLOG drops what #84 shipped from "What Chat left behind", rewrites the 244 KB record item to the 20 to 60 KB records now seen, and gains "Cost, proposed by Housekeeping 17": stop the Data Explorer cluster when idle, Haiku for summaries, a cap on BEAM 100k's comparison arm, and the three Sonnet calls per live turn weighed, none built. The check's three actions move to their Node 24 versions, ending the deprecation warning on every run (.github/workflows/build-and-test.yml). 78 of 88 dated branches are older than the newest ten and all merged into main, so none needs an archive tag; the delete line is in the pull request for the owner. The report card grades #84 to #88. Nothing a person sees behaves differently. Not built or run here; tests unchanged.
+Substrate: Azure unchanged; Data Explorer 83, +2 since the last count; code 87,584 lines by a find count not comparable to the row before; tests about 3,030 cases.
+
 ### 2026-12-09 · Build 1.2026.1209.2306 · SummaryCache is staged data, kept by every purge box
 
 Follows 1.2026.1209.2301, whose check failed EveryDataExplorerTableIsClassifiedForAPurge: SummaryCache was in no purge class. It joins StagedBenchmarkTurns as benchmark master data no purge box empties, since keeping a benchmark's summaries past a trial is its point (Purge/PurgeRecordedData.StagedTables).
