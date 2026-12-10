@@ -22,8 +22,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 8.0.x
       - name: test.ps1
@@ -31,7 +31,7 @@ jobs:
         run: ./test.ps1 --logger "trx;LogFileName=eve-tests.trx" --results-directory TestResults
       - name: keep the results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: eve-tests
           path: TestResults/*.trx
