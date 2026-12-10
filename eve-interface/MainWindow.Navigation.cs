@@ -41,8 +41,10 @@ public sealed partial class MainWindow
     private AppTab _selectedTab = AppTab.Logs;
     // False until a page is pressed: the opening canvas is blank, so no page's line is on the status bar and no hidden page refreshes itself.
     private bool _pageShown;
-    // The side bar's Configure reopens the tab last shown on its page.
+    // Each side bar entry whose pages are tabs reopens the tab last shown under it.
     private AppTab _lastConfigureTab = AppTab.ConfigureModels;
+    private AppTab _lastOperationalTab = AppTab.Transcripts;
+    private AppTab _lastMetadataTab = AppTab.Words;
 
     // One selected tab, one pass over one table; adding a tab is a row here and a member on AppTab.
     private void ShowTab(AppTab tab)
@@ -68,13 +70,21 @@ public sealed partial class MainWindow
         // The canvas's top bar heads Evaluation and the pages beneath it and no other, not the benchmarks Test also holds: the evaluation at its left,
         // and at its right Evaluation's buttons, or Run's run, or Conversation's question.
         bool evaluationsPage = tab is AppTab.Evaluations or AppTab.History or AppTab.Run or AppTab.Conversation;
-        // Configure's pages share one side bar entry, drawn selected on any of them, and the tab bar that chooses between them.
-        bool configurePage = AppTabDisplay.NavSubgroupOf(tab) == AppTabDisplay.ConfigureSubgroup;
-        if (configurePage)
+        // A level's pages share one side bar entry, drawn selected on any of them, and the tab bar across the canvas that chooses between them.
+        string? level = AppTabDisplay.NavSubgroupOf(tab);
+        if (level == AppTabDisplay.ConfigureSubgroup)
             _lastConfigureTab = tab;
-        ConfigureTabsBar.Visibility = configurePage ? Visibility.Visible : Visibility.Collapsed;
-        ConfigureTabTextBlock.Foreground = configurePage ? new SolidColorBrush(Colors.White) : StyleBrushes.Named("NavChildTextBrush");
-        ConfigureTabHighlight.Background = new SolidColorBrush(configurePage ? Color.FromArgb(0xFF, 0x1F, 0x44, 0x66) : Colors.Transparent);
+        else if (level == AppTabDisplay.OperationalSubgroup)
+            _lastOperationalTab = tab;
+        else if (level == AppTabDisplay.MetadataSubgroup)
+            _lastMetadataTab = tab;
+        foreach (var (name, bar, text, highlight) in LevelVisuals())
+        {
+            bool shown = level == name;
+            bar.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+            text.Foreground = shown ? new SolidColorBrush(Colors.White) : StyleBrushes.Named("NavChildTextBrush");
+            highlight.Background = new SolidColorBrush(shown ? Color.FromArgb(0xFF, 0x1F, 0x44, 0x66) : Colors.Transparent);
+        }
         EvaluationBreadcrumbBar.Visibility = evaluationsPage ? Visibility.Visible : Visibility.Collapsed;
         bool evaluationPage = tab is AppTab.Evaluations or AppTab.History;
         EvaluationActionsPanel.Visibility = evaluationPage ? Visibility.Visible : Visibility.Collapsed;
@@ -89,8 +99,6 @@ public sealed partial class MainWindow
         // A child that is shown is never hidden inside a collapsed parent, and its group is the one expanded.
         if (NavGroupFor(AppTabDisplay.NavGroupOf(tab)) is { } group)
             ExpandOnlyNavGroup(group);
-        if (NavSubgroupFor(AppTabDisplay.NavSubgroupOf(tab)) is { } subgroup)
-            ShowNavSubgroup(subgroup, true);
 
         // The header's Acting As menu lists every user with a memory, so they are read once for it.
         if (tab is AppTab.Graph or AppTab.Transcripts && _outputsUsers.Count == 0)
@@ -153,13 +161,34 @@ public sealed partial class MainWindow
                 ShowNavGroup(group, ReferenceEquals(group.Children, expanded.Children));
     }
 
-    // A level beneath a group, by the name its header carries in Tag.
-    private (FrameworkElement Children, TextBlock Glyph)? NavSubgroupFor(string? name) => name switch
+    // Each level beneath a group: its tab bar over the canvas and its one side bar entry.
+    private (string Name, FrameworkElement Bar, TextBlock Text, Border Highlight)[] LevelVisuals() =>
+    [
+        (AppTabDisplay.ConfigureSubgroup, ConfigureTabsBar, ConfigureTabTextBlock, ConfigureTabHighlight),
+        (AppTabDisplay.OperationalSubgroup, OperationalTabsBar, OperationalTabTextBlock, OperationalTabHighlight),
+        (AppTabDisplay.MetadataSubgroup, MetadataTabsBar, MetadataTabTextBlock, MetadataTabHighlight)
+    ];
+
+    private void OperationalTab_Click(object sender, RoutedEventArgs e)
     {
-        AppTabDisplay.MetadataSubgroup => (MetadataNavChildren, MetadataNavSubgroupGlyph),
-        AppTabDisplay.OperationalSubgroup => (OperationalNavChildren, OperationalNavSubgroupGlyph),
-        _ => null
-    };
+        switch (_lastOperationalTab)
+        {
+            case AppTab.Graph: GraphTabButton_Click(GraphTabButton, e); break;
+            case AppTab.Chunks: ChunksTabButton_Click(ChunksTabButton, e); break;
+            case AppTab.Cache: CacheTabButton_Click(CacheTabButton, e); break;
+            default: TranscriptsTabButton_Click(TranscriptsTabButton, e); break;
+        }
+    }
+
+    private void MetadataTab_Click(object sender, RoutedEventArgs e)
+    {
+        switch (_lastMetadataTab)
+        {
+            case AppTab.Locations: LocationsTabButton_Click(LocationsTabButton, e); break;
+            case AppTab.Exclusions: ExclusionsTabButton_Click(ExclusionsTabButton, e); break;
+            default: WordsTabButton_Click(WordsTabButton, e); break;
+        }
+    }
 
     private void ConfigureTab_Click(object sender, RoutedEventArgs e)
     {
@@ -173,17 +202,6 @@ public sealed partial class MainWindow
         }
     }
 
-    private void NavSubgroupButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string name } && NavSubgroupFor(name) is { } subgroup)
-            ShowNavSubgroup(subgroup, subgroup.Children.Visibility != Visibility.Visible);
-    }
-
-    private static void ShowNavSubgroup((FrameworkElement Children, TextBlock Glyph) subgroup, bool show)
-    {
-        subgroup.Children.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        subgroup.Glyph.Text = show ? "\uE70E" : "\uE70D";
-    }
 
     private static void ShowNavGroup((Button Header, FrameworkElement Children, TextBlock Glyph) group, bool show)
     {

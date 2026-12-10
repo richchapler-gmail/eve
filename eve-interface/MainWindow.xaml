@@ -751,74 +751,20 @@
                                         <TextBlock x:Name="DashboardTabTextBlock" Text="Dashboard" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                     </Grid>
                                 </Button>
-                                <!-- Operational next, collapsed like Metadata until pressed or one of its pages is opened. -->
-                                <Button x:Name="OperationalNavSubgroupButton" Tag="Operational" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="NavSubgroupButton_Click">
-                                    <Grid ColumnSpacing="6" Margin="17,7,12,7">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Operational" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" />
-                                        <TextBlock Grid.Column="1" x:Name="OperationalNavSubgroupGlyph" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavChildTextBrush}" VerticalAlignment="Center" />
+                                <!-- One entry, its pages tabs across the top of the canvas, as Configure is. -->
+                                <Button x:Name="OperationalTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OperationalTab_Click">
+                                    <Grid>
+                                        <Border x:Name="OperationalTabHighlight" Background="Transparent" CornerRadius="4" />
+                                        <TextBlock x:Name="OperationalTabTextBlock" Text="Operational" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                     </Grid>
                                 </Button>
-                                <StackPanel x:Name="OperationalNavChildren" Spacing="2" Margin="14,0,0,0" Visibility="Collapsed">
-                                    <Button x:Name="TranscriptsTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="TranscriptsTabButton_Click">
-                                        <Grid>
-                                            <Border x:Name="TranscriptsTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="TranscriptsTabTextBlock" Text="Transcript" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
-                                        </Grid>
-                                    </Button>
-                                    <Button x:Name="GraphTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="GraphTabButton_Click">
-                                        <Grid>
-                                            <Border x:Name="GraphTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="GraphTabTextBlock" Text="Graph" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
-                                        </Grid>
-                                    </Button>
-                                    <Button x:Name="ChunksTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="ChunksTabButton_Click">
-                                        <Grid>
-                                            <Border x:Name="ChunksTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="ChunksTabTextBlock" Text="Chunks" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
-                                        </Grid>
-                                    </Button>
-                                    <Button x:Name="CacheTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="CacheTabButton_Click">
-                                        <Grid>
-                                            <Border x:Name="CacheTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="CacheTabTextBlock" Text="Cache" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
-                                        </Grid>
-                                    </Button>
-                                </StackPanel>
-                                <Button x:Name="MetadataNavSubgroupButton" Tag="Metadata" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="NavSubgroupButton_Click">
-                                    <Grid ColumnSpacing="6" Margin="17,7,12,7">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Metadata" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" />
-                                        <TextBlock Grid.Column="1" x:Name="MetadataNavSubgroupGlyph" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavChildTextBrush}" VerticalAlignment="Center" />
+                                <!-- One entry, its pages tabs across the top of the canvas. -->
+                                <Button x:Name="MetadataTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="MetadataTab_Click">
+                                    <Grid>
+                                        <Border x:Name="MetadataTabHighlight" Background="Transparent" CornerRadius="4" />
+                                        <TextBlock x:Name="MetadataTabTextBlock" Text="Metadata" FontSize="{StaticResource SubheadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
                                     </Grid>
                                 </Button>
-                                <StackPanel x:Name="MetadataNavChildren" Spacing="2" Margin="14,0,0,0" Visibility="Collapsed">
-                                    <!-- Words, Locations and Exclusions side by side under Metadata. -->
-                                    <Button x:Name="WordsTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="WordsTabButton_Click">
-                                        <Grid>
-                                            <Border x:Name="WordsTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="WordsTabTextBlock" Text="Words" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
-                                        </Grid>
-                                    </Button>
-                                    <Button x:Name="LocationsTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="LocationsTabButton_Click">
-                                        <Grid>
-                                            <Border x:Name="LocationsTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="LocationsTabTextBlock" Text="Locations" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
-                                        </Grid>
-                                    </Button>
-                                    <Button x:Name="ExclusionsTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="ExclusionsTabButton_Click">
-                                        <Grid>
-                                            <Border x:Name="ExclusionsTabHighlight" Background="Transparent" CornerRadius="4" />
-                                            <TextBlock x:Name="ExclusionsTabTextBlock" Text="Exclusions" FontSize="{StaticResource NavPageFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
-                                        </Grid>
-                                    </Button>
-                                </StackPanel>
                                 <Button x:Name="PurgeDataTabButton" Tag="data" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="ConfigureGroupTab_Click">
                                     <Grid>
                                         <Border x:Name="PurgeDataTabHighlight" Background="Transparent" CornerRadius="4" />
@@ -988,6 +934,58 @@
                         <Grid>
                             <Border x:Name="InstructionsTabHighlight" Background="Transparent" CornerRadius="4" />
                             <TextBlock x:Name="InstructionsTabTextBlock" Text="Instructions" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="12,6,12,6" />
+                        </Grid>
+                    </Button>
+                </StackPanel>
+            </Border>
+            <!-- Operational's pages as tabs, over each of them and no other. -->
+            <Border x:Name="OperationalTabsBar" Grid.Row="0" Visibility="Collapsed" Background="White" RequestedTheme="Light" Padding="12,8,12,6" BorderBrush="#D8E0E8" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Button x:Name="TranscriptsTabButton" Padding="0" Background="Transparent" BorderThickness="0" Click="TranscriptsTabButton_Click">
+                        <Grid>
+                            <Border x:Name="TranscriptsTabHighlight" Background="Transparent" CornerRadius="4" />
+                            <TextBlock x:Name="TranscriptsTabTextBlock" Text="Transcript" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="12,6,12,6" />
+                        </Grid>
+                    </Button>
+                    <Button x:Name="GraphTabButton" Padding="0" Background="Transparent" BorderThickness="0" Click="GraphTabButton_Click">
+                        <Grid>
+                            <Border x:Name="GraphTabHighlight" Background="Transparent" CornerRadius="4" />
+                            <TextBlock x:Name="GraphTabTextBlock" Text="Graph" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="12,6,12,6" />
+                        </Grid>
+                    </Button>
+                    <Button x:Name="ChunksTabButton" Padding="0" Background="Transparent" BorderThickness="0" Click="ChunksTabButton_Click">
+                        <Grid>
+                            <Border x:Name="ChunksTabHighlight" Background="Transparent" CornerRadius="4" />
+                            <TextBlock x:Name="ChunksTabTextBlock" Text="Chunks" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="12,6,12,6" />
+                        </Grid>
+                    </Button>
+                    <Button x:Name="CacheTabButton" Padding="0" Background="Transparent" BorderThickness="0" Click="CacheTabButton_Click">
+                        <Grid>
+                            <Border x:Name="CacheTabHighlight" Background="Transparent" CornerRadius="4" />
+                            <TextBlock x:Name="CacheTabTextBlock" Text="Cache" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="12,6,12,6" />
+                        </Grid>
+                    </Button>
+                </StackPanel>
+            </Border>
+            <!-- Metadata's pages as tabs, over each of them and no other. -->
+            <Border x:Name="MetadataTabsBar" Grid.Row="0" Visibility="Collapsed" Background="White" RequestedTheme="Light" Padding="12,8,12,6" BorderBrush="#D8E0E8" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Button x:Name="WordsTabButton" Padding="0" Background="Transparent" BorderThickness="0" Click="WordsTabButton_Click">
+                        <Grid>
+                            <Border x:Name="WordsTabHighlight" Background="Transparent" CornerRadius="4" />
+                            <TextBlock x:Name="WordsTabTextBlock" Text="Words" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="12,6,12,6" />
+                        </Grid>
+                    </Button>
+                    <Button x:Name="LocationsTabButton" Padding="0" Background="Transparent" BorderThickness="0" Click="LocationsTabButton_Click">
+                        <Grid>
+                            <Border x:Name="LocationsTabHighlight" Background="Transparent" CornerRadius="4" />
+                            <TextBlock x:Name="LocationsTabTextBlock" Text="Locations" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="12,6,12,6" />
+                        </Grid>
+                    </Button>
+                    <Button x:Name="ExclusionsTabButton" Padding="0" Background="Transparent" BorderThickness="0" Click="ExclusionsTabButton_Click">
+                        <Grid>
+                            <Border x:Name="ExclusionsTabHighlight" Background="Transparent" CornerRadius="4" />
+                            <TextBlock x:Name="ExclusionsTabTextBlock" Text="Exclusions" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="12,6,12,6" />
                         </Grid>
                     </Button>
                 </StackPanel>

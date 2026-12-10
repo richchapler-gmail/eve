@@ -19,7 +19,7 @@ public sealed partial class MainWindow
         SystemNavGroup.Visibility = administrator;
         EvaluationsNavGroup.Visibility = administrator;
         DataNavGroup.Visibility = administrator;
-        OperationalNavSubgroupButton.Visibility = administrator;
+        OperationalTabButton.Visibility = administrator;
 
         if (access != EveAccessLevel.Administrator)
             foreach (var visual in TabVisuals())
