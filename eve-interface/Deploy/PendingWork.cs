@@ -15,9 +15,11 @@ public sealed record PendingWork(PendingKind Kind, string Title, string Message,
     public const string UpdateNow = "Update Now";
     public static readonly TimeSpan UpdateWait = TimeSpan.FromMinutes(1);
 
-    // The bar's words while a newer build waits: how long until it installs, with no leading zero, or that it waits on a run in progress.
-    public static string Countdown(string message, TimeSpan left, bool busy)
-        => busy ? $"{message}: updating when the run in progress ends"
+    // The bar's words while a newer build waits: that it is updating now, that it waits on a run in progress, or how long until it installs,
+    // with no leading zero.
+    public static string Countdown(string message, TimeSpan left, bool busy, bool updating = false)
+        => updating ? $"{message}: updating"
+            : busy ? $"{message}: updating when the run in progress ends"
             : $"{message}: updating in {(int)Math.Max(0, left.TotalMinutes)}:{Math.Max(0, left.Seconds):00}";
 
     public static PendingWork Decide(

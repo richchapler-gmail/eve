@@ -21,19 +21,20 @@ public static class ChartPalette
     private static byte Green(int index) => (byte)(Hue(index) >> 8);
     private static byte Blue(int index) => (byte)Hue(index);
 
-    // Each part's words beside its swatch, in the order given, wrapping where the line runs out.
+    // Each part's words beside its swatch, in the order given, wrapping where the line runs out; in the charts' label size, so a legend
+    // stays a key under its bar rather than a second block of text.
     public static FrameworkElement Legend(IEnumerable<(string Label, int ColorIndex)> parts, double? fontSize = null)
     {
-        var legend = new WrapPanel { ColumnGap = 14, RowGap = 2 };
+        var legend = new WrapPanel { ColumnGap = 12, RowGap = 1 };
         foreach (var (label, colorIndex) in parts)
             legend.Children.Add(new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Spacing = 5,
+                Spacing = 4,
                 Children =
                 {
-                    new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color(colorIndex)), VerticalAlignment = VerticalAlignment.Center },
-                    new TextBlock { Text = label, FontSize = fontSize ?? StyleSizes.Hint, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black), VerticalAlignment = VerticalAlignment.Center },
+                    new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color(colorIndex)), VerticalAlignment = VerticalAlignment.Center },
+                    new TextBlock { Text = label, FontSize = fontSize ?? StyleSizes.ChartLabel, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black), VerticalAlignment = VerticalAlignment.Center },
                 },
             });
         return legend;
