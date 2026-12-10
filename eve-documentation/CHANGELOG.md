@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1633 · The legend names, the hover counts
+
+Follows 1619 on the same branch, #107, at the owner's word that the tooltip was off and the legend would take a size more without its numbers. The Words and Locations legends name each type alone, so ChartLegendFontSize goes from 8 to 9, while the numbers on the bar keep 8 in a new ChartDataLabelFontSize. Found: LiveCharts draws its tooltip inside the chart, and a 30-pixel bar clipped it and doubled the number; BarChart now hides it and gives the bar a WinUI tooltip, "particle 20", naming the part under the pointer from ChartPart.At, the bar drawn edge to edge so the pointer's share of the width finds the part. A part too thin for its number now shows it only on hover. Not built or run here; tests 3,056 to 3,061, five rows for the hover.
+Substrate: Azure unchanged, Data Explorer unchanged, code a few lines more, tests 5 cases more.
+
 ### 2026-12-10 · Build 1.2026.1210.1619 · The legend on one framed line, the numbers on the bar
 
 Follows 1545 on the same branch, #107, at the owner's word, "let's go smaller on the legend font, make sure it isn't bold and put a frame around it... centered not left aligned... i really want it to be a single line... could we put the numbers as data labels in the chart in white as well?": the one legend, ChartPalette.Legend, is a single line in a thin frame centred under its chart, in a new named size, ChartLegendFontSize 8, never bold, a line wider than the chart shrinking to fit rather than wrapping; the timeline's legends take the same. BarChart writes each part's number on it in white, in the same size, where the part is at least 4 percent of the whole; a thinner part keeps its number in the legend and on hover. Not built or run here; tests unchanged, 3,056.

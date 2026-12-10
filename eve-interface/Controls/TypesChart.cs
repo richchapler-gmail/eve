@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using maas.Data;
 using Microsoft.UI.Xaml;
@@ -24,8 +23,8 @@ public sealed class TypesChart : StackPanel
             return;
         Children.Add(new BarChart
         {
-            // Each type's count alone: a lexicon's share of nouns says nothing a reader acts on, and the bar already shows the proportion.
-            Parts = parts.Select(part => new ChartPart($"{part.Part} {part.Words.ToString("N0", CultureInfo.InvariantCulture)}", part.Words)).ToArray(),
+            // The legend names each type and no more; the bar and its hover carry the counts, which leaves the legend room for a larger size.
+            Parts = parts.Select(part => new ChartPart(part.Part, part.Words)).ToArray(),
         });
     }
 }

@@ -306,7 +306,24 @@ public sealed record TimelineRow(string Title, IReadOnlyList<TimelineStep> Steps
 public sealed record TimelineStep(string Name, long StartMs, long Ms);
 
 // One part of a bar chart: its label, as the legend reads it, and its size, which orders it and sets its width.
-public sealed record ChartPart(string Label, long Value);
+public sealed record ChartPart(string Label, long Value)
+{
+    // Which of the parts, laid end to end in order, lies at a share of the bar's width from its left; -1 off the bar.
+    public static int At(IReadOnlyList<ChartPart> parts, double share)
+    {
+        double whole = parts.Sum(part => (double)part.Value);
+        if (whole <= 0 || share < 0 || share > 1)
+            return -1;
+        double end = 0;
+        for (int index = 0; index < parts.Count; index++)
+        {
+            end += parts[index].Value / whole;
+            if (share <= end)
+                return index;
+        }
+        return parts.Count - 1;
+    }
+}
 
 // One fact on a transcript row's footer: a header said in bold, then its value; StartsLine puts it at the head of a new line.
 public sealed record HeaderedPart(string Header, string Value)

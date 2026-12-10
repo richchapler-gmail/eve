@@ -19,7 +19,8 @@
     <x:Double x:Key="FigureFontSize">26</x:Double>
     <x:Double x:Key="BrandFontSize">36</x:Double>
     <x:Double x:Key="ChartLabelFontSize">9</x:Double>
-    <x:Double x:Key="ChartLegendFontSize">8</x:Double>
+    <x:Double x:Key="ChartLegendFontSize">9</x:Double>
+    <x:Double x:Key="ChartDataLabelFontSize">8</x:Double>
 
     <SolidColorBrush x:Key="TextBrush" Color="#FF111827" />
     <SolidColorBrush x:Key="HintBrush" Color="#FF6B7280" />

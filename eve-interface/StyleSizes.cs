@@ -15,4 +15,5 @@ public static class StyleSizes
     public static double Hint => Named("HintFontSize");
     public static double ChartLabel => Named("ChartLabelFontSize");
     public static double ChartLegend => Named("ChartLegendFontSize");
+    public static double ChartDataLabel => Named("ChartDataLabelFontSize");
 }
