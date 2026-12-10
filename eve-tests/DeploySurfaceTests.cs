@@ -723,6 +723,48 @@ public class DeploySurfaceTests
         Assert.Equal(restores, RunTests.NeedsRestore(assets, inputHours.Select(input => start.AddHours(input))));
     }
 
+    // Run tests the classes a change reaches: a changed source file reaches every test file naming its type, a changed test file reaches itself, and
+    // anything it cannot follow runs the whole suite.
+    [Theory]
+    [InlineData("eve-interface/Data/ChunkFolding.cs", "ChunkTests")] // a source file reaches the test file that names its type
+    [InlineData("eve-tests/LogTests.cs", "LogTests")] // a changed test file reaches itself
+    [InlineData("eve-interface/Data/Nobody.cs", "")] // nothing names it, so nothing runs past the build
+    [InlineData("eve-tests/eve-tests.csproj", null)] // a project file changed: everything
+    public void Run_tests_the_classes_a_change_reaches(string changed, string? expected)
+    {
+        var was = new Dictionary<string, string>
+        {
+            ["eve-interface/Data/ChunkFolding.cs"] = "a", ["eve-interface/Data/Nobody.cs"] = "a", ["eve-tests/eve-tests.csproj"] = "a",
+            ["eve-tests/ChunkTests.cs"] = "a", ["eve-tests/LogTests.cs"] = "a", ["eve-tests/DeployTests.cs"] = "a",
+        };
+        var now = was.ToDictionary(file => file.Key, file => file.Key == changed ? "b" : file.Value);
+        var tests = new Dictionary<string, string>
+        {
+            ["eve-tests/ChunkTests.cs"] = "public class ChunkTests { void A() => ChunkFolding.Body.ToString(); }",
+            ["eve-tests/LogTests.cs"] = "public class LogTests { }",
+            ["eve-tests/DeployTests.cs"] = "public class DeployTests { }",
+        };
+        var at = new DateTimeOffset(2026, 12, 9, 20, 0, 0, TimeSpan.Zero);
+
+        var classes = TestLineage.ClassesToRun(new TestLineage.Record(at.AddHours(-1), was), now, tests, at);
+
+        Assert.Equal(expected, classes is null ? null : string.Join(",", classes));
+    }
+
+    // With nothing recorded, or a day past the last full run, the whole suite runs, since a test can break through a type it never names.
+    [Theory]
+    [InlineData(false, 1, true)] // nothing recorded yet
+    [InlineData(true, 25, true)] // a day past the last full run
+    [InlineData(true, 1, false)] // within the day, so the change decides
+    public void The_whole_suite_runs_when_nothing_is_recorded_or_a_day_has_passed(bool recorded, int hoursSinceFull, bool everything)
+    {
+        var files = new Dictionary<string, string> { ["eve-tests/LogTests.cs"] = "a" };
+        var at = new DateTimeOffset(2026, 12, 9, 20, 0, 0, TimeSpan.Zero);
+        var last = recorded ? new TestLineage.Record(at.AddHours(-hoursSinceFull), files) : null;
+
+        Assert.Equal(everything, TestLineage.ClassesToRun(last, files, new Dictionary<string, string> { ["eve-tests/LogTests.cs"] = "public class LogTests { }" }, at) is null);
+    }
+
     // The table shows the class without its namespace and the test with its theory row, split at the last dot before the arguments.
     [Theory]
     [InlineData("maas.Tests.RunStepTests.ACapStopsTheRun(cap: \"cost\")", "RunStepTests", "ACapStopsTheRun(cap: \"cost\")")] // a theory row

@@ -695,6 +695,20 @@ public sealed class DeployRoundTests
     public void Each_step_follows_the_source_it_publishes(string stepId, string expected)
         => Assert.Equal(expected, DeployLineage.Of(stepId).ToString());
 
+    // A Data Explorer table or function follows exactly the commands it declares, so editing one function reruns that row alone, and a setting
+    // still reaches every row.
+    [Theory]
+    [InlineData(".create-or-alter function f() { 1 }", "abc", ".create-or-alter function f() { 1 }", "xyz", "s1", false)] // other source moved, this text did not
+    [InlineData(".create-or-alter function f() { 1 }", "abc", ".create-or-alter function f() { 2 }", "abc", "s1", true)] // this function's body changed
+    [InlineData(".create-or-alter function f() { 1 }", "abc", ".create-or-alter function f() { 1 }", "abc", "s2", true)] // a declared setting changed
+    public void A_step_that_says_what_it_publishes_follows_that_alone(string wasText, string wasSource, string nowText, string nowSource, string nowSettings, bool changed)
+    {
+        var was = new DeployLineage.Fingerprints("f", wasSource, "a", "s1");
+        var now = new DeployLineage.Fingerprints("f", nowSource, "a", nowSettings);
+
+        Assert.Equal(changed, DeployLineage.For("data-explorer-function-f", wasText, was) != DeployLineage.For("data-explorer-function-f", nowText, now));
+    }
+
     // A step is skipped only on the same lineage, recorded within a week; anything else, or nothing recorded, runs it.
     [Theory]
     [InlineData("abc|2026-12-09T12:00:00Z", "abc", "2026-12-10T12:00:00Z", true)] // same lineage, a day ago

@@ -43,8 +43,15 @@ public static class DeployLineage
 
     public static string SettingKey(string stepId) => "Deploy.Lineage." + stepId;
 
+    // A step that says exactly what it publishes follows that text alone, with the declared settings; the rest follow their source.
+    public static string? For(string stepId, string? publishes, Fingerprints? fingerprints)
+        => fingerprints is null ? null
+            : publishes is null ? fingerprints.For(stepId)
+            : Of(stepId) == Source.Always ? null
+            : Hash(publishes) + "-" + fingerprints.Settings;
+
     // What a step's lineage is now: its source's fingerprint with the declared settings, or null when it always runs.
-    public sealed record Fingerprints(string FunctionApp, string DataExplorer, string Azure)
+    public sealed record Fingerprints(string FunctionApp, string DataExplorer, string Azure, string Settings)
     {
         public string? For(string stepId)
             => Of(stepId) switch
@@ -62,7 +69,7 @@ public static class DeployLineage
         string deploy = SourceFingerprint.Short(Path.Combine(root, "eve-interface", "Deploy"), SourceFingerprint.BuildOutputDirectories);
         string data = SourceFingerprint.Short(Path.Combine(root, "eve-interface", "Data"), SourceFingerprint.BuildOutputDirectories);
         string functions = SourceFingerprint.ShortOfProject(Path.Combine(root, "eve-functions", "eve-functions.csproj"), SourceFingerprint.BuildOutputDirectories);
-        return new Fingerprints($"{functions}-{settings}", $"{deploy}-{data}-{settings}", $"{deploy}-{settings}");
+        return new Fingerprints($"{functions}-{settings}", $"{deploy}-{data}-{settings}", $"{deploy}-{settings}", settings);
     }
 
     // Null outside the repository or when the source cannot be read, so nothing is skipped on a guess.

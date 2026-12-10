@@ -64,7 +64,17 @@ public static class RunTests
         string resultsDirectory = Path.Combine(Path.GetTempPath(), "eve-test-results", Guid.NewGuid().ToString("N"));
         try
         {
-            return await BuildAndTestAsync(root, resultsDirectory, report, onCase, timeout.Token);
+            // Only the classes a change reached, read before the build so the files read are the files built.
+            string recordPath = TestLineage.RecordPath();
+            var last = TestLineage.Read(recordPath);
+            var manifest = await Task.Run(() => TestLineage.Manifest(root), timeout.Token);
+            var testFiles = manifest.Keys.Where(path => path.StartsWith("eve-tests/", StringComparison.Ordinal) && path.EndsWith(".cs", StringComparison.Ordinal))
+                .ToDictionary(path => path, path => File.ReadAllText(Path.Combine(root, path)), StringComparer.Ordinal);
+            var classes = TestLineage.ClassesToRun(last, manifest, testFiles, DateTimeOffset.UtcNow);
+            var outcome = await BuildAndTestAsync(root, resultsDirectory, report, onCase, classes, timeout.Token);
+            if (outcome.Passed)
+                TestLineage.Write(recordPath, new TestLineage.Record(classes is null ? DateTimeOffset.UtcNow : last!.FullRunAt, manifest));
+            return outcome;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -91,7 +101,7 @@ public static class RunTests
             .Where(File.Exists)
             .Select(File.GetLastWriteTimeUtc);
 
-    private static async Task<TestRunOutcome> BuildAndTestAsync(string root, string resultsDirectory, Action<string> report, Action<TestCaseResult>? onCase, CancellationToken cancellationToken)
+    private static async Task<TestRunOutcome> BuildAndTestAsync(string root, string resultsDirectory, Action<string> report, Action<TestCaseResult>? onCase, IReadOnlyList<string>? classes, CancellationToken cancellationToken)
     {
         foreach (string project in new[] { Path.Combine("eve-functions", "eve-functions.csproj"), Path.Combine("eve-tests", "eve-tests.csproj") })
         {
@@ -109,9 +119,12 @@ public static class RunTests
         // so no test could be shown as it finished. The analyze group needs the live database, so it is left out here as test.ps1 leaves it out.
         if (TestAssembly(root) is not { } assembly)
             return new TestRunOutcome(false, "eve-tests built, but its eve-tests.dll was not found under eve-tests\\bin\\Debug", [], []);
+        // Everything compiled; when no test reaches what changed there is nothing more to run.
+        if (classes is { Count: 0 })
+            return new TestRunOutcome(true, "all projects compile, and no test reaches what changed", [], [], await AuditPackagesAsync(root, cancellationToken), await AuditGovernanceAsync(root, cancellationToken));
         report(TestProgress.Testing);
         var tested = await RunDotnetAsync(root,
-            ["vstest", assembly, "--TestCaseFilter:Category!=analyze",
+            ["vstest", assembly, $"--TestCaseFilter:{TestLineage.Filter(classes)}",
              $"--logger:trx;LogFileName={ResultsFileName}", "--logger:console;verbosity=normal", $"--ResultsDirectory:{resultsDirectory}"],
             onCase is null ? null : line => { if (ReadTestResults.ReadConsoleLine(line) is { } finished) onCase(finished); },
             cancellationToken);
@@ -125,7 +138,7 @@ public static class RunTests
         if (tested.ExitCode != 0 || summary is null || summary.Failed > 0)
             return new TestRunOutcome(false, summary?.Verdict ?? $"the tests stopped before they reported (exit code {tested.ExitCode})", Tail(tested.Output, 30).ToArray(), cases, packages, governance);
 
-        return new TestRunOutcome(true, summary.Verdict, [], cases, packages, governance);
+        return new TestRunOutcome(true, classes is null ? summary.Verdict : $"{summary.Verdict}, in the {classes.Count} classes a change reached", [], cases, packages, governance);
     }
 
     // Each project asked of NuGet's advisories in turn, transitive packages included, after the builds have restored them.

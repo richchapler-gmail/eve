@@ -229,7 +229,10 @@ public sealed partial class MainWindow
         using var narration = AppLog.As(LogTypes.Deploy);
 
         // A step whose source and settings are what it last deployed and confirmed is neither run nor probed: eve-documentation/DECISIONS.md#decision-a-deploy-step-runs-only-when-its-lineage-changed
-        string? lineage = _deployLineage?.For(step.Id);
+        string? publishes = null;
+        try { publishes = step.Publishes(context); }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException) { }
+        string? lineage = DeployLineage.For(step.Id, publishes, _deployLineage);
         if (DeployLineage.UnchangedSince(LocalSetting.Read(DeployLineage.SettingKey(step.Id)), lineage, DateTimeOffset.UtcNow) is { } since)
         {
             string unchanged = $"unchanged since {DisplayClock.Format(since, "MMM d h:mm tt")}";
