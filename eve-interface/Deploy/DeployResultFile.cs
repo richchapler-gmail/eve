@@ -83,7 +83,7 @@ public static class DeployResultFile
             ["mcpServerEndpoint"] = Output(DeployApiManagementMcpServer.StepId, "mcpServerEndpoint", "Endpoint"),
 
             // Managed Grafana's address, which Azure assigns, read by a page that shows a Grafana panel.
-            [maas.Data.GrafanaPanelAddress.EndpointKey] = Output(DeployManagedGrafanaDashboards.StepId, maas.Data.GrafanaPanelAddress.EndpointKey, "Grafana"),
+            ["grafanaEndpoint"] = Output(DeployManagedGrafanaDashboards.StepId, "grafanaEndpoint", "Grafana"),
 
             // The factory and its pipelines.
             ["dataFactoryName"] = Name(DeployAzureDataFactory.StepId, "dataFactoryName", context.DataFactoryName),

@@ -1955,10 +1955,7 @@
                                             </StackPanel>
                                         </Grid>
                                         <Border x:Name="GeoNamesCountsBorder" Background="White" CornerRadius="4" Padding="4" Visibility="Collapsed">
-                                            <Grid>
-                                                <controls:TypesChart x:Name="GeoNamesCountsChart" />
-                                                <controls:GrafanaPanel x:Name="GeoNamesCountsPanel" Height="62" Visibility="Collapsed" />
-                                            </Grid>
+                                            <controls:TypesChart x:Name="GeoNamesCountsChart" />
                                         </Border>
                                     </StackPanel>
                                 </Border>
@@ -2004,11 +2001,7 @@
                                                 </Grid>
                                                 <!-- What the lexicon holds, counted from the list on this machine: its words by type. -->
                                                 <Border Background="White" CornerRadius="4" Padding="4" Visibility="{Binding CountsVisibility}">
-                                                    <Grid>
-                                                        <controls:TypesChart Parts="{Binding Parts}" Visibility="{Binding ChartVisibility}" />
-                                                        <!-- Grafana's drawing of the same counts, where Deploy All has published it. -->
-                                                        <controls:GrafanaPanel Address="{Binding PanelAddress}" Height="62" Visibility="{Binding PanelVisibility}" />
-                                                    </Grid>
+                                                    <controls:TypesChart Parts="{Binding Parts}" />
                                                 </Border>
                                                 </StackPanel>
                                             </Border>
@@ -2025,10 +2018,7 @@
                             <!-- Total, the four counted together, one box that expands and collapses, its title at Words' left edge; the Venn diagram sits at the sources' right. -->
                             <controls:ExpandingBox Title="Total" IsExpanded="True" Margin="-8,0,-8,0">
                                 <StackPanel Spacing="6" Margin="0,4,0,0">
-                                    <Grid>
-                                        <controls:TypesChart x:Name="LexiconCombinedChart" />
-                                        <controls:GrafanaPanel x:Name="LexiconCombinedPanel" Height="62" Visibility="Collapsed" />
-                                    </Grid>
+                                    <controls:TypesChart x:Name="LexiconCombinedChart" />
                                 </StackPanel>
                             </controls:ExpandingBox>
                         </StackPanel>

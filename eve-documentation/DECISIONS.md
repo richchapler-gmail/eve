@@ -29,7 +29,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-function-is-one-name-in-data-explorer-and-the-function-app](#decision-a-function-is-one-name-in-data-explorer-and-the-function-app)
 - [decision-enrich-prompt-is-the-one-enrichment](#decision-enrich-prompt-is-the-one-enrichment)
 - [decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp](#decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp)
-- [decision-dashboards-are-grafana-files-deploy-all-publishes](#decision-dashboards-are-grafana-files-deploy-all-publishes)
+- [decision-charts-are-drawn-in-the-app-not-in-grafana](#decision-charts-are-drawn-in-the-app-not-in-grafana)
 - [decision-eve-runs-evaluations-over-mcp](#decision-eve-runs-evaluations-over-mcp)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
@@ -3349,20 +3349,16 @@ Over MCP the model chooses whether to call a tool, so a chat can answer without 
 
 ---
 
-## decision-dashboards-are-grafana-files-deploy-all-publishes
+## decision-charts-are-drawn-in-the-app-not-in-grafana
 
-A report page is a Grafana dashboard: a JSON file in eve-interface/Deploy/Grafana, published to Azure Managed Grafana by Deploy All, so a dashboard is made and changed as code, by an agent, and never imported by hand. Data Explorer's own dashboards were tried first and have no API, command or template to create one, so they could not be built that way.
-- **Managed, not the free Grafana in Azure Monitor**: the free one reads data only as whoever is signed in, so nothing but a person could ever drive it; Managed Grafana reads as its own identity, a database viewer, and offers its own MCP server
-- **One data source, by uid**: every panel names maas-data-explorer, which the Dashboards row creates or replaces to match the cluster and database
-- **Published only when changed**: each dashboard carries its file's fingerprint in its description, and the row's lineage is those fingerprints, so an unchanged dashboard is neither sent nor rerun
-- **Portable**: the files are plain Grafana, so they open in any Grafana, self-hosted or another cloud's
-- **A page's code goes only after its dashboard has replaced it in use**
-- **One house style, applied at publish**: a dashboard file names a panel's query and its kind, maasStyle, and GrafanaStyle gives it eve's look as it is published, ChartHues' colours shared with the app's charts, biggest part first, one bar with each part and its count in a small legend under it, no frame; the style's text is part of every fingerprint, so changing it republishes every dashboard. It draws with Grafana Labs' Business Charts plugin, installed by the template; leader lines were tried and piled up where the parts are smallest
-- **Grafana's badge and the panel's hover menu are hidden only in the app's own panel browser**, by a script the panel adds; Grafana itself is unchanged
-- **A panel can stand in for a piece of a page**: a page keeps its own layout, buttons and checkboxes, and shows one panel alone, its d-solo address, in a small browser of the app's own profile; opened as a page, not framed, since Managed Grafana refuses to be framed; Universal Dependencies' bar on Words is the first
+Every chart is drawn in the app by LiveCharts2, through BarChart and TimelineChart, styled once by ChartPalette from ChartHues; no chart is a web page. Azure Managed Grafana was tried as the chart surface in 1.2026.1210.808 to 1.2026.1210.1207, each piece of a page a Grafana panel in a small browser, and dropped:
+- **Every panel is a browser that signs in**: a panel shows nothing until a Microsoft sign-in completes in its own browser, so a page of five panels stood blank behind a "Pick an account" box
+- **No better drawing**: leader lines piled up where the parts are smallest, as the app's had, and the panel ended as the same bar and small legend BarChart already draws
+- **No smaller code**: the app's charts were already LiveCharts2, so the panels removed no drawing code and added a panel control, its addresses, a house style, eight dashboard files, a resource, two deploy steps and three role assignments
+- **A second door to the data**: a Grafana instance reading the database as its own identity is one more address, identity and sign-in to secure
+- **What Grafana would give, if wanted later**: a chart page that opens outside the app, alerts on a query every minute, and dashboard files that run in any Grafana; none is needed while the desktop is the console and a cost ceiling can be a function
 
-**Breaks if undone.** Edit a dashboard in Grafana's own editor and the next Deploy All that changes its file replaces the edit; change it in the file instead. Turn API keys back on and there is a credential nothing rotates.
-
+**Breaks if undone.** Bring Grafana back for charts and a page waits on a sign-in per panel again; add a chart as a new control and it skips ChartPalette, so a type stops being one colour everywhere.
 ---
 
 ## decision-eve-runs-evaluations-over-mcp

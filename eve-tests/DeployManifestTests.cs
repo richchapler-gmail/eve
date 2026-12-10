@@ -384,14 +384,6 @@ public sealed class ManifestReasonTokenTests
         Assert.False(GrafanaDashboardFiles.DataSourceIsCurrent(body.ToJsonString(), "https://other.westus3.kusto.windows.net", "exampledatabase"));
     }
 
-    // A page shows a Grafana panel alone, in the light theme, only where Deploy All recorded a Grafana address; otherwise it draws the piece itself.
-    [Theory]
-    [InlineData("https://example-abc.wus3.grafana.azure.com/", "https://example-abc.wus3.grafana.azure.com/d-solo/maas-words/panel?orgId=1&panelId=6&theme=light")] // the recorded address
-    [InlineData(null, null)]                                       // no Grafana recorded yet
-    [InlineData("http://example-abc.wus3.grafana.azure.com", null)] // not https
-    public void AGrafanaPanelIsShownOnlyWhereGrafanaWasRecorded(string? endpoint, string? expected)
-        => Assert.Equal(expected, maas.Data.GrafanaPanelAddress.For(endpoint, maas.Data.GrafanaPanelAddress.WordsDashboard, maas.Data.GrafanaPanelAddress.UniversalDependenciesPanel));
-
     // Every panel takes eve's one chart look as it is published: a parts bar becomes the ECharts panel drawn in ChartHues' colours, and a
     // panel naming no kind keeps its own type, framed out all the same.
     [Theory]
@@ -420,11 +412,4 @@ public sealed class ManifestReasonTokenTests
     [InlineData("""{"properties":{}}""", false)]                                                 // an instance from before plugins were listed
     public void TheInstanceHoldsTheHouseStylesPlugin(string body, bool held)
         => Assert.Equal(held, DeployManagedGrafana.HoldsPlugin(body, GrafanaStyle.EChartsPanel));
-
-    // Each lexicon has its own panel on the Words dashboard, found by its key; one the dashboard does not draw keeps the app's bar.
-    [Theory]
-    [InlineData("Brown", "https://example.grafana.azure.com/d-solo/maas-words/panel?orgId=1&panelId=9&theme=light")] // a lexicon the dashboard draws
-    [InlineData("Unknown", null)]                                                                                     // one it does not
-    public void EachLexiconHasItsOwnPanel(string key, string? expected)
-        => Assert.Equal(expected, maas.Data.GrafanaPanelAddress.ForLexicon("https://example.grafana.azure.com", key));
 }

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1221 · The app's charts, not Grafana's
+
+Follows #104 and the Grafana spike of 1.2026.1210.808 to 1207. At the owner's word, "alright... update history, decisions, and kill it off": the Words and Locations pages stop showing Grafana panels and draw every bar with the app's own LiveCharts2 BarChart, which they already had beneath the panels. Found: the panels saved no drawing code, since the app's charts were already LiveCharts2, and each panel stood blank until a sign-in completed in its own browser. GrafanaPanel and GrafanaPanelAddress are deleted, with the panel slots in MainWindow.xaml, ShowPanelOrChart and GetGrafanaEndpoint; DECISIONS' Grafana section is rewritten as decision-charts-are-drawn-in-the-app-not-in-grafana; BACKLOG's two Grafana items leave and the removal from Deploy All waits as a big change of its own. Also: the chips entry of 1207 says locations, not places. Not built or run here; tests 3,059 to 3,054.
+Substrate: Azure unchanged, Data Explorer unchanged, code 2 files and about 200 lines fewer, tests 5 cases fewer.
+
 ### 2026-12-10 · Build 1.2026.1210.1207 · Nouns and locations as chips
 
 Follows #103, merged on the standing word. At the owner's word, recalling the document chip he showed earlier, "the pill could be white and a grey outlined light grey box would say noun. I also don't think we need the icon to tell us if it was cached or not... caching is great for optimization but it doesn't tell us if the logic is sound": every noun and location on the Transcript page is a white pill, the word bold and its kind in a small light grey box outlined in grey, and the cache glyph is gone, where its vector stood left on hover (EntityPillTemplate, EntityShown, TranscriptEntities.CacheGlyph deleted). The chips item leaves BACKLOG. Not built or run here; tests unchanged, 3,059.
