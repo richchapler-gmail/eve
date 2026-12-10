@@ -4,7 +4,6 @@ using System.IO;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 
@@ -17,17 +16,16 @@ public sealed partial class MainWindow
     private IReadOnlyList<string> _whatsNew = [];
     private Window? _whatsNewWindow;
 
-    // Read once from the build, where git wrote it; the build number says it can be pressed only when there is something to show.
+    // Read once from the build, where git wrote it; the link beside the build number shows only when there is something to show.
     private void ReadWhatsNew()
     {
         using var stream = typeof(MainWindow).Assembly.GetManifestResourceStream(BuildNumber.WhatsNewResource);
         using var reader = stream is null ? null : new StreamReader(stream);
         _whatsNew = BuildNumber.WhatsNew(reader?.ReadToEnd());
-        if (_whatsNew.Count > 0)
-            ToolTipService.SetToolTip(BuildTextBlock, "What's new: press to read");
+        WhatsNewLink.Visibility = _whatsNew.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void BuildTextBlock_Tapped(object sender, TappedRoutedEventArgs e)
+    private void WhatsNewLink_Click(object sender, RoutedEventArgs e)
     {
         if (_whatsNew.Count == 0)
             return;

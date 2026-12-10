@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.648 · What's New as a link, and System.Text.Json pinned everywhere
+
+Follows 1.2026.1210.644 on the same branch, whose check failed to compile: a property named PackedMemoryPills hid the class of that name, so the class is named in full. At the owner's word that a thing pressable should look it, What's New is a link beside the build number, "· What's New?", and the tooltip is gone (MainWindow.WhatsNew). Run's Packages audit still flagged System.Text.Json after 1.2026.1210.536 pinned it in eve-functions alone: the Azure SDKs bring the flagged version into eve-interface and eve-tests too, so both name 10.0.16 now. Not built or run here; tests unchanged.
+Substrate: unchanged.
+
 ### 2026-12-10 · Build 1.2026.1210.644 · The Transcript page grows past the fold, memories packed as pills, and Meaning as M
 
 Follows #94, at the owner's asks while he read a turn. He reversed the Transcript page's rule that nothing runs past the page's foot, since the calculations are worth the room: the turn now scrolls, and the boxes that hold lists, the chunks, the Packed Prompt and Why's scores, are as tall as what they hold (MainWindow.xaml, Styles.xaml). The memories in the Packed Prompt are pills of their kind, as the turn's own chunks are, whole with their place and time on hover, read by the PackedMemories reader the screens already share (Data/PackedMemoryPills, TranscriptRow). The score's meaning part is shown as Meaning (M) and max(W, M), since P was the prompt's closeness and named nothing on the page; the text a turn keeps is unchanged. Not built or run here; tests +1 case.

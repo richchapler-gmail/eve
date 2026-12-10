@@ -10,6 +10,8 @@
 
   <ItemGroup>
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <!-- The Azure SDKs bring in a System.Text.Json the package audit flags (GHSA-jhxf-6qff-p2jg); 10.0.16 is the first patched. -->
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
 
     <!--
       Not for talking to an Event Hub. SendEvent, linked below, compiles against this. Nothing

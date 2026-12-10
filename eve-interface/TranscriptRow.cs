@@ -183,7 +183,7 @@ public sealed class TranscriptRow
     private (string Sent, string NotSent) Halves => maas.Data.PackedPromptReport.Halves(maas.Data.PackedPromptReport.WithoutHeading(PackedPrompt));
 
     public string PackedPromptDisplay => HasPackedPrompt ? RunReview.PackedMarkdown(PackedMemories.Lead(PackedInstructions.Without(Halves.Sent))) : PackedPromptEmptyText;
-    public IReadOnlyList<PackedMemoryShown> PackedMemoryPills => HasPackedPrompt ? PackedMemoryPills.Of(Halves.Sent) : [];
+    public IReadOnlyList<PackedMemoryShown> PackedMemoryPills => HasPackedPrompt ? maas.Data.PackedMemoryPills.Of(Halves.Sent) : [];
     public Visibility PackedMemoriesVisibility => PackedMemoryPills.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PackedPromptTextVisibility => PackedPromptDisplay.Trim().Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 

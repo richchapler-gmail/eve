@@ -674,7 +674,9 @@
                         </FontIcon.RenderTransform>
                     </FontIcon>
                 </Button>
-                <TextBlock x:Name="BuildTextBlock" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" Tapped="BuildTextBlock_Tapped" />
+                <TextBlock x:Name="BuildTextBlock" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
+                <!-- What's New beside the build, a link that reads as one, shown only when the build carries a list. -->
+                <HyperlinkButton x:Name="WhatsNewLink" Content="· What's New?" Padding="4,0,0,0" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" Visibility="Collapsed" Click="WhatsNewLink_Click" />
             </StackPanel>
             <!-- Only a real photo: initials beside the name repeat it. -->
             <PersonPicture x:Name="SignedInPersonPicture" Grid.Column="2" Grid.RowSpan="3" Width="36" Height="36" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Signed In" Visibility="Collapsed" />
