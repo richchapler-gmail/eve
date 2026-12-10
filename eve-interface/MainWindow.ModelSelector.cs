@@ -191,7 +191,7 @@ public sealed partial class MainWindow
             cards.Add(new ModelRateCard(setting, prices, lastUpdated));
         }
 
-        ConfigureModelRateCardItems.ItemsSource = cards;
+        ModelRateCardItems.ItemsSource = cards;
     }
 
     // Past calls keep the price in force when they ran, because Rates rows are appended and never changed.
