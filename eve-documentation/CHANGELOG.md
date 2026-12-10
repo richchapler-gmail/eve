@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1207 · Nouns and places as chips
+
+Follows #103, merged on the standing word. At the owner's word, recalling the document chip he showed earlier, "the pill could be white and a grey outlined light grey box would say noun. I also don't think we need the icon to tell us if it was cached or not... caching is great for optimization but it doesn't tell us if the logic is sound": every noun and place on the Transcript page is a white pill, the word bold and its kind in a small light grey box outlined in grey, and the cache glyph is gone, where its vector stood left on hover (EntityPillTemplate, EntityShown, TranscriptEntities.CacheGlyph deleted). The chips item leaves BACKLOG. Not built or run here; tests unchanged, 3,059.
+Substrate: unchanged, code a few lines less.
+
 ### 2026-12-10 · Build 1.2026.1210.1159 · What's New tells the time, and waiting panels are white
 
 Follows 1151 on the same branch. "The date time should show the time": each release in What's New now shows when it was made, on this machine's clock to the minute, read from git's commit time (BuildNumber, WhatsNewRelease.When). The one-sign-in fix of 1151 worked as meant, the Total opening tall for Entra while the rest waited, but the waiting panels showed the browser's black; they are white now (GrafanaPanel). Not built or run here; tests unchanged, 3,059.
