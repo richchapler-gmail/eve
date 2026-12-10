@@ -1,4 +1,8 @@
-﻿using maas.Data;
+﻿using System.Threading.Tasks;
+using System.Threading;
+using System.Collections.Generic;
+using System;
+using maas.Data;
 using Xunit;
 
 namespace maas.Tests;
@@ -3812,6 +3816,43 @@ public class QuestionSetTests
         Assert.Contains("| where Who in (\"tr-1-q1\")", TokenReduction.HistoryQuery(["tr-1-q1"], ["turn-9"]), StringComparison.Ordinal);
         Assert.Contains("| where TranscriptId !in (\"turn-9\")", TokenReduction.HistoryQuery(["tr-1-q1"], ["turn-9"]), StringComparison.Ordinal);
     }
+
+    // ---- eve's evaluation tools over MCP ----------------------------------------------------------------
+
+    private static maas.Functions.EvaluationTools Tools(IReadOnlyList<KustoRow>? rows = null, List<string>? commands = null)
+        => new((_, _) => Task.FromResult(rows ?? (IReadOnlyList<KustoRow>)[]), (csl, _) => { commands?.Add(csl); return Task.CompletedTask; },
+            (_, _) => Task.FromResult<string?>(null), maas.Functions.EvaluationTools.EmbeddedCatalog(), "test-build");
+
+    // The function app finds the trial pipeline beside its cluster by the one prefix every permanent resource is named from, and names nothing
+    // when the cluster is not one of eve's.
+    [Theory]
+    [InlineData("/subscriptions/s/resourceGroups/g/providers/Microsoft.Kusto/clusters/exampledataexplorer", "/subscriptions/s/resourceGroups/g/providers/Microsoft.DataFactory/factories/exampledatafactory", "examplepipeline_trial")] // eve's cluster
+    [InlineData("/subscriptions/s/resourceGroups/g/providers/Microsoft.Kusto/clusters/othercluster", null, null)] // a cluster not named by the prefix
+    [InlineData(null, null, null)] // no cluster setting
+    public void The_trial_pipeline_is_found_beside_the_cluster(string? clusterId, string? factoryId, string? pipelineName)
+    {
+        var found = maas.Functions.EvaluationTools.TrialPipeline(clusterId);
+
+        Assert.Equal(factoryId, found?.FactoryId);
+        Assert.Equal(pipelineName, found?.PipelineName);
+    }
+
+    // The function app resolves a family to a model from the same manifest the desktop reads, so a run over MCP plays the model the desktop's would.
+    [Fact]
+    public void The_function_app_reads_the_desktops_model_catalog()
+        => Assert.Equal(maas.Deploy.DeployManifest.Catalog().Families, maas.Functions.EvaluationTools.EmbeddedCatalog().Families);
+
+    // Nothing is queued for an evaluation that is not there, a save that is not an evaluation writes nothing, and no runs is said plainly.
+    [Fact]
+    public async Task The_tools_refuse_plainly_and_write_nothing_when_there_is_nothing_to_do()
+    {
+        var commands = new List<string>();
+        var tools = Tools(commands: commands);
+        var body = new System.Text.Json.Nodes.JsonObject { ["evaluationId"] = "tc-missing", ["evaluation"] = "not json" };
+
+        Assert.StartsWith("Not run: no evaluation has the id tc-missing", (await tools.RunAsync(body, CancellationToken.None))!.GetValue<string>());
+        Assert.StartsWith("Not saved:", (await tools.CreateAsync(body, CancellationToken.None))!.GetValue<string>());
+        Assert.Equal("No runs yet.", (await tools.ReadAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None))!.GetValue<string>());
+        Assert.Empty(commands);
+    }
 }
-
-

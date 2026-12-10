@@ -58,7 +58,12 @@
     "lexiconSchemaName": "lexiconRequest",
     "downloadLexiconName": "download_lexicon",
     "stageLexiconName": "stage_lexicon",
-    "importLexiconName": "import_lexicon"
+    "importLexiconName": "import_lexicon",
+    "evaluationSchemaName": "evaluationRequest",
+    "listEvaluationsName": "list_evaluations",
+    "createEvaluationName": "create_evaluation",
+    "runEvaluationName": "run_evaluation",
+    "readRunName": "read_run"
   },
   "resources": [
     {
@@ -590,6 +595,252 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/schemas",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('evaluationSchemaName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('importLexiconName'))]"
+      ],
+      "properties": {
+        "contentType": "application/vnd.oai.openapi.components+json",
+        "document": {
+          "components": {
+            "schemas": {
+              "ListEvaluationsRequest": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "One evaluation's id, to have it written out as create_evaluation takes it; leave it out to list every evaluation a line each."
+                  }
+                }
+              },
+              "CreateEvaluationRequest": {
+                "type": "object",
+                "required": [
+                  "evaluation"
+                ],
+                "properties": {
+                  "evaluation": {
+                    "type": "string",
+                    "description": "The evaluation's JSON, as list_evaluations writes one out; keep its id to save a new version of it, or leave the id out to save a new evaluation."
+                  }
+                }
+              },
+              "RunEvaluationRequest": {
+                "type": "object",
+                "required": [
+                  "evaluationId"
+                ],
+                "properties": {
+                  "evaluationId": {
+                    "type": "string",
+                    "description": "The evaluation to run, by id, as list_evaluations gives it."
+                  },
+                  "runOrder": {
+                    "type": "string",
+                    "enum": [
+                      "parallel",
+                      "serial"
+                    ],
+                    "description": "parallel plays its trials side by side, serial one at a time; parallel when left out."
+                  },
+                  "timeZone": {
+                    "type": "string",
+                    "description": "The person's IANA time zone, such as America/Chicago, for the trials' times."
+                  }
+                }
+              },
+              "ReadRunRequest": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "description": "The run to read, as run_evaluation gave it; leave it out for the newest runs."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('listEvaluationsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('evaluationSchemaName'))]"
+      ],
+      "properties": {
+        "displayName": "list_evaluations",
+        "description": "Lists eve's evaluations, or writes one out.",
+        "method": "POST",
+        "urlTemplate": "/list_evaluations/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('evaluationSchemaName')]",
+              "typeName": "ListEvaluationsRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is one text."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('listEvaluationsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('importLexiconName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('listEvaluationsName'))]"
+      ],
+      "properties": {
+        "displayName": "list_evaluations",
+        "description": "Every evaluation eve holds, a line each: its id, version, name, kind, questions, model and trials; with an id, that evaluation written out as create_evaluation takes it, to copy and change. Call it to see what evaluations exist before running or writing one.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('listEvaluationsName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('createEvaluationName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('evaluationSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('listEvaluationsName'))]"
+      ],
+      "properties": {
+        "displayName": "create_evaluation",
+        "description": "Saves an evaluation from its JSON, checked as the editor checks it.",
+        "method": "POST",
+        "urlTemplate": "/create_evaluation/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('evaluationSchemaName')]",
+              "typeName": "CreateEvaluationRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is one text."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('createEvaluationName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('listEvaluationsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('createEvaluationName'))]"
+      ],
+      "properties": {
+        "displayName": "create_evaluation",
+        "description": "Saves an evaluation from its JSON, as list_evaluations writes one: the same id saves a new version, no id a new evaluation; checked as the desktop's editor checks it and refused with the reason when it is wrong. Only an admin or eve may call it.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('createEvaluationName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('runEvaluationName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('evaluationSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('createEvaluationName'))]"
+      ],
+      "properties": {
+        "displayName": "run_evaluation",
+        "description": "Queues and starts a run of an evaluation.",
+        "method": "POST",
+        "urlTemplate": "/run_evaluation/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('evaluationSchemaName')]",
+              "typeName": "RunEvaluationRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is one text."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('runEvaluationName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('createEvaluationName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('runEvaluationName'))]"
+      ],
+      "properties": {
+        "displayName": "run_evaluation",
+        "description": "Runs an evaluation's latest version: queues each of its trials and starts the trial pipeline for each, as the desktop's Run does, and answers with the run's id at once; the run plays in Azure afterward. Held to Smoke Test sizes, 20 questions and 4 trials; a bigger run is started on the desktop. Only an admin or eve may call it. Watch it with read_run and its cost with read_logs.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('runEvaluationName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('readRunName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('evaluationSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('runEvaluationName'))]"
+      ],
+      "properties": {
+        "displayName": "read_run",
+        "description": "A run's trials, or the newest runs.",
+        "method": "POST",
+        "urlTemplate": "/read_run/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('evaluationSchemaName')]",
+              "typeName": "ReadRunRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is one text."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('readRunName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('runEvaluationName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('readRunName'))]"
+      ],
+      "properties": {
+        "displayName": "read_run",
+        "description": "How a run stands: each trial's status, memory, model and how it ended, and how many have ended; with no run named, the newest runs of every evaluation. Call it to watch a run run_evaluation started.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('readRunName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
@@ -599,7 +850,8 @@
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getCitationName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('downloadLexiconName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('stageLexiconName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('importLexiconName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('importLexiconName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('readRunName'))]"
       ],
       "properties": {
         "format": "rawxml",
