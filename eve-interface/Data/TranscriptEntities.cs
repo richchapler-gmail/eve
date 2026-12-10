@@ -3,11 +3,10 @@ using System.Linq;
 
 namespace maas.Data;
 
-// A noun or place as the Transcript page shows it: its kind, the words, and a glyph for where its vector stood, its meaning on hover.
+// A noun or place as the Transcript page shows it: the words and its kind, where its vector stood only on hover, since a cache says how fast
+// recall was, not whether it was right.
 public sealed record EntityShown(string Kind, string Entity, string Cache, string VectorStart = "")
 {
-    public string Glyph => TranscriptEntities.CacheGlyph(Cache);
-
     // The pressed box's line, short enough to read down a list: "anomaly, a noun: no vector, so recall cannot find this turn by it".
     public string Line => $"{Entity}, a {Kind}: {TranscriptEntities.CacheShort(Cache)}";
 
@@ -57,15 +56,6 @@ public static class TranscriptEntities
             return [];
         }
     }
-
-    // The glyph says the pill is about its vector: an arrow for a vector already cached, an arrow with a plus for one made for this turn, a
-    // warning for none; Segoe Fluent Icons.
-    public static string CacheGlyph(string cache) => cache switch
-    {
-        Cached => "\uE76C",
-        Embedded => "\uE8B5",
-        _ => "\uE7BA"
-    };
 
     // The legend's words for where a vector stood, as the pressed list says them.
     public static string CacheShort(string cache) => cache switch

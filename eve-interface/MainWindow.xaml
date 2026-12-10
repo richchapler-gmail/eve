@@ -34,14 +34,14 @@
                     <TextBlock Text="{Binding}" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="Black" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                 </Border>
             </DataTemplate>
-            <!-- A noun or place in the standard pill: the word first and bold, its kind small after, and a glyph for whether its vector was cached, made for the turn, or missing. -->
+            <!-- A noun or place as a document chip: a white pill, the word bold, and its kind in a small light grey box outlined in grey. -->
             <DataTemplate x:Key="EntityPillTemplate">
-                <Border Style="{StaticResource PillBorderStyle}" ToolTipService.ToolTip="{Binding Tip}">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <TextBlock FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="Black" TextWrapping="NoWrap" VerticalAlignment="Center">
-                            <Run Text="{Binding Entity}" FontWeight="SemiBold" /><Run Text=" " /><Run Text="{Binding Kind}" Foreground="{StaticResource HintBrush}" />
-                        </TextBlock>
-                        <FontIcon Glyph="{Binding Glyph}" FontSize="10" Foreground="{StaticResource HintBrush}" VerticalAlignment="Center" />
+                <Border Style="{StaticResource PillBorderStyle}" Background="White" Padding="7,1,3,1" ToolTipService.ToolTip="{Binding Tip}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="{Binding Entity}" FontWeight="SemiBold" FontSize="{StaticResource HintFontSize}" LineHeight="15" Foreground="Black" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                        <Border Background="#F2F2F2" BorderBrush="#BDBDBD" BorderThickness="1" CornerRadius="4" Padding="4,0,4,1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Kind}" FontSize="10" Foreground="#5F5F5F" VerticalAlignment="Center" />
+                        </Border>
                     </StackPanel>
                 </Border>
             </DataTemplate>
