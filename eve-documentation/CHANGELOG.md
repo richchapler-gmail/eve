@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1159 · What's New tells the time, and waiting panels are white
+
+Follows 1151 on the same branch. "The date time should show the time": each release in What's New now shows when it was made, on this machine's clock to the minute, read from git's commit time (BuildNumber, WhatsNewRelease.When). The one-sign-in fix of 1151 worked as meant, the Total opening tall for Entra while the rest waited, but the waiting panels showed the browser's black; they are white now (GrafanaPanel). Not built or run here; tests unchanged, 3,059.
+Substrate: unchanged.
+
 ### 2026-12-10 · Build 1.2026.1210.1151 · One sign-in for every Grafana panel
 
 Follows 1140 on the same branch, after the owner saw each of the five panels on Words ask him to pick his account: "can we make this used the already signed in credentials rather than making me sign in for each?". The panels share one browser profile, but each went to Grafana at once, so each met Entra's account picker. Now the first panel to open goes alone, opening tall while Entra asks, and the rest wait until it reaches Grafana, then open on the session the profile now holds; a panel closed before it signs in lets the others go on (Controls/GrafanaPanel). Grafana's session is kept in the profile between runs. Not built or run here; tests unchanged, 3,059.

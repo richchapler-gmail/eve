@@ -44,7 +44,8 @@ public sealed class GrafanaPanel : Grid
             if (_webView is null)
             {
                 WebViewProfile.Use();
-                _webView = new WebView2();
+                // White while it waits its turn to sign in, as the box around it is, rather than the browser's black.
+                _webView = new WebView2 { DefaultBackgroundColor = Microsoft.UI.Colors.White };
                 Children.Add(_webView);
                 await _webView.EnsureCoreWebView2Async();
                 await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(HideBranding);

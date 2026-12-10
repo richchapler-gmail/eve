@@ -169,7 +169,7 @@
     line marked so BuildNumber.WhatsNew tells them apart.
   -->
   <Target Name="WriteWhatsNew" BeforeTargets="BeforeBuild">
-    <Exec Command="git log --no-merges -n 4 --format=@M%25%25x09%25%25H%25%25x09%25%25cs --unified=0 -p -- Package.appxmanifest" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+    <Exec Command="git log --no-merges -n 4 --format=@M%25%25x09%25%25H%25%25x09%25%25cI --unified=0 -p -- Package.appxmanifest" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
           IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" EchoOff="true" StandardOutputImportance="low" StandardErrorImportance="low">
       <Output TaskParameter="ConsoleOutput" ItemName="WhatsNewBuildLine" />
       <Output TaskParameter="ExitCode" PropertyName="WhatsNewBuildExitCode" />

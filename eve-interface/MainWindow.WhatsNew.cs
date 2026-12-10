@@ -49,7 +49,7 @@ public sealed partial class MainWindow
         {
             list.Children.Add(new TextBlock
             {
-                Text = $"Build {release.Build} · {release.Date}",
+                Text = $"Build {release.Build} · {release.When}",
                 FontSize = 17,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = black,

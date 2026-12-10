@@ -221,7 +221,7 @@ public sealed class SignedInUserAccessTests
         var commits = new System.Text.StringBuilder();
         for (int build = 0; build < builds; build++)
         {
-            manifest.Append($"@M\tb{build}\t2026-12-{10 - build:00}\r\n+++ b/eve-interface/Package.appxmanifest\n+    Version=\"1.2026.1210.{900 - build}\" />\n-    Version=\"1.2026.1210.{899 - build}\" />\n");
+            manifest.Append($"@M\tb{build}\t2026-12-{10 - build:00}T10:{build:00}:00-06:00\r\n+++ b/eve-interface/Package.appxmanifest\n+    Version=\"1.2026.1210.{900 - build}\" />\n-    Version=\"1.2026.1210.{899 - build}\" />\n");
             commits.Append($"@C\tb{build}\tRelease {build} itself\n");
             for (int extra = 1; extra < commitsEach; extra++)
                 commits.Append($"@C\tc{build}-{extra}\t{(extra == 1 ? "BACKLOG: a note" : $"Release {build} change {extra}")}\n");
@@ -236,7 +236,7 @@ public sealed class SignedInUserAccessTests
         var releases = BuildNumber.WhatsNew(ReleaseLog(builds: 4, commitsEach: 3));
 
         Assert.Equal(new[] { "1.2026.1210.900", "1.2026.1210.899", "1.2026.1210.898" }, releases.Select(release => release.Build));
-        Assert.Equal("2026-12-09", releases[1].Date);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-09T10:01:00-06:00", System.Globalization.CultureInfo.InvariantCulture), releases[1].At);
         Assert.Equal(new[] { "• Release 1 itself", "• Release 1 change 2" }, releases[1].Changes);
     }
 

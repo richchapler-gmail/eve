@@ -24,14 +24,14 @@ public static class BuildNumber
     // try and is left out. Empty when the build was made without git.
     public static IReadOnlyList<WhatsNewRelease> WhatsNew(string? log)
     {
-        var builds = new List<(string Hash, string Date, string Build)>();
+        var builds = new List<(string Hash, DateTimeOffset? At, string Build)>();
         var commits = new List<(string Hash, string Subject)>();
         foreach (string raw in (log ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             string line = raw.TrimEnd('\r');
             string[] parts = line.Split('\t');
             if (line.StartsWith("@M", StringComparison.Ordinal) && parts.Length >= 3)
-                builds.Add((parts[1].Trim(), parts[2].Trim(), string.Empty));
+                builds.Add((parts[1].Trim(), DateTimeOffset.TryParse(parts[2].Trim(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at) ? at : null, string.Empty));
             else if (line.StartsWith("@C", StringComparison.Ordinal) && parts.Length >= 3)
                 commits.Add((parts[1].Trim(), string.Join("\t", parts.Skip(2)).Trim()));
             else if (builds.Count > 0 && builds[^1].Build.Length == 0 && line.StartsWith('+')
@@ -51,7 +51,7 @@ public static class BuildNumber
                 .Take(WhatsNewCount)
                 .Select(subject => "• " + subject)
                 .ToArray();
-            releases.Add(new WhatsNewRelease(builds[index].Build.Length > 0 ? builds[index].Build : "unknown build", builds[index].Date, changes));
+            releases.Add(new WhatsNewRelease(builds[index].Build.Length > 0 ? builds[index].Build : "unknown build", builds[index].At, changes));
         }
         return releases;
     }
@@ -63,5 +63,9 @@ public static class BuildNumber
         => line.StartsWith("fatal:", StringComparison.Ordinal) || line.StartsWith("error:", StringComparison.Ordinal) || line.StartsWith("warning:", StringComparison.Ordinal);
 }
 
-// One release in What's New: its build number, the day it was made and its changes as bullets.
-public sealed record WhatsNewRelease(string Build, string Date, IReadOnlyList<string> Changes);
+// One release in What's New: its build number, when it was made and its changes as bullets.
+public sealed record WhatsNewRelease(string Build, DateTimeOffset? At, IReadOnlyList<string> Changes)
+{
+    // The day and minute on this machine's clock, the hour without a leading zero.
+    public string When => At is { } at ? at.ToLocalTime().ToString("yyyy-MM-dd h:mm tt", System.Globalization.CultureInfo.InvariantCulture) : "time unknown";
+}
