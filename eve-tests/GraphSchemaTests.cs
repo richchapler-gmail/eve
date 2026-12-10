@@ -196,6 +196,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("EntityVectors", "route_entity_vectors", false, "its own policy function, named verb_object, which belongs to its row")]
     [InlineData("PackedPrompts", "EventHubRecords", true, "what enrich_prompt packed is routed from the hub")]
     [InlineData("Chunks", "EventHubRecords", true, "each summary fact embed_turn sends is routed from the hub")]
+    [InlineData("SummaryCache", "EventHubRecords", true, "a benchmark turn's kept summary is routed from the hub")]
     public void ATableRowRequiresWhatItsCommandsRead(string table, string required, bool requires, string equivalenceClass)
         => Assert.True(DataExplorerTables.Tables().Single(definition => definition.Name == table).Requires.Contains(required) == requires, equivalenceClass);
 

@@ -29,6 +29,9 @@ public static class EveTables
     // What enrich_prompt packed for each prompt, a row each, since send_event does not carry it.
     public const string PackedPrompts = "PackedPrompts";
 
+    // A model's summary of a benchmark's history turn, kept by a checksum of what it was asked: eve-documentation/DECISIONS.md#decision-a-benchmark-turn-is-summarized-once-ever
+    public const string SummaryCache = "SummaryCache";
+
     // Each fact of each speaker's summary, a row each with its own vector.
     public const string Chunks = "Chunks";
 

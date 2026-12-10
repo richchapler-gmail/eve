@@ -543,6 +543,7 @@
     <Compile Include="..\eve-interface\Data\PackOutcome.cs" Link="Deploy\PackOutcome.cs" />
     <Compile Include="..\eve-interface\Data\PackRanking.cs" Link="Deploy\PackRanking.cs" />
     <Compile Include="..\eve-interface\Data\TurnSummary.cs" Link="Deploy\TurnSummary.cs" />
+    <Compile Include="..\eve-interface\Data\SummaryCache.cs" Link="Deploy\SummaryCache.cs" />
     <Compile Include="..\eve-interface\Data\Chunks.cs" Link="Deploy\Chunks.cs" />
     <Compile Include="..\eve-interface\Purge\PurgeRecordedData.cs" Link="Purge\PurgeRecordedData.cs" />
     <Compile Include="..\eve-interface\Purge\SummaryBackfill.cs" Link="Purge\SummaryBackfill.cs" />
