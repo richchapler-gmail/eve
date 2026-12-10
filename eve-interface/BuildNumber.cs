@@ -21,8 +21,12 @@ public static class BuildNumber
     // the build's notes alone is nothing to try and is left out. Empty when the build was made without git.
     public static IReadOnlyList<string> WhatsNew(string? log)
         => (log ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(line => !line.StartsWith("BACKLOG", StringComparison.Ordinal))
+            .Where(line => !line.StartsWith("BACKLOG", StringComparison.Ordinal) && !GitComplaint(line))
             .Take(WhatsNewCount)
             .Select(line => "• " + line)
             .ToArray();
+
+    // git's own complaint, which the build captures with its log, is not a change to try.
+    private static bool GitComplaint(string line)
+        => line.StartsWith("fatal:", StringComparison.Ordinal) || line.StartsWith("error:", StringComparison.Ordinal) || line.StartsWith("warning:", StringComparison.Ordinal);
 }

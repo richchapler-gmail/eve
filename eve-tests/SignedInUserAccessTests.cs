@@ -217,6 +217,7 @@ public sealed class SignedInUserAccessTests
     // What's new is git's subjects as bullets, newest first, a change to the build's notes alone left out, and nothing when the build had no git.
     [Theory]
     [InlineData("A newer build installs after a minute\r\nBACKLOG: a spike\r\nA Dashboard page\r\n", "• A newer build installs after a minute|• A Dashboard page")] // git's lines, Windows endings
+    [InlineData("fatal: bad revision '%H'\nA Dashboard page\n", "• A Dashboard page")] // git's complaint, captured with its log
     [InlineData("", "")]   // built without git
     [InlineData(null, "")] // no list in the build at all
     public void WhatsNewIsTheBuildsNewestChanges(string? log, string expected)
