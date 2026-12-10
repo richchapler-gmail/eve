@@ -90,7 +90,7 @@ public sealed class DeployManagedGrafanaDashboards : IDeployStep
                 return DeployStepResult.Failed(why);
             }
 
-            using var grafana = await GrafanaClientAsync(credential, endpoint, cancellationToken);
+            using var grafana = await SignedInGrafanaAsync(credential, endpoint, log, cancellationToken);
             string database = DeployAzureDataExplorer.DatabaseName(context);
             await PutDataSourceAsync(grafana, clusterUri, database, log, cancellationToken);
 
@@ -105,7 +105,7 @@ public sealed class DeployManagedGrafanaDashboards : IDeployStep
                 using var sent = await grafana.PostAsync("api/dashboards/db", Json(GrafanaDashboardFiles.PublishBody(file)), cancellationToken);
                 string answer = await sent.Content.ReadAsStringAsync(cancellationToken);
                 if (!sent.IsSuccessStatusCode)
-                    throw new InvalidOperationException($"Grafana refused {file.Title}: {(int)sent.StatusCode} {DeployArm.Trim(answer)}");
+                    throw new InvalidOperationException($"Grafana refused {file.Title}: {(int)sent.StatusCode} {Said(answer)}");
                 log.Detail($"Published {file.Title}");
                 published++;
             }
@@ -146,6 +146,33 @@ public sealed class DeployManagedGrafanaDashboards : IDeployStep
             : (endpoint, clusterUri, string.Empty);
     }
 
+    private const int SignInAttempts = 10;
+    private static readonly TimeSpan SignInWait = TimeSpan.FromSeconds(30);
+
+    // A Grafana role granted a moment ago takes minutes to reach Grafana, which refuses the sign-in until then, so a fresh instance is asked
+    // again rather than failed on the first run.
+    private static async Task<HttpClient> SignedInGrafanaAsync(TokenCredential credential, string endpoint, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            var client = await GrafanaClientAsync(credential, endpoint, cancellationToken);
+            using var me = await client.GetAsync("api/user", cancellationToken);
+            if (me.IsSuccessStatusCode)
+                return client;
+            client.Dispose();
+            bool notYet = me.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+            if (!notYet || attempt == SignInAttempts)
+                throw new InvalidOperationException(notYet
+                    ? $"Grafana still refused your sign-in after {SignInAttempts} tries over {(SignInAttempts - 1) * SignInWait.TotalMinutes:0.#} minutes, {(int)me.StatusCode}; check Role Assignment You Managed Grafana"
+                    : $"Grafana refused your sign-in: {(int)me.StatusCode} {Said(await me.Content.ReadAsStringAsync(cancellationToken))}");
+            log.Detail($"Grafana has not accepted your sign-in yet, {(int)me.StatusCode}; asking again in {SignInWait.TotalSeconds:0} seconds");
+            await Task.Delay(SignInWait, cancellationToken);
+        }
+    }
+
+    // Grafana's gateway answers a refusal with a styled page; the page says nothing a log can use.
+    private static string Said(string body) => body.TrimStart().StartsWith('<') ? "with a sign-in page" : DeployArm.Trim(body);
+
     private static async Task<HttpClient> GrafanaClientAsync(TokenCredential credential, string endpoint, CancellationToken cancellationToken)
     {
         var token = await credential.GetTokenAsync(new TokenRequestContext([GrafanaDashboardFiles.Scope]), cancellationToken);
@@ -164,7 +191,7 @@ public sealed class DeployManagedGrafanaDashboards : IDeployStep
             : await grafana.PutAsync($"api/datasources/uid/{GrafanaDashboardFiles.DataSourceUid}", Json(body), cancellationToken);
         string answer = await sent.Content.ReadAsStringAsync(cancellationToken);
         if (!sent.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Grafana refused the Data Explorer data source: {(int)sent.StatusCode} {DeployArm.Trim(answer)}");
+            throw new InvalidOperationException($"Grafana refused the Data Explorer data source: {(int)sent.StatusCode} {Said(answer)}");
         log.Detail($"Data Explorer data source reads {database} at {clusterUri}");
     }
 
