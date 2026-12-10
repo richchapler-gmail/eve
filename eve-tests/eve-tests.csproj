@@ -670,6 +670,7 @@
     <Compile Include="..\eve-interface\Data\TranscriptStore.cs" Link="Providers\TranscriptStore.cs" />
     <Compile Include="..\eve-interface\Data\TranscriptPlaceholders.cs" Link="Providers\TranscriptPlaceholders.cs" />
     <Compile Include="..\eve-interface\Data\PackedInstructions.cs" Link="Providers\PackedInstructions.cs" />
+    <Compile Include="..\eve-interface\Data\PackedMemoryPills.cs" Link="Providers\PackedMemoryPills.cs" />
     <Compile Include="..\eve-interface\Data\RecallScoreLines.cs" Link="Providers\RecallScoreLines.cs" />
     <Compile Include="..\eve-interface\Data\Citations.cs" Link="Providers\Citations.cs" />
     <Compile Include="..\eve-interface\Data\KustoRequest.cs" Link="Providers\KustoRequest.cs" />

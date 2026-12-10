@@ -152,9 +152,9 @@
         <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
         <Setter Property="HorizontalScrollMode" Value="Disabled" />
     </Style>
-    <!-- The boxes that hold lists, the chunks and Why, up to five lines, the room the one-line boxes leave. -->
+    <!-- The boxes that hold lists, the chunks, the Packed Prompt and Why, as tall as what they hold, since the page scrolls for them. -->
     <Style x:Key="TranscriptTallBoxScrollStyle" TargetType="ScrollViewer" BasedOn="{StaticResource TranscriptBoxScrollStyle}">
-        <Setter Property="MaxHeight" Value="76" />
+        <Setter Property="MaxHeight" Value="Infinity" />
     </Style>
     <!-- The spinner beside a value being made. -->
     <Style x:Key="TranscriptWorkingRingStyle" TargetType="ProgressRing">

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.644 · The Transcript page grows past the fold, memories packed as pills, and Meaning as M
+
+Follows #94, at the owner's asks while he read a turn. He reversed the Transcript page's rule that nothing runs past the page's foot, since the calculations are worth the room: the turn now scrolls, and the boxes that hold lists, the chunks, the Packed Prompt and Why's scores, are as tall as what they hold (MainWindow.xaml, Styles.xaml). The memories in the Packed Prompt are pills of their kind, as the turn's own chunks are, whole with their place and time on hover, read by the PackedMemories reader the screens already share (Data/PackedMemoryPills, TranscriptRow). The score's meaning part is shown as Meaning (M) and max(W, M), since P was the prompt's closeness and named nothing on the page; the text a turn keeps is unchanged. Not built or run here; tests +1 case.
+Substrate: code about +40 lines.
+
 ### 2026-12-10 · Build 1.2026.1210.638 · Prices on Budget
 
 Follows #93, and takes part of BACKLOG's "Configure keeps only what is not set elsewhere", agreed on 2026-12-09: the model price cards leave Configure's Models tab for the foot of Budget, headed Prices, beside what was billed (MainWindow.xaml, ModelRateCardItems). The Response and Judge seats stay until their fallbacks are talked through, and BACKLOG says so. BACKLOG gains the costs pipeline writing how its Anthropic step went, since Budget shows Anthropic never pulled and nothing the pipeline does reaches Logs. Not built or run here; tests unchanged.

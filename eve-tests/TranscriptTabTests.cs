@@ -219,6 +219,18 @@ public sealed class TranscriptTabTests
         Assert.Empty(maas.Data.PackedInstructions.Of("No instructions here"));
     }
 
+    // The memories packed read as pills of their kind, whole with place and stamp on hover, and the rest of the Packed Prompt without them.
+    [Fact]
+    public void The_packed_memories_are_pills_and_not_said_twice()
+    {
+        const string packed = "#1, Summary (202612100631): Asked: what next?\n#2, Fact (202612100558): The man asks true false questions\n\nnext question?";
+
+        var pills = maas.Data.PackedMemoryPills.Of(packed);
+        Assert.Equal(["summary Asked: what next?", "fact The man asks true false questions"], pills.Select(pill => $"{pill.Kind} {pill.Chunk}"));
+        Assert.StartsWith("#1, ", pills[0].Tip, StringComparison.Ordinal);
+        Assert.Equal("next question?", maas.Data.PackedMemories.Lead(packed));
+    }
+
     // Why is one brief line, not the times the chart draws nor each memory's score the Scores show; nothing packed says why from the nouns.
     [Theory]
     [InlineData("Nothing was packed.\n----------------------------\nTook 696 ms\n• parse prompt: 108 ms\n----------------------------\n• nouns: squirrel | backyard\n• turns: 0 packed",
