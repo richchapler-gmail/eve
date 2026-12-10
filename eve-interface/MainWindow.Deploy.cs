@@ -263,7 +263,7 @@ public sealed partial class MainWindow
             [DeployDataExplorerSchema.StepId] = () => new DeployDataExplorerSchema(GetDeployCredential),
             ["azure-event-hub"] = () => new DeployAzureEventHub(GetDeployCredential),
             [DeployAzureApiManagement.StepId] = () => new DeployAzureApiManagement(GetDeployCredential),
-            [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(GetDeployCredential),
+            [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(GetDeployCredential, GetSignedInObjectId),
             ["microsoft-foundry"] = () => new DeployMicrosoftFoundry(GetDeployCredential, SaveFoundryConnection),
             ["microsoft-foundry-project"] = () => new DeployMicrosoftFoundryProject(GetDeployCredential),
             ["azure-call-handler-storage"] = () => new DeployAzureCallHandlerStorage(GetDeployCredential, GetDeclaredStorageAccountName, SaveDeclaredStorageAccountName),

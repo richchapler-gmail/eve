@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace maas.Functions;
 
@@ -23,6 +23,9 @@ public sealed record FunctionSettings(
     public const string DataExplorerClusterIdSetting = "MAAS_DATA_EXPLORER_CLUSTER_ID";
     public const string BaselineModelSetting = "MAAS_BASELINE_MODEL";
     public const string FoundryEmbeddingsUriSetting = "MAAS_FOUNDRY_EMBEDDINGS_URI";
+
+    // The host's own storage account, which the lexicon tools keep their files and queue in.
+    public const string StorageAccountSetting = "AzureWebJobsStorage__accountName";
 
     // Written by the Call Handler Code step as the hash of the source it published, so a trial can record which function build it ran on.
     public const string CallHandlerSourceSetting = "MAAS_CALL_HANDLER_SOURCE";

@@ -65,6 +65,23 @@ public static class AnswerInvoke
         }
     }
 
+    // The same, for a function only an admin or eve herself may run: the admin check comes after the caller check and before any work.
+    public static Task<InvokeAnswer> RunAdminAsync(
+        string? principalHeader,
+        string? requiredRole,
+        string? forwardedUser,
+        string? forwardedChannel,
+        string? forwardedAdmin,
+        string? bodyText,
+        Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
+        CancellationToken cancellationToken)
+    {
+        var admin = CheckAdmin.Run(CheckCaller.Run(principalHeader, requiredRole), forwardedUser, forwardedChannel, forwardedAdmin);
+        return admin.Allowed
+            ? RunNodeAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken)
+            : Task.FromResult(new InvokeAnswer(403, InvokeEnvelope.Refused(admin.Reason), null));
+    }
+
     // A knock sends {} and a fingerprint check may send nothing; both mean no parameters.
     public static JsonObject ReadBody(string? bodyText)
     {

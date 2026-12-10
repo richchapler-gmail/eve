@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <!--
     The function app: Prepare, fnEnrich, fnGenerate and Transcribe, the stages every turn shares,
     run in Azure as the app's own identity while eve-interface runs on a desktop.
@@ -26,6 +26,13 @@
       The same package and version embed_entities ran on, restored on the owner's machine on 2026-12-01.
     -->
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.EventHubs" Version="6.5.0" />
+    <!--
+      The lexicon tools keep each lexicon's files between steps in the app's own storage account, which its host already reads as its
+      identity through the app's network.
+    -->
+    <PackageReference Include="Azure.Storage.Blobs" Version="12.29.1" />
+    <!-- Azure.Storage.Blobs brings in a System.Text.Json the package audit flags; 10.0.16 is the first patched. -->
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
 
     <!--

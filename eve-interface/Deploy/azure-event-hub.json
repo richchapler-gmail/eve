@@ -2,14 +2,15 @@
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
   "metadata": {
-    "description": "The Event Hub every channel sends transcript and log records to, read by Azure Data Explorer and by the function app's embed_turn, each through its own consumer group. Reached by identity only: local (key) authentication is disabled."
+    "description": "The Event Hub every channel sends transcript and log records to, read by Azure Data Explorer and by the function app's embed_turn, each through its own consumer group, and the lexicon-jobs hub the lexicon tools send their steps to, read by run_lexicon_job. Reached by identity only: local (key) authentication is disabled."
   },
   "parameters": {
     "namespaceName": { "type": "string" },
     "location": { "type": "string" },
     "eventHubName": { "type": "string" },
     "consumerGroupName": { "type": "string" },
-    "embedTurnConsumerGroupName": { "type": "string" }
+    "embedTurnConsumerGroupName": { "type": "string" },
+    "lexiconJobsHubName": { "type": "string" }
   },
   "resources": [
     {
@@ -48,6 +49,16 @@
       "name": "[format('{0}/{1}/{2}', parameters('namespaceName'), parameters('eventHubName'), parameters('embedTurnConsumerGroupName'))]",
       "properties": {},
       "dependsOn": [ "[resourceId('Microsoft.EventHub/namespaces/eventhubs', parameters('namespaceName'), parameters('eventHubName'))]" ]
+    },
+    {
+      "type": "Microsoft.EventHub/namespaces/eventhubs",
+      "apiVersion": "2024-01-01",
+      "name": "[format('{0}/{1}', parameters('namespaceName'), parameters('lexiconJobsHubName'))]",
+      "properties": {
+        "partitionCount": 2,
+        "messageRetentionInDays": 1
+      },
+      "dependsOn": [ "[resourceId('Microsoft.EventHub/namespaces', parameters('namespaceName'))]" ]
     }
   ]
 }

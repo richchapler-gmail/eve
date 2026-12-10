@@ -3387,7 +3387,7 @@ send_event records every caller's turn, Eve MCP's, the desktop's, run_turn's and
 - **embed_turn reads only turn records**: every record on the hub reaches its consumer group, its own Transcripts rows among them, so it acts on RecordKind `turn` alone, or it would embed its own output forever
 - **A turn lands a moment later**: the row reaches Transcripts after embed_turn has embedded it, so CheckRecorded's wait for a history covers both; a turn embed_turn cannot embed is still recorded, as before, saying why it has no vector
 - **Its name breaks the naming standard**: a private function nothing on MCP touches is named with two leading underscores, but Azure Functions refuses a function name that does not start with a letter, so it is `embed_turn`
-- **Reached by identity**: the trigger connects by `EmbedTurnRecords__fullyQualifiedNamespace` as the app's identity, which holds Azure Event Hubs Data Receiver on the hub; host.json starts a consumer group with no checkpoint at the end of the stream, so a new group does not replay the day the hub keeps
+- **Reached by identity**: the trigger connects by `EmbedTurnRecords__fullyQualifiedNamespace` as the app's identity, which holds Azure Event Hubs Data Receiver on the hub; host.json starts a consumer group with no checkpoint at the start of the stream, since run_lexicon_job's group has none until its first job and would otherwise skip it, so embed_turn replays the day the hub keeps only if its own checkpoints are lost (decision-a-lexicon-step-runs-from-its-own-event-hub)
 - **What a client is shown**: one line, the turn's id and how long the send took, saying it is embedded as it lands; the desktop sends `detail` for the whole record
 
 ## decision-pack-prompt-does-not-wait-on-the-prompt-vector
@@ -4381,6 +4381,24 @@ get_citation returns the exact exchange behind a memory only when a chat calls i
 A trial copies its question's staged history through send_event, and every copied turn was summarized and restated by Sonnet again, each run, for words that never change; on 2026-12-09 that was most of about fifteen dollars. Now a summary or restatement asked for a turn on the automated channel is first looked up in SummaryCache by the SHA-256 of the model, the instruction and the words, and the model is asked only when nothing is kept; what it answers is sent through the records hub, routed to SummaryCache, and kept. Only the automated channel's turns are kept, a benchmark's invented people, so the cache never holds a person's own words and no purge of a person needs to reach it; it is kept by a purge of benchmark data too, since its whole point is surviving the next trial. A cache that cannot be read or written costs only the model call it would have saved.
 
 What breaks if undone: every evaluation pays Sonnet for its whole history again, about two dollars a run on PerLTQA. What breaks if the channel rule is loosened: a person's words would sit in a table their purge does not reach.
+
+## decision-a-lexicon-is-loaded-by-its-definition-alone
+
+LexiconDefinitions lists every lexicon eve can load: its key, its files each with a pinned address, the converter that reads them by name and the table its rows go to. download_lexicon, stage_lexicon and import_lexicon take only a key, so a tool can fetch nothing that is not listed, and a new lexicon, large or small, is one more definition and its converter. The desktop's Download reads the same definitions until its buttons go.
+
+What breaks if undone: a tool that takes an address fetches whatever a model names into eve's storage and tables; a second list of addresses drifts from the first.
+
+## decision-only-an-admin-or-eve-loads-a-lexicon
+
+The lexicon tools change what fnParse reads for everyone, so they are not every signed-in person's. The gateway reads its admins named value, object ids seeded with whoever first deploys it and the owner's to edit in the portal, and sets Eve-Admin on every call over anything the caller sent; the function app refuses a gateway call without it, refuses a person signed in to the desktop outright, and admits a managed identity that names no one, which is eve herself. Two checks, the gateway's list and the function's refusal, so neither alone decides.
+
+What breaks if undone: any member of eve's users replaces a lexicon; a client that sets Eve-Admin itself is believed if the gateway stops overriding it.
+
+## decision-a-lexicon-step-runs-from-its-own-event-hub
+
+A Wiktionary download is about 3 GB and its conversion runs far past the 230 seconds any HTTP call is given, so each tool sends its step to the lexicon-jobs hub and answers at once, and run_lexicon_job, an Event Hubs trigger on the namespace and connection embed_turn already uses, does it under host.json's two-hour limit, writing how it went to Logs under import. Not a storage queue: the app's storage account is closed to public traffic by tenant policy and has a private endpoint for blob alone, so a queue would need a second endpoint and zone. For the same reason a lexicon's files are kept in that account's blobs, which the app reaches through its network, but its rows go to Data Explorer through the cluster's own temporary storage, as the desktop's Import sends them. host.json starts a group with no checkpoint at the start of the stream, since lexicon-jobs has none until its first job is done and would otherwise skip it; a failed step is logged, never thrown, so the trigger never runs a 3 GB download again unasked.
+
+What breaks if undone: a step started inside a call is cut off at 230 seconds; with fromEnd, the first job ever sent is skipped, and so is any sent while run_lexicon_job has no checkpoint yet.
 
 ## decision-run-tests-only-the-classes-a-change-reaches
 

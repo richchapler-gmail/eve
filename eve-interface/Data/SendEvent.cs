@@ -42,6 +42,10 @@ public sealed class SendEvent : IAsyncDisposable
     public const string EmbedTurnConsumerGroup = "embedturn";
     public const string EmbedTurnConnection = "EmbedTurnRecords";
 
+    // The hub a lexicon tool sends its job to and run_lexicon_job reads, on the same namespace and connection, so a step that outlasts any call
+    // runs on a trigger the app already holds. eve-documentation/DECISIONS.md#decision-a-lexicon-step-runs-from-its-own-event-hub
+    public const string LexiconJobsHubName = "lexicon-jobs";
+
     // One row as the bytes of one event, its kind stamped so its table's update policy takes it.
     public static byte[] Encode(object row, string kind)
         => Encoding.UTF8.GetBytes(Stamp(JsonSerializer.SerializeToNode(row, SerializerOptions), kind)?.ToJsonString() ?? "{}");

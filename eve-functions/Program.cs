@@ -80,6 +80,24 @@ public static class Program
         // get_citation reads the caller's own exchange behind a memory, through the same client.
         services.AddSingleton(provider => GetCitation.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
 
+        // The lexicon tools' store is the app's own storage account, the one its host already reads as its identity; their jobs go to the
+        // lexicon-jobs hub on the records hub's namespace, and their rows to the cluster's ingestion endpoint.
+        services.AddSingleton(provider =>
+        {
+            var log = provider.GetRequiredService<AppLog>();
+            var store = new LexiconStorage(
+                FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting),
+                credential, http);
+            var jobs = new Lazy<global::Azure.Messaging.EventHubs.Producer.EventHubProducerClient>(() => new global::Azure.Messaging.EventHubs.Producer.EventHubProducerClient(
+                FunctionSettings.Required(settings.EventHubNamespace, FunctionSettings.EventHubNamespaceSetting), SendEvent.LexiconJobsHubName, credential));
+            var ingestion = new NonRetryingKustoClient(http, credential,
+                settings.KustoQueryUri is { } queryUri ? BulkIngestCommands.IngestionEndpoint(queryUri) : null, settings.KustoDatabase);
+            return LoadLexicon.Over(store,
+                (message, token) => jobs.Value.SendAsync(new[] { new global::Azure.Messaging.EventHubs.EventData(message) }, token),
+                provider.GetRequiredService<NonRetryingKustoClient>(), ingestion,
+                line => log.Info(line, LogTypes.Import), line => log.Error(line, LogTypes.Import));
+        });
+
         // Prepare warms in-process, through the same singletons the turns use.
         services.AddSingleton(provider => PrepareEntryPoints.Create(
             settings,

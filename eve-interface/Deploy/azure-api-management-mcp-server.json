@@ -54,7 +54,11 @@
     "readLogsSchemaName": "readLogsRequest",
     "readLogsName": "read_logs",
     "getCitationSchemaName": "getCitationRequest",
-    "getCitationName": "get_citation"
+    "getCitationName": "get_citation",
+    "lexiconSchemaName": "lexiconRequest",
+    "downloadLexiconName": "download_lexicon",
+    "stageLexiconName": "stage_lexicon",
+    "importLexiconName": "import_lexicon"
   },
   "resources": [
     {
@@ -420,13 +424,182 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/schemas",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('lexiconSchemaName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getCitationName'))]"
+      ],
+      "properties": {
+        "contentType": "application/vnd.oai.openapi.components+json",
+        "document": {
+          "components": {
+            "schemas": {
+              "LexiconRequest": {
+                "type": "object",
+                "required": [
+                  "lexicon"
+                ],
+                "properties": {
+                  "lexicon": {
+                    "type": "string",
+                    "enum": [
+                      "Treebank",
+                      "WordNet",
+                      "Wiktionary",
+                      "Brown"
+                    ],
+                    "description": "The lexicon, by name: Treebank, WordNet, Wiktionary or Brown."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('downloadLexiconName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('lexiconSchemaName'))]"
+      ],
+      "properties": {
+        "displayName": "download_lexicon",
+        "description": "Fetches a lexicon's published files into eve's storage and converts them to word and part rows; runs in Azure after it answers.",
+        "method": "POST",
+        "urlTemplate": "/download_lexicon/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('lexiconSchemaName')]",
+              "typeName": "LexiconRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is one text saying the step has started and where to watch it."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('downloadLexiconName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getCitationName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('downloadLexiconName'))]"
+      ],
+      "properties": {
+        "displayName": "download_lexicon",
+        "description": "Downloads one of eve's lexicons, Treebank, WordNet, Wiktionary or Brown, from its published source and converts it, ready for stage_lexicon. Only an admin may call it; it starts the work and answers at once, and read_logs with type import shows how far it has got. Call it only when the person asks to download a lexicon.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('downloadLexiconName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('stageLexiconName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('lexiconSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('downloadLexiconName'))]"
+      ],
+      "properties": {
+        "displayName": "stage_lexicon",
+        "description": "Loads a downloaded lexicon's rows into its staging table; runs in Azure after it answers.",
+        "method": "POST",
+        "urlTemplate": "/stage_lexicon/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('lexiconSchemaName')]",
+              "typeName": "LexiconRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is one text saying the step has started and where to watch it."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('stageLexiconName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('downloadLexiconName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('stageLexiconName'))]"
+      ],
+      "properties": {
+        "displayName": "stage_lexicon",
+        "description": "Loads a downloaded lexicon's rows into Data Explorer beside its table, ready for import_lexicon. Only an admin may call it; it starts the work and answers at once, and read_logs with type import shows how far it has got. Call it only when the person asks to stage a lexicon.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('stageLexiconName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('importLexiconName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('lexiconSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('stageLexiconName'))]"
+      ],
+      "properties": {
+        "displayName": "import_lexicon",
+        "description": "Replaces a lexicon's table with its staged rows; runs in Azure after it answers.",
+        "method": "POST",
+        "urlTemplate": "/import_lexicon/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('lexiconSchemaName')]",
+              "typeName": "LexiconRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is one text saying the step has started and where to watch it."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('importLexiconName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('stageLexiconName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('importLexiconName'))]"
+      ],
+      "properties": {
+        "displayName": "import_lexicon",
+        "description": "Replaces a lexicon's words with the rows stage_lexicon loaded, so fnParse reads the new list. Only an admin may call it; it starts the work and answers at once, and read_logs with type import shows when it is done. Call it only when the person asks to import a lexicon.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('importLexiconName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
       "dependsOn": [
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('enrichPromptName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('readLogsName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getCitationName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getCitationName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('downloadLexiconName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('stageLexiconName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('importLexiconName'))]"
       ],
       "properties": {
         "format": "rawxml",

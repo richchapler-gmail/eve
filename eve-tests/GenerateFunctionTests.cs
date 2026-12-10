@@ -1142,6 +1142,38 @@ public sealed class GenerateFunctionTests
         Assert.Equal(401, answer.StatusCode);
     }
 
+    // A lexicon is loaded only by an admin through the gateway or by eve herself; a desktop person and anyone the gateway does not vouch for are refused.
+    [Theory]
+    [InlineData(false, "4c2b6e1a", "claude", "true", true, "an admin through the gateway")]
+    [InlineData(false, "4c2b6e1a", "claude", "false", false, "a person the gateway says is not an admin")]
+    [InlineData(false, "4c2b6e1a", "claude", null, false, "a gateway call with no admin header")]
+    [InlineData(true, null, null, "true", false, "a person signed in to the desktop, whatever header they send")]
+    [InlineData(false, null, null, null, true, "eve's own identity, asking for no one")]
+    public void Only_an_admin_or_eve_loads_a_lexicon(bool person, string? forwardedUser, string? forwardedChannel, string? forwardedAdmin, bool allowed, string equivalenceClass)
+    {
+        var caller = new CallerCheckResult(true, "allowed", "caller", person ? RichOid : null);
+
+        Assert.True(CheckAdmin.Run(caller, forwardedUser, forwardedChannel, forwardedAdmin).Allowed == allowed, equivalenceClass);
+    }
+
+    // A caller refused by the caller check stays refused, whatever the admin header says.
+    [Fact]
+    public void The_admin_check_never_admits_a_refused_caller()
+        => Assert.False(CheckAdmin.Run(CallerCheckResult.Refused("no role"), "4c2b6e1a", "claude", "true").Allowed);
+
+    // An admin-only function answers 403 and never runs the work for anyone who is not an admin.
+    [Fact]
+    public async Task An_admin_only_function_refuses_a_non_admin_before_the_work()
+    {
+        bool ran = false;
+
+        var answer = await AnswerInvoke.RunAdminAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", "false", "{}",
+            (_, _) => { ran = true; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None);
+
+        Assert.False(ran);
+        Assert.Equal(403, answer.StatusCode);
+    }
+
     // A request with no parameters reaches the function as an empty object.
     [Theory]
     [InlineData(null)] // a fingerprint check with no body

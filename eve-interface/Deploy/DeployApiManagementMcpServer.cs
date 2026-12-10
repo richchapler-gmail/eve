@@ -24,7 +24,14 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public const string EnrichPromptToolName = maas.Providers.EnrichClient.FunctionName;
     public const string ReadLogsToolName = maas.Data.LogQuery.ReadLogsFunctionName;
     public const string GetCitationToolName = maas.Data.Citations.FunctionName;
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName];
+    public const string DownloadLexiconToolName = maas.Data.LexiconDefinitions.DownloadFunctionName;
+    public const string StageLexiconToolName = maas.Data.LexiconDefinitions.StageFunctionName;
+    public const string ImportLexiconToolName = maas.Data.LexiconDefinitions.ImportFunctionName;
+
+    // Only an admin's call goes further than the function app's own check; the gateway says who is one in the admin header.
+    public static IReadOnlyList<string> LexiconToolNames { get; } = [DownloadLexiconToolName, StageLexiconToolName, ImportLexiconToolName];
+
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
@@ -47,11 +54,17 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public const string McpApiVersion = "2025-09-01-preview";
 
     private readonly Func<string, TokenCredential> _credentialFactory;
+    private readonly Func<string?> _signedInObjectId;
 
-    public DeployApiManagementMcpServer(Func<string, TokenCredential> credentialFactory)
+    public DeployApiManagementMcpServer(Func<string, TokenCredential> credentialFactory, Func<string?>? signedInObjectId = null)
     {
         _credentialFactory = credentialFactory;
+        _signedInObjectId = signedInObjectId ?? (() => null);
     }
+
+    // The admins list starts as whoever deploys it first; a named value cannot be empty, so no one is "none".
+    public static string FirstAdmins(string? signedInObjectId)
+        => string.IsNullOrWhiteSpace(signedInObjectId) ? EveOAuth.NobodyBlocked : signedInObjectId.Trim();
 
     public string Id => StepId;
 
@@ -93,6 +106,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             + EveOAuth.TokenCheck(context, usersGroupId, $"token-value='@(context.Request.Headers.GetValueOrDefault(\"{ForwardedTokenHeader}\", \"\").Replace(\"Bearer \", \"\"))'", TokenVariable)
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserHeader}\" exists-action=\"override\"><value>@(((Jwt)context.Variables[\"{TokenVariable}\"]).Claims.GetValueOrDefault(\"oid\", \"\"))</value></set-header>"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserNameHeader}\" exists-action=\"override\"><value>@(System.Uri.EscapeDataString(((Jwt)context.Variables[\"{TokenVariable}\"]).Claims.GetValueOrDefault(\"name\", \"\")))</value></set-header>"
+            + $"<set-header name=\"{maas.Providers.TranscribeClient.AdminHeader}\" exists-action=\"override\"><value>{EveOAuth.AdminExpression(context, TokenVariable)}</value></set-header>"
             + $"<set-header name=\"{ForwardedTokenHeader}\" exists-action=\"delete\" />"
             + $"<{IdentityPolicy} resource=\"{ApplicationApiExposure.IdentifierUri(clientId)}\" />"
             + $"<set-header name=\"{ChannelPolicy}\" exists-action=\"override\"><value>claude</value></set-header>"
@@ -156,6 +170,11 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         => policyBody is not null && policyBody.Contains(IdentityPolicy, StringComparison.Ordinal)
             && policyBody.Contains("set-header", StringComparison.Ordinal) && policyBody.Contains(ChannelPolicy, StringComparison.Ordinal)
             && policyBody.Contains(maas.Providers.TranscribeClient.UserHeader, StringComparison.Ordinal) && policyBody.Contains(SignInPolicy, StringComparison.Ordinal);
+
+    // The REST API's policy must say who is an admin on every call, over anything the caller sent, or a lexicon tool trusts the caller's word.
+    public static bool PolicyNamesAdmins(string? policyBody, DeployContext context)
+        => policyBody is not null && policyBody.Contains(maas.Providers.TranscribeClient.AdminHeader, StringComparison.Ordinal)
+            && policyBody.Contains(EveOAuth.AdminsName(context), StringComparison.Ordinal);
 
     // The REST API's outbound must unwrap the invoke envelope, or a chat is shown escaped JSON.
     public static bool PolicyShowsPlainOutput(string? policyBody)
@@ -239,6 +258,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 return DeployStepPresence.Differs($"{RestApiName(context)} does not call the function app as the gateway's identity naming its channel").Showing([.. evidence]);
 
             evidence.Add($"{RestApiName(context)} calls the function app with {IdentityPolicy} and names its channel and person");
+            if (!PolicyNamesAdmins(policy.Body, context))
+                return DeployStepPresence.Differs($"{RestApiName(context)} does not say who is an admin, so the lexicon tools would refuse everyone through the gateway").Showing([.. evidence]);
             if (!PolicyShowsPlainOutput(policy.Body))
                 return DeployStepPresence.Differs($"{RestApiName(context)} answers a chat with the invoke envelope, not its output as plain text").Showing([.. evidence]);
 
@@ -261,7 +282,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                     return DeployStepPresence.Differs($"{EveOAuth.Issuer(context)} does not answer {operation}, so Claude cannot sign in").Showing([.. evidence]);
             }
 
-            foreach (string namedValue in new[] { EveOAuth.SigningKeyName(context), EveOAuth.BlockedName(context) })
+            foreach (string namedValue in new[] { EveOAuth.SigningKeyName(context), EveOAuth.BlockedName(context), EveOAuth.AdminsName(context) })
             {
                 var held = await GetAsync(NamedValueUri(context, namedValue));
                 if (held.Status != HttpStatusCode.OK)
@@ -292,6 +313,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
 
             await EnsureNamedValueAsync(http, context, EveOAuth.SigningKeyName(context), EveOAuth.NewSigningKey, secret: true, log, cancellationToken);
             await EnsureNamedValueAsync(http, context, EveOAuth.BlockedName(context), () => EveOAuth.NobodyBlocked, secret: false, log, cancellationToken);
+            await EnsureNamedValueAsync(http, context, EveOAuth.AdminsName(context), () => FirstAdmins(_signedInObjectId()), secret: false, log, cancellationToken);
 
             log.Detail($"{RestApiName(context)} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, host, clientId, usersGroupId));
@@ -305,7 +327,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ["Endpoint"] = Endpoint(context),
                 ["Tools"] = string.Join(", ", ToolNames),
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
-                ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value"
+                ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value",
+                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames)}"
             });
         }
         catch (OperationCanceledException)
