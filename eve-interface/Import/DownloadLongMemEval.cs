@@ -118,13 +118,7 @@ public static class DownloadLongMemEval
                 log.Detail($"{flavor.Title}: conversation {conversation} of {count}");
                 string chat = await client.GetStringAsync(BEAMConversion.FileUrl(scale, conversation, BEAMConversion.ChatFile), cancellationToken);
                 string questions = await client.GetStringAsync(BEAMConversion.FileUrl(scale, conversation, BEAMConversion.QuestionsFile), cancellationToken);
-                writer.WriteStartObject();
-                writer.WriteNumber("conversation", conversation);
-                writer.WritePropertyName("chat");
-                writer.WriteRawValue(chat);
-                writer.WritePropertyName("probing_questions");
-                writer.WriteRawValue(questions);
-                writer.WriteEndObject();
+                BEAMConversion.WriteConversation(writer, conversation, chat, questions);
                 await writer.FlushAsync(cancellationToken);
             }
             writer.WriteEndArray();

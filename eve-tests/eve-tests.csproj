@@ -402,6 +402,11 @@
     <Compile Include="..\eve-interface\Data\UploadToIngestionStorage.cs" Link="Import\UploadToIngestionStorage.cs" />
     <Compile Include="..\eve-functions\Functions\CheckAdmin.cs" Link="Functions\Functions\CheckAdmin.cs" />
     <Compile Include="..\eve-functions\Functions\LoadLexicon.cs" Link="Functions\Functions\LoadLexicon.cs" />
+    <Compile Include="..\eve-functions\Functions\LoadBenchmark.cs" Link="Functions\Functions\LoadBenchmark.cs" />
+    <Compile Include="..\eve-functions\Functions\KeepDownloads.cs" Link="Functions\Functions\KeepDownloads.cs" />
+    <Compile Include="..\eve-functions\Functions\DataExplorerCalls.cs" Link="Functions\Functions\DataExplorerCalls.cs" />
+    <Compile Include="..\eve-interface\Data\DownloadFreshness.cs" Link="Deploy\DownloadFreshness.cs" />
+    <Compile Include="..\eve-interface\Data\BenchmarkFiles.cs" Link="Testing\BenchmarkFiles.cs" />
     <Compile Include="..\eve-interface\Data\BulkIngestCommands.cs" Link="Deploy\BulkIngestCommands.cs" />
     <Compile Include="..\eve-interface\Deploy\EmbeddingFunction.cs" Link="Deploy\EmbeddingFunction.cs" />
     <Compile Include="..\eve-interface\Deploy\TranscriptsVectorEncoding.cs" Link="Deploy\TranscriptsVectorEncoding.cs" />

@@ -63,7 +63,11 @@
     "listEvaluationsName": "list_evaluations",
     "createEvaluationName": "create_evaluation",
     "runEvaluationName": "run_evaluation",
-    "readRunName": "read_run"
+    "readRunName": "read_run",
+    "benchmarkSchemaName": "benchmarkRequest",
+    "downloadBenchmarkName": "download_benchmark",
+    "importBenchmarkName": "import_benchmark",
+    "stageBenchmarkName": "stage_benchmark"
   },
   "resources": [
     {
@@ -841,6 +845,181 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/schemas",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('benchmarkSchemaName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('readRunName'))]"
+      ],
+      "properties": {
+        "contentType": "application/vnd.oai.openapi.components+json",
+        "document": {
+          "components": {
+            "schemas": {
+              "BenchmarkRequest": {
+                "type": "object",
+                "required": [
+                  "set"
+                ],
+                "properties": {
+                  "set": {
+                    "type": "string",
+                    "enum": [
+                      "oracle",
+                      "s",
+                      "m",
+                      "locomo",
+                      "mab-cr",
+                      "mab-ar",
+                      "mab-ttl",
+                      "mab-lru",
+                      "perltqa",
+                      "beam-100k",
+                      "beam-500k",
+                      "beam-1m"
+                    ],
+                    "description": "The benchmark set, by id: oracle, s and m are LongMemEval's; locomo; mab-cr, mab-ar, mab-ttl and mab-lru are MemoryAgentBench's parts; perltqa; beam-100k, beam-500k and beam-1m are BEAM's scales."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('downloadBenchmarkName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('benchmarkSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('readRunName'))]"
+      ],
+      "properties": {
+        "displayName": "download_benchmark",
+        "description": "Fetches a benchmark set's published files into eve's storage, each only when its source has changed since the copy kept; runs in Azure after it answers.",
+        "method": "POST",
+        "urlTemplate": "/download_benchmark/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('benchmarkSchemaName')]",
+              "typeName": "BenchmarkRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is one text saying the step has started and where to watch it."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('downloadBenchmarkName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('readRunName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('downloadBenchmarkName'))]"
+      ],
+      "properties": {
+        "displayName": "download_benchmark",
+        "description": "Downloads one benchmark set from its published source into eve's storage, fetching a file again only when its source has changed since the copy kept, ready for import_benchmark. Only an admin may call it; it starts the work and answers at once, and read_logs with type import shows how far it has got. Call it only when the person asks to download a benchmark.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('downloadBenchmarkName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('importBenchmarkName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('benchmarkSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('downloadBenchmarkName'))]"
+      ],
+      "properties": {
+        "displayName": "import_benchmark",
+        "description": "Loads a downloaded benchmark set's questions and sessions into Questions and Conversations; runs in Azure after it answers.",
+        "method": "POST",
+        "urlTemplate": "/import_benchmark/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('benchmarkSchemaName')]",
+              "typeName": "BenchmarkRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is one text saying the step has started and where to watch it."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('importBenchmarkName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('downloadBenchmarkName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('importBenchmarkName'))]"
+      ],
+      "properties": {
+        "displayName": "import_benchmark",
+        "description": "Loads a downloaded benchmark set's questions and sessions into Data Explorer, rewriting a set that is not LongMemEval's own first, ready for stage_benchmark; a set already loaded from the same files is left as it is. Only an admin may call it; it starts the work and answers at once, and read_logs with type import shows how far it has got. Call it only when the person asks to import a benchmark.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('importBenchmarkName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('stageBenchmarkName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('benchmarkSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('importBenchmarkName'))]"
+      ],
+      "properties": {
+        "displayName": "stage_benchmark",
+        "description": "Writes an imported benchmark set's questions into StagedBenchmarkTurns; runs in Azure after it answers.",
+        "method": "POST",
+        "urlTemplate": "/stage_benchmark/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('benchmarkSchemaName')]",
+              "typeName": "BenchmarkRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is one text saying the step has started and where to watch it."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('stageBenchmarkName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('importBenchmarkName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('stageBenchmarkName'))]"
+      ],
+      "properties": {
+        "displayName": "stage_benchmark",
+        "description": "Stages an imported benchmark set's questions so evaluations can play them. Only an admin may call it; it starts the work and answers at once, and read_logs with type import shows when its questions are ready. Call it only when the person asks to stage a benchmark.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('stageBenchmarkName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
@@ -851,7 +1030,10 @@
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('downloadLexiconName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('stageLexiconName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('importLexiconName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('readRunName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('readRunName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('downloadBenchmarkName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('importBenchmarkName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('stageBenchmarkName'))]"
       ],
       "properties": {
         "format": "rawxml",

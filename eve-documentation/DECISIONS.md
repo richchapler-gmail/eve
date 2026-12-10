@@ -30,6 +30,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-enrich-prompt-is-the-one-enrichment](#decision-enrich-prompt-is-the-one-enrichment)
 - [decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp](#decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp)
 - [decision-charts-are-drawn-in-the-app-not-in-grafana](#decision-charts-are-drawn-in-the-app-not-in-grafana)
+- [decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes](#decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes)
 - [decision-eve-runs-evaluations-over-mcp](#decision-eve-runs-evaluations-over-mcp)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
@@ -4440,6 +4441,12 @@ What breaks if undone: any member of eve's users replaces a lexicon; a client th
 A Wiktionary download is about 3 GB and its conversion runs far past the 230 seconds any HTTP call is given, so each tool sends its step to the lexicon-jobs hub and answers at once, and run_lexicon_job, an Event Hubs trigger on the namespace and connection embed_turn already uses, does it under host.json's two-hour limit, writing how it went to Logs under import. Not a storage queue: the app's storage account is closed to public traffic by tenant policy and has a private endpoint for blob alone, so a queue would need a second endpoint and zone. For the same reason a lexicon's files are kept in that account's blobs, which the app reaches through its network, but its rows go to Data Explorer through the cluster's own temporary storage, as the desktop's Import sends them. host.json starts a group with no checkpoint at the start of the stream, since lexicon-jobs has none until its first job is done and would otherwise skip it; a failed step is logged, never thrown, so the trigger never runs a 3 GB download again unasked.
 
 What breaks if undone: a step started inside a call is cut off at 230 seconds; with fromEnd, the first job ever sent is skipped, and so is any sent while run_lexicon_job has no checkpoint yet.
+
+## decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes
+
+A lexicon's files and a benchmark set's files are downloaded by the function app into its own storage account, the lexicons container and the benchmarks container, and stay there; nothing is downloaded to a person's machine for the MCP tools. Before each file is fetched, the source is asked for the file's version without fetching it, and the copy kept is fetched again only when that version has moved on (DownloadFreshness.FetchReason): by entity tag where the source gives one and the copy recorded one, by the source's last-modified time against when the copy was written otherwise. A source that says neither keeps the copy it has, since nothing says it changed. A lexicon whose files were all current is not converted again, and a benchmark set's rewrite is made again only when its files are newer than it. Benchmark steps run from the benchmark-jobs hub on the same terms lexicon steps run from theirs (decision-a-lexicon-step-runs-from-its-own-event-hub), in the order download_benchmark, import_benchmark and stage_benchmark.
+
+**Breaks if undone.** Every download fetches again what is already kept, Wiktionary's 3 GB among it; a copy kept before tags were recorded is fetched once more on its first check, then compared by tag.
 
 ## decision-run-tests-only-the-classes-a-change-reaches
 

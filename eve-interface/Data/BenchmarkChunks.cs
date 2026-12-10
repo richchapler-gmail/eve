@@ -1,9 +1,12 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace maas.Data;
 
@@ -40,5 +43,25 @@ public static class BenchmarkChunks
         }
         if (ids.Count > 0)
             yield return new Chunk(++number, ids.ToArray(), json.Append(']').ToString());
+    }
+
+    // A set's rewrite written one instance at a time, since a part's rewrite can run past the size one string can hold; answers how many.
+    public static async Task<int> WriteInstancesAsync(IEnumerable<JsonObject> instances, Stream target, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(instances);
+        int written = 0;
+        await using var writer = new Utf8JsonWriter(target);
+        writer.WriteStartArray();
+        foreach (var instance in instances)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            instance.WriteTo(writer);
+            written++;
+            if (written % 100 == 0)
+                await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        writer.WriteEndArray();
+        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+        return written;
     }
 }

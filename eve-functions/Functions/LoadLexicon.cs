@@ -13,18 +13,6 @@ namespace maas.Functions;
 // One step asked of one lexicon, as it waits on the lexicon-jobs hub: download, stage or import, and who asked, for Logs.
 public sealed record LexiconJob(string Action, string Lexicon, string? RequestedBy);
 
-// Where a lexicon's files and converted rows are kept between its steps: the function app's own blob storage in Azure.
-public interface ILexiconStore
-{
-    Task<bool> ExistsAsync(string path, CancellationToken cancellationToken);
-
-    Task FetchAsync(string url, string path, CancellationToken cancellationToken);
-
-    Stream OpenRead(string path);
-
-    Task WriteLinesAsync(string path, IEnumerable<string> lines, CancellationToken cancellationToken);
-}
-
 // Private, run by an MCP tool: download_lexicon, stage_lexicon and import_lexicon each send a job to the lexicon-jobs hub and answer at once,
 // since a download can outlast any call; run_lexicon_job does the step and writes how it went to Logs under import.
 // eve-documentation/DECISIONS.md#decision-a-lexicon-step-runs-from-its-own-event-hub
@@ -42,9 +30,7 @@ public sealed class LoadLexicon
     public const string Import = "import";
     public static readonly IReadOnlyList<string> Actions = [Download, Stage, Import];
 
-    private static readonly TimeSpan KustoTimeout = TimeSpan.FromMinutes(2);
-
-    private readonly ILexiconStore _store;
+    private readonly IDownloadStore _store;
     private readonly Func<string, CancellationToken, Task> _send;
     private readonly Func<string, CancellationToken, Task<string>> _command;
     private readonly Func<string, CancellationToken, Task<string>> _query;
@@ -54,7 +40,7 @@ public sealed class LoadLexicon
 
     // send puts a job on the hub; command and query send to Data Explorer and answer the response text, throwing when it refuses;
     // ingestionResources asks the cluster's ingestion endpoint for the temporary storage it lends.
-    public LoadLexicon(ILexiconStore store, Func<string, CancellationToken, Task> send, Func<string, CancellationToken, Task<string>> command,
+    public LoadLexicon(IDownloadStore store, Func<string, CancellationToken, Task> send, Func<string, CancellationToken, Task<string>> command,
         Func<string, CancellationToken, Task<string>> query, Func<CancellationToken, Task<string>> ingestionResources, Action<string> info, Action<string> error)
     {
         _store = store;
@@ -66,24 +52,10 @@ public sealed class LoadLexicon
         _error = error;
     }
 
-    // Data Explorer as the function app's identity, a throttled command sent again; a refusal's text has any signature taken out.
-    public static LoadLexicon Over(ILexiconStore store, Func<string, CancellationToken, Task> send, NonRetryingKustoClient kusto, NonRetryingKustoClient ingestion,
-        Action<string> info, Action<string> error)
+    public static LoadLexicon Over(IDownloadStore store, Func<string, CancellationToken, Task> send, DataExplorerCalls kusto, Action<string> info, Action<string> error)
     {
         ArgumentNullException.ThrowIfNull(kusto);
-        ArgumentNullException.ThrowIfNull(ingestion);
-        async Task<string> Send(Func<CancellationToken, Task<KustoReply>> call, CancellationToken token)
-        {
-            var reply = await KustoThrottle.SendAsync(call, token).ConfigureAwait(false);
-            return reply.IsSuccess ? reply.Text
-                : throw new InvalidOperationException($"Azure Data Explorer refused it ({reply.Status}): {BulkIngestCommands.RemoveSignatures(JsonKinds.Truncate(reply.Text, 400))}");
-        }
-
-        return new LoadLexicon(store, send,
-            (command, token) => Send(attempt => kusto.CommandAsync(command, KustoTimeout, attempt), token),
-            (query, token) => Send(attempt => kusto.QueryV1Async(query, KustoTimeout, attempt), token),
-            token => Send(attempt => ingestion.CommandAsync(BulkIngestCommands.IngestionResourcesCommand, KustoTimeout, attempt), token),
-            info, error);
+        return new LoadLexicon(store, send, kusto.Command, kusto.Query, kusto.IngestionResources, info, error);
     }
 
     public static string FunctionName(string action) => $"{action}_lexicon";
@@ -153,17 +125,16 @@ public sealed class LoadLexicon
         }
     }
 
-    // A file already kept is not fetched again: the store writes a file whole or not at all.
+    // A file is fetched only when its source has changed since the copy kept, and the rows are made again only when a file was fetched.
+    // eve-documentation/DECISIONS.md#decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes
     public async Task<string> DownloadAsync(LexiconDefinition definition, CancellationToken cancellationToken)
     {
+        int fetched = 0;
         foreach (var file in definition.Files)
-        {
-            string path = BlobPath(definition, file.Name);
-            if (await _store.ExistsAsync(path, cancellationToken).ConfigureAwait(false))
-                continue;
-            _info($"{DownloadFunctionName}: {definition.Key}: fetching {file.Name}");
-            await _store.FetchAsync(file.Url, path, cancellationToken).ConfigureAwait(false);
-        }
+            if (await KeepDownloads.FetchIfChangedAsync(_store, file.Url, BlobPath(definition, file.Name), line => _info($"{DownloadFunctionName}: {definition.Key}: {line}"), cancellationToken).ConfigureAwait(false))
+                fetched++;
+        if (fetched == 0 && await _store.ExistsAsync(BlobPath(definition, definition.RowsFile), cancellationToken).ConfigureAwait(false))
+            return $"{definition.Key} is current: its source has not changed since it was downloaded, so nothing was fetched or converted";
 
         _info($"{DownloadFunctionName}: {definition.Key}: converting");
         var rows = await Task.Run(() => definition.Convert(file =>

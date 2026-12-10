@@ -46,6 +46,9 @@ public sealed class SendEvent : IAsyncDisposable
     // runs on a trigger the app already holds. eve-documentation/DECISIONS.md#decision-a-lexicon-step-runs-from-its-own-event-hub
     public const string LexiconJobsHubName = "lexicon-jobs";
 
+    // The benchmark tools' hub, read by run_benchmark_job, on the same namespace and connection for the same reason.
+    public const string BenchmarkJobsHubName = "benchmark-jobs";
+
     // One row as the bytes of one event, its kind stamped so its table's update policy takes it.
     public static byte[] Encode(object row, string kind)
         => Encoding.UTF8.GetBytes(Stamp(JsonSerializer.SerializeToNode(row, SerializerOptions), kind)?.ToJsonString() ?? "{}");

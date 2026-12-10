@@ -31,23 +31,9 @@ public static class BenchmarkConversion
     public static string CompanionPath(LongMemEvalFlavor flavor, string path)
         => Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, flavor.CompanionFileName ?? throw new InvalidOperationException($"{flavor.Name} has no second file."));
 
-    // Written one instance at a time, since a part's rewrite can run past the size one string can hold.
     public static async Task<int> WriteAsync(IEnumerable<JsonObject> instances, string upload, CancellationToken cancellationToken)
     {
-        int written = 0;
         await using var file = File.Create(upload);
-        await using var writer = new Utf8JsonWriter(file);
-        writer.WriteStartArray();
-        foreach (var instance in instances)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            instance.WriteTo(writer);
-            written++;
-            if (written % 100 == 0)
-                await writer.FlushAsync(cancellationToken);
-        }
-        writer.WriteEndArray();
-        await writer.FlushAsync(cancellationToken);
-        return written;
+        return await BenchmarkChunks.WriteInstancesAsync(instances, file, cancellationToken);
     }
 }

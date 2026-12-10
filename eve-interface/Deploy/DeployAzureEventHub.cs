@@ -19,6 +19,7 @@ public sealed class DeployAzureEventHub : IDeployStep
     public const string ConsumerGroupName = "dataexplorer";
     public const string EmbedTurnConsumerGroupName = maas.Data.SendEvent.EmbedTurnConsumerGroup;
     public const string LexiconJobsHubName = maas.Data.SendEvent.LexiconJobsHubName;
+    public const string BenchmarkJobsHubName = maas.Data.SendEvent.BenchmarkJobsHubName;
 
     private const string TemplateResource = "eve.Deploy.azure-event-hub.json";
     private const string ApiVersion = "2024-01-01";
@@ -77,7 +78,8 @@ public sealed class DeployAzureEventHub : IDeployStep
                 ("Microsoft.EventHub/namespaces/eventhubs", $"/eventhubs/{EventHubName}"),
                 ("Microsoft.EventHub/namespaces/eventhubs/consumergroups", $"/eventhubs/{EventHubName}/consumergroups/{ConsumerGroupName}"),
                 ("Microsoft.EventHub/namespaces/eventhubs/consumergroups", $"/eventhubs/{EventHubName}/consumergroups/{EmbedTurnConsumerGroupName}"),
-                ("Microsoft.EventHub/namespaces/eventhubs", $"/eventhubs/{LexiconJobsHubName}")
+                ("Microsoft.EventHub/namespaces/eventhubs", $"/eventhubs/{LexiconJobsHubName}"),
+                ("Microsoft.EventHub/namespaces/eventhubs", $"/eventhubs/{BenchmarkJobsHubName}")
             })
             {
                 using var child = await http.GetAsync($"{DeployArm.BaseUri}{NamespaceResourceId(context)}{path}?api-version={ApiVersion}", cancellationToken);
@@ -90,7 +92,7 @@ public sealed class DeployAzureEventHub : IDeployStep
                     return DeployStepPresence.Differs($"{path}: {string.Join("; ", differences)}").Showing([.. evidence]);
             }
 
-            return DeployStepPresence.Exists($"{FullyQualifiedNamespace(context)}/{EventHubName}, consumer groups {ConsumerGroupName} and {EmbedTurnConsumerGroupName}, and {LexiconJobsHubName}").Showing([.. evidence]);
+            return DeployStepPresence.Exists($"{FullyQualifiedNamespace(context)}/{EventHubName}, consumer groups {ConsumerGroupName} and {EmbedTurnConsumerGroupName}, {LexiconJobsHubName} and {BenchmarkJobsHubName}").Showing([.. evidence]);
         });
 
     // Each property the template declares for a resource type that the live resource does not carry, named with both values.
@@ -119,7 +121,8 @@ public sealed class DeployAzureEventHub : IDeployStep
         ["eventHubName"] = EventHubName,
         ["consumerGroupName"] = ConsumerGroupName,
         ["embedTurnConsumerGroupName"] = EmbedTurnConsumerGroupName,
-        ["lexiconJobsHubName"] = LexiconJobsHubName
+        ["lexiconJobsHubName"] = LexiconJobsHubName,
+        ["benchmarkJobsHubName"] = BenchmarkJobsHubName
     };
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)

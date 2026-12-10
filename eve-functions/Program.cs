@@ -80,21 +80,28 @@ public static class Program
         // get_citation reads the caller's own exchange behind a memory, through the same client.
         services.AddSingleton(provider => GetCitation.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
 
-        // The lexicon tools' store is the app's own storage account, the one its host already reads as its identity; their jobs go to the
-        // lexicon-jobs hub on the records hub's namespace, and their rows to the cluster's ingestion endpoint.
+        // The lexicon and benchmark tools keep their downloads in the app's own storage account, the one its host already reads as its
+        // identity, a container each; their jobs go to a hub each on the records hub's namespace, and their rows to the cluster's ingestion endpoint.
+        services.AddSingleton(provider => DataExplorerCalls.Over(provider.GetRequiredService<NonRetryingKustoClient>(),
+            new NonRetryingKustoClient(http, credential, settings.KustoQueryUri is { } queryUri ? BulkIngestCommands.IngestionEndpoint(queryUri) : null, settings.KustoDatabase)));
+        DownloadStorage Store(string container) => new(
+            FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), container, credential, http);
+        Func<string, CancellationToken, Task> Jobs(string hub)
+        {
+            var producer = new Lazy<global::Azure.Messaging.EventHubs.Producer.EventHubProducerClient>(() => new global::Azure.Messaging.EventHubs.Producer.EventHubProducerClient(
+                FunctionSettings.Required(settings.EventHubNamespace, FunctionSettings.EventHubNamespaceSetting), hub, credential));
+            return (message, token) => producer.Value.SendAsync(new[] { new global::Azure.Messaging.EventHubs.EventData(message) }, token);
+        }
         services.AddSingleton(provider =>
         {
             var log = provider.GetRequiredService<AppLog>();
-            var store = new LexiconStorage(
-                FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting),
-                credential, http);
-            var jobs = new Lazy<global::Azure.Messaging.EventHubs.Producer.EventHubProducerClient>(() => new global::Azure.Messaging.EventHubs.Producer.EventHubProducerClient(
-                FunctionSettings.Required(settings.EventHubNamespace, FunctionSettings.EventHubNamespaceSetting), SendEvent.LexiconJobsHubName, credential));
-            var ingestion = new NonRetryingKustoClient(http, credential,
-                settings.KustoQueryUri is { } queryUri ? BulkIngestCommands.IngestionEndpoint(queryUri) : null, settings.KustoDatabase);
-            return LoadLexicon.Over(store,
-                (message, token) => jobs.Value.SendAsync(new[] { new global::Azure.Messaging.EventHubs.EventData(message) }, token),
-                provider.GetRequiredService<NonRetryingKustoClient>(), ingestion,
+            return LoadLexicon.Over(Store(LoadLexicon.ContainerName), Jobs(SendEvent.LexiconJobsHubName), provider.GetRequiredService<DataExplorerCalls>(),
+                line => log.Info(line, LogTypes.Import), line => log.Error(line, LogTypes.Import));
+        });
+        services.AddSingleton(provider =>
+        {
+            var log = provider.GetRequiredService<AppLog>();
+            return new LoadBenchmark(Store(BenchmarkFiles.ContainerName), Jobs(SendEvent.BenchmarkJobsHubName), provider.GetRequiredService<DataExplorerCalls>(),
                 line => log.Info(line, LogTypes.Import), line => log.Error(line, LogTypes.Import));
         });
 
