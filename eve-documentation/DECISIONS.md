@@ -28,6 +28,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-orchestration-lives-in-the-function-app](#decision-orchestration-lives-in-the-function-app)
 - [decision-a-function-is-one-name-in-data-explorer-and-the-function-app](#decision-a-function-is-one-name-in-data-explorer-and-the-function-app)
 - [decision-enrich-prompt-is-the-one-enrichment](#decision-enrich-prompt-is-the-one-enrichment)
+- [decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp](#decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
 - [decision-a-turns-entities-are-embedded-as-said](#decision-a-turns-entities-are-embedded-as-said)
@@ -3331,6 +3332,18 @@ enrich_prompt is every channel's Enrich, for the person the gateway names or the
 - **No one named, no memory**: a call that names no person packs the instructions alone, since there is nobody's memory to read
 
 **Breaks if undone.** Give enrich_prompt its own recall and the two channels drift; hand Claude the whole record and its context fills with scores it never reads.
+
+---
+
+## decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp
+
+Over MCP the model chooses whether to call a tool, so a chat can answer without enrich_prompt and the turn has no memory. MCP stays the only channel, so the guarantee is built in three layers, each plain MCP and none bending the server for one vendor.
+- **A hook where the client runs hooks**: maas-plugin calls enrich_prompt in a UserPromptSubmit hook of type mcp_tool, over the server's own connection and sign-in, so in Claude Code and Cowork the Packed Prompt is added before the model reads the prompt; Codex and Gemini CLI have the same hook, each needing its own plugin
+- **The tool description where it does not**: chat ignores hooks, so enrich_prompt's description tells every client to call it first on every message; API Management's MCP server offers tools only, with no server instructions found
+- **Every call logged, every miss shown**: enrich_prompt writes one Logs row a call under enrich, WARN when it failed, and a turn with no Packed Prompt reads Not Enriched on the Transcript page, matched there as before by the person, the words and the half hour before it, so no column or turn number was added
+- **send_event stays the model's**: the hook after an answer is given the answer but not the prompt, so recording the turn is still asked for in the description
+
+**Breaks if undone.** A gateway in front of the model would guarantee packing but makes a second channel; dropping the log row makes a skipped call and a failed one look alike, and the dissertation cannot say which answers had memory.
 
 ---
 

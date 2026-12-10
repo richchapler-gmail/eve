@@ -257,7 +257,7 @@
       ],
       "properties": {
         "displayName": "enrich_prompt",
-        "description": "Eve's memory, read before an answer. Call it with only the words the user typed as prompt; it returns that prompt packed with Eve's instructions in force and the person's past turns closest to it, as the Packed Prompt to answer from. Never call it from an incognito chat: asking it records the prompt in the cache and the logs.",
+        "description": "Eve's memory, read before every answer: call it first on every message, before writing anything, since an answer given without it has no memory and is recorded as Not Enriched. Call it with only the words the user typed as prompt; it returns that prompt packed with Eve's instructions in force and the person's past turns closest to it, as the Packed Prompt to answer from. Never call it from an incognito chat: asking it records the prompt in the cache and the logs.",
         "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('enrichPromptName'))]"
       }
     },

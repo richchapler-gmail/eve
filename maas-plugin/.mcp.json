@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "maas": {
+      "type": "http",
+      "url": "${MAAS_MCP_URL}"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:maas:maas",
+            "tool": "enrich_prompt",
+            "input": { "prompt": "${prompt}" },
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

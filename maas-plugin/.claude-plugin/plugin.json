@@ -1,0 +1,5 @@
+{
+  "name": "maas",
+  "description": "MaaS memory on every prompt: the MaaS MCP server, and a hook that calls enrich_prompt before the model reads each prompt, so every turn is answered from its Packed Prompt.",
+  "version": "1.0.0"
+}

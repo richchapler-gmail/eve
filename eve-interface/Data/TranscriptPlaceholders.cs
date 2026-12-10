@@ -24,10 +24,13 @@ public static class TranscriptPlaceholders
         => (half ?? string.Empty).Split(['\n', '|'], System.StringSplitOptions.TrimEntries | System.StringSplitOptions.RemoveEmptyEntries)
             .Select(fact => fact.TrimStart('-', '*', '•', ' ')).Where(fact => fact.Length > 0).ToList();
 
-    // An empty Packed Prompt says which way it is empty: the packer ran with nothing to add, or no packed prompt reached the record.
+    // An empty Packed Prompt says which way it is empty: the packer ran with nothing to add, or the turn was answered without one.
     public static string PackedPromptMissing(bool packerRan) => packerRan
         ? "empty: the packer ran and added nothing"
-        : "none saved: enrich_prompt did not run for this turn or did not finish";
+        : NotEnriched;
+
+    // A turn with no Packed Prompt was answered without memory: the chat never called enrich_prompt, or its call failed, which Logs says under enrich.
+    public const string NotEnriched = "Not Enriched: answered without memory, since enrich_prompt was not called for this turn or failed";
 
     // A turn whose report has no Not Sent half was packed before the scores were kept with it, or was never packed.
     public static string WhyPacked(bool hasPackedPrompt) => hasPackedPrompt
