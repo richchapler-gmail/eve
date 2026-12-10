@@ -501,8 +501,20 @@ public sealed class CostLedgerTests
     [InlineData(AppTab.Chunks, "Operational")] // the medallion, beside the turns its chunks came from
     [InlineData(AppTab.Cache, "Operational")] // the vectors each turn's words were embedded to, written as turns run
     [InlineData(AppTab.History, null)] // a group with no level beneath it
+    [InlineData(AppTab.Dashboard, null)] // the dashboard, directly under Data above its levels
     public void A_page_sits_in_its_kind(AppTab tab, string? subgroup)
         => Assert.Equal(subgroup, AppTabDisplay.NavSubgroupOf(tab));
+
+    // The Dashboard page opens a Data Explorer dashboard and nothing else pasted into it.
+    [Theory]
+    [InlineData(" https://dataexplorer.azure.com/dashboards/5c1e7d1a-0000-4000-8000-000000000001?p-_startTime=7days ", true)] // a dashboard's address, as copied
+    [InlineData("https://dataexplorer.azure.com/dashboards/", false)]   // no dashboard named
+    [InlineData("http://dataexplorer.azure.com/dashboards/x", false)]   // not https
+    [InlineData("https://example.com/dashboards/x", false)]             // another site
+    [InlineData("https://dataexplorer.azure.com/clusters/x", false)]    // Data Explorer, but not a dashboard
+    [InlineData(null, false)]                                           // nothing pasted
+    public void The_dashboard_page_opens_only_a_dashboard(string? pasted, bool accepted)
+        => Assert.Equal(accepted, maas.Data.DashboardAddress.Accept(pasted) is not null);
 
     // ---- the analysis behind the Daily, Per turn, By resource, Savings and Spend sections ----------------
 
