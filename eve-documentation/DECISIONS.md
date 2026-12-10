@@ -3358,6 +3358,8 @@ Every chart is drawn in the app by LiveCharts2, through BarChart and TimelineCha
 - **A second door to the data**: a Grafana instance reading the database as its own identity is one more address, identity and sign-in to secure
 - **What Grafana would give, if wanted later**: a chart page that opens outside the app, alerts on a query every minute, and dashboard files that run in any Grafana; none is needed while the desktop is the console and a cost ceiling can be a function
 
+Deploy All stopped building Grafana in 1.2026.1210.1640: its two steps, template, dashboard files, house style, provider and identity are gone. Leaving Deploy All deletes nothing in Azure, so an instance a deploy made before then stays, and bills, until it is deleted in the portal.
+
 **Breaks if undone.** Bring Grafana back for charts and a page waits on a sign-in per panel again; add a chart as a new control and it skips ChartPalette, so a type stops being one colour everywhere.
 ---
 

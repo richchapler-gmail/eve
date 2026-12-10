@@ -59,8 +59,6 @@
     <EmbeddedResource Include="Deploy\eve-graph-schema.kql" LogicalName="eve.Deploy.eve-graph-schema.kql" />
     <EmbeddedResource Include="Deploy\azure-data-explorer.json" LogicalName="eve.Deploy.azure-data-explorer.json" />
     <EmbeddedResource Include="Deploy\azure-event-hub.json" LogicalName="eve.Deploy.azure-event-hub.json" />
-    <EmbeddedResource Include="Deploy\azure-managed-grafana.json" LogicalName="eve.Deploy.azure-managed-grafana.json" />
-    <EmbeddedResource Include="Deploy\Grafana\*.json" LogicalName="eve.Deploy.Grafana.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Deploy\azure-api-management.json" LogicalName="eve.Deploy.azure-api-management.json" />
     <EmbeddedResource Include="Deploy\azure-api-management-mcp-server.json" LogicalName="eve.Deploy.azure-api-management-mcp-server.json" />
     <EmbeddedResource Include="Deploy\azure-data-factory.json" LogicalName="eve.Deploy.azure-data-factory.json" />
