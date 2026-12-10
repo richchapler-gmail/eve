@@ -468,6 +468,7 @@
     -->
     <Compile Include="..\eve-interface\Deploy\SourceFingerprint.cs" Link="Deploy\SourceFingerprint.cs" />
     <Compile Include="..\eve-interface\Deploy\DeploySource.cs" Link="Deploy\DeploySource.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployLineage.cs" Link="Deploy\DeployLineage.cs" />
     <Compile Include="..\eve-interface\Deploy\PendingWork.cs" Link="Deploy\PendingWork.cs" />
     <Compile Include="..\eve-interface\Data\ChangelogTitles.cs" Link="Deploy\ChangelogTitles.cs" />
 

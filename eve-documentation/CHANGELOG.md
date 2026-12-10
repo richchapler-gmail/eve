@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-09 · Build 1.2026.1209.1932 · Deploy All runs only what changed, by lineage
+
+The first half of the BACKLOG item the owner put first, incremental deploy and test by lineage. Each deploy step now follows the source it publishes, the function app, Data Explorer and the Data Factory, or the other Azure resources, each with the declared settings; a step confirmed after running records that fingerprint, and the next Deploy All on the same fingerprint within a week neither runs nor probes it, the row reading Confirmed, unchanged since then (Deploy/DeployLineage, MainWindow.DeployRun; DECISIONS' decision-a-deploy-step-runs-only-when-its-lineage-changed). A step that failed runs again, the desktop package always runs, and everything runs at least weekly. The first Deploy All after this records the fingerprints, so the saving shows from the second. Testing by lineage, only the test classes a change reaches, is the next half. Not built or run here; tests +15 cases.
+Substrate: Azure and Data Explorer unchanged; code about +110 lines.
+
 ### 2026-12-09 · Build 1.2026.1209.1923 · The forwarded name's reader moves where the tests can reach it
 
 Follows 1.2026.1209.1917, whose pull request #84 failed CI: the test of reading the gateway's escaped name called TranscribeFunctions, which eve-tests does not link. ForwardedName moves to TranscribeTurn beside CompleteTurn, which it feeds; nothing else changed.
