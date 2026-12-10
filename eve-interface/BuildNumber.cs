@@ -66,6 +66,15 @@ public static class BuildNumber
 // One release in What's New: its build number, when it was made and its changes as bullets.
 public sealed record WhatsNewRelease(string Build, DateTimeOffset? At, IReadOnlyList<string> Changes)
 {
-    // The day and minute on this machine's clock, the hour without a leading zero.
-    public string When => At is { } at ? at.ToLocalTime().ToString("yyyy-MM-dd h:mm tt", System.Globalization.CultureInfo.InvariantCulture) : "time unknown";
+    // As a person writes it, "December 10, 2026 2:35pm Central", on this machine's clock and named by its zone.
+    public string When => At is { } at ? Written(at, TimeZoneInfo.Local) : "time unknown";
+
+    public static string Written(DateTimeOffset at, TimeZoneInfo zone)
+    {
+        var local = TimeZoneInfo.ConvertTime(at, zone);
+        string name = zone.IsDaylightSavingTime(local) ? zone.DaylightName : zone.StandardName;
+        name = name.Replace(" Standard Time", string.Empty, StringComparison.Ordinal).Replace(" Daylight Time", string.Empty, StringComparison.Ordinal);
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        return $"{local.ToString("MMMM d, yyyy h:mm", invariant)}{local.ToString("tt", invariant).ToLowerInvariant()} {name}";
+    }
 }

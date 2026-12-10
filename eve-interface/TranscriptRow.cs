@@ -202,8 +202,8 @@ public sealed class TranscriptRow
     // Says which of the two empty cases this is, rather than leaving a blank where a value goes.
     public string PackedPromptEmptyText => TranscriptPlaceholders.PackedPromptMissing(!string.IsNullOrEmpty(PackerVersion));
 
-    // Each memory recall weighed, packed or the next left out, a bar its score long beside what it scored by words and by meaning; read from the
-    // Why text the turn keeps, so the scores are seen at a glance and the arithmetic is in Why.
+    // Each memory packed, a bar its score long beside what it scored by words and by meaning; read from the Why text the turn keeps, so the
+    // scores are seen at a glance and the arithmetic is in Why. What was not packed is only informational, so it is not drawn.
     public IReadOnlyList<ScoreRowView> ScoreRows
     {
         get
@@ -216,8 +216,6 @@ public sealed class TranscriptRow
     // What a score line pulled, as a pill reads it: a chunk's kind or transcript, and its first words.
     private static (string Kind, string Text) What(RecallScoreLine line, IReadOnlyList<PackedMemory> memories)
     {
-        if (!line.Packed)
-            return (line.IsFact ? "fact" : "transcript", line.Text);
         int place = int.TryParse(line.Name.Replace("Memory ", string.Empty, StringComparison.Ordinal), out int number) ? number : 0;
         if (memories.FirstOrDefault(memory => memory.Place == place) is not { } memory)
             return (line.IsFact ? "fact" : "transcript", string.Empty);
@@ -303,19 +301,17 @@ public sealed record ScoreRowView(string Name, double BarWidth, Brush Bar, strin
     public static ScoreRowView Of(RecallScoreLine line, (string Kind, string Text) pulled) => new(
         line.Name,
         System.Math.Clamp(line.Score, 0, 1) * FullBar,
-        line.Packed ? StyleBrushes.Named("BoxBrush") : StyleBrushes.Named("BarBorderBrush"),
+        StyleBrushes.Named("BoxBrush"),
         Numbers(line),
         pulled.Kind,
         pulled.Text.Length <= PulledLength ? pulled.Text : pulled.Text[..PulledLength].TrimEnd() + "…") { Equation = line.Equation };
 
-    // Its two scores, the bigger first, the words' as the sum that made it, "words 5.84 ÷ 7.42 = 0.79 · meaning 0.40"; a memory left out says why last.
+    // Its two scores, the bigger first, the words' as the sum that made it, "words 5.84 ÷ 7.42 = 0.79 · meaning 0.40".
     private static string Numbers(RecallScoreLine line)
     {
         string words = line.WordsSum.Length > 0 ? $"words {line.WordsSum} = {Score(line.Words)}" : $"words {Score(line.Words)}";
         string meaning = $"meaning {Score(line.Meaning)}";
         var parts = (line.Words ?? 0) >= (line.Meaning ?? 0) ? new List<string> { words, meaning } : new List<string> { meaning, words };
-        if (!line.Packed)
-            parts.Add(line.Won);
         return string.Join(" · ", parts);
     }
 
