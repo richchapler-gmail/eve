@@ -32,7 +32,7 @@ public static class CostAnswer
             && Enum.IsDefined(range) ? range : CostRange.MonthToDate;
     }
 
-    // The last days through today, oldest first, then the month so far and where it is headed, then what the Budget page shows beside them:
+    // The last days through today, oldest first, then the month so far and where it is headed, then what the web interface's Cost page shows beside them:
     // each vendor over the range with the last day it reported, cost per turn, who was paid this month, and the month by vendor, part and day.
     public static JsonObject Answer(CostAnalysis analysis, DateOnly today, int days, IReadOnlyList<string> notes, CostRange range = CostRange.MonthToDate)
     {
