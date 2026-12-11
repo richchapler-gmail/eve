@@ -50,8 +50,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // eve's journal, read and written, an admin's alone.
     public static IReadOnlyList<string> JournalToolNames { get; } = [maas.Data.JournalTable.ReadFunctionName, maas.Data.JournalTable.WriteFunctionName];
 
-    // Metadata, read by an admin as the web interface's Metadata page does: the excluded words, read and changed, the lexicons' words and the places.
-    public static IReadOnlyList<string> MetadataToolNames { get; } = [maas.Data.ExcludedWordsTable.GetFunctionName, maas.Data.ExcludedWordsTable.SetFunctionName, maas.Data.LexiconWords.GetFunctionName, maas.Data.GeoNamesLocations.GetPlacesFunctionName];
+    // Metadata, read by an admin as the web interface's Metadata page does: the excluded words, read and changed, the lexicons' words and the locations.
+    public static IReadOnlyList<string> MetadataToolNames { get; } = [maas.Data.ExcludedWordsTable.GetFunctionName, maas.Data.ExcludedWordsTable.SetFunctionName, maas.Data.LexiconWords.GetFunctionName, maas.Data.GeoNamesLocations.ListLocationsFunctionName];
 
     public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. JournalToolNames, .. MetadataToolNames];
 

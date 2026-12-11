@@ -8,7 +8,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // MCP tool: get_words, a page of the words the four lexicons hold, searched, sorted and narrowed by part and lexicon; and MCP tool:
-// get_places, every place GeoNames holds nested continent, country, region, with how many names it holds of each level.
+// list_locations, every location GeoNames holds nested continent, country, region, with how many names it holds of each level.
 public sealed class Metadata
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
@@ -22,10 +22,10 @@ public sealed class Metadata
         return LexiconWords.Answer(await _query(query, cancellationToken).ConfigureAwait(false), edges, page);
     }
 
-    public async Task<JsonNode?> GetPlacesAsync(JsonObject body, CancellationToken cancellationToken)
+    public async Task<JsonNode?> ListLocationsAsync(JsonObject body, CancellationToken cancellationToken)
     {
-        var places = _query(GeoNamesLocations.EveryPlaceQuery, cancellationToken);
+        var locations = _query(GeoNamesLocations.EveryLocationQuery, cancellationToken);
         var levels = _query(GeoNamesLocations.LevelCountsQuery, cancellationToken);
-        return GeoNamesLocations.Answer(await places.ConfigureAwait(false), await levels.ConfigureAwait(false));
+        return GeoNamesLocations.Answer(await locations.ConfigureAwait(false), await levels.ConfigureAwait(false));
     }
 }

@@ -555,18 +555,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         => Assert.Equal("european (Location, 3,072); son (Noun, 3,072)",
             TranscriptEntities.Line([("european", TranscriptEntities.LocationKind, 3072), ("son", TranscriptEntities.NounKind, 3072)]));
 
-    // Every place nests under what holds it, each level in name order, so England sits in the United Kingdom in Europe.
+    // Every location nests under what holds it, each level in name order, so England sits in the United Kingdom in Europe.
     [Fact]
-    public void EveryPlaceNestsUnderWhatHoldsItInNameOrder()
+    public void EveryLocationNestsUnderWhatHoldsItInNameOrder()
     {
         var nest = GeoNamesLocations.Nest([
-            new PlaceCount("Europe", "continent", "", ""),
-            new PlaceCount("Asia", "continent", "", ""),
-            new PlaceCount("United Kingdom", "country", "United Kingdom", "Europe"),
-            new PlaceCount("Spain", "country", "Spain", "Europe"),
-            new PlaceCount("Scotland", "region", "United Kingdom", "Europe"),
-            new PlaceCount("England", "region", "United Kingdom", "Europe"),
-            new PlaceCount("Japan", "country", "Japan", "Asia")]);
+            new LocationCount("Europe", "continent", "", ""),
+            new LocationCount("Asia", "continent", "", ""),
+            new LocationCount("United Kingdom", "country", "United Kingdom", "Europe"),
+            new LocationCount("Spain", "country", "Spain", "Europe"),
+            new LocationCount("Scotland", "region", "United Kingdom", "Europe"),
+            new LocationCount("England", "region", "United Kingdom", "Europe"),
+            new LocationCount("Japan", "country", "Japan", "Asia")]);
 
         Assert.Equal(["Asia", "Europe"], nest.Select(each => each.Name));
         Assert.Equal(["Spain", "United Kingdom"], nest[1].Holds.Select(each => each.Name));
@@ -574,11 +574,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["Japan"], nest[0].Holds.Select(each => each.Name));
     }
 
-    // get_places answers the same nest as JSON, a region with nothing under it having no holds, beside the names of each level.
+    // list_locations answers the same nest as JSON, a region with nothing under it having no holds, beside the names of each level.
     [Fact]
-    public void GetPlacesAnswersTheNestAndTheNamesByLevel()
+    public void ListLocationsAnswersTheNestAndTheNamesByLevel()
     {
-        var places = KustoTable.Read("""
+        var locations = KustoTable.Read("""
             [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Location"},{"ColumnName":"Level"},{"ColumnName":"Country"},{"ColumnName":"Continent"}],
               "Rows":[["Europe","continent","",""],["Spain","country","Spain","Europe"],["Galicia","region","Spain","Europe"]]}]
             """);
@@ -586,10 +586,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Level"},{"ColumnName":"Names"}],"Rows":[["region",12],["country",3]]}]
             """);
 
-        var answer = GeoNamesLocations.Answer(places, levels);
+        var answer = GeoNamesLocations.Answer(locations, levels);
 
-        Assert.Equal("Galicia", answer["places"]![0]!["holds"]![0]!["holds"]![0]!["name"]!.GetValue<string>());
-        Assert.Null(answer["places"]![0]!["holds"]![0]!["holds"]![0]!["holds"]);
+        Assert.Equal("Galicia", answer["locations"]![0]!["holds"]![0]!["holds"]![0]!["name"]!.GetValue<string>());
+        Assert.Null(answer["locations"]![0]!["holds"]![0]!["holds"]![0]!["holds"]);
         Assert.Equal(12, answer["levels"]![0]!["names"]!.GetValue<int>());
     }
 

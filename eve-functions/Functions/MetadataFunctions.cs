@@ -7,7 +7,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// get_words' and get_places' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the lexicons are.
+// get_words' and list_locations' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the lexicons are.
 public sealed class MetadataFunctions
 {
     private readonly Metadata _metadata;
@@ -27,9 +27,9 @@ public sealed class MetadataFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, LexiconWords.GetFunctionName, _metadata.GetWordsAsync, context.CancellationToken, adminOnly: true);
 
-    [Function(GeoNamesLocations.GetPlacesFunctionName)]
-    public Task<IActionResult> GetPlacesAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + GeoNamesLocations.GetPlacesFunctionName + "/invoke")] HttpRequest request,
+    [Function(GeoNamesLocations.ListLocationsFunctionName)]
+    public Task<IActionResult> ListLocationsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + GeoNamesLocations.ListLocationsFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, GeoNamesLocations.GetPlacesFunctionName, _metadata.GetPlacesAsync, context.CancellationToken, adminOnly: true);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, GeoNamesLocations.ListLocationsFunctionName, _metadata.ListLocationsAsync, context.CancellationToken, adminOnly: true);
 }

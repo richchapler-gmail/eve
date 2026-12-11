@@ -87,7 +87,7 @@
     "getExcludedWordsName": "get_excluded_words",
     "setExcludedWordsName": "set_excluded_words",
     "getWordsName": "get_words",
-    "getPlacesName": "get_places"
+    "listLocationsName": "list_locations"
   },
   "resources": [
     {
@@ -1728,7 +1728,7 @@
                   }
                 }
               },
-              "GetPlacesRequest": {
+              "ListLocationsRequest": {
                 "type": "object",
                 "properties": {}
               }
@@ -1858,29 +1858,29 @@
     {
       "type": "Microsoft.ApiManagement/service/apis/operations",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getPlacesName'))]",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('listLocationsName'))]",
       "dependsOn": [
         "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('metadataSchemaName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getWordsName'))]"
       ],
       "properties": {
-        "displayName": "get_places",
-        "description": "Every place GeoNames holds, nested.",
+        "displayName": "list_locations",
+        "description": "Every location GeoNames holds, nested.",
         "method": "POST",
-        "urlTemplate": "/get_places/invoke",
+        "urlTemplate": "/list_locations/invoke",
         "request": {
           "representations": [
             {
               "contentType": "application/json",
               "schemaId": "[variables('metadataSchemaName')]",
-              "typeName": "GetPlacesRequest"
+              "typeName": "ListLocationsRequest"
             }
           ]
         },
         "responses": [
           {
             "statusCode": 200,
-            "description": "The invoke envelope; output is the places and the names of each level."
+            "description": "The invoke envelope; output is the locations and the names of each level."
           }
         ]
       }
@@ -1902,15 +1902,15 @@
     {
       "type": "Microsoft.ApiManagement/service/apis/tools",
       "apiVersion": "2025-09-01-preview",
-      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getPlacesName'))]",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('listLocationsName'))]",
       "dependsOn": [
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getWordsName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getPlacesName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('listLocationsName'))]"
       ],
       "properties": {
-        "displayName": "get_places",
-        "description": "Every place GeoNames holds for Eve, continents holding countries holding regions, by name, and how many names it holds of each level. Only an admin may call it. Call it when the person asks which places Eve knows.",
-        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getPlacesName'))]"
+        "displayName": "list_locations",
+        "description": "Every location GeoNames holds for Eve, continents holding countries holding regions, by name, and how many names it holds of each level. Only an admin may call it. Call it when the person asks which locations Eve knows.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('listLocationsName'))]"
       }
     },
     {
@@ -1938,7 +1938,7 @@
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getExcludedWordsName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setExcludedWordsName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getWordsName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getPlacesName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('listLocationsName'))]"
       ],
       "properties": {
         "format": "rawxml",
