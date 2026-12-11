@@ -1077,27 +1077,6 @@ public sealed class CostLedgerTests
         Assert.Throws<ArgumentException>(() => maas.Deploy.ModelRatesAppend.AppendCommand(EveTables.Rates, []));
     }
 
-
-    // The donut is Anthropic, then the largest Azure resources, then the rest as one slice, with shares of the whole.
-    [Fact]
-    public void ShareSlicesAreAnthropicTheLargestAzureAndTheRest()
-    {
-        var shares = CostShares.Build(10m, [("evedataexplorer", 50m), ("evefunctionapp", 20m), ("eveeventhub", 10m), ("evevault", 5m), ("evefoundry", 3m), ("eveloganalytics", 2m)]);
-
-        Assert.Equal(new[] { "Anthropic", "evedataexplorer", "evefunctionapp", "eveeventhub", "evevault", CostShares.OtherName }, shares.Select(share => share.Name));
-        Assert.Equal(5m, shares[^1].Amount);
-        Assert.Equal(0.5, shares[1].Share, 3);
-        Assert.Empty(CostShares.Build(0m, []));
-    }
-
-    // The scale's step is 1, 2 or 5 times a power of ten, at most four steps, and its top clears the tallest day.
-    [Theory]
-    [InlineData(3.4, 4.0, 1.0)]       // a few dollars a day
-    [InlineData(18.76, 20.0, 5.0)]    // the most a day has cost
-    [InlineData(0.004, 0.004, 0.001)] // fractions of a cent
-    public void TheAxisStepIsOneTwoOrFiveTimesAPowerOfTen(double tallest, double top, double step)
-        => Assert.Equal(((decimal)top, (decimal)step), CostShares.Axis((decimal)tallest));
-
     // The table nests the month from the vendor down: Anthropic by model, Azure by resource, then days newest first, then a day's calls or meters.
     [Fact]
     public void TheCostTableNestsVendorThenPartThenDayThenItems()
@@ -1241,8 +1220,8 @@ public sealed class CostMoneyTests
     public void GetCostTakesARangeOrTheMonthSoFar(string body, CostRange range, string equivalenceClass)
         => Assert.True(CostAnswer.Range(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject()) == range, equivalenceClass);
 
-    // get_cost answers what the Budget page shows, so the web page can show it too: each vendor's total and the last day it reported, who
-    // was paid this month by name, and the month by vendor, then part.
+    // get_cost answers what the web interface's Cost page shows: each vendor's total and the last day it reported, who was paid this month
+    // by name, and the month by vendor, then part.
     [Fact]
     public void GetCostAnswersEachVendorWhoWasPaidAndTheMonthByVendorAndPart()
     {

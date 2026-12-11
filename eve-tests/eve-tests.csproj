@@ -250,7 +250,6 @@
     <Compile Include="..\eve-interface\Data\CostAnalysis.cs" Link="Cost\CostAnalysis.cs" />
     <Compile Include="..\eve-interface\Data\CostAnswer.cs" Link="Cost\CostAnswer.cs" />
     <Compile Include="..\eve-interface\Data\PriceAnswer.cs" Link="Cost\PriceAnswer.cs" />
-    <Compile Include="..\eve-interface\Data\CostShares.cs" Link="Cost\CostShares.cs" />
     <Compile Include="..\eve-interface\Data\CostTree.cs" Link="Cost\CostTree.cs" />
     <Compile Include="..\eve-interface\Data\TurnCostLine.cs" Link="Cost\TurnCostLine.cs" />
     <Compile Include="..\eve-interface\Providers\GenerateClient.cs" Link="Providers\GenerateClient.cs" />

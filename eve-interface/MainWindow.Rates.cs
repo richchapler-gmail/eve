@@ -4,7 +4,7 @@ using maas.Data;
 
 namespace maas;
 
-// The rate table a run's answers are priced with, kept on the desktop after its Budget page moved to the web interface, since Evaluations
+// The rate table a run's answers are priced with, kept on the desktop after its Cost page moved to the web interface, since Evaluations
 // and run review still show a dollar figure for each answer.
 public sealed partial class MainWindow
 {

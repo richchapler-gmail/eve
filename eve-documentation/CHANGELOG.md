@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1326 · What the desktop's Cost page left behind
+
+Follows the round that moved Cost to the web interface and deleted the desktop's page. CostShares, the desktop donut's slices and axis, had no caller left, so it and its four test cases are gone. The README's Cost section, its System list and its Costs file list now say Cost lives on the web interface, with MainWindow.Rates.cs the desktop's only piece. Three comments that called it the Budget page now call it the web interface's Cost page. The diagram's side bar no longer lists Cost. Tests 3,103 to 3,099.
+Substrate: Azure unchanged, Data Explorer unchanged, code down one file, tests down four cases.
+
 ### 2026-12-11 · Build 1.2026.1211.1320 · A widget reads header, title, date, bullets
 
 The owner's widget typography standard, set once for every Dashboard widget. The header is the largest text, 15, bold, with a thin rule under it across the widget. An item title is 13, bold. A date is 12, muted. Bullets are 11. What's New's popover uses the same item classes, so its second copy of these rules is gone, and the misplaced Last Updated comment sits on its rule again. Not run here; tests unchanged at 3,103.
