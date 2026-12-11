@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1922 · BACKLOG: overnight rounds and a web console
+
+At the owner's word, BACKLOG gains overnight rounds for optimizations that change nothing a person sees, built beside the old and cut over once proven, and version zero of a web console whose first page is Costs. CLAUDE.md gains the standard that a web console reaches Eve through MCP alone, never Data Explorer or a route directly; Costs therefore needs a read_costs tool first. No code changed; tests 3,071, unchanged.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-10 · Build 1.2026.1210.1916 · BACKLOG: one download, one import
 
 At the owner's word, BACKLOG's Next, in order gains one download and one import for every source, a converter each, to be built beside the current paths, proven and then cut over. No code changed; tests 3,071, unchanged.
