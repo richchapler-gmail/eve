@@ -10,7 +10,8 @@ using Windows.UI;
 namespace maas.Controls;
 
 // The one row of buttons at the top of a page whose rows are checked, as Deploy's is: a box that checks every row, and
-// Download, Import, Stage where the page has it, and Purge, each acting on the checked rows in turn. Lexicons and Benchmarks both draw it.
+// Download, Import, Stage where the page has it, and Purge, each acting on the checked rows in turn, and at the right Storage, which opens
+// the storage account the MCP tools keep their downloads in. Lexicons and Benchmarks both draw it.
 public sealed class CheckedRowsBar : UserControl
 {
     private readonly CheckBox _all = new() { MinWidth = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
@@ -18,6 +19,8 @@ public sealed class CheckedRowsBar : UserControl
     private readonly Button _import = StandardButtons.Create("", "Import", "Import each checked row into Azure Data Explorer");
     private readonly Button _stage = StandardButtons.Create("", "Stage", "Make each checked set's questions ready to be asked, in Azure Data Explorer");
     private readonly Button _purge = StandardButtons.Create("", "Purge", "Remove each checked row from Azure Data Explorer and the folder");
+    private readonly Button _storage = StandardButtons.Create("\uE8B7", "Storage", "Open the storage account in the Azure portal, to see the files the MCP tools downloaded");
+    private Uri? _storageAddress;
     private IReadOnlyList<ICheckableRow> _rows = [];
     private bool _isWorking;
 
@@ -40,9 +43,31 @@ public sealed class CheckedRowsBar : UserControl
         _import.Click += (_, _) => ImportClick?.Invoke(this, EventArgs.Empty);
         _stage.Click += (_, _) => StageClick?.Invoke(this, EventArgs.Empty);
         _purge.Click += (_, _) => PurgeClick?.Invoke(this, EventArgs.Empty);
+        _storage.Click += async (_, _) =>
+        {
+            if (_storageAddress is { } address)
+                await Windows.System.Launcher.LaunchUriAsync(address);
+        };
         _stage.Visibility = Visibility.Collapsed;
-        Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _all, _download, _import, _stage, _purge } };
+        _storage.Visibility = Visibility.Collapsed;
+        var steps = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _all, _download, _import, _stage, _purge } };
+        var layout = new Grid { ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }, new ColumnDefinition { Width = GridLength.Auto } } };
+        Grid.SetColumn(_storage, 1);
+        layout.Children.Add(steps);
+        layout.Children.Add(_storage);
+        Content = layout;
         Update();
+    }
+
+    // Where Storage goes; the button shows only once a deploy has named the account, and is pressable whatever is checked.
+    public Uri? StorageAddress
+    {
+        get => _storageAddress;
+        set
+        {
+            _storageAddress = value;
+            _storage.Visibility = value is null ? Visibility.Collapsed : Visibility.Visible;
+        }
     }
 
     // The rows the bar acts on; set again whenever the page redraws them.

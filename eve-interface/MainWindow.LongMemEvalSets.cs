@@ -66,6 +66,7 @@ public sealed partial class MainWindow
         BenchmarksBar.ImportClick += BenchmarksBar_ImportClick;
         BenchmarksBar.PurgeClick += BenchmarksBar_PurgeClick;
         BenchmarksBar.ShowsStage = true;
+        BenchmarksBar.StorageAddress = StorageContainersAddress();
         BenchmarksBar.StageClick += BenchmarksBar_StageClick;
         BenchmarkStepsBox.CopyClick += (button, steps) => CopyTextToClipboard(steps, "the benchmark's steps", button);
         SelectBenchmarkSet(_longMemEvalSets.FirstOrDefault());

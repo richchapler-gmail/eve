@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1943 · Storage on Lexicons and Benchmarks
+
+At the owner's word, "can we add a link to go to the storage account so it's quick to validate", the bar on Lexicons and on Benchmarks gains Storage at its right, which opens the storage account's containers in the Azure portal, where the lexicons and benchmarks containers hold what the download tools fetched. AzurePortalLinks.StorageContainers builds the address from the deploy's subscription, permanent resource group and declared storage account, and the button stays hidden until all three are known. BACKLOG gains each row showing what storage holds, and a web console page showing what each working session is doing, both through MCP. Not built here; tests 3,071 to 3,074.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 60 lines more, tests 3 cases more.
+
 ### 2026-12-10 · Build 1.2026.1210.1922 · BACKLOG: overnight rounds and a web console
 
 At the owner's word, BACKLOG gains overnight rounds for optimizations that change nothing a person sees, built beside the old and cut over once proven, and version zero of a web console whose first page is Costs. CLAUDE.md gains the standard that a web console reaches Eve through MCP alone, never Data Explorer or a route directly; Costs therefore needs a read_costs tool first. No code changed; tests 3,071, unchanged.

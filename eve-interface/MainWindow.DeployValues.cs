@@ -277,6 +277,20 @@ public sealed partial class MainWindow
         });
     }
 
+    // The portal's list of containers in the storage account the function app keeps its downloads in, or null before a deploy names it.
+    private Uri? StorageContainersAddress()
+    {
+        try
+        {
+            var context = BuildDeployContext();
+            return AzurePortalLinks.StorageContainers(context.SubscriptionId, context.PermanentResourceGroupName, GetDeclaredStorageAccountName());
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     private string? GetDeclaredStorageAccountName()
     {
         if (!string.IsNullOrWhiteSpace(_declaredStorageAccountName))
