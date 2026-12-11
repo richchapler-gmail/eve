@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1022 · The Queue nests, waits, and names three queues
+
+⚠️ Big change, two columns on a table just made and still empty. This follows 1.2026.1211.1012, which made QueueItems. At the owner's word that the queue will soon be both nested and ragged, an item now has ParentId, the item it sits inside to any depth, and WaitsOn, the items it cannot start before across any branch. The queue is a graph of items, not a list. An item cannot be its own parent or wait on itself. The queues are named: maas for the system's build work, the default; eve for eve's own intentions beside her journal; and owner for the owner's. A queue outside these is refused. DECISIONS gains decision-eve-is-kept-hybrid-never-in-one-place: never only on premises, never only in a cloud, never only in an employer's tenant. BACKLOG gains continuous export as the first protection of Data Explorer, kept private and per user; eve's journal and her own queue; and a housekeeping round before returning to the web interface. Tests 3,092 to 3,095.
+Substrate: Azure unchanged, Data Explorer 2 columns more, code about 40 lines more, tests 3 cases more.
+
 ### 2026-12-11 · Build 1.2026.1211.1006 · The Queue table and its tools
 
 ⚠️ Big change, at the owner's word, so nothing is lost again: a new table, QueueItems, and two new functions and MCP tools, both an admin's alone, recorded as decision-the-queue-is-a-table-of-items-each-kept-whole.

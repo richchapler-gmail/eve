@@ -1275,7 +1275,12 @@
                   },
                   "queue": {
                     "type": "string",
-                    "description": "Whose queue: eve or owner; every queue when left out."
+                    "enum": [
+                      "maas",
+                      "eve",
+                      "owner"
+                    ],
+                    "description": "Whose queue: maas, the system's build work; eve, eve's own; or owner; every queue when left out."
                   },
                   "tab": {
                     "type": "string",
@@ -1304,7 +1309,12 @@
                   },
                   "queue": {
                     "type": "string",
-                    "description": "Whose queue: eve or owner; eve for a new item when left out."
+                    "enum": [
+                      "maas",
+                      "eve",
+                      "owner"
+                    ],
+                    "description": "Whose queue: maas, the system's build work; eve, eve's own; or owner; maas for a new item when left out."
                   },
                   "tab": {
                     "type": "string",
@@ -1331,6 +1341,17 @@
                   "recurrence": {
                     "type": "string",
                     "description": "When it comes back, such as monthly, for a recurring item."
+                  },
+                  "parentId": {
+                    "type": "string",
+                    "description": "The item this one sits inside, for items nested to any depth."
+                  },
+                  "waitsOn": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The ids of the items this one cannot start before, across any branch; replaces the list it had."
                   }
                 }
               }
