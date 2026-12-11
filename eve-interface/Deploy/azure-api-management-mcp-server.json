@@ -754,7 +754,7 @@
       ],
       "properties": {
         "displayName": "create_evaluation",
-        "description": "Saves an evaluation from its JSON, as list_evaluations writes one: the same id saves a new version, no id a new evaluation; checked as the desktop's editor checks it and refused with the reason when it is wrong. Only an admin or eve may call it.",
+        "description": "Saves an evaluation from its JSON, as list_evaluations writes one: the same id saves a new version, no id a new evaluation; checked as the desktop's editor checks it and refused with the reason when it is wrong. Only an admin or eve may call it. A benchmark evaluation with no questionIds draws them at random from the set's staged questions, one for a Smoke Test and five for a Mega Smoke Test.",
         "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('createEvaluationName'))]"
       }
     },
@@ -842,7 +842,7 @@
       ],
       "properties": {
         "displayName": "read_run",
-        "description": "How a run stands: each trial's status, memory, model and how it ended, and how many have ended; with no run named, the newest runs of every evaluation. Call it to watch a run run_evaluation started.",
+        "description": "How a run stands: each trial's status, memory, model and how it ended, and how many have ended, then each memory's Benchmark Score and every question with what was expected and each answer's verdict and the judges' lines; with no run named, the newest runs of every evaluation. Call it to watch a run run_evaluation started and to read its result.",
         "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('readRunName'))]"
       }
     },

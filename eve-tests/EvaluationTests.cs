@@ -2668,6 +2668,22 @@ public sealed class TrialTests
             Partial = new PartialCredit(0.5m, ["England"], [])
         }]));
 
+    // read_run says each memory's score, then each question with what was expected and every answer's verdict, so a chat sees the result.
+    [Fact]
+    public void ARunsResultSaysTheScoreAndEveryVerdict()
+    {
+        var question = new RunQuestion(1, "e47becba", "single-session-user", "What degree did I graduate with?", "Business Administration",
+            [new RunAnswer("t-1", "Persistent", "Succeeded", "You graduated in **Business Administration**.", 2.1, 0.01m, string.Empty) { BenchmarkPassed = true, BenchmarkJudge = "LongMemEval" }]);
+
+        string text = RunReview.ResultText([question]);
+
+        Assert.StartsWith("Persistent: Benchmark Score: 100%", text, StringComparison.Ordinal);
+        Assert.Contains("Question 1 (e47becba): What degree did I graduate with?", text, StringComparison.Ordinal);
+        Assert.Contains("Expected: Business Administration", text, StringComparison.Ordinal);
+        Assert.Contains("Persistent · matched", text, StringComparison.Ordinal);
+        Assert.Equal("No question has been asked yet.", RunReview.ResultText([]));
+    }
+
     // A packed prompt reads one part to a line, the bold marks gone.
     [Fact]
     public void APackedPromptReadsOnePartToALine()
@@ -3846,6 +3862,22 @@ public class QuestionSetTests
         Assert.StartsWith("Not run: no evaluation has the id tc-missing", (await tools.RunAsync(body, CancellationToken.None))!.GetValue<string>());
         Assert.StartsWith("Not saved:", (await tools.CreateAsync(body, CancellationToken.None))!.GetValue<string>());
         Assert.Equal("No runs yet.", (await tools.ReadAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None))!.GetValue<string>());
+        Assert.Empty(commands);
+    }
+
+    // A benchmark evaluation saved with no questions draws them from the set's staged questions, and is refused plainly when none is staged.
+    [Fact]
+    public async Task A_benchmark_evaluation_with_no_questions_is_drawn_from_the_staged_set()
+    {
+        var commands = new List<string>();
+        var body = new System.Text.Json.Nodes.JsonObject
+        {
+            ["evaluation"] = """{"name":"Oracle Smoke Test","category":"longConversation","model":"Sonnet","runs":1,"benchmark":{"name":"LongMemEval","flavor":"oracle","size":"smokeTest"},"trials":["persistent"],"judgeModel":"Opus"}"""
+        };
+
+        string answer = (await Tools(commands: commands).CreateAsync(body, CancellationToken.None))!.GetValue<string>();
+
+        Assert.Equal("Not saved: oracle has no staged question to draw; stage_benchmark it first.", answer);
         Assert.Empty(commands);
     }
 }

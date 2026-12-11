@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.601 · read_run gives the result, create_evaluation draws its questions
+
+At the owner's word, after the first evaluation fired over MCP could not report its own result: read_run now follows each run's trials with each memory's Benchmark Score and every question with what was expected and each answer's verdict and the judges' lines (RunReview.ResultText, from the same RunTable.Questions the desktop's Run page reads). create_evaluation, given a benchmark and no questionIds, draws them at random from the set's staged questions, one for a Smoke Test and five for a Mega, and refuses plainly when none is staged; before, a question had to be named by hand and was saved unchecked. BACKLOG gains Deploy All over MCP first, the trial whose history loaded four times, and the Evaluations page's Run beside run_evaluation. Not built here; tests 3,074 to 3,076.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 60 lines more, tests 2 cases more.
+
 ### 2026-12-11 · Build 1.2026.1211.554 · get_cost
 
 The first step of web console version zero, at the owner's word that the console reaches eve through MCP alone: get_cost, a new function and MCP tool, admin-only, answers each UTC day's Claude and Azure cost and their total, oldest first through today, one to thirty days, with the month to date and the projected month, in USD, a figure the data cannot reach being null. It reads the same five tables through the same DataExplorerCostStore and prices them through the same CostAnalysis as the desktop's Costs page; the answer is built in CostAnswer, in Data, so it is tested on its own. New section: decision-a-web-console-reads-eve-through-mcp-alone. Not built here; tests 3,067 to 3,074.
