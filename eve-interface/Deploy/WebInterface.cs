@@ -116,14 +116,15 @@ public static class WebInterface
   table.tree .number { text-align: right; }
   table.tree tr.open-able { cursor: pointer; }
   table.tree .chevron { display: inline-block; width: 14px; color: var(--panel-quiet); }
-  /* A page's tabs: what sits beneath its navigation item, one row of quiet buttons, the open one filled. */
-  .tabs { display: flex; gap: 4px; }
+  /* Tabs: what sits beneath a navigation item, a strip of words above the page bar, the open one underlined, as the desktop's are. */
+  .tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--panel-line); padding: 0 4px; }
+  /* A filter sits at the page bar's right, after its buttons and status, as on the desktop. */
+  .toolbar select.filter { margin-left: 6px; }
   .page-part { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .page-part[hidden] { display: none; }
   table.tree input.rate { width: 70px; text-align: right; font: inherit; }
-  .tabs button { background: transparent; color: var(--panel-ink); border: 0; padding: 4px 10px; font-size: 12px; }
-  .toolbar .tabs button { background: transparent; border: 0; }
-  .tabs button.current, .toolbar .tabs button.current { background: #23446e; color: #fff; border-radius: 5px; }
+  .tabs button { background: transparent; color: var(--panel-quiet); border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 2px; font-size: 13px; }
+  .tabs button.current { color: var(--panel-ink); font-weight: 600; border-bottom-color: #23446e; }
   table.tree td.actions { white-space: nowrap; text-align: right; }
   table.tree button.step { background: transparent; color: var(--panel-quiet); border: 1px solid var(--panel-line); padding: 0 6px; font-size: 11px; }
   table.tree textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; }
@@ -157,40 +158,40 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-queue" class="page" hidden>
+      <div class="tabs" id="queueTabs"></div>
       <div class="toolbar">
-        <select id="queueName"><option value="maas" selected>MaaS</option><option value="eve">eve</option><option value="owner">Owner</option></select>
-        <div class="tabs" id="queueTabs"></div>
         <button id="queueAdd" class="quiet"><span class="glyph">＋</span>Add</button>
         <span class="status" id="queueStatus"></span>
+        <select id="queueName" class="filter"><option value="maas" selected>MaaS</option><option value="eve">eve</option><option value="owner">Owner</option></select>
       </div>
       <div class="panel fill scroll"><table class="tree"><thead><tr><th>Item</th><th>Status</th><th>Waiting On</th><th class="number">Place</th></tr></thead><tbody id="queueRows"></tbody></table></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-logs" class="page" hidden>
       <div class="toolbar">
-        <select id="logsMinutes"><option value="60">Last Hour</option><option value="1440" selected>Last Day</option><option value="10080">Last 7 Days</option></select>
         <button id="logsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
         <span class="status" id="logsStatus"></span>
+        <select id="logsMinutes" class="filter"><option value="60">Last Hour</option><option value="1440" selected>Last Day</option><option value="10080">Last 7 Days</option></select>
       </div>
       <div class="grid-stack fill" id="logsDashboard"></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-cost" class="page" hidden>
+      <div class="tabs" id="costTabs"><button class="current" data-tab="spend">Spend</button><button data-tab="prices">Prices</button></div>
       <div class="toolbar">
-        <div class="tabs" id="costTabs"><button class="current" data-tab="spend">Spend</button><button data-tab="prices">Prices</button></div>
-        <select id="range"><option value="MonthToDate" selected>Month-to-Date (MTD)</option><option value="Last30Days">Last 30 Days</option><option value="Last7Days">Last 7 Days</option><option value="Last2Days">Last 2 Days</option></select>
         <button id="refresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
         <button id="copy" class="quiet"><span class="glyph">⧉</span>Copy</button>
         <span class="status" id="status"></span>
+        <select id="range" class="filter"><option value="MonthToDate" selected>Month-to-Date (MTD)</option><option value="Last30Days">Last 30 Days</option><option value="Last7Days">Last 7 Days</option><option value="Last2Days">Last 2 Days</option></select>
       </div>
       <div class="page-part fill" id="costSpend">
       <div class="cards" id="cards"></div>
       <div id="perTurn" class="note"></div>
       <div class="panels fill">
         <div class="panel"><div class="panel-title" id="chartTitle"></div><div class="chart" id="chart"></div></div>
-        <div class="panel"><div class="panel-title">Who Was Paid, Month-to-Date (MTD)</div><div class="chart" id="paid"></div></div>
+        <div class="panel"><div class="panel-title">Who Was Paid</div><div class="chart" id="paid"></div></div>
       </div>
-      <div class="panel fill scroll"><table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Month-to-Date (MTD)</th><th class="number">Last 30 Days</th><th class="number">Last 7 Days</th><th class="number">Last 2 Days</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table></div>
+      <div class="panel fill scroll"><table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Last 2d</th><th class="number">Last 7d</th><th class="number">Last 30d</th><th class="number">MTD</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table></div>
       <ul id="notes"></ul>
       </div>
       <div class="page-part fill" id="costPrices" hidden>
@@ -294,7 +295,7 @@ async function callTool(name, args) {
 // the next by a white gap, labelled with its value where it fits and the bar has more than one, the total above each bar, and a small quiet
 // legend below; every bar chart draws through it, so the look is set here once.
 const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6" };
-const CHART_FONT = { family: "Segoe UI, system-ui, sans-serif", size: 10 };
+const CHART_FONT = { family: "Segoe UI, system-ui, sans-serif", size: 12 };
 
 // Writes each segment's value inside it, where it fits and its bar has more than one, and each bar's total above it.
 const barLabels = {
@@ -450,10 +451,10 @@ function card(label, figures) {
     + `<div class="split">Anthropic ${figure(figures.claude, atLeast.claude, how.claude)} · Azure ${figure(figures.azure, atLeast.azure, how.azure)}</div></div>`;
 }
 
-function vendorCard(name, source, vendor, label) {
+function vendorCard(name, source, vendor) {
   const through = vendor.reportedThrough ? `reported through ${vendor.reportedThrough.slice(5)}, later days not billed yet` : `no day reported in ${label} yet`;
   const pulled = vendor.pulledAt ? `last pulled ${new Date(vendor.pulledAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "never pulled";
-  return `<div class="card"><div class="label">${name}, ${label}</div><div class="value">${money(vendor.total)}</div><div class="fresh">${source}: ${through}, ${pulled}</div></div>`;
+  return `<div class="card"><div class="label">${name}</div><div class="value">${money(vendor.total)}</div><div class="fresh">${source}: ${through}, ${pulled}</div></div>`;
 }
 
 // Each vendor, then what for, then each day, with a column for every range, each a sum of the days it covers; a call is not listed, being
@@ -474,11 +475,12 @@ function sumSince(node, start) {
 }
 
 function drawTree() {
-  const starts = ["MonthToDate", "Last30Days", "Last7Days", "Last2Days"].map(rangeStart);
+  const starts = ["Last2Days", "Last7Days", "Last30Days", "MonthToDate"].map(rangeStart);
+  const earliest = starts.reduce((first, start) => start < first ? start : first);
   let rows = "";
   const walk = (node, depth, key) => {
     const children = node.level === "Day" ? [] : (node.children || []);
-    if (node.level === "Day" && node.name < starts[1]) return;
+    if (node.level === "Day" && node.name < earliest) return;
     const has = children.length > 0, open = openRows.has(key);
     rows += `<tr class="${has ? "open-able" : ""}" data-key="${escapeText(key)}"><td style="padding-left:${8 + depth * 18}px"><span class="chevron">${has ? (open ? "▾" : "▸") : ""}</span>${depth === 0 ? "<strong>" + escapeText(node.name) + "</strong>" : escapeText(node.name)}</td>`
       + starts.map(start => `<td class="number">${dollars(sumSince(node, start))}</td>`).join("")
@@ -503,14 +505,11 @@ async function loadCost() {
     const days = { MonthToDate: new Date().getUTCDate(), Last30Days: 30, Last7Days: 7, Last2Days: 2 }[range];
     const cost = await callTool("get_cost", { days: days, range: range });
     lastCost = cost;
-    const label = RANGE_LABELS[range];
     $("cards").innerHTML = card("Month-to-Date (MTD)", cost.monthToDate) + card("Projected Month", cost.projectedMonth)
-      + (cost.vendors ? vendorCard("Anthropic", "Anthropic's cost report", cost.vendors.anthropic, label) + vendorCard("Azure", "Azure Cost Management", cost.vendors.azure, label) : "");
-    const left = cost.month ? `${cost.month.remainingDays} of ${cost.month.daysInMonth} UTC days left this month` : "";
-    $("perTurn").textContent = cost.perTurn && cost.perTurn.amount !== null
-      ? `Per turn, ${label}: ${dollars(cost.perTurn.amount)}, what both vendors billed divided by ${cost.perTurn.turns} turns | ${left}`
-      : `Per turn, ${label}: no turns yet | ${left}`;
-    $("chartTitle").textContent = "Last 5 UTC Days, As Billed";
+      + (cost.vendors ? vendorCard("Anthropic", "Anthropic's cost report", cost.vendors.anthropic) + vendorCard("Azure", "Azure Cost Management", cost.vendors.azure) : "");
+    const left = cost.month ? ` | Days Left: ${cost.month.remainingDays} of ${cost.month.daysInMonth}` : "";
+    $("perTurn").textContent = `Per Turn: ${cost.perTurn && cost.perTurn.amount !== null ? dollars(cost.perTurn.amount) : "no turns yet"}${left}`;
+    $("chartTitle").textContent = "Last 5 Days, As Billed";
     drawChart($("chart"), cost.days);
     pieChart($("paid"), (cost.paid || []).map(part => ({ name: part.name, value: part.cost })), dollars);
     lastTree = cost.tree || [];
@@ -521,8 +520,6 @@ async function loadCost() {
     $("status").textContent = "get_cost failed: " + error.message;
   }
 }
-
-const RANGE_LABELS = { MonthToDate: "Month-to-Date (MTD)", Last30Days: "Last 30 Days", Last7Days: "Last 7 Days", Last2Days: "Last 2 Days" };
 
 // Cost's tabs: Spend, what was billed, and Prices, what each model costs and has cost, read through get_prices and changed through set_prices.
 function openCostTab(tab) {
@@ -678,7 +675,7 @@ async function loadLogs() {
 
 async function loadDashboard() {
   if (!dashboard) dashboard = addWidgets($("dashboard"), "maas.dashboard", [
-    { id: "dashboardCost", title: "Cost, Last 5 UTC Days, As Billed", body: "chart", place: { x: 0, y: 0, w: 8, h: 6 } },
+    { id: "dashboardCost", title: "Cost, Last 5 Days, As Billed", body: "chart", place: { x: 0, y: 0, w: 8, h: 6 } },
     { id: "whatsNew", title: "What's New", body: "fill scroll", place: { x: 8, y: 0, w: 4, h: 6 } }
   ]);
   drawWhatsNew();
