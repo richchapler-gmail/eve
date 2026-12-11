@@ -96,6 +96,7 @@ public sealed partial class MainWindow : Window
             var version = Windows.ApplicationModel.Package.Current.Id.Version;
             BuildTextBlock.Text = BuildNumber.Text(version.Major, version.Minor, version.Build, version.Revision);
             ReadWhatsNew();
+            ShowWebConsoleLink();
         }
         catch (InvalidOperationException)
         {

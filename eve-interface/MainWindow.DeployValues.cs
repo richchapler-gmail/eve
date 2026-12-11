@@ -291,6 +291,20 @@ public sealed partial class MainWindow
         }
     }
 
+    // The web console the gateway serves, linked from the header beside What's New; hidden until a deploy context can name it.
+    private void ShowWebConsoleLink()
+    {
+        try
+        {
+            WebConsoleLink.NavigateUri = new Uri(EveConsole.Url(BuildDeployContext()));
+            WebConsoleLink.Visibility = Visibility.Visible;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or UriFormatException)
+        {
+            WebConsoleLink.Visibility = Visibility.Collapsed;
+        }
+    }
+
     private string? GetDeclaredStorageAccountName()
     {
         if (!string.IsNullOrWhiteSpace(_declaredStorageAccountName))

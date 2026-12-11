@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.621 · Console link beside What's New
+
+The header gains "· Console" to the right of "· What's New?", opening the web console the gateway serves, the page #121 added and Deploy All publishes with the gateway. It shows once a deploy context can name the gateway and stays hidden otherwise. Not built here; tests unchanged at 3,072.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 15 lines more, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.616 · Lexicons loads nothing itself
 
 ⚠️ Big change, the lexicon half of the purge #118 began, at the owner's word to clear what downloading to this machine left behind. The Lexicons page no longer downloads or imports a lexicon: DownloadLexicon, ImportDownloadedLexicon and LoadWordList are deleted, Download and Import on a lexicon say which MCP tools load it, and Purge empties its table and no folder. Wiktionary's and Brown's boxes are drawn from what Data Explorer holds, Treebank's and WordNet's beside this build's own lists as before. GeoNames keeps its folder on this machine, its Folder now its own. Each purge warning says eve loads the lexicon back over MCP. Not built here; tests 3,077 to 3,072, the five cases for the deleted loaders gone with them.
