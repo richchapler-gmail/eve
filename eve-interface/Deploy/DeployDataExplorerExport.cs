@@ -102,10 +102,10 @@ public sealed class DeployDataExplorerExport : IDeployStep
             int approved = await ApprovePendingAsync(http, context, log, cancellationToken);
             log.Detail(approved == 0 ? "the managed private endpoint was already approved" : $"approved {approved} managed private endpoint connection on the storage account");
 
-            var located = await DataExplorerDatabase.LocateAsync(credential, context, cancellationToken)
+            var found = await DataExplorerDatabase.LocateAsync(credential, context, cancellationToken)
                 ?? throw new InvalidOperationException("The Data Explorer database could not be found.");
-            var kusto = new DataExplorerClient(located.Value.QueryUri, located.Value.DatabaseName, credential, DeployProbe.SilentLog);
-            await kusto.ExecuteAsync("the cluster's identity may export", ManagedIdentityPolicyCommand(located.Value.DatabaseName), cancellationToken);
+            var kusto = new DataExplorerClient(found.QueryUri, found.DatabaseName, credential, DeployProbe.SilentLog);
+            await kusto.ExecuteAsync("the cluster's identity may export", ManagedIdentityPolicyCommand(found.DatabaseName), cancellationToken);
             foreach (string table in ExportedTables)
             {
                 string schema = await kusto.ReadExistingSchemaAsync(table, cancellationToken)
