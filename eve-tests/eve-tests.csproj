@@ -386,10 +386,7 @@
     <Compile Include="..\eve-interface\Deploy\DeployProbe.cs" Link="Deploy\DeployProbe.cs" />
     <Compile Include="..\eve-interface\Deploy\KustoScriptSplitter.cs" Link="Deploy\KustoScriptSplitter.cs" />
     <Compile Include="..\eve-interface\Deploy\GraphSchemaScript.cs" Link="Deploy\GraphSchemaScript.cs" />
-    <Compile Include="..\eve-interface\Import\LoadWordList.cs" Link="Import\LoadWordList.cs" />
-    <Compile Include="..\eve-interface\Import\DownloadLexicon.cs" Link="Import\DownloadLexicon.cs" />
     <Compile Include="..\eve-interface\Import\FetchFile.cs" Link="Import\FetchFile.cs" />
-    <Compile Include="..\eve-interface\Import\ImportDownloadedLexicon.cs" Link="Import\ImportDownloadedLexicon.cs" />
     <Compile Include="..\eve-interface\Import\UploadForIngestion.cs" Link="Import\UploadForIngestion.cs" />
     <Compile Include="..\eve-interface\Data\LexiconRows.cs" Link="Deploy\LexiconRows.cs" />
     <Compile Include="..\eve-interface\Data\ConvertTreebank.cs" Link="Deploy\ConvertTreebank.cs" />

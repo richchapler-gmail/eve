@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.616 · Lexicons loads nothing itself
+
+⚠️ Big change, the lexicon half of the purge #118 began, at the owner's word to clear what downloading to this machine left behind. The Lexicons page no longer downloads or imports a lexicon: DownloadLexicon, ImportDownloadedLexicon and LoadWordList are deleted, Download and Import on a lexicon say which MCP tools load it, and Purge empties its table and no folder. Wiktionary's and Brown's boxes are drawn from what Data Explorer holds, Treebank's and WordNet's beside this build's own lists as before. GeoNames keeps its folder on this machine, its Folder now its own. Each purge warning says eve loads the lexicon back over MCP. Not built here; tests 3,077 to 3,072, the five cases for the deleted loaders gone with them.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 400 lines fewer, tests 5 cases fewer.
+
 ### 2026-12-11 · Build 1.2026.1211.608 · Web console version zero
 
 At the owner's word, "You are going to work on version zero of the web interface": one page, served by the gateway itself under {prefix}-console, so it shares an origin with the gateway's sign-in and Eve MCP and needs no host, no CORS and no new resource. It signs in through the gateway's own OAuth with PKCE, as Claude's connector does, the authorize step now letting the console's address through beside Claude's two (EveOAuth.RedirectUris), then speaks MCP to Eve MCP, initialize and tools/call, and draws get_cost: month to date, the projected month, the last 7, 14 or 30 days, and a bar per day of Claude and Azure, an unbilled day drawn grey. EveConsole holds the page and its policy, refusing any text the policy would read as a named value or an expression. Not built here or run against the gateway; tests 3,076 to 3,077.

@@ -194,6 +194,7 @@ Re-sorted on 2026-11-27, after the six housekeeping rounds. The evaluation first
 Each one names what did the same job twice; a killed one says the build that killed it, and the changelog entry of that build holds the detail.
 
 Killed:
+- **The Lexicons page's own download and import**: DownloadLexicon, ImportDownloadedLexicon and LoadWordList, a second load beside download_lexicon, stage_lexicon and import_lexicon; gone in 1.2026.1211.616
 - **The Benchmarks page's own download, import and stage**: DownloadLongMemEval, ImportLongMemEval, StageBenchmark, BenchmarkConversion, Get the base five and the folder's download records, a second load beside download_benchmark, import_benchmark and stage_benchmark; gone in 1.2026.1211.546
 - **Managed Grafana as a second chart surface**: the instance, its two deploy steps, template, house style, eight dashboards, provider, identity and grants beside the app's own BarChart; gone from Deploy All in 1.2026.1210.1640, the instance itself left for the owner to delete in the portal
 - **Code nothing called, found in Housekeeping 18**: ChartHues.Hex, left by Grafana's house style; AnalyzeHeuristics.Possessive and FirstPerson, for a Configure box that no longer offers them; TranscriptStore.ParseTranscripts; AnsweringModels.PerTurn; ModelForThisTurn, PrepareBlockingState and ShowBlockingLine in MainWindow; the Words rows' eight Highlight and Text brushes and WordSources.UsedPartIn and UsedParts, for a Parse box highlight no template draws any more

@@ -976,49 +976,6 @@ public sealed class DeployRoundTests
 // Deployment skip decisions are exercised through the returned comparisons and states.
 public sealed class DeploySkipUnchangedTests
 {
-    // A lexicon whose table already holds exactly its rows is not loaded again, which saves the load on every Deploy All.
-    [Fact]
-    public void EnglishLexiconSkipsWhenThePublishedTableMatchesExpectedRows()
-        => Assert.True(LoadWordList.ShouldSkipLoading(tableMatches: true, stagingExists: false, rowsMatch: true));
-
-    // A lexicon matches only row for row, so a table with the right count and wrong words is loaded again.
-    [Fact]
-    public void EnglishLexiconRowsMustMatchExactlyRatherThanOnlyByCount()
-    {
-        PosTagEntry[] expected = [new("alpha", "NOUN"), new("alpha", "VERB", 3)];
-        string matching = RowsResponse("Word", ["alpha", "VERB", 3], ["alpha", "NOUN", 1]);
-        string sameCountDifferentValue = RowsResponse("Word", ["alpha", "NOUN", 1], ["gamma", "VERB", 3]);
-        string duplicateInsteadOfExpected = RowsResponse("Word", ["alpha", "NOUN", 1], ["alpha", "NOUN", 1]);
-        string differentCount = RowsResponse("Word", ["alpha", "NOUN", 1], ["alpha", "VERB", 2]);
-
-        Assert.True(LoadWordList.RowsMatch(matching, "Word", expected));
-        Assert.False(LoadWordList.RowsMatch(sameCountDifferentValue, "Word", expected));
-        Assert.False(LoadWordList.RowsMatch(duplicateInsteadOfExpected, "Word", expected));
-        Assert.False(LoadWordList.RowsMatch(differentCount, "Word", expected)); // a part's count differs
-    }
-
-    // Different rows, a missing table or a staging table left from a cut-short load all mean load again.
-    [Fact]
-    public void EnglishLexiconDoesNotSkipIfRowsDifferOrStagingRemains()
-    {
-        Assert.False(LoadWordList.ShouldSkipLoading(true, false, false)); // the rows differ
-        Assert.False(LoadWordList.ShouldSkipLoading(true, true, true));   // a staging table is left from a load cut short
-        Assert.False(LoadWordList.ShouldSkipLoading(false, false, true)); // the table is missing
-    }
-
-    private static string RowsResponse(string keyColumn, params object[][] rows)
-        => JsonSerializer.Serialize(new
-        {
-            Tables = new[]
-            {
-                new
-                {
-                    Columns = new[] { new { ColumnName = keyColumn }, new { ColumnName = "Tag" }, new { ColumnName = "Count" } },
-                    Rows = rows
-                }
-            }
-        });
-
     // A step that found Azure already matching reads as matched, not as a skip; a skip for a reason that matters keeps the word Skipped.
     [Theory]
     [InlineData(true, false, " Already matched: Words_Treebank, Words_WordNet.", "every skip found the tables already matching")]

@@ -317,10 +317,10 @@ public static class LexiconSources
     // What a purge takes and what fnParse does without it, said before it runs; the treebank is the list fnParse leans on, so its warning is plain.
     public static string PurgeWarning(string key) => key switch
     {
-        WordNet => "WordNet's words go from Azure Data Explorer and its downloaded files from the folder. fnParse gives each word only the parts the other three hold until Import brings them back.",
-        Brown => "Brown's words go from Azure Data Explorer and its downloaded corpus from the folder. fnParse gives each word only the parts the other three hold; Download then Import brings it back.",
-        Wiktionary => "Wiktionary's words go from Azure Data Explorer and its downloaded dump, about 3 GB, from the folder. fnParse gives each word only the parts the other three hold; only Download then Import brings it back, since the build does not carry it.",
-        _ => "The treebank's words go from Azure Data Explorer and its downloaded files from the folder. Until Import brings them back, fnParse gives each word only the parts WordNet, Wiktionary and Brown hold, so a word loses any part only the treebank gives it, and turns graphed meanwhile can lose verbs."
+        WordNet => "WordNet's words go from Azure Data Explorer. fnParse gives each word only the parts the other three hold until eve loads WordNet again over MCP.",
+        Brown => "Brown's words go from Azure Data Explorer. fnParse gives each word only the parts the other three hold until eve loads Brown again over MCP.",
+        Wiktionary => "Wiktionary's words go from Azure Data Explorer. fnParse gives each word only the parts the other three hold until eve loads Wiktionary again over MCP; its files stay in eve's storage, so it is not fetched again unless its source changed.",
+        _ => "The treebank's words go from Azure Data Explorer. Until eve loads it again over MCP, fnParse gives each word only the parts WordNet, Wiktionary and Brown hold, so a word loses any part only the treebank gives it, and turns graphed meanwhile can lose verbs."
     };
 
     public static IReadOnlyList<string> PurgeCommands(LexiconSource source) => [$".clear table {source.Table} data"];

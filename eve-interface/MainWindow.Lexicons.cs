@@ -17,7 +17,6 @@ public sealed partial class MainWindow
 {
     private WordListData? _treebank;
     private WordListData? _wordNet;
-    private readonly Dictionary<string, WordListData?> _downloaded = new(StringComparer.Ordinal);
     private readonly Dictionary<string, LexiconSourceView> _lexiconViews = new(StringComparer.Ordinal);
     // The lexicons checked, the step each is running with its latest progress, and the ones whose last step failed, kept by key so a redraw keeps them.
     private readonly HashSet<string> _checkedLexicons = new(StringComparer.Ordinal);
@@ -38,24 +37,9 @@ public sealed partial class MainWindow
 
     private WordListData WordNet() => _wordNet ??= WordListPublication.ReadEmbeddedWordNet();
 
-    // Wiktionary's and Brown's lists are on this machine only after a Download, Wiktionary's large, so each is read once and again only after a
-    // Download or Purge.
-    private WordListData? Downloaded(string key)
-    {
-        if (!_downloaded.TryGetValue(key, out var list))
-        {
-            try { list = DownloadLexicon.ReadDownloaded(DownloadsFolder(), key); }
-            catch (Exception exception) { _log.Error($"{key}'s converted list could not be read: {exception.Message}"); }
-            _downloaded[key] = list;
-        }
-        return list;
-    }
-
-    private WordListData? Wiktionary() => Downloaded(LexiconSources.Wiktionary);
-
-    private WordListData? Brown() => Downloaded(LexiconSources.Brown);
-
-    private IReadOnlyList<LexiconSource> Lexicons() => LexiconSources.All(Treebank(), WordNet(), Wiktionary(), Brown());
+    // Wiktionary's and Brown's lists are not carried by this build and are no longer downloaded to this machine, so their boxes are drawn
+    // from what Data Explorer holds; eve loads every lexicon in Azure over MCP.
+    private IReadOnlyList<LexiconSource> Lexicons() => LexiconSources.All(Treebank(), WordNet());
 
     // A box per lexicon: where it stands, and its stacked bar of types counted from the list on this machine.
     private void ShowLexiconLists(IReadOnlyDictionary<string, IReadOnlyDictionary<string, long>>? deployed)
@@ -76,7 +60,7 @@ public sealed partial class MainWindow
             var standing = LexiconTagging.Standing(source.Rows, Held(source));
             bool? imported = standing == LexiconTagging.ListStanding.NotRead ? null : standing == LexiconTagging.ListStanding.Imported;
             var running = _lexiconRunning.GetValueOrDefault(source.Key);
-            var view = new LexiconSourceView(source, parts[index], DownloadLexicon.IsDownloaded(DownloadsFolder(), source.Key), imported, _checkedLexicons.Contains(source.Key),
+            var view = new LexiconSourceView(source, parts[index], false, imported, _checkedLexicons.Contains(source.Key),
                 (key, isChecked) =>
                 {
                     if (isChecked) _checkedLexicons.Add(key); else _checkedLexicons.Remove(key);
@@ -93,8 +77,8 @@ public sealed partial class MainWindow
         if (!_lexiconsBarWired)
         {
             _lexiconsBarWired = true;
-            LexiconsBar.DownloadClick += async (_, _) => await RunCheckedLexiconsAsync(DownloadLexiconAsync);
-            LexiconsBar.ImportClick += async (_, _) => await RunCheckedLexiconsAsync(ImportLexiconAsync);
+            LexiconsBar.DownloadClick += async (_, _) => await RunCheckedLexiconsAsync(LexiconLoadsInAzureAsync);
+            LexiconsBar.ImportClick += async (_, _) => await RunCheckedLexiconsAsync(LexiconLoadsInAzureAsync);
             LexiconsBar.PurgeClick += async (_, _) => await PurgeCheckedLexiconsAsync();
         }
         LexiconsBar.StorageAddress = StorageContainersAddress();
@@ -150,7 +134,7 @@ public sealed partial class MainWindow
         if (_lexiconCounts is null)
         {
             // Said while it counts, so the page is not blank for the first open of a session.
-            ShowLexiconStatus("Counting the four lexicons' words, once a session; Wiktionary alone is over a million.");
+            ShowLexiconStatus("Counting this build's own lexicon lists, once a session.");
             await Task.Run(() => CountLexicons(Lexicons())).ConfigureAwait(true);
             ShowLexiconStatus(string.Empty);
         }
@@ -291,13 +275,7 @@ public sealed partial class MainWindow
             var kusto = new DataExplorerClient(queryUri, database, credential, log);
             foreach (string command in LexiconSources.PurgeCommands(source))
                 await kusto.ExecuteAsync($"emptying {command.Split(' ')[2]}", command, CancellationToken.None).ConfigureAwait(true);
-            string folder = DownloadLexicon.Folder(DownloadsFolder(), key);
-            if (System.IO.Directory.Exists(folder))
-                System.IO.Directory.Delete(folder, recursive: true);
-            _downloaded.Remove(key);
-            LexiconImportStatusTextBlock.Text = !LexiconSources.IsBuiltIn(key)
-                ? $"Purged {source.Name}; Download then Import brings it back."
-                : $"Purged {source.Name}; Import brings it back.";
+            LexiconImportStatusTextBlock.Text = $"Purged {source.Name}; ask eve to download_lexicon, stage_lexicon and import_lexicon {key} to bring it back.";
             CompleteFooterActivity(footer);
         }
         catch (Exception exception)
@@ -306,36 +284,6 @@ public sealed partial class MainWindow
             _log.Error($"Lexicons Purge {key} failed: {BulkIngestCommands.RemoveSignatures(exception.ToString())}");
             LexiconImportStatusTextBlock.Text = $"Purge failed: {reason}";
             FailFooterActivity(footer, $"Purge {key} failed: {reason}");
-            failed = true;
-        }
-        finally
-        {
-            EndLexiconStep(key, failed);
-        }
-    }
-
-    // A lexicon's source files fetched into the benchmarks folder and converted, the summary saying whether they give this build's lists.
-    private async Task DownloadLexiconAsync(string key)
-    {
-        LexiconImportStatusTextBlock.Visibility = Visibility.Visible;
-        BeginLexiconStep(key, Controls.SourceStep.Download);
-        bool failed = false;
-        var log = new SourceStepLog(line => DispatcherQueue.TryEnqueue(() => ShowLexiconProgress(key, line, Controls.SourceStep.Download)), _log, $"Lexicons Download {key}");
-        int footer = BeginFooterActivity($"Downloading {key}");
-        try
-        {
-            string root = DownloadsFolder();
-            var treebank = Treebank();
-            var wordNet = WordNet();
-            LexiconImportStatusTextBlock.Text = await Task.Run(() => DownloadLexicon.RunAsync(key, root, treebank, wordNet, log, CancellationToken.None)).ConfigureAwait(true);
-            _downloaded.Remove(key);
-            CompleteFooterActivity(footer);
-        }
-        catch (Exception exception)
-        {
-            _log.Error($"Lexicons Download {key} failed: {exception}");
-            LexiconImportStatusTextBlock.Text = $"Download failed: {exception.Message}";
-            FailFooterActivity(footer, $"Download {key} failed: {exception.Message}");
             failed = true;
         }
         finally
@@ -358,64 +306,12 @@ public sealed partial class MainWindow
             LexiconImportStatusTextBlock.Text = $"{key}: {line}";
     }
 
-    // The one way a lexicon's rows reach Data Explorer, signed in as the person, as a benchmark's Import is; Deploy All only makes the tables.
-    private async Task ImportLexiconAsync(string key)
+    // Every lexicon is downloaded, staged and imported by eve's MCP tools in Azure, so Download and Import here say how to ask for it.
+    private Task LexiconLoadsInAzureAsync(string key)
     {
-        string? queryUri = GetKustoQueryUri();
-        string database = GetKustoDatabase();
         LexiconImportStatusTextBlock.Visibility = Visibility.Visible;
-        if (string.IsNullOrWhiteSpace(queryUri) || _authService.Credential is not { } credential)
-        {
-            LexiconImportStatusTextBlock.Text = DataExplorerNotReady;
-            return;
-        }
-        if (CurrentPrepare() is { IsBlocked: true })
-        {
-            LexiconImportStatusTextBlock.Text = "Azure Data Explorer is still starting; import once the footer says it is running.";
-            return;
-        }
-
-        BeginLexiconStep(key, Controls.SourceStep.Import);
-        bool failed = false;
-        var log = new SourceStepLog(line => DispatcherQueue.TryEnqueue(() => ShowLexiconProgress(key, line, Controls.SourceStep.Import)), _log, $"Lexicons Import {key}");
-        int footer = BeginFooterActivity($"Importing {key}");
-        try
-        {
-            var kusto = new DataExplorerClient(queryUri, database, credential, log);
-            string done;
-            if (!LexiconSources.IsBuiltIn(key))
-            {
-                var ingestion = new DataExplorerClient(BulkIngestCommands.IngestionEndpoint(queryUri), database, credential, log);
-                string root = DownloadsFolder();
-                done = await Task.Run(() => ImportDownloadedLexicon.RunAsync(key, kusto, ingestion, root, log, CancellationToken.None)).ConfigureAwait(true);
-            }
-            else if (key == LexiconSources.WordNet)
-            {
-                var data = WordNet();
-                var skipped = await Task.Run(() => LoadWordList.LoadWordNetAsync(kusto, data, database, log, CancellationToken.None)).ConfigureAwait(true);
-                done = skipped?.Summary ?? $"Imported {data.Words.Count:N0} WordNet words into {database}.";
-            }
-            else
-            {
-                var data = Treebank();
-                var skipped = await Task.Run(() => LoadWordList.LoadAsync(kusto, data, database, log, CancellationToken.None)).ConfigureAwait(true);
-                done = skipped?.Summary ?? $"Imported {data.Words.Count:N0} words into {database}.";
-            }
-            LexiconImportStatusTextBlock.Text = done;
-            CompleteFooterActivity(footer);
-        }
-        catch (Exception exception)
-        {
-            string reason = BulkIngestCommands.RemoveSignatures(exception.Message);
-            _log.Error($"Lexicons Import {key} failed: {BulkIngestCommands.RemoveSignatures(exception.ToString())}");
-            LexiconImportStatusTextBlock.Text = $"Import failed: {reason}";
-            FailFooterActivity(footer, $"Import {key} failed: {reason}");
-            failed = true;
-        }
-        finally
-        {
-            EndLexiconStep(key, failed);
-        }
+        LexiconImportStatusTextBlock.Text = $"{key} loads in Azure: ask eve to download_lexicon, stage_lexicon and import_lexicon {key}; read_logs with type import shows how far it has got.";
+        return Task.CompletedTask;
     }
 
     private async void WordsTabButton_Click(object sender, RoutedEventArgs e) => await OpenWordsAsync();

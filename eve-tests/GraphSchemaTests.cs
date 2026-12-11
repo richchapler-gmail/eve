@@ -1176,21 +1176,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(2, combined.Single(part => part.Part == "conjunction").Words); // the Lexicon's types are each lexicon's added
     }
 
-    // A downloaded lexicon loads in bulk into its own staging table by a mapping of its two fields, then replaces its table whole.
-    [Theory]
-    [InlineData("Wiktionary", "Words_Wiktionary", "raw-wiktextract-data.jsonl.gz")] // the Wiktextract dump
-    [InlineData("Brown", "Words_Brown", "brown.zip")]                                // NLTK's copy of the corpus
-    public void ADownloadedLexiconIsIngestedInBulkThroughStaging(string key, string table, string file)
-    {
-        string ingest = ImportDownloadedLexicon.IngestCommand(key, "https://storage/list.jsonl");
-
-        Assert.Contains($".ingest async into table {table}_Staged", ingest, StringComparison.Ordinal);
-        Assert.Equal($".set-or-replace async {table} <| {table}_Staged | project Word, Tag, Count", ImportDownloadedLexicon.PublishCommand(key));
-        Assert.Contains("\"Count\"", ingest, StringComparison.Ordinal); // each row's count is mapped
-        Assert.Equal(new[] { file }, DownloadLexicon.Files(key));
-        Assert.False(LexiconSources.IsBuiltIn(key));
-    }
-
     // Brown's tags read as UD's: a title or headline suffix, a negative's star and a possessive's $ dropped, a contraction by its first part.
     [Theory]
     [InlineData("nn-tl", "NOUN")]   // a noun in a title
