@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -52,6 +53,9 @@ public sealed class LoadBenchmark
     }
 
     public static string FunctionName(string action) => $"{action}_benchmark";
+
+    // Download, import and stage of one set share a claim, since each reads what the one before it writes.
+    public static string ClaimName(LongMemEvalFlavor flavor) => $"benchmark-{flavor.Id}";
 
     // The job a tool's call asks for; a set not in LongMemEvalPublication.Flavors is refused before anything is sent.
     public static BenchmarkJob Request(string action, JsonObject body)
@@ -106,6 +110,13 @@ public sealed class LoadBenchmark
         string name = FunctionName(job.Action);
         try
         {
+            await using var claim = await _store.TryClaimAsync(ClaimName(flavor), cancellationToken).ConfigureAwait(false);
+            if (claim is null)
+            {
+                _info($"{name}: {flavor.Title} has a step running already, so this one was not started; ask again once it finishes");
+                return;
+            }
+
             string done = job.Action switch
             {
                 Download => await DownloadAsync(flavor, cancellationToken).ConfigureAwait(false),
@@ -242,45 +253,51 @@ public sealed class LoadBenchmark
             return loadedPath;
 
         _info($"{ImportFunctionName}: {flavor.Title}: rewriting it as LongMemEval instances");
-        IEnumerable<JsonObject> instances = flavor.Benchmark switch
-        {
-            MemoryAgentBenchConversion.Benchmark => MemoryAgentBenchConversion.Instances(await ReadMemoryAgentBenchAsync(flavor, cancellationToken).ConfigureAwait(false),
-                MemoryAgentBenchConversion.Parts[flavor.Id].QuestionType),
-            PerLTQAConversion.Benchmark => PerLTQAConversion.Instances(await ReadTextAsync(BenchmarkFiles.CompanionPath(flavor), cancellationToken).ConfigureAwait(false),
-                await ReadTextAsync(BenchmarkFiles.MainPath(flavor), cancellationToken).ConfigureAwait(false)),
-            BEAMConversion.Benchmark => BEAMConversion.Instances(await GatherBEAMAsync(flavor, cancellationToken).ConfigureAwait(false), BEAMConversion.Scales[flavor.Id]),
-            _ => LoCoMoConversion.Convert(await ReadTextAsync(BenchmarkFiles.MainPath(flavor), cancellationToken).ConfigureAwait(false)).OfType<JsonObject>()
-        };
         int written;
-        await using (var target = await _store.OpenWriteAsync(loadedPath, cancellationToken).ConfigureAwait(false))
-            written = await BenchmarkChunks.WriteInstancesAsync(instances, target, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var target = await _store.OpenWriteAsync(loadedPath, cancellationToken).ConfigureAwait(false);
+            written = flavor.Benchmark switch
+            {
+                MemoryAgentBenchConversion.Benchmark => await BenchmarkChunks.WriteInstancesAsync(MemoryAgentBenchInstancesAsync(flavor, cancellationToken), target, cancellationToken).ConfigureAwait(false),
+                BEAMConversion.Benchmark => await BenchmarkChunks.WriteInstancesAsync(BEAMInstancesAsync(flavor, cancellationToken), target, cancellationToken).ConfigureAwait(false),
+                PerLTQAConversion.Benchmark => await BenchmarkChunks.WriteInstancesAsync(PerLTQAConversion.Instances(
+                    await ReadTextAsync(BenchmarkFiles.CompanionPath(flavor), cancellationToken).ConfigureAwait(false),
+                    await ReadTextAsync(BenchmarkFiles.MainPath(flavor), cancellationToken).ConfigureAwait(false)), target, cancellationToken).ConfigureAwait(false),
+                _ => await BenchmarkChunks.WriteInstancesAsync(LoCoMoConversion.Convert(await ReadTextAsync(BenchmarkFiles.MainPath(flavor), cancellationToken).ConfigureAwait(false))
+                    .OfType<JsonObject>(), target, cancellationToken).ConfigureAwait(false)
+            };
+        }
+        catch (Exception)
+        {
+            // A rewrite cut short is committed as far as it got and would read as current; an empty file reads as nothing kept.
+            await (await _store.OpenWriteAsync(loadedPath, CancellationToken.None).ConfigureAwait(false)).DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
         _info($"{ImportFunctionName}: {flavor.Title}: {written} questions in {flavor.LoadedFileName}");
         return loadedPath;
     }
 
-    // A scale's conversations gathered into the one array BEAMConversion reads, in conversation order, as the desktop's download writes it.
-    private async Task<string> GatherBEAMAsync(LongMemEvalFlavor flavor, CancellationToken cancellationToken)
+    // A scale's conversations read a pair of files at a time, in conversation order, so only one conversation is held at once.
+    private async IAsyncEnumerable<JsonObject> BEAMInstancesAsync(LongMemEvalFlavor flavor, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var files = BenchmarkFiles.Files(flavor);
-        using var buffer = new MemoryStream();
-        await using (var writer = new Utf8JsonWriter(buffer))
+        string scale = BEAMConversion.Scales[flavor.Id];
+        for (int index = 0; index + 1 < files.Count; index += 2)
         {
-            writer.WriteStartArray();
-            for (int index = 0; index + 1 < files.Count; index += 2)
-            {
-                string chat = await ReadTextAsync(files[index].Path, cancellationToken).ConfigureAwait(false);
-                string questions = await ReadTextAsync(files[index + 1].Path, cancellationToken).ConfigureAwait(false);
-                BEAMConversion.WriteConversation(writer, index / 2 + 1, chat, questions);
-            }
-            writer.WriteEndArray();
+            string chat = await ReadTextAsync(files[index].Path, cancellationToken).ConfigureAwait(false);
+            string questions = await ReadTextAsync(files[index + 1].Path, cancellationToken).ConfigureAwait(false);
+            foreach (var instance in BEAMConversion.Instances(index / 2 + 1, chat, questions, scale))
+                yield return instance;
         }
-        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
-    // MemoryAgentBench's parquet file, read by Data Explorer into a staging table of its own and read back a row at a time; the table goes after.
-    private async Task<IReadOnlyList<MemoryAgentBenchRow>> ReadMemoryAgentBenchAsync(LongMemEvalFlavor flavor, CancellationToken cancellationToken)
+    // MemoryAgentBench's parquet file, read by Data Explorer into a staging table of its own and rewritten a row at a time as it is read
+    // back, so only one document is held at once; the table goes after.
+    private async IAsyncEnumerable<JsonObject> MemoryAgentBenchInstancesAsync(LongMemEvalFlavor flavor, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         string raw = MemoryAgentBenchStaging.RawTable(flavor);
+        string questionType = MemoryAgentBenchConversion.Parts[flavor.Id].QuestionType;
         try
         {
             await _kusto.Command(LongMemEvalPublication.DropStagingCommand(raw), cancellationToken).ConfigureAwait(false);
@@ -293,13 +310,12 @@ public sealed class LoadBenchmark
                 .Select(row => row.Text("Key") ?? string.Empty).Where(key => key.Length > 0).ToArray();
             if (keys.Length == 0)
                 throw new InvalidDataException($"Data Explorer read no rows from {flavor.FileName}.");
-            var rows = new List<MemoryAgentBenchRow>(keys.Length);
-            foreach (string key in keys)
+            for (int index = 0; index < keys.Length; index++)
             {
-                var row = KustoTable.Read(await _kusto.Query(MemoryAgentBenchStaging.RowQuery(flavor, key), cancellationToken).ConfigureAwait(false)).FirstOrDefault();
-                rows.Add(MemoryAgentBenchStaging.ReadRow(row));
+                var row = KustoTable.Read(await _kusto.Query(MemoryAgentBenchStaging.RowQuery(flavor, keys[index]), cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+                foreach (var instance in MemoryAgentBenchConversion.Instances(MemoryAgentBenchStaging.ReadRow(row), index, questionType))
+                    yield return instance;
             }
-            return rows;
         }
         finally
         {

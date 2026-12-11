@@ -1318,6 +1318,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Files[path] = string.Join("\n", lines);
             return System.Threading.Tasks.Task.CompletedTask;
         }
+
+        public System.Collections.Generic.HashSet<string> Claimed { get; } = new();
+
+        public System.Threading.Tasks.Task<IAsyncDisposable?> TryClaimAsync(string name, System.Threading.CancellationToken cancellationToken)
+            => System.Threading.Tasks.Task.FromResult<IAsyncDisposable?>(Claimed.Add(name) ? new Release(() => Claimed.Remove(name)) : null);
+
+        private sealed class Release(Action release) : IAsyncDisposable
+        {
+            public System.Threading.Tasks.ValueTask DisposeAsync()
+            {
+                release();
+                return System.Threading.Tasks.ValueTask.CompletedTask;
+            }
+        }
     }
 
     // A kept copy is fetched again only when its source says it changed: by tag where both carry one, by time otherwise, and never when the
@@ -1404,6 +1418,27 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Equal(new[] { "perltqa/perltqa_en_v2.json", "perltqa/perltmem_en_v2.json" }, store.Fetched);
         Assert.Single(errors);
+    }
+
+    // A job the hub delivers again while its set has a step running is not run a second time, and says so; another set runs, and the
+    // set's claim is let go once its step ends.
+    [Fact]
+    public async System.Threading.Tasks.Task ABenchmarkStepWaitsForTheStepItsSetIsRunning()
+    {
+        var store = new DownloadStoreDouble();
+        var said = new System.Collections.Generic.List<string>();
+        var load = new maas.Functions.LoadBenchmark(store, (_, _) => System.Threading.Tasks.Task.CompletedTask,
+            new maas.Functions.DataExplorerCalls((_, _) => throw new InvalidOperationException("refused"), (_, _) => throw new InvalidOperationException("refused"),
+                _ => System.Threading.Tasks.Task.FromResult(string.Empty)), said.Add, said.Add);
+        store.Claimed.Add(maas.Functions.LoadBenchmark.ClaimName(LongMemEvalPublication.Flavor("perltqa")));
+
+        await load.RunAsync(maas.Functions.LoadBenchmark.Serialize(new("download", "perltqa", null)), System.Threading.CancellationToken.None);
+        await load.RunAsync(maas.Functions.LoadBenchmark.Serialize(new("download", "locomo", null)), System.Threading.CancellationToken.None);
+
+        Assert.Contains("has a step running already", said[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(store.Fetched, path => path.StartsWith("perltqa/", StringComparison.Ordinal));
+        Assert.Contains(store.Fetched, path => path.StartsWith("locomo/", StringComparison.Ordinal));
+        Assert.Equal(new[] { maas.Functions.LoadBenchmark.ClaimName(LongMemEvalPublication.Flavor("perltqa")) }, store.Claimed);
     }
 
     // A set's revision is BEAM's fixed commit, or the version its main file was fetched at, so an import knows when the files moved on.

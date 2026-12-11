@@ -70,33 +70,39 @@ public static class BEAMConversion
     {
         using var document = JsonDocument.Parse(gathered);
         foreach (var entry in document.RootElement.EnumerateArray())
+            foreach (var instance in Instances(entry.GetProperty("conversation").GetInt32(), entry.GetProperty("chat").GetRawText(),
+                entry.GetProperty("probing_questions").GetRawText(), scale))
+                yield return instance;
+    }
+
+    // One conversation's questions from its two files as the repository serves them, so a scale is rewritten a conversation at a time and
+    // its million-token conversations are never all held at once.
+    public static IEnumerable<JsonObject> Instances(int conversation, string chat, string probingQuestions, string scale)
+    {
+        var sessions = Sessions(scale, conversation, JsonNode.Parse(chat)!.AsArray());
+        var questions = JsonNode.Parse(probingQuestions)!.AsObject();
+        DateTime asked = sessions.Count == 0 ? NoDate : sessions.Max(session => session.When).Date.AddDays(1).AddHours(9);
+        foreach (var question in Questions(questions))
         {
-            int conversation = entry.GetProperty("conversation").GetInt32();
-            var sessions = Sessions(scale, conversation, JsonNode.Parse(entry.GetProperty("chat").GetRawText())!.AsArray());
-            var questions = JsonNode.Parse(entry.GetProperty("probing_questions").GetRawText())!.AsObject();
-            DateTime asked = sessions.Count == 0 ? NoDate : sessions.Max(session => session.When).Date.AddDays(1).AddHours(9);
-            foreach (var question in Questions(questions))
+            var evidence = question.Evidence.ToHashSet();
+            yield return new JsonObject
             {
-                var evidence = question.Evidence.ToHashSet();
-                yield return new JsonObject
+                ["question_id"] = $"beam_{scale.ToLowerInvariant()}_{conversation.ToString("000", CultureInfo.InvariantCulture)}_{question.Category}_{question.Number.ToString("00", CultureInfo.InvariantCulture)}"
+                    + (question.Category == "abstention" ? LongMemEvalPublication.AbstentionSuffix : string.Empty),
+                ["question_type"] = question.Category.Replace('_', '-'),
+                ["question"] = question.Text,
+                ["answer"] = question.Answer,
+                ["question_date"] = Date(asked),
+                ["haystack_session_ids"] = new JsonArray(sessions.Select(session => (JsonNode?)session.Id).ToArray()),
+                ["haystack_dates"] = new JsonArray(sessions.Select(session => (JsonNode?)Date(session.When)).ToArray()),
+                ["haystack_sessions"] = new JsonArray(sessions.Select(session => (JsonNode?)new JsonArray(session.Turns.Select(turn => (JsonNode?)new JsonObject
                 {
-                    ["question_id"] = $"beam_{scale.ToLowerInvariant()}_{conversation.ToString("000", CultureInfo.InvariantCulture)}_{question.Category}_{question.Number.ToString("00", CultureInfo.InvariantCulture)}"
-                        + (question.Category == "abstention" ? LongMemEvalPublication.AbstentionSuffix : string.Empty),
-                    ["question_type"] = question.Category.Replace('_', '-'),
-                    ["question"] = question.Text,
-                    ["answer"] = question.Answer,
-                    ["question_date"] = Date(asked),
-                    ["haystack_session_ids"] = new JsonArray(sessions.Select(session => (JsonNode?)session.Id).ToArray()),
-                    ["haystack_dates"] = new JsonArray(sessions.Select(session => (JsonNode?)Date(session.When)).ToArray()),
-                    ["haystack_sessions"] = new JsonArray(sessions.Select(session => (JsonNode?)new JsonArray(session.Turns.Select(turn => (JsonNode?)new JsonObject
-                    {
-                        ["role"] = turn.Role,
-                        ["content"] = turn.Content,
-                        ["has_answer"] = evidence.Contains(turn.Id)
-                    }).ToArray())).ToArray()),
-                    ["answer_session_ids"] = new JsonArray(sessions.Where(session => session.Turns.Any(turn => evidence.Contains(turn.Id))).Select(session => (JsonNode?)session.Id).ToArray())
-                };
-            }
+                    ["role"] = turn.Role,
+                    ["content"] = turn.Content,
+                    ["has_answer"] = evidence.Contains(turn.Id)
+                }).ToArray())).ToArray()),
+                ["answer_session_ids"] = new JsonArray(sessions.Where(session => session.Turns.Any(turn => evidence.Contains(turn.Id))).Select(session => (JsonNode?)session.Id).ToArray())
+            };
         }
     }
 

@@ -60,6 +60,9 @@ public sealed class LoadLexicon
 
     public static string FunctionName(string action) => $"{action}_lexicon";
 
+    // Download, stage and import of one lexicon share a claim, since each reads what the one before it writes.
+    public static string ClaimName(LexiconDefinition definition) => $"lexicon-{definition.Key.ToLowerInvariant()}";
+
     public static string BlobPath(LexiconDefinition definition, string file) => $"{definition.Key.ToLowerInvariant()}/{file}";
 
     // The job a tool's call asks for; a lexicon not in LexiconDefinitions is refused before anything is sent.
@@ -111,6 +114,13 @@ public sealed class LoadLexicon
         string name = FunctionName(job.Action);
         try
         {
+            await using var claim = await _store.TryClaimAsync(ClaimName(definition), cancellationToken).ConfigureAwait(false);
+            if (claim is null)
+            {
+                _info($"{name}: {definition.Key} has a step running already, so this one was not started; ask again once it finishes");
+                return;
+            }
+
             string done = job.Action switch
             {
                 Download => await DownloadAsync(definition, cancellationToken).ConfigureAwait(false),

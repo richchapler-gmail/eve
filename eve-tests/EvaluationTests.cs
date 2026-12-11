@@ -1623,6 +1623,33 @@ public sealed class TrialTests
         Assert.All(chunks, chunk => Assert.Equal(chunk.QuestionIds.Count, System.Text.Json.JsonDocument.Parse(chunk.Json).RootElement.GetArrayLength()));
     }
 
+    // A rewrite read as it is written, a row or a conversation at a time, makes the same file as one read whole, an instance larger than the
+    // writer's flush size among them, so streaming a large part changes nothing an import reads.
+    [Fact]
+    public async System.Threading.Tasks.Task ARewriteReadAsItIsWrittenMatchesOneReadWhole()
+    {
+        System.Text.Json.Nodes.JsonObject[] Instances() =>
+        [
+            new() { ["question_id"] = "a", ["haystack_sessions"] = new string('x', 5 * 1024 * 1024) },
+            new() { ["question_id"] = "b", ["haystack_sessions"] = "short" }
+        ];
+        async System.Collections.Generic.IAsyncEnumerable<System.Text.Json.Nodes.JsonObject> Streamed()
+        {
+            foreach (var instance in Instances())
+            {
+                await System.Threading.Tasks.Task.Yield();
+                yield return instance;
+            }
+        }
+        using var whole = new System.IO.MemoryStream();
+        using var streamed = new System.IO.MemoryStream();
+
+        Assert.Equal(2, await BenchmarkChunks.WriteInstancesAsync(Instances(), whole, System.Threading.CancellationToken.None));
+        Assert.Equal(2, await BenchmarkChunks.WriteInstancesAsync(Streamed(), streamed, System.Threading.CancellationToken.None));
+        Assert.Equal(whole.ToArray(), streamed.ToArray());
+        Assert.Equal(2, System.Text.Json.JsonDocument.Parse(streamed.ToArray()).RootElement.GetArrayLength());
+    }
+
     // Every benchmark question carries a common Type beside its own category; LongMemEval's six types fold onto its five abilities.
     [Theory]
     [InlineData("single-session-preference", false, "information extraction")] // a single-session type
