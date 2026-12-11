@@ -64,7 +64,7 @@ public static class WebInterface
 <header><h1>MaaS</h1><div id="who"></div></header>
 <main>
   <div id="signedOut" hidden>
-    <p>Sign in with the same account you use for eve in Claude.</p>
+    <p>Sign in with your Microsoft Entra account.</p>
     <button id="signIn">Sign in</button>
   </div>
   <div id="signedIn" hidden>
