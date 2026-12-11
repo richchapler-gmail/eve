@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1051 · Every write to Data Explorer through Event Hub
+
+CLAUDE.md gains the standard, at the owner's word, that every write to Data Explorer goes through Event Hub, any other way justified in its round's report. Found against it: set_queue_item and write_journal_entry, built in 1.2026.1211.1012 to .1045, write straight to the cluster; BACKLOG holds moving them, with the Queue page's read-back after a save to weigh first, and listing every other direct write the function app makes. BACKLOG also gains eve's heartbeat, the cheapest model keeping her embers burning between conversations, for E3. Tests unchanged at 3,101.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1045 · eve's journal
 
 ⚠️ Big change, at the owner's word that eve should have a table she alone owns:
