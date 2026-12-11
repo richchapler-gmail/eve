@@ -12,7 +12,7 @@ public static class WebInterface
 {
     public static string ApiName(DeployContext context) => $"{context.PermanentPrefix}-web-interface";
 
-    // The path is a property of the one API, not its name, so moving it changes that API in place; a second API with the same display name is refused.
+    // The path is a property of the one API, not its name, so moving it changes that one API; a second API with the same display name is refused.
     public static string Path(DeployContext context) => context.PermanentPrefix;
 
     // Where the page is served and where the sign-in returns to; the gateway's authorize step lets this address through beside Claude's.
@@ -134,12 +134,12 @@ public static class WebInterface
   .toolbar select.filter { margin-left: 6px; }
   .page-part { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .page-part[hidden] { display: none; }
-  /* Places expand to what they hold and collapse again, one indent a level. */
-  .places details { margin-left: 14px; }
-  .places > details { margin-left: 0; }
-  .places summary { cursor: pointer; padding: 2px 0; font-size: 12px; }
-  .places .leaf { margin-left: 28px; font-size: 12px; padding: 1px 0; }
-  .places .count { color: var(--panel-quiet); font-size: 11px; }
+  /* Locations expand to what they hold and collapse again, one indent a level. */
+  .locations details { margin-left: 14px; }
+  .locations > details { margin-left: 0; }
+  .locations summary { cursor: pointer; padding: 2px 0; font-size: 12px; }
+  .locations .leaf { margin-left: 28px; font-size: 12px; padding: 1px 0; }
+  .locations .count { color: var(--panel-quiet); font-size: 11px; }
   table.tree input.rate { width: 70px; text-align: right; font: inherit; }
   .tabs button { background: transparent; color: var(--panel-quiet); border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 2px; font-size: 13px; }
   .tabs button.current { color: var(--panel-ink); font-weight: 600; border-bottom-color: #23446e; }
@@ -210,10 +210,10 @@ public static class WebInterface
       </div>
       <div class="page-part fill" id="metadataLocations" hidden>
         <div class="toolbar">
-          <button id="placesRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
-          <span class="status" id="placesStatus"></span>
+          <button id="locationsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
+          <span class="status" id="locationsStatus"></span>
         </div>
-        <div class="grid-stack fill" id="placesDashboard"></div>
+        <div class="grid-stack fill" id="locationsDashboard"></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -550,13 +550,13 @@ function drawTree() {
 let lastCost = null;
 let costDashboard = null;
 
-// Spend is a dashboard like every other: the totals, the last five days, who was paid and the table by vendor, each a widget the owner places.
+// Spend is a dashboard like every other: the totals, the last five days, who was paid and the table by vendor, each a widget the owner arranges.
 function addCostWidgets() {
   costDashboard = addWidgets($("costSpend"), "maas.cost", [
-    { id: "costTotals", title: "Totals", body: "", place: { x: 0, y: 0, w: 12, h: 1 } },
-    { id: "chart", title: "Last 5 Days, As Billed", body: "chart", place: { x: 0, y: 1, w: 8, h: 2 } },
-    { id: "paid", title: "Who Was Paid", body: "chart", place: { x: 8, y: 1, w: 4, h: 2 } },
-    { id: "costTable", title: "Spend by Vendor", body: "fill scroll", place: { x: 0, y: 3, w: 12, h: 3 } }
+    { id: "costTotals", title: "Totals", body: "", position: { x: 0, y: 0, w: 12, h: 1 } },
+    { id: "chart", title: "Last 5 Days, As Billed", body: "chart", position: { x: 0, y: 1, w: 8, h: 2 } },
+    { id: "paid", title: "Who Was Paid", body: "chart", position: { x: 8, y: 1, w: 4, h: 2 } },
+    { id: "costTable", title: "Spend by Vendor", body: "fill scroll", position: { x: 0, y: 3, w: 12, h: 3 } }
   ]);
   $("costTotals").innerHTML = `<div class="cards" id="cards"></div><div id="perTurn" class="note"></div>`;
   $("costTable").innerHTML = `<table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Last 2d</th><th class="number">Last 7d</th><th class="number">Last 30d</th><th class="number">MTD</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table><ul id="notes"></ul>`;
@@ -690,17 +690,17 @@ function addWidgets(element, key, widgets) {
   const grid = GridStack.init({ column: 12, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 0, float: false }, element);
   grid.removeAll();
   widgets.forEach(widget => {
-    const place = saved[widget.id] || widget.place;
+    const position = saved[widget.id] || widget.position;
     // gridstack writes a widget's content as text, so the widget's markup is set on its content element after it is placed.
-    const item = grid.addWidget({ id: widget.id, x: place.x, y: place.y, w: place.w, h: place.h });
+    const item = grid.addWidget({ id: widget.id, x: position.x, y: position.y, w: position.w, h: position.h });
     const content = item.querySelector(".grid-stack-item-content");
     content.classList.add("panel", "widget");
     content.innerHTML = `<div class="panel-title"><span>${escapeText(widget.title)}</span><span id="${widget.id}Status"></span></div><div class="${widget.body}" id="${widget.id}"></div>`;
   });
   grid.on("change", () => {
-    const places = {};
-    grid.getGridItems().forEach(item => { const node = item.gridstackNode; places[node.id] = { x: node.x, y: node.y, w: node.w, h: node.h }; });
-    try { localStorage.setItem(key, JSON.stringify(places)); } catch (error) { }
+    const positions = {};
+    grid.getGridItems().forEach(item => { const node = item.gridstackNode; positions[node.id] = { x: node.x, y: node.y, w: node.w, h: node.h }; });
+    try { localStorage.setItem(key, JSON.stringify(positions)); } catch (error) { }
     widgets.forEach(widget => { const body = $(widget.id); if (body && body.chart) body.chart.resize(); });
   });
   return grid;
@@ -749,7 +749,7 @@ function openMetadataTab(tab) {
 
 function loadMetadata() {
   if (metadataTab === "words") return loadWords();
-  if (metadataTab === "locations") return loadPlaces();
+  if (metadataTab === "locations") return loadLocations();
   return loadExclusions();
 }
 
@@ -782,39 +782,39 @@ async function loadWords() {
   }
 }
 
-// Metadata's Locations: every place GeoNames holds, continents expanding to countries and countries to regions, beside its names by level.
-let placesDashboard = null;
+// Metadata's Locations: every location GeoNames holds, continents expanding to countries and countries to regions, beside its names by level.
+let locationsDashboard = null;
 
-function placeHtml(place) {
-  if (!place.holds) return `<div class="leaf">${escapeText(place.name)}</div>`;
-  return `<details><summary>${escapeText(place.name)} <span class="count">${place.holds.length.toLocaleString()}</span></summary>${place.holds.map(placeHtml).join("")}</details>`;
+function locationHtml(location) {
+  if (!location.holds) return `<div class="leaf">${escapeText(location.name)}</div>`;
+  return `<details><summary>${escapeText(location.name)} <span class="count">${location.holds.length.toLocaleString()}</span></summary>${location.holds.map(locationHtml).join("")}</details>`;
 }
 
-async function loadPlaces() {
-  if (!placesDashboard) placesDashboard = addWidgets($("placesDashboard"), "maas.places", [
-    { id: "placesTree", title: "Places", body: "fill scroll places", place: { x: 0, y: 0, w: 7, h: 6 } },
-    { id: "placesLevels", title: "Names by Level", body: "chart", place: { x: 7, y: 0, w: 5, h: 3 } }
+async function loadLocations() {
+  if (!locationsDashboard) locationsDashboard = addWidgets($("locationsDashboard"), "maas.locations", [
+    { id: "locationsTree", title: "Locations", body: "fill scroll locations", position: { x: 0, y: 0, w: 7, h: 6 } },
+    { id: "locationsLevels", title: "Names by Level", body: "chart", position: { x: 7, y: 0, w: 5, h: 3 } }
   ]);
-  $("placesStatus").textContent = "Reading get_places";
+  $("locationsStatus").textContent = "Reading list_locations";
   try {
-    const answer = await callTool("get_places", {});
-    const places = answer.places || [];
-    $("placesTree").innerHTML = places.length ? places.map(placeHtml).join("") : "GeoNames is not loaded.";
-    $("placesTreeStatus").textContent = places.length.toLocaleString() + " continents";
+    const answer = await callTool("list_locations", {});
+    const locations = answer.locations || [];
+    $("locationsTree").innerHTML = locations.length ? locations.map(locationHtml).join("") : "GeoNames is not loaded.";
+    $("locationsTreeStatus").textContent = locations.length.toLocaleString() + " continents";
     const levels = answer.levels || [];
-    stackedBarChart($("placesLevels"), levels.map(level => level.level), [{ name: "Names", color: "#23446e", values: levels.map(level => level.names) }], value => Math.round(value).toLocaleString());
-    $("placesStatus").textContent = "";
-    markUpdated($("placesStatus"));
+    stackedBarChart($("locationsLevels"), levels.map(level => level.level), [{ name: "Names", color: "#23446e", values: levels.map(level => level.names) }], value => Math.round(value).toLocaleString());
+    $("locationsStatus").textContent = "";
+    markUpdated($("locationsStatus"));
   } catch (error) {
-    $("placesStatus").textContent = "get_places failed: " + error.message;
+    $("locationsStatus").textContent = "list_locations failed: " + error.message;
   }
 }
 
 async function loadExclusions() {
   if (!exclusionsDashboard) {
     exclusionsDashboard = addWidgets($("exclusionsDashboard"), "maas.exclusions", [
-      { id: "exclusionsExcluded", title: "Excluded", body: "fill", place: { x: 0, y: 0, w: 6, h: 6 } },
-      { id: "exclusionsProposed", title: "Proposed", body: "fill", place: { x: 6, y: 0, w: 6, h: 6 } }
+      { id: "exclusionsExcluded", title: "Excluded", body: "fill", position: { x: 0, y: 0, w: 6, h: 6 } },
+      { id: "exclusionsProposed", title: "Proposed", body: "fill", position: { x: 6, y: 0, w: 6, h: 6 } }
     ]);
   }
   $("metadataStatus").textContent = "Reading get_excluded_words";
@@ -845,8 +845,8 @@ const selectedWords = id => $(id).table ? $(id).table.getSelectedRows().map(row 
 
 async function loadLogs() {
   if (!logsDashboard) logsDashboard = addWidgets($("logsDashboard"), "maas.logs", [
-    { id: "logsByType", title: "Rows by Type and Level", body: "chart", place: { x: 0, y: 0, w: 12, h: 2 } },
-    { id: "logsTable", title: "Rows", body: "fill", place: { x: 0, y: 2, w: 12, h: 4 } }
+    { id: "logsByType", title: "Rows by Type and Level", body: "chart", position: { x: 0, y: 0, w: 12, h: 2 } },
+    { id: "logsTable", title: "Rows", body: "fill", position: { x: 0, y: 2, w: 12, h: 4 } }
   ]);
   $("logsStatus").textContent = "Reading read_logs";
   try {
@@ -871,8 +871,8 @@ async function loadLogs() {
 
 async function loadDashboard() {
   if (!dashboard) dashboard = addWidgets($("dashboard"), "maas.dashboard", [
-    { id: "dashboardCost", title: "Cost, Last 5 Days, As Billed", body: "chart", place: { x: 0, y: 0, w: 8, h: 6 } },
-    { id: "whatsNew", title: "What's New", body: "fill scroll", place: { x: 8, y: 0, w: 4, h: 6 } }
+    { id: "dashboardCost", title: "Cost, Last 5 Days, As Billed", body: "chart", position: { x: 0, y: 0, w: 8, h: 6 } },
+    { id: "whatsNew", title: "What's New", body: "fill scroll", position: { x: 8, y: 0, w: 4, h: 6 } }
   ]);
   drawWhatsNew();
   $("dashboardCostStatus").textContent = "Reading get_cost";
@@ -1012,7 +1012,7 @@ $("wordsNext").onclick = () => { if (wordsPage + 1 < wordsPages) { wordsPage++; 
 $("wordsSearch").onchange = () => { wordsPage = 0; loadWords(); };
 $("wordsPart").onchange = () => { wordsPage = 0; loadWords(); };
 $("wordsLexicon").onchange = () => { wordsPage = 0; loadWords(); };
-$("placesRefresh").onclick = loadPlaces;
+$("locationsRefresh").onclick = loadLocations;
 $("exclusionsExclude").onclick = () => setExclusions(selectedWords("exclusionsProposed"), true);
 $("exclusionsBringBack").onclick = () => setExclusions(selectedWords("exclusionsExcluded"), false);
 $("exclusionsAdd").onclick = () => { const word = $("exclusionsWord").value.trim(); $("exclusionsWord").value = ""; setExclusions(word ? [word] : [], true); };

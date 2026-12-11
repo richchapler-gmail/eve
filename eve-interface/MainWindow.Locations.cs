@@ -57,14 +57,14 @@ public sealed partial class MainWindow
         }
         try
         {
-            var places = KustoTable.Read(await _graphStore.QueryAsync(GeoNamesLocations.EveryPlaceQuery, cancellationToken).ConfigureAwait(true))
-                .Select(row => new PlaceCount(row.Text("Location") ?? string.Empty, row.Text("Level") ?? string.Empty, row.Text("Country") ?? string.Empty,
+            var places = KustoTable.Read(await _graphStore.QueryAsync(GeoNamesLocations.EveryLocationQuery, cancellationToken).ConfigureAwait(true))
+                .Select(row => new LocationCount(row.Text("Location") ?? string.Empty, row.Text("Level") ?? string.Empty, row.Text("Country") ?? string.Empty,
                     row.Text("Continent") ?? string.Empty)).ToList();
             LocationsTreeHost.Children.Clear();
             LocationsStatusTextBlock.Text = places.Count == 0
                 ? "GeoNames is not imported; Import it on Sources, and every place it holds is listed here."
                 : $"{places.Count:N0} places GeoNames holds; press a place for what it holds.";
-            ShowPlaceLevel(GeoNamesLocations.Nest(places), 0);
+            ShowLocationLevel(GeoNamesLocations.Nest(places), 0);
         }
         catch (Exception exception)
         {
@@ -75,7 +75,7 @@ public sealed partial class MainWindow
 
     // One line of pills a level: the continents, then the countries of the continent pressed, then the regions of the country pressed; pressing a
     // place shows what it holds on the line beneath and closes any deeper line.
-    private void ShowPlaceLevel(IReadOnlyList<PlaceNest> places, int level)
+    private void ShowLocationLevel(IReadOnlyList<LocationNest> places, int level)
     {
         while (LocationsTreeHost.Children.Count > level)
             LocationsTreeHost.Children.RemoveAt(LocationsTreeHost.Children.Count - 1);
@@ -91,7 +91,7 @@ public sealed partial class MainWindow
                     foreach (var other in line.Children.OfType<Border>())
                         ShowPlaceChosen(other, false);
                     ShowPlaceChosen(pill, true);
-                    ShowPlaceLevel(place.Holds, level + 1);
+                    ShowLocationLevel(place.Holds, level + 1);
                 };
             line.Children.Add(pill);
         }

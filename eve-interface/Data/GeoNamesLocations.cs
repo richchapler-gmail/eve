@@ -5,11 +5,11 @@ using System.Text.Json;
 
 namespace maas.Data;
 
-// One name a place goes by, with the place it names, how big that place is and what holds it; "England" is a region of the United Kingdom, in
+// One name a location goes by, with the location it names, how big that location is and what holds it; "England" is a region of the United Kingdom, in
 // Europe, and "European" names Europe.
 public sealed record LocationName(string Name, string Location, string Level, string Country, string Continent);
 
-// The Locations lexicon, read from GeoNames' published files: the continents, every country and every country's first-level regions, so Locations can say which places
+// The Locations lexicon, read from GeoNames' published files: the continents, every country and every country's first-level regions, so Locations can say which locations
 // a turn names. eve-documentation/DECISIONS.md#decision-locations-are-recognized-offline-from-a-lexicon
 public static class GeoNamesLocations
 {
@@ -39,7 +39,7 @@ public static class GeoNamesLocations
         ("SA", "South America", "South American"),
     ];
 
-    // A region named by a single word that is also a direction or a kind of place says where nothing is when it stands alone in a sentence.
+    // A region named by a single word that is also a direction or a kind of location says where nothing is when it stands alone in a sentence.
     private static readonly HashSet<string> GenericWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "Central", "Centre", "Center", "North", "South", "East", "West", "Northern", "Southern", "Eastern", "Western", "Capital", "Coast",
@@ -93,7 +93,7 @@ public static class GeoNamesLocations
 
     public const string ParserFunction = "parse_locations";
 
-    // parse_locations' body, the one rule a place is recognized by: each word of a text against the first word of a place name, then the whole
+    // parse_locations' body, the one rule a location is recognized by: each word of a text against the first word of a location name, then the whole
     // name looked for in the text. eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
     public static string ParserBody() => $$"""
         {
@@ -109,7 +109,7 @@ public static class GeoNamesLocations
 
     public const string LookupFunction = "get_locations";
 
-    // get_locations' body, so every reader that asks what holds a place it already has asks the same way.
+    // get_locations' body, so every reader that asks what holds a location it already has asks the same way.
     // eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
     public static string LookupBody() => $$"""
         {
@@ -129,19 +129,19 @@ public static class GeoNamesLocations
         => $"let Names = datatable(Name:string) [{string.Join(", ", names.Select(KustoText.Quote))}];\n"
          + $"{LookupFunction}(Names) | project Key, Location, Level, Country, Continent";
 
-    public const string GetPlacesFunctionName = "get_places";
+    public const string ListLocationsFunctionName = "list_locations";
 
-    // get_places' answer: continents holding countries holding regions, by name, and how many names GeoNames holds of each level.
-    public static System.Text.Json.Nodes.JsonObject Answer(IReadOnlyList<KustoRow> places, IReadOnlyList<KustoRow> levels)
+    // list_locations' answer: continents holding countries holding regions, by name, and how many names GeoNames holds of each level.
+    public static System.Text.Json.Nodes.JsonObject Answer(IReadOnlyList<KustoRow> locations, IReadOnlyList<KustoRow> levels)
     {
-        System.Text.Json.Nodes.JsonNode? Json(PlaceNest place) => place.Holds.Count == 0
-            ? new System.Text.Json.Nodes.JsonObject { ["name"] = place.Name }
-            : new System.Text.Json.Nodes.JsonObject { ["name"] = place.Name, ["holds"] = new System.Text.Json.Nodes.JsonArray(place.Holds.Select(Json).ToArray()) };
-        var nest = Nest((places ?? []).Select(row => new PlaceCount(row.Text("Location") ?? string.Empty, row.Text("Level") ?? string.Empty,
+        System.Text.Json.Nodes.JsonNode? Json(LocationNest location) => location.Holds.Count == 0
+            ? new System.Text.Json.Nodes.JsonObject { ["name"] = location.Name }
+            : new System.Text.Json.Nodes.JsonObject { ["name"] = location.Name, ["holds"] = new System.Text.Json.Nodes.JsonArray(location.Holds.Select(Json).ToArray()) };
+        var nest = Nest((locations ?? []).Select(row => new LocationCount(row.Text("Location") ?? string.Empty, row.Text("Level") ?? string.Empty,
             row.Text("Country") ?? string.Empty, row.Text("Continent") ?? string.Empty)));
         return new System.Text.Json.Nodes.JsonObject
         {
-            ["places"] = new System.Text.Json.Nodes.JsonArray(nest.Select(Json).ToArray()),
+            ["locations"] = new System.Text.Json.Nodes.JsonArray(nest.Select(Json).ToArray()),
             ["levels"] = new System.Text.Json.Nodes.JsonArray((levels ?? []).Select(row => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject
             {
                 ["level"] = row.Text("Level") ?? string.Empty, ["names"] = row.Int("Names"),
@@ -149,24 +149,24 @@ public static class GeoNamesLocations
         };
     }
 
-    // Every place GeoNames holds, each once whatever names it goes by, so the Locations page can nest them all.
-    public static string EveryPlaceQuery => $"{EveTables.Locations} | distinct Location, Level, Country, Continent";
+    // Every location GeoNames holds, each once whatever names it goes by, so the Locations page can nest them all.
+    public static string EveryLocationQuery => $"{EveTables.Locations} | distinct Location, Level, Country, Continent";
 
-    // Continents, each holding its countries, each holding its regions, every level in name order; how often turns name a place is not shown.
-    public static IReadOnlyList<PlaceNest> Nest(IEnumerable<PlaceCount> places)
+    // Continents, each holding its countries, each holding its regions, every level in name order; how often turns name a location is not shown.
+    public static IReadOnlyList<LocationNest> Nest(IEnumerable<LocationCount> locations)
     {
-        var all = places.ToList();
-        PlaceNest Country(string country, string continent)
-            => new(country, Ordered(all.Where(each => each.Level == "region" && each.Country == country && each.Continent == continent).Select(region => new PlaceNest(region.Location, []))));
+        var all = locations.ToList();
+        LocationNest Country(string country, string continent)
+            => new(country, Ordered(all.Where(each => each.Level == "region" && each.Country == country && each.Continent == continent).Select(region => new LocationNest(region.Location, []))));
         var continents = all.Where(each => each.Level == "continent").Select(each => each.Location)
             .Concat(all.Where(each => each.Level != "continent").Select(each => each.Continent)).Where(name => name.Length > 0).Distinct();
-        return Ordered(continents.Select(continent => new PlaceNest(continent, Ordered(
+        return Ordered(continents.Select(continent => new LocationNest(continent, Ordered(
             all.Where(each => each.Continent == continent && each.Level != "continent").Select(each => each.Level == "country" ? each.Location : each.Country)
                 .Where(name => name.Length > 0).Distinct().Select(country => Country(country, continent))))));
     }
 
-    private static IReadOnlyList<PlaceNest> Ordered(IEnumerable<PlaceNest> places)
-        => places.OrderBy(each => each.Name, StringComparer.Ordinal).ToList();
+    private static IReadOnlyList<LocationNest> Ordered(IEnumerable<LocationNest> locations)
+        => locations.OrderBy(each => each.Name, StringComparer.Ordinal).ToList();
 
     // How many names the lexicon holds of each kind, for the box's chart; none when it is not loaded.
     public static string LevelCountsQuery => $"{EveTables.LexiconGeoNames} | summarize Names = count() by Level | order by Names desc";
@@ -176,8 +176,8 @@ public static class GeoNamesLocations
         => string.Join("\n", names.Select(each => JsonSerializer.Serialize(each)));
 }
 
-// One place GeoNames holds and what holds it.
-public sealed record PlaceCount(string Location, string Level, string Country, string Continent);
+// One location GeoNames holds and what holds it.
+public sealed record LocationCount(string Location, string Level, string Country, string Continent);
 
-// A place and the places it holds.
-public sealed record PlaceNest(string Name, IReadOnlyList<PlaceNest> Holds);
+// A location and the locations it holds.
+public sealed record LocationNest(string Name, IReadOnlyList<LocationNest> Holds);

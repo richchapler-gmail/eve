@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1632 · get_places is list_locations
+
+⚠️ Big change: a function and its tool renamed, so the old get_places goes. At the owner's word, it is Locations, never places. The tool and function 1.2026.1211.1558 named get_places are list_locations, since get_locations is already Data Explorer's lookup of what holds a location. Its answer's key is locations, and GeoNamesLocations' types are LocationNest and LocationCount. The web interface's Locations tab, its widget and its comments say locations. A widget's layout key is position. The rest of the term's uses, in recall, the Packed Prompt and their reports, are BACKLOG's sweep. Tests unchanged at 3,104.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1625 · The Queue says Position, and nests
 
 At the owner's word, the Queue's column is Position, not Place, and set_queue_item's and get_queue_items' descriptions say position too. A defect found in his screenshot is fixed: the Queue page listed every item flat by position, so a parent's children were scattered among other items. Each item now sits under its parent, indented, a top item in bold. ▲ and ▼ move an item among its siblings only, and Add puts a new item after every other. Not run here; tests unchanged at 3,104.
