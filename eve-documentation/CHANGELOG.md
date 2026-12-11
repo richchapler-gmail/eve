@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1405 · The web interface's header laid out as the desktop's
+
+At the owner's word that the header was still not right. The left is MaaS with memory-as-a-service under it in the same script, as the desktop's tagline. The right is three lines: who is signed in, pressed for Sign Out; "acting as Me", or that nothing is captured until sign-in; and the build, pressed for What's New. The name is read from the gateway's token, which does not carry it yet, so it reads Signed In until the next pull request, a big change to the sign-in, puts the name and email in. Not run here; tests unchanged at 3,099.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1359 · Tables page, and Dashboard sits at a group's level
 
 At the owner's asks on the web interface. Every dataTable pages as many rows as its height holds, so the Logs table no longer scrolls past the fold. The side bar's Dashboard is set like MANAGE, the same small capitals at the same level, bold when open. BACKLOG gains Metadata on the web interface, the owner's next page, which needs MCP tools first. Not run here; tests unchanged at 3,099.
