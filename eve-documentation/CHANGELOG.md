@@ -2,6 +2,18 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.923 · The web interface's one look, and a Dashboard to land on
+
+At the owner's word, tightened, and made the look every page and chart takes, recorded as decision-the-web-interface-has-one-look-every-page-takes:
+- a page fills the window and never scrolls past it, the vendor table scrolling inside its panel under headings that stay;
+- cards and the legend are smaller, the legend quiet below its chart;
+- bars are rounded;
+- a date chart shows the last five days;
+- the ring chart becomes pieChart, its largest five parts named and the rest as Other, nothing at zero;
+- colours are CSS variables.
+The web interface now opens on a Dashboard, its first panel Cost's last five days, which stands above the navigation groups. Not built here; tests unchanged at 3,085.
+Substrate: Azure unchanged, Data Explorer unchanged, code about the same, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.917 · get_prices and set_prices
 
 ⚠️ Big change, two new functions and MCP tools, both an admin's alone:
