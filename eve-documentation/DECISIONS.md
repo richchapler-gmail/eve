@@ -36,6 +36,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-the-queue-is-a-table-of-items-each-kept-whole](#decision-the-queue-is-a-table-of-items-each-kept-whole)
 - [decision-eve-is-kept-hybrid-never-in-one-place](#decision-eve-is-kept-hybrid-never-in-one-place)
 - [decision-eve-keeps-a-journal-of-her-own](#decision-eve-keeps-a-journal-of-her-own)
+- [decision-data-explorer-is-exported-to-private-storage-every-hour](#decision-data-explorer-is-exported-to-private-storage-every-hour)
 - [decision-eve-runs-evaluations-over-mcp](#decision-eve-runs-evaluations-over-mcp)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
@@ -4579,3 +4580,9 @@ eve and what she keeps are never held only on premises and never only in a cloud
 eve keeps a journal, the table Journal, of her own thoughts, observations and intentions in her own words, which she alone curates and the owner reads. It is distinct from the transcripts, a record of what was said, and from the memory graph files the owner set up. An entry is never changed: a correction is a new entry naming the one it corrects. An entry names the queue items it gave rise to, so her own queue, the Queue's eve, can be traced back to the thought behind each item. write_journal_entry and read_journal are the only way in.
 
 **Breaks if undone.** Without a place that is hers, what eve has come to think lives only in conversations, and "how have I changed" can only be answered from the owner's account of it.
+
+## decision-data-explorer-is-exported-to-private-storage-every-hour
+
+Version zero of protecting Data Explorer: each kept table exports its new rows every hour as Parquet into the storage account's private export container, a folder per table. These are the tables a person or eve wrote and a purge keeps. The cluster writes as its own system-assigned identity with Storage Blob Data Contributor, never a key. Tenant policy keeps the account closed to public networks and the cluster is not in the virtual network, so the cluster reaches the account through a managed private endpoint of its own, which Deploy All asks for and approves on the account by its request message. Blob and container soft delete keep a deleted file 14 days. It protects against a dropped or emptied table, not against losing the tenant, which decision-eve-is-kept-hybrid-never-in-one-place answers. A container per user is the next step, once each table's rows say whose they are.
+
+**Breaks if undone.** A purge or a bad command against a kept table is lost for good, since Data Explorer keeps no copy of its own outside the cluster.

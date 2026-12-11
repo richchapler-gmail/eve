@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "clusterName": { "type": "string" },
+    "storageAccountName": { "type": "string" },
+    "managedPrivateEndpointName": { "type": "string" },
+    "containerName": { "type": "string" },
+    "requestMessage": { "type": "string" },
+    "deleteRetentionDays": { "type": "int" }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Kusto/clusters/managedPrivateEndpoints",
+      "apiVersion": "2023-08-15",
+      "name": "[format('{0}/{1}', parameters('clusterName'), parameters('managedPrivateEndpointName'))]",
+      "properties": {
+        "privateLinkResourceId": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
+        "groupId": "blob",
+        "requestMessage": "[parameters('requestMessage')]"
+      }
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/default', parameters('storageAccountName'))]",
+      "properties": {
+        "deleteRetentionPolicy": { "enabled": true, "days": "[parameters('deleteRetentionDays')]" },
+        "containerDeleteRetentionPolicy": { "enabled": true, "days": "[parameters('deleteRetentionDays')]" }
+      }
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/default/{1}', parameters('storageAccountName'), parameters('containerName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices', parameters('storageAccountName'), 'default')]"
+      ],
+      "properties": { "publicAccess": "None" }
+    }
+  ]
+}

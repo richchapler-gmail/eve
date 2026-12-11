@@ -64,6 +64,7 @@
     <EmbeddedResource Include="..\eve-interface\Deploy\azure-api-management-mcp-server.json" LogicalName="eve.Deploy.azure-api-management-mcp-server.json" />
     <EmbeddedResource Include="..\eve-interface\Deploy\azure-data-factory.json" LogicalName="eve.Deploy.azure-data-factory.json" />
     <EmbeddedResource Include="..\eve-interface\Deploy\azure-data-explorer-event-hub.json" LogicalName="eve.Deploy.azure-data-explorer-event-hub.json" />
+    <EmbeddedResource Include="..\eve-interface\Deploy\azure-data-explorer-export.json" LogicalName="eve.Deploy.azure-data-explorer-export.json" />
     <EmbeddedResource Include="..\eve-interface\Deploy\azure-data-explorer-schema.json" LogicalName="eve.Deploy.azure-data-explorer-schema.json" />
     <EmbeddedResource Include="..\eve-interface\Import\PosLexicon\pos-word-tags.json" LogicalName="eve.Import.PosLexicon.pos-word-tags.json" />
     <EmbeddedResource Include="..\eve-interface\Import\PosLexicon\wordnet-word-tags.json" LogicalName="eve.Import.PosLexicon.wordnet-word-tags.json" />
@@ -546,6 +547,7 @@
     <Compile Include="..\eve-interface\Deploy\EveOAuth.cs" Link="Deploy\EveOAuth.cs" />
     <Compile Include="..\eve-interface\Deploy\WebInterface.cs" Link="Deploy\WebInterface.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployDataExplorerEventHubConnection.cs" Link="Deploy\DeployDataExplorerEventHubConnection.cs" />
+    <Compile Include="..\eve-interface\Deploy\DeployDataExplorerExport.cs" Link="Deploy\DeployDataExplorerExport.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployDataExplorerSchema.cs" Link="Deploy\DeployDataExplorerSchema.cs" />
     <Compile Include="..\eve-interface\Deploy\DataExplorerSchemaScript.cs" Link="Deploy\DataExplorerSchemaScript.cs" />
     <Compile Include="..\eve-interface\Deploy\DataExplorerTables.cs" Link="Deploy\DataExplorerTables.cs" />

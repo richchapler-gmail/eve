@@ -2,6 +2,20 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1151 · Data Explorer exported to private storage every hour
+
+⚠️ Big change, at the owner's yes to a managed private endpoint. Two new Deploy All rows:
+- **Role Assignment Data Explorer Storage**: grants the cluster's identity Storage Blob Data Contributor on the storage account.
+- **Data Explorer Export**, which:
+  - gives the cluster a managed private endpoint to the account's blob, since tenant policy keeps the account closed to public networks;
+  - approves that connection on the account by its own request message, so no one approves it by hand;
+  - turns on blob and container soft delete for 14 days, and makes the private export container;
+  - lets the cluster's identity export;
+  - has ten kept tables export every hour as Parquet, each into a folder of its own, as the cluster's identity and never a key: QueueItems, Journal, Transcripts, Evaluations, Runs, Instructions, AssistantNames, ContestedQuestions, ExcludedWords and Rates.
+
+Recorded as decision-data-explorer-is-exported-to-private-storage-every-hour. A container per user stays in BACKLOG. Not run here; tests 3,101 to 3,103.
+Substrate: Azure a managed private endpoint, a container and 2 deploy rows more, Data Explorer 10 external tables and 10 continuous exports more, code about 190 lines more, tests 2 cases more.
+
 ### 2026-12-11 · Build 1.2026.1211.1142 · The Dashboard's widgets show their charts, not their markup
 
 Found by the owner on the first look at 1.2026.1211.943's Dashboard: each widget showed its own HTML as text, because gridstack.js 14 writes a widget's content as text. The widget's markup is now set on its content element once it is placed. Tests unchanged at 3,101.

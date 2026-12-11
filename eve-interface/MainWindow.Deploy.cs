@@ -255,6 +255,7 @@ public sealed partial class MainWindow
             ["azure-anthropic-admin-key"] = () => new DeployAnthropicAdminKey(GetDeployCredential, GetKeyVaultName, GetPermanentPrefix),
             ["azure-data-explorer"] = () => new DeployAzureDataExplorer(GetDeployCredential),
             ["data-explorer-event-hub-connection"] = () => new DeployDataExplorerEventHubConnection(GetDeployCredential),
+            [DeployDataExplorerExport.StepId] = () => new DeployDataExplorerExport(GetDeployCredential),
             [DeployModelRates.StepId] = () => new DeployModelRates(GetDeployCredential),
             ["azure-data-factory"] = () => new DeployAzureDataFactory(GetDeployCredential),
             ["data-factory-costs-pipeline"] = () => new DeployDataFactoryCostsPipeline(GetDeployCredential),
