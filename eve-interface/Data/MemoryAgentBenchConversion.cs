@@ -82,34 +82,37 @@ public static class MemoryAgentBenchConversion
     // One instance per question; every question of a row carries the row's whole document as its history, and the question is asked a minute
     // after the last chunk. An id is the source, the row's place in the file and the question's place in the row, so it is the same every load.
     public static IEnumerable<JsonObject> Instances(IReadOnlyList<MemoryAgentBenchRow> rows, string questionType)
+        => (rows ?? []).SelectMany((row, index) => Instances(row, index, questionType));
+
+    // One row's questions, index its place in the file from zero, so a part is rewritten a row at a time and only one document is held;
+    // each part of the document is written once and shared by every question's history.
+    public static IEnumerable<JsonObject> Instances(MemoryAgentBenchRow row, int index, string questionType)
     {
-        for (int index = 0; index < (rows ?? []).Count; index++)
+        ArgumentNullException.ThrowIfNull(row);
+        if (IsLongMemEvalCopy(row.Source))
+            yield break;
+        string rowKey = $"{row.Source}_r{(index + 1).ToString("000", CultureInfo.InvariantCulture)}";
+        var chunks = Chunks(row.Context);
+        var told = chunks.Select((chunk, at) => $"Please remember this, part {at + 1} of {chunks.Count}:\n\n{chunk}").ToArray();
+        var ids = chunks.Select((_, at) => $"{rowKey}_c{(at + 1).ToString("000", CultureInfo.InvariantCulture)}").ToArray();
+        var dates = chunks.Select((_, at) => Date(at)).ToArray();
+        int count = Math.Min(row.Questions.Count, row.Answers.Count);
+        for (int question = 0; question < count; question++)
         {
-            var row = rows![index];
-            if (IsLongMemEvalCopy(row.Source))
-                continue;
-            string rowKey = $"{row.Source}_r{(index + 1).ToString("000", CultureInfo.InvariantCulture)}";
-            var chunks = Chunks(row.Context);
-            var ids = chunks.Select((_, at) => $"{rowKey}_c{(at + 1).ToString("000", CultureInfo.InvariantCulture)}").ToArray();
-            var dates = chunks.Select((_, at) => Date(at)).ToArray();
-            int count = Math.Min(row.Questions.Count, row.Answers.Count);
-            for (int question = 0; question < count; question++)
+            yield return new JsonObject
             {
-                yield return new JsonObject
-                {
-                    ["question_id"] = $"{rowKey}_q{(question + 1).ToString("000", CultureInfo.InvariantCulture)}",
-                    ["question_type"] = questionType,
-                    ["question"] = row.Questions[question],
-                    ["answer"] = Answer(row.Answers[question]),
-                    ["question_date"] = Date(chunks.Count),
-                    ["haystack_session_ids"] = new JsonArray(ids.Select(id => (JsonNode?)id).ToArray()),
-                    ["haystack_dates"] = new JsonArray(dates.Select(date => (JsonNode?)date).ToArray()),
-                    ["haystack_sessions"] = new JsonArray(chunks.Select((chunk, at) => (JsonNode?)new JsonArray(
-                        new JsonObject { ["role"] = "user", ["content"] = $"Please remember this, part {at + 1} of {chunks.Count}:\n\n{chunk}", ["has_answer"] = false },
-                        new JsonObject { ["role"] = "assistant", ["content"] = Acknowledgement, ["has_answer"] = false })).ToArray()),
-                    ["answer_session_ids"] = new JsonArray()
-                };
-            }
+                ["question_id"] = $"{rowKey}_q{(question + 1).ToString("000", CultureInfo.InvariantCulture)}",
+                ["question_type"] = questionType,
+                ["question"] = row.Questions[question],
+                ["answer"] = Answer(row.Answers[question]),
+                ["question_date"] = Date(chunks.Count),
+                ["haystack_session_ids"] = new JsonArray(ids.Select(id => (JsonNode?)id).ToArray()),
+                ["haystack_dates"] = new JsonArray(dates.Select(date => (JsonNode?)date).ToArray()),
+                ["haystack_sessions"] = new JsonArray(told.Select(content => (JsonNode?)new JsonArray(
+                    new JsonObject { ["role"] = "user", ["content"] = content, ["has_answer"] = false },
+                    new JsonObject { ["role"] = "assistant", ["content"] = Acknowledgement, ["has_answer"] = false })).ToArray()),
+                ["answer_session_ids"] = new JsonArray()
+            };
         }
     }
 

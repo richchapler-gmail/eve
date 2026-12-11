@@ -109,6 +109,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-every-embedding-is-made-in-the-function-app](#decision-every-embedding-is-made-in-the-function-app)
 - [platform-an-api-management-mcp-tool-is-named-by-its-display-name](#platform-an-api-management-mcp-tool-is-named-by-its-display-name)
 - [platform-an-update-policy-cannot-call-out](#platform-an-update-policy-cannot-call-out)
+- [platform-a-jobs-hub-delivers-a-long-job-again-while-it-runs](#platform-a-jobs-hub-delivers-a-long-job-again-while-it-runs)
 - [decision-logs-is-one-table-typed-by-a-row-value](#decision-logs-is-one-table-typed-by-a-row-value)
 - [decision-memory-records-which-test-and-user-made-it](#decision-memory-records-which-test-and-user-made-it)
 - [decision-names-belong-to-the-who-row-not-the-first-person-row](#decision-names-belong-to-the-who-row-not-the-first-person-row)
@@ -1258,6 +1259,14 @@ Changing the model makes every stored vector incomparable with every new one, so
 every row, not a one-line edit.
 
 **Superseded in part**: by `decision-recall-is-moving-to-four-lanes-built-when-first-used`, built 2026-12-05; where the two differ, that section is true of the code.
+
+---
+
+## platform-a-jobs-hub-delivers-a-long-job-again-while-it-runs
+
+An Event Hub trigger checkpoints a message only when its function returns, and a long step holds its message for many minutes, so when the function app scales and the hub's partitions are handed between hosts, the new owner reads from the last checkpoint and runs the same job again while the first is still running. Seen on 2026-12-11: every import_benchmark job ran twice, two to four minutes apart; LongMemEval S's two runs each dropped and refilled the set's staging table under the other and both failed, and Oracle was staged twice at once. A step therefore takes a claim on its set or lexicon before it starts, a sixty-second lease on a blob under claims/ in its container, renewed every twenty seconds while it runs (IDownloadStore.TryClaimAsync); a delivery that finds the claim held writes that a step is running and ends, so its message is checkpointed. Download, import and stage of one set share one claim, since each reads what the one before wrote.
+
+**Breaks if undone.** Any step longer than a partition hand-off runs twice at once, and two imports of one set destroy each other's staging table. A host cut off mid-step holds its claim for at most a minute.
 
 ---
 

@@ -45,6 +45,9 @@ public static class BenchmarkChunks
             yield return new Chunk(++number, ids.ToArray(), json.Append(']').ToString());
     }
 
+    // The writer holds what it has written until flushed, and one instance can carry a document of megabytes, so it is flushed by size.
+    private const int FlushBytes = 4 * 1024 * 1024;
+
     // A set's rewrite written one instance at a time, since a part's rewrite can run past the size one string can hold; answers how many.
     public static async Task<int> WriteInstancesAsync(IEnumerable<JsonObject> instances, Stream target, CancellationToken cancellationToken)
     {
@@ -55,13 +58,35 @@ public static class BenchmarkChunks
         foreach (var instance in instances)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            instance.WriteTo(writer);
+            await WriteAsync(writer, instance, cancellationToken).ConfigureAwait(false);
             written++;
-            if (written % 100 == 0)
-                await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
         }
         writer.WriteEndArray();
         await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
         return written;
+    }
+
+    // The same, for instances read as they are written, a row or a conversation at a time.
+    public static async Task<int> WriteInstancesAsync(IAsyncEnumerable<JsonObject> instances, Stream target, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(instances);
+        int written = 0;
+        await using var writer = new Utf8JsonWriter(target);
+        writer.WriteStartArray();
+        await foreach (var instance in instances.WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            await WriteAsync(writer, instance, cancellationToken).ConfigureAwait(false);
+            written++;
+        }
+        writer.WriteEndArray();
+        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+        return written;
+    }
+
+    private static async Task WriteAsync(Utf8JsonWriter writer, JsonObject instance, CancellationToken cancellationToken)
+    {
+        instance.WriteTo(writer);
+        if (writer.BytesPending >= FlushBytes)
+            await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 }

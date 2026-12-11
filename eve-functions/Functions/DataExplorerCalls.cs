@@ -26,9 +26,22 @@ public sealed record DataExplorerCalls(
                 : throw new InvalidOperationException($"Azure Data Explorer refused it ({reply.Status}): {BulkIngestCommands.RemoveSignatures(JsonKinds.Truncate(reply.Text, 400))}");
         }
 
+        // A read asks again once when a busy cluster lets it pass the time-out; a command does not, since one that timed out may still have run.
+        async Task<string> Read(Func<CancellationToken, Task<KustoReply>> call, CancellationToken token)
+        {
+            try
+            {
+                return await Send(call, token).ConfigureAwait(false);
+            }
+            catch (TimeoutException) when (!token.IsCancellationRequested)
+            {
+                return await Send(call, token).ConfigureAwait(false);
+            }
+        }
+
         return new DataExplorerCalls(
             (command, token) => Send(attempt => kusto.CommandAsync(command, KustoTimeout, attempt), token),
-            (query, token) => Send(attempt => kusto.QueryV1Async(query, KustoTimeout, attempt), token),
-            token => Send(attempt => ingestion.CommandAsync(BulkIngestCommands.IngestionResourcesCommand, KustoTimeout, attempt), token));
+            (query, token) => Read(attempt => kusto.QueryV1Async(query, KustoTimeout, attempt), token),
+            token => Read(attempt => ingestion.CommandAsync(BulkIngestCommands.IngestionResourcesCommand, KustoTimeout, attempt), token));
     }
 }

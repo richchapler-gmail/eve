@@ -5,9 +5,11 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Azure;
 using Azure.Core;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
+using Azure.Storage.Blobs.Specialized;
 using maas.Data;
 
 namespace maas.Functions;
@@ -87,5 +89,85 @@ public sealed class DownloadStorage : IDownloadStore
         await using var writer = new StreamWriter(target, new UTF8Encoding(false));
         foreach (string line in lines)
             await writer.WriteLineAsync(line.AsMemory(), cancellationToken).ConfigureAwait(false);
+    }
+
+    // A lease on an empty blob under claims/, renewed while the step runs, so a step cut off with its host lets go within a minute.
+    public async Task<IAsyncDisposable?> TryClaimAsync(string name, CancellationToken cancellationToken)
+    {
+        await _container.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        var blob = _container.GetBlobClient($"{ClaimFolder}/{name}");
+        try
+        {
+            await blob.UploadAsync(BinaryData.Empty, overwrite: false, cancellationToken).ConfigureAwait(false);
+        }
+        catch (RequestFailedException failure) when (failure.Status is 409 or 412)
+        {
+            // Made by an earlier claim, and leased now if a step holds it.
+        }
+
+        var lease = blob.GetBlobLeaseClient();
+        try
+        {
+            await lease.AcquireAsync(ClaimLease, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (RequestFailedException failure) when (failure.Status == 409)
+        {
+            return null;
+        }
+        return new HeldClaim(lease);
+    }
+
+    private const string ClaimFolder = "claims";
+
+    // Sixty seconds is the longest lease short of one that never lapses; it is renewed well inside it.
+    private static readonly TimeSpan ClaimLease = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan ClaimRenewal = TimeSpan.FromSeconds(20);
+
+    private sealed class HeldClaim : IAsyncDisposable
+    {
+        private readonly BlobLeaseClient _lease;
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _renewing;
+
+        public HeldClaim(BlobLeaseClient lease)
+        {
+            _lease = lease;
+            _renewing = RenewAsync();
+        }
+
+        private async Task RenewAsync()
+        {
+            while (!_stop.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(ClaimRenewal, _stop.Token).ConfigureAwait(false);
+                    await _lease.RenewAsync(cancellationToken: _stop.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (RequestFailedException)
+                {
+                    // One renewal missed leaves two more before the lease lapses.
+                }
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _stop.CancelAsync().ConfigureAwait(false);
+            await _renewing.ConfigureAwait(false);
+            try
+            {
+                await _lease.ReleaseAsync().ConfigureAwait(false);
+            }
+            catch (RequestFailedException)
+            {
+                // Lapses on its own within a minute.
+            }
+            _stop.Dispose();
+        }
     }
 }
