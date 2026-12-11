@@ -114,6 +114,9 @@ public static class WebInterface
   table.tree .chevron { display: inline-block; width: 14px; color: var(--panel-quiet); }
   /* A page's tabs: what sits beneath its navigation item, one row of quiet buttons, the open one filled. */
   .tabs { display: flex; gap: 4px; }
+  .page-part { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .page-part[hidden] { display: none; }
+  table.tree input.rate { width: 70px; text-align: right; font: inherit; }
   .tabs button { background: transparent; border: 1px solid #3a5272; padding: 4px 10px; font-size: 12px; }
   .tabs button.current { background: #23446e; border-color: #23446e; }
   table.tree td.actions { white-space: nowrap; text-align: right; }
@@ -149,11 +152,13 @@ public static class WebInterface
     <section id="page-cost" class="page" hidden>
       <div class="toolbar">
         <strong>Cost</strong>
+        <div class="tabs" id="costTabs"><button class="current" data-tab="spend">Spend</button><button data-tab="prices">Prices</button></div>
         <select id="range"><option value="MonthToDate" selected>Month To Date</option><option value="Last30Days">Last 30 Days</option><option value="Last7Days">Last 7 Days</option><option value="Last2Days">Last 2 Days</option></select>
         <button id="refresh" class="quiet">Refresh</button>
         <button id="copy" class="quiet">Copy</button>
         <span class="status" id="status"></span>
       </div>
+      <div class="page-part fill" id="costSpend">
       <div class="cards" id="cards"></div>
       <div id="perTurn" class="note"></div>
       <div class="panels fill">
@@ -162,6 +167,11 @@ public static class WebInterface
       </div>
       <div class="panel fill scroll"><table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Month To Date</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table></div>
       <ul id="notes"></ul>
+      </div>
+      <div class="page-part fill" id="costPrices" hidden>
+        <div class="panel fill"><div class="panel-title">Input Price per Million Tokens, Over Time</div><div class="chart" id="priceChart"></div></div>
+        <div class="panel fill scroll"><table class="tree"><thead><tr><th>Model</th><th class="number">Input</th><th class="number">Cache Write</th><th class="number">Cache Read</th><th class="number">Output</th><th>Since</th><th></th></tr></thead><tbody id="priceRows"></tbody></table></div>
+      </div>
     </section>
   </div>
 </main>
@@ -310,6 +320,27 @@ function stackedBarChart(element, categories, series, format) {
   });
 }
 
+// The web interface's line chart, drawn by Chart.js: each series a stepped line over dates, since a price holds until the next one replaces it,
+// with the same small quiet legend below; every chart of a value over time draws through it.
+function lineChart(element, series, format) {
+  chartIn(element, {
+    type: "line",
+    data: { datasets: series.map((line, index) => ({ label: line.name, data: line.points, stepped: true, borderColor: PART_COLORS[index % PART_COLORS.length],
+      backgroundColor: PART_COLORS[index % PART_COLORS.length], pointRadius: 3, borderWidth: 2 })) },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
+      scales: {
+        x: { type: "linear", grid: { display: false }, ticks: { font: CHART_FONT, color: "#5b6b80", maxTicksLimit: 6, callback: value => new Date(value).toISOString().slice(0, 10) } },
+        y: { beginAtZero: true, grid: { color: "#eef1f5" }, border: { display: false }, ticks: { font: CHART_FONT, color: "#5b6b80", callback: value => format(value), maxTicksLimit: 5 } }
+      },
+      plugins: {
+        legend: { position: "bottom", labels: { font: CHART_FONT, color: "#5b6b80", boxWidth: 7, boxHeight: 7, padding: 10 } },
+        tooltip: { callbacks: { label: context => `${context.dataset.label}: ${format(context.raw.y)}` } }
+      }
+    }
+  });
+}
+
 // The web interface's pie chart, drawn by Chart.js: each part's share of the whole as a ring around the total, the largest five named beside
 // it and the rest together as Other, nothing at zero; every chart of parts of a whole draws through it.
 const PART_COLORS = ["#EB6834", "#2A78D6", "#1BAF7A", "#EDA100", "#E87BA4", "#9AA4AF"];
@@ -426,6 +457,49 @@ async function loadCost() {
     $("status").textContent = "Read " + new Date().toLocaleTimeString();
   } catch (error) {
     $("status").textContent = "get_cost failed: " + error.message;
+  }
+}
+
+// Cost's tabs: Spend, what was billed, and Prices, what each model costs and has cost, read through get_prices and changed through set_prices.
+function openCostTab(tab) {
+  $("costTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
+  $("costSpend").hidden = tab !== "spend";
+  $("costPrices").hidden = tab !== "prices";
+  if (tab === "prices") loadPrices(); else loadCost();
+}
+
+const RATE_FIELDS = ["inputPerMillion", "cacheWritePerMillion", "cacheReadPerMillion", "outputPerMillion"];
+
+async function loadPrices() {
+  $("status").textContent = "Reading get_prices";
+  try {
+    const prices = await callTool("get_prices", {});
+    const models = prices.models || [];
+    lineChart($("priceChart"), models.map(model => {
+      const points = model.history.map(price => ({ x: Date.parse(price.effectiveFrom), y: price.inputPerMillion }));
+      points.push({ x: Date.now(), y: model.current.inputPerMillion });
+      return { name: model.model, points: points };
+    }), value => "$" + Number(value).toFixed(2));
+    $("priceRows").innerHTML = models.map(model => `<tr data-model="${escapeText(model.model)}"><td>${escapeText(model.model)}</td>`
+      + RATE_FIELDS.map(field => `<td class="number"><input class="rate" data-field="${field}" value="${model.current[field]}"></td>`).join("")
+      + `<td>${escapeText(model.current.effectiveFrom.slice(0, 10))}</td><td><button class="step" data-save="1">Save</button></td></tr>`).join("");
+    $("priceRows").querySelectorAll("button[data-save]").forEach(button => button.onclick = () => savePrice(button.closest("tr")));
+    $("status").textContent = "Read " + new Date().toLocaleTimeString();
+  } catch (error) {
+    $("status").textContent = "get_prices failed: " + error.message;
+  }
+}
+
+async function savePrice(row) {
+  const change = { model: row.dataset.model };
+  row.querySelectorAll("input.rate").forEach(input => change[input.dataset.field] = Number(input.value));
+  $("status").textContent = "Saving";
+  try {
+    const answer = await callTool("set_prices", change);
+    $("status").textContent = answer.message;
+    if (answer.saved) await loadPrices();
+  } catch (error) {
+    $("status").textContent = "set_prices failed: " + error.message;
   }
 }
 
@@ -595,6 +669,7 @@ $("signIn").onclick = signIn;
 $("signOut").onclick = signOut;
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
+$("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));
 $("queueName").onchange = () => { queueOpen = null; loadQueue(); };
 $("queueAdd").onclick = addQueueItem;
 $("copy").onclick = copyCost;

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1058 · Cost's Prices tab
+
+Back to the web interface, as the owner asked after housekeeping. Cost gains two tabs, Spend, what it showed before, and Prices. Prices draws each model's input price over time through lineChart, the web interface's new chart for a value over time, its lines stepped since a price holds until the next replaces it. Beneath it is a table of each model's four rates in force, which the owner edits and saves through set_prices, a change kept as a new row. This is the last of what the desktop's Budget page shows, so Cost waits on the owner's word that it is done. Not run here; tests unchanged at 3,101.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 80 lines more, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1053 · Housekeeping 19
 
 The round after today's web interface, Queue and Journal work, #122 to #149, scoped to what moved today. BACKLOG is culled by five items, 2.8% fewer words. The Dashboard, web interface version zero and the housekeeping ask leave as done. Cost's parity and Prices merge into one item, what is left being the Prices tab. The header item becomes who is signed in. The journal item leaves as built. The Queue page item becomes filling the Queue and retiring the file. One dead function, the web page's sum, is deleted. Not checked here: builds, warnings and the package audit are the owner's Run, and branch pruning is his. The report card is written. Tests unchanged at 3,101.
