@@ -37,6 +37,16 @@ public sealed class QueueItems
 
     public async Task<JsonNode?> SetAsync(JsonObject body, CancellationToken cancellationToken)
     {
+        string savedBy = Text(body, NameAskingUser.UserIdField) ?? "eve";
+        if (body["items"] is JsonArray many)
+        {
+            var (added, manyRefusal) = QueueTable.AddMany(many, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10]);
+            if (added is null)
+                return new JsonObject { ["saved"] = false, ["message"] = manyRefusal };
+            await _command(QueueTable.AppendCommand(added), cancellationToken).ConfigureAwait(false);
+            return new JsonObject { ["saved"] = true, ["added"] = added.Count, ["itemIds"] = new JsonArray(added.Select(item => (JsonNode?)item.ItemId).ToArray()) };
+        }
+
         QueueItem? latest = null;
         if (Text(body, "itemId") is { Length: > 0 } itemId)
         {
@@ -45,7 +55,6 @@ public sealed class QueueItems
                 return new JsonObject { ["saved"] = false, ["message"] = $"Not saved: no item {itemId}; leave itemId out to add a new one." };
         }
 
-        string savedBy = Text(body, NameAskingUser.UserIdField) ?? "eve";
         var (item, refusal) = QueueTable.Change(body, latest, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10]);
         if (item is null)
             return new JsonObject { ["saved"] = false, ["message"] = refusal };

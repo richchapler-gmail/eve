@@ -1352,6 +1352,13 @@
                       "type": "string"
                     },
                     "description": "The ids of the items this one cannot start before, across any branch; replaces the list it had."
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Many new items at once, up to 500, each with the fields above and no itemId; an item may give itself a key and name another's key as parentKey, so a nested list keeps its shape. Nothing is added unless all can be."
                   }
                 }
               }
@@ -1444,7 +1451,7 @@
       ],
       "properties": {
         "displayName": "set_queue_item",
-        "description": "Adds an item to the queue or changes one: a field left out keeps its value, and every change is a new row, so the item's history is kept whole. Only an admin may call it. Call it when the person asks to add, reorder, describe, finish or drop an item, or when eve records what she is waiting on.",
+        "description": "Adds an item to the queue or changes one: a field left out keeps its value, and every change is a new row, so the item's history is kept whole. Only an admin may call it. Call it when the person asks to add, reorder, describe, finish or drop an item, or when eve records what she is waiting on. To move a whole list in, send it as items in one call.",
         "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setQueueItemName'))]"
       }
     },

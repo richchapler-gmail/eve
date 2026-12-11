@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1035 · set_queue_item takes a whole list
+
+set_queue_item now also takes items, up to 500 new items in one call, so BACKLOG.md's 444 entries move into the Queue in a few calls instead of 444. An item may give itself a key and name another's as its parentKey, so each BACKLOG section becomes a parent with its entries inside it. Nothing is added unless every item can be. Found: the Queue's tools deployed at 16:34 UTC, but this chat's connector still lists its tools from before, so moving BACKLOG in waits until the connector is reconnected. Tests 3,095 to 3,096.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 45 lines more, tests 1 case more.
+
 ### 2026-12-11 · Build 1.2026.1211.1028 · The Queue page
 
 The web interface gains Queue under Manage, reading get_queue_items and changing items through set_queue_item:

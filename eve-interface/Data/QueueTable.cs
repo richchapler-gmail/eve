@@ -99,6 +99,46 @@ public static class QueueTable
     private static bool Same(QueueItem item, QueueItem latest)
         => item with { SavedAt = latest.SavedAt, SavedBy = latest.SavedBy, WaitsOn = latest.WaitsOn } == latest && item.WaitsOnIds.SequenceEqual(latest.WaitsOnIds);
 
+    // Many new items in one call, as a list moved in from elsewhere arrives: each must be new and have a title, and an item may name its
+    // parent by the key another in the same call gives itself, so a nested list keeps its shape. Nothing is added unless all of it can be.
+    public const int MostAddedAtOnce = 500;
+
+    public static (IReadOnlyList<QueueItem>? Items, string? Refusal) AddMany(JsonArray many, string savedBy, DateTimeOffset now, Func<string> newId)
+    {
+        ArgumentNullException.ThrowIfNull(many);
+        if (many.Count == 0 || many.Count > MostAddedAtOnce)
+            return (null, $"Not saved: add between 1 and {MostAddedAtOnce} items at once.");
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var node in many)
+            if (node is JsonObject one && one["key"] is JsonValue key && key.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text))
+                ids[text.Trim()] = newId();
+        var added = new List<QueueItem>();
+        foreach (var node in many)
+        {
+            if (node is not JsonObject one)
+                return (null, "Not saved: each of items is an object.");
+            if (one["itemId"] is not null)
+                return (null, "Not saved: items adds new items only; change one with itemId alone.");
+            var copy = (JsonObject)one.DeepClone();
+            string? key = copy["key"]?.ToString().Trim();
+            string? parentKey = copy["parentKey"]?.ToString().Trim();
+            if (!string.IsNullOrEmpty(parentKey))
+            {
+                if (!ids.TryGetValue(parentKey, out string? parentId))
+                    return (null, $"Not saved: no item in this call has the key {parentKey}.");
+                copy["parentId"] = parentId;
+            }
+
+            string id = !string.IsNullOrEmpty(key) ? ids[key] : newId();
+            var (item, refusal) = Change(copy, null, savedBy, now, () => id);
+            if (item is null)
+                return (null, refusal);
+            added.Add(item);
+        }
+
+        return (added, null);
+    }
+
     // One `.set-or-append` in the table's column order, WaitsOn travelling as JSON text that parse_json makes an array.
     public static string AppendCommand(IReadOnlyList<QueueItem> items)
     {
