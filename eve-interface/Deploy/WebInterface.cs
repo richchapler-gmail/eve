@@ -72,6 +72,16 @@ public static class WebInterface
   .chart-legend .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
   #status { color: #9fb3cc; font-size: 13px; margin: 8px 0 16px; }
   #notes { font-size: 13px; color: #9fb3cc; }
+  .charts { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .panel-title { font-size: 12px; color: #5b6b80; margin-bottom: 6px; }
+  .note { font-size: 13px; color: #b8c8dc; margin: -8px 0 16px; }
+  .card .fresh { font-size: 12px; color: #9fb3cc; margin-top: 6px; }
+  table.tree { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.tree th { text-align: left; font-weight: 600; color: #5b6b80; border-bottom: 1px solid #e3e8ef; padding: 6px 8px; }
+  table.tree td { padding: 6px 8px; border-bottom: 1px solid #f0f3f7; }
+  table.tree .number { text-align: right; }
+  table.tree tr.open-able { cursor: pointer; }
+  table.tree .chevron { display: inline-block; width: 14px; color: #5b6b80; }
   .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
   select { background: #162741; color: #e8eef6; border: 1px solid #3a5272; border-radius: 6px; padding: 6px; }
 </style>
@@ -87,14 +97,18 @@ public static class WebInterface
     <section id="page-cost" class="page" hidden>
     <div class="toolbar">
       <strong>Cost</strong>
-      <select id="days"><option value="7">7 days</option><option value="14">14 days</option><option value="30" selected>30 days</option></select>
+      <select id="range"><option value="MonthToDate" selected>Month To Date</option><option value="Last30Days">Last 30 Days</option><option value="Last7Days">Last 7 Days</option><option value="Last2Days">Last 2 Days</option></select>
       <button id="refresh" class="quiet">Refresh</button>
+      <button id="copy" class="quiet">Copy</button>
     </div>
     <div id="status"></div>
     <div class="cards" id="cards"></div>
-    <div class="panel">
-      <div id="chart"></div>
+    <div id="perTurn" class="note"></div>
+    <div class="charts">
+      <div class="panel"><div class="panel-title" id="chartTitle"></div><div id="chart"></div></div>
+      <div class="panel"><div class="panel-title">Who Was Paid, Month To Date</div><div id="paid"></div></div>
     </div>
+    <div class="panel"><table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Month To Date</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table></div>
     <ul id="notes"></ul>
     </section>
   </div>
@@ -176,10 +190,6 @@ async function callTool(name, args) {
   return value;
 }
 
-function card(label, figures) {
-  return `<div class="card"><div class="label">${label}</div><div class="value">${money(figures.total)}</div><div class="split">Anthropic ${money(figures.claude)} · Azure ${money(figures.azure)}</div></div>`;
-}
-
 // The web interface's one chart: bars of stacked series over categories, each segment parted from the next by a white gap and labelled
 // with its value where it fits, the total above each bar, and a small outlined legend centred below; every chart on the web draws through it.
 const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6", notBilled: "#C9D2DE" };
@@ -209,32 +219,118 @@ function stackedBarChart(element, categories, series, format) {
       if (h >= 14 && bar >= 30) svg += `<text x="${x + bar / 2}" y="${y + h / 2 + 4}" font-size="10" text-anchor="middle" fill="#fff">${format(value)}</text>`;
       y -= gap;
     });
-    if (totals[index] > 0 && bar >= 22) svg += `<text x="${x + bar / 2}" y="${y - 4}" font-size="10" text-anchor="middle" fill="#1b2738">${format(totals[index])}</text>`;
+    if (totals[index] > 0 && bar >= 14) svg += `<text x="${x + bar / 2}" y="${y - 4}" font-size="${bar >= 22 ? 10 : 8}" text-anchor="middle" fill="#1b2738">${format(totals[index])}</text>`;
     if (index % labelEvery === 0) svg += `<text x="${x + bar / 2}" y="${height - bottom + 16}" font-size="10" text-anchor="middle" fill="#5b6b80">${category}</text>`;
   });
   const legend = series.map(line => `<span><span class="swatch" style="background:${line.color}"></span>${line.name}</span>`).join("");
   element.innerHTML = svg + `</svg><div class="chart-legend"><div>${legend}</div></div>`;
 }
 
+// The web interface's one ring chart: each part's share of the whole, its name, amount and share listed beside it, every chart on the web drawing
+// parts of a whole through it, as stackedBarChart draws amounts over time.
+const PART_COLORS = ["#EB6834", "#2A78D6", "#1BAF7A", "#EDA100", "#E87BA4", "#9AA4AF"];
+
+function ringChart(element, parts, format) {
+  const whole = parts.reduce((total, part) => total + part.value, 0);
+  const size = 160, middle = size / 2, outer = 74, inner = 46;
+  const point = (radius, at) => `${middle + radius * Math.cos(at)} ${middle + radius * Math.sin(at)}`;
+  let angle = -Math.PI / 2, svg = `<svg viewBox="0 0 ${size} ${size}" width="${size}" role="img">`;
+  parts.forEach((part, index) => {
+    const sweep = whole > 0 ? 2 * Math.PI * part.value / whole : 0;
+    if (sweep <= 0) return;
+    const end = angle + Math.min(sweep, 2 * Math.PI - 0.0001), large = sweep > Math.PI ? 1 : 0;
+    svg += `<path d="M ${point(outer, angle)} A ${outer} ${outer} 0 ${large} 1 ${point(outer, end)} L ${point(inner, end)} A ${inner} ${inner} 0 ${large} 0 ${point(inner, angle)} Z" fill="${PART_COLORS[index % PART_COLORS.length]}" stroke="#fff" stroke-width="2"><title>${escapeText(part.name)}: ${format(part.value)}</title></path>`;
+    angle = end;
+  });
+  svg += `<text x="${middle}" y="${middle + 5}" font-size="14" font-weight="600" text-anchor="middle" fill="#1b2738">${format(whole)}</text></svg>`;
+  const list = parts.map((part, index) => `<div><span class="swatch" style="background:${PART_COLORS[index % PART_COLORS.length]}"></span>${escapeText(part.name)} ${format(part.value)} · ${whole > 0 ? Math.round(100 * part.value / whole) : 0}%</div>`).join("");
+  element.innerHTML = `<div style="display:flex;gap:16px;align-items:center">${svg}<div style="font-size:12px;line-height:1.9">${list}</div></div>`;
+}
+
+const escapeText = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+const dollars = value => "$" + value.toFixed(2);
+
 function drawChart(days) {
-  stackedBarChart($("chart"), days.map(day => day.date.slice(5)), [
+  stackedBarChart($("chart"), days.map(day => day.date.slice(8)), [
     { name: "Anthropic", color: VENDOR.anthropic, values: days.map(day => day.claude) },
     { name: "Azure", color: VENDOR.azure, values: days.map(day => day.azure) }
-  ], value => "$" + value.toFixed(2));
+  ], dollars);
 }
+
+// A figure with "at least" when it is a floor and how it was reached on hover, as the desktop's tooltips say.
+function figure(value, atLeast, how) {
+  return `<span title="${escapeText(how || "")}">${atLeast && value !== null ? "at least " : ""}${money(value)}</span>`;
+}
+
+function card(label, figures) {
+  const atLeast = figures.atLeast || {}, how = figures.how || {};
+  return `<div class="card"><div class="label">${label}</div><div class="value">${figure(figures.total, atLeast.total, how.total)}</div>`
+    + `<div class="split">Anthropic ${figure(figures.claude, atLeast.claude, how.claude)} · Azure ${figure(figures.azure, atLeast.azure, how.azure)}</div></div>`;
+}
+
+function vendorCard(name, source, vendor, label) {
+  const through = vendor.reportedThrough ? `reported through ${vendor.reportedThrough.slice(5)}, later days not billed yet` : `no day reported in ${label} yet`;
+  const pulled = vendor.pulledAt ? `last pulled ${new Date(vendor.pulledAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "never pulled";
+  return `<div class="card"><div class="label">${name}, ${label}</div><div class="value">${money(vendor.total)}</div><div class="fresh">${source}: ${through}, ${pulled}</div></div>`;
+}
+
+// The month by vendor, then what for, then when; a row with rows beneath it expands when pressed and collapses when pressed again.
+const openRows = new Set();
+let lastTree = [];
+
+function drawTree() {
+  let rows = "";
+  const walk = (node, depth, key) => {
+    const has = node.children && node.children.length > 0, open = openRows.has(key);
+    rows += `<tr class="${has ? "open-able" : ""}" data-key="${escapeText(key)}"><td style="padding-left:${8 + depth * 18}px"><span class="chevron">${has ? (open ? "▾" : "▸") : ""}</span>${depth === 0 ? "<strong>" + escapeText(node.name) + "</strong>" : escapeText(node.name)}</td>`
+      + `<td class="number">${dollars(node.amount)}</td><td class="number">${escapeText(node.projected || "")}</td><td>${escapeText(node.detail || "")}</td></tr>`;
+    if (has && open) node.children.forEach((child, index) => walk(child, depth + 1, key + "|" + index));
+  };
+  lastTree.forEach((node, index) => walk(node, 0, String(index)));
+  $("tree").innerHTML = rows;
+  $("tree").querySelectorAll("tr.open-able").forEach(row => row.onclick = () => {
+    const key = row.dataset.key;
+    if (openRows.has(key)) openRows.delete(key); else openRows.add(key);
+    drawTree();
+  });
+}
+
+let lastCost = null;
 
 async function loadCost() {
   $("status").textContent = "Reading get_cost";
   try {
-    const cost = await callTool("get_cost", { days: Number($("days").value) });
-    $("cards").innerHTML = card("Month to date", cost.monthToDate) + card("Projected month", cost.projectedMonth)
-      + card("Last " + cost.days.length + " days", { claude: sum(cost.days, "claude"), azure: sum(cost.days, "azure"), total: sum(cost.days, "total") });
+    const range = $("range").value;
+    const days = { MonthToDate: new Date().getUTCDate(), Last30Days: 30, Last7Days: 7, Last2Days: 2 }[range];
+    const cost = await callTool("get_cost", { days: days, range: range });
+    lastCost = cost;
+    const label = cost.range ? cost.range.label : "the range";
+    $("cards").innerHTML = card("Month To Date", cost.monthToDate) + card("Projected Month", cost.projectedMonth)
+      + (cost.vendors ? vendorCard("Anthropic", "Anthropic's cost report", cost.vendors.anthropic, label) + vendorCard("Azure", "Azure Cost Management", cost.vendors.azure, label) : "");
+    const left = cost.month ? `${cost.month.remainingDays} of ${cost.month.daysInMonth} UTC days left this month` : "";
+    $("perTurn").textContent = cost.perTurn && cost.perTurn.amount !== null
+      ? `Per turn, ${label}: ${dollars(cost.perTurn.amount)}, what both vendors billed divided by ${cost.perTurn.turns} turns | ${left}`
+      : `Per turn, ${label}: no turns yet | ${left}`;
+    $("chartTitle").textContent = `Daily, As Billed, ${label}, by UTC day`;
     drawChart(cost.days);
-    $("notes").innerHTML = (cost.notes || []).map(note => `<li>${note.replace(/</g, "&lt;")}</li>`).join("");
+    ringChart($("paid"), (cost.paid || []).filter(part => part.cost > 0).map(part => ({ name: part.name, value: part.cost })), dollars);
+    lastTree = cost.tree || [];
+    drawTree();
+    $("notes").innerHTML = (cost.notes || []).map(note => `<li>${escapeText(note)}</li>`).join("");
     $("status").textContent = "Read " + new Date().toLocaleTimeString();
   } catch (error) {
     $("status").textContent = "get_cost failed: " + error.message;
   }
+}
+
+// What the page shows, as text to paste elsewhere.
+async function copyCost() {
+  if (!lastCost) return;
+  const line = (name, figures) => `${name}: ${money(figures.total)}, Anthropic ${money(figures.claude)}, Azure ${money(figures.azure)}`;
+  const text = [line("Month To Date", lastCost.monthToDate), line("Projected Month", lastCost.projectedMonth), $("perTurn").textContent]
+    .concat((lastCost.paid || []).map(part => `${part.name}: ${dollars(part.cost)}`)).join("\n");
+  await navigator.clipboard.writeText(text);
+  $("status").textContent = "Copied " + new Date().toLocaleTimeString();
 }
 
 function sum(days, field) {
@@ -274,7 +370,8 @@ window.addEventListener("hashchange", () => { if (sessionStorage.getItem("token"
 $("signIn").onclick = signIn;
 $("signOut").onclick = signOut;
 $("refresh").onclick = loadCost;
-$("days").onchange = loadCost;
+$("range").onchange = loadCost;
+$("copy").onclick = copyCost;
 
 (async () => {
   const params = new URLSearchParams(location.search);
