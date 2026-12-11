@@ -97,6 +97,7 @@ public sealed partial class MainWindow
             LexiconsBar.ImportClick += async (_, _) => await RunCheckedLexiconsAsync(ImportLexiconAsync);
             LexiconsBar.PurgeClick += async (_, _) => await PurgeCheckedLexiconsAsync();
         }
+        LexiconsBar.StorageAddress = StorageContainersAddress();
         LexiconsBar.Rows = _lexiconViews.Values.Where(view => sources.Any(source => source.Key == view.Key)).Cast<Controls.ICheckableRow>().ToArray();
     }
 

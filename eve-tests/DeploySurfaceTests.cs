@@ -870,4 +870,12 @@ public class DeploySurfaceTests
 
         Assert.True(new WindowBounds(x, y, w, h) == PlaceWindow.On(screens), equivalenceClass);
     }
+
+    // Storage on Lexicons and Benchmarks opens the account's containers in the portal, and shows only once a deploy has named all three parts.
+    [Theory]
+    [InlineData("00000000-0000-0000-0000-000000000001", "maasrg", "maasstorage", "https://portal.azure.com/#resource/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/maasrg/providers/Microsoft.Storage/storageAccounts/maasstorage/containersList")] // all three named
+    [InlineData("00000000-0000-0000-0000-000000000001", "maasrg", null, null)] // no account named yet
+    [InlineData("", "maasrg", "maasstorage", null)] // no subscription chosen yet
+    public void StorageOpensTheAccountsContainersInThePortal(string? subscription, string? group, string? account, string? address)
+        => Assert.Equal(address, maas.Data.AzurePortalLinks.StorageContainers(subscription, group, account)?.AbsoluteUri);
 }
