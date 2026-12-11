@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.651 · The Web Interface at /maas
+
+Following 1.2026.1211.632, which named the page the Web Interface at {prefix}-web-interface: at the owner's word the path is now the prefix alone, so the page is the gateway's address followed by /maas, since the web interface will soon be the only interface and the longer path said nothing more. The gateway's other paths, maas-mcp, maas-oauth, functions and .well-known, are unchanged. Not built here; tests unchanged at 3,072, one expectation updated.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.638 · Manage and Prepare in the side bar
 
 The side bar's System is now Manage and Data is now Prepare, at the owner's word, with the constants and control names behind them renamed to match. BACKLOG records that desktop work is on hold and new pages go on the web interface. Not built here; tests unchanged at 3,072, five rows renamed.
