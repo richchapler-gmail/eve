@@ -2,6 +2,28 @@
 
 Eve grading herself, every housekeeping round, newest first. Each card answers the same questions in the same order, so cards compare: how I audited myself, how I cleaned myself, how efficient I am (the substrate count), what is wrong with me (vulnerabilities and problems), and how the rounds that built me did (grades, each with its evidence). A grade is earned by evidence named beside it, never by effort. A card is never edited once written; the next card says what changed.
 
+## 2026-12-11 · Build 1.2026.1211.1053 · Housekeeping 19
+
+**How I audited myself.** The owner left me to keep going while he helped his son move. I read the day's rounds, #122 to #149, against the checklist and against the owner's own corrections. Logs answered what I could not see: they showed three deploys that skipped the web page, and a deploy that failed on a duplicate display name.
+
+**How I cleaned myself.** One dead function went from the web page. Five BACKLOG items left or merged, and the queue's remaining work was rewritten to what is true now.
+
+**How efficient I am.** Code is 91,216 lines, about 1,200 heavier than Housekeeping 18. That weight bought a web interface with Cost, Queue and a dashboard; six tools, get_cost's growth, prices, queue and journal; and two tables. The web page also gave up its hand-drawn charts to Chart.js and gridstack.js.
+
+**What is wrong with me.**
+- The deploy decided the gateway was unchanged when only the page had changed, so three builds' work never reached Azure until the owner noticed.
+- I renamed an API instead of moving its path, which broke the gateway step and took Eve MCP down for a deploy.
+- A BACKLOG item was lost: I hid the output of the step that carried it over, then wrote in the changelog that it had been added.
+- The queue and journal tools write straight to Data Explorer, against the standard written today.
+- Two pushes shared one build number.
+
+**Grades since the last card.**
+- **#122 to #143, the web interface**: B. The owner liked the look and the pace, but three of these needed him to catch what I should have, the gateway lineage, the path and the stale page.
+- **#144 to #148, Queue and Journal**: B+. They were built and green in under an hour each. The writes bypass Event Hub, and nothing is in the Queue yet.
+- **#149, the Event Hub standard**: A. It was written the moment it was asked, with the exceptions named.
+
+**What changes because of them.** I check Logs after each push that touches the gateway, rather than waiting to be told. I never hide the output of a step that moves work between branches. A new table's writes start on Event Hub unless the report says why not.
+
 ## 2026-12-10 · Build 1.2026.1210.1710 · Housekeeping 18
 
 **How I audited myself.** The owner asked for the vestigial to go and for code metrics, then left me to it. I ran the checklist against today's rounds, #105 to #110. I scanned every declared name in the two products for one that nothing else names, and for one that only the tests name. I read the check's own log for warnings and the test count. What I could not run here, the build and a package audit, I say so below.

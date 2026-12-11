@@ -439,10 +439,6 @@ async function copyCost() {
   $("status").textContent = "Copied " + new Date().toLocaleTimeString();
 }
 
-function sum(days, field) {
-  return days.some(day => day[field] === null) ? null : days.reduce((total, day) => total + day[field], 0);
-}
-
 // The side bar's groups, in the order the work happens, as the desktop's are; a group shows only once one of its pages is on the web.
 const GROUPS = ["Prepare", "Test", "Manage"];
 const PAGES = [
