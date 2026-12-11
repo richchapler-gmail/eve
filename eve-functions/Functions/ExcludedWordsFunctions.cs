@@ -1,0 +1,35 @@
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Logging;
+using maas.Data;
+
+namespace maas.Functions;
+
+// get_excluded_words' and set_excluded_words' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the lexicons are.
+public sealed class ExcludedWordsFunctions
+{
+    private readonly ExcludedWords _words;
+    private readonly FunctionSettings _settings;
+    private readonly ILogger<ExcludedWordsFunctions> _log;
+
+    public ExcludedWordsFunctions(ExcludedWords words, FunctionSettings settings, ILogger<ExcludedWordsFunctions> log)
+    {
+        _words = words;
+        _settings = settings;
+        _log = log;
+    }
+
+    [Function(ExcludedWordsTable.GetFunctionName)]
+    public Task<IActionResult> GetAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ExcludedWordsTable.GetFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ExcludedWordsTable.GetFunctionName, _words.GetAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(ExcludedWordsTable.SetFunctionName)]
+    public Task<IActionResult> SetAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ExcludedWordsTable.SetFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ExcludedWordsTable.SetFunctionName, _words.SetAsync, context.CancellationToken, adminOnly: true);
+}

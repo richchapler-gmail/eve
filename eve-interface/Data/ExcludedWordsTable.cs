@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
@@ -15,6 +16,38 @@ public sealed record ProposedExclusion(string Word, string Because);
 // lexicons so a reload never touches them. eve-documentation/DECISIONS.md#decision-excluded-words-are-a-stop-list-found-as-they-come
 public static class ExcludedWordsTable
 {
+    public const string GetFunctionName = "get_excluded_words";
+    public const string SetFunctionName = "set_excluded_words";
+
+    // get_excluded_words' answer: the words that stand excluded, who and why, and the proposals not yet on the list.
+    public static JsonObject Answer(IReadOnlyList<ExcludedWord> standing, IReadOnlyList<ProposedExclusion> found)
+        => new()
+        {
+            ["excluded"] = new JsonArray(standing.Select(word => (JsonNode?)new JsonObject
+            {
+                ["word"] = word.Word, ["by"] = word.By, ["because"] = word.Because, ["at"] = word.At.ToUniversalTime().ToString("O"),
+            }).ToArray()),
+            ["proposed"] = new JsonArray(Remaining(standing, found).Select(proposal => (JsonNode?)new JsonObject
+            {
+                ["word"] = proposal.Word, ["because"] = proposal.Because,
+            }).ToArray()),
+        };
+
+    // set_excluded_words' rows: each word given, excluded or brought back, its reason the proposal's when one is not given; refused when no word is.
+    public static (IReadOnlyList<ExcludedWord>? Rows, string? Refusal) Change(JsonObject body, IReadOnlyList<ProposedExclusion> found, string by, DateTimeOffset now)
+    {
+        bool excluded = body["excluded"] is not JsonValue flag || !flag.TryGetValue(out bool given) || given;
+        string? because = body["because"] is JsonValue reason && reason.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
+        var words = (body["words"] as JsonArray ?? [])
+            .Select(word => word is JsonValue value && value.TryGetValue(out string? one) ? Key(one) : string.Empty)
+            .Where(word => word.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+        if (words.Length == 0)
+            return (null, "No word was given: words is a list of the words to exclude or bring back.");
+        var reasons = All(found).ToDictionary(proposal => Key(proposal.Word), proposal => proposal.Because, StringComparer.Ordinal);
+        return (words.Select(word => new ExcludedWord(word, excluded, by,
+            because ?? (excluded ? reasons.GetValueOrDefault(word, "found on Exclusions") : "brought back"), now)).ToArray(), null);
+    }
+
     // Kept lowercased, as Nodes keeps words, so "Aaaagh" and "aaaagh" are one exclusion.
     public static string Key(string word) => (word ?? string.Empty).Trim().ToLowerInvariant();
 

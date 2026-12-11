@@ -82,7 +82,10 @@
     "setQueueItemName": "set_queue_item",
     "journalSchemaName": "journalRequest",
     "readJournalName": "read_journal",
-    "writeJournalEntryName": "write_journal_entry"
+    "writeJournalEntryName": "write_journal_entry",
+    "excludedWordsSchemaName": "excludedWordsRequest",
+    "getExcludedWordsName": "get_excluded_words",
+    "setExcludedWordsName": "set_excluded_words"
   },
   "resources": [
     {
@@ -1622,6 +1625,138 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/schemas",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('excludedWordsSchemaName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('writeJournalEntryName'))]"
+      ],
+      "properties": {
+        "contentType": "application/vnd.oai.openapi.components+json",
+        "document": {
+          "components": {
+            "schemas": {
+              "GetExcludedWordsRequest": {
+                "type": "object",
+                "properties": {}
+              },
+              "SetExcludedWordsRequest": {
+                "type": "object",
+                "required": [
+                  "words"
+                ],
+                "properties": {
+                  "words": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The words to exclude, or to bring back when excluded is false."
+                  },
+                  "excluded": {
+                    "type": "boolean",
+                    "description": "True to keep the words out of the graph, false to bring them back; true when left out."
+                  },
+                  "because": {
+                    "type": "string",
+                    "description": "Why; a proposed word's own reason when left out."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getExcludedWordsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('excludedWordsSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('writeJournalEntryName'))]"
+      ],
+      "properties": {
+        "displayName": "get_excluded_words",
+        "description": "The words kept out of the graph, and those proposed.",
+        "method": "POST",
+        "urlTemplate": "/get_excluded_words/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('excludedWordsSchemaName')]",
+              "typeName": "GetExcludedWordsRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the excluded words and the proposals."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('setExcludedWordsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('excludedWordsSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getExcludedWordsName'))]"
+      ],
+      "properties": {
+        "displayName": "set_excluded_words",
+        "description": "Words excluded from the graph or brought back.",
+        "method": "POST",
+        "urlTemplate": "/set_excluded_words/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('excludedWordsSchemaName')]",
+              "typeName": "SetExcludedWordsRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output says whether it saved and gives the list as it now stands."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getExcludedWordsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('writeJournalEntryName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getExcludedWordsName'))]"
+      ],
+      "properties": {
+        "displayName": "get_excluded_words",
+        "description": "The words kept out of Eve's graph whatever the lexicons call them, who excluded each and why, and the words the lexicons propose that are not on the list yet. Only an admin may call it. Call it when the person asks which words are excluded or proposed.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getExcludedWordsName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('setExcludedWordsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getExcludedWordsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setExcludedWordsName'))]"
+      ],
+      "properties": {
+        "displayName": "set_excluded_words",
+        "description": "Excludes words from Eve's graph, or brings them back with excluded false; each is a new row, so the latest stands. Only an admin may call it. Call it when the person asks to exclude a word or bring one back.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setExcludedWordsName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
@@ -1642,7 +1777,9 @@
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getQueueItemsName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setQueueItemName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('readJournalName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('writeJournalEntryName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('writeJournalEntryName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getExcludedWordsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setExcludedWordsName'))]"
       ],
       "properties": {
         "format": "rawxml",
