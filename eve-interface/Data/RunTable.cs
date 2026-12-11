@@ -581,6 +581,34 @@ public static class RunReview
         return answer.StrictPassed is null ? line : $"{line} · MaaS's strict judge: {Outcome(answer.StrictPassed)}";
     }
 
+    // A run's results as read_run says them: each memory's score, then each question, what was expected and each answer's verdict with the
+    // judges' lines, so a chat sees what the desktop's Run page shows without the packed prompts.
+    public static string ResultText(IReadOnlyList<RunQuestion> questions)
+    {
+        ArgumentNullException.ThrowIfNull(questions);
+        if (questions.Count == 0)
+            return "No question has been asked yet.";
+        var text = new StringBuilder();
+        foreach (var memory in questions.SelectMany(question => question.Answers).GroupBy(answer => answer.MemoryLabel, StringComparer.Ordinal))
+            text.Append(memory.Key).Append(": ").AppendLine(Tally(memory));
+        foreach (var question in questions)
+        {
+            text.AppendLine()
+                .Append("Question ").Append(question.Number.ToString(CultureInfo.InvariantCulture))
+                .Append(question.QuestionId.Length > 0 ? $" ({question.QuestionId})" : string.Empty).Append(": ").AppendLine(question.Prompt.Trim())
+                .Append("Expected: ").AppendLine(question.ExpectedAnswer.Trim());
+            foreach (var answer in question.Answers)
+            {
+                text.Append("Response (").Append(answer.MemoryLabel).Append("): ").AppendLine(MarkdownPlainText.Strip(answer.Response).Trim())
+                    .AppendLine(Verdict(answer.MemoryLabel, answer.BenchmarkPassed, answer.Composite, answer.Judgment))
+                    .AppendLine(Judges(answer));
+                if (answer.JudgmentDetail.Length > 0)
+                    text.AppendLine(answer.JudgmentDetail.Trim());
+            }
+        }
+        return text.ToString().TrimEnd();
+    }
+
     // "Persistent · missed", beside the average under the criteria; with the judge's own line while there is no score to average.
     public static string Verdict(string memory, bool? benchmarkPassed, int? composite, string judgment)
         => composite is null && !string.IsNullOrEmpty(judgment) ? $"{memory} · {Outcome(benchmarkPassed)} · {judgment}" : $"{memory} · {Outcome(benchmarkPassed)}";

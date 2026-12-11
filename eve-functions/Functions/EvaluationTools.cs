@@ -77,6 +77,23 @@ public sealed class EvaluationTools
         var pasted = EvaluationJson.ReadPasted(Text(body, "evaluation"));
         if (pasted.Evaluation is not { } evaluation)
             return $"Not saved: {pasted.Problem}";
+        // A benchmark named with no questions draws them at random from the set's staged questions, one for a Smoke Test and five for a Mega.
+        if (evaluation.Benchmark is { QuestionIds.Count: 0, Flavor.Length: > 0 } benchmark)
+        {
+            int count = benchmark.Size == LongMemEvalSize.MegaSmokeTest ? LongMemEvalSizes.MegaSmokeTestQuestions : 1;
+            var drawn = await _query(LongMemEvalPublication.RandomQuestionsQuery(benchmark.Flavor, count, includeContested: benchmark.IncludeContested == true, readyOnly: true), cancellationToken).ConfigureAwait(false);
+            var ids = drawn.Select(row => row.Text("QuestionId") ?? string.Empty).Where(questionId => questionId.Length > 0).ToArray();
+            if (ids.Length == 0)
+                return $"Not saved: {benchmark.Flavor} has no staged question to draw; stage_benchmark it first.";
+            evaluation = evaluation with
+            {
+                Benchmark = benchmark with
+                {
+                    QuestionIds = ids,
+                    Revision = benchmark.Revision.Length > 0 ? benchmark.Revision : drawn.Select(row => row.Text("Revision") ?? string.Empty).FirstOrDefault(revision => revision.Length > 0) ?? string.Empty
+                }
+            };
+        }
         var problems = EvaluationValidation.Problems(evaluation, _catalog.Families.ToArray());
         if (problems.Count > 0)
             return "Not saved: " + string.Join(" ", problems);
@@ -152,7 +169,8 @@ public sealed class EvaluationTools
             : null;
     }
 
-    // MCP tool: one run's trials, each with its status, memory, model and how it ended; with no run named, the newest runs of every evaluation.
+    // MCP tool: one run's trials, each with its status, memory, model and how it ended, then each memory's score and every question's verdicts;
+    // with no run named, the newest runs of every evaluation.
     public async Task<JsonNode?> ReadAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Text(body, "runId") is not { } runId)
@@ -164,7 +182,10 @@ public sealed class EvaluationTools
         if (trials.Count == 0)
             return $"No trials belong to run {runId} yet.";
         int ended = trials.Count(trial => trial.EndedAt is not null);
-        return $"Run {runId}: {ended} of {trials.Count} trials ended\n" + string.Join("\n", trials.Select(TrialLine));
+        string status = $"Run {runId}: {ended} of {trials.Count} trials ended\n" + string.Join("\n", trials.Select(TrialLine));
+        var steps = TrialTable.ReadSteps(await _query(TrialTable.StepsForTrialsQuery(trials.Select(trial => trial.TrialId)), cancellationToken).ConfigureAwait(false));
+        var run = RunTable.Group(trials, DateTimeOffset.UtcNow).FirstOrDefault();
+        return run is null ? status : status + "\n\n" + RunReview.ResultText(RunTable.Questions(run, steps));
     }
 
     public static string RunLine(RunRow run)
