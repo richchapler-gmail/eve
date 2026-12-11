@@ -65,11 +65,13 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
 
     private readonly Func<string, TokenCredential> _credentialFactory;
     private readonly Func<string?> _signedInObjectId;
+    private readonly Func<string?> _build;
 
-    public DeployApiManagementMcpServer(Func<string, TokenCredential> credentialFactory, Func<string?>? signedInObjectId = null)
+    public DeployApiManagementMcpServer(Func<string, TokenCredential> credentialFactory, Func<string?>? signedInObjectId = null, Func<string?>? build = null)
     {
         _credentialFactory = credentialFactory;
         _signedInObjectId = signedInObjectId ?? (() => null);
+        _build = build ?? (() => null);
     }
 
     // The admins list starts as whoever deploys it first; a named value cannot be empty, so no one is "none".
@@ -95,7 +97,13 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // What the gateway asks Entra for on Claude's behalf, under Eve MCP's address, since the registration exposes that address.
     public static string SignInScope(DeployContext context) => $"{Endpoint(context)}/{maas.Providers.FunctionAppRoutes.UserScopeName}";
 
-    public static Dictionary<string, string> TemplateParameters(DeployContext context, string functionAppHost, string clientId, string usersGroupId) => new()
+    // What the step publishes, its template and every policy it hands the template, so a change to the web interface's page or the sign-in redeploys
+    // it, as a change to this file alone did before; the host and ids are placeholders, being Azure's, not the source's.
+    public string? Publishes(DeployContext context)
+        => ArmTemplateDeployment.ReadEmbedded(TemplateResource) + "\n"
+            + string.Join("\n", TemplateParameters(context, "host", Guid.Empty.ToString(), Guid.Empty.ToString()).OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + "=" + pair.Value));
+
+    public static Dictionary<string, string> TemplateParameters(DeployContext context, string functionAppHost, string clientId, string usersGroupId, string build = "") => new()
     {
         ["serviceName"] = DeployAzureApiManagement.ServiceName(context),
         ["namePrefix"] = context.PermanentPrefix,
@@ -108,7 +116,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         ["oauthAuthorizePolicy"] = EveOAuth.AuthorizePolicy(context, clientId),
         ["oauthCallbackPolicy"] = EveOAuth.CallbackPolicy(context, clientId, usersGroupId),
         ["oauthTokenPolicy"] = EveOAuth.TokenPolicy(context, usersGroupId),
-        ["webInterfacePagePolicy"] = WebInterface.PagePolicy(context)
+        ["webInterfacePagePolicy"] = WebInterface.PagePolicy(context, build)
     };
 
     // Checks the token the MCP server forwarded, names its person to the function app and calls as the gateway; a call with no valid token, such as one straight to /functions, is refused here.
@@ -327,7 +335,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             await EnsureNamedValueAsync(http, context, EveOAuth.AdminsName(context), () => FirstAdmins(_signedInObjectId()), secret: false, log, cancellationToken);
 
             log.Detail($"{RestApiName(context)} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, host, clientId, usersGroupId));
+            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, host, clientId, usersGroupId, _build() ?? ""));
             await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
 
             string summary = $"{Endpoint(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)}, signed in by {EveOAuth.Issuer(context)} through Entra for {EveOAuth.AccessTokenDays} days; Claude's connector needs no Client ID";
