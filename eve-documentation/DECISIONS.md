@@ -226,6 +226,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [platform-only-one-content-dialog-at-a-time](#platform-only-one-content-dialog-at-a-time)
 - [platform-a-materialized-view-holds-its-source-until-it-catches-up](#platform-a-materialized-view-holds-its-source-until-it-catches-up)
 - [platform-each-model-turns-thinking-off-its-own-way](#platform-each-model-turns-thinking-off-its-own-way)
+- [platform-an-api-management-api-display-name-is-unique-in-its-service](#platform-an-api-management-api-display-name-is-unique-in-its-service)
 
 ## Incidents
 
@@ -4456,7 +4457,7 @@ What breaks if undone: a step started inside a call is cut off at 230 seconds; w
 
 ## decision-a-web-interface-reads-eve-through-mcp-alone
 
-A page served from Azure for the owner, the web interface, calls eve's MCP tools through the gateway, signed in as any chat is, and never Data Explorer, a function's route or a storage account directly. What a page needs that no tool gives is a tool first, built so a chat can ask it too: get_cost, the first, answers each UTC day's Claude and Azure cost, the month to date and the projected month as numbers, from the same CostAnalysis the desktop's Costs page uses, so the page, a chat and the desktop cannot disagree. A figure the data cannot reach is null, never zero. The function app holds no deploy manifest, so get_cost gives Azure as billed, not split by channel as the desktop does. Version zero of the console is one page the gateway serves itself under {prefix}-console, so it shares an origin with the gateway's sign-in and Eve MCP: no host, no CORS and no new resource. It signs in by the same OAuth flow as Claude's connector, the gateway letting its address through as a redirect beside Claude's, and keeps its token in the browser's session storage, gone when the tab closes.
+A page served from Azure for the owner, the web interface, calls eve's MCP tools through the gateway, signed in as any chat is, and never Data Explorer, a function's route or a storage account directly. What a page needs that no tool gives is a tool first, built so a chat can ask it too: get_cost, the first, answers each UTC day's Claude and Azure cost, the month to date and the projected month as numbers, from the same CostAnalysis the desktop's Costs page uses, so the page, a chat and the desktop cannot disagree. A figure the data cannot reach is null, never zero. The function app holds no deploy manifest, so get_cost gives Azure as billed, not split by channel as the desktop does. Version zero of the console is one page the gateway serves itself under the prefix alone, so it shares an origin with the gateway's sign-in and Eve MCP: no host, no CORS and no new resource. It signs in by the same OAuth flow as Claude's connector, the gateway letting its address through as a redirect beside Claude's, and keeps its token in the browser's session storage, gone when the tab closes.
 
 **Breaks if undone.** A page that queries Data Explorer itself needs its own sign-in, its own rules and its own copy of every query, and its numbers drift from what a chat is told.
 
@@ -4531,3 +4532,9 @@ Graph's `auditLogs/signIns` can take a minute and more to answer one filtered ro
 ## decision-every-action-and-every-function-answer-is-a-logs-row
 
 What a person does and what the function app answers are read in Logs, not only on the screen. Every action begun on the footer writes a row of type windows when it starts, ends with its time, and fails with its reason, and every function invoke that answers writes a row of type function with its milliseconds, beside the failures and refusals that were already rows. Two things are left out on purpose: a page's reads, whose failures are logged where they are described, since Logs' own auto refresh would otherwise write a row every fifteen seconds; and read_logs, since reading Logs would otherwise write to them on every read. Taking either exclusion away floods Logs with rows about reading Logs.
+
+## platform-an-api-management-api-display-name-is-unique-in-its-service
+
+API Management refuses a second API whose display name another API in the same service already holds ("API with specified name ... already exists"), and its MCP server's ARM deployment fails whole when it does. Renaming an API's resource name in the template is therefore not a move: it adds a second API beside the first, since a deployment only adds, and the display name collides. To move an API to another address, change its path, a property, and keep its resource name, as WebInterface.Path does; to retire the old one, delete it by hand.
+
+**Breaks if undone.** A template that renames an API's resource fails the API Management MCP Server step on its next Deploy All, as 1.2026.1211.651 did.
