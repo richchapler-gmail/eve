@@ -38,7 +38,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // eve's benchmark tools, an admin's alone as the lexicon tools are, in the order a set is loaded: download, import, stage.
     public static IReadOnlyList<string> BenchmarkToolNames { get; } = [maas.Data.BenchmarkFiles.DownloadFunctionName, maas.Data.BenchmarkFiles.ImportFunctionName, maas.Data.BenchmarkFiles.StageFunctionName];
 
-    // What eve has cost, for a chat and the web console alike, an admin's alone.
+    // What eve has cost, for a chat and the web interface alike, an admin's alone.
     public const string GetCostToolName = maas.Data.CostAnswer.FunctionName;
 
     public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName];
@@ -108,7 +108,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         ["oauthAuthorizePolicy"] = EveOAuth.AuthorizePolicy(context, clientId),
         ["oauthCallbackPolicy"] = EveOAuth.CallbackPolicy(context, clientId, usersGroupId),
         ["oauthTokenPolicy"] = EveOAuth.TokenPolicy(context, usersGroupId),
-        ["consolePagePolicy"] = EveConsole.PagePolicy(context)
+        ["webInterfacePagePolicy"] = WebInterface.PagePolicy(context)
     };
 
     // Checks the token the MCP server forwarded, names its person to the function app and calls as the gateway; a call with no valid token, such as one straight to /functions, is refused here.

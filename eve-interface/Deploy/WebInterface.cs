@@ -3,12 +3,12 @@ using System.Security;
 
 namespace maas.Deploy;
 
-// The web console, version zero: one page the gateway serves itself under {prefix}-console, so it shares an origin with the gateway's sign-in
+// The web interface, version zero: one page the gateway serves itself under {prefix}-web-interface, so it shares an origin with the gateway's sign-in
 // and Eve MCP and needs no host, no CORS and no new resource. It signs in through the gateway's own OAuth, as Claude's connector does, and
-// reads eve through her MCP tools alone, get_cost first. eve-documentation/DECISIONS.md#decision-a-web-console-reads-eve-through-mcp-alone
-public static class EveConsole
+// reads eve through her MCP tools alone, get_cost first. eve-documentation/DECISIONS.md#decision-a-web-interface-reads-eve-through-mcp-alone
+public static class WebInterface
 {
-    public static string ApiName(DeployContext context) => $"{context.PermanentPrefix}-console";
+    public static string ApiName(DeployContext context) => $"{context.PermanentPrefix}-web-interface";
 
     // Where the page is served and where the sign-in returns to; the gateway's authorize step lets this address through beside Claude's.
     public static string Url(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{ApiName(context)}/";
@@ -28,7 +28,7 @@ public static class EveConsole
             .Replace("__MCP__", mcp, StringComparison.Ordinal)
             .Replace("__HOME__", home, StringComparison.Ordinal);
         if (page.Contains("{{", StringComparison.Ordinal) || page.Contains("@(", StringComparison.Ordinal) || page.Contains("@{", StringComparison.Ordinal))
-            throw new InvalidOperationException("The console page holds text the gateway's policy would read as a named value or an expression.");
+            throw new InvalidOperationException("The web interface page holds text the gateway's policy would read as a named value or an expression.");
         return page;
     }
 
@@ -38,7 +38,7 @@ public static class EveConsole
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MaaS console</title>
+<title>MaaS Web Interface</title>
 <style>
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #0f1b2d; color: #e8eef6; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid #23344d; }
@@ -106,13 +106,13 @@ async function signIn() {
   sessionStorage.setItem("verifier", verifier);
   sessionStorage.setItem("state", state);
   const challenge = base64Url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  const query = new URLSearchParams({ response_type: "code", client_id: "maas-console", redirect_uri: HOME, code_challenge: challenge, code_challenge_method: "S256", state: state });
+  const query = new URLSearchParams({ response_type: "code", client_id: "maas-web-interface", redirect_uri: HOME, code_challenge: challenge, code_challenge_method: "S256", state: state });
   location.href = OAUTH + "/authorize?" + query.toString();
 }
 
 async function finishSignIn(params) {
   if (params.get("state") !== sessionStorage.getItem("state")) throw new Error("The sign-in came back with a state this page did not send.");
-  const form = new URLSearchParams({ grant_type: "authorization_code", code: params.get("code"), code_verifier: sessionStorage.getItem("verifier") || "", redirect_uri: HOME, client_id: "maas-console" });
+  const form = new URLSearchParams({ grant_type: "authorization_code", code: params.get("code"), code_verifier: sessionStorage.getItem("verifier") || "", redirect_uri: HOME, client_id: "maas-web-interface" });
   const response = await fetch(OAUTH + "/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form.toString() });
   const answer = await response.json();
   if (!answer.access_token) throw new Error("The gateway gave no token: " + (answer.error || response.status));
@@ -148,7 +148,7 @@ async function rpc(method, params, id) {
 
 async function callTool(name, args) {
   if (!session) {
-    await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "maas-console", version: "0" } }, 1);
+    await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "maas-web-interface", version: "0" } }, 1);
     await rpc("notifications/initialized", {}, null);
   }
   const result = await rpc("tools/call", { name: name, arguments: args }, Date.now());

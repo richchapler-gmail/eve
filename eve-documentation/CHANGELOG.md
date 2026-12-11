@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.632 · Web Interface, not Console
+
+The owner's word: the page the gateway serves is the Web Interface, so EveConsole is now WebInterface, its path {prefix}-web-interface, its title MaaS Web Interface, and the header link "· Web Interface"; DECISIONS, BACKLOG and the standard in CLAUDE.md say web interface. Found by the owner: the link from 1.2026.1211.621 opened eveapimanagement, because it was addressed when the header was drawn, before the deploy settings were read, so the prefix was still the default; it is now addressed when pressed. The page itself waits on a Deploy All, none having run since 09:58 UTC. BACKLOG gains a Backlog page on the web interface, to talk through. Not built here; tests unchanged at 3,072.
+Substrate: Azure unchanged, Data Explorer unchanged, code about the same, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.626 · BACKLOG: one screen of eve over many evaluations
 
 BACKLOG gains one screen that gathers every evaluation's scores, by benchmark, model and build, read through an MCP tool. Two items leave as done: Benchmarks showing status without loading, done in 1.2026.1211.546, and get_cost as an MCP tool, done in 1.2026.1211.554. Tests unchanged at 3,072.

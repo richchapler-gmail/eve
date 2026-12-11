@@ -709,7 +709,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string[] signIn =
         [
             EveOAuth.MetadataPolicy(context), EveOAuth.RegisterPolicy(context), EveOAuth.AuthorizePolicy(context, clientId),
-            EveOAuth.CallbackPolicy(context, clientId, UsersGroupId), EveOAuth.TokenPolicy(context, UsersGroupId), EveConsole.PagePolicy(context)
+            EveOAuth.CallbackPolicy(context, clientId, UsersGroupId), EveOAuth.TokenPolicy(context, UsersGroupId), WebInterface.PagePolicy(context)
         ];
         foreach (string policy in new[] { rest, server, metadata }.Concat(signIn))
             System.Xml.Linq.XDocument.Parse(policy);
@@ -742,7 +742,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             new[] { maas.Functions.LoadLexicon.DownloadFunctionName, maas.Functions.LoadLexicon.StageFunctionName, maas.Functions.LoadLexicon.ImportFunctionName },
             DeployApiManagementMcpServer.ToolNames.Where(name => DeployApiManagementMcpServer.LexiconToolNames.Contains(name)));
 
-    // get_cost is offered on MCP under the name of the function behind it, for a chat and the web console alike.
+    // get_cost is offered on MCP under the name of the function behind it, for a chat and the web interface alike.
     [Fact]
     public void GetCostIsOfferedUnderItsFunctionsName()
         => Assert.Contains(CostAnswer.FunctionName, DeployApiManagementMcpServer.ToolNames);
@@ -831,19 +831,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(EveOAuth.CallbackUrl(context), System.Net.WebUtility.HtmlDecode(EveOAuth.AuthorizePolicy(context, "00000000-0000-0000-0000-000000000001")).Replace("%3A", ":").Replace("%2F", "/"), StringComparison.Ordinal);
     }
 
-    // The web console is served by the gateway under its own path, the sign-in may return to it beside Claude's callbacks and nowhere else, and
+    // The web interface is served by the gateway under its own path, the sign-in may return to it beside Claude's callbacks and nowhere else, and
     // the page it serves carries the deployment's sign-in and Eve MCP addresses, whole, through the policy's XML.
     [Fact]
-    public void TheWebConsoleIsServedByTheGatewayAndSignsInThroughIt()
+    public void TheWebInterfaceIsServedByTheGatewayAndSignsInThroughIt()
     {
         var context = DeployContexts.Create();
 
-        Assert.Equal(DeployAzureApiManagement.GatewayUrl(context) + "/eve-console/", EveConsole.Url(context));
-        Assert.Equal([.. ApplicationApiExposure.ClaudeConnectorRedirectUris, EveConsole.Url(context)], EveOAuth.RedirectUris(context));
-        string page = System.Xml.Linq.XDocument.Parse(EveConsole.PagePolicy(context)).Descendants("set-body").Single().Value;
+        Assert.Equal(DeployAzureApiManagement.GatewayUrl(context) + "/eve-web-interface/", WebInterface.Url(context));
+        Assert.Equal([.. ApplicationApiExposure.ClaudeConnectorRedirectUris, WebInterface.Url(context)], EveOAuth.RedirectUris(context));
+        string page = System.Xml.Linq.XDocument.Parse(WebInterface.PagePolicy(context)).Descendants("set-body").Single().Value;
         Assert.Contains($"const MCP = \"{DeployApiManagementMcpServer.Endpoint(context)}\";", page, StringComparison.Ordinal);
         Assert.Contains($"const OAUTH = \"{EveOAuth.Issuer(context)}\";", page, StringComparison.Ordinal);
-        Assert.Throws<InvalidOperationException>(() => EveConsole.Page("https://gateway/{{secret}}", "m", "h"));
+        Assert.Throws<InvalidOperationException>(() => WebInterface.Page("https://gateway/{{secret}}", "m", "h"));
     }
 
     // Claude's custom connector is pointed at the gateway, the server's path and the streamable HTTP endpoint.

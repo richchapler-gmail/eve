@@ -14,7 +14,7 @@ namespace maas.Functions;
 
 // MCP tool: what eve has cost, each UTC day's Claude and Azure apart and together, and the month to date with its projection, as numbers a
 // chat can say and a page can draw, priced by the same CostAnalysis the desktop's Costs page uses. A figure the data cannot reach is null,
-// never zero. eve-documentation/DECISIONS.md#decision-a-web-console-reads-eve-through-mcp-alone
+// never zero. eve-documentation/DECISIONS.md#decision-a-web-interface-reads-eve-through-mcp-alone
 public sealed class GetCost
 {
     public const string FunctionName = CostAnswer.FunctionName;

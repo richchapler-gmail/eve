@@ -31,7 +31,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp](#decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp)
 - [decision-charts-are-drawn-in-the-app-not-in-grafana](#decision-charts-are-drawn-in-the-app-not-in-grafana)
 - [decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes](#decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes)
-- [decision-a-web-console-reads-eve-through-mcp-alone](#decision-a-web-console-reads-eve-through-mcp-alone)
+- [decision-a-web-interface-reads-eve-through-mcp-alone](#decision-a-web-interface-reads-eve-through-mcp-alone)
 - [decision-eve-runs-evaluations-over-mcp](#decision-eve-runs-evaluations-over-mcp)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
@@ -4454,9 +4454,9 @@ A Wiktionary download is about 3 GB and its conversion runs far past the 230 sec
 
 What breaks if undone: a step started inside a call is cut off at 230 seconds; with fromEnd, the first job ever sent is skipped, and so is any sent while run_lexicon_job has no checkpoint yet.
 
-## decision-a-web-console-reads-eve-through-mcp-alone
+## decision-a-web-interface-reads-eve-through-mcp-alone
 
-A page served from Azure for the owner, the web console, calls eve's MCP tools through the gateway, signed in as any chat is, and never Data Explorer, a function's route or a storage account directly. What a page needs that no tool gives is a tool first, built so a chat can ask it too: get_cost, the first, answers each UTC day's Claude and Azure cost, the month to date and the projected month as numbers, from the same CostAnalysis the desktop's Costs page uses, so the page, a chat and the desktop cannot disagree. A figure the data cannot reach is null, never zero. The function app holds no deploy manifest, so get_cost gives Azure as billed, not split by channel as the desktop does. Version zero of the console is one page the gateway serves itself under {prefix}-console, so it shares an origin with the gateway's sign-in and Eve MCP: no host, no CORS and no new resource. It signs in by the same OAuth flow as Claude's connector, the gateway letting its address through as a redirect beside Claude's, and keeps its token in the browser's session storage, gone when the tab closes.
+A page served from Azure for the owner, the web interface, calls eve's MCP tools through the gateway, signed in as any chat is, and never Data Explorer, a function's route or a storage account directly. What a page needs that no tool gives is a tool first, built so a chat can ask it too: get_cost, the first, answers each UTC day's Claude and Azure cost, the month to date and the projected month as numbers, from the same CostAnalysis the desktop's Costs page uses, so the page, a chat and the desktop cannot disagree. A figure the data cannot reach is null, never zero. The function app holds no deploy manifest, so get_cost gives Azure as billed, not split by channel as the desktop does. Version zero of the console is one page the gateway serves itself under {prefix}-console, so it shares an origin with the gateway's sign-in and Eve MCP: no host, no CORS and no new resource. It signs in by the same OAuth flow as Claude's connector, the gateway letting its address through as a redirect beside Claude's, and keeps its token in the browser's session storage, gone when the tab closes.
 
 **Breaks if undone.** A page that queries Data Explorer itself needs its own sign-in, its own rules and its own copy of every query, and its numbers drift from what a chat is told.
 
