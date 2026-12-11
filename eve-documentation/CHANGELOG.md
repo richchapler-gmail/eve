@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1625 · The Queue says Position, and nests
+
+At the owner's word, the Queue's column is Position, not Place, and set_queue_item's and get_queue_items' descriptions say position too. A defect found in his screenshot is fixed: the Queue page listed every item flat by position, so a parent's children were scattered among other items. Each item now sits under its parent, indented, a top item in bold. ▲ and ▼ move an item among its siblings only, and Add puts a new item after every other. Not run here; tests unchanged at 3,104.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1558 · Metadata's Words and Locations on the web interface
 
 ⚠️ Big change: two new functions and MCP tools, the family 1.2026.1211.1550 began. get_words answers a page of fifty of the four lexicons' words, as the desktop's Words reads them: what each lexicon gives a word, every part any gives it, and how many turns made it part of the graph. It is searched, sorted and narrowed by part and lexicon, and a part it does not offer is dropped, never written into the query. get_places answers every place GeoNames holds, continents holding countries holding regions, beside how many names it holds of each level. Both are an admin's alone. Metadata on the web interface now has the desktop's three tabs. Words pages in Data Explorer with Previous and Next, its search, part and lexicon at the bar's right. Locations' places expand and collapse beside a chart of names by level. The metadata schema is renamed from the excluded words' to metadataRequest. BACKLOG gains the owner's aim to be off the desktop by the end of the weekend. Tests 3,100 to 3,104.

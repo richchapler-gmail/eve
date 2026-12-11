@@ -1330,7 +1330,7 @@
                   },
                   "priority": {
                     "type": "number",
-                    "description": "Its place, lowest first; a new item goes last when left out."
+                    "description": "Its position, lowest first; a new item goes last when left out."
                   },
                   "status": {
                     "type": "string",
@@ -1445,7 +1445,7 @@
       ],
       "properties": {
         "displayName": "get_queue_items",
-        "description": "The queue of eve's work and the owner's: each item, its title, description, tab, place, status and what it waits on, most important first, or one item's whole history of changes. Only an admin may call it. Call it when the person asks what is in the queue or backlog, what is next, or what waits on them, or a page draws the queue.",
+        "description": "The queue of eve's work and the owner's: each item, its title, description, tab, position, status and what it waits on, most important first, or one item's whole history of changes. Only an admin may call it. Call it when the person asks what is in the queue or backlog, what is next, or what waits on them, or a page draws the queue.",
         "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getQueueItemsName'))]"
       }
     },
