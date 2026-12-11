@@ -107,7 +107,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         ["oauthRegisterPolicy"] = EveOAuth.RegisterPolicy(context),
         ["oauthAuthorizePolicy"] = EveOAuth.AuthorizePolicy(context, clientId),
         ["oauthCallbackPolicy"] = EveOAuth.CallbackPolicy(context, clientId, usersGroupId),
-        ["oauthTokenPolicy"] = EveOAuth.TokenPolicy(context, usersGroupId)
+        ["oauthTokenPolicy"] = EveOAuth.TokenPolicy(context, usersGroupId),
+        ["consolePagePolicy"] = EveConsole.PagePolicy(context)
     };
 
     // Checks the token the MCP server forwarded, names its person to the function app and calls as the gateway; a call with no valid token, such as one straight to /functions, is refused here.
