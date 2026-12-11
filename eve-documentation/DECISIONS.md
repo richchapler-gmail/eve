@@ -34,6 +34,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-web-interface-reads-eve-through-mcp-alone](#decision-a-web-interface-reads-eve-through-mcp-alone)
 - [decision-the-web-interface-has-one-look-every-page-takes](#decision-the-web-interface-has-one-look-every-page-takes)
 - [decision-the-queue-is-a-table-of-items-each-kept-whole](#decision-the-queue-is-a-table-of-items-each-kept-whole)
+- [decision-eve-is-kept-hybrid-never-in-one-place](#decision-eve-is-kept-hybrid-never-in-one-place)
 - [decision-eve-runs-evaluations-over-mcp](#decision-eve-runs-evaluations-over-mcp)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
@@ -4560,6 +4561,12 @@ Colours and inks are CSS variables at the top of the style. A date chart shows t
 
 ## decision-the-queue-is-a-table-of-items-each-kept-whole
 
-eve's work and the owner's live in one table, QueueItems, not in files kept in the repository, so nothing waits on a commit reaching main to be kept. Each item is one definite thing, a task, an idea or a photo to review, with one id for life. Each change is a new row for that id, never an update, so the item is its latest row and its rows are its whole history of ideas. An item belongs to a queue, eve's or the owner's, and a tab, Backlog, Evaluations or Inbox. It has a place, lowest first, and a status, Open, Waiting, Done or Dropped, with what it waits on. A recurring item says when it comes back. get_queue_items and set_queue_item are the only way in, an admin's alone, so a chat, the web interface and eve's own work read and change one queue.
+eve's work and the owner's live in one table, QueueItems, not in files kept in the repository, so nothing waits on a commit reaching main to be kept. Each item is one definite thing, a task, an idea or a photo to review, with one id for life. Each change is a new row for that id, never an update, so the item is its latest row and its rows are its whole history of ideas. An item belongs to a queue: maas, the system's build work; eve, eve's own intentions beside her journal; or owner, the owner's. It also belongs to a tab, Backlog, Evaluations or Inbox. An item may sit inside another to any depth, by ParentId, and wait on any others, across branches, by WaitsOn, so the queue is a graph of items and not a list. It has a place, lowest first, and a status, Open, Waiting, Done or Dropped, with what it waits on. A recurring item says when it comes back. get_queue_items and set_queue_item are the only way in, an admin's alone, so a chat, the web interface and eve's own work read and change one queue.
 
 **Breaks if undone.** A queue kept in a file is lost when a commit does not reach main, as an item was on 2026-12-11. An update in place loses how an idea changed.
+
+## decision-eve-is-kept-hybrid-never-in-one-place
+
+eve and what she keeps are never held only on premises and never only in a cloud, and never only in a tenant the owner reaches through an employer, since that tenant and everything backed up inside it are gone the day the account is. The Azure deployment is one copy. A copy on hardware the owner runs, and another in a cloud account he pays for himself, are the others. Every backup is planned against all three.
+
+**Breaks if undone.** A backup kept in the same tenant as what it backs up is lost with the account it was meant to outlive.
