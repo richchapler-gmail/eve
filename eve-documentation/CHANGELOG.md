@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1716 · Deploy Pending waits one minute, as asked
+
+Follows 1.2026.1211.1711, which gave DEPLOY PENDING a five-minute countdown. BACKLOG held the owner's own words of 2026-12-10, "deploy should be on a one-minute timer as well", so the wait is the update's one minute. That BACKLOG item leaves. Tests unchanged at 3,106.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1711 · Deploy Pending counts down
 
 At the owner's ask, "no timer on deploy still?". The yellow bar's DEPLOY PENDING now counts down as UPDATES AVAILABLE does, "Build x: deploying in 4:59", then deploys on its own. A run in progress holds it. The wait is five minutes, not the update's one, so a step that keeps failing is tried again every few minutes rather than every minute. Deploy Now still starts it at once. Tests 3,104 to 3,106.

@@ -98,8 +98,8 @@ public sealed partial class MainWindow
     // The titles of the rounds the offered build brings, newest first, read with each look.
     private IReadOnlyList<string> _offerTitles = [];
 
-    // A newer build installs a minute after it is offered unless Update Later is pressed, and a deploy Azure has not taken runs five minutes after
-    // it is pending; a run in progress holds either until the run ends.
+    // A newer build installs a minute after it is offered unless Update Later is pressed, and a deploy Azure has not taken runs a minute after it
+    // is pending; a run in progress holds either until the run ends.
     private void CountDownToUpdate(PendingWork work)
     {
         bool counting = (work.Kind == PendingKind.Update && _updatePutOff != work.Message) || work.Kind == PendingKind.Deploy;
