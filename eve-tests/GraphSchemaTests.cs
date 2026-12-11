@@ -297,6 +297,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Equal(("q-1", "Kept", "its words"), (item.ItemId, item.Title, item.Description));
     }
 
+    // A list moved in at once keeps its shape: a child names its parent by the key the parent gave itself, and one bad item adds nothing.
+    [Fact]
+    public void ManyItemsAddedAtOnceKeepTheirNestingOrNoneAreAdded()
+    {
+        int next = 0;
+        string NewId() => "q-" + next++;
+        var nested = System.Text.Json.Nodes.JsonNode.Parse("""[{"key":"a","title":"A section"},{"parentKey":"a","title":"A task in it"}]""")!.AsArray();
+        var broken = System.Text.Json.Nodes.JsonNode.Parse("""[{"title":"Fine"},{"parentKey":"nowhere","title":"Lost"}]""")!.AsArray();
+
+        var (items, _) = QueueTable.AddMany(nested, "eve", DateTimeOffset.UnixEpoch, NewId);
+        var (none, refusal) = QueueTable.AddMany(broken, "eve", DateTimeOffset.UnixEpoch, NewId);
+
+        Assert.Equal(items![0].ItemId, items[1].ParentId);
+        Assert.Null(none);
+        Assert.Contains("nowhere", refusal);
+    }
+
     // A record routed from the Event Hub carries its table's columns by name and in order, since its fnRoute function reads each column by name.
     [Theory]
     [InlineData(typeof(TurnConfigurationCapture), EveTables.TurnConfigurations, "a turn's configuration")]
