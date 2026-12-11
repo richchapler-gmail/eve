@@ -74,11 +74,10 @@ public static class WebInterface
 </style>
 </head>
 <body>
-<header><h1>MaaS</h1><button id="signOut" class="link" hidden>Sign Out</button></header>
+<header><h1>MaaS</h1><div><button id="signIn" class="link" hidden>Sign In</button><button id="signOut" class="link" hidden>Sign Out</button></div></header>
 <main>
   <div id="signedOut" hidden>
-    <p>Sign in with your Microsoft Entra account.</p>
-    <button id="signIn">Sign in</button>
+    <p>Sign in with your Microsoft Entra account, from the upper right.</p>
   </div>
   <div id="signedIn" class="shell" hidden>
     <nav id="nav"></nav>
@@ -263,6 +262,7 @@ function show() {
   $("signedOut").hidden = signedIn;
   $("signedIn").hidden = !signedIn;
   $("signOut").hidden = !signedIn;
+  $("signIn").hidden = signedIn;
   if (signedIn) openPage();
 }
 

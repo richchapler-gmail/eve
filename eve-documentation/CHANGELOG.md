@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.737 · Sign In in the web interface's upper right
+
+Sign In moves to the header's upper right, where Sign Out stands once signed in, so the two are in one place. The page under it says where to press. Found: the web interface now opens at /maas, so 1.2026.1211.720's path move deployed. Tests unchanged at 3,072.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.732 · The web interface's tab reads MaaS
 
 The browser's tab and a favourite saved from it read MaaS alone, at the owner's word, not MaaS Web Interface. Tests unchanged at 3,072.
