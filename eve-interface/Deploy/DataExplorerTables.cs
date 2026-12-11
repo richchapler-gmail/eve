@@ -554,6 +554,10 @@ public static class DataExplorerTables
     }
 
     // The first row's value in the named column of a Kusto v1 response.
+    // A count query's one Count cell, or -1 when the response holds none.
+    public static long ReadCount(string response)
+        => long.TryParse(ReadCell(response, "Count"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long count) ? count : -1;
+
     public static string ReadCell(string response, string column)
     {
         using var document = JsonDocument.Parse(response);

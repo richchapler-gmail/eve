@@ -59,46 +59,6 @@ public static class LongMemEvalLocalFiles
 
     public static string RecordPath(string filePath) => Path.ChangeExtension(filePath, ".download.json");
 
-    private static readonly JsonSerializerOptions RecordJson = new() { WriteIndented = true };
-
-    public static string WriteRecord(LongMemEvalLocalFile record) => JsonSerializer.Serialize(record, RecordJson);
-
-    // An unreadable record is no record, so the file is downloaded again rather than trusted; 0 questions is a set counted on import, as
-    // MemoryAgentBench's parquet is, and still a record, or Import would refuse a set it alone can count.
-    public static LongMemEvalLocalFile? ReadRecord(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json))
-            return null;
-        try
-        {
-            var record = JsonSerializer.Deserialize<LongMemEvalLocalFile>(json);
-            return record is { Revision.Length: > 0, Bytes: > 0, Questions: >= 0 } ? record : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    public static LongMemEvalLocalFile? ReadRecordFrom(string filePath)
-        => File.Exists(RecordPath(filePath)) ? ReadRecord(File.ReadAllText(RecordPath(filePath))) : null;
-
-    // Why the file must be downloaded, or null when the copy here is the one served now; a revision the source does not name is always downloaded.
-    public static string? DownloadNeeded(string? servedRevision, long? servedBytes, LongMemEvalLocalFile? record, long? fileBytes)
-    {
-        if (record is null || fileBytes is null)
-            return "no copy is on this machine";
-        if (string.IsNullOrEmpty(servedRevision))
-            return "Hugging Face named no revision, so the copy here cannot be shown to be current";
-        if (record.Revision != servedRevision)
-            return $"the copy here is revision {record.Revision}, and Hugging Face serves {servedRevision}";
-        if (fileBytes != record.Bytes)
-            return $"the copy here is {fileBytes:N0} bytes, and its record says {record.Bytes:N0}";
-        if (servedBytes is > 0 && servedBytes != record.Bytes)
-            return $"the copy here is {record.Bytes:N0} bytes, and Hugging Face serves {servedBytes:N0}";
-        return null;
-    }
-
     // Counts the elements of the file's top-level array without holding the file, so an M file of gigabytes is counted in a buffer's worth of memory.
     public static async Task<int> CountQuestionsAsync(Stream stream, CancellationToken cancellationToken)
     {

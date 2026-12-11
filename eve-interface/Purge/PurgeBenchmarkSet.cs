@@ -17,7 +17,7 @@ public static class PurgeBenchmarkSet
     public static async Task<string> RunAsync(DataExplorerClient kusto, LongMemEvalFlavor flavor, string folder, IDeployStepLog log, CancellationToken cancellationToken)
     {
         await IngestInBulk.RunAsync(kusto, $"removing {flavor.Name}'s questions from {EveTables.Questions}", LongMemEvalPublication.RemoveQuestionsCommand(flavor), log, cancellationToken);
-        long unreferenced = ImportLongMemEval.Count(await kusto.QueryAsync(LongMemEvalPublication.UnreferencedTurnsQuery, cancellationToken));
+        long unreferenced = DataExplorerTables.ReadCount(await kusto.QueryAsync(LongMemEvalPublication.UnreferencedTurnsQuery, cancellationToken));
         if (unreferenced > 0)
             await IngestInBulk.RunAsync(kusto, $"removing {unreferenced:N0} turns no question names any more", LongMemEvalPublication.RemoveUnreferencedTurnsCommand, log, cancellationToken);
 

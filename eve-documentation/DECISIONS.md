@@ -3617,6 +3617,8 @@ there. Sources: the Sonnet 5 migration guide and the Haiku 5.5 and Opus 5.5 "wha
 
 ## decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions
 
+Overtaken in 1.2026.1211.546: a set is downloaded, imported and staged by eve in Azure, kept in storage ([decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes](#decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes)), and Benchmarks reads and purges and loads nothing itself; what follows is how the desktop loaded sets before then.
+
 LongMemEval lived in two Data Explorer tables of its own, `LongMemEvalQuestions` (one row per question per
 set: oracle, S and M) and `LongMemEvalTurns` (one row per turn of each distinct session); since 2026-11-14 its rows go into the
 shared `Questions` and `Conversations` tables, see
@@ -4305,7 +4307,7 @@ BEAM (Tavakoli et al. 2026, ICLR) is read from its GitHub repository, mohammadta
 
 ## decision-the-base-five-are-one-set-from-each-benchmark
 
-The dissertation's question sets are drawn from five sets, each benchmark's simplest (`LongMemEvalFlavor.IsBase`), loaded by one press of Get the base five on Benchmarks: LongMemEval Oracle, only the sessions that hold the evidence; LoCoMo, its one set; MemoryAgentBench Conflict Resolution, the one part that brings knowledge update, the other parts being mostly information extraction the other benchmarks already supply; PerLTQA, its one set; and BEAM 100K, the smallest scale, holding all ten of its abilities. The trade, kept in view: Oracle measures whether Eve reads her memory right, not whether she finds the evidence among distractors, which S's haystack of about 115K tokens does. The sets are drawn by common Type, stratified, as proposed the same day and not yet built; changing a base set changes every set drawn after it.
+The dissertation's question sets are drawn from five sets, each benchmark's simplest (`LongMemEvalFlavor.IsBase`), loaded by eve over MCP (download_benchmark, import_benchmark and stage_benchmark), Get the base five having left Benchmarks in 1.2026.1211.546: LongMemEval Oracle, only the sessions that hold the evidence; LoCoMo, its one set; MemoryAgentBench Conflict Resolution, the one part that brings knowledge update, the other parts being mostly information extraction the other benchmarks already supply; PerLTQA, its one set; and BEAM 100K, the smallest scale, holding all ten of its abilities. The trade, kept in view: Oracle measures whether Eve reads her memory right, not whether she finds the evidence among distractors, which S's haystack of about 115K tokens does. The sets are drawn by common Type, stratified, as proposed the same day and not yet built; changing a base set changes every set drawn after it.
 
 ## decision-a-run-is-compared-only-on-its-own-benchmark
 

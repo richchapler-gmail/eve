@@ -1512,40 +1512,6 @@ public sealed class TrialTests
 
     // ---- LongMemEval, the benchmark's files as Deploy downloads them and the commands that will load them ----
 
-    // A file is downloaded again only when the copy here is not provably the one served now.
-    [Theory]
-    [InlineData("rev", 100L, "rev", 100L, 100L, null, "the copy here is the one served")]
-    [InlineData("rev", null, "rev", 100L, 100L, null, "Hugging Face names no size, and the revision and the copy agree")]
-    [InlineData("new", 100L, "old", 100L, 100L, "revision old", "a newer revision is served")]
-    [InlineData("rev", 100L, "rev", 100L, 90L, "90 bytes", "the copy here was cut short or changed")]
-    [InlineData("rev", 120L, "rev", 100L, 100L, "serves 120", "the same revision is served at another size")]
-    [InlineData(null, 100L, "rev", 100L, 100L, "no revision", "the source names no revision")]
-    [InlineData("rev", 100L, null, null, null, "no copy", "nothing downloaded yet")]
-    public void ALongMemEvalFileIsDownloadedOnlyWhenTheCopyHereIsNotTheOneServed(string? served, long? servedBytes, string? recorded, long? recordedBytes, long? fileBytes, string? reason, string equivalenceClass)
-    {
-        var record = recorded is null ? null : new LongMemEvalLocalFile(recorded, recordedBytes!.Value, 500, DateTimeOffset.UnixEpoch);
-        string? needed = LongMemEvalLocalFiles.DownloadNeeded(served, servedBytes, record, fileBytes);
-
-        if (reason is null)
-            Assert.True(needed is null, $"{equivalenceClass}: {needed}");
-        else
-            Assert.True(needed?.Contains(reason, StringComparison.Ordinal) == true, $"{equivalenceClass}: {needed}");
-    }
-
-    // The record beside a file reads back as written, and anything unreadable is no record, so the file is fetched again rather than trusted.
-    [Theory]
-    [InlineData(true, 500, "a record this row wrote")]
-    [InlineData(false, 500, "a record cut short")]
-    [InlineData(true, 0, "a set counted on import, as MemoryAgentBench's parquet is")]
-    public void ALongMemEvalRecordIsTrustedOnlyWhenItReadsWhole(bool whole, int questions, string equivalenceClass)
-    {
-        var written = new LongMemEvalLocalFile("abc123", 15_000_000, questions, new DateTimeOffset(2026, 10, 30, 12, 0, 0, TimeSpan.Zero));
-        string json = LongMemEvalLocalFiles.WriteRecord(written);
-        var read = LongMemEvalLocalFiles.ReadRecord(whole ? json : json[..(json.Length / 2)]);
-
-        Assert.True(whole ? read == written : read is null, equivalenceClass);
-    }
-
     // The questions are the elements of the file's top-level array, counted however the file splits across reads.
     [Theory]
     [InlineData(3, 10, "small questions, many to a read")]

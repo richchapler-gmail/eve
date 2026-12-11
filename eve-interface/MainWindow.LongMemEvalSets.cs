@@ -17,8 +17,8 @@ using Windows.Storage;
 
 namespace maas;
 
-// The top of the Questions tab: each LongMemEval set as Hugging Face serves it, as the chosen folder holds it and as Data Explorer holds it,
-// with a person choosing when to download and when to import. eve-documentation/DECISIONS.md#decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions
+// The Benchmarks page: each set as its source serves it and as Data Explorer holds it. Eve downloads, imports and stages a set in Azure over
+// MCP, so the page reads and purges and loads nothing itself. eve-documentation/DECISIONS.md#decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes
 public sealed partial class MainWindow
 {
     // What a source step that needs Data Explorer says when it cannot reach it, on every Sources and Benchmarks page alike.
@@ -65,9 +65,7 @@ public sealed partial class MainWindow
         BenchmarksBar.DownloadClick += BenchmarksBar_DownloadClick;
         BenchmarksBar.ImportClick += BenchmarksBar_ImportClick;
         BenchmarksBar.PurgeClick += BenchmarksBar_PurgeClick;
-        BenchmarksBar.ShowsStage = true;
         BenchmarksBar.StorageAddress = StorageContainersAddress();
-        BenchmarksBar.StageClick += BenchmarksBar_StageClick;
         BenchmarkStepsBox.CopyClick += (button, steps) => CopyTextToClipboard(steps, "the benchmark's steps", button);
         SelectBenchmarkSet(_longMemEvalSets.FirstOrDefault());
         _longMemEvalSetsReady = true;
@@ -83,10 +81,7 @@ public sealed partial class MainWindow
         LongMemEvalFolderTextBox.Text = folder;
 
         foreach (var item in _longMemEvalSets)
-        {
-            item.Folder = DescribeLocalCopy(folder, item.Flavor);
-            item.IsDownloaded = File.Exists(LongMemEvalLocalFiles.FilePath(folder, item.Flavor));
-        }
+            item.Folder = "Kept in eve's storage in Azure when downloaded; Storage at the right of the bar opens it.";
 
         string? waitLine = DataExplorerWaitLine("Benchmarks", _graphStore is not null, () => RefreshLongMemEvalSetsAsync(),
             "Data Explorer is not configured: no query URI is recorded or found live. Deploy Azure Data Explorer first.");
@@ -110,15 +105,15 @@ public sealed partial class MainWindow
                 {
                     var held = rows.Where(row => row.Text("Flavor") == item.Flavor.Id).ToArray();
                     long heldQuestions = held.Sum(row => (long)row.Int("Questions"));
-                    // Imported means every question the folder's record counts, so a cancelled import is imported again, not staged as it stands.
-                    int counted = LongMemEvalLocalFiles.ReadRecordFrom(LongMemEvalLocalFiles.FilePath(folder, item.Flavor))?.Questions ?? 0;
+                    // Imported means every question the source publishes, where it says how many, so a stopped import shows as part loaded.
+                    int counted = item.Flavor.PublishedQuestions;
                     bool partial = held.Length > 0 && counted > 0 && heldQuestions < counted;
                     item.IsLoaded = held.Length > 0 && !partial;
                     item.Ready = held.Length == 0 ? string.Empty
                         : StagedBenchmarkTurns.ReadyLine(ready.GetValueOrDefault(item.Flavor.Id), heldQuestions);
                     item.Stored = held.Length == 0
                         ? "Not loaded."
-                        : (partial ? $"Part loaded, {heldQuestions} of {counted} questions; Import loads the rest. " : string.Empty)
+                        : (partial ? $"Part loaded, {heldQuestions} of {counted} questions; import_benchmark loads the rest. " : string.Empty)
                           + string.Join("; ", held.Select(row => $"{row.Int("Questions")} questions, revision {Short(row.Text("Revision") ?? string.Empty)}"));
                 }
             }
@@ -140,7 +135,7 @@ public sealed partial class MainWindow
         {
             try
             {
-                var served = await Task.Run(() => DownloadLongMemEval.ReadServedAsync(item.Flavor, CancellationToken.None)).ConfigureAwait(true);
+                var served = await Task.Run(() => BenchmarkSource.ReadServedAsync(item.Flavor, CancellationToken.None)).ConfigureAwait(true);
                 item.Served = $"{(item.Flavor.PublishedQuestions > 0 ? $"{item.Flavor.PublishedQuestions:N0} questions" : "questions counted on import")}, revision {Short(served.Revision ?? "(not named)")}, {(served.Bytes is > 0 ? FormatBytes(served.Bytes.Value) : "size not named")}.";
             }
             catch (Exception ex)
@@ -149,17 +144,6 @@ public sealed partial class MainWindow
             }
         })).ConfigureAwait(true);
         await RefreshContestSourcesAsync().ConfigureAwait(true);
-    }
-
-    private static string DescribeLocalCopy(string folder, LongMemEvalFlavor flavor)
-    {
-        string path = LongMemEvalLocalFiles.FilePath(folder, flavor);
-        var record = LongMemEvalLocalFiles.ReadRecordFrom(path);
-        if (!File.Exists(path))
-            return "Not downloaded.";
-        return record is null
-            ? $"{FormatBytes(new FileInfo(path).Length)} with no download record; download again to check it."
-            : $"{record.Questions} questions, revision {Short(record.Revision)}, {FormatBytes(record.Bytes)}, downloaded {record.DownloadedAt.ToLocalTime():yyyy-MM-dd HH:mm}.";
     }
 
     private async void BrowseLongMemEvalFolderButton_Click(object sender, RoutedEventArgs e)
@@ -200,47 +184,6 @@ public sealed partial class MainWindow
             cancel.Cancel();
     }
 
-    private async Task DownloadSetAsync(LongMemEvalSetItem item)
-    {
-        string folder = DownloadsFolder();
-        await RunLongMemEvalSetWorkAsync(item, "Download", importing: false, async (log, token) =>
-        {
-            var (record, downloaded) = await DownloadLongMemEval.RunAsync(item.Flavor, folder, log, token);
-            return downloaded
-                ? $"Downloaded: {record.Questions} questions, revision {Short(record.Revision)}."
-                : $"Already current: {record.Questions} questions, revision {Short(record.Revision)}; not downloaded again.";
-        });
-        item.Folder = DescribeLocalCopy(folder, item.Flavor);
-        item.IsDownloaded = File.Exists(LongMemEvalLocalFiles.FilePath(folder, item.Flavor));
-    }
-
-    // Only the import reads the cluster, so only it waits for Data Explorer; it uses the signed-in person's own access, as Deploy does.
-    private async Task ImportSetAsync(LongMemEvalSetItem item)
-    {
-        string? queryUri = GetKustoQueryUri();
-        string database = GetKustoDatabase();
-        if (string.IsNullOrWhiteSpace(queryUri) || _authService.Credential is not { } credential)
-        {
-            item.Problem = item.Status = DataExplorerNotReady;
-            return;
-        }
-
-        if (CurrentPrepare() is { IsBlocked: true })
-        {
-            item.Problem = item.Status = "Data Explorer is still starting; import once the footer says it is running.";
-            return;
-        }
-
-        string folder = DownloadsFolder();
-        await RunLongMemEvalSetWorkAsync(item, "Import", importing: true, async (log, token) =>
-        {
-            var kusto = new DataExplorerClient(queryUri, database, credential, log);
-            var ingestion = new DataExplorerClient(BulkIngestCommands.IngestionEndpoint(queryUri), database, credential, log);
-            return await WithClusterCostAsync(kusto, async () => (await ImportLongMemEval.RunAsync(kusto, ingestion, item.Flavor, folder, log, token)).Summary, log, token);
-        });
-        await RefreshLongMemEvalSetsAsync();
-    }
-
     // Each checked set and contest source in turn, the next starting when the last finishes.
     private async Task RunCheckedBenchmarksAsync(Func<LongMemEvalSetItem, Task> set, Func<Task> contest)
     {
@@ -266,35 +209,17 @@ public sealed partial class MainWindow
     }
 
     private async void BenchmarksBar_DownloadClick(object? sender, EventArgs e)
-        => await RunCheckedBenchmarksAsync(DownloadSetAsync, DownloadContestSourceAsync);
+        => await RunCheckedBenchmarksAsync(LoadedInAzureAsync, DownloadContestSourceAsync);
 
     private async void BenchmarksBar_ImportClick(object? sender, EventArgs e)
-        => await RunCheckedBenchmarksAsync(ImportSetAsync, ImportContestSourceAsync);
+        => await RunCheckedBenchmarksAsync(LoadedInAzureAsync, ImportContestSourceAsync);
 
-    // A contest source has no questions to stage, so only the sets checked are staged.
-    private async void BenchmarksBar_StageClick(object? sender, EventArgs e)
-        => await RunCheckedBenchmarksAsync(StageSetAsync, () => Task.CompletedTask);
-
-    // stage_benchmark for one imported set, run in Data Explorer as the signed-in person, as Import is.
-    private async Task StageSetAsync(LongMemEvalSetItem item)
+    // A set is downloaded, imported and staged by eve's MCP tools in Azure, so Download and Import here say how to ask for it; the contest
+    // source beside the sets still loads from this machine.
+    private Task LoadedInAzureAsync(LongMemEvalSetItem item)
     {
-        string? queryUri = GetKustoQueryUri();
-        string database = GetKustoDatabase();
-        if (string.IsNullOrWhiteSpace(queryUri) || _authService.Credential is not { } credential)
-        {
-            item.Problem = item.Status = DataExplorerNotReady;
-            return;
-        }
-        // Stage does what is missing first, Download then Import.
-        if (!await DownloadAndImportWhatIsMissingAsync(item))
-            return;
-
-        await RunLongMemEvalSetWorkAsync(item, "Stage", importing: true, async (log, token) =>
-        {
-            var kusto = new DataExplorerClient(queryUri, database, credential, log);
-            return await WithClusterCostAsync(kusto, async () => (await StageBenchmark.RunAsync(kusto, item.Flavor, log, token)).Summary, log, token);
-        });
-        await RefreshLongMemEvalSetsAsync();
+        item.Problem = item.Status = $"{item.Title} loads in Azure: ask eve to download_benchmark, import_benchmark and stage_benchmark {item.Flavor.Id}; read_logs with type import shows how far it has got.";
+        return Task.CompletedTask;
     }
 
     // One question for everything checked, then each purged in turn.
@@ -336,40 +261,6 @@ public sealed partial class MainWindow
             return await WithClusterCostAsync(kusto, () => PurgeBenchmarkSet.RunAsync(kusto, item.Flavor, folder, log, token), log, token);
         });
         await RefreshLongMemEvalSetsAsync();
-    }
-
-    // The base five, one set from each benchmark, downloaded and imported in turn, each skipped where it is already done; a set that fails stops
-    // the rest, so the next press starts where it stopped.
-    private async void GetBaseSetsButton_Click(object sender, RoutedEventArgs e)
-    {
-        GetBaseSetsButton.IsEnabled = false;
-        try
-        {
-            foreach (var item in _longMemEvalSets.Where(item => item.Flavor.IsBase))
-            {
-                SelectBenchmarkSet(item);
-                if (!await DownloadAndImportWhatIsMissingAsync(item))
-                    return;
-            }
-        }
-        finally
-        {
-            GetBaseSetsButton.IsEnabled = true;
-        }
-    }
-
-    // A set downloaded and imported where it is not yet, each step skipped where it is done; false when a step failed, so the caller stops there.
-    private async Task<bool> DownloadAndImportWhatIsMissingAsync(LongMemEvalSetItem item)
-    {
-        // An earlier press's failure is not this one's.
-        item.Problem = string.Empty;
-        if (!item.IsDownloaded)
-            await DownloadSetAsync(item);
-        if (!item.IsDownloaded || item.Problem.Length > 0)
-            return false;
-        if (!item.IsLoaded)
-            await ImportSetAsync(item);
-        return item.IsLoaded && item.Problem.Length == 0;
     }
 
     // One set's work at a time, off the window's thread; its progress is the card's status line and the app log.
@@ -456,7 +347,7 @@ public sealed partial class MainWindow
          : $"{bytes:N0} bytes";
 }
 
-// One set's card: what its source serves, what the folder holds, what Data Explorer holds, and the last thing done to it.
+// One set's card: what its source serves, where eve keeps its files, what Data Explorer holds, and the last thing done to it.
 public sealed class LongMemEvalSetItem(LongMemEvalFlavor flavor) : Controls.ICheckableRow
 {
     private bool _isChecked;
@@ -515,10 +406,9 @@ public sealed class LongMemEvalSetItem(LongMemEvalFlavor flavor) : Controls.IChe
     // Beside the name, only what is happening now: the step under way, or a step that failed until the next one starts; where the set stands is the badge's.
     public string Line => !_isIdle && _status.Length > 0 ? _status : _problem;
 
-    // Where the set stands, and while a step runs, that step, so the line never says "Not downloaded" alone while it downloads.
-    public string Standing => (_isLoaded ? (_isDownloaded ? "Downloaded and in Data Explorer" : "In Data Explorer")
-        : _isDownloaded ? "Downloaded, not yet in Data Explorer"
-        : "Not downloaded") + (_isIdle || _action.Length == 0 ? string.Empty : $", {Controls.CheckedRows.Doing(_action)} now");
+    // Where the set stands, and while a step runs, that step.
+    public string Standing => (_isLoaded ? "In Data Explorer" : "Not in Data Explorer")
+        + (_isIdle || _action.Length == 0 ? string.Empty : $", {Controls.CheckedRows.Doing(_action)} now");
 
     // A step that failed, was cancelled or could not start, kept on the first line until the next step starts.
     public string Problem { get => _problem; set => Set(ref _problem, value); }
@@ -546,7 +436,7 @@ public sealed class LongMemEvalSetItem(LongMemEvalFlavor flavor) : Controls.IChe
     public string BadgeText => Badge.Text;
 
     // The whole of each part, for the tooltip, since the line is cut at the card's edge.
-    public string LineDetail => $"{Description}\n{flavor.SourceName}: {_served}\nFolder: {_folder}\nData Explorer: {_stored}" + (_status.Length > 0 ? $"\nLast: {_status}" : string.Empty);
+    public string LineDetail => $"{Description}\n{flavor.SourceName}: {_served}\nStorage: {_folder}\nData Explorer: {_stored}" + (_status.Length > 0 ? $"\nLast: {_status}" : string.Empty);
 
     private static string Trimmed(string part) => part.Length == 0 ? "nothing" : part.TrimEnd('.');
 
