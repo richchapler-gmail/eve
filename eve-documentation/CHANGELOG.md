@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.659 · The web interface says it signs in with Entra
+
+Found by the owner on the web interface's first page: it asked for "the same account you use for eve in Claude", which reads as a Claude account, though the gateway signs in through Microsoft Entra; it now says so. Tests unchanged at 3,072.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.659 · BACKLOG: one table control for the web interface
 
 BACKLOG gains one table control for the web interface, AG Grid Community the lead candidate, talked through standard by standard before it is built. Found on the first deploy of the web interface: the gateway still serves it at maas-web-interface, from before 1.2026.1211.651 moved it to /maas, and Deploy All adds what its template holds without removing what it no longer does, so the old path stays until it is deleted by hand. Tests unchanged at 3,072.
