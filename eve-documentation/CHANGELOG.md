@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1411 · The gateway's token says who is signed in
+
+⚠️ Big change, to the sign-in. At the owner's word that the web interface's header must name who is signed in, as the desktop's does. The gateway's callback now reads the person's name and sign-in address from Entra's token beside their object id, and /token writes them into the gateway's token as name and email; a refresh token carries them on. The web interface's header, laid out in 1.2026.1211.1405, shows the name from that token. Nothing new is asked of Entra, since the scope already asked for profile. A token issued before this deploy has no name until its holder signs in again, and claude.ai's connector holds such a token. DECISIONS' decision-the-gateway-signs-claude-in-with-its-own-token says so, and BACKLOG's header item leaves. Not run here; tests unchanged at 3,099.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1405 · The web interface's header laid out as the desktop's
 
 At the owner's word that the header was still not right. The left is MaaS with memory-as-a-service under it in the same script, as the desktop's tagline. The right is three lines: who is signed in, pressed for Sign Out; "acting as Me", or that nothing is captured until sign-in; and the build, pressed for What's New. The name is read from the gateway's token, which does not carry it yet, so it reads Signed In until the next pull request, a big change to the sign-in, puts the name and email in. Not run here; tests unchanged at 3,099.

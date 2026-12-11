@@ -156,7 +156,7 @@ public static class EveOAuth
             + "<set-variable name=\"person\" value=\"" + Expression(Multi(
                 "IResponse response = context.Variables.GetValueOrDefault<IResponse>(\"entraToken\");",
                 "if (response == null || response.StatusCode != 200) { return \"\"; }",
-                "JObject issued = response.Body.As<JObject>();",
+                "JObject issued = response.Body.As<JObject>(preserveContent: true);",
                 "string[] parts = ((string)issued[\"access_token\"] ?? \"\").Split('.');",
                 "if (parts.Length < 2) { return \"\"; }",
                 $"JObject claims = JObject.Parse(Encoding.UTF8.GetString({FromBase64Url("parts[1]")}));",
@@ -166,6 +166,18 @@ public static class EveOAuth
                 "if (!member) { return \"\"; }",
                 "return (string)claims[\"oid\"] ?? \"\";"))
             + "\" />"
+            // The person's name and sign-in address from the same token, carried into the gateway's so a page can say who is signed in.
+            + "<set-variable name=\"profile\" value=\"" + Expression(Multi(
+                "IResponse response = context.Variables.GetValueOrDefault<IResponse>(\"entraToken\");",
+                "JObject profile = new JObject();",
+                "if (response == null || response.StatusCode != 200) { return profile.ToString(Newtonsoft.Json.Formatting.None); }",
+                "string[] parts = ((string)response.Body.As<JObject>(preserveContent: true)[\"access_token\"] ?? \"\").Split('.');",
+                "if (parts.Length < 2) { return profile.ToString(Newtonsoft.Json.Formatting.None); }",
+                $"JObject claims = JObject.Parse(Encoding.UTF8.GetString({FromBase64Url("parts[1]")}));",
+                "profile[\"n\"] = (string)claims[\"name\"] ?? \"\";",
+                "profile[\"e\"] = (string)claims[\"preferred_username\"] ?? (string)claims[\"upn\"] ?? (string)claims[\"email\"] ?? (string)claims[\"unique_name\"] ?? \"\";",
+                "return profile.ToString(Newtonsoft.Json.Formatting.None);"))
+            + "\" />"
             + Refuse("@(((string)context.Variables[\"person\"]).Length == 0)", 403, "Forbidden", "This account is not one of Eve's users, or Entra refused the sign-in.")
             + "<return-response><set-status code=\"302\" reason=\"Found\" />"
             + "<set-header name=\"Location\" exists-action=\"override\"><value>" + Expression(Multi(
@@ -173,6 +185,9 @@ public static class EveOAuth
                 "JObject held = new JObject();",
                 "held[\"k\"] = \"code\";",
                 "held[\"o\"] = (string)context.Variables[\"person\"];",
+                "JObject profile = JObject.Parse((string)context.Variables[\"profile\"]);",
+                "held[\"n\"] = (string)profile[\"n\"] ?? \"\";",
+                "held[\"e\"] = (string)profile[\"e\"] ?? \"\";",
                 "held[\"c\"] = (string)flow[\"c\"];",
                 $"held[\"x\"] = {Now} + {CodeSeconds};",
                 Sign(context, "held.ToString(Newtonsoft.Json.Formatting.None)", "signedCode"),
@@ -210,6 +225,8 @@ public static class EveOAuth
                 $"claims[\"aud\"] = {Quote(DeployApiManagementMcpServer.Endpoint(context))};",
                 "claims[\"sub\"] = person;",
                 "claims[\"oid\"] = person;",
+                "claims[\"name\"] = (string)held[\"n\"] ?? \"\";",
+                "claims[\"email\"] = (string)held[\"e\"] ?? \"\";",
                 $"claims[\"groups\"] = new JArray({Quote(usersGroupId)});",
                 $"claims[\"scp\"] = {Quote(Scope(context))};",
                 "claims[\"iat\"] = now;",
@@ -220,6 +237,8 @@ public static class EveOAuth
                 "JObject refresh = new JObject();",
                 "refresh[\"k\"] = \"refresh\";",
                 "refresh[\"o\"] = person;",
+                "refresh[\"n\"] = (string)held[\"n\"] ?? \"\";",
+                "refresh[\"e\"] = (string)held[\"e\"] ?? \"\";",
                 $"refresh[\"x\"] = now + {RefreshTokenDays * 86400L};",
                 Sign(context, "refresh.ToString(Newtonsoft.Json.Formatting.None)", "signedRefresh"),
                 "JObject answer = new JObject();",
