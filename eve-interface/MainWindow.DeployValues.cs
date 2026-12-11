@@ -283,7 +283,7 @@ public sealed partial class MainWindow
         try
         {
             var context = BuildDeployContext();
-            return AzurePortalLinks.StorageContainers(context.SubscriptionId, context.PermanentResourceGroupName, GetDeclaredStorageAccountName());
+            return AzurePortalLinks.StorageContainers(context.TenantId, context.SubscriptionId, context.PermanentResourceGroupName, GetDeclaredStorageAccountName());
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
         {
