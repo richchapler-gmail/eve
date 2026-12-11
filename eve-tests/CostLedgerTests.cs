@@ -1260,4 +1260,39 @@ public sealed class CostMoneyTests
         Assert.Equal(new[] { "Anthropic", "Azure" }, answer["tree"]!.AsArray().Select(node => node!["name"]!.GetValue<string>()));
         Assert.Equal("exampledataexplorer", answer["tree"]![1]!["children"]![0]!["name"]!.GetValue<string>());
     }
+
+    // get_prices gives each model its price in force, the latest, and every price oldest first, so a page can draw a model's cost over time.
+    [Fact]
+    public void GetPricesGivesEachModelItsPriceInForceAndItsHistory()
+    {
+        var rates = new CostRateTable([
+            new CostRate("claude-haiku-5-5", new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero), 1m, 1.25m, 0.1m, 5m),
+            new CostRate("claude-haiku-5-5", new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero), 0.5m, 0.625m, 0.05m, 2.5m)]);
+
+        var model = PriceAnswer.Answer(rates)["models"]![0]!;
+
+        Assert.Equal(0.5m, model["current"]!["inputPerMillion"]!.GetValue<decimal>());
+        Assert.Equal(new[] { 1m, 0.5m }, model["history"]!.AsArray().Select(price => price!["inputPerMillion"]!.GetValue<decimal>()));
+    }
+
+    // set_prices appends a price only for a model Rates already prices, keeps a rate left out at the price in force, and refuses a price that
+    // would change nothing or that is not a number of dollars zero or more.
+    [Theory]
+    [InlineData("""{"model":"claude-haiku-5-5","inputPerMillion":0.4}""", true, "one rate changed, the rest kept")]
+    [InlineData("""{"model":"claude-unknown","inputPerMillion":0.4}""", false, "a model Rates does not price")]
+    [InlineData("""{"inputPerMillion":0.4}""", false, "no model named")]
+    [InlineData("""{"model":"claude-haiku-5-5","inputPerMillion":-1}""", false, "a negative rate")]
+    [InlineData("""{"model":"claude-haiku-5-5","inputPerMillion":"cheap"}""", false, "a rate that is a word")]
+    [InlineData("""{"model":"claude-haiku-5-5","inputPerMillion":1}""", false, "the price already in force")]
+    public void SetPricesSavesOnlyARealChangeToAPricedModel(string body, bool saved, string equivalenceClass)
+    {
+        var rates = new CostRateTable([new CostRate("claude-haiku-5-5", new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero), 1m, 1.25m, 0.1m, 5m)]);
+        var now = new DateTimeOffset(2026, 12, 11, 15, 0, 0, TimeSpan.Zero);
+
+        var (rate, refusal) = PriceAnswer.NewPrice(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), rates, now);
+
+        Assert.True((rate is not null) == saved, equivalenceClass + ": " + refusal);
+        if (rate is not null)
+            Assert.Equal((0.4m, 1.25m, now), (rate.InputPerMillion, rate.CacheWritePerMillion, rate.EffectiveFrom));
+    }
 }

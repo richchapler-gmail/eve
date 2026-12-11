@@ -73,7 +73,10 @@
     "stageBenchmarkName": "stage_benchmark",
     "costSchemaName": "costRequest",
     "getCostName": "get_cost",
-    "webInterfaceApiName": "[concat(parameters('namePrefix'), '-web-interface')]"
+    "webInterfaceApiName": "[concat(parameters('namePrefix'), '-web-interface')]",
+    "pricesSchemaName": "pricesRequest",
+    "getPricesName": "get_prices",
+    "setPricesName": "set_prices"
   },
   "resources": [
     {
@@ -1108,6 +1111,147 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/schemas",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('pricesSchemaName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getCostName'))]"
+      ],
+      "properties": {
+        "contentType": "application/vnd.oai.openapi.components+json",
+        "document": {
+          "components": {
+            "schemas": {
+              "PricesRequest": {
+                "type": "object",
+                "properties": {}
+              },
+              "SetPricesRequest": {
+                "type": "object",
+                "required": [
+                  "model"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "The model to price, as get_prices names it."
+                  },
+                  "inputPerMillion": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Dollars per million uncached input tokens; the price in force when left out."
+                  },
+                  "cacheWritePerMillion": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Dollars per million cache-write tokens; the price in force when left out."
+                  },
+                  "cacheReadPerMillion": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Dollars per million cache-read tokens; the price in force when left out."
+                  },
+                  "outputPerMillion": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Dollars per million output tokens; the price in force when left out."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getPricesName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('pricesSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getCostName'))]"
+      ],
+      "properties": {
+        "displayName": "get_prices",
+        "description": "Every model's price per million tokens, in force and over time.",
+        "method": "POST",
+        "urlTemplate": "/get_prices/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('pricesSchemaName')]",
+              "typeName": "PricesRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is each model with its price in force and its history, in USD per million tokens."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('setPricesName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('pricesSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getPricesName'))]"
+      ],
+      "properties": {
+        "displayName": "set_prices",
+        "description": "A new price for one model, in force from now.",
+        "method": "POST",
+        "urlTemplate": "/set_prices/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('pricesSchemaName')]",
+              "typeName": "SetPricesRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output says whether the price was saved and why not."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getPricesName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getCostName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getPricesName'))]"
+      ],
+      "properties": {
+        "displayName": "get_prices",
+        "description": "What each model costs per million tokens, input, cache write, cache read and output, the price in force and every price it has had with the date it took effect, from the Rates table that prices every call. Only an admin may call it. Call it when the person asks what a model costs or how its price has changed, or a page draws prices.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getPricesName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('setPricesName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getPricesName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setPricesName'))]"
+      ],
+      "properties": {
+        "displayName": "set_prices",
+        "description": "Sets a new price for one model Rates already prices, in force from now, appended so every earlier call keeps the price it ran at; a rate left out keeps the price in force. Only an admin may call it. Call it only when the person asks to change a model's price.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setPricesName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
@@ -1122,7 +1266,9 @@
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('downloadBenchmarkName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('importBenchmarkName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('stageBenchmarkName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getCostName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getCostName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getPricesName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setPricesName'))]"
       ],
       "properties": {
         "format": "rawxml",
