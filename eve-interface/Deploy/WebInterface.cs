@@ -230,7 +230,7 @@ async function callTool(name, args) {
 }
 
 // The web interface's bar chart: stacked series over categories, sized to its panel, each segment rounded and parted from the next by a white
-// gap and labelled with its value where it fits, the total above each bar, and a small quiet legend below; every bar chart draws through it.
+// gap and labelled with its value where it fits and the bar has more than one, the total above each bar, and a small quiet legend below; every bar chart draws through it.
 const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6" };
 
 function stackedBarChart(element, categories, series, format) {
@@ -257,7 +257,8 @@ function stackedBarChart(element, categories, series, format) {
       const h = Math.max(1, scale(value) - gap);
       y -= h;
       svg += `<rect x="${x}" y="${y}" width="${bar}" height="${h}" fill="${line.color}" rx="3"><title>${escapeText(category)} ${escapeText(line.name)}: ${format(value)}</title></rect>`;
-      if (h >= 14 && bar >= 30) svg += `<text x="${x + bar / 2}" y="${y + h / 2 + 3}" font-size="9" text-anchor="middle" fill="#fff">${format(value)}</text>`;
+      const parts = series.filter(other => other.values[index]).length;
+      if (parts > 1 && h >= 14 && bar >= 30) svg += `<text x="${x + bar / 2}" y="${y + h / 2 + 3}" font-size="9" text-anchor="middle" fill="#fff">${format(value)}</text>`;
       y -= gap;
     });
     if (totals[index] > 0 && bar >= 14) svg += `<text x="${x + bar / 2}" y="${y - 3}" font-size="9" text-anchor="middle" fill="#1b2738">${format(totals[index])}</text>`;
