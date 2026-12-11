@@ -128,13 +128,21 @@ public static class WebInterface
   table.tree button.step { background: transparent; color: var(--panel-quiet); border: 1px solid var(--panel-line); padding: 0 6px; font-size: 11px; }
   table.tree textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; }
   #notes { font-size: 12px; color: var(--panel-quiet); margin: 0; }
+  /* When the page last read Eve, ghost text at the foot of every page, the same way on each. */
+  .popover { position: fixed; top: 52px; right: 24px; width: 380px; max-height: 70vh; overflow: auto; z-index: 10; background: #fff; color: var(--panel-ink); border: 1px solid var(--panel-line); border-radius: 8px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+  .popover .panel-title button.link { color: var(--panel-quiet); }
+  .popover .release { font-size: 12px; font-weight: 600; margin-top: 8px; }
+  .popover .when { font-size: 10px; color: var(--panel-quiet); }
+  .popover ul { margin: 2px 0 0; padding-left: 16px; font-size: 12px; }
+  .updated { font-size: 11px; color: #a7b0bb; text-align: right; }
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack.min.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack-all.js"></script>
 </head>
 <body>
-<header><h1>MaaS</h1><div class="corner"><span class="build">__BUILD__</span><span id="signInDot">·</span><button id="signIn" class="link" hidden>Sign In</button><button id="signOut" class="link" hidden>Sign Out</button></div></header>
+<header><h1>MaaS</h1><div class="corner"><button class="link build" id="buildLink">__BUILD__</button><span id="signInDot">·</span><button id="signIn" class="link" hidden>Sign In</button><button id="signOut" class="link" hidden>Sign Out</button></div></header>
+<div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
 <main>
   <div id="signedOut" hidden>
     <p>Sign in with your Microsoft Entra account, from the upper right.</p>
@@ -143,6 +151,7 @@ public static class WebInterface
     <nav id="nav"></nav>
     <section id="page-dashboard" class="page" hidden>
       <div class="grid-stack fill" id="dashboard"></div>
+      <div class="updated" data-updated></div>
     </section>
     <section id="page-queue" class="page" hidden>
       <div class="toolbar">
@@ -152,11 +161,12 @@ public static class WebInterface
         <span class="status" id="queueStatus"></span>
       </div>
       <div class="panel fill scroll"><table class="tree"><thead><tr><th>Item</th><th>Status</th><th>Waiting On</th><th class="number">Place</th></tr></thead><tbody id="queueRows"></tbody></table></div>
+      <div class="updated" data-updated></div>
     </section>
     <section id="page-cost" class="page" hidden>
       <div class="toolbar">
         <div class="tabs" id="costTabs"><button class="current" data-tab="spend">Spend</button><button data-tab="prices">Prices</button></div>
-        <select id="range"><option value="MonthToDate" selected>Month To Date</option><option value="Last30Days">Last 30 Days</option><option value="Last7Days">Last 7 Days</option><option value="Last2Days">Last 2 Days</option></select>
+        <select id="range"><option value="MonthToDate" selected>Month-to-Date (MTD)</option><option value="Last30Days">Last 30 Days</option><option value="Last7Days">Last 7 Days</option><option value="Last2Days">Last 2 Days</option></select>
         <button id="refresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
         <button id="copy" class="quiet"><span class="glyph">⧉</span>Copy</button>
         <span class="status" id="status"></span>
@@ -166,15 +176,16 @@ public static class WebInterface
       <div id="perTurn" class="note"></div>
       <div class="panels fill">
         <div class="panel"><div class="panel-title" id="chartTitle"></div><div class="chart" id="chart"></div></div>
-        <div class="panel"><div class="panel-title">Who Was Paid, Month To Date</div><div class="chart" id="paid"></div></div>
+        <div class="panel"><div class="panel-title">Who Was Paid, Month-to-Date (MTD)</div><div class="chart" id="paid"></div></div>
       </div>
-      <div class="panel fill scroll"><table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Month To Date</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table></div>
+      <div class="panel fill scroll"><table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Month-to-Date (MTD)</th><th class="number">Last 30 Days</th><th class="number">Last 7 Days</th><th class="number">Last 2 Days</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table></div>
       <ul id="notes"></ul>
       </div>
       <div class="page-part fill" id="costPrices" hidden>
         <div class="panel fill"><div class="panel-title">Input Price per Million Tokens, Over Time</div><div class="chart" id="priceChart"></div></div>
         <div class="panel fill scroll"><table class="tree"><thead><tr><th>Model</th><th class="number">Input</th><th class="number">Cache Write</th><th class="number">Cache Read</th><th class="number">Output</th><th>Since</th><th></th></tr></thead><tbody id="priceRows"></tbody></table></div>
       </div>
+      <div class="updated" data-updated></div>
     </section>
   </div>
 </main>
@@ -259,7 +270,7 @@ async function callTool(name, args) {
 // the next by a white gap, labelled with its value where it fits and the bar has more than one, the total above each bar, and a small quiet
 // legend below; every bar chart draws through it, so the look is set here once.
 const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6" };
-const CHART_FONT = { family: "Segoe UI, system-ui, sans-serif", size: 9 };
+const CHART_FONT = { family: "Segoe UI, system-ui, sans-serif", size: 10 };
 
 // Writes each segment's value inside it, where it fits and its bar has more than one, and each bar's total above it.
 const barLabels = {
@@ -355,7 +366,7 @@ const ringTotal = {
     if (!meta) return;
     const { ctx } = chart;
     ctx.save();
-    ctx.font = `600 13px ${CHART_FONT.family}`;
+    ctx.font = `${CHART_FONT.size}px ${CHART_FONT.family}`;
     ctx.fillStyle = "#1b2738";
     ctx.textAlign = "center";
     ctx.fillText(options.text, meta.x, meta.y + 5);
@@ -376,13 +387,20 @@ function pieChart(element, parts, format) {
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, cutout: "62%",
       plugins: {
-        legend: { position: "right", labels: { font: { family: CHART_FONT.family, size: 11 }, color: "#1b2738", boxWidth: 7, boxHeight: 7, padding: 6 } },
+        legend: { position: "right", labels: { font: CHART_FONT, color: "#1b2738", boxWidth: 7, boxHeight: 7, padding: 6 } },
         tooltip: { callbacks: { label: context => context.label } },
         ringTotal: { text: format(whole) }
       }
     },
     plugins: [ringTotal]
   });
+}
+
+// Each page's foot says when it last read Eve.
+function markUpdated(element) {
+  const page = element.closest(".page");
+  const foot = page && page.querySelector("[data-updated]");
+  if (foot) foot.textContent = "Last Updated: " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 const escapeText = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -414,17 +432,34 @@ function vendorCard(name, source, vendor, label) {
   return `<div class="card"><div class="label">${name}, ${label}</div><div class="value">${money(vendor.total)}</div><div class="fresh">${source}: ${through}, ${pulled}</div></div>`;
 }
 
-// The month by vendor, then what for, then when; a row with rows beneath it expands when pressed and collapses when pressed again.
+// Each vendor, then what for, then each day, with a column for every range, each a sum of the days it covers; a call is not listed, being
+// more than the page needs. A row with rows beneath it expands when pressed and collapses when pressed again.
 const openRows = new Set();
 let lastTree = [];
 
+function rangeStart(range) {
+  const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
+  if (range === "MonthToDate") return today.toISOString().slice(0, 8) + "01";
+  const back = { Last30Days: 29, Last7Days: 6, Last2Days: 1 }[range];
+  return new Date(today.getTime() - back * 86400000).toISOString().slice(0, 10);
+}
+
+function sumSince(node, start) {
+  if (node.level === "Day") return node.name >= start ? node.amount : 0;
+  return (node.children || []).reduce((total, child) => total + sumSince(child, start), 0);
+}
+
 function drawTree() {
+  const starts = ["MonthToDate", "Last30Days", "Last7Days", "Last2Days"].map(rangeStart);
   let rows = "";
   const walk = (node, depth, key) => {
-    const has = node.children && node.children.length > 0, open = openRows.has(key);
+    const children = node.level === "Day" ? [] : (node.children || []);
+    if (node.level === "Day" && node.name < starts[1]) return;
+    const has = children.length > 0, open = openRows.has(key);
     rows += `<tr class="${has ? "open-able" : ""}" data-key="${escapeText(key)}"><td style="padding-left:${8 + depth * 18}px"><span class="chevron">${has ? (open ? "▾" : "▸") : ""}</span>${depth === 0 ? "<strong>" + escapeText(node.name) + "</strong>" : escapeText(node.name)}</td>`
-      + `<td class="number">${dollars(node.amount)}</td><td class="number">${escapeText(node.projected || "")}</td><td>${escapeText(node.detail || "")}</td></tr>`;
-    if (has && open) node.children.forEach((child, index) => walk(child, depth + 1, key + "|" + index));
+      + starts.map(start => `<td class="number">${dollars(sumSince(node, start))}</td>`).join("")
+      + `<td class="number">${escapeText(node.projected || "")}</td><td>${escapeText(node.detail || "")}</td></tr>`;
+    if (has && open) children.forEach((child, index) => walk(child, depth + 1, key + "|" + index));
   };
   lastTree.forEach((node, index) => walk(node, 0, String(index)));
   $("tree").innerHTML = rows;
@@ -444,8 +479,8 @@ async function loadCost() {
     const days = { MonthToDate: new Date().getUTCDate(), Last30Days: 30, Last7Days: 7, Last2Days: 2 }[range];
     const cost = await callTool("get_cost", { days: days, range: range });
     lastCost = cost;
-    const label = cost.range ? cost.range.label : "the range";
-    $("cards").innerHTML = card("Month To Date", cost.monthToDate) + card("Projected Month", cost.projectedMonth)
+    const label = RANGE_LABELS[range];
+    $("cards").innerHTML = card("Month-to-Date (MTD)", cost.monthToDate) + card("Projected Month", cost.projectedMonth)
       + (cost.vendors ? vendorCard("Anthropic", "Anthropic's cost report", cost.vendors.anthropic, label) + vendorCard("Azure", "Azure Cost Management", cost.vendors.azure, label) : "");
     const left = cost.month ? `${cost.month.remainingDays} of ${cost.month.daysInMonth} UTC days left this month` : "";
     $("perTurn").textContent = cost.perTurn && cost.perTurn.amount !== null
@@ -457,11 +492,13 @@ async function loadCost() {
     lastTree = cost.tree || [];
     drawTree();
     $("notes").innerHTML = (cost.notes || []).map(note => `<li>${escapeText(note)}</li>`).join("");
-    $("status").textContent = "Read " + new Date().toLocaleTimeString();
+    $("status").textContent = ""; markUpdated($("status"));
   } catch (error) {
     $("status").textContent = "get_cost failed: " + error.message;
   }
 }
+
+const RANGE_LABELS = { MonthToDate: "Month-to-Date (MTD)", Last30Days: "Last 30 Days", Last7Days: "Last 7 Days", Last2Days: "Last 2 Days" };
 
 // Cost's tabs: Spend, what was billed, and Prices, what each model costs and has cost, read through get_prices and changed through set_prices.
 function openCostTab(tab) {
@@ -487,7 +524,7 @@ async function loadPrices() {
       + RATE_FIELDS.map(field => `<td class="number"><input class="rate" data-field="${field}" value="${model.current[field]}"></td>`).join("")
       + `<td>${escapeText(model.current.effectiveFrom.slice(0, 10))}</td><td><button class="step" data-save="1">Save</button></td></tr>`).join("");
     $("priceRows").querySelectorAll("button[data-save]").forEach(button => button.onclick = () => savePrice(button.closest("tr")));
-    $("status").textContent = "Read " + new Date().toLocaleTimeString();
+    $("status").textContent = ""; markUpdated($("status"));
   } catch (error) {
     $("status").textContent = "get_prices failed: " + error.message;
   }
@@ -510,7 +547,7 @@ async function savePrice(row) {
 async function copyCost() {
   if (!lastCost) return;
   const line = (name, figures) => `${name}: ${money(figures.total)}, Anthropic ${money(figures.claude)}, Azure ${money(figures.azure)}`;
-  const text = [line("Month To Date", lastCost.monthToDate), line("Projected Month", lastCost.projectedMonth), $("perTurn").textContent]
+  const text = [line("Month-to-Date (MTD)", lastCost.monthToDate), line("Projected Month", lastCost.projectedMonth), $("perTurn").textContent]
     .concat((lastCost.paid || []).map(part => `${part.name}: ${dollars(part.cost)}`)).join("\n");
   await navigator.clipboard.writeText(text);
   $("status").textContent = "Copied " + new Date().toLocaleTimeString();
@@ -528,10 +565,12 @@ const PAGES = [
 // What's New, the releases of the build that deployed this page, newest first, each under its build and when it was made.
 const WHATS_NEW = __WHATSNEW__;
 
-function drawWhatsNew() {
-  $("whatsNew").innerHTML = WHATS_NEW.length === 0 ? "<div class=\"when\">Nothing listed for this build.</div>"
+function whatsNewHtml() {
+  return WHATS_NEW.length === 0 ? "<div class=\"when\">Nothing listed for this build.</div>"
     : WHATS_NEW.map(release => `<div class="release">Build ${escapeText(release.build)}</div><div class="when">${escapeText(release.when)}</div><ul>${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul>`).join("");
 }
+
+function drawWhatsNew() { $("whatsNew").innerHTML = whatsNewHtml(); }
 
 // Every dashboard is gridstack.js's grid, its widgets panels with a title and a body, placed where the owner last left them in this browser.
 let dashboard = null;
@@ -569,7 +608,7 @@ async function loadDashboard() {
   try {
     const cost = await callTool("get_cost", { days: 5 });
     drawChart($("dashboardCost"), cost.days);
-    $("dashboardCostStatus").textContent = "Read " + new Date().toLocaleTimeString();
+    $("dashboardCostStatus").textContent = ""; markUpdated($("dashboard"));
   } catch (error) {
     $("dashboardCostStatus").textContent = "get_cost failed: " + error.message;
   }
@@ -631,7 +670,7 @@ async function loadQueue() {
     const answer = await callTool("get_queue_items", { queue: $("queueName").value, tab: queueTab });
     queueItems = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
     drawQueue();
-    $("queueStatus").textContent = "Read " + new Date().toLocaleTimeString();
+    $("queueStatus").textContent = ""; markUpdated($("queueStatus"));
   } catch (error) {
     $("queueStatus").textContent = "get_queue_items failed: " + error.message;
   }
@@ -674,6 +713,8 @@ $("signIn").onclick = signIn;
 $("signOut").onclick = signOut;
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
+$("buildLink").onclick = () => { $("whatsNewList").innerHTML = whatsNewHtml(); $("whatsNewPopover").hidden = false; };
+$("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 $("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));
 $("queueName").onchange = () => { queueOpen = null; loadQueue(); };
 $("queueAdd").onclick = addQueueItem;

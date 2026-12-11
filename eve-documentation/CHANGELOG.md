@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1221 · Cost's table by every range, Last Updated, and What's New from the build
+
+At the owner's word, on the web interface:
+- Cost's table has a column for each range, Month-to-Date (MTD), Last 30, 7 and 2 Days, each the sum of the days it covers, beside Projected. It lists vendor, then what for, then day, and no longer each call. get_cost's table now reaches back thirty days or to the month's start, whichever is earlier, so every column is whole.
+- Month-to-Date (MTD) is the one term everywhere.
+- "Read" is now "Last Updated", ghost text at the foot of every page.
+- The build in the header opens What's New.
+- Every data label is one size.
+Tests unchanged at 3,103.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 40 lines more, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1212 · Budget leaves the desktop; Cost lives on the web
 
 At the owner's word that the web interface's Cost is ready, the desktop's Budget page is deleted: MainWindow.Cost.cs, its panel, its side bar entry, its price cards and their template, and AppTab.Cost. Cost's Spend and Prices on the web interface do its job, reading get_cost and get_prices and changing prices through set_prices. The cost classes in Data stay, since get_cost runs on them. BACKLOG's Cost item becomes Spend as a dashboard, the owner's next ask. Tests unchanged at 3,103.

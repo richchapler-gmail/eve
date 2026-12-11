@@ -67,7 +67,9 @@ public static class CostAnswer
         foreach (var resource in analysis.ByResource(monthStart, today))
             paid.Add(Paid(resource.Name, resource.Cost));
 
-        var tree = CostTree.Build(monthStart, today, analysis.AnthropicRows, analysis.AzureRows, CostAnalysis.ResourceName, analysis.Priced,
+        // The table reaches back thirty days or to the month's start, whichever is earlier, so a page can total each range from its days.
+        var treeStart = monthStart < today.AddDays(-29) ? monthStart : today.AddDays(-29);
+        var tree = CostTree.Build(treeStart, today, analysis.AnthropicRows, analysis.AzureRows, CostAnalysis.ResourceName, analysis.Priced,
             spend.ClaudeProjected.Display, spend.AzureProjected.Display);
 
         return new JsonObject
