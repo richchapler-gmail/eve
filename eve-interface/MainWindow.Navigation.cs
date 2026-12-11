@@ -128,18 +128,18 @@ public sealed partial class MainWindow
 
     private (Button Header, FrameworkElement Children, TextBlock Glyph)? NavGroupFor(string? name) => name switch
     {
-        AppTabDisplay.SystemGroup => (SystemNavGroupButton, SystemNavChildren, SystemNavGroupGlyph),
+        AppTabDisplay.ManageGroup => (ManageNavGroupButton, ManageNavChildren, ManageNavGroupGlyph),
         AppTabDisplay.EvaluationsGroup => (EvaluationsNavGroupButton, EvaluationsNavChildren, EvaluationsNavGroupGlyph),
-        AppTabDisplay.DataGroup => (DataNavGroupButton, DataNavChildren, DataNavGroupGlyph),
+        AppTabDisplay.PrepareGroup => (PrepareNavGroupButton, PrepareNavChildren, PrepareNavGroupGlyph),
         _ => null
     };
 
     private void NavGroupButton_Click(object sender, RoutedEventArgs e)
     {
         var button = sender as Button;
-        var group = ReferenceEquals(button, SystemNavGroupButton) ? NavGroupFor(AppTabDisplay.SystemGroup)
+        var group = ReferenceEquals(button, ManageNavGroupButton) ? NavGroupFor(AppTabDisplay.ManageGroup)
             : ReferenceEquals(button, EvaluationsNavGroupButton) ? NavGroupFor(AppTabDisplay.EvaluationsGroup)
-            : NavGroupFor(AppTabDisplay.DataGroup);
+            : NavGroupFor(AppTabDisplay.PrepareGroup);
         if (group is { } found)
         {
             bool opening = found.Children.Visibility != Visibility.Visible;
@@ -156,7 +156,7 @@ public sealed partial class MainWindow
     // One side bar group expanded at a time, so the side bar never stacks two lists.
     private void ExpandOnlyNavGroup((Button Header, FrameworkElement Children, TextBlock Glyph) expanded)
     {
-        foreach (string name in new[] { AppTabDisplay.SystemGroup, AppTabDisplay.DataGroup, AppTabDisplay.EvaluationsGroup })
+        foreach (string name in new[] { AppTabDisplay.ManageGroup, AppTabDisplay.PrepareGroup, AppTabDisplay.EvaluationsGroup })
             if (NavGroupFor(name) is { } group)
                 ShowNavGroup(group, ReferenceEquals(group.Children, expanded.Children));
     }

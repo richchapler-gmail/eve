@@ -35,10 +35,10 @@ public static class AppTabDisplay
     public const string EvaluationsGroup = "Evaluations";
 
     // The app itself, an administrator's alone: Configure with Deploy among its tabs, then Log, where Update is watched, and Cost.
-    public const string SystemGroup = "System";
+    public const string ManageGroup = "Manage";
 
-    // After System: what a prompt is enriched with, Metadata, then what a turn left behind, Transcript and Graph, what Eve has stored, Cache, the benchmarks, their questions and the question sets dealt from them, and emptying it all, Purge.
-    public const string DataGroup = "Data";
+    // After Manage: what a prompt is enriched with, Metadata, then what a turn left behind, Transcript and Graph, what Eve has stored, Cache, the benchmarks, their questions and the question sets dealt from them, and emptying it all, Purge.
+    public const string PrepareGroup = "Prepare";
 
     public const string ConfigureSubgroup = "Configure";
     public const string MetadataSubgroup = "Metadata";
@@ -58,8 +58,8 @@ public static class AppTabDisplay
     public static string? NavGroupOf(AppTab tab) => tab switch
     {
         AppTab.History or AppTab.Run or AppTab.Conversation or AppTab.Evaluations or AppTab.LongMemEval or AppTab.Questions or AppTab.QuestionSets => EvaluationsGroup,
-        AppTab.Transcripts or AppTab.Graph or AppTab.Chunks or AppTab.Cache or AppTab.PurgeData or AppTab.Words or AppTab.Exclusions or AppTab.Locations => DataGroup,
-        AppTab.Deploy or AppTab.Cost or AppTab.Logs or AppTab.ConfigureModels or AppTab.ConfigureChannels or AppTab.EnrichSettings or AppTab.Instructions => SystemGroup,
+        AppTab.Transcripts or AppTab.Graph or AppTab.Chunks or AppTab.Cache or AppTab.PurgeData or AppTab.Words or AppTab.Exclusions or AppTab.Locations => PrepareGroup,
+        AppTab.Deploy or AppTab.Cost or AppTab.Logs or AppTab.ConfigureModels or AppTab.ConfigureChannels or AppTab.EnrichSettings or AppTab.Instructions => ManageGroup,
         _ => null
     };
 }
