@@ -182,16 +182,7 @@ public static class WebInterface
         <span class="status" id="status"></span>
         <select id="range" class="filter"><option value="MonthToDate" selected>Month-to-Date (MTD)</option><option value="Last30Days">Last 30 Days</option><option value="Last7Days">Last 7 Days</option><option value="Last2Days">Last 2 Days</option></select>
       </div>
-      <div class="page-part fill" id="costSpend">
-      <div class="cards" id="cards"></div>
-      <div id="perTurn" class="note"></div>
-      <div class="panels fill">
-        <div class="panel"><div class="panel-title" id="chartTitle"></div><div class="chart" id="chart"></div></div>
-        <div class="panel"><div class="panel-title">Who Was Paid</div><div class="chart" id="paid"></div></div>
-      </div>
-      <div class="panel fill scroll"><table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Last 2d</th><th class="number">Last 7d</th><th class="number">Last 30d</th><th class="number">MTD</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table></div>
-      <ul id="notes"></ul>
-      </div>
+      <div class="grid-stack fill" id="costSpend"></div>
       <div class="page-part fill" id="costPrices" hidden>
         <div class="panel fill"><div class="panel-title">Input Price per Million Tokens, Over Time</div><div class="chart" id="priceChart"></div></div>
         <div class="panel fill scroll"><table class="tree"><thead><tr><th>Model</th><th class="number">Input</th><th class="number">Cache Write</th><th class="number">Cache Read</th><th class="number">Output</th><th>Since</th><th></th></tr></thead><tbody id="priceRows"></tbody></table></div>
@@ -450,7 +441,7 @@ function card(label, figures) {
 }
 
 function vendorCard(name, source, vendor) {
-  const through = vendor.reportedThrough ? `reported through ${vendor.reportedThrough.slice(5)}, later days not billed yet` : `no day reported in ${label} yet`;
+  const through = vendor.reportedThrough ? `reported through ${vendor.reportedThrough.slice(5)}, later days not billed yet` : "no day reported yet";
   const pulled = vendor.pulledAt ? `last pulled ${new Date(vendor.pulledAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "never pulled";
   return `<div class="card"><div class="label">${name}</div><div class="value">${money(vendor.total)}</div><div class="fresh">${source}: ${through}, ${pulled}</div></div>`;
 }
@@ -495,8 +486,22 @@ function drawTree() {
 }
 
 let lastCost = null;
+let costDashboard = null;
+
+// Spend is a dashboard like every other: the totals, the last five days, who was paid and the table by vendor, each a widget the owner places.
+function addCostWidgets() {
+  costDashboard = addWidgets($("costSpend"), "maas.cost", [
+    { id: "costTotals", title: "Totals", body: "", place: { x: 0, y: 0, w: 12, h: 1 } },
+    { id: "chart", title: "Last 5 Days, As Billed", body: "chart", place: { x: 0, y: 1, w: 8, h: 2 } },
+    { id: "paid", title: "Who Was Paid", body: "chart", place: { x: 8, y: 1, w: 4, h: 2 } },
+    { id: "costTable", title: "Spend by Vendor", body: "fill scroll", place: { x: 0, y: 3, w: 12, h: 3 } }
+  ]);
+  $("costTotals").innerHTML = `<div class="cards" id="cards"></div><div id="perTurn" class="note"></div>`;
+  $("costTable").innerHTML = `<table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Last 2d</th><th class="number">Last 7d</th><th class="number">Last 30d</th><th class="number">MTD</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table><ul id="notes"></ul>`;
+}
 
 async function loadCost() {
+  if (!costDashboard) addCostWidgets();
   $("status").textContent = "Reading get_cost";
   try {
     const range = $("range").value;
@@ -507,7 +512,6 @@ async function loadCost() {
       + (cost.vendors ? vendorCard("Anthropic", "Anthropic's cost report", cost.vendors.anthropic) + vendorCard("Azure", "Azure Cost Management", cost.vendors.azure) : "");
     const left = cost.month ? ` | Days Left: ${cost.month.remainingDays} of ${cost.month.daysInMonth}` : "";
     $("perTurn").textContent = `Per Turn: ${cost.perTurn && cost.perTurn.amount !== null ? dollars(cost.perTurn.amount) : "no turns yet"}${left}`;
-    $("chartTitle").textContent = "Last 5 Days, As Billed";
     drawChart($("chart"), cost.days);
     pieChart($("paid"), (cost.paid || []).map(part => ({ name: part.name, value: part.cost })), dollars);
     lastTree = cost.tree || [];
