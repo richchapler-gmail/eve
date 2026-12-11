@@ -2,6 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1120 · The Language audit clean, and benchmarks loading again
+
+The owner's Runs since 16:13 UTC named one word in a BACKLOG quote, which is cut. Over MCP, with the load fixes deployed:
+- PerLTQA imported whole, all 8,316 questions where it had stopped at 8,200, and staged, 8,316 of 8,316 ready to play;
+- BEAM 500K is importing, one set at a time as BACKLOG asks.
+Tests unchanged at 3,101.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1058 · Cost's Prices tab
 
 Back to the web interface, as the owner asked after housekeeping. Cost gains two tabs, Spend, what it showed before, and Prices. Prices draws each model's input price over time through lineChart, the web interface's new chart for a value over time, its lines stepped since a price holds until the next replaces it. Beneath it is a table of each model's four rates in force, which the owner edits and saves through set_prices, a change kept as a new row. This is the last of what the desktop's Budget page shows, so Cost waits on the owner's word that it is done. Not run here; tests unchanged at 3,101.
