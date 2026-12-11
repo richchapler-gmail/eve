@@ -58,7 +58,8 @@ public sealed class DeployDataExplorerExport : IDeployStep
     public static string ManagedIdentityPolicyCommand(string database)
         => $".alter-merge database ['{database}'] policy managed_identity \"[{{'ObjectId':'system','AllowedUsages':'ExternalTable, AutomatedFlows'}}]\"";
 
-    // A table's Parquet copy in the export container, under a folder of its own, reached as the cluster's identity, and the job that fills it.
+    // A table's Parquet copy in the export container, under a folder of its own, reached as the cluster's identity, and the job that fills it;
+    // the job names no identity of its own, since the external table's connection already writes as the cluster: one that did was refused (520).
     public static IReadOnlyList<string> ExportCommands(string table, string schema, string storageAccount)
     {
         string external = ExternalTableName(table);
@@ -66,7 +67,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
         return
         [
             $".create-or-alter external table {external} ({schema}) kind=storage dataformat=parquet (h@'{uri}')",
-            $".create-or-alter continuous-export {external} over ({table}) to table {external} with (intervalBetweenRuns={ExportInterval}, managedIdentity=\"system\") <| {table}"
+            $".create-or-alter continuous-export {external} over ({table}) to table {external} with (intervalBetweenRuns={ExportInterval}) <| {table}"
         ];
     }
 
