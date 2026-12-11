@@ -83,9 +83,11 @@
     "journalSchemaName": "journalRequest",
     "readJournalName": "read_journal",
     "writeJournalEntryName": "write_journal_entry",
-    "excludedWordsSchemaName": "excludedWordsRequest",
+    "metadataSchemaName": "metadataRequest",
     "getExcludedWordsName": "get_excluded_words",
-    "setExcludedWordsName": "set_excluded_words"
+    "setExcludedWordsName": "set_excluded_words",
+    "getWordsName": "get_words",
+    "getPlacesName": "get_places"
   },
   "resources": [
     {
@@ -1627,7 +1629,7 @@
     {
       "type": "Microsoft.ApiManagement/service/apis/schemas",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('excludedWordsSchemaName'))]",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('metadataSchemaName'))]",
       "dependsOn": [
         "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('writeJournalEntryName'))]"
       ],
@@ -1662,6 +1664,73 @@
                     "description": "Why; a proposed word's own reason when left out."
                   }
                 }
+              },
+              "GetWordsRequest": {
+                "type": "object",
+                "properties": {
+                  "search": {
+                    "type": "string",
+                    "description": "Only words containing this."
+                  },
+                  "sort": {
+                    "type": "string",
+                    "enum": [
+                      "Word",
+                      "Tag",
+                      "Lexicons"
+                    ],
+                    "description": "The column sorted by; Word when left out."
+                  },
+                  "descending": {
+                    "type": "boolean",
+                    "description": "Sorted high to low."
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Which page of 50, from 0."
+                  },
+                  "parts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "NOUN",
+                        "PROPN",
+                        "VERB",
+                        "AUX",
+                        "ADJ",
+                        "ADV",
+                        "PRON",
+                        "DET",
+                        "ADP",
+                        "CCONJ,SCONJ",
+                        "PART",
+                        "NUM",
+                        "INTJ",
+                        "X,SYM"
+                      ]
+                    },
+                    "description": "Only words some lexicon gives one of these parts."
+                  },
+                  "lexicons": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "Treebank",
+                        "WordNet",
+                        "Wiktionary",
+                        "Brown"
+                      ]
+                    },
+                    "description": "Only words these lexicons hold."
+                  }
+                }
+              },
+              "GetPlacesRequest": {
+                "type": "object",
+                "properties": {}
               }
             }
           }
@@ -1673,7 +1742,7 @@
       "apiVersion": "2024-05-01",
       "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getExcludedWordsName'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('excludedWordsSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('metadataSchemaName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('writeJournalEntryName'))]"
       ],
       "properties": {
@@ -1685,7 +1754,7 @@
           "representations": [
             {
               "contentType": "application/json",
-              "schemaId": "[variables('excludedWordsSchemaName')]",
+              "schemaId": "[variables('metadataSchemaName')]",
               "typeName": "GetExcludedWordsRequest"
             }
           ]
@@ -1703,7 +1772,7 @@
       "apiVersion": "2024-05-01",
       "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('setExcludedWordsName'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('excludedWordsSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('metadataSchemaName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getExcludedWordsName'))]"
       ],
       "properties": {
@@ -1715,7 +1784,7 @@
           "representations": [
             {
               "contentType": "application/json",
-              "schemaId": "[variables('excludedWordsSchemaName')]",
+              "schemaId": "[variables('metadataSchemaName')]",
               "typeName": "SetExcludedWordsRequest"
             }
           ]
@@ -1757,6 +1826,94 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getWordsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('metadataSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setExcludedWordsName'))]"
+      ],
+      "properties": {
+        "displayName": "get_words",
+        "description": "A page of the lexicons' words.",
+        "method": "POST",
+        "urlTemplate": "/get_words/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('metadataSchemaName')]",
+              "typeName": "GetWordsRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the page of words and the total."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getPlacesName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('metadataSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getWordsName'))]"
+      ],
+      "properties": {
+        "displayName": "get_places",
+        "description": "Every place GeoNames holds, nested.",
+        "method": "POST",
+        "urlTemplate": "/get_places/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('metadataSchemaName')]",
+              "typeName": "GetPlacesRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the places and the names of each level."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getWordsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setExcludedWordsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getWordsName'))]"
+      ],
+      "properties": {
+        "displayName": "get_words",
+        "description": "A page of fifty of the words Eve's four lexicons hold, Treebank, WordNet, Wiktionary and Brown: what each gives a word, every part any gives it, and how many turns made it part of the graph; searched, sorted and narrowed by part and lexicon. Only an admin may call it. Call it when the person asks what the lexicons say of a word or to look through them.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getWordsName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getPlacesName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getWordsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getPlacesName'))]"
+      ],
+      "properties": {
+        "displayName": "get_places",
+        "description": "Every place GeoNames holds for Eve, continents holding countries holding regions, by name, and how many names it holds of each level. Only an admin may call it. Call it when the person asks which places Eve knows.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getPlacesName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
@@ -1779,7 +1936,9 @@
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('readJournalName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('writeJournalEntryName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getExcludedWordsName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setExcludedWordsName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setExcludedWordsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getWordsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getPlacesName'))]"
       ],
       "properties": {
         "format": "rawxml",

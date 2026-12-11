@@ -129,6 +129,26 @@ public static class GeoNamesLocations
         => $"let Names = datatable(Name:string) [{string.Join(", ", names.Select(KustoText.Quote))}];\n"
          + $"{LookupFunction}(Names) | project Key, Location, Level, Country, Continent";
 
+    public const string GetPlacesFunctionName = "get_places";
+
+    // get_places' answer: continents holding countries holding regions, by name, and how many names GeoNames holds of each level.
+    public static System.Text.Json.Nodes.JsonObject Answer(IReadOnlyList<KustoRow> places, IReadOnlyList<KustoRow> levels)
+    {
+        System.Text.Json.Nodes.JsonNode? Json(PlaceNest place) => place.Holds.Count == 0
+            ? new System.Text.Json.Nodes.JsonObject { ["name"] = place.Name }
+            : new System.Text.Json.Nodes.JsonObject { ["name"] = place.Name, ["holds"] = new System.Text.Json.Nodes.JsonArray(place.Holds.Select(Json).ToArray()) };
+        var nest = Nest((places ?? []).Select(row => new PlaceCount(row.Text("Location") ?? string.Empty, row.Text("Level") ?? string.Empty,
+            row.Text("Country") ?? string.Empty, row.Text("Continent") ?? string.Empty)));
+        return new System.Text.Json.Nodes.JsonObject
+        {
+            ["places"] = new System.Text.Json.Nodes.JsonArray(nest.Select(Json).ToArray()),
+            ["levels"] = new System.Text.Json.Nodes.JsonArray((levels ?? []).Select(row => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject
+            {
+                ["level"] = row.Text("Level") ?? string.Empty, ["names"] = row.Int("Names"),
+            }).ToArray()),
+        };
+    }
+
     // Every place GeoNames holds, each once whatever names it goes by, so the Locations page can nest them all.
     public static string EveryPlaceQuery => $"{EveTables.Locations} | distinct Location, Level, Country, Continent";
 

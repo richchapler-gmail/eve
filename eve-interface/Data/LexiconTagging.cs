@@ -232,6 +232,41 @@ public static class LexiconWords
            "| join kind=leftouter (entries | project Lowered = Entry, Treebank, WordNet, Wiktionary, Brown) on Lowered\n" +
            "| project Position, Entry, Treebank, WordNet, Wiktionary, Brown | order by Position asc";
 
+    public const string GetFunctionName = "get_words";
+
+    // get_words' query from its arguments: the words searched, the column sorted by, the page, and the parts and lexicons chosen.
+    public static (string Query, bool Edges, int Page) Ask(System.Text.Json.Nodes.JsonObject body)
+    {
+        string? Text(string name) => body[name] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out string? text) ? text : null;
+        IReadOnlyList<string> List(string name) => (body[name] as System.Text.Json.Nodes.JsonArray ?? [])
+            .Select(item => item is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out string? text) ? text : null)
+            .OfType<string>().Where(text => text.Length > 0).ToArray();
+        var column = Enum.TryParse(Text("sort"), ignoreCase: true, out WordsColumn sorted) ? sorted : WordsColumn.Word;
+        bool descending = body["descending"] is System.Text.Json.Nodes.JsonValue flag && flag.TryGetValue(out bool down) && down;
+        int page = body["page"] is System.Text.Json.Nodes.JsonValue number && number.TryGetValue(out int given) ? Math.Max(given, 0) : 0;
+        // Only the parts Words offers, since a part is written into the query as it is given.
+        var tags = WordTypes.Tags(List("parts").Where(part => WordTypes.All.Any(type => type.Value == part)).ToHashSet(StringComparer.Ordinal));
+        var lexicons = List("lexicons").Where(LexiconSources.Keys.Contains).ToArray();
+        return (Query(Text("search"), column, descending, page, tags, lexicons), WordTypes.CountsEdges(tags), page);
+    }
+
+    // get_words' answer: a page of words, what each lexicon gives each, whether a turn made it part of the graph, and the total matched.
+    public static System.Text.Json.Nodes.JsonObject Answer(IReadOnlyList<KustoRow> rows, bool edges, int page)
+    {
+        var (words, total) = Read(rows, edges);
+        return new System.Text.Json.Nodes.JsonObject
+        {
+            ["words"] = new System.Text.Json.Nodes.JsonArray(words.Select(word => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject
+            {
+                ["word"] = word.Word, ["parts"] = word.Tag, ["treebank"] = word.Treebank, ["wordNet"] = word.WordNet,
+                ["wiktionary"] = word.Wiktionary, ["brown"] = word.Brown, ["lexicons"] = word.Lexicons, ["inGraph"] = word.Role,
+            }).ToArray()),
+            ["total"] = total,
+            ["page"] = page,
+            ["pages"] = Pages(total),
+        };
+    }
+
     // A heading pressed sorts by it, and pressed again reverses it; another heading starts ascending.
     public static (WordsColumn Column, bool Descending) Press(WordsColumn current, bool descending, WordsColumn pressed)
         => pressed == current ? (current, !descending) : (pressed, false);
