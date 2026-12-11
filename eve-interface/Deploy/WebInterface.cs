@@ -100,11 +100,12 @@ public static class WebInterface
   /* A dashboard: gridstack.js's grid of widgets, which the owner can move and resize, each widget a panel with its title; every dashboard is
      built through addWidgets, so they are all alike. */
   .grid-stack-item-content.panel { inset: 5px; }
-  .widget .panel-title { display: flex; justify-content: space-between; }
-  .widget .release { font-size: 12px; font-weight: 600; margin-top: 8px; }
-  .widget .release:first-child { margin-top: 0; }
-  .widget .when { font-size: 10px; color: var(--panel-quiet); }
-  .widget ul { margin: 2px 0 0; padding-left: 16px; font-size: 12px; }
+  /* A widget reads header, then item title, then date, then bullets, each a step smaller, set here once for every widget and list. */
+  .widget .panel-title { display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; color: var(--panel-ink); border-bottom: 1px solid var(--panel-line); padding-bottom: 5px; margin-bottom: 8px; }
+  .item-title { font-size: 13px; font-weight: 700; margin-top: 10px; }
+  .item-title:first-child { margin-top: 0; }
+  .item-date { font-size: 12px; color: var(--panel-quiet); }
+  ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: 11px; }
   /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
   .chart { flex: 1; min-height: 0; position: relative; }
   .chart canvas { position: absolute; inset: 0; }
@@ -129,14 +130,11 @@ public static class WebInterface
   table.tree button.step { background: transparent; color: var(--panel-quiet); border: 1px solid var(--panel-line); padding: 0 6px; font-size: 11px; }
   table.tree textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; }
   #notes { font-size: 12px; color: var(--panel-quiet); margin: 0; }
-  /* When the page last read Eve, ghost text at the foot of every page, the same way on each. */
   .popover { position: fixed; top: 52px; right: 24px; width: 380px; max-height: 70vh; overflow: auto; z-index: 10; background: #fff; color: var(--panel-ink); border: 1px solid var(--panel-line); border-radius: 8px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
   .popover .panel-title button.link { color: var(--panel-quiet); }
-  .popover .release { font-size: 12px; font-weight: 600; margin-top: 8px; }
-  .popover .when { font-size: 10px; color: var(--panel-quiet); }
-  .popover ul { margin: 2px 0 0; padding-left: 16px; font-size: 12px; }
   /* A table: AG Grid Community, every table on the web drawn through dataTable, its headings its filters as the desktop's HeaderFilter is. */
   .data-table { height: 100%; }
+  /* When the page last read Eve, ghost text at the foot of every page, the same way on each. */
   .updated { font-size: 11px; color: #a7b0bb; text-align: right; }
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack.min.css">
@@ -588,8 +586,8 @@ const PAGES = [
 const WHATS_NEW = __WHATSNEW__;
 
 function whatsNewHtml() {
-  return WHATS_NEW.length === 0 ? "<div class=\"when\">Nothing listed for this build.</div>"
-    : WHATS_NEW.map(release => `<div class="release">Build ${escapeText(release.build)}</div><div class="when">${escapeText(release.when)}</div><ul>${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul>`).join("");
+  return WHATS_NEW.length === 0 ? "<div class=\"item-date\">Nothing listed for this build.</div>"
+    : WHATS_NEW.map(release => `<div class="item-title">Build ${escapeText(release.build)}</div><div class="item-date">${escapeText(release.when)}</div><ul class="item-bullets">${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul>`).join("");
 }
 
 function drawWhatsNew() { $("whatsNew").innerHTML = whatsNewHtml(); }
