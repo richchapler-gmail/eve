@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.704 · The web interface gains its side bar
+
+The web interface has a side bar on its left, its groups Prepare, Test and Manage in the order the desktop has them, each shown only once one of its pages is on the web, so today it holds Manage and Cost alone; a page is reached by its address, so a link to it holds. Sign Out moves to the header. BACKLOG gains that a page done on the web leaves the desktop, and what Cost still lacks. Found: 1.2026.1211.659 went up twice, for #128 and #129 in one minute, so the second was not offered as newer; this push takes its own minute. Not built here; tests unchanged at 3,072.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 30 lines more, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.659 · The web interface says it signs in with Entra
 
 Found by the owner on the web interface's first page: it asked for "the same account you use for eve in Claude", which reads as a Claude account, though the gateway signs in through Microsoft Entra; it now says so. Tests unchanged at 3,072.
