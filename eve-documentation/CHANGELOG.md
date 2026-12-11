@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-10 · Build 1.2026.1210.1916 · BACKLOG: one download, one import
+
+At the owner's word, BACKLOG's Next, in order gains one download and one import for every source, a converter each, to be built beside the current paths, proven and then cut over. No code changed; tests 3,071, unchanged.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-10 · Build 1.2026.1210.1710 · Housekeeping 18
 
 Follows #110, merged at the owner's word, "do a housekeeping round to remove anything else vestigial... assess code metrics and do other goodness re: quality". This round deletes code nothing called: ChartHues.Hex, AnalyzeHeuristics.Possessive and FirstPerson, TranscriptStore.ParseTranscripts, AnsweringModels.PerTurn, MainWindow's ModelForThisTurn, PrepareBlockingState and ShowBlockingLine, and the Words rows' eight Highlight and Text brushes with WordSources.UsedPartIn, UsedParts and their five-row test. Found: 28 public members only tests name, listed in the pull request to talk through; 100 merged branches, which this session may not delete, so the line is in the pull request; 0 build warnings in the check. The READMEs name the benchmark and lexicon tools, PendingWork's comment names both colours, and BACKLOG records Grafana and the dead code under Killed, adds two items under Still to kill and adds the substrate rows. Report card B+. Not built here; tests 3,076 to 3,071.
