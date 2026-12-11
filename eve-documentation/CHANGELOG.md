@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-11 · Build 1.2026.1211.826 · get_cost answers what the Budget page shows
+### 2026-12-11 · Build 1.2026.1211.829 · get_cost answers what the Budget page shows
 
 get_cost now also returns, beside its days, month to date and projection, what the desktop's Budget page shows, so the web interface's Cost page can show it next:
 - whether each figure is a floor, said "at least", and how it was reached;
@@ -11,7 +11,7 @@ get_cost now also returns, beside its days, month to date and projection, what t
 - cost per turn over that range;
 - who was paid this month, Anthropic and each Azure resource by name;
 - the month by vendor, then part, then day, from the same CostTree the desktop draws.
-It takes a range beside days. Every field it gave before is unchanged, so the page as deployed keeps working. CostAnalysis exposes its priced calls and latest vendor rows, and names a resource from its id. Tests 3,073 to 3,078.
+It takes a range beside days. Every field it gave before is unchanged, so the page as deployed keeps working. CostAnalysis exposes its priced calls and latest vendor rows, and names a resource from its id. CLAUDE.md names navigation in three levels, a navigation group, its navigation items, each a page, and a tab beneath an item. BACKLOG renames the Backlog page the Queue, under Manage, next after Cost, with the owner's inbox among its views. Tests 3,073 to 3,078.
 Substrate: Azure unchanged, Data Explorer unchanged, code about 110 lines more, tests 5 cases more.
 
 ### 2026-12-11 · Build 1.2026.1211.803 · A change to the web interface redeploys the gateway

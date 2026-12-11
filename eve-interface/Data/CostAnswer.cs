@@ -57,8 +57,8 @@ public static class CostAnswer
         var spend = analysis.Spend(today);
         var (from, through) = CostAnalysis.RangeDays(range, today);
         var rangeDays = Enumerable.Range(0, through.DayNumber - from.DayNumber + 1).Select(offset => analysis.DayOrEmpty(from.AddDays(offset))).ToList();
-        var anthropic = Reported(rangeDays, day => day.AnthropicActual);
-        var azure = Reported(rangeDays, day => day.AzureBilled);
+        var anthropicReported = Reported(rangeDays, day => day.AnthropicActual);
+        var azureReported = Reported(rangeDays, day => day.AzureBilled);
         int turns = rangeDays.Sum(day => day.TurnCount);
         var monthStart = new DateOnly(today.Year, today.Month, 1);
         var monthDays = Enumerable.Range(0, today.Day).Select(offset => analysis.DayOrEmpty(monthStart.AddDays(offset))).ToList();
@@ -80,10 +80,10 @@ public static class CostAnswer
             ["range"] = new JsonObject { ["name"] = range.ToString(), ["label"] = CostAnalysis.RangeLabel(range), ["from"] = CostAnalysis.DayText(from), ["through"] = CostAnalysis.DayText(through) },
             ["vendors"] = new JsonObject
             {
-                ["anthropic"] = Vendor(anthropic, analysis.AnthropicPulledAt),
-                ["azure"] = Vendor(azure, analysis.AzurePulledAt)
+                ["anthropic"] = Vendor(anthropicReported, analysis.AnthropicPulledAt),
+                ["azure"] = Vendor(azureReported, analysis.AzurePulledAt)
             },
-            ["perTurn"] = new JsonObject { ["amount"] = turns > 0 ? (anthropic.Sum + azure.Sum) / turns : null, ["turns"] = turns },
+            ["perTurn"] = new JsonObject { ["amount"] = turns > 0 ? (anthropicReported.Sum + azureReported.Sum) / turns : null, ["turns"] = turns },
             ["paid"] = paid,
             ["tree"] = new JsonArray(tree.Select(node => (JsonNode?)Node(node)).ToArray()),
             ["notes"] = new JsonArray(notes.Select(note => (JsonNode?)note).ToArray())
