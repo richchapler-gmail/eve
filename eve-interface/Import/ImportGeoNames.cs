@@ -14,7 +14,8 @@ namespace maas.Import;
 // ingested through staging the way Wiktionary's and Brown's lists are, so Locations never reads half a list.
 public static class ImportGeoNames
 {
-    public static string Folder(string root) => DownloadLexicon.Folder(root, GeoNamesLocations.Source);
+    // The folder kept from when every lexicon downloaded to this machine, so a GeoNames already downloaded is still found.
+    public static string Folder(string root) => Path.Combine(root, "Dictionaries", GeoNamesLocations.Source);
 
     public static string StagingTable => EveTables.LexiconGeoNames + "_Staged";
 
