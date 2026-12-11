@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1359 · Tables page, and Dashboard sits at a group's level
+
+At the owner's asks on the web interface. Every dataTable pages as many rows as its height holds, so the Logs table no longer scrolls past the fold. The side bar's Dashboard is set like MANAGE, the same small capitals at the same level, bold when open. BACKLOG gains Metadata on the web interface, the owner's next page, which needs MCP tools first. Not run here; tests unchanged at 3,099.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1347 · Spend as a dashboard, and What's New lists ten releases
 
 BACKLOG's Cost's Spend tab as a dashboard is done for this browser and leaves BACKLOG. Spend is four widgets through addWidgets, as the Dashboard and Logs are: Totals, Last 5 Days As Billed, Who Was Paid and Spend by Vendor, each placed and sized by the owner and kept in this browser. A layout that follows the owner to every device stays in BACKLOG under the Dashboard. A defect from 1.2026.1211.1308 is fixed: a vendor with no day reported named a label that no longer exists, so the cards would have failed to draw. At the owner's ask, What's New shows the last ten releases, not three, and scrolls. The diagram's side bar reads Manage and Prepare, as the app's does. Not run here; tests unchanged at 3,099.

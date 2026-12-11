@@ -67,6 +67,10 @@ public static class WebInterface
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
   .shell { display: grid; grid-template-columns: 170px 1fr; gap: 20px; height: 100%; max-width: 1400px; margin: 0 auto; }
   nav .group { font-size: 11px; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
+  /* A page with no group, the Dashboard, sits at a group's level and in its type, so the side bar reads as one list of levels. */
+  nav a.top { font-size: 11px; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; padding: 4px 0; margin: 4px 0; border-radius: 0; }
+  nav a.top:hover { background: transparent; color: var(--ink); }
+  nav a.top.current { background: transparent; color: var(--ink); font-weight: 600; }
   nav a { display: block; color: var(--ink); text-decoration: none; padding: 6px 10px; border-radius: 6px; font-size: 13px; }
   nav a:hover { background: var(--raised); }
   nav a.current { background: #23446e; }
@@ -608,6 +612,9 @@ function dataTable(element, columns, rows) {
     columnDefs: columns.map(column => Object.assign({ filter: true, sortable: true, resizable: true }, column)),
     rowData: rows,
     defaultColDef: { flex: 1, minWidth: 80 },
+    // Pages as many rows as the table's height holds, so a long read never runs past the fold.
+    pagination: true,
+    paginationAutoPageSize: true,
     animateRows: false
   });
   return element.table;
@@ -761,7 +768,7 @@ async function addQueueItem() {
 }
 
 function drawNav(current) {
-  const ungrouped = PAGES.filter(page => page.group === "").map(page => `<a href="#${page.id}" class="${page.id === current.id ? "current" : ""}">${page.name}</a>`).join("");
+  const ungrouped = PAGES.filter(page => page.group === "").map(page => `<a href="#${page.id}" class="top${page.id === current.id ? " current" : ""}">${page.name}</a>`).join("");
   $("nav").innerHTML = ungrouped + GROUPS.filter(group => PAGES.some(page => page.group === group)).map(group =>
     `<div class="group">${group}</div>` + PAGES.filter(page => page.group === group).map(page =>
       `<a href="#${page.id}" class="${page.id === current.id ? "current" : ""}">${page.name}</a>`).join("")).join("");
