@@ -13,6 +13,7 @@ public static class CostAnswer
 
     public const string DaysField = "days";
     public const int DefaultDays = 7;
+    public const string RangeField = "range";
 
     // One to the longest range the Costs page reads; anything else, a word among them, is the default.
     public static int Days(JsonObject body)
@@ -23,8 +24,17 @@ public static class CostAnswer
             : DefaultDays;
     }
 
-    // The last days through today, oldest first, then the month so far and where it is headed.
-    public static JsonObject Answer(CostAnalysis analysis, DateOnly today, int days, IReadOnlyList<string> notes)
+    // The range the vendor totals and the per-turn figure cover, named as CostRange names it; the month so far when not named or not known.
+    public static CostRange Range(JsonObject body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return body[RangeField] is JsonValue value && value.TryGetValue(out string? text) && Enum.TryParse(text, ignoreCase: true, out CostRange range)
+            && Enum.IsDefined(range) ? range : CostRange.MonthToDate;
+    }
+
+    // The last days through today, oldest first, then the month so far and where it is headed, then what the Budget page shows beside them:
+    // each vendor over the range with the last day it reported, cost per turn, who was paid this month, and the month by vendor, part and day.
+    public static JsonObject Answer(CostAnalysis analysis, DateOnly today, int days, IReadOnlyList<string> notes, CostRange range = CostRange.MonthToDate)
     {
         ArgumentNullException.ThrowIfNull(analysis);
         var rows = new JsonArray();
@@ -45,16 +55,86 @@ public static class CostAnswer
         }
 
         var spend = analysis.Spend(today);
+        var (from, through) = CostAnalysis.RangeDays(range, today);
+        var rangeDays = Enumerable.Range(0, through.DayNumber - from.DayNumber + 1).Select(offset => analysis.DayOrEmpty(from.AddDays(offset))).ToList();
+        var anthropicReported = Reported(rangeDays, day => day.AnthropicActual);
+        var azureReported = Reported(rangeDays, day => day.AzureBilled);
+        int turns = rangeDays.Sum(day => day.TurnCount);
+        var monthStart = new DateOnly(today.Year, today.Month, 1);
+        var monthDays = Enumerable.Range(0, today.Day).Select(offset => analysis.DayOrEmpty(monthStart.AddDays(offset))).ToList();
+
+        var paid = new JsonArray { Paid(CostTree.AnthropicName, Reported(monthDays, day => day.AnthropicActual).Sum) };
+        foreach (var resource in analysis.ByResource(monthStart, today))
+            paid.Add(Paid(resource.Name, resource.Cost));
+
+        var tree = CostTree.Build(monthStart, today, analysis.AnthropicRows, analysis.AzureRows, CostAnalysis.ResourceName, analysis.Priced,
+            spend.ClaudeProjected.Display, spend.AzureProjected.Display);
+
         return new JsonObject
         {
             ["currency"] = "USD",
             ["days"] = rows,
             ["monthToDate"] = Figures(spend.ClaudeMonthToDate, spend.AzureMonthToDate, spend.TotalMonthToDate),
             ["projectedMonth"] = Figures(spend.ClaudeProjected, spend.AzureProjected, spend.TotalProjected),
+            ["month"] = new JsonObject { ["daysInMonth"] = spend.DaysInMonth, ["remainingDays"] = spend.RemainingDays },
+            ["range"] = new JsonObject { ["name"] = range.ToString(), ["label"] = CostAnalysis.RangeLabel(range), ["from"] = CostAnalysis.DayText(from), ["through"] = CostAnalysis.DayText(through) },
+            ["vendors"] = new JsonObject
+            {
+                ["anthropic"] = Vendor(anthropicReported, analysis.AnthropicPulledAt),
+                ["azure"] = Vendor(azureReported, analysis.AzurePulledAt)
+            },
+            ["perTurn"] = new JsonObject { ["amount"] = turns > 0 ? (anthropicReported.Sum + azureReported.Sum) / turns : null, ["turns"] = turns },
+            ["paid"] = paid,
+            ["tree"] = new JsonArray(tree.Select(node => (JsonNode?)Node(node)).ToArray()),
             ["notes"] = new JsonArray(notes.Select(note => (JsonNode?)note).ToArray())
         };
     }
 
+    // Each figure with whether it is a floor, said "at least", and how it was reached, which a page shows on hover.
     private static JsonObject Figures(CostFigure claude, CostFigure azure, CostFigure total)
-        => new() { ["claude"] = claude.Amount, ["azure"] = azure.Amount, ["total"] = total.Amount };
+        => new()
+        {
+            ["claude"] = claude.Amount,
+            ["azure"] = azure.Amount,
+            ["total"] = total.Amount,
+            ["atLeast"] = new JsonObject { ["claude"] = claude.IsFloor, ["azure"] = azure.IsFloor, ["total"] = total.IsFloor },
+            ["how"] = new JsonObject { ["claude"] = claude.Tooltip, ["azure"] = azure.Tooltip, ["total"] = total.Tooltip }
+        };
+
+    // The sum of one vendor's reported days, and the last day it reported; a day it has not reported adds nothing.
+    public static (decimal Sum, DateOnly? Latest) Reported(IEnumerable<CostDay> days, Func<CostDay, decimal?> reported)
+    {
+        decimal sum = 0m;
+        DateOnly? latest = null;
+        foreach (var day in days)
+        {
+            if (reported(day) is not decimal amount)
+                continue;
+            sum += amount;
+            latest = day.Date;
+        }
+
+        return (sum, latest);
+    }
+
+    private static JsonObject Vendor((decimal Sum, DateOnly? Latest) reported, DateTimeOffset? pulledAt)
+        => new()
+        {
+            ["total"] = reported.Sum,
+            ["reportedThrough"] = reported.Latest is DateOnly day ? CostAnalysis.DayText(day) : null,
+            ["pulledAt"] = pulledAt?.ToString("o", System.Globalization.CultureInfo.InvariantCulture)
+        };
+
+    private static JsonObject Paid(string name, decimal cost) => new() { ["name"] = name, ["cost"] = cost };
+
+    private static JsonObject Node(CostTreeNode node)
+        => new()
+        {
+            ["name"] = node.Name,
+            ["level"] = node.Level.ToString(),
+            ["amount"] = node.Amount,
+            ["projected"] = node.Projected,
+            ["detail"] = node.Detail,
+            ["children"] = new JsonArray(node.Children.Select(child => (JsonNode?)Node(child)).ToArray())
+        };
 }

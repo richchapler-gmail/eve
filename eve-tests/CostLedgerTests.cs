@@ -1231,4 +1231,33 @@ public sealed class CostMoneyTests
         Assert.All(days, day => Assert.Null(day!["total"]));
         Assert.Equal("a note", answer["notes"]![0]!.GetValue<string>());
     }
+
+    // get_cost's range names the span the vendor totals and the per-turn figure cover, and anything it does not name is the month so far.
+    [Theory]
+    [InlineData("""{"range":"Last7Days"}""", CostRange.Last7Days, "a range named as CostRange names it")]
+    [InlineData("""{"range":"last30days"}""", CostRange.Last30Days, "a name in another case")]
+    [InlineData("""{"range":"fortnight"}""", CostRange.MonthToDate, "a word it does not name")]
+    [InlineData("{}", CostRange.MonthToDate, "left out")]
+    public void GetCostTakesARangeOrTheMonthSoFar(string body, CostRange range, string equivalenceClass)
+        => Assert.True(CostAnswer.Range(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject()) == range, equivalenceClass);
+
+    // get_cost answers what the Budget page shows, so the web page can show it too: each vendor's total and the last day it reported, who
+    // was paid this month by name, and the month by vendor, then part.
+    [Fact]
+    public void GetCostAnswersEachVendorWhoWasPaidAndTheMonthByVendorAndPart()
+    {
+        var captured = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero);
+        var analysis = new CostAnalysis(new CostAnalysisInputs([], CostRateTable.Empty,
+            [new AzureCostRow(captured, new DateOnly(2026, 12, 9), "/subscriptions/s/resourceGroups/g/providers/p/clusters/exampledataexplorer", "m", 2m, "USD")],
+            [new AnthropicCostRow(captured, new DateOnly(2026, 12, 10), "Claude Sonnet 5.5 input", "claude-sonnet-5-5", "tokens", 3m, "USD")],
+            [], []));
+
+        var answer = CostAnswer.Answer(analysis, new DateOnly(2026, 12, 11), 3, []);
+
+        Assert.Equal("2026-12-10", answer["vendors"]!["anthropic"]!["reportedThrough"]!.GetValue<string>());
+        Assert.Equal("2026-12-09", answer["vendors"]!["azure"]!["reportedThrough"]!.GetValue<string>());
+        Assert.Equal(new[] { "Anthropic", "exampledataexplorer" }, answer["paid"]!.AsArray().Select(part => part!["name"]!.GetValue<string>()));
+        Assert.Equal(new[] { "Anthropic", "Azure" }, answer["tree"]!.AsArray().Select(node => node!["name"]!.GetValue<string>()));
+        Assert.Equal("exampledataexplorer", answer["tree"]![1]!["children"]![0]!["name"]!.GetValue<string>());
+    }
 }

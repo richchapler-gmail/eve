@@ -2,6 +2,18 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.829 · get_cost answers what the Budget page shows
+
+get_cost now also returns, beside its days, month to date and projection, what the desktop's Budget page shows, so the web interface's Cost page can show it next:
+- whether each figure is a floor, said "at least", and how it was reached;
+- the days in the month and those left;
+- each vendor's total over a range, the month so far or the last 30, 7 or 2 days, with the last day it reported and when it was last pulled;
+- cost per turn over that range;
+- who was paid this month, Anthropic and each Azure resource by name;
+- the month by vendor, then part, then day, from the same CostTree the desktop draws.
+It takes a range beside days. Every field it gave before is unchanged, so the page as deployed keeps working. CostAnalysis exposes its priced calls and latest vendor rows, and names a resource from its id. CLAUDE.md names navigation in three levels, a navigation group, its navigation items, each a page, and a tab beneath an item. BACKLOG renames the Backlog page the Queue, under Manage, next after Cost, with the owner's inbox among its views. Tests 3,073 to 3,078.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 110 lines more, tests 5 cases more.
+
 ### 2026-12-11 · Build 1.2026.1211.803 · A change to the web interface redeploys the gateway
 
 Found by the owner: 1.2026.1211.732, .737 and .742 deployed without their web interface changes. The tab still read MaaS Web Interface, Sign In sat in the page, and the legend sat above. Deploy All had called the API Management MCP Server step already matched, because its lineage was its template and its own file. The page lives in WebInterface.cs and the sign-in in EveOAuth.cs, so changing either left the gateway alone. The step now publishes its template and every policy it hands it, so a change to either redeploys it. The page's header shows the build that deployed it, left out of the lineage so a new build alone does not redeploy the gateway. BACKLOG gains directed memory lookup, pull_transcripts, for later. Tests 3,072 to 3,073.

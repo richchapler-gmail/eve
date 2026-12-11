@@ -200,6 +200,14 @@ public sealed class CostAnalysis
 
     // When the costs pipeline last captured each vendor's costs, apart from the last day the vendor has billed, so a stale pull and a vendor's own
     // lag read apart.
+    // The rows the analysis was built from, latest capture of each, for the table of the month by vendor, part and day.
+    public IReadOnlyList<PricedCost> Priced => _priced;
+    public IReadOnlyList<AzureCostRow> AzureRows => _azure;
+    public IReadOnlyList<AnthropicCostRow> AnthropicRows => _anthropic;
+
+    // A resource's name where no manifest names it: the last segment of its id.
+    public static string ResourceName(string? resourceId) => LastSegment(NormalizeResourceId(resourceId));
+
     public DateTimeOffset? AzurePulledAt => _azure.Count == 0 ? null : _azure.Max(row => row.CapturedAt);
 
     public DateTimeOffset? AnthropicPulledAt => _anthropic.Count == 0 ? null : _anthropic.Max(row => row.CapturedAt);
