@@ -200,9 +200,6 @@ public sealed partial class MainWindow
             case AppTab.Graph:
                 await RunFooterActivityAsync("Graph", "Reading graph memory", OpenGraphAsync);
                 break;
-            case AppTab.Cost:
-                await RunFooterActivityAsync("Budget", "Reading Budget", RefreshCostOverlayAsync);
-                break;
             case AppTab.Cache:
                 await RunFooterActivityAsync("Cache", "Reading the embedding cache", () => RefreshCacheAsync());
                 break;

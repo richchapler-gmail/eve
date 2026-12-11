@@ -487,7 +487,7 @@ public sealed class CostLedgerTests
     [InlineData(AppTab.ConfigureModels, "Manage")] // Configure at the bottom of Manage
     [InlineData(AppTab.Words, "Prepare")] // what parse_nouns reads, under Metadata, which Prepare holds
     [InlineData(AppTab.Transcripts, "Prepare")] // what a turn left behind, beside Metadata and Cache
-    [InlineData(AppTab.Logs, "Manage")] // what has happened, beside Cost under Manage
+    [InlineData(AppTab.Logs, "Manage")] // what has happened, under Manage
     // One tab for each group, since every tab of a group is the same case.
     public void Each_tab_sits_under_the_side_bar_parent_named_for_its_group(AppTab tab, string? group)
         => Assert.Equal(group, AppTabDisplay.NavGroupOf(tab));

@@ -226,7 +226,6 @@ public sealed partial class MainWindow
         (AppTab.EnrichSettings, EnrichSettingsPanel, EnrichSettingsTabTextBlock, EnrichSettingsTabHighlight),
         (AppTab.Instructions, InstructionsPanel, InstructionsTabTextBlock, InstructionsTabHighlight),
         (AppTab.Deploy, DeployPanel, DeployTabTextBlock, DeployTabHighlight),
-        (AppTab.Cost, CostPanel, CostTabTextBlock, CostTabHighlight),
         (AppTab.Logs, LogsPanel, LogsTabTextBlock, LogsTabHighlight),
         (AppTab.Cache, CachePanel, CacheTabTextBlock, CacheTabHighlight),
         (AppTab.Chunks, ChunksPanel, ChunksTabTextBlock, ChunksTabHighlight),
