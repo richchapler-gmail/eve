@@ -69,12 +69,14 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     private readonly Func<string, TokenCredential> _credentialFactory;
     private readonly Func<string?> _signedInObjectId;
     private readonly Func<string?> _build;
+    private readonly Func<IReadOnlyList<WhatsNewRelease>> _whatsNew;
 
-    public DeployApiManagementMcpServer(Func<string, TokenCredential> credentialFactory, Func<string?>? signedInObjectId = null, Func<string?>? build = null)
+    public DeployApiManagementMcpServer(Func<string, TokenCredential> credentialFactory, Func<string?>? signedInObjectId = null, Func<string?>? build = null, Func<IReadOnlyList<WhatsNewRelease>>? whatsNew = null)
     {
         _credentialFactory = credentialFactory;
         _signedInObjectId = signedInObjectId ?? (() => null);
         _build = build ?? (() => null);
+        _whatsNew = whatsNew ?? (() => []);
     }
 
     // The admins list starts as whoever deploys it first; a named value cannot be empty, so no one is "none".
@@ -106,7 +108,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         => ArmTemplateDeployment.ReadEmbedded(TemplateResource) + "\n"
             + string.Join("\n", TemplateParameters(context, "host", Guid.Empty.ToString(), Guid.Empty.ToString()).OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + "=" + pair.Value));
 
-    public static Dictionary<string, string> TemplateParameters(DeployContext context, string functionAppHost, string clientId, string usersGroupId, string build = "") => new()
+    public static Dictionary<string, string> TemplateParameters(DeployContext context, string functionAppHost, string clientId, string usersGroupId, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null) => new()
     {
         ["serviceName"] = DeployAzureApiManagement.ServiceName(context),
         ["namePrefix"] = context.PermanentPrefix,
@@ -119,7 +121,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         ["oauthAuthorizePolicy"] = EveOAuth.AuthorizePolicy(context, clientId),
         ["oauthCallbackPolicy"] = EveOAuth.CallbackPolicy(context, clientId, usersGroupId),
         ["oauthTokenPolicy"] = EveOAuth.TokenPolicy(context, usersGroupId),
-        ["webInterfacePagePolicy"] = WebInterface.PagePolicy(context, build)
+        ["webInterfacePagePolicy"] = WebInterface.PagePolicy(context, build, whatsNew)
     };
 
     // Checks the token the MCP server forwarded, names its person to the function app and calls as the gateway; a call with no valid token, such as one straight to /functions, is refused here.
@@ -338,7 +340,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             await EnsureNamedValueAsync(http, context, EveOAuth.AdminsName(context), () => FirstAdmins(_signedInObjectId()), secret: false, log, cancellationToken);
 
             log.Detail($"{RestApiName(context)} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, host, clientId, usersGroupId, _build() ?? ""));
+            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, host, clientId, usersGroupId, _build() ?? "", _whatsNew()));
             await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
 
             string summary = $"{Endpoint(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)}, signed in by {EveOAuth.Issuer(context)} through Entra for {EveOAuth.AccessTokenDays} days; Claude's connector needs no Client ID";

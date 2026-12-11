@@ -2,6 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.935 · What's New on the Dashboard, without its build twice
+
+The web interface's Dashboard is now a dashboard of widgets, its standard classes dashboard and widget, so every dashboard is built the same way. Beside Cost it shows What's New, the releases of the build that deployed the page, which Deploy All puts in the page with the build number, both left out of the gateway step's lineage. Found by the owner in What's New:
+- each change repeated its release's build, which the heading already shows; the build is now taken off the front of each change;
+- a ⚠️ read as garbled letters, because the build read git's log in the console's code page; it now reads it as UTF-8.
+BACKLOG gains What's New on the Dashboard and the libraries that could carry it, gridstack.js and a chart library, each to talk through. Tests 3,085 to 3,086.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 40 lines more, tests 1 case more.
+
 ### 2026-12-11 · Build 1.2026.1211.923 · The web interface's one look, and a Dashboard to land on
 
 At the owner's word, tightened, and made the look every page and chart takes, recorded as decision-the-web-interface-has-one-look-every-page-takes:

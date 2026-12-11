@@ -240,6 +240,15 @@ public sealed class SignedInUserAccessTests
         Assert.Equal(new[] { "• Release 1 itself", "• Release 1 change 2" }, releases[1].Changes);
     }
 
+    // A change does not repeat the build its release is headed by, and a warning sign in its subject stays one.
+    [Fact]
+    public void WhatsNewDropsTheBuildFromEachChange()
+    {
+        string log = "@M\tb1\t2026-12-11T09:17:00-06:00\n+  <Identity Version=\"1.2026.1211.917\" />\n@C\tb1\tBuild 1.2026.1211.917: ⚠️ Big change: get_prices\n";
+
+        Assert.Equal(new[] { "• ⚠️ Big change: get_prices" }, BuildNumber.WhatsNew(log)[0].Changes);
+    }
+
     // Nothing is shown when the build had no git, or git said only that it could not answer.
     [Theory]
     [InlineData("")]                            // built without git
