@@ -4558,6 +4558,7 @@ Every page of the web interface is built from one set of classes in WebInterface
 - **pieChart**: a ring around the total, the largest five parts named and the rest as Other.
 - **addWidgets**: every dashboard is gridstack.js's grid, pinned and loaded from jsDelivr, its widgets panels with a title and a body that the owner moves and resizes and this browser remembers.
 - **tabs**: what sits beneath a navigation item, one row of quiet buttons with the open one filled, as the Queue's Backlog, Evaluations and Inbox are.
+- **dataTable**: every table of rows is AG Grid Community, pinned and loaded from jsDelivr, its columns sorted and filtered from their headings as the desktop's HeaderFilter is; table.tree stays only for Cost's expanding vendor table until it moves to dataTable.
 - **table.tree**: headings that stay while its rows scroll, a row expanding when pressed and collapsing when pressed again.
 Colours and inks are CSS variables at the top of the style. A date chart shows the last five days, so a bar is wide enough to read.
 

@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1237 · Logs on the web interface, with the standard table
+
+At the owner's word, Logs comes to the web interface under Manage, as a dashboard over read_logs:
+- a widget counts the rows of each type at each level, error, warning and information;
+- a widget lists the rows in dataTable, the web interface's one table, AG Grid Community 37 loaded from jsDelivr, sorted and filtered from its headings as the desktop's HeaderFilter is;
+- a chooser covers the last hour, day or 7 days.
+DECISIONS' one look names dataTable. BACKLOG gains errors that queue themselves, and the desktop's Logs leaving once the web's is called done. Not run here; tests unchanged at 3,103.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 80 lines more, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1221 · Cost's table by every range, Last Updated, and What's New from the build
 
 At the owner's word, on the web interface:
