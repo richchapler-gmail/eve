@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -11,6 +11,8 @@ public static class DeployStepManifest
     {
         "azure-call-handler-code",
         "data-explorer-event-hub-connection",
+        // The export's parts are children of the cluster and the storage account, whose settings those rows declare.
+        DeployDataExplorerExport.StepId,
         // A child of the database with no setting of its own: its check is its tag, the script's hash.
         DeployDataExplorerSchema.StepId,
         DeployModelRates.StepId,

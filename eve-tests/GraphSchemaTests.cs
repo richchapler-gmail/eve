@@ -705,12 +705,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(DeployDataExplorerEventHubConnection.DataConnectionDifferences(otherGroup, context), difference => difference.StartsWith("consumerGroup", StringComparison.Ordinal));
     }
 
+    // A table exports into its own folder of the private container as the cluster's identity, never by a key, and only the connection the
+    // export's own endpoint asked for is approved on the storage account.
+    [Fact]
+    public void ATableExportsToItsOwnFolderAsTheClustersIdentityAndOnlyItsConnectionIsApproved()
+    {
+        var commands = DeployDataExplorerExport.ExportCommands("Journal", "EntryId:string", "examplestorage");
+        string list = """{"value":[{"name":"a","properties":{"privateLinkServiceConnectionState":{"status":"Pending","description":"maas data explorer export"}}},{"name":"b","properties":{"privateLinkServiceConnectionState":{"status":"Pending","description":"someone else"}}}]}""";
+
+        Assert.Contains("https://examplestorage.blob.core.windows.net/export/Journal;managed_identity=system", commands[0]);
+        Assert.Contains("over (Journal) to table ExportJournal", commands[1]);
+        Assert.Equal(["a"], DeployDataExplorerExport.PendingExportConnections(list));
+    }
+
     // Every parameter each template declares is supplied, so a deployment cannot fail on a missing value.
     [Theory]
     [InlineData("eve.Deploy.azure-event-hub.json", "hub", "the Event Hub template")]
     [InlineData("eve.Deploy.azure-data-explorer-event-hub.json", "connection", "the data connection template")]
     [InlineData("eve.Deploy.azure-api-management.json", "gateway", "the API Management template, whose publisher fields Azure requires")]
     [InlineData("eve.Deploy.azure-api-management-mcp-server.json", "mcp", "the MCP server template, which needs the function app's host, its three policies and the gateway sign-in's five")]
+    [InlineData("eve.Deploy.azure-data-explorer-export.json", "export", "the export template, the cluster's private endpoint and the container")]
     public void EveryTemplateParameterIsSupplied(string template, string row, string equivalenceClass)
     {
         var context = DeployContexts.Create();
@@ -719,6 +733,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             "hub" => DeployAzureEventHub.TemplateParameters(context),
             "gateway" => DeployAzureApiManagement.TemplateParameters(context),
             "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunctionapp.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa"),
+            "export" => DeployDataExplorerExport.TemplateParameters(context).ToDictionary(pair => pair.Key, pair => pair.Value?.ToString() ?? ""),
             _ => DeployDataExplorerEventHubConnection.TemplateParameters(context)
         };
         using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(template));
