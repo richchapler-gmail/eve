@@ -191,6 +191,7 @@ Re-sorted on 2026-11-27, after the six housekeeping rounds. The evaluation first
 Each one names what did the same job twice; a killed one says the build that killed it, and the changelog entry of that build holds the detail.
 
 Killed:
+- **The Benchmarks page's own download, import and stage**: DownloadLongMemEval, ImportLongMemEval, StageBenchmark, BenchmarkConversion, Get the base five and the folder's download records, a second load beside download_benchmark, import_benchmark and stage_benchmark; gone in 1.2026.1211.546
 - **Managed Grafana as a second chart surface**: the instance, its two deploy steps, template, house style, eight dashboards, provider, identity and grants beside the app's own BarChart; gone from Deploy All in 1.2026.1210.1640, the instance itself left for the owner to delete in the portal
 - **Code nothing called, found in Housekeeping 18**: ChartHues.Hex, left by Grafana's house style; AnalyzeHeuristics.Possessive and FirstPerson, for a Configure box that no longer offers them; TranscriptStore.ParseTranscripts; AnsweringModels.PerTurn; ModelForThisTurn, PrepareBlockingState and ShowBlockingLine in MainWindow; the Words rows' eight Highlight and Text brushes and WordSources.UsedPartIn and UsedParts, for a Parse box highlight no template draws any more
 - **TurnTimingAnalysis.Bar, Measures, MeasureParts, TimingParts, StagesOffTheBar and TimingBarPiece**: the old Transcript time bar, reached only by tests once BarChart drew a turn's time; gone in Housekeeping 13, 1.2026.1207.1528, with five tests
@@ -215,7 +216,6 @@ Killed:
 - **Hand-written step evaluations beside benchmark ones**: two ways to say what a trial asks, written steps and a benchmark's question ids; every evaluation asks a benchmark's questions since 1.2026.1206, decision-every-evaluation-asks-a-benchmarks-questions
 
 Still to kill, most important first:
-- **The Benchmarks page's Download, Import and Stage beside download_benchmark, import_benchmark and stage_benchmark (2026-12-10)**: two ways to load a set, the desktop's to this machine as the person and the tools' into storage in Azure, ImportLongMemEval and LoadBenchmark.ImportAsync the same load written twice; the page calls the tools once they have run clean, under BACKLOG's desktop-downloads-through-the-function-app item
 - **LoadLexicon and LoadBenchmark, one job runner (2026-12-10)**: Request, Serialize, Parse, Started, StartAsync and RunAsync are the same pattern twice over a different list; one runner taking the list and the three steps, so a third kind of source is an entry, not a class
 - **The Lexicons page's Download and Import beside download_lexicon, stage_lexicon and import_lexicon**: two ways to load a lexicon, the desktop's as the person and the tools' in Azure; the buttons go once the tools have loaded a lexicon on the owner's deploy (1.2026.1210.423)
 - **EnrichmentWalkthrough's GraphOf, Sort, Nouns and EnrichmentRunQuestion (2026-12-07)**: Housekeeping 13 found them reached only by EnrichClientTests, with MappedTranscript, QuestionGraph and WordBadge behind them, the Run page's old walkthrough; a cut of its own with their tests

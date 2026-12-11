@@ -396,7 +396,7 @@ public sealed partial class MainWindow
                 break;
             case LongMemEvalSize.Full:
                 query = LongMemEvalPublication.QuestionsQuery(flavor.Id, null, readyOnly: true);
-                asked = (int)maas.Import.ImportLongMemEval.Count(await _graphStore!.QueryAsync(StagedBenchmarkTurns.QuestionCountQuery(flavor.Id), CancellationToken.None).ConfigureAwait(true));
+                asked = (int)DataExplorerTables.ReadCount(await _graphStore!.QueryAsync(StagedBenchmarkTurns.QuestionCountQuery(flavor.Id), CancellationToken.None).ConfigureAwait(true));
                 break;
             case LongMemEvalSize.NamedQuestion:
                 string namedId = EvaluationQuestionIdTextBox.Text.Trim();
