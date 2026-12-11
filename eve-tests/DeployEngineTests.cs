@@ -1276,6 +1276,16 @@ public sealed class DesktopUpdateTests
     public void AWaitingBuildSaysWhenItInstalls(int secondsLeft, bool busy, string shown)
         => Assert.Equal(shown, PendingWork.Countdown("Build 1.2026.1206.1731", TimeSpan.FromSeconds(secondsLeft), busy));
 
+    // A pending deploy counts down too, over a longer wait than an update, so the bar always says when the next thing starts.
+    [Theory]
+    [InlineData(299, false, "Build 1.2026.1211.1705: deploying in 4:59")] // counting down
+    [InlineData(100, true, "Build 1.2026.1211.1705: deploying when the run in progress ends")] // held by a run
+    public void APendingDeploySaysWhenItStarts(int secondsLeft, bool busy, string shown)
+    {
+        Assert.Equal(shown, PendingWork.Countdown("Build 1.2026.1211.1705", TimeSpan.FromSeconds(secondsLeft), busy, PendingKind.Deploy));
+        Assert.True(PendingWork.Wait(PendingKind.Deploy) > PendingWork.Wait(PendingKind.Update));
+    }
+
     // While the update itself runs the bar says so in its title and names the build, with nothing to press.
     [Theory]
     [InlineData("1.2026.1206.1731", "Build 1.2026.1206.1731")] // the offered build is known

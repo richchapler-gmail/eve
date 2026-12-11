@@ -40,6 +40,7 @@ public sealed partial class MainWindow
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _autoUpdateTimer;
     private DateTimeOffset _autoUpdateDue;
     private string? _autoUpdateBuild;
+    private PendingKind _autoKind = PendingKind.None;
     private string? _updatePutOff;
 
     private UpdateOffer? _lastOffer;
@@ -97,20 +98,22 @@ public sealed partial class MainWindow
     // The titles of the rounds the offered build brings, newest first, read with each look.
     private IReadOnlyList<string> _offerTitles = [];
 
-    // A newer build installs a minute after it is offered unless Update Later is pressed; a run in progress holds it until the run ends.
+    // A newer build installs a minute after it is offered unless Update Later is pressed, and a deploy Azure has not taken runs five minutes after
+    // it is pending; a run in progress holds either until the run ends.
     private void CountDownToUpdate(PendingWork work)
     {
-        bool counting = work.Kind == PendingKind.Update && _updatePutOff != work.Message;
+        bool counting = (work.Kind == PendingKind.Update && _updatePutOff != work.Message) || work.Kind == PendingKind.Deploy;
         if (!counting)
         {
             _autoUpdateTimer?.Stop();
             _autoUpdateBuild = null;
             return;
         }
-        if (_autoUpdateBuild != work.Message)
+        if (_autoUpdateBuild != work.Message || _autoKind != work.Kind)
         {
             _autoUpdateBuild = work.Message;
-            _autoUpdateDue = DateTimeOffset.Now + PendingWork.UpdateWait;
+            _autoKind = work.Kind;
+            _autoUpdateDue = DateTimeOffset.Now + PendingWork.Wait(work.Kind);
         }
         if (_autoUpdateTimer is null)
         {
@@ -124,24 +127,31 @@ public sealed partial class MainWindow
 
     private async void AutoUpdateTick(object? sender, object? e)
     {
-        if (_autoUpdateBuild is null || _pendingWork.Kind != PendingKind.Update)
+        if (_autoUpdateBuild is null || _pendingWork.Kind != _autoKind)
         {
             _autoUpdateTimer?.Stop();
             return;
         }
-        if (Volatile.Read(ref _updating) != 0)
+        if (_autoKind == PendingKind.Update && Volatile.Read(ref _updating) != 0)
         {
             ShowUpdatingBar(_lastOffer?.Build);
             return;
         }
         bool busy = _testRunCancellation is not null || _isDeployRunning;
         TimeSpan left = _autoUpdateDue - DateTimeOffset.Now;
-        PendingWorkMessage.Text = PendingWork.Countdown(_autoUpdateBuild, left, busy);
+        PendingWorkMessage.Text = PendingWork.Countdown(_autoUpdateBuild, left, busy, _autoKind);
         if (busy || left > TimeSpan.Zero)
             return;
         _autoUpdateTimer?.Stop();
         _autoUpdateBuild = null;
         PendingWorkBar.Visibility = Visibility.Collapsed;
+        if (_autoKind == PendingKind.Deploy)
+        {
+            try { await DeployIfChangedAsync(); }
+            catch (Exception ex) { _log.Error("Deploy: the deploy that waited could not finish: " + ex.Message, maas.Data.LogTypes.Deploy); }
+            await ShowPendingWorkAsync(look: false);
+            return;
+        }
         try { await RunUpdateAsync(); }
         catch (Exception ex) { _log.Error("Update: the update that waited a minute could not finish: " + ex.Message, maas.Data.LogTypes.Update); }
     }

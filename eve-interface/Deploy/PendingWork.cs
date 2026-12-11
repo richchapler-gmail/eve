@@ -15,10 +15,19 @@ public sealed record PendingWork(PendingKind Kind, string Title, string Message,
     public const string UpdateNow = "Update Now";
     public static readonly TimeSpan UpdateWait = TimeSpan.FromMinutes(1);
 
-    // The bar's words while a newer build waits: that it waits on a run in progress, or how long until it installs, with no leading zero.
-    public static string Countdown(string message, TimeSpan left, bool busy)
-        => busy ? $"{message}: updating when the run in progress ends"
-            : $"{message}: updating in {(int)Math.Max(0, left.TotalMinutes)}:{Math.Max(0, left.Seconds):00}";
+    // A deploy Azure has not taken runs on its own after a longer wait, so a step that keeps failing is tried again every few minutes, not
+    // every minute, and the owner can still press Deploy Now.
+    public static readonly TimeSpan DeployWait = TimeSpan.FromMinutes(5);
+
+    public static TimeSpan Wait(PendingKind kind) => kind == PendingKind.Deploy ? DeployWait : UpdateWait;
+
+    // The bar's words while a newer build or a deploy waits: that it waits on a run in progress, or how long until it starts, with no leading zero.
+    public static string Countdown(string message, TimeSpan left, bool busy, PendingKind kind = PendingKind.Update)
+    {
+        string doing = kind == PendingKind.Deploy ? "deploying" : "updating";
+        return busy ? $"{message}: {doing} when the run in progress ends"
+            : $"{message}: {doing} in {(int)Math.Max(0, left.TotalMinutes)}:{Math.Max(0, left.Seconds):00}";
+    }
 
     // The bar while the update itself runs, with nothing to press; the build is named when it is known.
     public static PendingWork Updating(string? build)

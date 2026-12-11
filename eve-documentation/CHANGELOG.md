@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1711 · Deploy Pending counts down
+
+At the owner's ask, "no timer on deploy still?". The yellow bar's DEPLOY PENDING now counts down as UPDATES AVAILABLE does, "Build x: deploying in 4:59", then deploys on its own. A run in progress holds it. The wait is five minutes, not the update's one, so a step that keeps failing is tried again every few minutes rather than every minute. Deploy Now still starts it at once. Tests 3,104 to 3,106.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests two cases more.
+
 ### 2026-12-11 · Build 1.2026.1211.1707 · A renamed tool's old one is deleted before the template
 
 Follows 1.2026.1211.1632, which renamed get_places to list_locations. The owner's Deploy All then failed at API Management MCP Server with ValidationError, "One or more fields contain incorrect values". The template adds a new tool and operation but never removes the old ones. The old get_places operation still named a request type the schema no longer held, so the schema could not be written. The step now deletes each retired tool and its operation first, as RetiredToolNames lists them, get_places alone today. One already gone is not an error. Not run here; tests unchanged at 3,104.
