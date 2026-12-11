@@ -1045,6 +1045,16 @@
                     "minimum": 1,
                     "maximum": 30,
                     "description": "How many UTC days through today to give a row each; 7 when left out."
+                  },
+                  "range": {
+                    "type": "string",
+                    "enum": [
+                      "MonthToDate",
+                      "Last30Days",
+                      "Last7Days",
+                      "Last2Days"
+                    ],
+                    "description": "The span each vendor's total and the cost per turn cover; MonthToDate when left out."
                   }
                 }
               }
@@ -1078,7 +1088,7 @@
         "responses": [
           {
             "statusCode": 200,
-            "description": "The invoke envelope; output is the days, the month to date and the projected month, in USD, a figure the data cannot reach being null."
+            "description": "The invoke envelope; output is the days, the month to date and the projected month with how each was reached, each vendor over the range with the last day it reported, cost per turn, who was paid this month, and the month by vendor, part and day, in USD, a figure the data cannot reach being null."
           }
         ]
       }
@@ -1093,7 +1103,7 @@
       ],
       "properties": {
         "displayName": "get_cost",
-        "description": "What eve has cost: a row per UTC day with Claude, Azure and the total, the month to date and the projected month, in USD, from the same figures as the desktop's Costs page; a figure the data cannot reach is null, not zero. Only an admin may call it. Call it when the person asks what eve costs or a page draws its costs.",
+        "description": "What eve has cost: a row per UTC day with Claude, Azure and the total, the month to date and the projected month, each vendor over a range with the last day it reported, cost per turn, who was paid this month, and the month by vendor, part and day, in USD, from the same figures as the desktop's Costs page; a figure the data cannot reach is null, not zero. Only an admin may call it. Call it when the person asks what eve costs or a page draws its costs.",
         "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getCostName'))]"
       }
     },

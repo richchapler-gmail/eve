@@ -26,6 +26,7 @@ public sealed class GetCost
     public async Task<JsonNode?> ReadAsync(JsonObject body, CancellationToken cancellationToken)
     {
         int days = CostAnswer.Days(body);
+        var range = CostAnswer.Range(body);
         var store = _store() ?? throw new InvalidOperationException("Data Explorer is not configured for the function app, so no cost can be read.");
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var floor = CostAnalysis.ReadFloor(today);
@@ -55,6 +56,6 @@ public sealed class GetCost
 
         // The function app holds no deploy manifest, so Azure is billed whole rather than split by channel as the desktop splits it.
         var analysis = new CostAnalysis(new CostAnalysisInputs(calls, rates, azure, anthropic, turns, []));
-        return CostAnswer.Answer(analysis, today, days, notes);
+        return CostAnswer.Answer(analysis, today, days, notes, range);
     }
 }
