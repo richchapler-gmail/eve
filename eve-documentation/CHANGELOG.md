@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.554 · get_cost
+
+The first step of web console version zero, at the owner's word that the console reaches eve through MCP alone: get_cost, a new function and MCP tool, admin-only, answers each UTC day's Claude and Azure cost and their total, oldest first through today, one to thirty days, with the month to date and the projected month, in USD, a figure the data cannot reach being null. It reads the same five tables through the same DataExplorerCostStore and prices them through the same CostAnalysis as the desktop's Costs page; the answer is built in CostAnswer, in Data, so it is tested on its own. New section: decision-a-web-console-reads-eve-through-mcp-alone. Not built here; tests 3,067 to 3,074.
+Substrate: Azure 1 function, 1 operation and 1 tool more, Data Explorer unchanged, code about 190 lines more, tests 7 cases more.
+
 ### 2026-12-11 · Build 1.2026.1211.546 · Benchmarks loads nothing itself
 
 ⚠️ Big change, at the owner's word to purge what downloading to this machine left behind, once eve had downloaded, imported and staged Oracle and run an evaluation on it over MCP. The Benchmarks page no longer downloads, imports or stages a set: DownloadLongMemEval (all but reading what a source serves, now BenchmarkSource), ImportLongMemEval, StageBenchmark, BenchmarkConversion and Get the base five are deleted, with LongMemEvalLocalFiles' download records. Download and Import on a set now say which MCP tools load it; the LoCoMo audit beside the sets still loads from this machine, and Purge stays. A set reads as part loaded against the questions its source publishes, and its Folder line becomes Storage. DataExplorerTables.ReadCount takes the count helper Testing and Purge used. Not built here; tests 3,077 to 3,067.

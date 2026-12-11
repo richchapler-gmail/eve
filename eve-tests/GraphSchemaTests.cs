@@ -742,6 +742,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             new[] { maas.Functions.LoadLexicon.DownloadFunctionName, maas.Functions.LoadLexicon.StageFunctionName, maas.Functions.LoadLexicon.ImportFunctionName },
             DeployApiManagementMcpServer.ToolNames.Where(name => DeployApiManagementMcpServer.LexiconToolNames.Contains(name)));
 
+    // get_cost is offered on MCP under the name of the function behind it, for a chat and the web console alike.
+    [Fact]
+    public void GetCostIsOfferedUnderItsFunctionsName()
+        => Assert.Contains(CostAnswer.FunctionName, DeployApiManagementMcpServer.ToolNames);
+
     // The three benchmark tools are offered on MCP beside the rest, each under the name of the function behind it.
     [Fact]
     public void TheBenchmarkToolsAreOfferedUnderTheirFunctionsNames()
