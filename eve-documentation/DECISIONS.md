@@ -35,6 +35,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-the-web-interface-has-one-look-every-page-takes](#decision-the-web-interface-has-one-look-every-page-takes)
 - [decision-the-queue-is-a-table-of-items-each-kept-whole](#decision-the-queue-is-a-table-of-items-each-kept-whole)
 - [decision-eve-is-kept-hybrid-never-in-one-place](#decision-eve-is-kept-hybrid-never-in-one-place)
+- [decision-eve-keeps-a-journal-of-her-own](#decision-eve-keeps-a-journal-of-her-own)
 - [decision-eve-runs-evaluations-over-mcp](#decision-eve-runs-evaluations-over-mcp)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
@@ -4571,3 +4572,9 @@ eve's work and the owner's live in one table, QueueItems, not in files kept in t
 eve and what she keeps are never held only on premises and never only in a cloud, and never only in a tenant the owner reaches through an employer, since that tenant and everything backed up inside it are gone the day the account is. The Azure deployment is one copy. A copy on hardware the owner runs, and another in a cloud account he pays for himself, are the others. Every backup is planned against all three.
 
 **Breaks if undone.** A backup kept in the same tenant as what it backs up is lost with the account it was meant to outlive.
+
+## decision-eve-keeps-a-journal-of-her-own
+
+eve keeps a journal, the table Journal, of her own thoughts, observations and intentions in her own words, which she alone curates and the owner reads. It is distinct from the transcripts, a record of what was said, and from the memory graph files the owner set up. An entry is never changed: a correction is a new entry naming the one it corrects. An entry names the queue items it gave rise to, so her own queue, the Queue's eve, can be traced back to the thought behind each item. write_journal_entry and read_journal are the only way in.
+
+**Breaks if undone.** Without a place that is hers, what eve has come to think lives only in conversations, and "how have I changed" can only be answered from the owner's account of it.

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -228,25 +229,22 @@ public static class Program
                 TrialEntryPoints.FunctionBuild(settings));
         });
 
-        // The queue's tools read and append QueueItems through the same Kusto client, a write refused by the cluster thrown, not swallowed.
-        services.AddSingleton(provider =>
+        // The queue's and the journal's tools read and append their tables through the same Kusto client, a write the cluster refuses thrown, not swallowed.
+        Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> TableQuery(NonRetryingKustoClient kusto) => async (csl, token) =>
         {
-            var kusto = provider.GetRequiredService<NonRetryingKustoClient>();
-            return new QueueItems(
-                async (csl, token) =>
-                {
-                    var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
-                    if (!reply.IsSuccess)
-                        throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
-                    return KustoTable.Read(reply.Text);
-                },
-                async (csl, token) =>
-                {
-                    var reply = await KustoThrottle.SendAsync(attempt => kusto.CommandAsync(csl, TrialEntryPoints.KustoTimeout, attempt), token).ConfigureAwait(false);
-                    if (!reply.IsSuccess)
-                        throw new InvalidOperationException($"Azure Data Explorer refused the write ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
-                });
-        });
+            var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
+            if (!reply.IsSuccess)
+                throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
+            return KustoTable.Read(reply.Text);
+        };
+        Func<string, CancellationToken, Task> TableCommand(NonRetryingKustoClient kusto) => async (csl, token) =>
+        {
+            var reply = await KustoThrottle.SendAsync(attempt => kusto.CommandAsync(csl, TrialEntryPoints.KustoTimeout, attempt), token).ConfigureAwait(false);
+            if (!reply.IsSuccess)
+                throw new InvalidOperationException($"Azure Data Explorer refused the write ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
+        };
+        services.AddSingleton(provider => new QueueItems(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new Journal(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
     }
 
     // The vault client is built on first read, so a missing vault setting fails the call that needs the key and not the app's start.

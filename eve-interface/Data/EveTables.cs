@@ -112,6 +112,10 @@ public static class EveTables
     // eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole
     public const string QueueItems = "QueueItems";
 
+    // eve's journal, her own thoughts in her own words, which she alone curates; append-only, a correction a new entry naming the one it corrects.
+    // eve-documentation/DECISIONS.md#decision-eve-keeps-a-journal-of-her-own
+    public const string Journal = "Journal";
+
     // Each finished run's results report and its evaluation's, in one form, JSON in parts; append-only and kept by a purge.
     // eve-documentation/DECISIONS.md#decision-a-results-report-is-one-form-kept-in-data-explorer
     public const string Reports = "Reports";

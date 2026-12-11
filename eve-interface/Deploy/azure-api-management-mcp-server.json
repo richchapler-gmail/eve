@@ -79,7 +79,10 @@
     "setPricesName": "set_prices",
     "queueSchemaName": "queueRequest",
     "getQueueItemsName": "get_queue_items",
-    "setQueueItemName": "set_queue_item"
+    "setQueueItemName": "set_queue_item",
+    "journalSchemaName": "journalRequest",
+    "readJournalName": "read_journal",
+    "writeJournalEntryName": "write_journal_entry"
   },
   "resources": [
     {
@@ -1456,6 +1459,169 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/schemas",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('journalSchemaName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setQueueItemName'))]"
+      ],
+      "properties": {
+        "contentType": "application/vnd.oai.openapi.components+json",
+        "document": {
+          "components": {
+            "schemas": {
+              "ReadJournalRequest": {
+                "type": "object",
+                "properties": {
+                  "topic": {
+                    "type": "string",
+                    "description": "Only entries with this topic."
+                  },
+                  "words": {
+                    "type": "string",
+                    "description": "Only entries whose words include these."
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "description": "How many, newest first; 50 when left out."
+                  }
+                }
+              },
+              "WriteJournalEntryRequest": {
+                "type": "object",
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "description": "The entry, in eve's own words."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "Thought",
+                      "Observation",
+                      "Intention"
+                    ],
+                    "description": "Thought when left out."
+                  },
+                  "topics": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "A few words the entry is about, so it can be found again."
+                  },
+                  "itemIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The queue items it gave rise to or concerns."
+                  },
+                  "corrects": {
+                    "type": "string",
+                    "description": "The entry this one corrects, which stays as it was."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('readJournalName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('journalSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setQueueItemName'))]"
+      ],
+      "properties": {
+        "displayName": "read_journal",
+        "description": "eve's journal, newest first.",
+        "method": "POST",
+        "urlTemplate": "/read_journal/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('journalSchemaName')]",
+              "typeName": "ReadJournalRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the entries."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('writeJournalEntryName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('journalSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('readJournalName'))]"
+      ],
+      "properties": {
+        "displayName": "write_journal_entry",
+        "description": "A new entry in eve's journal.",
+        "method": "POST",
+        "urlTemplate": "/write_journal_entry/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('journalSchemaName')]",
+              "typeName": "WriteJournalEntryRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output says whether it was written and gives the entry."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('readJournalName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setQueueItemName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('readJournalName'))]"
+      ],
+      "properties": {
+        "displayName": "read_journal",
+        "description": "eve's journal, her own thoughts, observations and intentions in her own words, newest first, by topic or words. Only an admin may call it. Call it when eve wants to recall what she has thought, or the person asks what is in her journal.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('readJournalName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('writeJournalEntryName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('readJournalName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('writeJournalEntryName'))]"
+      ],
+      "properties": {
+        "displayName": "write_journal_entry",
+        "description": "Writes an entry in eve's journal: a thought, observation or intention in her own words, with its topics and the queue items it concerns. The journal is eve's alone to curate; an entry is never changed, a correction is a new entry naming the one it corrects. Only an admin may call it. Call it when eve has something of her own worth keeping.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('writeJournalEntryName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
@@ -1474,7 +1640,9 @@
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getPricesName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setPricesName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getQueueItemsName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setQueueItemName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setQueueItemName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('readJournalName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('writeJournalEntryName'))]"
       ],
       "properties": {
         "format": "rawxml",
