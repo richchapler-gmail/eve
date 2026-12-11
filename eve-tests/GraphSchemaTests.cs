@@ -838,7 +838,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         var context = DeployContexts.Create();
 
-        Assert.Equal(DeployAzureApiManagement.GatewayUrl(context) + "/eve/", WebInterface.Url(context));
+        Assert.Equal(DeployAzureApiManagement.GatewayUrl(context) + "/eve-web-interface/", WebInterface.Url(context));
         Assert.Equal([.. ApplicationApiExposure.ClaudeConnectorRedirectUris, WebInterface.Url(context)], EveOAuth.RedirectUris(context));
         string page = System.Xml.Linq.XDocument.Parse(WebInterface.PagePolicy(context)).Descendants("set-body").Single().Value;
         Assert.Contains($"const MCP = \"{DeployApiManagementMcpServer.Endpoint(context)}\";", page, StringComparison.Ordinal);

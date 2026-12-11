@@ -73,7 +73,7 @@
     "stageBenchmarkName": "stage_benchmark",
     "costSchemaName": "costRequest",
     "getCostName": "get_cost",
-    "webInterfaceApiName": "[parameters('namePrefix')]"
+    "webInterfaceApiName": "[concat(parameters('namePrefix'), '-web-interface')]"
   },
   "resources": [
     {
