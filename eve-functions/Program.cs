@@ -76,6 +76,10 @@ public static class Program
 
         // read_logs reads what the Logs page reads, through the same client every Data Explorer read uses.
         services.AddSingleton(provider => ReadLogs.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
+        // get_cost reads the Costs, Rates, AzureCosts, AnthropicCosts and Transcripts tables as the function app's identity, as the desktop's Costs page reads them as the person.
+        services.AddSingleton(new GetCost(() => settings.KustoQueryUri is { Length: > 0 } costUri && settings.KustoDatabase is { Length: > 0 } costDatabase
+            ? new DataExplorerCostStore(costUri, costDatabase, EveTables.Costs, EveTables.Rates, credential)
+            : null));
 
         // get_citation reads the caller's own exchange behind a memory, through the same client.
         services.AddSingleton(provider => GetCitation.Over(provider.GetRequiredService<NonRetryingKustoClient>()));

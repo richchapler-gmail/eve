@@ -247,6 +247,7 @@
     <Compile Include="..\eve-interface\Data\DataExplorerScopes.cs" Link="Cost\DataExplorerScopes.cs" />
     <Compile Include="..\eve-interface\Data\CostSourceRows.cs" Link="Cost\CostSourceRows.cs" />
     <Compile Include="..\eve-interface\Data\CostAnalysis.cs" Link="Cost\CostAnalysis.cs" />
+    <Compile Include="..\eve-interface\Data\CostAnswer.cs" Link="Cost\CostAnswer.cs" />
     <Compile Include="..\eve-interface\Data\CostShares.cs" Link="Cost\CostShares.cs" />
     <Compile Include="..\eve-interface\Data\CostTree.cs" Link="Cost\CostTree.cs" />
     <Compile Include="..\eve-interface\Data\TurnCostLine.cs" Link="Cost\TurnCostLine.cs" />

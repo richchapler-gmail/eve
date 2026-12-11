@@ -38,7 +38,10 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // eve's benchmark tools, an admin's alone as the lexicon tools are, in the order a set is loaded: download, import, stage.
     public static IReadOnlyList<string> BenchmarkToolNames { get; } = [maas.Data.BenchmarkFiles.DownloadFunctionName, maas.Data.BenchmarkFiles.ImportFunctionName, maas.Data.BenchmarkFiles.StageFunctionName];
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames];
+    // What eve has cost, for a chat and the web console alike, an admin's alone.
+    public const string GetCostToolName = maas.Data.CostAnswer.FunctionName;
+
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
@@ -335,7 +338,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ["Tools"] = string.Join(", ", ToolNames),
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
                 ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value",
-                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames))}"
+                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName))}"
             });
         }
         catch (OperationCanceledException)

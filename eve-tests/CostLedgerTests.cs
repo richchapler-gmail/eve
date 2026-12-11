@@ -1205,4 +1205,30 @@ public sealed class CostMoneyTests
         Assert.Equal("-$4.20", CostMoney.Format(-4.2m));
         Assert.Equal("-$0.00031", CostMoney.Format(-0.000314m));
     }
+
+    // get_cost takes one to thirty days through today, and anything else, a word among them, is the default week.
+    [Theory]
+    [InlineData("""{"days":3}""", 3, "a number in range")]
+    [InlineData("""{"days":90}""", 30, "past the longest range the Costs page reads")]
+    [InlineData("""{"days":0}""", 1, "below one")]
+    [InlineData("""{"days":"ten"}""", 7, "a word")]
+    [InlineData("{}", 7, "left out")]
+    public void GetCostTakesOneToThirtyDays(string body, int days, string equivalenceClass)
+        => Assert.True(CostAnswer.Days(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject()) == days, equivalenceClass);
+
+    // get_cost's days run oldest first through today, and a day Azure has not billed is null, never a free day.
+    [Fact]
+    public void GetCostsDaysRunThroughTodayAndAnUnbilledDayIsUnknown()
+    {
+        var analysis = new CostAnalysis(new CostAnalysisInputs([], CostRateTable.Empty, [], [], [], []));
+        var today = new DateOnly(2026, 12, 11);
+
+        var answer = CostAnswer.Answer(analysis, today, 3, ["a note"]);
+
+        var days = answer["days"]!.AsArray();
+        Assert.Equal(new[] { "2026-12-09", "2026-12-10", "2026-12-11" }, days.Select(day => day!["date"]!.GetValue<string>()));
+        Assert.All(days, day => Assert.Null(day!["azure"]));
+        Assert.All(days, day => Assert.Null(day!["total"]));
+        Assert.Equal("a note", answer["notes"]![0]!.GetValue<string>());
+    }
 }
