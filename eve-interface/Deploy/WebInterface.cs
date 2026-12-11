@@ -43,7 +43,14 @@ public static class WebInterface
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #0f1b2d; color: #e8eef6; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid #23344d; }
   header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 26px; }
-  main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+  main { padding: 24px; }
+  .shell { display: grid; grid-template-columns: 180px 1fr; gap: 24px; max-width: 1300px; margin: 0 auto; }
+  nav .group { font-size: 12px; color: #9fb3cc; text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 6px; }
+  nav .group:first-child { margin-top: 0; }
+  nav a { display: block; color: #e8eef6; text-decoration: none; padding: 7px 10px; border-radius: 6px; font-size: 14px; }
+  nav a:hover { background: #162741; }
+  nav a.current { background: #23446e; }
+  .page[hidden] { display: none; }
   button { background: #2f6fb3; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
   button.quiet { background: transparent; border: 1px solid #3a5272; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 20px; }
@@ -61,18 +68,19 @@ public static class WebInterface
 </style>
 </head>
 <body>
-<header><h1>MaaS</h1><div id="who"></div></header>
+<header><h1>MaaS</h1><button id="signOut" class="quiet" hidden>Sign out</button></header>
 <main>
   <div id="signedOut" hidden>
     <p>Sign in with your Microsoft Entra account.</p>
     <button id="signIn">Sign in</button>
   </div>
-  <div id="signedIn" hidden>
+  <div id="signedIn" class="shell" hidden>
+    <nav id="nav"></nav>
+    <section id="page-cost" class="page" hidden>
     <div class="toolbar">
       <strong>Cost</strong>
       <select id="days"><option value="7">7 days</option><option value="14">14 days</option><option value="30" selected>30 days</option></select>
       <button id="refresh" class="quiet">Refresh</button>
-      <button id="signOut" class="quiet">Sign out</button>
     </div>
     <div id="status"></div>
     <div class="cards" id="cards"></div>
@@ -81,6 +89,7 @@ public static class WebInterface
       <div id="chart"></div>
     </div>
     <ul id="notes"></ul>
+    </section>
   </div>
 </main>
 <script>
@@ -206,12 +215,34 @@ function sum(days, field) {
   return days.some(day => day[field] === null) ? null : days.reduce((total, day) => total + day[field], 0);
 }
 
+// The side bar's groups, in the order the work happens, as the desktop's are; a group shows only once one of its pages is on the web.
+const GROUPS = ["Prepare", "Test", "Manage"];
+const PAGES = [
+  { group: "Manage", name: "Cost", id: "cost", load: loadCost }
+];
+
+function drawNav(current) {
+  $("nav").innerHTML = GROUPS.filter(group => PAGES.some(page => page.group === group)).map(group =>
+    `<div class="group">${group}</div>` + PAGES.filter(page => page.group === group).map(page =>
+      `<a href="#${page.id}" class="${page.id === current.id ? "current" : ""}">${page.name}</a>`).join("")).join("");
+}
+
+function openPage() {
+  const current = PAGES.find(page => "#" + page.id === location.hash) || PAGES[0];
+  PAGES.forEach(page => $("page-" + page.id).hidden = page !== current);
+  drawNav(current);
+  current.load();
+}
+
 function show() {
   const signedIn = !!sessionStorage.getItem("token");
   $("signedOut").hidden = signedIn;
   $("signedIn").hidden = !signedIn;
-  if (signedIn) loadCost();
+  $("signOut").hidden = !signedIn;
+  if (signedIn) openPage();
 }
+
+window.addEventListener("hashchange", () => { if (sessionStorage.getItem("token")) openPage(); });
 
 $("signIn").onclick = signIn;
 $("signOut").onclick = signOut;
