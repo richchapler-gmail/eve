@@ -65,14 +65,19 @@ public static class WebInterface
   /* The header as the desktop's: the name with its tagline under it at the left; at the right who is signed in, whose memory the turn uses,
      then the build, each a line, the name pressed for Sign Out. */
   header .tagline { font-family: "Segoe Script", "Segoe UI", cursive; font-size: 12px; color: var(--ink-quiet); margin-left: 2px; }
-  main { height: calc(100% - var(--header)); box-sizing: border-box; padding: 16px 24px; }
+  main { height: calc(100% - var(--header)); box-sizing: border-box; padding: 14px 16px; }
   .corner { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 11px; color: var(--ink-quiet); }
   .corner button.person { font-size: 15px; color: #fff; }
   .corner button.build { font-size: 11px; }
   .popover.menu { width: auto; padding: 8px 14px; }
   .popover.menu button.link { color: var(--panel-ink); font-size: 13px; }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
-  .shell { display: grid; grid-template-columns: 170px 1fr; gap: 20px; height: 100%; max-width: 1400px; margin: 0 auto; }
+  .shell { display: grid; grid-template-columns: max-content 1fr; gap: 14px; height: 100%; }
+  /* As narrow as its words, and it slides away from the menu button at the header's left, so a page can have the whole width. */
+  nav { max-width: 240px; overflow: hidden; white-space: nowrap; transition: max-width .2s ease; }
+  nav.collapsed { max-width: 0; }
+  header .left { display: flex; align-items: center; gap: 12px; }
+  header button.menu { background: transparent; border: 0; color: var(--ink-quiet); font-size: 18px; padding: 2px 4px; }
   nav .group { font-size: 11px; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
   /* A page with no group, the Dashboard, sits at a group's level and in its type, so the side bar reads as one list of levels. */
   nav a.top { font-size: 11px; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; padding: 4px 0; margin: 4px 0; border-radius: 0; }
@@ -134,6 +139,21 @@ public static class WebInterface
   .toolbar select.filter { margin-left: 6px; }
   .page-part { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .page-part[hidden] { display: none; }
+  /* A pill is one thing that can be pressed or dragged: a word, a queue item. */
+  .pill-area { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 4px; }
+  .pill-area.over, .pill.over { outline: 2px dashed #23446e; outline-offset: 2px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--panel-line); border-radius: 999px; background: #f1f3f6; font-size: 12px; cursor: grab; user-select: none; }
+  .pill:hover { border-color: #23446e; }
+  .pill .quiet { color: var(--panel-quiet); font-size: 11px; }
+  /* The queue reads as nested pills, a child under its parent by a step and a line, an item's dependencies named on it. */
+  .queue-list { display: flex; flex-direction: column; gap: 4px; }
+  .queue-row { border-left: 1px solid var(--panel-line); }
+  .queue-row.top { border-left: 0; }
+  .queue-row .pill { max-width: 100%; white-space: normal; }
+  .queue-row .pill.parent { font-weight: 600; background: #e7ecf3; }
+  .queue-row .pill.waiting { border-style: dashed; }
+  .queue-edit { margin: 4px 0 6px 0; display: flex; flex-direction: column; gap: 4px; }
+  .queue-edit textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; font-size: 12px; }
   /* Locations expand to what they hold and collapse again, one indent a level. */
   .locations details { margin-left: 14px; }
   .locations > details { margin-left: 0; }
@@ -160,7 +180,7 @@ public static class WebInterface
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
-<header><div class="brand"><h1>MaaS</h1><div class="tagline">memory-as-a-service</div></div><div class="corner"><button class="link person" id="person">Sign In</button><div id="acting">nothing is captured until you sign in</div><button class="link build" id="buildLink">__BUILD__</button></div></header>
+<header><div class="left"><button class="menu" id="navToggle" title="Show or hide the side bar">☰</button><div class="brand"><h1>MaaS</h1><div class="tagline">memory-as-a-service</div></div></div><div class="corner"><button class="link person" id="person">Sign In</button><div id="acting">nothing is captured until you sign in</div><button class="link build" id="buildLink">__BUILD__</button></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
 <main>
@@ -180,11 +200,11 @@ public static class WebInterface
         <span class="status" id="queueStatus"></span>
         <select id="queueName" class="filter"><option value="maas" selected>MaaS</option><option value="eve">eve</option><option value="owner">Owner</option></select>
       </div>
-      <div class="panel fill scroll"><table class="tree"><thead><tr><th>Item</th><th>Status</th><th>Waiting On</th><th class="number">Position</th></tr></thead><tbody id="queueRows"></tbody></table></div>
+      <div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-metadata" class="page" hidden>
-      <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="exclusions">Exclusions</button><button data-tab="locations">Locations</button></div>
+      <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="locations">Locations</button><button data-tab="exclusions">Exclusions</button></div>
       <div class="page-part fill" id="metadataWords">
         <div class="toolbar">
           <button id="wordsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
@@ -200,8 +220,6 @@ public static class WebInterface
       <div class="page-part fill" id="metadataExclusions" hidden>
         <div class="toolbar">
           <button id="exclusionsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
-          <button id="exclusionsExclude" class="quiet"><span class="glyph">⊘</span>Exclude Selected</button>
-          <button id="exclusionsBringBack" class="quiet"><span class="glyph">↺</span>Bring Back Selected</button>
           <input id="exclusionsWord" placeholder="A word to exclude">
           <button id="exclusionsAdd" class="quiet"><span class="glyph">＋</span>Exclude</button>
           <span class="status" id="metadataStatus"></span>
@@ -716,22 +734,30 @@ function parseLogs(text) {
     .map(parts => ({ time: parts[0], type: parts[1], level: parts[2], source: parts[3], message: parts.slice(4).join(" · ") }));
 }
 
-// Metadata's Exclusions: the words kept out of the graph and those the lexicons propose, side by side, read and changed through
-// get_excluded_words and set_excluded_words; rows are chosen, then excluded or brought back from the page bar.
+// Metadata's Exclusions: the words kept out of the graph and those the lexicons propose, each a pill; pressed or dragged across, a pill is
+// excluded or brought back through set_excluded_words.
 let exclusionsDashboard = null;
-const SELECT_ROWS = { rowSelection: { mode: "multiRow" } };
+
+function exclusionPills(element, words, excluded) {
+  element.classList.add("pill-area");
+  element.innerHTML = words.map(word => `<span class="pill" draggable="true" data-word="${escapeText(word.word)}" title="${escapeText(word.because || "")}">${escapeText(word.word)}</span>`).join("") || "None.";
+  element.querySelectorAll(".pill").forEach(pill => {
+    pill.onclick = () => setExclusions([pill.dataset.word], !excluded);
+    pill.ondragstart = event => event.dataTransfer.setData("text/plain", JSON.stringify({ word: pill.dataset.word, excluded: excluded }));
+  });
+  element.ondragover = event => { event.preventDefault(); element.classList.add("over"); };
+  element.ondragleave = () => element.classList.remove("over");
+  element.ondrop = event => {
+    event.preventDefault(); element.classList.remove("over");
+    let dragged = null;
+    try { dragged = JSON.parse(event.dataTransfer.getData("text/plain")); } catch (error) { return; }
+    if (dragged && dragged.excluded !== excluded) setExclusions([dragged.word], excluded);
+  };
+}
 
 function drawExclusions(answer) {
-  dataTable($("exclusionsExcluded"), [
-    { field: "word", headerName: "Word", maxWidth: 180 },
-    { field: "because", headerName: "Because", flex: 3 },
-    { field: "by", headerName: "By", maxWidth: 160 },
-    { field: "at", headerName: "When", maxWidth: 170, sort: "desc", valueFormatter: cell => cell.value ? new Date(cell.value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "" }
-  ], answer.excluded || [], SELECT_ROWS);
-  dataTable($("exclusionsProposed"), [
-    { field: "word", headerName: "Word", maxWidth: 180, sort: "asc" },
-    { field: "because", headerName: "Because", flex: 3 }
-  ], answer.proposed || [], SELECT_ROWS);
+  exclusionPills($("exclusionsExcluded"), answer.excluded || [], true);
+  exclusionPills($("exclusionsProposed"), answer.proposed || [], false);
   $("exclusionsExcludedStatus").textContent = (answer.excluded || []).length.toLocaleString();
   $("exclusionsProposedStatus").textContent = (answer.proposed || []).length.toLocaleString();
 }
@@ -813,8 +839,8 @@ async function loadLocations() {
 async function loadExclusions() {
   if (!exclusionsDashboard) {
     exclusionsDashboard = addWidgets($("exclusionsDashboard"), "maas.exclusions", [
-      { id: "exclusionsExcluded", title: "Excluded", body: "fill", position: { x: 0, y: 0, w: 6, h: 6 } },
-      { id: "exclusionsProposed", title: "Proposed", body: "fill", position: { x: 6, y: 0, w: 6, h: 6 } }
+      { id: "exclusionsExcluded", title: "Excluded", body: "fill scroll", position: { x: 0, y: 0, w: 6, h: 6 } },
+      { id: "exclusionsProposed", title: "Proposed", body: "fill scroll", position: { x: 6, y: 0, w: 6, h: 6 } }
     ]);
   }
   $("metadataStatus").textContent = "Reading get_excluded_words";
@@ -841,7 +867,6 @@ async function setExclusions(words, excluded) {
   }
 }
 
-const selectedWords = id => $(id).table ? $(id).table.getSelectedRows().map(row => row.word) : [];
 
 async function loadLogs() {
   if (!logsDashboard) logsDashboard = addWidgets($("logsDashboard"), "maas.logs", [
@@ -886,7 +911,7 @@ async function loadDashboard() {
 }
 
 // The Queue: each item of the chosen queue and tab, most important first, through get_queue_items; an item expands when pressed to show and
-// edit its description, and its position moves up or down among its siblings by set_queue_item, each a new row so its history is kept;
+// edit its description, and dragged onto another it takes that one's position and parent, each change a new row so its history is kept;
 // an item sits under its parent, indented, so a parent's children read as its own list.
 const QUEUE_TABS = ["Backlog", "Evaluations", "Inbox"];
 let queueTab = "Backlog", queueItems = [], queueOpen = null;
@@ -908,21 +933,43 @@ function queueTree() {
 }
 
 function drawQueue() {
-  let rows = "";
-  queueTree().forEach(({ item, depth }) => {
-    const open = queueOpen === item.itemId;
-    rows += `<tr class="open-able" data-id="${escapeText(item.itemId)}"><td style="padding-left:${8 + depth * 18}px"><span class="chevron">${open ? "▾" : "▸"}</span>${depth === 0 ? "<strong>" + escapeText(item.title) + "</strong>" : escapeText(item.title)}</td><td>${escapeText(item.status)}</td><td>${escapeText(item.waitingOn || "")}</td>`
-      + `<td class="actions"><button class="step" data-move="-1" data-id="${escapeText(item.itemId)}">▲</button> <button class="step" data-move="1" data-id="${escapeText(item.itemId)}">▼</button></td></tr>`;
-    if (open) rows += `<tr><td colspan="4"><textarea id="queueDescription">${escapeText(item.description || "")}</textarea><button class="quiet" id="queueSave">Save</button></td></tr>`;
+  const tree = queueTree();
+  const titles = Object.fromEntries(queueItems.map(item => [item.itemId, item.title]));
+  const parents = new Set(queueItems.map(item => item.parentId).filter(Boolean));
+  $("queueRows").innerHTML = tree.map(({ item, depth }) => {
+    const waits = (item.waitsOn || []).map(id => titles[id] || id);
+    const notes = [item.status !== "Open" ? item.status : "", item.waitingOn || "", waits.length ? "waits on " + waits.join(", ") : ""].filter(Boolean).join(" | ");
+    const pill = `<span class="pill${parents.has(item.itemId) ? " parent" : ""}${item.status === "Waiting" || waits.length ? " waiting" : ""}" draggable="true" data-id="${escapeText(item.itemId)}">`
+      + `${escapeText(item.title)}${notes ? ` <span class="quiet">${escapeText(notes)}</span>` : ""}</span>`;
+    const edit = queueOpen === item.itemId
+      ? `<div class="queue-edit"><textarea id="queueDescription">${escapeText(item.description || "")}</textarea><div><button class="quiet" id="queueSave">Save</button></div></div>` : "";
+    return `<div class="queue-row${depth === 0 ? " top" : ""}" style="margin-left:${depth * 22}px; padding-left:${depth ? 8 : 0}px">${pill}${edit}</div>`;
+  }).join("") || `Nothing in ${escapeText(queueTab)}.`;
+  $("queueRows").querySelectorAll(".pill[data-id]").forEach(pill => {
+    pill.onclick = () => { queueOpen = queueOpen === pill.dataset.id ? null : pill.dataset.id; drawQueue(); };
+    pill.ondragstart = event => event.dataTransfer.setData("text/plain", pill.dataset.id);
+    pill.ondragover = event => { event.preventDefault(); pill.classList.add("over"); };
+    pill.ondragleave = () => pill.classList.remove("over");
+    pill.ondrop = event => { event.preventDefault(); pill.classList.remove("over"); dropQueueItem(event.dataTransfer.getData("text/plain"), pill.dataset.id); };
   });
-  $("queueRows").innerHTML = rows || `<tr><td colspan="4">Nothing in ${escapeText(queueTab)}.</td></tr>`;
-  $("queueRows").querySelectorAll("tr.open-able").forEach(row => row.onclick = event => {
-    if (event.target.dataset.move) return;
-    queueOpen = queueOpen === row.dataset.id ? null : row.dataset.id;
-    drawQueue();
-  });
-  $("queueRows").querySelectorAll("button[data-move]").forEach(button => button.onclick = () => moveQueueItem(button.dataset.id, Number(button.dataset.move)));
   if ($("queueSave")) $("queueSave").onclick = () => saveQueueItem({ itemId: queueOpen, description: $("queueDescription").value });
+}
+
+// An item dropped on another takes the position just before it, under the same parent, so only the moved item gets a new row.
+function dropQueueItem(movedId, targetId) {
+  if (!movedId || movedId === targetId) return;
+  const ids = new Set(queueItems.map(item => item.itemId));
+  const parentOf = item => item.parentId && ids.has(item.parentId) ? item.parentId : "";
+  const target = queueItems.find(item => item.itemId === targetId);
+  for (let parent = parentOf(target); parent; parent = parentOf(queueItems.find(item => item.itemId === parent)))
+    if (parent === movedId) return;
+  const siblings = queueItems.filter(item => parentOf(item) === parentOf(target) && item.itemId !== movedId).sort((a, b) => a.priority - b.priority);
+  const index = siblings.indexOf(target);
+  const before = index > 0 ? siblings[index - 1].priority : target.priority - 1;
+  const change = { itemId: movedId, priority: (before + target.priority) / 2 };
+  const moved = queueItems.find(item => item.itemId === movedId);
+  if (parentOf(moved) !== parentOf(target)) change.parentId = parentOf(target);
+  saveQueueItem(change);
 }
 
 async function saveQueueItem(change) {
@@ -934,22 +981,6 @@ async function saveQueueItem(change) {
   } catch (error) {
     $("queueStatus").textContent = "set_queue_item failed: " + error.message;
   }
-}
-
-// An item moves past its neighbour among its siblings by taking a position between the neighbour and the one beyond it, so only the moved
-// item gets a new row.
-function moveQueueItem(itemId, direction) {
-  const moving = queueItems.find(item => item.itemId === itemId);
-  const ids = new Set(queueItems.map(item => item.itemId));
-  const parentOf = item => item.parentId && ids.has(item.parentId) ? item.parentId : "";
-  const siblings = queueItems.filter(item => parentOf(item) === parentOf(moving)).sort((a, b) => a.priority - b.priority);
-  const index = siblings.indexOf(moving);
-  const target = index + direction;
-  if (target < 0 || target >= siblings.length) return;
-  const beyond = siblings[target + direction];
-  const neighbour = siblings[target].priority;
-  const position = beyond ? (neighbour + beyond.priority) / 2 : neighbour + direction;
-  saveQueueItem({ itemId: itemId, priority: position });
 }
 
 async function loadQueue() {
@@ -1000,6 +1031,12 @@ window.addEventListener("hashchange", () => { if (sessionStorage.getItem("token"
 
 $("person").onclick = () => { if (sessionStorage.getItem("token")) $("personMenu").hidden = !$("personMenu").hidden; else signIn(); };
 $("signOut").onclick = signOut;
+try { if (localStorage.getItem("maas.nav") === "collapsed") $("nav").classList.add("collapsed"); } catch (error) { }
+$("navToggle").onclick = () => {
+  const collapsed = $("nav").classList.toggle("collapsed");
+  try { localStorage.setItem("maas.nav", collapsed ? "collapsed" : "open"); } catch (error) { }
+  setTimeout(() => window.dispatchEvent(new Event("resize")), 250);
+};
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
 $("logsMinutes").onchange = loadLogs;
@@ -1013,8 +1050,6 @@ $("wordsSearch").onchange = () => { wordsPage = 0; loadWords(); };
 $("wordsPart").onchange = () => { wordsPage = 0; loadWords(); };
 $("wordsLexicon").onchange = () => { wordsPage = 0; loadWords(); };
 $("locationsRefresh").onclick = loadLocations;
-$("exclusionsExclude").onclick = () => setExclusions(selectedWords("exclusionsProposed"), true);
-$("exclusionsBringBack").onclick = () => setExclusions(selectedWords("exclusionsExcluded"), false);
 $("exclusionsAdd").onclick = () => { const word = $("exclusionsWord").value.trim(); $("exclusionsWord").value = ""; setExclusions(word ? [word] : [], true); };
 $("buildLink").onclick = () => { $("whatsNewList").innerHTML = whatsNewHtml(); $("whatsNewPopover").hidden = false; };
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
