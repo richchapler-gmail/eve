@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1308 · Cost says the range once
+
+The owner's review of the web interface's Cost page. The range is chosen once, at the page bar's right, where Queue's and Logs's choosers now sit too, and no card, chart or panel title repeats it. Spend and Prices, and the Queue's tabs, are a strip of words above the page bar with the open one underlined, not buttons. Chart labels are 12, the table's size. The per-turn line is "Per Turn: $x | Days Left: n of m". The chart reads Last 5 Days, As Billed. The vendor table runs shortest window first, Last 2d, Last 7d, Last 30d, MTD. Not run here; tests unchanged at 3,103.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1300 · The export's job names no identity of its own
 
 Follows 1.2026.1211.1203's Data Explorer Export. The owner's Logs showed every Deploy All since failing that row on its first continuous export, QueueItems's, with an internal error, status 520. The managed private endpoint, the approval, the container and the external table had gone through. The job named the cluster's system identity as its own, which continuous export needs only to write through impersonation, across databases or past row-level security, none of which applies. The external table's connection already writes as the cluster, so the job now names none. Not run here; tests unchanged at 3,103.
