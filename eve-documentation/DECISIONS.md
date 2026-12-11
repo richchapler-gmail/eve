@@ -32,6 +32,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-charts-are-drawn-in-the-app-not-in-grafana](#decision-charts-are-drawn-in-the-app-not-in-grafana)
 - [decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes](#decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes)
 - [decision-a-web-interface-reads-eve-through-mcp-alone](#decision-a-web-interface-reads-eve-through-mcp-alone)
+- [decision-the-web-interface-has-one-look-every-page-takes](#decision-the-web-interface-has-one-look-every-page-takes)
 - [decision-eve-runs-evaluations-over-mcp](#decision-eve-runs-evaluations-over-mcp)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
@@ -4538,3 +4539,19 @@ What a person does and what the function app answers are read in Logs, not only 
 API Management refuses a second API whose display name another API in the same service already holds ("API with specified name ... already exists"), and its MCP server's ARM deployment fails whole when it does. Renaming an API's resource name in the template is therefore not a move: it adds a second API beside the first, since a deployment only adds, and the display name collides. To move an API to another address, change its path, a property, and keep its resource name, as WebInterface.Path does; to retire the old one, delete it by hand.
 
 **Breaks if undone.** A template that renames an API's resource fails the API Management MCP Server step on its next Deploy All, as 1.2026.1211.651 did.
+
+## decision-the-web-interface-has-one-look-every-page-takes
+
+Every page of the web interface is built from one set of classes in WebInterface.cs and draws every chart through one of two functions, so a new page or chart looks like the rest without styling of its own:
+- **page**: fills the window below the header and never scrolls past it.
+- **fill and scroll**: share the page's height, a table scrolling inside its own panel.
+- **toolbar**: the page's name, its choosers and buttons, and its status at the right.
+- **cards**: small figures read at a glance.
+- **panel and panel-title**: white, rounded, a small title.
+- **chart and chart-legend**: a chart sized to its panel and a small quiet legend below it.
+- **stackedBarChart**: bars rounded, segments parted by a white gap, values and totals labelled where they fit.
+- **pieChart**: a ring around the total, the largest five parts named and the rest as Other.
+- **table.tree**: headings that stay while its rows scroll, a row expanding when pressed and collapsing when pressed again.
+Colours and inks are CSS variables at the top of the style. A date chart shows the last five days, so a bar is wide enough to read.
+
+**Breaks if undone.** A page styled on its own drifts from the rest, and the owner's "make it look like the others" becomes a rewrite of each page instead of a change in one place.

@@ -45,71 +45,91 @@ public static class WebInterface
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MaaS</title>
 <style>
-  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #0f1b2d; color: #e8eef6; }
-  header { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid #23344d; }
-  header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 26px; }
-  main { padding: 24px; }
-  .shell { display: grid; grid-template-columns: 180px 1fr; gap: 24px; max-width: 1300px; margin: 0 auto; }
-  nav .group { font-size: 12px; color: #9fb3cc; text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 6px; }
-  nav .group:first-child { margin-top: 0; }
-  nav a { display: block; color: #e8eef6; text-decoration: none; padding: 7px 10px; border-radius: 6px; font-size: 14px; }
-  nav a:hover { background: #162741; }
+  /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
+     so a new page or chart takes this look without styling of its own. */
+  :root { --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: #0f1b2d; --raised: #162741; --line: #23344d;
+          --panel: #fff; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --header: 64px; }
+  html, body { height: 100%; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
+  header { height: var(--header); box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 24px; }
+  main { height: calc(100% - var(--header)); box-sizing: border-box; padding: 16px 24px; }
+  .corner { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-quiet); }
+  /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
+  .shell { display: grid; grid-template-columns: 170px 1fr; gap: 20px; height: 100%; max-width: 1400px; margin: 0 auto; }
+  nav .group { font-size: 11px; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
+  nav a { display: block; color: var(--ink); text-decoration: none; padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+  nav a:hover { background: var(--raised); }
   nav a.current { background: #23446e; }
+  /* A page fills the window below the header and never scrolls past it; a part that can grow, a table, scrolls inside its own panel. */
+  .page { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
   .page[hidden] { display: none; }
-  button { background: #2f6fb3; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
+  .fill { flex: 1; min-height: 0; }
+  .scroll { overflow: auto; }
+  .toolbar { display: flex; gap: 8px; align-items: center; }
+  .toolbar .status { margin-left: auto; color: var(--ink-quiet); font-size: 12px; }
+  button { background: #2f6fb3; color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
   button.quiet { background: transparent; border: 1px solid #3a5272; }
   button.link { background: transparent; border: 0; padding: 0; font-size: 12px; color: #c8d6e8; }
   button.link:hover { text-decoration: underline; }
-  .corner { display: flex; gap: 14px; align-items: center; font-size: 12px; color: #9fb3cc; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 20px; }
-  .card { background: #162741; border: 1px solid #23344d; border-radius: 8px; padding: 14px 16px; }
-  .card .label { font-size: 12px; color: #9fb3cc; text-transform: uppercase; letter-spacing: .04em; }
-  .card .value { font-size: 26px; font-weight: 600; margin-top: 4px; }
-  .card .split { font-size: 13px; color: #b8c8dc; margin-top: 4px; }
-  .panel { background: #fff; color: #1b2738; border-radius: 8px; padding: 16px; }
-  .chart-legend { display: flex; justify-content: center; margin-top: 6px; }
-  .chart-legend > div { display: inline-flex; gap: 14px; font-size: 11px; color: #1b2738; border: 1px solid #d5dce5; border-radius: 6px; padding: 4px 10px; }
-  .chart-legend .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
-  #status { color: #9fb3cc; font-size: 13px; margin: 8px 0 16px; }
-  #notes { font-size: 13px; color: #9fb3cc; }
-  .charts { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 12px; }
-  .panel-title { font-size: 12px; color: #5b6b80; margin-bottom: 6px; }
-  .note { font-size: 13px; color: #b8c8dc; margin: -8px 0 16px; }
-  .card .fresh { font-size: 12px; color: #9fb3cc; margin-top: 6px; }
-  table.tree { width: 100%; border-collapse: collapse; font-size: 13px; }
-  table.tree th { text-align: left; font-weight: 600; color: #5b6b80; border-bottom: 1px solid #e3e8ef; padding: 6px 8px; }
-  table.tree td { padding: 6px 8px; border-bottom: 1px solid #f0f3f7; }
+  select { background: var(--raised); color: var(--ink); border: 1px solid #3a5272; border-radius: 6px; padding: 5px; font-size: 13px; }
+  /* A card: a figure with its label above and its detail below, small enough that a row of them is read at a glance. */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+  .card { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .card .label { font-size: 11px; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; }
+  .card .value { font-size: 20px; font-weight: 600; margin-top: 2px; }
+  .card .split, .card .fresh { font-size: 11px; color: var(--ink-soft); margin-top: 2px; }
+  .note { font-size: 12px; color: var(--ink-soft); }
+  /* A panel: white, rounded, a small title above what it holds. */
+  .panel { background: var(--panel); color: var(--panel-ink); border-radius: 8px; padding: 10px 12px; box-sizing: border-box; display: flex; flex-direction: column; min-height: 0; }
+  .panel-title { font-size: 11px; color: var(--panel-quiet); margin-bottom: 4px; }
+  .panels { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+  /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
+  .chart { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .chart svg { flex: 1; min-height: 0; }
+  .chart-legend { display: flex; justify-content: center; gap: 12px; font-size: 9px; color: var(--panel-quiet); margin-top: 2px; }
+  .swatch { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; }
+  .pie { display: flex; gap: 12px; align-items: center; height: 100%; }
+  .pie svg { height: 100%; max-height: 150px; flex: none; }
+  .pie .parts { font-size: 11px; line-height: 1.7; }
+  /* A table: headings that stay while its rows scroll, a row with rows beneath it expanding when pressed and collapsing when pressed again. */
+  table.tree { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.tree th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600; color: var(--panel-quiet); border-bottom: 1px solid var(--panel-line); padding: 5px 8px; }
+  table.tree td { padding: 4px 8px; border-bottom: 1px solid #f0f3f7; }
   table.tree .number { text-align: right; }
   table.tree tr.open-able { cursor: pointer; }
-  table.tree .chevron { display: inline-block; width: 14px; color: #5b6b80; }
-  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
-  select { background: #162741; color: #e8eef6; border: 1px solid #3a5272; border-radius: 6px; padding: 6px; }
+  table.tree .chevron { display: inline-block; width: 14px; color: var(--panel-quiet); }
+  #notes { font-size: 12px; color: var(--ink-quiet); margin: 0; }
 </style>
 </head>
 <body>
-<header><h1>MaaS</h1><div class="corner"><span class="build">__BUILD__</span><button id="signIn" class="link" hidden>Sign In</button><button id="signOut" class="link" hidden>Sign Out</button></div></header>
+<header><h1>MaaS</h1><div class="corner"><span class="build">__BUILD__</span><span id="signInDot">·</span><button id="signIn" class="link" hidden>Sign In</button><button id="signOut" class="link" hidden>Sign Out</button></div></header>
 <main>
   <div id="signedOut" hidden>
     <p>Sign in with your Microsoft Entra account, from the upper right.</p>
   </div>
   <div id="signedIn" class="shell" hidden>
     <nav id="nav"></nav>
+    <section id="page-dashboard" class="page" hidden>
+      <div class="toolbar"><strong>Dashboard</strong><span class="status" id="dashboardStatus"></span></div>
+      <div class="panel fill"><div class="panel-title">Cost, Last 5 UTC Days, As Billed</div><div class="chart" id="dashboardChart"></div></div>
+    </section>
     <section id="page-cost" class="page" hidden>
-    <div class="toolbar">
-      <strong>Cost</strong>
-      <select id="range"><option value="MonthToDate" selected>Month To Date</option><option value="Last30Days">Last 30 Days</option><option value="Last7Days">Last 7 Days</option><option value="Last2Days">Last 2 Days</option></select>
-      <button id="refresh" class="quiet">Refresh</button>
-      <button id="copy" class="quiet">Copy</button>
-    </div>
-    <div id="status"></div>
-    <div class="cards" id="cards"></div>
-    <div id="perTurn" class="note"></div>
-    <div class="charts">
-      <div class="panel"><div class="panel-title" id="chartTitle"></div><div id="chart"></div></div>
-      <div class="panel"><div class="panel-title">Who Was Paid, Month To Date</div><div id="paid"></div></div>
-    </div>
-    <div class="panel"><table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Month To Date</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table></div>
-    <ul id="notes"></ul>
+      <div class="toolbar">
+        <strong>Cost</strong>
+        <select id="range"><option value="MonthToDate" selected>Month To Date</option><option value="Last30Days">Last 30 Days</option><option value="Last7Days">Last 7 Days</option><option value="Last2Days">Last 2 Days</option></select>
+        <button id="refresh" class="quiet">Refresh</button>
+        <button id="copy" class="quiet">Copy</button>
+        <span class="status" id="status"></span>
+      </div>
+      <div class="cards" id="cards"></div>
+      <div id="perTurn" class="note"></div>
+      <div class="panels fill">
+        <div class="panel"><div class="panel-title" id="chartTitle"></div><div class="chart" id="chart"></div></div>
+        <div class="panel"><div class="panel-title">Who Was Paid, Month To Date</div><div class="fill" id="paid"></div></div>
+      </div>
+      <div class="panel fill scroll"><table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Month To Date</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table></div>
+      <ul id="notes"></ul>
     </section>
   </div>
 </main>
@@ -190,22 +210,24 @@ async function callTool(name, args) {
   return value;
 }
 
-// The web interface's one chart: bars of stacked series over categories, each segment parted from the next by a white gap and labelled
-// with its value where it fits, the total above each bar, and a small outlined legend centred below; every chart on the web draws through it.
-const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6", notBilled: "#C9D2DE" };
+// The web interface's bar chart: stacked series over categories, sized to its panel, each segment rounded and parted from the next by a white
+// gap and labelled with its value where it fits, the total above each bar, and a small quiet legend below; every bar chart draws through it.
+const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6" };
 
 function stackedBarChart(element, categories, series, format) {
-  const width = 1040, height = 280, top = 22, bottom = 34, left = 52, gap = 2;
+  const legend = series.map(line => `<span><span class="swatch" style="background:${line.color}"></span>${escapeText(line.name)}</span>`).join("");
+  element.innerHTML = `<svg role="img"></svg><div class="chart-legend">${legend}</div>`;
+  const box = element.querySelector("svg");
+  const width = Math.max(240, box.clientWidth), height = Math.max(120, box.clientHeight), top = 16, bottom = 22, left = 44, gap = 2;
   const totals = categories.map((_, index) => series.reduce((total, line) => total + (line.values[index] || 0), 0));
   const tallest = Math.max(1, ...totals);
-  const step = (width - left) / categories.length;
-  const bar = Math.max(4, step * 0.6);
+  const step = (width - left) / Math.max(1, categories.length);
+  const bar = Math.max(4, Math.min(64, step * 0.55));
   const scale = value => (height - top - bottom) * value / tallest;
-  const labelEvery = Math.ceil(28 / step);
-  let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img">`;
+  let svg = "";
   for (let tick = 0; tick <= 4; tick++) {
     const value = tallest * tick / 4, y = height - bottom - scale(value);
-    svg += `<line x1="${left}" x2="${width}" y1="${y}" y2="${y}" stroke="#e6eaef"/><text x="${left - 6}" y="${y + 4}" font-size="10" text-anchor="end" fill="#5b6b80">${format(value)}</text>`;
+    svg += `<line x1="${left}" x2="${width}" y1="${y}" y2="${y}" stroke="#eef1f5"/><text x="${left - 6}" y="${y + 3}" font-size="9" text-anchor="end" fill="#5b6b80">${format(value)}</text>`;
   }
   categories.forEach((category, index) => {
     const x = left + index * step + (step - bar) / 2;
@@ -215,45 +237,48 @@ function stackedBarChart(element, categories, series, format) {
       if (!value) return;
       const h = Math.max(1, scale(value) - gap);
       y -= h;
-      svg += `<rect x="${x}" y="${y}" width="${bar}" height="${h}" fill="${line.color}" rx="1"><title>${category} ${line.name}: ${format(value)}</title></rect>`;
-      if (h >= 14 && bar >= 30) svg += `<text x="${x + bar / 2}" y="${y + h / 2 + 4}" font-size="10" text-anchor="middle" fill="#fff">${format(value)}</text>`;
+      svg += `<rect x="${x}" y="${y}" width="${bar}" height="${h}" fill="${line.color}" rx="3"><title>${escapeText(category)} ${escapeText(line.name)}: ${format(value)}</title></rect>`;
+      if (h >= 14 && bar >= 30) svg += `<text x="${x + bar / 2}" y="${y + h / 2 + 3}" font-size="9" text-anchor="middle" fill="#fff">${format(value)}</text>`;
       y -= gap;
     });
-    if (totals[index] > 0 && bar >= 14) svg += `<text x="${x + bar / 2}" y="${y - 4}" font-size="${bar >= 22 ? 10 : 8}" text-anchor="middle" fill="#1b2738">${format(totals[index])}</text>`;
-    if (index % labelEvery === 0) svg += `<text x="${x + bar / 2}" y="${height - bottom + 16}" font-size="10" text-anchor="middle" fill="#5b6b80">${category}</text>`;
+    if (totals[index] > 0 && bar >= 14) svg += `<text x="${x + bar / 2}" y="${y - 3}" font-size="9" text-anchor="middle" fill="#1b2738">${format(totals[index])}</text>`;
+    svg += `<text x="${x + bar / 2}" y="${height - bottom + 14}" font-size="9" text-anchor="middle" fill="#5b6b80">${escapeText(category)}</text>`;
   });
-  const legend = series.map(line => `<span><span class="swatch" style="background:${line.color}"></span>${line.name}</span>`).join("");
-  element.innerHTML = svg + `</svg><div class="chart-legend"><div>${legend}</div></div>`;
+  box.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  box.innerHTML = svg;
 }
 
-// The web interface's one ring chart: each part's share of the whole, its name, amount and share listed beside it, every chart on the web drawing
-// parts of a whole through it, as stackedBarChart draws amounts over time.
+// The web interface's pie chart: each part's share of the whole as a ring around the total, the largest five named beside it and the rest
+// together as Other, nothing at zero; every chart of parts of a whole draws through it.
 const PART_COLORS = ["#EB6834", "#2A78D6", "#1BAF7A", "#EDA100", "#E87BA4", "#9AA4AF"];
 
-function ringChart(element, parts, format) {
-  const whole = parts.reduce((total, part) => total + part.value, 0);
-  const size = 160, middle = size / 2, outer = 74, inner = 46;
+function pieChart(element, parts, format) {
+  const sorted = parts.filter(part => part.value > 0).sort((a, b) => b.value - a.value);
+  const shown = sorted.length > 6 ? sorted.slice(0, 5).concat([{ name: "Other", value: sorted.slice(5).reduce((total, part) => total + part.value, 0) }]) : sorted;
+  const whole = shown.reduce((total, part) => total + part.value, 0);
+  const size = 160, middle = size / 2, outer = 74, inner = 48;
   const point = (radius, at) => `${middle + radius * Math.cos(at)} ${middle + radius * Math.sin(at)}`;
-  let angle = -Math.PI / 2, svg = `<svg viewBox="0 0 ${size} ${size}" width="${size}" role="img">`;
-  parts.forEach((part, index) => {
+  let angle = -Math.PI / 2, svg = `<svg viewBox="0 0 ${size} ${size}" role="img">`;
+  shown.forEach((part, index) => {
     const sweep = whole > 0 ? 2 * Math.PI * part.value / whole : 0;
-    if (sweep <= 0) return;
     const end = angle + Math.min(sweep, 2 * Math.PI - 0.0001), large = sweep > Math.PI ? 1 : 0;
     svg += `<path d="M ${point(outer, angle)} A ${outer} ${outer} 0 ${large} 1 ${point(outer, end)} L ${point(inner, end)} A ${inner} ${inner} 0 ${large} 0 ${point(inner, angle)} Z" fill="${PART_COLORS[index % PART_COLORS.length]}" stroke="#fff" stroke-width="2"><title>${escapeText(part.name)}: ${format(part.value)}</title></path>`;
     angle = end;
   });
   svg += `<text x="${middle}" y="${middle + 5}" font-size="14" font-weight="600" text-anchor="middle" fill="#1b2738">${format(whole)}</text></svg>`;
-  const list = parts.map((part, index) => `<div><span class="swatch" style="background:${PART_COLORS[index % PART_COLORS.length]}"></span>${escapeText(part.name)} ${format(part.value)} · ${whole > 0 ? Math.round(100 * part.value / whole) : 0}%</div>`).join("");
-  element.innerHTML = `<div style="display:flex;gap:16px;align-items:center">${svg}<div style="font-size:12px;line-height:1.9">${list}</div></div>`;
+  const list = shown.map((part, index) => `<div><span class="swatch" style="background:${PART_COLORS[index % PART_COLORS.length]}"></span>${escapeText(part.name)} ${format(part.value)} · ${whole > 0 ? Math.round(100 * part.value / whole) : 0}%</div>`).join("");
+  element.innerHTML = `<div class="pie">${svg}<div class="parts">${list}</div></div>`;
 }
 
 const escapeText = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const dollars = value => "$" + value.toFixed(2);
 
-function drawChart(days) {
-  stackedBarChart($("chart"), days.map(day => day.date.slice(8)), [
-    { name: "Anthropic", color: VENDOR.anthropic, values: days.map(day => day.claude) },
-    { name: "Azure", color: VENDOR.azure, values: days.map(day => day.azure) }
+// The last five days of what was read, so each bar is wide enough to read; the range still sets the cards and the per-turn line.
+function drawChart(element, days) {
+  const recent = days.slice(-5);
+  stackedBarChart(element, recent.map(day => day.date.slice(5)), [
+    { name: "Anthropic", color: VENDOR.anthropic, values: recent.map(day => day.claude) },
+    { name: "Azure", color: VENDOR.azure, values: recent.map(day => day.azure) }
   ], dollars);
 }
 
@@ -311,9 +336,9 @@ async function loadCost() {
     $("perTurn").textContent = cost.perTurn && cost.perTurn.amount !== null
       ? `Per turn, ${label}: ${dollars(cost.perTurn.amount)}, what both vendors billed divided by ${cost.perTurn.turns} turns | ${left}`
       : `Per turn, ${label}: no turns yet | ${left}`;
-    $("chartTitle").textContent = `Daily, As Billed, ${label}, by UTC day`;
-    drawChart(cost.days);
-    ringChart($("paid"), (cost.paid || []).filter(part => part.cost > 0).map(part => ({ name: part.name, value: part.cost })), dollars);
+    $("chartTitle").textContent = "Last 5 UTC Days, As Billed";
+    drawChart($("chart"), cost.days);
+    pieChart($("paid"), (cost.paid || []).map(part => ({ name: part.name, value: part.cost })), dollars);
     lastTree = cost.tree || [];
     drawTree();
     $("notes").innerHTML = (cost.notes || []).map(note => `<li>${escapeText(note)}</li>`).join("");
@@ -340,11 +365,25 @@ function sum(days, field) {
 // The side bar's groups, in the order the work happens, as the desktop's are; a group shows only once one of its pages is on the web.
 const GROUPS = ["Prepare", "Test", "Manage"];
 const PAGES = [
+  { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
   { group: "Manage", name: "Cost", id: "cost", load: loadCost }
 ];
 
+// The page eve opens on, its first panel Cost's last five days, more panels joining it as pages land.
+async function loadDashboard() {
+  $("dashboardStatus").textContent = "Reading get_cost";
+  try {
+    const cost = await callTool("get_cost", { days: 5 });
+    drawChart($("dashboardChart"), cost.days);
+    $("dashboardStatus").textContent = "Read " + new Date().toLocaleTimeString();
+  } catch (error) {
+    $("dashboardStatus").textContent = "get_cost failed: " + error.message;
+  }
+}
+
 function drawNav(current) {
-  $("nav").innerHTML = GROUPS.filter(group => PAGES.some(page => page.group === group)).map(group =>
+  const ungrouped = PAGES.filter(page => page.group === "").map(page => `<a href="#${page.id}" class="${page.id === current.id ? "current" : ""}">${page.name}</a>`).join("");
+  $("nav").innerHTML = ungrouped + GROUPS.filter(group => PAGES.some(page => page.group === group)).map(group =>
     `<div class="group">${group}</div>` + PAGES.filter(page => page.group === group).map(page =>
       `<a href="#${page.id}" class="${page.id === current.id ? "current" : ""}">${page.name}</a>`).join("")).join("");
 }
@@ -362,6 +401,7 @@ function show() {
   $("signedIn").hidden = !signedIn;
   $("signOut").hidden = !signedIn;
   $("signIn").hidden = signedIn;
+  $("signInDot").hidden = !"__BUILD__".length;
   if (signedIn) openPage();
 }
 
