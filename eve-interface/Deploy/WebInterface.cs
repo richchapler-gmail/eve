@@ -61,9 +61,16 @@ public static class WebInterface
   html, body { height: 100%; }
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
   header { height: var(--header); box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; border-bottom: 1px solid var(--line); }
-  header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 24px; }
+  header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 24px; line-height: 1.1; }
+  /* The header as the desktop's: the name with its tagline under it at the left; at the right who is signed in, whose memory the turn uses,
+     then the build, each a line, the name pressed for Sign Out. */
+  header .tagline { font-family: "Segoe Script", "Segoe UI", cursive; font-size: 12px; color: var(--ink-quiet); margin-left: 2px; }
   main { height: calc(100% - var(--header)); box-sizing: border-box; padding: 16px 24px; }
-  .corner { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-quiet); }
+  .corner { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 11px; color: var(--ink-quiet); }
+  .corner button.person { font-size: 15px; color: #fff; }
+  .corner button.build { font-size: 11px; }
+  .popover.menu { width: auto; padding: 8px 14px; }
+  .popover.menu button.link { color: var(--panel-ink); font-size: 13px; }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
   .shell { display: grid; grid-template-columns: 170px 1fr; gap: 20px; height: 100%; max-width: 1400px; margin: 0 auto; }
   nav .group { font-size: 11px; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
@@ -147,7 +154,8 @@ public static class WebInterface
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
-<header><h1>MaaS</h1><div class="corner"><button class="link build" id="buildLink">__BUILD__</button><span id="signInDot">·</span><button id="signIn" class="link" hidden>Sign In</button><button id="signOut" class="link" hidden>Sign Out</button></div></header>
+<header><div class="brand"><h1>MaaS</h1><div class="tagline">memory-as-a-service</div></div><div class="corner"><button class="link person" id="person">Sign In</button><div id="acting">nothing is captured until you sign in</div><button class="link build" id="buildLink">__BUILD__</button></div></header>
+<div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
 <main>
   <div id="signedOut" hidden>
@@ -234,9 +242,19 @@ async function finishSignIn(params) {
   history.replaceState(null, "", HOME);
 }
 
+// The name the gateway's token carries, which it holds once the sign-in passes them on; until then the page says only that someone is signed in.
+function personName() {
+  try {
+    const part = (sessionStorage.getItem("token") || "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(decodeURIComponent(escape(atob(part))));
+    return claims.name || claims.email || "Signed In";
+  } catch (error) { return "Signed In"; }
+}
+
 function signOut() {
   sessionStorage.clear();
   session = null;
+  $("personMenu").hidden = true;
   show();
 }
 
@@ -785,15 +803,15 @@ function show() {
   const signedIn = !!sessionStorage.getItem("token");
   $("signedOut").hidden = signedIn;
   $("signedIn").hidden = !signedIn;
-  $("signOut").hidden = !signedIn;
-  $("signIn").hidden = signedIn;
-  $("signInDot").hidden = !"__BUILD__".length;
+  $("person").textContent = signedIn ? personName() : "Sign In";
+  $("acting").textContent = signedIn ? "acting as Me" : "nothing is captured until you sign in";
+  $("buildLink").hidden = !"__BUILD__".length;
   if (signedIn) openPage();
 }
 
 window.addEventListener("hashchange", () => { if (sessionStorage.getItem("token")) openPage(); });
 
-$("signIn").onclick = signIn;
+$("person").onclick = () => { if (sessionStorage.getItem("token")) $("personMenu").hidden = !$("personMenu").hidden; else signIn(); };
 $("signOut").onclick = signOut;
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
