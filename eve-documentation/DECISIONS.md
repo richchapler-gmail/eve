@@ -4553,6 +4553,7 @@ Every page of the web interface is built from one set of classes in WebInterface
 - **panel and panel-title**: white, rounded, a small title.
 - **chart**: a chart sized to its panel; Chart.js draws it, pinned to one version and loaded from jsDelivr, so the web interface writes settings, not shapes.
 - **stackedBarChart**: bars rounded, segments parted by a white gap, values labelled where a bar has more than one and totals above, a small quiet legend below.
+- **lineChart**: a value over time as stepped lines, since a price holds until the next replaces it, with the same quiet legend.
 - **pieChart**: a ring around the total, the largest five parts named and the rest as Other.
 - **addWidgets**: every dashboard is gridstack.js's grid, pinned and loaded from jsDelivr, its widgets panels with a title and a body that the owner moves and resizes and this browser remembers.
 - **tabs**: what sits beneath a navigation item, one row of quiet buttons with the open one filled, as the Queue's Backlog, Evaluations and Inbox are.
