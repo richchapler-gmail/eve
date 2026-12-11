@@ -180,7 +180,7 @@ public static class WebInterface
         <span class="status" id="queueStatus"></span>
         <select id="queueName" class="filter"><option value="maas" selected>MaaS</option><option value="eve">eve</option><option value="owner">Owner</option></select>
       </div>
-      <div class="panel fill scroll"><table class="tree"><thead><tr><th>Item</th><th>Status</th><th>Waiting On</th><th class="number">Place</th></tr></thead><tbody id="queueRows"></tbody></table></div>
+      <div class="panel fill scroll"><table class="tree"><thead><tr><th>Item</th><th>Status</th><th>Waiting On</th><th class="number">Position</th></tr></thead><tbody id="queueRows"></tbody></table></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-metadata" class="page" hidden>
@@ -886,7 +886,8 @@ async function loadDashboard() {
 }
 
 // The Queue: each item of the chosen queue and tab, most important first, through get_queue_items; an item expands when pressed to show and
-// edit its description, and its place moves up or down by set_queue_item, each a new row so its history is kept.
+// edit its description, and its position moves up or down among its siblings by set_queue_item, each a new row so its history is kept;
+// an item sits under its parent, indented, so a parent's children read as its own list.
 const QUEUE_TABS = ["Backlog", "Evaluations", "Inbox"];
 let queueTab = "Backlog", queueItems = [], queueOpen = null;
 
@@ -895,12 +896,23 @@ function drawQueueTabs() {
   $("queueTabs").querySelectorAll("button").forEach(button => button.onclick = () => { queueTab = button.dataset.tab; queueOpen = null; loadQueue(); });
 }
 
+// The items in reading order: each item with no parent here, by position, then its children beneath it, by position, to any depth.
+function queueTree() {
+  const ids = new Set(queueItems.map(item => item.itemId));
+  const byPosition = (a, b) => a.priority - b.priority;
+  const ordered = [];
+  const walk = (parentId, depth) => queueItems.filter(item => (item.parentId && ids.has(item.parentId) ? item.parentId : "") === parentId).sort(byPosition)
+    .forEach(item => { ordered.push({ item: item, depth: depth }); walk(item.itemId, depth + 1); });
+  walk("", 0);
+  return ordered;
+}
+
 function drawQueue() {
   let rows = "";
-  queueItems.forEach((item, index) => {
+  queueTree().forEach(({ item, depth }) => {
     const open = queueOpen === item.itemId;
-    rows += `<tr class="open-able" data-id="${escapeText(item.itemId)}"><td><span class="chevron">${open ? "▾" : "▸"}</span>${escapeText(item.title)}</td><td>${escapeText(item.status)}</td><td>${escapeText(item.waitingOn || "")}</td>`
-      + `<td class="actions"><button class="step" data-move="-1" data-index="${index}">▲</button> <button class="step" data-move="1" data-index="${index}">▼</button></td></tr>`;
+    rows += `<tr class="open-able" data-id="${escapeText(item.itemId)}"><td style="padding-left:${8 + depth * 18}px"><span class="chevron">${open ? "▾" : "▸"}</span>${depth === 0 ? "<strong>" + escapeText(item.title) + "</strong>" : escapeText(item.title)}</td><td>${escapeText(item.status)}</td><td>${escapeText(item.waitingOn || "")}</td>`
+      + `<td class="actions"><button class="step" data-move="-1" data-id="${escapeText(item.itemId)}">▲</button> <button class="step" data-move="1" data-id="${escapeText(item.itemId)}">▼</button></td></tr>`;
     if (open) rows += `<tr><td colspan="4"><textarea id="queueDescription">${escapeText(item.description || "")}</textarea><button class="quiet" id="queueSave">Save</button></td></tr>`;
   });
   $("queueRows").innerHTML = rows || `<tr><td colspan="4">Nothing in ${escapeText(queueTab)}.</td></tr>`;
@@ -909,7 +921,7 @@ function drawQueue() {
     queueOpen = queueOpen === row.dataset.id ? null : row.dataset.id;
     drawQueue();
   });
-  $("queueRows").querySelectorAll("button[data-move]").forEach(button => button.onclick = () => moveQueueItem(Number(button.dataset.index), Number(button.dataset.move)));
+  $("queueRows").querySelectorAll("button[data-move]").forEach(button => button.onclick = () => moveQueueItem(button.dataset.id, Number(button.dataset.move)));
   if ($("queueSave")) $("queueSave").onclick = () => saveQueueItem({ itemId: queueOpen, description: $("queueDescription").value });
 }
 
@@ -924,14 +936,20 @@ async function saveQueueItem(change) {
   }
 }
 
-// An item moves past its neighbour by taking a place between the neighbour and the one beyond it, so only the moved item gets a new row.
-function moveQueueItem(index, direction) {
+// An item moves past its neighbour among its siblings by taking a position between the neighbour and the one beyond it, so only the moved
+// item gets a new row.
+function moveQueueItem(itemId, direction) {
+  const moving = queueItems.find(item => item.itemId === itemId);
+  const ids = new Set(queueItems.map(item => item.itemId));
+  const parentOf = item => item.parentId && ids.has(item.parentId) ? item.parentId : "";
+  const siblings = queueItems.filter(item => parentOf(item) === parentOf(moving)).sort((a, b) => a.priority - b.priority);
+  const index = siblings.indexOf(moving);
   const target = index + direction;
-  if (target < 0 || target >= queueItems.length) return;
-  const beyond = queueItems[target + direction];
-  const neighbour = queueItems[target].priority;
-  const place = beyond ? (neighbour + beyond.priority) / 2 : neighbour + direction;
-  saveQueueItem({ itemId: queueItems[index].itemId, priority: place });
+  if (target < 0 || target >= siblings.length) return;
+  const beyond = siblings[target + direction];
+  const neighbour = siblings[target].priority;
+  const position = beyond ? (neighbour + beyond.priority) / 2 : neighbour + direction;
+  saveQueueItem({ itemId: itemId, priority: position });
 }
 
 async function loadQueue() {
@@ -950,7 +968,7 @@ async function loadQueue() {
 async function addQueueItem() {
   const title = prompt("What is the item?");
   if (!title || !title.trim()) return;
-  const last = queueItems.length ? queueItems[queueItems.length - 1].priority : 0;
+  const last = queueItems.reduce((highest, item) => Math.max(highest, item.priority), 0);
   await saveQueueItem({ title: title.trim(), queue: $("queueName").value, tab: queueTab, priority: last + 1 });
 }
 
