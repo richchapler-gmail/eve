@@ -96,7 +96,7 @@ public static class WebInterface
   button.quiet { background: transparent; border: 1px solid #3a5272; }
   button.link { background: transparent; border: 0; padding: 0; font-size: 12px; color: #c8d6e8; }
   button.link:hover { text-decoration: underline; }
-  select { background: #fff; color: var(--panel-ink); border: 1px solid #d5dce5; border-radius: 5px; padding: 4px; font-size: 12px; }
+  select, .toolbar input { background: #fff; color: var(--panel-ink); border: 1px solid #d5dce5; border-radius: 5px; padding: 4px; font-size: 12px; }
   /* A card: a figure with its label above and its detail below, small enough that a row of them is read at a glance. */
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
   .card { background: #fff; border: 1px solid var(--panel-line); border-radius: 8px; padding: 10px 12px; }
@@ -175,6 +175,19 @@ public static class WebInterface
         <select id="queueName" class="filter"><option value="maas" selected>MaaS</option><option value="eve">eve</option><option value="owner">Owner</option></select>
       </div>
       <div class="panel fill scroll"><table class="tree"><thead><tr><th>Item</th><th>Status</th><th>Waiting On</th><th class="number">Place</th></tr></thead><tbody id="queueRows"></tbody></table></div>
+      <div class="updated" data-updated></div>
+    </section>
+    <section id="page-metadata" class="page" hidden>
+      <div class="tabs" id="metadataTabs"><button class="current" data-tab="exclusions">Exclusions</button></div>
+      <div class="toolbar">
+        <button id="exclusionsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
+        <button id="exclusionsExclude" class="quiet"><span class="glyph">⊘</span>Exclude Selected</button>
+        <button id="exclusionsBringBack" class="quiet"><span class="glyph">↺</span>Bring Back Selected</button>
+        <input id="exclusionsWord" placeholder="A word to exclude">
+        <button id="exclusionsAdd" class="quiet"><span class="glyph">＋</span>Exclude</button>
+        <span class="status" id="metadataStatus"></span>
+      </div>
+      <div class="grid-stack fill" id="exclusionsDashboard"></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-logs" class="page" hidden>
@@ -604,7 +617,8 @@ const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
   { group: "Manage", name: "Cost", id: "cost", load: loadCost },
   { group: "Manage", name: "Queue", id: "queue", load: loadQueue },
-  { group: "Manage", name: "Logs", id: "logs", load: loadLogs }
+  { group: "Manage", name: "Logs", id: "logs", load: loadLogs },
+  { group: "Prepare", name: "Metadata", id: "metadata", load: loadMetadata }
 ];
 
 // The page eve opens on, its first panel Cost's last five days, more panels joining it as pages land.
@@ -622,7 +636,7 @@ function drawWhatsNew() { $("whatsNew").innerHTML = whatsNewHtml(); }
 // every table of rows on the web draws through it.
 const TABLE_THEME = typeof agGrid === "undefined" ? undefined : agGrid.themeQuartz.withParams({ fontFamily: CHART_FONT.family, fontSize: 12, headerFontSize: 12, rowHeight: 28, headerHeight: 30, spacing: 4, borderColor: "#e3e8ef", headerBackgroundColor: "#f1f3f6", accentColor: "#23446e" });
 
-function dataTable(element, columns, rows) {
+function dataTable(element, columns, rows, options) {
   if (element.table) { element.table.setGridOption("rowData", rows); return element.table; }
   element.classList.add("data-table");
   element.table = agGrid.createGrid(element, {
@@ -633,7 +647,8 @@ function dataTable(element, columns, rows) {
     // Pages as many rows as the table's height holds, so a long read never runs past the fold.
     pagination: true,
     paginationAutoPageSize: true,
-    animateRows: false
+    animateRows: false,
+    ...(options || {})
   });
   return element.table;
 }
@@ -673,6 +688,59 @@ function parseLogs(text) {
   return String(text).split("\n").map(line => line.split(" · ")).filter(parts => parts.length >= 5 && /^\d{4}-/.test(parts[0]))
     .map(parts => ({ time: parts[0], type: parts[1], level: parts[2], source: parts[3], message: parts.slice(4).join(" · ") }));
 }
+
+// Metadata's Exclusions: the words kept out of the graph and those the lexicons propose, side by side, read and changed through
+// get_excluded_words and set_excluded_words; rows are chosen, then excluded or brought back from the page bar.
+let exclusionsDashboard = null;
+const SELECT_ROWS = { rowSelection: { mode: "multiRow" } };
+
+function drawExclusions(answer) {
+  dataTable($("exclusionsExcluded"), [
+    { field: "word", headerName: "Word", maxWidth: 180 },
+    { field: "because", headerName: "Because", flex: 3 },
+    { field: "by", headerName: "By", maxWidth: 160 },
+    { field: "at", headerName: "When", maxWidth: 170, sort: "desc", valueFormatter: cell => cell.value ? new Date(cell.value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "" }
+  ], answer.excluded || [], SELECT_ROWS);
+  dataTable($("exclusionsProposed"), [
+    { field: "word", headerName: "Word", maxWidth: 180, sort: "asc" },
+    { field: "because", headerName: "Because", flex: 3 }
+  ], answer.proposed || [], SELECT_ROWS);
+  $("exclusionsExcludedStatus").textContent = (answer.excluded || []).length.toLocaleString();
+  $("exclusionsProposedStatus").textContent = (answer.proposed || []).length.toLocaleString();
+}
+
+async function loadMetadata() {
+  if (!exclusionsDashboard) {
+    exclusionsDashboard = addWidgets($("exclusionsDashboard"), "maas.exclusions", [
+      { id: "exclusionsExcluded", title: "Excluded", body: "fill", place: { x: 0, y: 0, w: 6, h: 6 } },
+      { id: "exclusionsProposed", title: "Proposed", body: "fill", place: { x: 6, y: 0, w: 6, h: 6 } }
+    ]);
+  }
+  $("metadataStatus").textContent = "Reading get_excluded_words";
+  try {
+    drawExclusions(await callTool("get_excluded_words", {}));
+    $("metadataStatus").textContent = "";
+    markUpdated($("metadataStatus"));
+  } catch (error) {
+    $("metadataStatus").textContent = "get_excluded_words failed: " + error.message;
+  }
+}
+
+async function setExclusions(words, excluded) {
+  if (!words.length) { $("metadataStatus").textContent = excluded ? "Choose or type a word to exclude" : "Choose a word to bring back"; return; }
+  $("metadataStatus").textContent = "Saving";
+  try {
+    const answer = await callTool("set_excluded_words", { words: words, excluded: excluded });
+    if (answer.saved === false) { $("metadataStatus").textContent = answer.message; return; }
+    drawExclusions(answer);
+    $("metadataStatus").textContent = answer.message;
+    markUpdated($("metadataStatus"));
+  } catch (error) {
+    $("metadataStatus").textContent = "set_excluded_words failed: " + error.message;
+  }
+}
+
+const selectedWords = id => $(id).table ? $(id).table.getSelectedRows().map(row => row.word) : [];
 
 async function loadLogs() {
   if (!logsDashboard) logsDashboard = addWidgets($("logsDashboard"), "maas.logs", [
@@ -817,6 +885,10 @@ $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
 $("logsMinutes").onchange = loadLogs;
 $("logsRefresh").onclick = loadLogs;
+$("exclusionsRefresh").onclick = loadMetadata;
+$("exclusionsExclude").onclick = () => setExclusions(selectedWords("exclusionsProposed"), true);
+$("exclusionsBringBack").onclick = () => setExclusions(selectedWords("exclusionsExcluded"), false);
+$("exclusionsAdd").onclick = () => { const word = $("exclusionsWord").value.trim(); $("exclusionsWord").value = ""; setExclusions(word ? [word] : [], true); };
 $("buildLink").onclick = () => { $("whatsNewList").innerHTML = whatsNewHtml(); $("whatsNewPopover").hidden = false; };
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 $("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));

@@ -995,6 +995,30 @@ public sealed class AnsweredWithoutMemoryTests
         Assert.Contains("dcount(Tag) by Word | where Parts == 2", ExcludedWordsTable.NounAndDeterminerQuery, StringComparison.Ordinal);
     }
 
+    // set_excluded_words takes words lowercased and once each, a proposed word keeps its proposal's reason, a word brought back says so,
+    // no word is refused, and get_excluded_words leaves an excluded word out of the proposals.
+    [Fact]
+    public void SetExcludedWordsWritesARowPerWordAndGetLeavesItOutOfTheProposals()
+    {
+        var at = new DateTimeOffset(2026, 12, 11, 21, 0, 0, TimeSpan.Zero);
+        var found = new[] { new ProposedExclusion("umpteen", ExcludedWordsTable.NounAndDeterminer) };
+
+        var (rows, refusal) = ExcludedWordsTable.Change(new JsonObject { ["words"] = new JsonArray("Umpteen", "umpteen", "Zork") }, found, "test-person", at);
+        var (back, _) = ExcludedWordsTable.Change(new JsonObject { ["words"] = new JsonArray("zork"), ["excluded"] = false }, found, "test-person", at);
+        var (none, noWords) = ExcludedWordsTable.Change(new JsonObject { ["words"] = new JsonArray(" ") }, found, "test-person", at);
+        var answer = ExcludedWordsTable.Answer([new ExcludedWord("umpteen", true, "test-person", ExcludedWordsTable.NounAndDeterminer, at)], found);
+
+        Assert.Null(refusal);
+        Assert.Equal(["umpteen", "zork"], rows!.Select(row => row.Word));
+        Assert.Equal([ExcludedWordsTable.NounAndDeterminer, "found on Exclusions"], rows!.Select(row => row.Because));
+        Assert.False(back!.Single().Excluded);
+        Assert.Equal("brought back", back!.Single().Because);
+        Assert.Null(none);
+        Assert.NotNull(noWords);
+        Assert.Equal("umpteen", answer["excluded"]![0]!["word"]!.GetValue<string>());
+        Assert.DoesNotContain(answer["proposed"]!.AsArray(), proposal => proposal!["word"]!.GetValue<string>() == "umpteen");
+    }
+
     // The Part filter narrows Words to words any lexicon gives a chosen part, several at once, a verb-only choice counting edges, and a word
     // says what else the lexicons call it.
     [Theory]
