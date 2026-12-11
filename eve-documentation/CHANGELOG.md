@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1637 · Pills to press and drag, and a side bar that slides away
+
+At the owner's asks on the web interface. The Queue is nested pills: a child sits a step in under its parent on a line, a parent's pill is bold, and an item's status, what it waits on and the items it waits on are named on it, a waiting item dashed. Pressed, a pill opens its description to edit. Dragged onto another, it takes that one's position and parent, but never into its own children. The ▲ and ▼ buttons are gone. Exclusions are pills too, Excluded beside Proposed. Pressing a pill or dragging it across excludes it or brings it back, the reason shown on hover. Exclusions is Metadata's last tab, after Words and Locations. The side bar is only as wide as its words, and the ☰ at the header's left slides it away and back, remembered in this browser. The page is no longer capped at 1,400 wide. Not run here; tests unchanged at 3,104.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1632 · get_places is list_locations
 
 ⚠️ Big change: a function and its tool renamed, so the old get_places goes. At the owner's word, it is Locations, never places. The tool and function 1.2026.1211.1558 named get_places are list_locations, since get_locations is already Data Explorer's lookup of what holds a location. Its answer's key is locations, and GeoNamesLocations' types are LocationNest and LocationCount. The web interface's Locations tab, its widget and its comments say locations. A widget's layout key is position. The rest of the term's uses, in recall, the Packed Prompt and their reports, are BACKLOG's sweep. Tests unchanged at 3,104.
