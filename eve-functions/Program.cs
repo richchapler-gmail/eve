@@ -88,6 +88,12 @@ public static class Program
         // identity, a container each; their jobs go to a hub each on the records hub's namespace, and their rows to the cluster's ingestion endpoint.
         services.AddSingleton(provider => DataExplorerCalls.Over(provider.GetRequiredService<NonRetryingKustoClient>(),
             new NonRetryingKustoClient(http, credential, settings.KustoQueryUri is { } queryUri ? BulkIngestCommands.IngestionEndpoint(queryUri) : null, settings.KustoDatabase)));
+        // get_prices and set_prices read Rates as get_cost does, and set_prices appends through the same command call the jobs use.
+        services.AddSingleton(provider => new Prices(
+            () => settings.KustoQueryUri is { Length: > 0 } pricesUri && settings.KustoDatabase is { Length: > 0 } pricesDatabase
+                ? new DataExplorerCostStore(pricesUri, pricesDatabase, EveTables.Costs, EveTables.Rates, credential)
+                : null,
+            provider.GetRequiredService<DataExplorerCalls>().Command));
         DownloadStorage Store(string container) => new(
             FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), container, credential, http);
         Func<string, CancellationToken, Task> Jobs(string hub)

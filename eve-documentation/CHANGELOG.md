@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.917 · get_prices and set_prices
+
+⚠️ Big change, two new functions and MCP tools, both an admin's alone:
+- get_prices answers each model's price per million tokens in force and every price it has had, from Rates.
+- set_prices appends a new price for one model Rates already prices, in force from now, keeping a rate left out at its price in force. It refuses an unknown model, a negative or unreadable rate, and a price that changes nothing.
+
+Rates stays append-only, so every earlier call keeps the price it ran at. The one Rates append moves from DeployModelRates into Data's PriceAnswer, so Deploy All and set_prices write it the same way. A price set this way is newer than the Configure price Deploy All compares against, so Model Rates reports it as a difference and appends nothing over it. BACKLOG gains a Dashboard the web interface lands on, and the header as the desktop's. Tests 3,078 to 3,085.
+Substrate: Azure 2 functions and 2 tools more, Data Explorer unchanged, code about 150 lines more, tests 7 cases more.
+
 ### 2026-12-11 · Build 1.2026.1211.837 · The web Cost page shows what Budget shows
 
 The web interface's Cost page reads the grown get_cost, from 1.2026.1211.829, and shows what the desktop's Budget page does:

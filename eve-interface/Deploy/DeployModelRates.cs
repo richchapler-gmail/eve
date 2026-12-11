@@ -224,28 +224,6 @@ public static class ModelRatesAppend
         return new ModelRatesComparison(toAppend, current, differences, problems, undeclared);
     }
 
-    // One `.append` of a datatable in the Rates column order; reals carry a decimal point so Kusto never reads one as an int.
-    public static string AppendCommand(string table, IReadOnlyList<CostRate> rows)
-    {
-        if (rows.Count == 0)
-            throw new ArgumentException("An append with no rows would write nothing and still look like a write.", nameof(rows));
-
-        var values = rows.Select(rate => string.Join(", ",
-            KustoText.Quote(rate.Model),
-            $"datetime({rate.EffectiveFrom.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)})",
-            Real(rate.InputPerMillion),
-            Real(rate.CacheWritePerMillion),
-            Real(rate.CacheReadPerMillion),
-            Real(rate.OutputPerMillion)));
-
-        return string.Join("\n",
-            $".append {table} <|",
-            "datatable(Model: string, EffectiveFrom: datetime, InputPerMillion: real, CacheWritePerMillion: real, CacheReadPerMillion: real, OutputPerMillion: real)",
-            "[",
-            "    " + string.Join(",\n    ", values),
-            "]");
-    }
-
-    private static string Real(decimal value)
-        => value.ToString("0.0###########", CultureInfo.InvariantCulture);
+    // The one append of Rates, shared with set_prices.
+    public static string AppendCommand(string table, IReadOnlyList<CostRate> rows) => PriceAnswer.AppendCommand(table, rows);
 }
