@@ -23,7 +23,6 @@ public enum AppTab
     Cache,
     Chunks,
     Deploy,
-    Cost,
     Logs,
     ConfigureModels
 }
@@ -34,7 +33,7 @@ public static class AppTabDisplay
     // their verbs. The evaluation chosen at its top and what is done with it: History, Run, Conversation and Evaluation.
     public const string EvaluationsGroup = "Evaluations";
 
-    // The app itself, an administrator's alone: Configure with Deploy among its tabs, then Log, where Update is watched, and Cost.
+    // The app itself, an administrator's alone: Configure with Deploy among its tabs, then Log, where Update is watched; Cost is on the web interface.
     public const string ManageGroup = "Manage";
 
     // After Manage: what a prompt is enriched with, Metadata, then what a turn left behind, Transcript and Graph, what Eve has stored, Cache, the benchmarks, their questions and the question sets dealt from them, and emptying it all, Purge.
@@ -54,12 +53,12 @@ public static class AppTabDisplay
         _ => null
     };
 
-    // The side bar in the order the work happens: System, holding Log and Cost too, then Data, and Test, holding the benchmarks.
+    // The side bar in the order the work happens: System, holding Log too, then Data, and Test, holding the benchmarks.
     public static string? NavGroupOf(AppTab tab) => tab switch
     {
         AppTab.History or AppTab.Run or AppTab.Conversation or AppTab.Evaluations or AppTab.LongMemEval or AppTab.Questions or AppTab.QuestionSets => EvaluationsGroup,
         AppTab.Transcripts or AppTab.Graph or AppTab.Chunks or AppTab.Cache or AppTab.PurgeData or AppTab.Words or AppTab.Exclusions or AppTab.Locations => PrepareGroup,
-        AppTab.Deploy or AppTab.Cost or AppTab.Logs or AppTab.ConfigureModels or AppTab.ConfigureChannels or AppTab.EnrichSettings or AppTab.Instructions => ManageGroup,
+        AppTab.Deploy or AppTab.Logs or AppTab.ConfigureModels or AppTab.ConfigureChannels or AppTab.EnrichSettings or AppTab.Instructions => ManageGroup,
         _ => null
     };
 }

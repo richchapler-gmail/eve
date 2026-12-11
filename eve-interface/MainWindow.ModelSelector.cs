@@ -90,8 +90,6 @@ public sealed partial class MainWindow
 
     private void PopulateConfigureSettingsBoxes()
     {
-        PopulateModelRateCards();
-
         // A dropdown rather than a typed field, because a zone Data Explorer does not know fails the whole Analyze call.
         PopulateTimeZoneChoices();
     }
@@ -156,42 +154,6 @@ public sealed partial class MainWindow
             ConfigureSettings.SaveSpeakerTimeZone(chosen),
             "The speaker's time zone",
             "A remembered turn's time is read in it.");
-    }
-
-    // One card per catalog model; a saved change rebuilds the cards so Last updated shows the new stamp.
-    private void PopulateModelRateCards()
-    {
-        double child = DeploySetting.ChildFontSize;
-        var cards = new List<ModelRateCard>();
-
-        foreach (var setting in ModelRateCards.CheapestFirst(ConfigureSettings.ModelRatesFor(DeployManifest.CatalogModels())))
-        {
-            var model = setting.Model;
-            var prices = new List<DeploySetting>();
-
-            foreach (var part in ModelRateSettings.Parts)
-            {
-                var savedPart = part;
-                prices.Add(new DeploySetting(
-                    ModelRateCards.ShortLabel(part),
-                    ModelRateSettings.Text(setting.Prices.Of(part)),
-                    false,
-                    "$",
-                    child,
-                    value =>
-                    {
-                        var result = ConfigureSettings.SaveModelRate(model, savedPart, value, DateTimeOffset.UtcNow);
-                        SaveConfigureSetting(result, $"{model.DisplayName} {ModelRateSettings.Label(savedPart)}", ModelRatesReachTheTableNote);
-                        if (result.Accepted)
-                            PopulateModelRateCards();
-                    }));
-            }
-
-            string lastUpdated = ModelRateCards.LastUpdatedLine(setting, DisplayClock.TimeZone);
-            cards.Add(new ModelRateCard(setting, prices, lastUpdated));
-        }
-
-        ModelRateCardItems.ItemsSource = cards;
     }
 
     // Past calls keep the price in force when they ran, because Rates rows are appended and never changed.
