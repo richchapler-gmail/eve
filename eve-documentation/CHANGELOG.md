@@ -2,6 +2,20 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.837 · The web Cost page shows what Budget shows
+
+The web interface's Cost page reads the grown get_cost, from 1.2026.1211.829, and shows what the desktop's Budget page does:
+- a range chooser, Month To Date, Last 30, 7 or 2 Days, in place of a day count;
+- Month To Date and Projected Month cards, saying "at least" for a floor and how each figure was reached on hover;
+- a card per vendor with its total over the range, the day it reported through and when it was last pulled;
+- the per-turn line and the days left in the month;
+- the daily chart over the range;
+- Who Was Paid as a ring;
+- the month by vendor, then what for, then when, in a table whose rows expand when pressed and collapse when pressed again;
+- Copy.
+The ring is ringChart, the web interface's one chart for parts of a whole, beside stackedBarChart, whose totals now show on narrower bars. BACKLOG's Queue gains a Backlog and an Evaluations tab and a queue for each person. Not built here; tests unchanged at 3,078.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 100 lines more, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.829 · get_cost answers what the Budget page shows
 
 get_cost now also returns, beside its days, month to date and projection, what the desktop's Budget page shows, so the web interface's Cost page can show it next:
