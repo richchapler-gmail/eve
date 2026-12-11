@@ -74,7 +74,7 @@ public static class PurgeRecordedData
     // Written by a person on the Testing tab or on Enrich's Instructions page, or by a run started there; a purge isolates one run from the next, so the cases, the measurements and the instructions must outlive it.
     // eve-documentation/DECISIONS.md#decision-test-telemetry-survives-the-purge
     // ContestedQuestions among them, because a contest is a person's judgment of the benchmark and no run should erase it.
-    public static readonly IReadOnlyList<string> AuthoredTables = [EveTables.Evaluations, EveTables.Runs, EveTables.Reports, EveTables.Trials, EveTables.TrialSteps, EveTables.Judgments, EveTables.Instructions, EveTables.AssistantNames, EveTables.ContestedQuestions, EveTables.ExcludedWords, EveTables.QueueItems];
+    public static readonly IReadOnlyList<string> AuthoredTables = [EveTables.Evaluations, EveTables.Runs, EveTables.Reports, EveTables.Trials, EveTables.TrialSteps, EveTables.Judgments, EveTables.Instructions, EveTables.AssistantNames, EveTables.ContestedQuestions, EveTables.ExcludedWords, EveTables.QueueItems, EveTables.Journal];
 
     // A benchmark's questions made ready by Stage, and the summaries of their turns kept once, master data no purge box empties; Purge on
     // Benchmarks takes a set's with its questions. eve-documentation/DECISIONS.md#decision-a-benchmark-is-staged-once-and-copied-on-demand

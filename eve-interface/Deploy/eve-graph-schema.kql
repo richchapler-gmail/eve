@@ -274,6 +274,18 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 	Evaluation: dynamic
 )
 
+// eve's journal, one row per entry, never updated: a correction is a new entry naming the entry it corrects.
+// eve-documentation/DECISIONS.md#decision-eve-keeps-a-journal-of-her-own
+.create-merge table Journal (
+	EntryId: string,
+	WrittenAt: datetime,
+	Kind: string,
+	Text: string,
+	Topics: dynamic,
+	ItemIds: dynamic,
+	Corrects: string
+)
+
 // Every saved version of every queue item, one row per change, never updated: an item is its latest row by SavedAt, and its rows its history.
 // eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole
 .create-merge table QueueItems (

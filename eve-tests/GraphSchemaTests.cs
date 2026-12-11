@@ -297,6 +297,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Equal(("q-1", "Kept", "its words"), (item.ItemId, item.Title, item.Description));
     }
 
+    // A journal entry is written by position, so its append projects Journal's columns exactly, by name and in order.
+    [Fact]
+    public void AJournalAppendProjectsTheColumnsJournalDeclares()
+    {
+        var entry = new JournalEntry("j-1", DateTimeOffset.UnixEpoch, "Thought", "words", ["memory"], ["q-1"], "");
+        string projected = JournalTable.AppendCommand(entry).Split('\n').Last()["| project ".Length..];
+
+        Assert.Equal(GraphSchemaScript.DeclaredTableColumns(EveTables.Journal).Select(column => column.Split(':')[0].Trim()),
+            projected.Split(',').Select(column => column.Split('=')[0].Trim()));
+    }
+
+    // An entry needs its words and a kind the journal knows; one left without a kind is a thought.
+    [Theory]
+    [InlineData("""{"text":"retrieval felt thin today"}""", "Thought", "words alone, a thought")]
+    [InlineData("""{"text":"look into it","kind":"Intention"}""", "Intention", "a kind it knows")]
+    [InlineData("""{"text":"x","kind":"Dream"}""", null, "a kind it does not know")]
+    [InlineData("""{"kind":"Thought"}""", null, "no words")]
+    public void AJournalEntryNeedsWordsAndAKnownKind(string body, string? kind, string equivalenceClass)
+        => Assert.True(JournalTable.New(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), DateTimeOffset.UnixEpoch, () => "j-1").Entry?.Kind == kind, equivalenceClass);
+
     // A list moved in at once keeps its shape: a child names its parent by the key the parent gave itself, and one bad item adds nothing.
     [Fact]
     public void ManyItemsAddedAtOnceKeepTheirNestingOrNoneAreAdded()
