@@ -546,6 +546,7 @@
     <Compile Include="..\eve-interface\Deploy\DeployAzureApiManagement.cs" Link="Deploy\DeployAzureApiManagement.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployApiManagementMcpServer.cs" Link="Deploy\DeployApiManagementMcpServer.cs" />
     <Compile Include="..\eve-interface\Deploy\EveOAuth.cs" Link="Deploy\EveOAuth.cs" />
+    <Compile Include="..\eve-interface\Deploy\EveConsole.cs" Link="Deploy\EveConsole.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployDataExplorerEventHubConnection.cs" Link="Deploy\DeployDataExplorerEventHubConnection.cs" />
     <Compile Include="..\eve-interface\Deploy\DeployDataExplorerSchema.cs" Link="Deploy\DeployDataExplorerSchema.cs" />
     <Compile Include="..\eve-interface\Deploy\DataExplorerSchemaScript.cs" Link="Deploy\DataExplorerSchemaScript.cs" />

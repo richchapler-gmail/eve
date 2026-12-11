@@ -37,6 +37,9 @@
     },
     "oauthTokenPolicy": {
       "type": "string"
+    },
+    "consolePagePolicy": {
+      "type": "string"
     }
   },
   "variables": {
@@ -69,7 +72,8 @@
     "importBenchmarkName": "import_benchmark",
     "stageBenchmarkName": "stage_benchmark",
     "costSchemaName": "costRequest",
-    "getCostName": "get_cost"
+    "getCostName": "get_cost",
+    "consoleApiName": "[concat(parameters('namePrefix'), '-console')]"
   },
   "resources": [
     {
@@ -1343,6 +1347,46 @@
       "properties": {
         "format": "rawxml",
         "value": "[parameters('oauthMetadataPolicy')]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}', parameters('serviceName'), variables('consoleApiName'))]",
+      "properties": {
+        "displayName": "MaaS Console",
+        "description": "The web console, version zero: one page the gateway serves itself, signing in through the gateway's own OAuth and reading eve through Eve MCP alone.",
+        "path": "[variables('consoleApiName')]",
+        "protocols": [
+          "https"
+        ],
+        "subscriptionRequired": false
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('consoleApiName'), concat(parameters('namePrefix'), '-console-page'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis', parameters('serviceName'), variables('consoleApiName'))]"
+      ],
+      "properties": {
+        "displayName": "Page",
+        "method": "GET",
+        "urlTemplate": "/",
+        "responses": []
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations/policies",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}/policy', parameters('serviceName'), variables('consoleApiName'), concat(parameters('namePrefix'), '-console-page'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('consoleApiName'), concat(parameters('namePrefix'), '-console-page'))]"
+      ],
+      "properties": {
+        "format": "rawxml",
+        "value": "[parameters('consolePagePolicy')]"
       }
     }
   ]

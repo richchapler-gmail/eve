@@ -95,11 +95,15 @@ public static class EveOAuth
                 "answer[\"response_types\"] = new JArray(\"code\");",
                 "return answer.ToString(Newtonsoft.Json.Formatting.None);")) + "</set-body></return-response>");
 
-    // Claude's request is checked and carried through Entra in a signed state, with this leg's PKCE verifier derived from it, so the gateway keeps nothing.
+    // Claude's request, or the web console's, is checked and carried through Entra in a signed state, with this leg's PKCE verifier derived from it, so the gateway keeps nothing.
     // APIM hands query values over still percent-encoded, so each is decoded before it is compared or carried.
+    // Where the gateway's sign-in may send a person back to: Claude's connector, and the web console the gateway serves itself.
+    public static IReadOnlyList<string> RedirectUris(DeployContext context)
+        => [.. ApplicationApiExposure.ClaudeConnectorRedirectUris, EveConsole.Url(context)];
+
     public static string AuthorizePolicy(DeployContext context, string clientId)
     {
-        string allowed = string.Join(" || ", ApplicationApiExposure.ClaudeConnectorRedirectUris.Select(uri => $"redirect == {Quote(uri)}"));
+        string allowed = string.Join(" || ", RedirectUris(context).Select(uri => $"redirect == {Quote(uri)}"));
 
         return Policy("<set-variable name=\"authorizeLocation\" value=\"" + Expression(Multi(
                 "var query = context.Request.Url.Query;",
