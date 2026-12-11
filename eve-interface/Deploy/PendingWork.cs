@@ -15,11 +15,8 @@ public sealed record PendingWork(PendingKind Kind, string Title, string Message,
     public const string UpdateNow = "Update Now";
     public static readonly TimeSpan UpdateWait = TimeSpan.FromMinutes(1);
 
-    // A deploy Azure has not taken runs on its own after a longer wait, so a step that keeps failing is tried again every few minutes, not
-    // every minute, and the owner can still press Deploy Now.
-    public static readonly TimeSpan DeployWait = TimeSpan.FromMinutes(5);
-
-    public static TimeSpan Wait(PendingKind kind) => kind == PendingKind.Deploy ? DeployWait : UpdateWait;
+    // A deploy Azure has not taken runs on its own after the same minute, Deploy Now starting it at once.
+    public static TimeSpan Wait(PendingKind kind) => UpdateWait;
 
     // The bar's words while a newer build or a deploy waits: that it waits on a run in progress, or how long until it starts, with no leading zero.
     public static string Countdown(string message, TimeSpan left, bool busy, PendingKind kind = PendingKind.Update)
