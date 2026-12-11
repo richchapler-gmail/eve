@@ -483,16 +483,16 @@ public sealed class CostLedgerTests
     [Theory]
     [InlineData(AppTab.LongMemEval, "Evaluations")] // the benchmarks under Test, beside the evaluations made from them
     [InlineData(AppTab.History, "Evaluations")] // every run, the latest on top
-    [InlineData(AppTab.Deploy, "System")] // what Azure holds, beside Configure
-    [InlineData(AppTab.ConfigureModels, "System")] // Configure at the bottom of System
-    [InlineData(AppTab.Words, "Data")] // what parse_nouns reads, under Metadata, which Data holds
-    [InlineData(AppTab.Transcripts, "Data")] // what a turn left behind, beside Metadata and Cache
-    [InlineData(AppTab.Logs, "System")] // what has happened, beside Cost under System
+    [InlineData(AppTab.Deploy, "Manage")] // what Azure holds, beside Configure
+    [InlineData(AppTab.ConfigureModels, "Manage")] // Configure at the bottom of Manage
+    [InlineData(AppTab.Words, "Prepare")] // what parse_nouns reads, under Metadata, which Prepare holds
+    [InlineData(AppTab.Transcripts, "Prepare")] // what a turn left behind, beside Metadata and Cache
+    [InlineData(AppTab.Logs, "Manage")] // what has happened, beside Cost under Manage
     // One tab for each group, since every tab of a group is the same case.
     public void Each_tab_sits_under_the_side_bar_parent_named_for_its_group(AppTab tab, string? group)
         => Assert.Equal(group, AppTabDisplay.NavGroupOf(tab));
 
-    // A page a level beneath its group, each kind together: Configure's tabs under System, Metadata and Operational under Data.
+    // A page a level beneath its group, each kind together: Configure's tabs under Manage, Metadata and Operational under Prepare.
     [Theory]
     [InlineData(AppTab.Deploy, "Configure")] // a Configure tab, since Update deploys by itself
     [InlineData(AppTab.Instructions, "Configure")] // a tab on the Configure page, beside the models, channels and settings

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.638 · Manage and Prepare in the side bar
+
+The side bar's System is now Manage and Data is now Prepare, at the owner's word, with the constants and control names behind them renamed to match. BACKLOG records that desktop work is on hold and new pages go on the web interface. Not built here; tests unchanged at 3,072, five rows renamed.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged in size, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.632 · Web Interface, not Console
 
 The owner's word: the page the gateway serves is the Web Interface, so EveConsole is now WebInterface, its path {prefix}-web-interface, its title MaaS Web Interface, and the header link "· Web Interface"; DECISIONS, BACKLOG and the standard in CLAUDE.md say web interface. Found by the owner: the link from 1.2026.1211.621 opened eveapimanagement, because it was addressed when the header was drawn, before the deploy settings were read, so the prefix was still the default; it is now addressed when pressed. The page itself waits on a Deploy All, none having run since 09:58 UTC. BACKLOG gains a Backlog page on the web interface, to talk through. Not built here; tests unchanged at 3,072.

@@ -737,19 +737,19 @@
                     <SolidColorBrush x:Key="ButtonForegroundPressed" Color="White" />
                 </StackPanel.Resources>
                 <!-- DATA. First: what a prompt is enriched with, Metadata, then what a turn left behind, Transcript and Graph, what Eve has stored, Cache, and emptying it, Purge. The benchmarks are Test's. -->
-                <Border x:Name="DataNavGroup" BorderBrush="{StaticResource NavBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="3" Margin="0,0,0,6">
+                <Border x:Name="PrepareNavGroup" BorderBrush="{StaticResource NavBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="3" Margin="0,0,0,6">
                     <StackPanel>
-                        <Button x:Name="DataNavGroupButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="NavGroupButton_Click">
+                        <Button x:Name="PrepareNavGroupButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="NavGroupButton_Click">
                             <Grid ColumnSpacing="6" Margin="12,8,12,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Data" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavTextBrush}" />
-                                <TextBlock Grid.Column="1" x:Name="DataNavGroupGlyph" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Prepare" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavTextBrush}" />
+                                <TextBlock Grid.Column="1" x:Name="PrepareNavGroupGlyph" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <Border x:Name="DataNavChildren" Visibility="Collapsed" Background="White" CornerRadius="6" Padding="3" Margin="0,3,0,0">
+                        <Border x:Name="PrepareNavChildren" Visibility="Collapsed" Background="White" CornerRadius="6" Padding="3" Margin="0,3,0,0">
                             <Border.Resources>
                                 <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#140E2740" />
                                 <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#240E2740" />
@@ -853,19 +853,19 @@
                     </StackPanel>
                 </Border>
                 <!-- SYSTEM. Last, after Evaluate: the app itself: its tests, its deployment and its own updates. An administrator's alone: MainWindow.Access.cs. -->
-                <Border x:Name="SystemNavGroup" BorderBrush="{StaticResource NavBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="3" Margin="0,0,0,6">
+                <Border x:Name="ManageNavGroup" BorderBrush="{StaticResource NavBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="3" Margin="0,0,0,6">
                     <StackPanel>
-                        <Button x:Name="SystemNavGroupButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="NavGroupButton_Click">
+                        <Button x:Name="ManageNavGroupButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="NavGroupButton_Click">
                             <Grid ColumnSpacing="6" Margin="12,8,12,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="System" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavTextBrush}" />
-                                <TextBlock Grid.Column="1" x:Name="SystemNavGroupGlyph" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Manage" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavTextBrush}" />
+                                <TextBlock Grid.Column="1" x:Name="ManageNavGroupGlyph" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <Border x:Name="SystemNavChildren" Visibility="Collapsed" Background="White" CornerRadius="6" Padding="3" Margin="0,3,0,0">
+                        <Border x:Name="ManageNavChildren" Visibility="Collapsed" Background="White" CornerRadius="6" Padding="3" Margin="0,3,0,0">
                             <Border.Resources>
                                 <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#140E2740" />
                                 <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#240E2740" />
