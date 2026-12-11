@@ -108,6 +108,10 @@ public static class EveTables
     // eve-documentation/DECISIONS.md#decision-a-run-is-a-row-of-its-own-beside-its-evaluation
     public const string Runs = "Runs";
 
+    // Every saved version of every queue item, eve's and the owner's, append-only and read latest-row-wins, so an item's whole history is kept.
+    // eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole
+    public const string QueueItems = "QueueItems";
+
     // Each finished run's results report and its evaluation's, in one form, JSON in parts; append-only and kept by a purge.
     // eve-documentation/DECISIONS.md#decision-a-results-report-is-one-form-kept-in-data-explorer
     public const string Reports = "Reports";

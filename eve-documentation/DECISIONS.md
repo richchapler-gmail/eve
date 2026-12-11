@@ -33,6 +33,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes](#decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes)
 - [decision-a-web-interface-reads-eve-through-mcp-alone](#decision-a-web-interface-reads-eve-through-mcp-alone)
 - [decision-the-web-interface-has-one-look-every-page-takes](#decision-the-web-interface-has-one-look-every-page-takes)
+- [decision-the-queue-is-a-table-of-items-each-kept-whole](#decision-the-queue-is-a-table-of-items-each-kept-whole)
 - [decision-eve-runs-evaluations-over-mcp](#decision-eve-runs-evaluations-over-mcp)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
@@ -4556,3 +4557,9 @@ Every page of the web interface is built from one set of classes in WebInterface
 Colours and inks are CSS variables at the top of the style. A date chart shows the last five days, so a bar is wide enough to read.
 
 **Breaks if undone.** A page styled on its own drifts from the rest, and the owner's "make it look like the others" becomes a rewrite of each page instead of a change in one place.
+
+## decision-the-queue-is-a-table-of-items-each-kept-whole
+
+eve's work and the owner's live in one table, QueueItems, not in files kept in the repository, so nothing waits on a commit reaching main to be kept. Each item is one definite thing, a task, an idea or a photo to review, with one id for life. Each change is a new row for that id, never an update, so the item is its latest row and its rows are its whole history of ideas. An item belongs to a queue, eve's or the owner's, and a tab, Backlog, Evaluations or Inbox. It has a place, lowest first, and a status, Open, Waiting, Done or Dropped, with what it waits on. A recurring item says when it comes back. get_queue_items and set_queue_item are the only way in, an admin's alone, so a chat, the web interface and eve's own work read and change one queue.
+
+**Breaks if undone.** A queue kept in a file is lost when a commit does not reach main, as an item was on 2026-12-11. An update in place loses how an idea changed.
