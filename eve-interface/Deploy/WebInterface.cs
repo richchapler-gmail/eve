@@ -56,14 +56,17 @@ public static class WebInterface
   .page[hidden] { display: none; }
   button { background: #2f6fb3; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
   button.quiet { background: transparent; border: 1px solid #3a5272; }
+  button.link { background: transparent; border: 0; padding: 0; font-size: 12px; color: #c8d6e8; }
+  button.link:hover { text-decoration: underline; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 20px; }
   .card { background: #162741; border: 1px solid #23344d; border-radius: 8px; padding: 14px 16px; }
   .card .label { font-size: 12px; color: #9fb3cc; text-transform: uppercase; letter-spacing: .04em; }
   .card .value { font-size: 26px; font-weight: 600; margin-top: 4px; }
   .card .split { font-size: 13px; color: #b8c8dc; margin-top: 4px; }
   .panel { background: #fff; color: #1b2738; border-radius: 8px; padding: 16px; }
-  .legend { display: flex; gap: 16px; font-size: 13px; margin-bottom: 8px; }
-  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  .chart-legend { display: flex; justify-content: center; margin-bottom: 8px; }
+  .chart-legend > div { display: inline-flex; gap: 14px; font-size: 11px; color: #1b2738; border: 1px solid #d5dce5; border-radius: 6px; padding: 4px 10px; }
+  .chart-legend .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
   #status { color: #9fb3cc; font-size: 13px; margin: 8px 0 16px; }
   #notes { font-size: 13px; color: #9fb3cc; }
   .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
@@ -71,7 +74,7 @@ public static class WebInterface
 </style>
 </head>
 <body>
-<header><h1>MaaS</h1><button id="signOut" class="quiet" hidden>Sign out</button></header>
+<header><h1>MaaS</h1><button id="signOut" class="link" hidden>Sign Out</button></header>
 <main>
   <div id="signedOut" hidden>
     <p>Sign in with your Microsoft Entra account.</p>
@@ -88,7 +91,6 @@ public static class WebInterface
     <div id="status"></div>
     <div class="cards" id="cards"></div>
     <div class="panel">
-      <div class="legend"><span><span class="swatch" style="background:#2f6fb3"></span>Claude</span><span><span class="swatch" style="background:#e08a2e"></span>Azure</span><span><span class="swatch" style="background:#c9d2de"></span>Not yet billed</span></div>
       <div id="chart"></div>
     </div>
     <ul id="notes"></ul>
@@ -173,31 +175,50 @@ async function callTool(name, args) {
 }
 
 function card(label, figures) {
-  return `<div class="card"><div class="label">${label}</div><div class="value">${money(figures.total)}</div><div class="split">Claude ${money(figures.claude)} · Azure ${money(figures.azure)}</div></div>`;
+  return `<div class="card"><div class="label">${label}</div><div class="value">${money(figures.total)}</div><div class="split">Anthropic ${money(figures.claude)} · Azure ${money(figures.azure)}</div></div>`;
+}
+
+// The web interface's one chart: bars of stacked series over categories, each segment parted from the next by a white gap and labelled
+// with its value where it fits, the total above each bar, and a small outlined legend centred above; every chart on the web draws through it.
+const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6", notBilled: "#C9D2DE" };
+
+function stackedBarChart(element, categories, series, format) {
+  const width = 1040, height = 280, top = 22, bottom = 34, left = 52, gap = 2;
+  const totals = categories.map((_, index) => series.reduce((total, line) => total + (line.values[index] || 0), 0));
+  const tallest = Math.max(1, ...totals);
+  const step = (width - left) / categories.length;
+  const bar = Math.max(4, step * 0.6);
+  const scale = value => (height - top - bottom) * value / tallest;
+  const labelEvery = Math.ceil(28 / step);
+  let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img">`;
+  for (let tick = 0; tick <= 4; tick++) {
+    const value = tallest * tick / 4, y = height - bottom - scale(value);
+    svg += `<line x1="${left}" x2="${width}" y1="${y}" y2="${y}" stroke="#e6eaef"/><text x="${left - 6}" y="${y + 4}" font-size="10" text-anchor="end" fill="#5b6b80">${format(value)}</text>`;
+  }
+  categories.forEach((category, index) => {
+    const x = left + index * step + (step - bar) / 2;
+    let y = height - bottom;
+    series.forEach(line => {
+      const value = line.values[index];
+      if (!value) return;
+      const h = Math.max(1, scale(value) - gap);
+      y -= h;
+      svg += `<rect x="${x}" y="${y}" width="${bar}" height="${h}" fill="${line.color}" rx="1"><title>${category} ${line.name}: ${format(value)}</title></rect>`;
+      if (h >= 14 && bar >= 30) svg += `<text x="${x + bar / 2}" y="${y + h / 2 + 4}" font-size="10" text-anchor="middle" fill="#fff">${format(value)}</text>`;
+      y -= gap;
+    });
+    if (totals[index] > 0 && bar >= 22) svg += `<text x="${x + bar / 2}" y="${y - 4}" font-size="10" text-anchor="middle" fill="#1b2738">${format(totals[index])}</text>`;
+    if (index % labelEvery === 0) svg += `<text x="${x + bar / 2}" y="${height - bottom + 16}" font-size="10" text-anchor="middle" fill="#5b6b80">${category}</text>`;
+  });
+  const legend = series.map(line => `<span><span class="swatch" style="background:${line.color}"></span>${line.name}</span>`).join("");
+  element.innerHTML = `<div class="chart-legend"><div>${legend}</div></div>` + svg + "</svg>";
 }
 
 function drawChart(days) {
-  const width = 1040, height = 260, top = 12, bottom = 40, left = 48;
-  const totals = days.map(day => (day.claude || 0) + (day.azure || 0));
-  const tallest = Math.max(1, ...totals);
-  const step = (width - left) / days.length;
-  const bar = Math.max(4, step * 0.7);
-  const scale = value => (height - top - bottom) * value / tallest;
-  let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Cost by day">`;
-  for (let tick = 0; tick <= 4; tick++) {
-    const value = tallest * tick / 4, y = height - bottom - scale(value);
-    svg += `<line x1="${left}" x2="${width}" y1="${y}" y2="${y}" stroke="#e3e8ef"/><text x="${left - 6}" y="${y + 4}" font-size="11" text-anchor="end" fill="#5b6b80">$${value.toFixed(2)}</text>`;
-  }
-  days.forEach((day, index) => {
-    const x = left + index * step + (step - bar) / 2;
-    let y = height - bottom;
-    const tip = `${day.date}: Claude ${money(day.claude)} (${day.claudeFrom}), Azure ${money(day.azure)}, total ${money(day.total)}`;
-    if (day.claude !== null) { const h = scale(day.claude); y -= h; svg += `<rect x="${x}" y="${y}" width="${bar}" height="${h}" fill="#2f6fb3"><title>${tip}</title></rect>`; }
-    if (day.azure !== null) { const h = scale(day.azure); y -= h; svg += `<rect x="${x}" y="${y}" width="${bar}" height="${h}" fill="#e08a2e"><title>${tip}</title></rect>`; }
-    else { svg += `<rect x="${x}" y="${y - 6}" width="${bar}" height="6" fill="#c9d2de"><title>${tip}</title></rect>`; }
-    if (days.length <= 14 || index % 3 === 0) svg += `<text x="${x + bar / 2}" y="${height - bottom + 16}" font-size="11" text-anchor="middle" fill="#5b6b80">${day.date.slice(5)}</text>`;
-  });
-  $("chart").innerHTML = svg + "</svg>";
+  stackedBarChart($("chart"), days.map(day => day.date.slice(5)), [
+    { name: "Anthropic", color: VENDOR.anthropic, values: days.map(day => day.claude) },
+    { name: "Azure", color: VENDOR.azure, values: days.map(day => day.azure) }
+  ], value => "$" + value.toFixed(2));
 }
 
 async function loadCost() {

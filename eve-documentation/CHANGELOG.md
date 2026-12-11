@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.727 · The web interface's one chart
+
+The web interface draws every chart through one function, stackedBarChart: segments parted by a white gap, each labelled with its value where it fits, the total above each bar, and a small outlined legend centred above, so a chart configured once looks the same on every page. Cost's chart uses it in the desktop Budget's colours, Anthropic orange and Azure blue, and says Anthropic where it said Claude, as the desktop does; the Not Yet Billed marker goes. Sign Out is a small link in the header. BACKLOG gains the header as the desktop's, which needs the gateway's token to carry name and email, and Cost's Prices tab with model cost over time. Not built here; tests unchanged at 3,072.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 20 lines more, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.720 · The web interface at /maas, by moving its path
 
 This follows up 1.2026.1211.651 and 1.2026.1211.711. Logs showed why the API Management MCP Server step failed: API Management refuses an API whose display name another API in the service already holds. 1.2026.1211.651 had renamed the web interface's API resource to maas, which adds a second "MaaS Web Interface" beside the first instead of moving it. Now the API keeps its resource name, maas-web-interface, and only its path changes to maas, so the gateway changes the one API in place. A platform section in DECISIONS records it. Tests unchanged at 3,072.
