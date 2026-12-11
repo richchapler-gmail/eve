@@ -134,11 +134,14 @@ public static class WebInterface
   .popover .release { font-size: 12px; font-weight: 600; margin-top: 8px; }
   .popover .when { font-size: 10px; color: var(--panel-quiet); }
   .popover ul { margin: 2px 0 0; padding-left: 16px; font-size: 12px; }
+  /* A table: AG Grid Community, every table on the web drawn through dataTable, its headings its filters as the desktop's HeaderFilter is. */
+  .data-table { height: 100%; }
   .updated { font-size: 11px; color: #a7b0bb; text-align: right; }
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack.min.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack-all.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
 <header><h1>MaaS</h1><div class="corner"><button class="link build" id="buildLink">__BUILD__</button><span id="signInDot">·</span><button id="signIn" class="link" hidden>Sign In</button><button id="signOut" class="link" hidden>Sign Out</button></div></header>
@@ -161,6 +164,15 @@ public static class WebInterface
         <span class="status" id="queueStatus"></span>
       </div>
       <div class="panel fill scroll"><table class="tree"><thead><tr><th>Item</th><th>Status</th><th>Waiting On</th><th class="number">Place</th></tr></thead><tbody id="queueRows"></tbody></table></div>
+      <div class="updated" data-updated></div>
+    </section>
+    <section id="page-logs" class="page" hidden>
+      <div class="toolbar">
+        <select id="logsMinutes"><option value="60">Last Hour</option><option value="1440" selected>Last Day</option><option value="10080">Last 7 Days</option></select>
+        <button id="logsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
+        <span class="status" id="logsStatus"></span>
+      </div>
+      <div class="grid-stack fill" id="logsDashboard"></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-cost" class="page" hidden>
@@ -250,6 +262,18 @@ async function rpc(method, params, id) {
   if (!answer) throw new Error("Eve MCP gave no answer to " + method + ".");
   if (answer.error) throw new Error(answer.error.message || JSON.stringify(answer.error));
   return answer.result;
+}
+
+// A tool whose answer is text, not JSON, such as read_logs.
+async function callToolText(name, args) {
+  if (!session) {
+    await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "maas-web-interface", version: "0" } }, 1);
+    await rpc("notifications/initialized", {}, null);
+  }
+  const result = await rpc("tools/call", { name: name, arguments: args }, Date.now());
+  const text = (result.content || []).filter(part => part.type === "text").map(part => part.text).join("");
+  if (result.isError) throw new Error(text || name + " failed.");
+  try { const value = JSON.parse(text); return value && value.output !== undefined ? value.output : value; } catch (error) { return text; }
 }
 
 async function callTool(name, args) {
@@ -558,7 +582,8 @@ const GROUPS = ["Prepare", "Test", "Manage"];
 const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
   { group: "Manage", name: "Cost", id: "cost", load: loadCost },
-  { group: "Manage", name: "Queue", id: "queue", load: loadQueue }
+  { group: "Manage", name: "Queue", id: "queue", load: loadQueue },
+  { group: "Manage", name: "Logs", id: "logs", load: loadLogs }
 ];
 
 // The page eve opens on, its first panel Cost's last five days, more panels joining it as pages land.
@@ -571,6 +596,23 @@ function whatsNewHtml() {
 }
 
 function drawWhatsNew() { $("whatsNew").innerHTML = whatsNewHtml(); }
+
+// The web interface's one table, AG Grid Community: columns sorted and filtered from their headings, sized to its panel, in the one look;
+// every table of rows on the web draws through it.
+const TABLE_THEME = typeof agGrid === "undefined" ? undefined : agGrid.themeQuartz.withParams({ fontFamily: CHART_FONT.family, fontSize: 12, headerFontSize: 12, rowHeight: 28, headerHeight: 30, spacing: 4, borderColor: "#e3e8ef", headerBackgroundColor: "#f1f3f6", accentColor: "#23446e" });
+
+function dataTable(element, columns, rows) {
+  if (element.table) { element.table.setGridOption("rowData", rows); return element.table; }
+  element.classList.add("data-table");
+  element.table = agGrid.createGrid(element, {
+    theme: TABLE_THEME,
+    columnDefs: columns.map(column => Object.assign({ filter: true, sortable: true, resizable: true }, column)),
+    rowData: rows,
+    defaultColDef: { flex: 1, minWidth: 80 },
+    animateRows: false
+  });
+  return element.table;
+}
 
 // Every dashboard is gridstack.js's grid, its widgets panels with a title and a body, placed where the owner last left them in this browser.
 let dashboard = null;
@@ -596,6 +638,42 @@ function addWidgets(element, key, widgets) {
     widgets.forEach(widget => { const body = $(widget.id); if (body && body.chart) body.chart.resize(); });
   });
   return grid;
+}
+
+// Logs: a dashboard of its rows, how many of each type at each level, and the rows themselves in the standard table, read through read_logs.
+let logsDashboard = null;
+const LEVEL_COLORS = { ERROR: "#E15759", WARN: "#EDA100", INFO: "#2A78D6" };
+
+// read_logs answers lines of text, each its time, type, level, source and message set apart by a middle dot.
+function parseLogs(text) {
+  return String(text).split("\n").map(line => line.split(" · ")).filter(parts => parts.length >= 5 && /^\d{4}-/.test(parts[0]))
+    .map(parts => ({ time: parts[0], type: parts[1], level: parts[2], source: parts[3], message: parts.slice(4).join(" · ") }));
+}
+
+async function loadLogs() {
+  if (!logsDashboard) logsDashboard = addWidgets($("logsDashboard"), "maas.logs", [
+    { id: "logsByType", title: "Rows by Type and Level", body: "chart", place: { x: 0, y: 0, w: 12, h: 2 } },
+    { id: "logsTable", title: "Rows", body: "fill", place: { x: 0, y: 2, w: 12, h: 4 } }
+  ]);
+  $("logsStatus").textContent = "Reading read_logs";
+  try {
+    const answer = await callToolText("read_logs", { minutes: Number($("logsMinutes").value), limit: 1000 });
+    const rows = parseLogs(answer);
+    const types = [...new Set(rows.map(row => row.type))].sort();
+    stackedBarChart($("logsByType"), types, Object.keys(LEVEL_COLORS).map(level => ({ name: level, color: LEVEL_COLORS[level],
+      values: types.map(type => rows.filter(row => row.type === type && row.level === level).length) })), value => String(Math.round(value)));
+    dataTable($("logsTable"), [
+      { field: "time", headerName: "Time", maxWidth: 200, sort: "desc", valueFormatter: cell => new Date(cell.value).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }) },
+      { field: "type", headerName: "Type", maxWidth: 140 },
+      { field: "level", headerName: "Level", maxWidth: 100 },
+      { field: "source", headerName: "Source", maxWidth: 170 },
+      { field: "message", headerName: "Message", flex: 4 }
+    ], rows);
+    $("logsStatus").textContent = "";
+    markUpdated($("logsStatus"));
+  } catch (error) {
+    $("logsStatus").textContent = "read_logs failed: " + error.message;
+  }
 }
 
 async function loadDashboard() {
@@ -713,6 +791,8 @@ $("signIn").onclick = signIn;
 $("signOut").onclick = signOut;
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
+$("logsMinutes").onchange = loadLogs;
+$("logsRefresh").onclick = loadLogs;
 $("buildLink").onclick = () => { $("whatsNewList").innerHTML = whatsNewHtml(); $("whatsNewPopover").hidden = false; };
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 $("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));
