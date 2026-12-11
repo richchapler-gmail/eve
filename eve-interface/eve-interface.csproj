@@ -168,7 +168,7 @@
     line marked so BuildNumber.WhatsNew tells them apart. git writes UTF-8, so it is read as UTF-8, not the console's code page, or a ⚠️ arrives garbled.
   -->
   <Target Name="WriteWhatsNew" BeforeTargets="BeforeBuild">
-    <Exec Command="git log --no-merges -n 4 --format=@M%25%25x09%25%25H%25%25x09%25%25cI --unified=0 -p -- Package.appxmanifest" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StdOutEncoding="utf-8"
+    <Exec Command="git log --no-merges -n 11 --format=@M%25%25x09%25%25H%25%25x09%25%25cI --unified=0 -p -- Package.appxmanifest" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StdOutEncoding="utf-8"
           IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" EchoOff="true" StandardOutputImportance="low" StandardErrorImportance="low">
       <Output TaskParameter="ConsoleOutput" ItemName="WhatsNewBuildLine" />
       <Output TaskParameter="ExitCode" PropertyName="WhatsNewBuildExitCode" />

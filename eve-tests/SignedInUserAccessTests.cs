@@ -229,13 +229,13 @@ public sealed class SignedInUserAccessTests
         return manifest.ToString() + commits.ToString();
     }
 
-    // The last three releases, newest first, each under its build number and date, its own commits as bullets and a notes-only change left out.
+    // The last ten releases, newest first, each under its build number and date, its own commits as bullets and a notes-only change left out.
     [Fact]
-    public void WhatsNewShowsTheLastThreeReleasesEachUnderItsBuild()
+    public void WhatsNewShowsTheLastTenReleasesEachUnderItsBuild()
     {
-        var releases = BuildNumber.WhatsNew(ReleaseLog(builds: 4, commitsEach: 3));
+        var releases = BuildNumber.WhatsNew(ReleaseLog(builds: 11, commitsEach: 3));
 
-        Assert.Equal(new[] { "1.2026.1210.900", "1.2026.1210.899", "1.2026.1210.898" }, releases.Select(release => release.Build));
+        Assert.Equal(Enumerable.Range(0, BuildNumber.WhatsNewReleases).Select(back => $"1.2026.1210.{900 - back}"), releases.Select(release => release.Build));
         Assert.Equal(DateTimeOffset.Parse("2026-12-09T10:01:00-06:00", System.Globalization.CultureInfo.InvariantCulture), releases[1].At);
         Assert.Equal(new[] { "• Release 1 itself", "• Release 1 change 2" }, releases[1].Changes);
     }

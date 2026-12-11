@@ -15,7 +15,7 @@ public static class BuildNumber
     public const string WhatsNewResource = "eve.WhatsNew.txt";
 
     // The releases shown, newest first, and the most changes listed under each.
-    public const int WhatsNewReleases = 3;
+    public const int WhatsNewReleases = 10;
     public const int WhatsNewCount = 10;
 
     // The last releases, newest first, each headed by its build number and date with its changes as bullets, read from the two marked logs
