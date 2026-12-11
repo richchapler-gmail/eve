@@ -574,6 +574,40 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["Japan"], nest[0].Holds.Select(each => each.Name));
     }
 
+    // get_places answers the same nest as JSON, a region with nothing under it having no holds, beside the names of each level.
+    [Fact]
+    public void GetPlacesAnswersTheNestAndTheNamesByLevel()
+    {
+        var places = KustoTable.Read("""
+            [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Location"},{"ColumnName":"Level"},{"ColumnName":"Country"},{"ColumnName":"Continent"}],
+              "Rows":[["Europe","continent","",""],["Spain","country","Spain","Europe"],["Galicia","region","Spain","Europe"]]}]
+            """);
+        var levels = KustoTable.Read("""
+            [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Level"},{"ColumnName":"Names"}],"Rows":[["region",12],["country",3]]}]
+            """);
+
+        var answer = GeoNamesLocations.Answer(places, levels);
+
+        Assert.Equal("Galicia", answer["places"]![0]!["holds"]![0]!["holds"]![0]!["name"]!.GetValue<string>());
+        Assert.Null(answer["places"]![0]!["holds"]![0]!["holds"]![0]!["holds"]);
+        Assert.Equal(12, answer["levels"]![0]!["names"]!.GetValue<int>());
+    }
+
+    // get_words reads its arguments into the Words query: a part it does not offer is dropped rather than written into the query, an unknown
+    // sort falls back to Word, the page is never below the first, and a verb alone counts edges.
+    [Theory]
+    [InlineData("""{"parts":["NOUN\"; drop"]}""", false, 0)]          // a part Words does not offer
+    [InlineData("""{"parts":["VERB"],"page":2}""", true, 2)]          // a verb alone, on a later page
+    [InlineData("""{"sort":"nonsense","page":-3}""", false, 0)]        // an unknown sort and a page below the first
+    public void GetWordsReadsOnlyThePartsItOffers(string body, bool edges, int page)
+    {
+        var (query, countsEdges, asked) = LexiconWords.Ask(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject());
+
+        Assert.DoesNotContain("drop", query, StringComparison.Ordinal);
+        Assert.Equal(edges, countsEdges);
+        Assert.Equal(page, asked);
+    }
+
     // A prompt's places go through embed_text and query_transcript with its nouns, each as the prompt said it and typed a Location.
     [Fact]
     public void APromptsPlacesAreEmbeddedAsSaidWithItsNouns()
