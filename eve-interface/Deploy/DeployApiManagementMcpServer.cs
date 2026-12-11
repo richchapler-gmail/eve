@@ -326,6 +326,27 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             return DeployStepPresence.Exists(Endpoint(context)).Showing([.. evidence]);
         });
 
+    // A tool renamed leaves its old tool and operation behind, and the template then fails validation, since the old operation still names a
+    // request type the schema no longer holds; each is deleted first, and one already gone is no error.
+    public static IReadOnlyList<string> RetiredToolNames { get; } = ["get_places"];
+
+    private static async Task RetireToolsAsync(HttpClient http, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        foreach (string name in RetiredToolNames)
+        {
+            foreach (string uri in new[] { ApisUri(context, $"{McpServerName(context)}/tools/{name}", "2025-09-01-preview"), ApisUri(context, $"{RestApiName(context)}/operations/{name}", "2024-05-01") })
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Delete, uri);
+                request.Headers.TryAddWithoutValidation("If-Match", "*");
+                using var response = await http.SendAsync(request, cancellationToken);
+                if (response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.NoContent)
+                    log.Detail($"retired {name}: {uri.Split('?')[0].Split("/apis/")[1]}");
+                else if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.NotFound)
+                    throw new InvalidOperationException($"Retiring {name} failed with {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(cancellationToken)}");
+            }
+        }
+    }
+
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
         context.Validate();
@@ -347,6 +368,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             await EnsureNamedValueAsync(http, context, EveOAuth.SigningKeyName(context), EveOAuth.NewSigningKey, secret: true, log, cancellationToken);
             await EnsureNamedValueAsync(http, context, EveOAuth.BlockedName(context), () => EveOAuth.NobodyBlocked, secret: false, log, cancellationToken);
             await EnsureNamedValueAsync(http, context, EveOAuth.AdminsName(context), () => FirstAdmins(_signedInObjectId()), secret: false, log, cancellationToken);
+
+            await RetireToolsAsync(http, context, log, cancellationToken);
 
             log.Detail($"{RestApiName(context)} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, host, clientId, usersGroupId, _build() ?? "", _whatsNew()));
