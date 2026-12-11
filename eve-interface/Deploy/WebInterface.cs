@@ -541,9 +541,11 @@ function addWidgets(element, key, widgets) {
   grid.removeAll();
   widgets.forEach(widget => {
     const place = saved[widget.id] || widget.place;
-    const item = grid.addWidget({ id: widget.id, x: place.x, y: place.y, w: place.w, h: place.h,
-      content: `<div class="panel-title"><span>${escapeText(widget.title)}</span><span id="${widget.id}Status"></span></div><div class="${widget.body}" id="${widget.id}"></div>` });
-    item.querySelector(".grid-stack-item-content").classList.add("panel", "widget");
+    // gridstack writes a widget's content as text, so the widget's markup is set on its content element after it is placed.
+    const item = grid.addWidget({ id: widget.id, x: place.x, y: place.y, w: place.w, h: place.h });
+    const content = item.querySelector(".grid-stack-item-content");
+    content.classList.add("panel", "widget");
+    content.innerHTML = `<div class="panel-title"><span>${escapeText(widget.title)}</span><span id="${widget.id}Status"></span></div><div class="${widget.body}" id="${widget.id}"></div>`;
   });
   grid.on("change", () => {
     const places = {};

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1142 · The Dashboard's widgets show their charts, not their markup
+
+Found by the owner on the first look at 1.2026.1211.943's Dashboard: each widget showed its own HTML as text, because gridstack.js 14 writes a widget's content as text. The widget's markup is now set on its content element once it is placed. Tests unchanged at 3,101.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1120 · The Language audit clean, and benchmarks loading again
 
 The owner's Runs since 16:13 UTC named one word in a BACKLOG quote, which is cut. Over MCP, with the load fixes deployed:
