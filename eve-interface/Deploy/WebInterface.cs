@@ -64,7 +64,7 @@ public static class WebInterface
   .card .value { font-size: 26px; font-weight: 600; margin-top: 4px; }
   .card .split { font-size: 13px; color: #b8c8dc; margin-top: 4px; }
   .panel { background: #fff; color: #1b2738; border-radius: 8px; padding: 16px; }
-  .chart-legend { display: flex; justify-content: center; margin-bottom: 8px; }
+  .chart-legend { display: flex; justify-content: center; margin-top: 6px; }
   .chart-legend > div { display: inline-flex; gap: 14px; font-size: 11px; color: #1b2738; border: 1px solid #d5dce5; border-radius: 6px; padding: 4px 10px; }
   .chart-legend .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
   #status { color: #9fb3cc; font-size: 13px; margin: 8px 0 16px; }
@@ -178,7 +178,7 @@ function card(label, figures) {
 }
 
 // The web interface's one chart: bars of stacked series over categories, each segment parted from the next by a white gap and labelled
-// with its value where it fits, the total above each bar, and a small outlined legend centred above; every chart on the web draws through it.
+// with its value where it fits, the total above each bar, and a small outlined legend centred below; every chart on the web draws through it.
 const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6", notBilled: "#C9D2DE" };
 
 function stackedBarChart(element, categories, series, format) {
@@ -210,7 +210,7 @@ function stackedBarChart(element, categories, series, format) {
     if (index % labelEvery === 0) svg += `<text x="${x + bar / 2}" y="${height - bottom + 16}" font-size="10" text-anchor="middle" fill="#5b6b80">${category}</text>`;
   });
   const legend = series.map(line => `<span><span class="swatch" style="background:${line.color}"></span>${line.name}</span>`).join("");
-  element.innerHTML = `<div class="chart-legend"><div>${legend}</div></div>` + svg + "</svg>";
+  element.innerHTML = svg + `</svg><div class="chart-legend"><div>${legend}</div></div>`;
 }
 
 function drawChart(days) {
