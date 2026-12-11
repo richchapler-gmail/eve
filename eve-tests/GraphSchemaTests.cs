@@ -846,6 +846,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Throws<InvalidOperationException>(() => WebInterface.Page("https://gateway/{{secret}}", "m", "h"));
     }
 
+    // The gateway step's lineage holds the web interface's page, so a change to the page alone redeploys the gateway, which it did not when the
+    // lineage was the step's own file; the build is shown on the page but left out of the lineage, so a new build alone does not redeploy it.
+    [Fact]
+    public void TheGatewayStepPublishesTheWebInterfacePageButNotTheBuild()
+    {
+        var context = DeployContexts.Create();
+        var step = new DeployApiManagementMcpServer(_ => throw new InvalidOperationException(), build: () => "1.2026.1211.800");
+        string publishes = step.Publishes(context)!;
+
+        Assert.Contains("webInterfacePagePolicy=" + WebInterface.PagePolicy(context), publishes, StringComparison.Ordinal);
+        Assert.Contains("Build: 1.2026.1211.800", WebInterface.Page("o", "m", "h", "1.2026.1211.800"), StringComparison.Ordinal);
+    }
+
     // Claude's custom connector is pointed at the gateway, the server's path and the streamable HTTP endpoint.
     [Fact]
     public void TheMcpEndpointIsTheGatewayTheServerAndMcp()

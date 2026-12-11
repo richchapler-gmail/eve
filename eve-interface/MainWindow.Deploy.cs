@@ -263,7 +263,7 @@ public sealed partial class MainWindow
             [DeployDataExplorerSchema.StepId] = () => new DeployDataExplorerSchema(GetDeployCredential),
             ["azure-event-hub"] = () => new DeployAzureEventHub(GetDeployCredential),
             [DeployAzureApiManagement.StepId] = () => new DeployAzureApiManagement(GetDeployCredential),
-            [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(GetDeployCredential, GetSignedInObjectId),
+            [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(GetDeployCredential, GetSignedInObjectId, RunningBuild),
             ["microsoft-foundry"] = () => new DeployMicrosoftFoundry(GetDeployCredential, SaveFoundryConnection),
             ["microsoft-foundry-project"] = () => new DeployMicrosoftFoundryProject(GetDeployCredential),
             ["azure-call-handler-storage"] = () => new DeployAzureCallHandlerStorage(GetDeployCredential, GetDeclaredStorageAccountName, SaveDeclaredStorageAccountName),
@@ -574,5 +574,19 @@ public sealed partial class MainWindow
     {
         if (sender is FrameworkElement { Tag: DeployStepRow row })
             row.IsEvidenceExpanded = !row.IsEvidenceExpanded;
+    }
+
+    // The running package's build, which the web interface's header shows; null when run unpackaged.
+    private static string? RunningBuild()
+    {
+        try
+        {
+            var version = Windows.ApplicationModel.Package.Current.Id.Version;
+            return $"{version.Major}.{version.Minor}.{version.Build}.{version.Revision}";
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 }

@@ -18,18 +18,20 @@ public static class WebInterface
 
     // The page as the gateway returns it: the HTML with the deployment's addresses written in, escaped for the policy's XML. A policy reads
     // "{{" as a named value and "@(" as an expression, so the page holds neither.
-    public static string PagePolicy(DeployContext context)
+    // The build that deployed the page, shown in its header; left out of the step's lineage, so a new build alone does not redeploy the gateway.
+    public static string PagePolicy(DeployContext context, string build = "")
         => "<policies><inbound><base /><return-response><set-status code=\"200\" reason=\"OK\" />"
             + "<set-header name=\"Content-Type\" exists-action=\"override\"><value>text/html; charset=utf-8</value></set-header>"
             + "<set-header name=\"Cache-Control\" exists-action=\"override\"><value>no-store</value></set-header>"
-            + "<set-body>" + SecurityElement.Escape(Page(EveOAuth.Issuer(context), DeployApiManagementMcpServer.Endpoint(context), Url(context))) + "</set-body>"
+            + "<set-body>" + SecurityElement.Escape(Page(EveOAuth.Issuer(context), DeployApiManagementMcpServer.Endpoint(context), Url(context), build)) + "</set-body>"
             + "</return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>";
 
-    public static string Page(string oauth, string mcp, string home)
+    public static string Page(string oauth, string mcp, string home, string build = "")
     {
         string page = Template.Replace("__OAUTH__", oauth, StringComparison.Ordinal)
             .Replace("__MCP__", mcp, StringComparison.Ordinal)
-            .Replace("__HOME__", home, StringComparison.Ordinal);
+            .Replace("__HOME__", home, StringComparison.Ordinal)
+            .Replace("__BUILD__", build.Length == 0 ? "" : "Build: " + build, StringComparison.Ordinal);
         if (page.Contains("{{", StringComparison.Ordinal) || page.Contains("@(", StringComparison.Ordinal) || page.Contains("@{", StringComparison.Ordinal))
             throw new InvalidOperationException("The web interface page holds text the gateway's policy would read as a named value or an expression.");
         return page;
@@ -58,6 +60,7 @@ public static class WebInterface
   button.quiet { background: transparent; border: 1px solid #3a5272; }
   button.link { background: transparent; border: 0; padding: 0; font-size: 12px; color: #c8d6e8; }
   button.link:hover { text-decoration: underline; }
+  .corner { display: flex; gap: 14px; align-items: center; font-size: 12px; color: #9fb3cc; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 20px; }
   .card { background: #162741; border: 1px solid #23344d; border-radius: 8px; padding: 14px 16px; }
   .card .label { font-size: 12px; color: #9fb3cc; text-transform: uppercase; letter-spacing: .04em; }
@@ -74,7 +77,7 @@ public static class WebInterface
 </style>
 </head>
 <body>
-<header><h1>MaaS</h1><div><button id="signIn" class="link" hidden>Sign In</button><button id="signOut" class="link" hidden>Sign Out</button></div></header>
+<header><h1>MaaS</h1><div class="corner"><span class="build">__BUILD__</span><button id="signIn" class="link" hidden>Sign In</button><button id="signOut" class="link" hidden>Sign Out</button></div></header>
 <main>
   <div id="signedOut" hidden>
     <p>Sign in with your Microsoft Entra account, from the upper right.</p>
