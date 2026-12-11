@@ -4548,10 +4548,10 @@ Every page of the web interface is built from one set of classes in WebInterface
 - **toolbar**: the page's name, its choosers and buttons, and its status at the right.
 - **cards**: small figures read at a glance.
 - **panel and panel-title**: white, rounded, a small title.
-- **chart and chart-legend**: a chart sized to its panel and a small quiet legend below it.
-- **stackedBarChart**: bars rounded, segments parted by a white gap, values and totals labelled where they fit.
+- **chart**: a chart sized to its panel; Chart.js draws it, pinned to one version and loaded from jsDelivr, so the web interface writes settings, not shapes.
+- **stackedBarChart**: bars rounded, segments parted by a white gap, values labelled where a bar has more than one and totals above, a small quiet legend below.
 - **pieChart**: a ring around the total, the largest five parts named and the rest as Other.
-- **dashboard and widget**: a dashboard is widgets in a grid that fills the page, each widget a panel with its title; every dashboard is built from these two, the Dashboard page first.
+- **addWidgets**: every dashboard is gridstack.js's grid, pinned and loaded from jsDelivr, its widgets panels with a title and a body that the owner moves and resizes and this browser remembers.
 - **table.tree**: headings that stay while its rows scroll, a row expanding when pressed and collapsing when pressed again.
 Colours and inks are CSS variables at the top of the style. A date chart shows the last five days, so a bar is wide enough to read.
 
