@@ -2,6 +2,18 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1028 · The Queue page
+
+The web interface gains Queue under Manage, reading get_queue_items and changing items through set_queue_item:
+- a chooser for whose queue, MaaS, eve or the owner's;
+- tabs for Backlog, Evaluations and Inbox, the web interface's standard tabs, now in its one look;
+- each open item with its status and what it waits on, most important first;
+- an item expands when pressed to show and edit its description, and collapses when pressed again;
+- an item moves up or down by taking a place between its neighbours, so only it gets a new row;
+- Add asks for a title and puts the item last.
+Done and Dropped items stay in the table and leave the page. Not run here; tests unchanged at 3,095.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 90 lines more, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1022 · The Queue nests, waits, and names three queues
 
 ⚠️ Big change, two columns on a table just made and still empty. This follows 1.2026.1211.1012, which made QueueItems. At the owner's word that the queue will soon be both nested and ragged, an item now has ParentId, the item it sits inside to any depth, and WaitsOn, the items it cannot start before across any branch. The queue is a graph of items, not a list. An item cannot be its own parent or wait on itself. The queues are named: maas for the system's build work, the default; eve for eve's own intentions beside her journal; and owner for the owner's. A queue outside these is refused. DECISIONS gains decision-eve-is-kept-hybrid-never-in-one-place: never only on premises, never only in a cloud, never only in an employer's tenant. BACKLOG gains continuous export as the first protection of Data Explorer, kept private and per user; eve's journal and her own queue; and a housekeeping round before returning to the web interface. Tests 3,092 to 3,095.
