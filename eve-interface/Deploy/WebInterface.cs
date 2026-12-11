@@ -3,12 +3,12 @@ using System.Security;
 
 namespace maas.Deploy;
 
-// The web interface, version zero: one page the gateway serves itself under {prefix}-web-interface, so it shares an origin with the gateway's sign-in
+// The web interface, version zero: one page the gateway serves itself under {prefix}, the gateway's own name, so it shares an origin with the gateway's sign-in
 // and Eve MCP and needs no host, no CORS and no new resource. It signs in through the gateway's own OAuth, as Claude's connector does, and
 // reads eve through her MCP tools alone, get_cost first. eve-documentation/DECISIONS.md#decision-a-web-interface-reads-eve-through-mcp-alone
 public static class WebInterface
 {
-    public static string ApiName(DeployContext context) => $"{context.PermanentPrefix}-web-interface";
+    public static string ApiName(DeployContext context) => context.PermanentPrefix;
 
     // Where the page is served and where the sign-in returns to; the gateway's authorize step lets this address through beside Claude's.
     public static string Url(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{ApiName(context)}/";
