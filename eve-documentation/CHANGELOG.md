@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1757 · Web side bar and Queue: a child is smaller than its parent
+
+At the owner's word on the web interface, "child navigation items should be a smaller font than their parent". In the side bar, a group such as PREPARE or MANAGE, and the Dashboard beside them, is 13 and bold, and each page under it, such as Metadata or Cost, is 12. On the Queue page, a parent item's pill is 13 and bold and a child's is 11. Not run here; tests unchanged at 3,106.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1716 · Deploy Pending waits one minute, as asked
 
 Follows 1.2026.1211.1711, which gave DEPLOY PENDING a five-minute countdown. BACKLOG held the owner's own words of 2026-12-10, "deploy should be on a one-minute timer as well", so the wait is the update's one minute. That BACKLOG item leaves. Tests unchanged at 3,106.
