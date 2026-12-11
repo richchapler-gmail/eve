@@ -291,17 +291,16 @@ public sealed partial class MainWindow
         }
     }
 
-    // The web console the gateway serves, linked from the header beside What's New; hidden until a deploy context can name it.
-    private void ShowWebConsoleLink()
+    // The web interface the gateway serves, its address built when pressed, since the deploy settings are not yet read when the header is drawn.
+    private async void WebInterfaceLink_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            WebConsoleLink.NavigateUri = new Uri(EveConsole.Url(BuildDeployContext()));
-            WebConsoleLink.Visibility = Visibility.Visible;
+            await Launcher.LaunchUriAsync(new Uri(WebInterface.Url(BuildDeployContext())));
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or UriFormatException)
         {
-            WebConsoleLink.Visibility = Visibility.Collapsed;
+            ToolTipService.SetToolTip(WebInterfaceLink, $"Web Interface: {exception.Message}");
         }
     }
 
