@@ -274,6 +274,22 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 	Evaluation: dynamic
 )
 
+// Every saved version of every queue item, one row per change, never updated: an item is its latest row by SavedAt, and its rows its history.
+// eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole
+.create-merge table QueueItems (
+	ItemId: string,
+	SavedAt: datetime,
+	SavedBy: string,
+	Queue: string,
+	Tab: string,
+	Title: string,
+	Description: string,
+	Priority: real,
+	Status: string,
+	WaitingOn: string,
+	Recurrence: string
+)
+
 // A run's states, one row per change and never updated: a run is its latest row by RecordedAt. Evaluations holds what is played; Runs, each time it was.
 // eve-documentation/DECISIONS.md#decision-a-run-is-a-row-of-its-own-beside-its-evaluation
 .create-merge table Runs (

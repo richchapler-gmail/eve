@@ -264,6 +264,35 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(GraphSchemaScript.DeclaredTableColumns(EveTables.Runs), signature.Split(',').Select(column => column.Replace(" ", string.Empty)).ToArray());
     }
 
+    // A queue item is written by position, so its append declares QueueItems' columns exactly, in order.
+    [Fact]
+    public void AQueueAppendDeclaresTheColumnsQueueItemsDeclares()
+    {
+        var item = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", "eve", "Backlog", "A title", "", 1, "Open", "", "");
+        string signature = System.Text.RegularExpressions.Regex.Match(QueueTable.AppendCommand([item]), @"datatable\(([^)]*)\)").Groups[1].Value;
+
+        Assert.Equal(GraphSchemaScript.DeclaredTableColumns(EveTables.QueueItems), signature.Split(',').Select(column => column.Replace(" ", string.Empty)).ToArray());
+    }
+
+    // set_queue_item keeps every field a call leaves out, needs a title only for a new item, refuses a status it does not know and a change
+    // that changes nothing, so an item is never blanked or hidden by a careless call.
+    [Theory]
+    [InlineData("""{"title":"A new idea"}""", false, true, "a new item with a title")]
+    [InlineData("""{"description":"more"}""", false, false, "a new item with no title")]
+    [InlineData("""{"priority":2}""", true, true, "a change to one field")]
+    [InlineData("""{"status":"Finished"}""", true, false, "a status it does not know")]
+    [InlineData("""{"title":"Kept"}""", true, false, "a change that changes nothing")]
+    public void SetQueueItemKeepsWhatACallLeavesOut(string body, bool existing, bool saved, string equivalenceClass)
+    {
+        var latest = existing ? new QueueItem("q-1", DateTimeOffset.UnixEpoch, "owner", "eve", "Backlog", "Kept", "its words", 1, "Open", "", "") : null;
+
+        var (item, refusal) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+
+        Assert.True((item is not null) == saved, equivalenceClass + ": " + refusal);
+        if (item is not null && existing)
+            Assert.Equal(("q-1", "Kept", "its words", 2d), (item.ItemId, item.Title, item.Description, item.Priority));
+    }
+
     // A record routed from the Event Hub carries its table's columns by name and in order, since its fnRoute function reads each column by name.
     [Theory]
     [InlineData(typeof(TurnConfigurationCapture), EveTables.TurnConfigurations, "a turn's configuration")]

@@ -44,7 +44,10 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The prices every call is charged at, read and changed, an admin's alone as cost is.
     public static IReadOnlyList<string> PriceToolNames { get; } = [maas.Data.PriceAnswer.GetFunctionName, maas.Data.PriceAnswer.SetFunctionName];
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames];
+    // The queue of eve's work and the owner's, read and changed, an admin's alone.
+    public static IReadOnlyList<string> QueueToolNames { get; } = [maas.Data.QueueTable.GetFunctionName, maas.Data.QueueTable.SetFunctionName];
+
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
@@ -352,7 +355,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ["Tools"] = string.Join(", ", ToolNames),
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
                 ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value",
-                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames))}"
+                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames))}"
             });
         }
         catch (OperationCanceledException)

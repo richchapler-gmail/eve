@@ -76,7 +76,10 @@
     "webInterfaceApiName": "[concat(parameters('namePrefix'), '-web-interface')]",
     "pricesSchemaName": "pricesRequest",
     "getPricesName": "get_prices",
-    "setPricesName": "set_prices"
+    "setPricesName": "set_prices",
+    "queueSchemaName": "queueRequest",
+    "getQueueItemsName": "get_queue_items",
+    "setQueueItemName": "set_queue_item"
   },
   "resources": [
     {
@@ -1252,6 +1255,179 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/schemas",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('queueSchemaName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setPricesName'))]"
+      ],
+      "properties": {
+        "contentType": "application/vnd.oai.openapi.components+json",
+        "document": {
+          "components": {
+            "schemas": {
+              "QueueRequest": {
+                "type": "object",
+                "properties": {
+                  "itemId": {
+                    "type": "string",
+                    "description": "One item's id, to read its whole history instead of the list."
+                  },
+                  "queue": {
+                    "type": "string",
+                    "description": "Whose queue: eve or owner; every queue when left out."
+                  },
+                  "tab": {
+                    "type": "string",
+                    "description": "Backlog, Evaluations or Inbox; every tab when left out."
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "Open, Waiting, Done or Dropped; every status when left out."
+                  }
+                }
+              },
+              "SetQueueItemRequest": {
+                "type": "object",
+                "properties": {
+                  "itemId": {
+                    "type": "string",
+                    "description": "The item to change; left out, a new item is added and its id returned."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "What the item is, in a few words; needed for a new item."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "What it means, in the owner's words where they were given."
+                  },
+                  "queue": {
+                    "type": "string",
+                    "description": "Whose queue: eve or owner; eve for a new item when left out."
+                  },
+                  "tab": {
+                    "type": "string",
+                    "description": "Backlog, Evaluations or Inbox; Backlog for a new item when left out."
+                  },
+                  "priority": {
+                    "type": "number",
+                    "description": "Its place, lowest first; a new item goes last when left out."
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "Open",
+                      "Waiting",
+                      "Done",
+                      "Dropped"
+                    ],
+                    "description": "Open for a new item when left out."
+                  },
+                  "waitingOn": {
+                    "type": "string",
+                    "description": "Why it waits and on whom, when its status is Waiting."
+                  },
+                  "recurrence": {
+                    "type": "string",
+                    "description": "When it comes back, such as monthly, for a recurring item."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getQueueItemsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('queueSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setPricesName'))]"
+      ],
+      "properties": {
+        "displayName": "get_queue_items",
+        "description": "The queue's items, latest of each, or one item's history.",
+        "method": "POST",
+        "urlTemplate": "/get_queue_items/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('queueSchemaName')]",
+              "typeName": "QueueRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the items, most important first, or one item's history oldest first."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('setQueueItemName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('queueSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getQueueItemsName'))]"
+      ],
+      "properties": {
+        "displayName": "set_queue_item",
+        "description": "A new queue item, or a change to one.",
+        "method": "POST",
+        "urlTemplate": "/set_queue_item/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('queueSchemaName')]",
+              "typeName": "SetQueueItemRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output says whether it was saved and gives the item."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getQueueItemsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setPricesName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getQueueItemsName'))]"
+      ],
+      "properties": {
+        "displayName": "get_queue_items",
+        "description": "The queue of eve's work and the owner's: each item, its title, description, tab, place, status and what it waits on, most important first, or one item's whole history of changes. Only an admin may call it. Call it when the person asks what is in the queue or backlog, what is next, or what waits on them, or a page draws the queue.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getQueueItemsName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('setQueueItemName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getQueueItemsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setQueueItemName'))]"
+      ],
+      "properties": {
+        "displayName": "set_queue_item",
+        "description": "Adds an item to the queue or changes one: a field left out keeps its value, and every change is a new row, so the item's history is kept whole. Only an admin may call it. Call it when the person asks to add, reorder, describe, finish or drop an item, or when eve records what she is waiting on.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setQueueItemName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
@@ -1268,7 +1444,9 @@
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('stageBenchmarkName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getCostName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getPricesName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setPricesName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setPricesName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getQueueItemsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setQueueItemName'))]"
       ],
       "properties": {
         "format": "rawxml",

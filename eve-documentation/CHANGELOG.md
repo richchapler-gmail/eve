@@ -2,6 +2,20 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1006 · The Queue table and its tools
+
+⚠️ Big change, at the owner's word, so nothing is lost again: a new table, QueueItems, and two new functions and MCP tools, both an admin's alone, recorded as decision-the-queue-is-a-table-of-items-each-kept-whole.
+- **QueueItems**: an append-only table where each change to an item is a new row for its id, so its whole history is kept.
+- **get_queue_items**: reads each item's latest row, most important first, by queue, tab or status, or one item's whole history.
+- **set_queue_item**: adds an item or changes one, keeping every field a call leaves out.
+
+The page and moving BACKLOG.md's items in come next, once this deploys.
+
+Correction to 1.2026.1211.803's entry: it says BACKLOG gained directed memory lookup, but that item never reached main. It was committed on a side branch and the step that carried it over failed unseen, and it was added for real in this branch's commits. BACKLOG also gains what must hold before eve's store replaces the memory files, and the Queue as a table of Items.
+
+Tests 3,086 to 3,092.
+Substrate: Azure 2 functions and 2 tools more, Data Explorer 1 table more, code about 230 lines more, tests 6 cases more.
+
 ### 2026-12-11 · Build 1.2026.1211.943 · The web interface's charts and dashboard on libraries
 
 At the owner's word, the controls come before anything more is added to the Dashboard, and "less code is good":

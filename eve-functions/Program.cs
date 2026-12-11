@@ -227,6 +227,26 @@ public static class Program
                 EvaluationTools.EmbeddedCatalog(),
                 TrialEntryPoints.FunctionBuild(settings));
         });
+
+        // The queue's tools read and append QueueItems through the same Kusto client, a write refused by the cluster thrown, not swallowed.
+        services.AddSingleton(provider =>
+        {
+            var kusto = provider.GetRequiredService<NonRetryingKustoClient>();
+            return new QueueItems(
+                async (csl, token) =>
+                {
+                    var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
+                    if (!reply.IsSuccess)
+                        throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
+                    return KustoTable.Read(reply.Text);
+                },
+                async (csl, token) =>
+                {
+                    var reply = await KustoThrottle.SendAsync(attempt => kusto.CommandAsync(csl, TrialEntryPoints.KustoTimeout, attempt), token).ConfigureAwait(false);
+                    if (!reply.IsSuccess)
+                        throw new InvalidOperationException($"Azure Data Explorer refused the write ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
+                });
+        });
     }
 
     // The vault client is built on first read, so a missing vault setting fails the call that needs the key and not the app's start.
