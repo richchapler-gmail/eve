@@ -3,15 +3,18 @@ using System.Security;
 
 namespace maas.Deploy;
 
-// The web interface, version zero: one page the gateway serves itself under {prefix}-web-interface, so it shares an origin with the gateway's sign-in
+// The web interface, version zero: one page the gateway serves itself under the prefix alone, so it shares an origin with the gateway's sign-in
 // and Eve MCP and needs no host, no CORS and no new resource. It signs in through the gateway's own OAuth, as Claude's connector does, and
 // reads eve through her MCP tools alone, get_cost first. eve-documentation/DECISIONS.md#decision-a-web-interface-reads-eve-through-mcp-alone
 public static class WebInterface
 {
     public static string ApiName(DeployContext context) => $"{context.PermanentPrefix}-web-interface";
 
+    // The path is a property of the one API, not its name, so moving it changes that API in place; a second API with the same display name is refused.
+    public static string Path(DeployContext context) => context.PermanentPrefix;
+
     // Where the page is served and where the sign-in returns to; the gateway's authorize step lets this address through beside Claude's.
-    public static string Url(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{ApiName(context)}/";
+    public static string Url(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{Path(context)}/";
 
     // The page as the gateway returns it: the HTML with the deployment's addresses written in, escaped for the policy's XML. A policy reads
     // "{{" as a named value and "@(" as an expression, so the page holds neither.

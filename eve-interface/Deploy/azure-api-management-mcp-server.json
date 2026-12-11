@@ -1356,7 +1356,7 @@
       "properties": {
         "displayName": "MaaS Web Interface",
         "description": "The web interface, version zero: one page the gateway serves itself, signing in through the gateway's own OAuth and reading eve through Eve MCP alone.",
-        "path": "[variables('webInterfaceApiName')]",
+        "path": "[parameters('namePrefix')]",
         "protocols": [
           "https"
         ],
