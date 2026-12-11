@@ -41,7 +41,7 @@ public static class WebInterface
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MaaS Web Interface</title>
+<title>MaaS</title>
 <style>
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #0f1b2d; color: #e8eef6; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid #23344d; }
