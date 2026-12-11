@@ -920,7 +920,6 @@
       "grants": [
         {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Azure Event Hubs Data Sender", "scope": "{resource:azure-event-hub}", "grantedBy": "role-assignment-call-handler-event-hub", "reason": "Transcribe sends every turn record through the Event Hub, and each lexicon or benchmark tool its step to lexicon-jobs or benchmark-jobs, as itself, with no key"},
         {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Azure Event Hubs Data Receiver", "scope": "{resource:azure-event-hub}", "grantedBy": "role-assignment-call-handler-event-hub", "reason": "embed_turn reads each turn send_event put on the records hub, on its own consumer group, run_lexicon_job each step a lexicon tool put on lexicon-jobs, and run_benchmark_job each step a benchmark tool put on benchmark-jobs, as itself, with no key"},
-        {"principal": "data-explorer-identity", "principalForm": "object-id", "role": "Storage Blob Data Contributor", "scope": "{resource:azure-call-handler-storage}", "grantedBy": "role-assignment-data-explorer-storage", "reason": "continuous export writes each kept table's Parquet files into the export container as the cluster's system-assigned identity, and is refused without it"},
         {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Storage Blob Data Owner", "scope": "{resource:azure-call-handler-storage}", "grantedBy": "role-assignment-call-handler-storage", "reason": "Flex Consumption keeps the deployed package in blob storage"},
         {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Storage Table Data Contributor", "scope": "{resource:azure-call-handler-storage}", "grantedBy": "role-assignment-call-handler-storage", "reason": "Microsoft requires Storage Table Data Contributor beside Blob Data Owner for identity-based host storage, which the host uses for diagnostic events; blob alone once published and then never indexed a function. https://learn.microsoft.com/azure/azure-functions/functions-identity-based-connections-tutorial"},
         {"principal": "call-handler-identity", "principalForm": "object-id", "role": "Storage Queue Data Contributor", "scope": "{resource:azure-call-handler-storage}", "grantedBy": "role-assignment-call-handler-storage", "reason": "run_evaluation is a Durable Functions orchestration, and its task hub keeps its work items in queues on this account, beside its history in tables and its leases in blobs: https://learn.microsoft.com/azure/azure-functions/durable/durable-functions-configure-managed-identity"}
@@ -1034,7 +1033,9 @@
           "reason": "an account that still accepts TLS 1.0 or 1.1 offers a downgrade path around the previous guard, which would make secure transfer true and worth less than it reads"
         }
       ],
-      "grants": []
+      "grants": [
+        {"principal": "data-explorer-identity", "principalForm": "object-id", "role": "Storage Blob Data Contributor", "scope": "self", "grantedBy": "role-assignment-data-explorer-storage", "reason": "continuous export writes each kept table's Parquet files into the export container as the cluster's system-assigned identity, and is refused without it"}
+      ]
     },
 
     {
