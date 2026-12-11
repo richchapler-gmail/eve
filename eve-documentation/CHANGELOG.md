@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1207 · The web interface's pages laid out as the desktop's
+
+At the owner's word, the web interface follows the desktop's interface rules:
+- a page is a white rounded canvas, as the desktop's is, and names itself by its navigation item, so Cost and Queue lose their headings;
+- the page bar is the desktop's light rounded bar, with standard buttons that each pair a glyph and a word: Refresh, Copy and Add;
+- tabs are plain words, the open one filled;
+- cards are white with a border;
+- choosers are light.
+DECISIONS' one look says so. Not run here; tests unchanged at 3,103.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged in size, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1151 · Data Explorer exported to private storage every hour
 
 ⚠️ Big change, at the owner's yes to a managed private endpoint. Two new Deploy All rows:

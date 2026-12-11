@@ -4547,9 +4547,9 @@ API Management refuses a second API whose display name another API in the same s
 ## decision-the-web-interface-has-one-look-every-page-takes
 
 Every page of the web interface is built from one set of classes in WebInterface.cs and draws every chart through one of two functions, so a new page or chart looks like the rest without styling of its own:
-- **page**: fills the window below the header and never scrolls past it.
+- **page**: the desktop's canvas, white and rounded, filling the window below the header and never scrolling past it; a page names itself by its navigation item, never by a heading of its own.
 - **fill and scroll**: share the page's height, a table scrolling inside its own panel.
-- **toolbar**: the page's name, its choosers and buttons, and its status at the right.
+- **toolbar**: the desktop's page bar, a light rounded bar of the page's tabs, choosers and standard buttons, each a glyph and a word, with its status at the right.
 - **cards**: small figures read at a glance.
 - **panel and panel-title**: white, rounded, a small title.
 - **chart**: a chart sized to its panel; Chart.js draws it, pinned to one version and loaded from jsDelivr, so the web interface writes settings, not shapes.

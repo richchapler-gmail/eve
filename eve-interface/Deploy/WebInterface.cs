@@ -71,26 +71,30 @@ public static class WebInterface
   nav a:hover { background: var(--raised); }
   nav a.current { background: #23446e; }
   /* A page fills the window below the header and never scrolls past it; a part that can grow, a table, scrolls inside its own panel. */
-  .page { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
+  /* A page is the desktop's canvas: white and rounded, its page bar at the top, the way every desktop page is laid out. */
+  .page { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; box-sizing: border-box; background: var(--panel); color: var(--panel-ink); border-radius: 8px; padding: 10px; }
   .page[hidden] { display: none; }
   .fill { flex: 1; min-height: 0; }
   .scroll { overflow: auto; }
-  .toolbar { display: flex; gap: 8px; align-items: center; }
-  .toolbar .status { margin-left: auto; color: var(--ink-quiet); font-size: 12px; }
+  /* The page bar: the desktop's light rounded bar of standard buttons, each a glyph and a word, with the page's status at its right. */
+  .toolbar { display: flex; gap: 6px; align-items: center; background: #f1f3f6; border: 1px solid var(--panel-line); border-radius: 8px; padding: 5px 6px; }
+  .toolbar .status { margin-left: auto; color: var(--panel-quiet); font-size: 12px; }
+  .toolbar button { background: #fff; color: var(--panel-ink); border: 1px solid #d5dce5; border-radius: 5px; padding: 4px 10px; font-size: 12px; }
+  .toolbar button .glyph { margin-right: 5px; color: var(--panel-quiet); }
   button { background: #2f6fb3; color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
   button.quiet { background: transparent; border: 1px solid #3a5272; }
   button.link { background: transparent; border: 0; padding: 0; font-size: 12px; color: #c8d6e8; }
   button.link:hover { text-decoration: underline; }
-  select { background: var(--raised); color: var(--ink); border: 1px solid #3a5272; border-radius: 6px; padding: 5px; font-size: 13px; }
+  select { background: #fff; color: var(--panel-ink); border: 1px solid #d5dce5; border-radius: 5px; padding: 4px; font-size: 12px; }
   /* A card: a figure with its label above and its detail below, small enough that a row of them is read at a glance. */
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
-  .card { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-  .card .label { font-size: 11px; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; }
+  .card { background: #fff; border: 1px solid var(--panel-line); border-radius: 8px; padding: 10px 12px; }
+  .card .label { font-size: 11px; color: var(--panel-quiet); text-transform: uppercase; letter-spacing: .04em; }
   .card .value { font-size: 20px; font-weight: 600; margin-top: 2px; }
-  .card .split, .card .fresh { font-size: 11px; color: var(--ink-soft); margin-top: 2px; }
-  .note { font-size: 12px; color: var(--ink-soft); }
+  .card .split, .card .fresh { font-size: 11px; color: var(--panel-quiet); margin-top: 2px; }
+  .note { font-size: 12px; color: var(--panel-quiet); }
   /* A panel: white, rounded, a small title above what it holds. */
-  .panel { background: var(--panel); color: var(--panel-ink); border-radius: 8px; padding: 10px 12px; box-sizing: border-box; display: flex; flex-direction: column; min-height: 0; }
+  .panel { background: var(--panel); color: var(--panel-ink); border: 1px solid var(--panel-line); border-radius: 8px; padding: 10px 12px; box-sizing: border-box; display: flex; flex-direction: column; min-height: 0; }
   .panel-title { font-size: 11px; color: var(--panel-quiet); margin-bottom: 4px; }
   .panels { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
   /* A dashboard: gridstack.js's grid of widgets, which the owner can move and resize, each widget a panel with its title; every dashboard is
@@ -117,12 +121,13 @@ public static class WebInterface
   .page-part { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .page-part[hidden] { display: none; }
   table.tree input.rate { width: 70px; text-align: right; font: inherit; }
-  .tabs button { background: transparent; border: 1px solid #3a5272; padding: 4px 10px; font-size: 12px; }
-  .tabs button.current { background: #23446e; border-color: #23446e; }
+  .tabs button { background: transparent; color: var(--panel-ink); border: 0; padding: 4px 10px; font-size: 12px; }
+  .toolbar .tabs button { background: transparent; border: 0; }
+  .tabs button.current, .toolbar .tabs button.current { background: #23446e; color: #fff; border-radius: 5px; }
   table.tree td.actions { white-space: nowrap; text-align: right; }
   table.tree button.step { background: transparent; color: var(--panel-quiet); border: 1px solid var(--panel-line); padding: 0 6px; font-size: 11px; }
   table.tree textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; }
-  #notes { font-size: 12px; color: var(--ink-quiet); margin: 0; }
+  #notes { font-size: 12px; color: var(--panel-quiet); margin: 0; }
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack.min.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
@@ -141,21 +146,19 @@ public static class WebInterface
     </section>
     <section id="page-queue" class="page" hidden>
       <div class="toolbar">
-        <strong>Queue</strong>
         <select id="queueName"><option value="maas" selected>MaaS</option><option value="eve">eve</option><option value="owner">Owner</option></select>
         <div class="tabs" id="queueTabs"></div>
-        <button id="queueAdd" class="quiet">Add</button>
+        <button id="queueAdd" class="quiet"><span class="glyph">＋</span>Add</button>
         <span class="status" id="queueStatus"></span>
       </div>
       <div class="panel fill scroll"><table class="tree"><thead><tr><th>Item</th><th>Status</th><th>Waiting On</th><th class="number">Place</th></tr></thead><tbody id="queueRows"></tbody></table></div>
     </section>
     <section id="page-cost" class="page" hidden>
       <div class="toolbar">
-        <strong>Cost</strong>
         <div class="tabs" id="costTabs"><button class="current" data-tab="spend">Spend</button><button data-tab="prices">Prices</button></div>
         <select id="range"><option value="MonthToDate" selected>Month To Date</option><option value="Last30Days">Last 30 Days</option><option value="Last7Days">Last 7 Days</option><option value="Last2Days">Last 2 Days</option></select>
-        <button id="refresh" class="quiet">Refresh</button>
-        <button id="copy" class="quiet">Copy</button>
+        <button id="refresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
+        <button id="copy" class="quiet"><span class="glyph">⧉</span>Copy</button>
         <span class="status" id="status"></span>
       </div>
       <div class="page-part fill" id="costSpend">
