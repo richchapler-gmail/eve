@@ -2,6 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.943 · The web interface's charts and dashboard on libraries
+
+At the owner's word, the controls come before anything more is added to the Dashboard, and "less code is good":
+- every chart now draws through Chart.js 4.6.3, loaded from jsDelivr: stackedBarChart and pieChart keep their names and look but write settings, not shapes, with one small plugin labelling the segments and totals;
+- every dashboard is gridstack.js 14.1.1's grid through addWidgets: its widgets are panels with a title, which the owner moves and resizes and the browser remembers.
+The Dashboard loses its repeated heading, each widget's title saying what it shows, with its read time beside it. A bar of one segment is labelled once, by its total. DECISIONS' one look names both libraries. Not built or run here, the libraries being out of this sandbox's reach; tests unchanged at 3,086.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 20 lines fewer, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.935 · What's New on the Dashboard, without its build twice
 
 The web interface's Dashboard is now a dashboard of widgets, its standard classes dashboard and widget, so every dashboard is built the same way. Beside Cost it shows What's New, the releases of the build that deployed the page, which Deploy All puts in the page with the build number, both left out of the gateway step's lineage. Found by the owner in What's New:

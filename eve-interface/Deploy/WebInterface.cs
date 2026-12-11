@@ -93,21 +93,18 @@ public static class WebInterface
   .panel { background: var(--panel); color: var(--panel-ink); border-radius: 8px; padding: 10px 12px; box-sizing: border-box; display: flex; flex-direction: column; min-height: 0; }
   .panel-title { font-size: 11px; color: var(--panel-quiet); margin-bottom: 4px; }
   .panels { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
-  /* A dashboard: widgets in a grid that fills the page, each widget a panel with its title; every dashboard is built from these two. */
-  .dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 10px; }
-  .widget { overflow: auto; }
+  /* A dashboard: gridstack.js's grid of widgets, which the owner can move and resize, each widget a panel with its title; every dashboard is
+     built through addWidgets, so they are all alike. */
+  .grid-stack-item-content.panel { inset: 5px; }
+  .widget .panel-title { display: flex; justify-content: space-between; }
   .widget .release { font-size: 12px; font-weight: 600; margin-top: 8px; }
   .widget .release:first-child { margin-top: 0; }
   .widget .when { font-size: 10px; color: var(--panel-quiet); }
   .widget ul { margin: 2px 0 0; padding-left: 16px; font-size: 12px; }
   /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
-  .chart { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .chart svg { flex: 1; min-height: 0; }
-  .chart-legend { display: flex; justify-content: center; gap: 12px; font-size: 9px; color: var(--panel-quiet); margin-top: 2px; }
+  .chart { flex: 1; min-height: 0; position: relative; }
+  .chart canvas { position: absolute; inset: 0; }
   .swatch { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; }
-  .pie { display: flex; gap: 12px; align-items: center; height: 100%; }
-  .pie svg { height: 100%; max-height: 150px; flex: none; }
-  .pie .parts { font-size: 11px; line-height: 1.7; }
   /* A table: headings that stay while its rows scroll, a row with rows beneath it expanding when pressed and collapsing when pressed again. */
   table.tree { width: 100%; border-collapse: collapse; font-size: 12px; }
   table.tree th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600; color: var(--panel-quiet); border-bottom: 1px solid var(--panel-line); padding: 5px 8px; }
@@ -117,6 +114,9 @@ public static class WebInterface
   table.tree .chevron { display: inline-block; width: 14px; color: var(--panel-quiet); }
   #notes { font-size: 12px; color: var(--ink-quiet); margin: 0; }
 </style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack-all.js"></script>
 </head>
 <body>
 <header><h1>MaaS</h1><div class="corner"><span class="build">__BUILD__</span><span id="signInDot">·</span><button id="signIn" class="link" hidden>Sign In</button><button id="signOut" class="link" hidden>Sign Out</button></div></header>
@@ -127,11 +127,7 @@ public static class WebInterface
   <div id="signedIn" class="shell" hidden>
     <nav id="nav"></nav>
     <section id="page-dashboard" class="page" hidden>
-      <div class="toolbar"><strong>Dashboard</strong><span class="status" id="dashboardStatus"></span></div>
-      <div class="dashboard fill">
-        <div class="panel widget"><div class="panel-title">Cost, Last 5 UTC Days, As Billed</div><div class="chart" id="dashboardChart"></div></div>
-        <div class="panel widget"><div class="panel-title">What's New</div><div id="whatsNew"></div></div>
-      </div>
+      <div class="grid-stack fill" id="dashboard"></div>
     </section>
     <section id="page-cost" class="page" hidden>
       <div class="toolbar">
@@ -145,7 +141,7 @@ public static class WebInterface
       <div id="perTurn" class="note"></div>
       <div class="panels fill">
         <div class="panel"><div class="panel-title" id="chartTitle"></div><div class="chart" id="chart"></div></div>
-        <div class="panel"><div class="panel-title">Who Was Paid, Month To Date</div><div class="fill" id="paid"></div></div>
+        <div class="panel"><div class="panel-title">Who Was Paid, Month To Date</div><div class="chart" id="paid"></div></div>
       </div>
       <div class="panel fill scroll"><table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Month To Date</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table></div>
       <ul id="notes"></ul>
@@ -229,64 +225,113 @@ async function callTool(name, args) {
   return value;
 }
 
-// The web interface's bar chart: stacked series over categories, sized to its panel, each segment rounded and parted from the next by a white
-// gap and labelled with its value where it fits, the total above each bar, and a small quiet legend below; every bar chart draws through it.
+// The web interface's bar chart, drawn by Chart.js: stacked series over categories, sized to its panel, each segment rounded and parted from
+// the next by a white gap, labelled with its value where it fits and the bar has more than one, the total above each bar, and a small quiet
+// legend below; every bar chart draws through it, so the look is set here once.
 const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6" };
+const CHART_FONT = { family: "Segoe UI, system-ui, sans-serif", size: 9 };
 
-function stackedBarChart(element, categories, series, format) {
-  const legend = series.map(line => `<span><span class="swatch" style="background:${line.color}"></span>${escapeText(line.name)}</span>`).join("");
-  element.innerHTML = `<svg role="img"></svg><div class="chart-legend">${legend}</div>`;
-  const box = element.querySelector("svg");
-  const width = Math.max(240, box.clientWidth), height = Math.max(120, box.clientHeight), top = 16, bottom = 22, left = 44, gap = 2;
-  const totals = categories.map((_, index) => series.reduce((total, line) => total + (line.values[index] || 0), 0));
-  const tallest = Math.max(1, ...totals);
-  const step = (width - left) / Math.max(1, categories.length);
-  const bar = Math.max(4, Math.min(64, step * 0.55));
-  const scale = value => (height - top - bottom) * value / tallest;
-  let svg = "";
-  for (let tick = 0; tick <= 4; tick++) {
-    const value = tallest * tick / 4, y = height - bottom - scale(value);
-    svg += `<line x1="${left}" x2="${width}" y1="${y}" y2="${y}" stroke="#eef1f5"/><text x="${left - 6}" y="${y + 3}" font-size="9" text-anchor="end" fill="#5b6b80">${format(value)}</text>`;
-  }
-  categories.forEach((category, index) => {
-    const x = left + index * step + (step - bar) / 2;
-    let y = height - bottom;
-    series.forEach(line => {
-      const value = line.values[index];
-      if (!value) return;
-      const h = Math.max(1, scale(value) - gap);
-      y -= h;
-      svg += `<rect x="${x}" y="${y}" width="${bar}" height="${h}" fill="${line.color}" rx="3"><title>${escapeText(category)} ${escapeText(line.name)}: ${format(value)}</title></rect>`;
-      if (h >= 14 && bar >= 30) svg += `<text x="${x + bar / 2}" y="${y + h / 2 + 3}" font-size="9" text-anchor="middle" fill="#fff">${format(value)}</text>`;
-      y -= gap;
+// Writes each segment's value inside it, where it fits and its bar has more than one, and each bar's total above it.
+const barLabels = {
+  id: "barLabels",
+  afterDatasetsDraw(chart, args, options) {
+    const { ctx } = chart;
+    const count = chart.data.labels.length;
+    const tops = new Array(count).fill(null), totals = new Array(count).fill(0);
+    ctx.save();
+    ctx.font = `${CHART_FONT.size}px ${CHART_FONT.family}`;
+    ctx.textAlign = "center";
+    chart.data.datasets.forEach((dataset, datasetIndex) => {
+      chart.getDatasetMeta(datasetIndex).data.forEach((element, index) => {
+        const value = dataset.data[index];
+        if (!value) return;
+        totals[index] += value;
+        tops[index] = tops[index] === null ? element.y : Math.min(tops[index], element.y);
+        const parts = chart.data.datasets.filter(other => other.data[index]).length;
+        if (parts > 1 && element.height >= 14 && element.width >= 30) {
+          ctx.fillStyle = "#fff";
+          ctx.fillText(options.format(value), element.x, element.y + element.height / 2 + 3);
+        }
+      });
     });
-    if (totals[index] > 0 && bar >= 14) svg += `<text x="${x + bar / 2}" y="${y - 3}" font-size="9" text-anchor="middle" fill="#1b2738">${format(totals[index])}</text>`;
-    svg += `<text x="${x + bar / 2}" y="${height - bottom + 14}" font-size="9" text-anchor="middle" fill="#5b6b80">${escapeText(category)}</text>`;
-  });
-  box.setAttribute("viewBox", `0 0 ${width} ${height}`);
-  box.innerHTML = svg;
+    ctx.fillStyle = "#1b2738";
+    chart.getDatasetMeta(0).data.forEach((element, index) => {
+      if (tops[index] !== null && element.width >= 14) ctx.fillText(options.format(totals[index]), element.x, tops[index] - 4);
+    });
+    ctx.restore();
+  }
+};
+
+function chartIn(element, config) {
+  if (element.chart) element.chart.destroy();
+  element.innerHTML = "<canvas></canvas>";
+  element.chart = new Chart(element.querySelector("canvas"), config);
 }
 
-// The web interface's pie chart: each part's share of the whole as a ring around the total, the largest five named beside it and the rest
-// together as Other, nothing at zero; every chart of parts of a whole draws through it.
+function stackedBarChart(element, categories, series, format) {
+  chartIn(element, {
+    type: "bar",
+    data: {
+      labels: categories,
+      datasets: series.map(line => ({ label: line.name, data: line.values.map(value => value || 0), backgroundColor: line.color,
+        borderColor: "#fff", borderWidth: 1, borderRadius: 3, borderSkipped: false, maxBarThickness: 64 }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      layout: { padding: { top: 14 } },
+      scales: {
+        x: { stacked: true, grid: { display: false }, ticks: { font: CHART_FONT, color: "#5b6b80" } },
+        y: { stacked: true, grid: { color: "#eef1f5" }, border: { display: false }, ticks: { font: CHART_FONT, color: "#5b6b80", callback: value => format(value), maxTicksLimit: 5 } }
+      },
+      plugins: {
+        legend: { position: "bottom", labels: { font: CHART_FONT, color: "#5b6b80", boxWidth: 7, boxHeight: 7, padding: 10 } },
+        tooltip: { callbacks: { label: context => `${context.dataset.label}: ${format(context.raw)}` } },
+        barLabels: { format: format }
+      }
+    },
+    plugins: [barLabels]
+  });
+}
+
+// The web interface's pie chart, drawn by Chart.js: each part's share of the whole as a ring around the total, the largest five named beside
+// it and the rest together as Other, nothing at zero; every chart of parts of a whole draws through it.
 const PART_COLORS = ["#EB6834", "#2A78D6", "#1BAF7A", "#EDA100", "#E87BA4", "#9AA4AF"];
+
+const ringTotal = {
+  id: "ringTotal",
+  afterDatasetsDraw(chart, args, options) {
+    const meta = chart.getDatasetMeta(0).data[0];
+    if (!meta) return;
+    const { ctx } = chart;
+    ctx.save();
+    ctx.font = `600 13px ${CHART_FONT.family}`;
+    ctx.fillStyle = "#1b2738";
+    ctx.textAlign = "center";
+    ctx.fillText(options.text, meta.x, meta.y + 5);
+    ctx.restore();
+  }
+};
 
 function pieChart(element, parts, format) {
   const sorted = parts.filter(part => part.value > 0).sort((a, b) => b.value - a.value);
   const shown = sorted.length > 6 ? sorted.slice(0, 5).concat([{ name: "Other", value: sorted.slice(5).reduce((total, part) => total + part.value, 0) }]) : sorted;
   const whole = shown.reduce((total, part) => total + part.value, 0);
-  const size = 160, middle = size / 2, outer = 74, inner = 48;
-  const point = (radius, at) => `${middle + radius * Math.cos(at)} ${middle + radius * Math.sin(at)}`;
-  let angle = -Math.PI / 2, svg = `<svg viewBox="0 0 ${size} ${size}" role="img">`;
-  shown.forEach((part, index) => {
-    const sweep = whole > 0 ? 2 * Math.PI * part.value / whole : 0;
-    const end = angle + Math.min(sweep, 2 * Math.PI - 0.0001), large = sweep > Math.PI ? 1 : 0;
-    svg += `<path d="M ${point(outer, angle)} A ${outer} ${outer} 0 ${large} 1 ${point(outer, end)} L ${point(inner, end)} A ${inner} ${inner} 0 ${large} 0 ${point(inner, angle)} Z" fill="${PART_COLORS[index % PART_COLORS.length]}" stroke="#fff" stroke-width="2"><title>${escapeText(part.name)}: ${format(part.value)}</title></path>`;
-    angle = end;
+  chartIn(element, {
+    type: "doughnut",
+    data: {
+      labels: shown.map(part => `${part.name} ${format(part.value)} · ${whole > 0 ? Math.round(100 * part.value / whole) : 0}%`),
+      datasets: [{ data: shown.map(part => part.value), backgroundColor: shown.map((_, index) => PART_COLORS[index % PART_COLORS.length]), borderColor: "#fff", borderWidth: 2 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false, cutout: "62%",
+      plugins: {
+        legend: { position: "right", labels: { font: { family: CHART_FONT.family, size: 11 }, color: "#1b2738", boxWidth: 7, boxHeight: 7, padding: 6 } },
+        tooltip: { callbacks: { label: context => context.label } },
+        ringTotal: { text: format(whole) }
+      }
+    },
+    plugins: [ringTotal]
   });
-  svg += `<text x="${middle}" y="${middle + 5}" font-size="14" font-weight="600" text-anchor="middle" fill="#1b2738">${format(whole)}</text></svg>`;
-  const list = shown.map((part, index) => `<div><span class="swatch" style="background:${PART_COLORS[index % PART_COLORS.length]}"></span>${escapeText(part.name)} ${format(part.value)} · ${whole > 0 ? Math.round(100 * part.value / whole) : 0}%</div>`).join("");
-  element.innerHTML = `<div class="pie">${svg}<div class="parts">${list}</div></div>`;
 }
 
 const escapeText = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -397,15 +442,43 @@ function drawWhatsNew() {
     : WHATS_NEW.map(release => `<div class="release">Build ${escapeText(release.build)}</div><div class="when">${escapeText(release.when)}</div><ul>${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul>`).join("");
 }
 
+// Every dashboard is gridstack.js's grid, its widgets panels with a title and a body, placed where the owner last left them in this browser.
+let dashboard = null;
+
+function addWidgets(element, key, widgets) {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (error) { saved = {}; }
+  const rows = 6;
+  const grid = GridStack.init({ column: 12, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 0, float: false }, element);
+  grid.removeAll();
+  widgets.forEach(widget => {
+    const place = saved[widget.id] || widget.place;
+    const item = grid.addWidget({ id: widget.id, x: place.x, y: place.y, w: place.w, h: place.h,
+      content: `<div class="panel-title"><span>${escapeText(widget.title)}</span><span id="${widget.id}Status"></span></div><div class="${widget.body}" id="${widget.id}"></div>` });
+    item.querySelector(".grid-stack-item-content").classList.add("panel", "widget");
+  });
+  grid.on("change", () => {
+    const places = {};
+    grid.getGridItems().forEach(item => { const node = item.gridstackNode; places[node.id] = { x: node.x, y: node.y, w: node.w, h: node.h }; });
+    try { localStorage.setItem(key, JSON.stringify(places)); } catch (error) { }
+    widgets.forEach(widget => { const body = $(widget.id); if (body && body.chart) body.chart.resize(); });
+  });
+  return grid;
+}
+
 async function loadDashboard() {
+  if (!dashboard) dashboard = addWidgets($("dashboard"), "maas.dashboard", [
+    { id: "dashboardCost", title: "Cost, Last 5 UTC Days, As Billed", body: "chart", place: { x: 0, y: 0, w: 8, h: 6 } },
+    { id: "whatsNew", title: "What's New", body: "fill scroll", place: { x: 8, y: 0, w: 4, h: 6 } }
+  ]);
   drawWhatsNew();
-  $("dashboardStatus").textContent = "Reading get_cost";
+  $("dashboardCostStatus").textContent = "Reading get_cost";
   try {
     const cost = await callTool("get_cost", { days: 5 });
-    drawChart($("dashboardChart"), cost.days);
-    $("dashboardStatus").textContent = "Read " + new Date().toLocaleTimeString();
+    drawChart($("dashboardCost"), cost.days);
+    $("dashboardCostStatus").textContent = "Read " + new Date().toLocaleTimeString();
   } catch (error) {
-    $("dashboardStatus").textContent = "get_cost failed: " + error.message;
+    $("dashboardCostStatus").textContent = "get_cost failed: " + error.message;
   }
 }
 
