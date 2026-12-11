@@ -112,6 +112,13 @@ public static class WebInterface
   table.tree .number { text-align: right; }
   table.tree tr.open-able { cursor: pointer; }
   table.tree .chevron { display: inline-block; width: 14px; color: var(--panel-quiet); }
+  /* A page's tabs: what sits beneath its navigation item, one row of quiet buttons, the open one filled. */
+  .tabs { display: flex; gap: 4px; }
+  .tabs button { background: transparent; border: 1px solid #3a5272; padding: 4px 10px; font-size: 12px; }
+  .tabs button.current { background: #23446e; border-color: #23446e; }
+  table.tree td.actions { white-space: nowrap; text-align: right; }
+  table.tree button.step { background: transparent; color: var(--panel-quiet); border: 1px solid var(--panel-line); padding: 0 6px; font-size: 11px; }
+  table.tree textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; }
   #notes { font-size: 12px; color: var(--ink-quiet); margin: 0; }
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack.min.css">
@@ -128,6 +135,16 @@ public static class WebInterface
     <nav id="nav"></nav>
     <section id="page-dashboard" class="page" hidden>
       <div class="grid-stack fill" id="dashboard"></div>
+    </section>
+    <section id="page-queue" class="page" hidden>
+      <div class="toolbar">
+        <strong>Queue</strong>
+        <select id="queueName"><option value="maas" selected>MaaS</option><option value="eve">eve</option><option value="owner">Owner</option></select>
+        <div class="tabs" id="queueTabs"></div>
+        <button id="queueAdd" class="quiet">Add</button>
+        <span class="status" id="queueStatus"></span>
+      </div>
+      <div class="panel fill scroll"><table class="tree"><thead><tr><th>Item</th><th>Status</th><th>Waiting On</th><th class="number">Place</th></tr></thead><tbody id="queueRows"></tbody></table></div>
     </section>
     <section id="page-cost" class="page" hidden>
       <div class="toolbar">
@@ -430,7 +447,8 @@ function sum(days, field) {
 const GROUPS = ["Prepare", "Test", "Manage"];
 const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
-  { group: "Manage", name: "Cost", id: "cost", load: loadCost }
+  { group: "Manage", name: "Cost", id: "cost", load: loadCost },
+  { group: "Manage", name: "Queue", id: "queue", load: loadQueue }
 ];
 
 // The page eve opens on, its first panel Cost's last five days, more panels joining it as pages land.
@@ -482,6 +500,75 @@ async function loadDashboard() {
   }
 }
 
+// The Queue: each item of the chosen queue and tab, most important first, through get_queue_items; an item expands when pressed to show and
+// edit its description, and its place moves up or down by set_queue_item, each a new row so its history is kept.
+const QUEUE_TABS = ["Backlog", "Evaluations", "Inbox"];
+let queueTab = "Backlog", queueItems = [], queueOpen = null;
+
+function drawQueueTabs() {
+  $("queueTabs").innerHTML = QUEUE_TABS.map(tab => `<button class="${tab === queueTab ? "current" : ""}" data-tab="${tab}">${tab}</button>`).join("");
+  $("queueTabs").querySelectorAll("button").forEach(button => button.onclick = () => { queueTab = button.dataset.tab; queueOpen = null; loadQueue(); });
+}
+
+function drawQueue() {
+  let rows = "";
+  queueItems.forEach((item, index) => {
+    const open = queueOpen === item.itemId;
+    rows += `<tr class="open-able" data-id="${escapeText(item.itemId)}"><td><span class="chevron">${open ? "▾" : "▸"}</span>${escapeText(item.title)}</td><td>${escapeText(item.status)}</td><td>${escapeText(item.waitingOn || "")}</td>`
+      + `<td class="actions"><button class="step" data-move="-1" data-index="${index}">▲</button> <button class="step" data-move="1" data-index="${index}">▼</button></td></tr>`;
+    if (open) rows += `<tr><td colspan="4"><textarea id="queueDescription">${escapeText(item.description || "")}</textarea><button class="quiet" id="queueSave">Save</button></td></tr>`;
+  });
+  $("queueRows").innerHTML = rows || `<tr><td colspan="4">Nothing in ${escapeText(queueTab)}.</td></tr>`;
+  $("queueRows").querySelectorAll("tr.open-able").forEach(row => row.onclick = event => {
+    if (event.target.dataset.move) return;
+    queueOpen = queueOpen === row.dataset.id ? null : row.dataset.id;
+    drawQueue();
+  });
+  $("queueRows").querySelectorAll("button[data-move]").forEach(button => button.onclick = () => moveQueueItem(Number(button.dataset.index), Number(button.dataset.move)));
+  if ($("queueSave")) $("queueSave").onclick = () => saveQueueItem({ itemId: queueOpen, description: $("queueDescription").value });
+}
+
+async function saveQueueItem(change) {
+  $("queueStatus").textContent = "Saving";
+  try {
+    const answer = await callTool("set_queue_item", change);
+    $("queueStatus").textContent = answer.saved ? "Saved " + new Date().toLocaleTimeString() : answer.message;
+    await loadQueue();
+  } catch (error) {
+    $("queueStatus").textContent = "set_queue_item failed: " + error.message;
+  }
+}
+
+// An item moves past its neighbour by taking a place between the neighbour and the one beyond it, so only the moved item gets a new row.
+function moveQueueItem(index, direction) {
+  const target = index + direction;
+  if (target < 0 || target >= queueItems.length) return;
+  const beyond = queueItems[target + direction];
+  const neighbour = queueItems[target].priority;
+  const place = beyond ? (neighbour + beyond.priority) / 2 : neighbour + direction;
+  saveQueueItem({ itemId: queueItems[index].itemId, priority: place });
+}
+
+async function loadQueue() {
+  drawQueueTabs();
+  $("queueStatus").textContent = "Reading get_queue_items";
+  try {
+    const answer = await callTool("get_queue_items", { queue: $("queueName").value, tab: queueTab });
+    queueItems = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
+    drawQueue();
+    $("queueStatus").textContent = "Read " + new Date().toLocaleTimeString();
+  } catch (error) {
+    $("queueStatus").textContent = "get_queue_items failed: " + error.message;
+  }
+}
+
+async function addQueueItem() {
+  const title = prompt("What is the item?");
+  if (!title || !title.trim()) return;
+  const last = queueItems.length ? queueItems[queueItems.length - 1].priority : 0;
+  await saveQueueItem({ title: title.trim(), queue: $("queueName").value, tab: queueTab, priority: last + 1 });
+}
+
 function drawNav(current) {
   const ungrouped = PAGES.filter(page => page.group === "").map(page => `<a href="#${page.id}" class="${page.id === current.id ? "current" : ""}">${page.name}</a>`).join("");
   $("nav").innerHTML = ungrouped + GROUPS.filter(group => PAGES.some(page => page.group === group)).map(group =>
@@ -512,6 +599,8 @@ $("signIn").onclick = signIn;
 $("signOut").onclick = signOut;
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
+$("queueName").onchange = () => { queueOpen = null; loadQueue(); };
+$("queueAdd").onclick = addQueueItem;
 $("copy").onclick = copyCost;
 
 (async () => {
