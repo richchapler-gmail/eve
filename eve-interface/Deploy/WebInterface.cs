@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Security;
 
 namespace maas.Deploy;
@@ -18,20 +20,27 @@ public static class WebInterface
 
     // The page as the gateway returns it: the HTML with the deployment's addresses written in, escaped for the policy's XML. A policy reads
     // "{{" as a named value and "@(" as an expression, so the page holds neither.
-    // The build that deployed the page, shown in its header; left out of the step's lineage, so a new build alone does not redeploy the gateway.
-    public static string PagePolicy(DeployContext context, string build = "")
+    // The build that deployed the page, shown in its header, and its What's New, the releases the desktop build carries; both left out of the
+    // step's lineage, so a new build alone does not redeploy the gateway.
+    public static string PagePolicy(DeployContext context, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null)
         => "<policies><inbound><base /><return-response><set-status code=\"200\" reason=\"OK\" />"
             + "<set-header name=\"Content-Type\" exists-action=\"override\"><value>text/html; charset=utf-8</value></set-header>"
             + "<set-header name=\"Cache-Control\" exists-action=\"override\"><value>no-store</value></set-header>"
-            + "<set-body>" + SecurityElement.Escape(Page(EveOAuth.Issuer(context), DeployApiManagementMcpServer.Endpoint(context), Url(context), build)) + "</set-body>"
+            + "<set-body>" + SecurityElement.Escape(Page(EveOAuth.Issuer(context), DeployApiManagementMcpServer.Endpoint(context), Url(context), build, whatsNew)) + "</set-body>"
             + "</return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>";
 
-    public static string Page(string oauth, string mcp, string home, string build = "")
+    // The releases as JSON the page reads, every @ written as its escape so no subject can read to the gateway as an expression.
+    public static string WhatsNewJson(IReadOnlyList<WhatsNewRelease>? releases)
+        => System.Text.Json.JsonSerializer.Serialize((releases ?? []).Select(release => new { build = release.Build, when = release.When, changes = release.Changes }))
+            .Replace("@", "\\u0040", StringComparison.Ordinal);
+
+    public static string Page(string oauth, string mcp, string home, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null)
     {
         string page = Template.Replace("__OAUTH__", oauth, StringComparison.Ordinal)
             .Replace("__MCP__", mcp, StringComparison.Ordinal)
             .Replace("__HOME__", home, StringComparison.Ordinal)
-            .Replace("__BUILD__", build.Length == 0 ? "" : "Build: " + build, StringComparison.Ordinal);
+            .Replace("__BUILD__", build.Length == 0 ? "" : "Build: " + build, StringComparison.Ordinal)
+            .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal);
         if (page.Contains("{{", StringComparison.Ordinal) || page.Contains("@(", StringComparison.Ordinal) || page.Contains("@{", StringComparison.Ordinal))
             throw new InvalidOperationException("The web interface page holds text the gateway's policy would read as a named value or an expression.");
         return page;
@@ -84,6 +93,13 @@ public static class WebInterface
   .panel { background: var(--panel); color: var(--panel-ink); border-radius: 8px; padding: 10px 12px; box-sizing: border-box; display: flex; flex-direction: column; min-height: 0; }
   .panel-title { font-size: 11px; color: var(--panel-quiet); margin-bottom: 4px; }
   .panels { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+  /* A dashboard: widgets in a grid that fills the page, each widget a panel with its title; every dashboard is built from these two. */
+  .dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 10px; }
+  .widget { overflow: auto; }
+  .widget .release { font-size: 12px; font-weight: 600; margin-top: 8px; }
+  .widget .release:first-child { margin-top: 0; }
+  .widget .when { font-size: 10px; color: var(--panel-quiet); }
+  .widget ul { margin: 2px 0 0; padding-left: 16px; font-size: 12px; }
   /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
   .chart { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .chart svg { flex: 1; min-height: 0; }
@@ -112,7 +128,10 @@ public static class WebInterface
     <nav id="nav"></nav>
     <section id="page-dashboard" class="page" hidden>
       <div class="toolbar"><strong>Dashboard</strong><span class="status" id="dashboardStatus"></span></div>
-      <div class="panel fill"><div class="panel-title">Cost, Last 5 UTC Days, As Billed</div><div class="chart" id="dashboardChart"></div></div>
+      <div class="dashboard fill">
+        <div class="panel widget"><div class="panel-title">Cost, Last 5 UTC Days, As Billed</div><div class="chart" id="dashboardChart"></div></div>
+        <div class="panel widget"><div class="panel-title">What's New</div><div id="whatsNew"></div></div>
+      </div>
     </section>
     <section id="page-cost" class="page" hidden>
       <div class="toolbar">
@@ -370,7 +389,16 @@ const PAGES = [
 ];
 
 // The page eve opens on, its first panel Cost's last five days, more panels joining it as pages land.
+// What's New, the releases of the build that deployed this page, newest first, each under its build and when it was made.
+const WHATS_NEW = __WHATSNEW__;
+
+function drawWhatsNew() {
+  $("whatsNew").innerHTML = WHATS_NEW.length === 0 ? "<div class=\"when\">Nothing listed for this build.</div>"
+    : WHATS_NEW.map(release => `<div class="release">Build ${escapeText(release.build)}</div><div class="when">${escapeText(release.when)}</div><ul>${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul>`).join("");
+}
+
 async function loadDashboard() {
+  drawWhatsNew();
   $("dashboardStatus").textContent = "Reading get_cost";
   try {
     const cost = await callTool("get_cost", { days: 5 });

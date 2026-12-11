@@ -49,12 +49,15 @@ public static class BuildNumber
             var changes = commits.Skip(from).Take(until - from).Select(commit => commit.Subject)
                 .Where(subject => subject.Length > 0 && !subject.StartsWith("BACKLOG", StringComparison.Ordinal) && !GitComplaint(subject))
                 .Take(WhatsNewCount)
-                .Select(subject => "• " + subject)
+                .Select(subject => "• " + BuildPrefix.Replace(subject, string.Empty))
                 .ToArray();
             releases.Add(new WhatsNewRelease(builds[index].Build.Length > 0 ? builds[index].Build : "unknown build", builds[index].At, changes));
         }
         return releases;
     }
+
+    // A commit's subject opens with its build, which the release's heading already shows.
+    private static readonly System.Text.RegularExpressions.Regex BuildPrefix = new(@"^Build [0-9.]+:\s*", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static readonly System.Text.RegularExpressions.Regex VersionLine = new("Version=\"([0-9.]+)\"", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 

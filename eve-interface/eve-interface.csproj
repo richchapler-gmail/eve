@@ -164,15 +164,15 @@
     What's new: the last releases, each the commits from one build's manifest change back to the one before, written by git when the app is
     built, so the owner sees what each build brought. A machine without git builds with none. Exec runs a batch file, where a lone percent
     sign is eaten, so it is doubled. Two reads, the manifest's changes with their Version lines and the commits with their subjects, each
-    line marked so BuildNumber.WhatsNew tells them apart.
+    line marked so BuildNumber.WhatsNew tells them apart. git writes UTF-8, so it is read as UTF-8, not the console's code page, or a ⚠️ arrives garbled.
   -->
   <Target Name="WriteWhatsNew" BeforeTargets="BeforeBuild">
-    <Exec Command="git log --no-merges -n 4 --format=@M%25%25x09%25%25H%25%25x09%25%25cI --unified=0 -p -- Package.appxmanifest" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+    <Exec Command="git log --no-merges -n 4 --format=@M%25%25x09%25%25H%25%25x09%25%25cI --unified=0 -p -- Package.appxmanifest" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StdOutEncoding="utf-8"
           IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" EchoOff="true" StandardOutputImportance="low" StandardErrorImportance="low">
       <Output TaskParameter="ConsoleOutput" ItemName="WhatsNewBuildLine" />
       <Output TaskParameter="ExitCode" PropertyName="WhatsNewBuildExitCode" />
     </Exec>
-    <Exec Command="git log --no-merges -n 150 --format=@C%25%25x09%25%25H%25%25x09%25%25s" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+    <Exec Command="git log --no-merges -n 150 --format=@C%25%25x09%25%25H%25%25x09%25%25s" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StdOutEncoding="utf-8"
           IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" EchoOff="true" StandardOutputImportance="low" StandardErrorImportance="low">
       <Output TaskParameter="ConsoleOutput" ItemName="WhatsNewCommitLine" />
       <Output TaskParameter="ExitCode" PropertyName="WhatsNewCommitExitCode" />

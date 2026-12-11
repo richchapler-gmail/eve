@@ -4551,6 +4551,7 @@ Every page of the web interface is built from one set of classes in WebInterface
 - **chart and chart-legend**: a chart sized to its panel and a small quiet legend below it.
 - **stackedBarChart**: bars rounded, segments parted by a white gap, values and totals labelled where they fit.
 - **pieChart**: a ring around the total, the largest five parts named and the rest as Other.
+- **dashboard and widget**: a dashboard is widgets in a grid that fills the page, each widget a panel with its title; every dashboard is built from these two, the Dashboard page first.
 - **table.tree**: headings that stay while its rows scroll, a row expanding when pressed and collapsing when pressed again.
 Colours and inks are CSS variables at the top of the style. A date chart shows the last five days, so a bar is wide enough to read.
 
