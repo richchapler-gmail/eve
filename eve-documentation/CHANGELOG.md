@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1957 · Cost's Totals cards locked to their height; Locations' source as a pill
+
+At the owner's words. On "if we're going to use cards, they should be locked in size (not shrinkable to scroll)", a dashboard widget can be fixed, which locks it to its height. The Cost page's Totals widget is fixed at two rows, so its cards are never crushed into a scroll. The table takes the rows that sat empty below. The layout starts fresh under a new key, since the browser kept the old one. On "names by level chart doesn't provide insight... we were using pills for this?", the Metadata page's Locations tab shows its source as one GeoNames pill, a box inside it for each level and its count, in a fixed widget above the tree. The chart is gone. Not run here; tests unchanged at 3,106.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1951 · Web header as the desktop's, no menu button, and the standard button
 
 At the owner's words, "lose the hamburger... make name and acting as the same as it was in the desktop app. apply button standards... smaller font, silver outline". The web interface's ☰ is gone, and the side bar stays as narrow as its words. The header's first line is the name, then the sign-in address in parentheses, and the second is "acting as" that address, as the desktop's header reads, both from the gateway's token. Every page bar's buttons, filters and text boxes, and a dialog's Cancel, are 11 on white with a silver outline. A Refresh no longer took the navy outline the header's quiet buttons wear. Not run here; tests unchanged at 3,106.
