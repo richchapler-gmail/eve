@@ -74,7 +74,7 @@ public static class QueueTable
         string? owner = Field("owner")?.Trim();
         if (owner is { Length: > 0 } && !Owners.Contains(owner, StringComparer.Ordinal))
             return (null, $"Not saved: owner is one of {string.Join(", ", Owners)}.");
-        string? subject = Field("subject") is { } given && string.Join(' ', given.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) is { Length: > 0 } words ? words : null;
+        string? subject = Field("subject") is { } named && string.Join(' ', named.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) is { Length: > 0 } words ? words : null;
         if (latest is null && string.IsNullOrEmpty(subject))
             return (null, "Not saved: a new item needs a subject of two words.");
         if (subject is not null && subject.Split(' ').Length != SubjectWords)
