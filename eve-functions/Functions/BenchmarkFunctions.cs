@@ -3,55 +3,40 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
-using maas.Providers;
+using maas.Data;
 
 namespace maas.Functions;
 
-// The benchmark tools' entry points: each MCP tool sends its step to the benchmark-jobs hub and answers at once, and the hub's trigger runs it.
+// list_benchmarks', get_questions' and get_question_sets' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the
+// benchmark tools are.
 public sealed class BenchmarkFunctions
 {
-    private readonly LoadBenchmark _load;
+    private readonly BenchmarkTools _benchmarks;
     private readonly FunctionSettings _settings;
     private readonly ILogger<BenchmarkFunctions> _log;
 
-    public BenchmarkFunctions(LoadBenchmark load, FunctionSettings settings, ILogger<BenchmarkFunctions> log)
+    public BenchmarkFunctions(BenchmarkTools benchmarks, FunctionSettings settings, ILogger<BenchmarkFunctions> log)
     {
-        _load = load;
+        _benchmarks = benchmarks;
         _settings = settings;
         _log = log;
     }
 
-    // MCP tool: fetches a benchmark set's published files into eve's storage, each only when its source has changed since the copy kept.
-    [Function(LoadBenchmark.DownloadFunctionName)]
-    public Task<IActionResult> DownloadAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + LoadBenchmark.DownloadFunctionName + "/invoke")] HttpRequest request,
+    [Function(BenchmarkAnswer.ListFunctionName)]
+    public Task<IActionResult> ListAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + BenchmarkAnswer.ListFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => Start(request, LoadBenchmark.Download, LoadBenchmark.DownloadFunctionName, context);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, BenchmarkAnswer.ListFunctionName, _benchmarks.ListAsync, context.CancellationToken, adminOnly: true);
 
-    // MCP tool: loads a downloaded set's questions and sessions into Questions and Conversations.
-    [Function(LoadBenchmark.ImportFunctionName)]
-    public Task<IActionResult> ImportAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + LoadBenchmark.ImportFunctionName + "/invoke")] HttpRequest request,
+    [Function(BenchmarkAnswer.GetQuestionsFunctionName)]
+    public Task<IActionResult> GetQuestionsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + BenchmarkAnswer.GetQuestionsFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => Start(request, LoadBenchmark.Import, LoadBenchmark.ImportFunctionName, context);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, BenchmarkAnswer.GetQuestionsFunctionName, _benchmarks.GetQuestionsAsync, context.CancellationToken, adminOnly: true);
 
-    // MCP tool: writes an imported set's questions into StagedBenchmarkTurns, ready to play.
-    [Function(LoadBenchmark.StageFunctionName)]
-    public Task<IActionResult> StageAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + LoadBenchmark.StageFunctionName + "/invoke")] HttpRequest request,
+    [Function(BenchmarkAnswer.GetQuestionSetsFunctionName)]
+    public Task<IActionResult> GetQuestionSetsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + BenchmarkAnswer.GetQuestionSetsFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => Start(request, LoadBenchmark.Stage, LoadBenchmark.StageFunctionName, context);
-
-    // Private, run by an MCP tool: one step from the benchmark-jobs hub, as long as it takes, which host.json bounds at two hours.
-    [Function(LoadBenchmark.RunJobFunctionName)]
-    public Task RunJobAsync(
-        [EventHubTrigger(maas.Data.SendEvent.BenchmarkJobsHubName, Connection = maas.Data.SendEvent.EmbedTurnConnection, IsBatched = false)] string message,
-        FunctionContext context)
-        => _load.RunAsync(message, context.CancellationToken);
-
-    private Task<IActionResult> Start(HttpRequest request, string action, string name, FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, name,
-            (body, token) => _load.StartAsync(action, body, token),
-            context.CancellationToken,
-            adminOnly: true);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, BenchmarkAnswer.GetQuestionSetsFunctionName, _benchmarks.GetQuestionSetsAsync, context.CancellationToken, adminOnly: true);
 }
