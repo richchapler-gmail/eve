@@ -291,6 +291,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("""{"comment":"looks right"}""", true, true, "a comment and nothing else")]
     [InlineData("""{"waitsOn":["q-1"]}""", true, false, "an item waiting on itself")]
     [InlineData("""{"waitsOn":["q-2"]}""", true, true, "an item waiting on another")]
+    [InlineData("""{"due":"2026-12-18"}""", true, true, "a due day written yyyy-MM-dd")]
+    [InlineData("""{"due":"next Friday"}""", true, false, "a due day written any other way")]
+    [InlineData("""{"due":""}""", true, false, "a due day cleared that was never set")]
     public void SetQueueItemKeepsWhatACallLeavesOut(string body, bool existing, bool saved, string equivalenceClass)
     {
         var latest = existing ? new QueueItem("q-1", DateTimeOffset.UnixEpoch, "owner", "Eve", "Web Interface", "Kept", "its words", 1, "Open", "", "") : null;

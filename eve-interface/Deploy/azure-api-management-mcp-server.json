@@ -1347,6 +1347,10 @@
                     "type": "number",
                     "description": "Its position, lowest first; a new item goes last when left out."
                   },
+                  "due": {
+                    "type": "string",
+                    "description": "The day it is due, written yyyy-MM-dd, such as 2026-12-18; empty to clear it."
+                  },
                   "status": {
                     "type": "string",
                     "enum": [
