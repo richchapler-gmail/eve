@@ -1,3 +1,5 @@
+using System.Threading;
+using System.Collections.Generic;
 ﻿using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -40,7 +42,7 @@ public sealed partial class MainWindow
         else if (user is null)
             LocalSetting.Remove(ActingUserSetting);
         ShowActingUser();
-        if (_selectedTab is AppTab.Graph or AppTab.Transcripts)
+        if (_selectedTab is AppTab.Transcripts)
             _ = RefreshOutputsPageAsync();
         _log.Info($"Acting as {CurrentActingUser().DisplayName} ({CurrentActingUser().RecordedUserId}).");
     }
@@ -97,5 +99,46 @@ public sealed partial class MainWindow
         var item = new MenuFlyoutItem { Text = isYou ? user.Label + " · you" : user.Label };
         item.Click += (_, _) => ActAs(ActingUser.Chosen(user.UserId, name ?? user.Name));
         return item;
+    }
+
+    // Each person sees their own memory: Transcript reads whose memory the next turn reads, the Acting As choice in the header.
+    private IReadOnlyList<string>? OutputsUserIds()
+    {
+        string acting = CurrentActingUser().UserId;
+        return acting.Length > 0 ? [acting] : null;
+    }
+
+    private IReadOnlyList<PurgeUser> _outputsUsers = [];
+    private IReadOnlyDictionary<string, TrialUserOrigin> _outputsOrigins = new Dictionary<string, TrialUserOrigin>();
+    private bool _outputsUsersFilling;
+
+    // Every user with a memory and each run's trial users, read once for the header's Acting As menu.
+    private async Task FillOutputsUsersAsync()
+    {
+        if (_graphStore is null || _outputsUsersFilling)
+            return;
+        _outputsUsersFilling = true;
+        try
+        {
+            _outputsUsers = await NamePeopleAsync(PurgeUser.Read(KustoTable.Read(await _graphStore.QueryAsync(PurgeRecordedData.UsersQuery, CancellationToken.None).ConfigureAwait(true))));
+            _outputsOrigins = TrialUserNames.ReadOrigins(KustoTable.Read(await _graphStore.QueryAsync(TrialUserNames.OriginsQuery, CancellationToken.None).ConfigureAwait(true)));
+        }
+        catch (Exception ex)
+        {
+            _log.Warn("The users with a memory could not be read: " + ex.Message);
+        }
+        finally
+        {
+            _outputsUsersFilling = false;
+        }
+    }
+
+    private async Task RefreshOutputsPageAsync()
+    {
+        if (_selectedTab == AppTab.Transcripts)
+        {
+            _transcriptsSkip = 0;
+            await RefreshTranscriptsAsync();
+        }
     }
 }

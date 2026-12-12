@@ -37,21 +37,6 @@
   </ItemGroup>
 
   <!--
-    The Graph page and its vendored renderer, copied next to the executable so the
-    WebView2 virtual host mapping has a folder to point at.
-
-    VENDORED, NEVER A CDN. A script tag pointing at unpkg renders an empty canvas on a machine that
-    is offline, and an empty canvas that means "could not load" is the absence-versus-refusal defect
-    this app has a README section about. The bundles are about 1.3 MB together; that is the price of
-    the guarantee, and it is paid once at build time rather than on every launch.
-  -->
-  <ItemGroup>
-    <Content Include="Assets\Graph\**">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-  </ItemGroup>
-
-  <!--
     The graph schema is embedded rather than copied next to the executable so it is readable from a
     packaged, trimmed build without depending on a file path.
   -->
