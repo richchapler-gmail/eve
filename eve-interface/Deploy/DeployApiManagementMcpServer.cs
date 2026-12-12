@@ -59,7 +59,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
 
     // The benchmarks, read by an admin as the web interface's Benchmarks page does: each set, its questions, and how they are dealt into sets.
     public static IReadOnlyList<string> BenchmarkReadToolNames { get; } = [maas.Data.BenchmarkAnswer.ListFunctionName, maas.Data.BenchmarkAnswer.GetQuestionsFunctionName,
-        maas.Data.BenchmarkAnswer.GetQuestionSetsFunctionName];
+        maas.Data.BenchmarkAnswer.GetQuestionSetsFunctionName, maas.Data.BenchmarkAnswer.SetContestFunctionName, maas.Data.BenchmarkAnswer.AddQuestionSetVersionFunctionName];
 
     // What memory holds, read by an admin as the web interface's Operational page does: turns, chunks, the cache and the graph, drawn as the
     // desktop drew them, and the chunk fold run now.

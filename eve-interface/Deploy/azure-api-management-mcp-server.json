@@ -106,7 +106,9 @@
     "getGraphDrawingName": "get_graph_drawing",
     "getGraphSelectionName": "get_graph_selection",
     "startChunkFoldName": "start_chunk_fold",
-    "getLogsName": "get_logs"
+    "getLogsName": "get_logs",
+    "setContestName": "set_contest",
+    "addQuestionSetVersionName": "add_question_set_version"
   },
   "resources": [
     {
@@ -2219,6 +2221,14 @@
                     "type": "integer",
                     "minimum": 0,
                     "description": "Which page of 50, from 0."
+                  },
+                  "uncontested": {
+                    "type": "boolean",
+                    "description": "Whether questions in play are shown; true when left out."
+                  },
+                  "contested": {
+                    "type": "boolean",
+                    "description": "Whether contested questions are shown; true when left out."
                   }
                 }
               },
@@ -2231,6 +2241,10 @@
                   "flavor": {
                     "type": "string",
                     "description": "The set, by one of list_benchmarks' ids."
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "The question set version; the newest when left out."
                   }
                 }
               }
@@ -2535,6 +2549,27 @@
                     "description": "The reader's offset from UTC in minutes, so Today starts at their midnight."
                   }
                 }
+              },
+              "SetContestRequest": {
+                "type": "object",
+                "properties": {
+                  "questionId": {
+                    "type": "string",
+                    "description": "The question, by its id."
+                  },
+                  "contested": {
+                    "type": "boolean",
+                    "description": "True to contest it, setting it aside from every draw; false to withdraw the contest. True when left out."
+                  },
+                  "because": {
+                    "type": "string",
+                    "description": "Why the expected answer is wrong, or why the contest is withdrawn, in plain words; needed."
+                  }
+                }
+              },
+              "AddQuestionSetVersionRequest": {
+                "type": "object",
+                "properties": {}
               }
             }
           }
@@ -2812,6 +2847,66 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('setContestName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('operationalSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getLogsName'))]"
+      ],
+      "properties": {
+        "displayName": "set_contest",
+        "description": "A question contested or its contest withdrawn.",
+        "method": "POST",
+        "urlTemplate": "/set_contest/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('operationalSchemaName')]",
+              "typeName": "SetContestRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('addQuestionSetVersionName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('operationalSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setContestName'))]"
+      ],
+      "properties": {
+        "displayName": "add_question_set_version",
+        "description": "A new shuffle of the question sets.",
+        "method": "POST",
+        "urlTemplate": "/add_question_set_version/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('operationalSchemaName')]",
+              "typeName": "AddQuestionSetVersionRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/tools",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getTranscriptsName'))]",
@@ -2938,6 +3033,34 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('setContestName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getLogsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setContestName'))]"
+      ],
+      "properties": {
+        "displayName": "set_contest",
+        "description": "Contests a benchmark question, setting it aside from every draw because its expected answer is wrong, or withdraws its contest, with the reason, as the Questions page does. Only an admin may call it. Call it when the person contests a question or withdraws a contest.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setContestName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('addQuestionSetVersionName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setContestName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('addQuestionSetVersionName'))]"
+      ],
+      "properties": {
+        "displayName": "add_question_set_version",
+        "description": "Deals the questions into ten new question sets with a fresh shuffle, saved as the next version; earlier versions and the evaluations drawn from them stay as they are. Only an admin may call it. Call it when the person asks for a new question set version.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('addQuestionSetVersionName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
@@ -2978,7 +3101,9 @@
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getGraphDrawingName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getGraphSelectionName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('startChunkFoldName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getLogsName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getLogsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setContestName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('addQuestionSetVersionName'))]"
       ],
       "properties": {
         "format": "rawxml",

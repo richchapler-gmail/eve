@@ -609,6 +609,19 @@ public sealed class EvaluationTests
     }
 
     // get_questions searches a set's questions by their words, answer or id, pages them by fifty, names each type once, and says which
+    // set_contest writes a contest or a withdrawal only with a reason and a question named, as the desktop's Contest box did.
+    [Theory]
+    [InlineData("""{"questionId":"q1","contested":true,"because":"the answer is wrong"}""", true, "a contest with its reason")]
+    [InlineData("""{"questionId":"q1","contested":false,"because":"it was right after all"}""", true, "a withdrawal with its reason")]
+    [InlineData("""{"questionId":"q1","contested":true}""", false, "a contest with no reason")]
+    [InlineData("""{"because":"wrong"}""", false, "no question named")]
+    public void SetContestNeedsAQuestionAndAReason(string body, bool written, string equivalenceClass)
+    {
+        var (command, _) = BenchmarkAnswer.Contest(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), "someone", DateTimeOffset.UnixEpoch);
+
+        Assert.True(written == command is not null, equivalenceClass);
+    }
+
     // stand contested and why; get_questions and get_question_sets take only a set list_benchmarks names.
     [Fact]
     public void GetQuestionsSearchesPagesAndSaysWhichAreContested()

@@ -317,6 +317,47 @@ public static class WebInterface
   .log-detail-facts { font-size: 12px; color: #6b7280; user-select: text; }
   .log-detail-text { font-size: 12px; font-family: Consolas, monospace; color: #111827; white-space: pre-wrap; user-select: text; }
   .data-table .level-ERROR { color: #b42318; font-weight: 600; } .data-table .level-WARN { color: #8a5a00; }
+  /* Benchmarks as the desktop drew them: a blue box per benchmark of darker set cards, each with its badge off its corner; Questions' blue cards in
+     three columns, a contested one edged white; Question Sets' table beside its mix and the chosen set's questions. */
+  .toolbar .bar-rule { width: 1px; align-self: stretch; background: #c3c9d1; margin: 0 4px; }
+  .toolbar .check { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; } .toolbar .check.at-right { margin-left: auto; }
+  .bench-group { background: #1f4466; border-radius: 6px; padding: 6px 10px 8px; margin-bottom: 6px; color: #fff; }
+  .bench-group > .head { display: flex; gap: 10px; align-items: baseline; cursor: pointer; font-size: 14px; font-weight: 600; }
+  .bench-group > .head .reference { font-size: 12px; font-weight: 400; color: #d6e2ee; }
+  .set-card { position: relative; margin: 6px 5px 5px 0; background: #2b5580; border: 2px solid transparent; border-radius: 6px; padding: 8px; display: flex; gap: 10px; cursor: pointer; }
+  .set-card.selected { border-color: #fff; }
+  .set-card .name { font-size: 12px; font-weight: 600; } .set-card .line { font-size: 12px; color: #d6e2ee; margin-left: 10px; }
+  .set-card .facts { font-size: 11px; color: #afc4d8; margin-top: 4px; }
+  .badge-hang { position: absolute; right: -5px; bottom: -9px; background: #fff; border-radius: 8px; }
+  .state-badge { display: inline-block; font-size: 10px; padding: 0 6px 1px; border-radius: 8px; border: 1px solid; white-space: nowrap; }
+  .state-badge.done { color: #1b7f4b; background: rgba(27, 127, 75, .12); border-color: rgba(27, 127, 75, .55); }
+  .state-badge.partial { color: #8a5a00; background: rgba(237, 161, 0, .14); border-color: rgba(237, 161, 0, .6); }
+  .state-badge.none { color: #6b7280; background: rgba(107, 114, 128, .1); border-color: rgba(107, 114, 128, .5); }
+  .set-detail { background: #fff; border: 1px solid #d0d0d0; border-radius: 4px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .set-detail .title { font-size: 14px; font-weight: 600; } .set-detail .description { font-size: 12px; color: #374151; }
+  .set-detail .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 12px; } .set-detail .facts span:nth-child(odd) { font-weight: 600; }
+  .question-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 12px 8px 0; align-items: stretch; }
+  .question-card { background: #1f4466; border: 2px solid #1f4466; border-radius: 4px; padding: 6px 10px; display: flex; flex-direction: column; gap: 6px; color: #fff; }
+  .question-card.contested { border-color: #fff; }
+  .question-card .lines { cursor: pointer; display: flex; flex-direction: column; gap: 2px; flex: 1; }
+  .question-card .question { font-size: 14px; } .question-card .expected { font-size: 12px; color: #c9d6e3; }
+  .question-card .footing { font-size: 11px; color: #c9d6e3; cursor: pointer; } .question-card .footing b { color: #fff; }
+  .contest-box { background: #eef5fc; border: 1px solid #c8ddef; border-radius: 4px; padding: 7px 10px; display: flex; flex-direction: column; gap: 6px; color: #000; font-size: 12px; }
+  .contest-box textarea { min-height: 48px; font: inherit; font-size: 12px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 4px 6px; }
+  .contest-box .presses { display: flex; gap: 8px; }
+  .set-line { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+  .question-sets { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px; min-height: 0; }
+  .question-sets-right { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .qs-row { display: grid; grid-auto-flow: column; grid-auto-columns: 84px; grid-template-columns: 86px; gap: 4px; padding: 5px 8px; border-radius: 4px; margin-bottom: 2px; font-size: 13px; color: #1f2937; align-items: center; }
+  .qs-row span { text-align: center; } .qs-row span:first-child { text-align: left; font-weight: 600; }
+  .qs-row.header { background: #f2f2f2; font-size: 11px; font-weight: 600; } .qs-row.plain { background: #fff; }
+  .qs-row.set { background: #e8f1fa; cursor: pointer; } .qs-row.set.chosen { background: #0e2740; color: #fff; }
+  .qs-bar { display: grid; grid-template-columns: 170px minmax(40px, 1fr) auto; gap: 8px; align-items: center; font-size: 12px; color: #1f2937; margin-bottom: 4px; }
+  .qs-bar .track span { display: block; height: 14px; border-radius: 2px; background: #0e2740; }
+  .question-set-detail { border: 1px solid #d0d0d0; border-radius: 6px; padding: 10px 14px; flex: 1; min-height: 0; }
+  .question-set-detail .set-title { font-size: 18px; font-weight: 600; color: #0e2740; }
+  .question-set-detail .stratum { font-size: 14px; font-weight: 600; color: #1f2937; margin: 10px 0 2px; }
+  .question-set-detail .item { font-size: 12px; color: #374151; margin: 1px 0 1px 12px; user-select: text; }
   /* Configure as the desktop drew it: Packing's blue box of six callouts, and Instructions' add box over a card per instruction. */
   .lead { font-size: 12px; color: #000; opacity: .75; }
   .blue-box { background: #1f4466; border-radius: 6px; padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
@@ -468,17 +509,28 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-benchmarks" class="page" hidden>
-      <div class="tabs" id="benchmarkTabs"><button class="current" data-tab="sets">Sets</button><button data-tab="questions">Questions</button><button data-tab="questionSets">Question Sets</button></div>
-      <div class="toolbar">
-        <button id="benchmarksRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
-        <button id="questionsPrevious" class="quiet"><span class="glyph">‹</span>Previous</button>
-        <button id="questionsNext" class="quiet"><span class="glyph">›</span>Next</button>
-        <span class="status" id="benchmarksStatus"></span>
-        <input id="questionsSearch" class="filter" placeholder="Search">
-        <select id="questionsType" class="filter"><option value="">All Types</option></select>
-        <select id="benchmarkFlavor" class="filter"></select>
+      <div class="tabs" id="benchmarkTabs"><button class="current" data-tab="sets">Benchmarks</button><button data-tab="questions">Questions</button><button data-tab="questionSets">Question Sets</button></div>
+      <div class="page-part fill" id="benchmarkSets">
+        <div class="toolbar"><button id="benchmarksRefresh" class="quiet"><span class="mdl">&#xE72C;</span> Refresh</button><span class="bar-rule"></span>
+          <button class="quiet" data-step="download_benchmark" disabled><span class="mdl">&#xE896;</span> Download</button><button class="quiet" data-step="import_benchmark" disabled><span class="mdl">&#xE8B5;</span> Import</button><button class="quiet" data-step="stage_benchmark" disabled><span class="mdl">&#xE8F4;</span> Stage</button></div>
+        <div class="lead" id="benchmarksStatus">Download a set, then import it into Data Explorer and stage it; select a set to see it in detail below. Oracle is the smallest; start there.</div>
+        <div class="scroll" id="benchmarkGroups"></div>
+        <div class="set-detail fill scroll" id="benchmarkDetail"></div>
       </div>
-      <div class="panel fill scroll" id="benchmarksBody"></div>
+      <div class="page-part fill" id="benchmarkQuestions" hidden>
+        <div class="toolbar"><button id="questionsRefresh" class="quiet"><span class="mdl">&#xE72C;</span> Refresh</button><select id="questionsFlavor" class="filter"></select>
+          <label class="check at-right" title="Show the questions in play"><input type="checkbox" id="questionsUncontested" checked>Uncontested</label><label class="check" title="Show the contested questions"><input type="checkbox" id="questionsContested" checked>Contested</label>
+          <input id="questionsSearch" class="filter" placeholder="Search" style="width:320px"></div>
+        <div class="fill scroll"><div class="question-cards" id="questionCards"></div></div>
+        <div class="table-footer"><span class="status" id="questionsStatus"></span><button id="questionsPrevious" class="quiet">‹ Previous</button><button id="questionsNext" class="quiet">Next ›</button></div>
+      </div>
+      <div class="page-part fill" id="benchmarkQuestionSets" hidden>
+        <div class="set-line">Sets of <select id="questionSetsFlavor"></select> version <select id="questionSetsVersion" title="Each version is its own shuffle; an evaluation keeps the questions it drew, and scores are compared within one version"></select>
+          <button class="std" id="questionSetsNew" title="Deal the questions into ten new sets with a fresh shuffle, saved as the next version; earlier versions and the evaluations drawn from them stay as they are"><span class="mdl">&#xE8B1;</span>New version</button>
+          <button class="std" id="questionSetsRefresh"><span class="mdl">&#xE72C;</span>Refresh</button></div>
+        <div class="question-sets fill"><div class="scroll" id="questionSetsTable"></div><div class="question-sets-right"><div id="questionSetsBars"></div><div class="question-set-detail scroll" id="questionSetDetail"></div></div></div>
+        <div class="table-footer"><span class="status" id="questionSetsStatus"></span></div>
+      </div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-evaluations" class="page" hidden>
@@ -1333,100 +1385,179 @@ async function saveEnrichSettings() {
   } catch (error) { $("packingStatus").textContent = "The recall settings could not be saved: " + error.message; }
 }
 
-// Benchmarks: each set and how much of it is loaded and staged, with Download, Import and Stage as the desktop has them; a set's questions a page
-// at a time; and how its questions are dealt into the question sets; read through list_benchmarks, get_questions and get_question_sets.
-let benchmarkTab = "sets";
-let benchmarkList = [];
-let questionsPage = 0;
-let questionsPages = 1;
+// Benchmarks as the desktop drew them, through list_benchmarks, get_questions, get_question_sets, set_contest and add_question_set_version: the sets
+// as cards in a box per benchmark, checked for Download, Import and Stage and pressed for their detail; a set's questions as cards in three
+// columns, each pressed open to its contest; and the question sets, their table, the benchmark's mix and the chosen set's questions.
+let benchmarkTab = "sets", benchmarkList = [], benchmarkSelected = "oracle", benchmarkChecked = new Set(), benchmarkOpen = new Set();
+let questionsPage = 0, questionsPages = 1, questionsOpen = null, questionsShown = [], questionSetChosen = 1, questionSetsAnswer = null;
 
 function openBenchmarkTab(tab) {
   benchmarkTab = tab;
   $("benchmarkTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
-  const questions = tab === "questions";
-  ["questionsPrevious", "questionsNext", "questionsSearch", "questionsType"].forEach(id => $(id).hidden = !questions);
-  $("benchmarkFlavor").hidden = tab === "sets";
+  $("benchmarkSets").hidden = tab !== "sets";
+  $("benchmarkQuestions").hidden = tab !== "questions";
+  $("benchmarkQuestionSets").hidden = tab !== "questionSets";
   loadBenchmarks();
 }
 
 async function loadBenchmarks() {
   if (!benchmarkList.length || benchmarkTab === "sets") {
-    $("benchmarksStatus").textContent = "Reading list_benchmarks";
-    try {
-      benchmarkList = (await callTool("list_benchmarks", {})).benchmarks || [];
-      const chosen = $("benchmarkFlavor").value;
-      $("benchmarkFlavor").innerHTML = benchmarkList.map(set => `<option value="${escapeText(set.id)}">${escapeText(set.title)}</option>`).join("");
-      $("benchmarkFlavor").value = chosen || "oracle";
-    } catch (error) { $("benchmarksStatus").textContent = "list_benchmarks failed: " + error.message; return; }
+    try { benchmarkList = (await callTool("list_benchmarks", {})).benchmarks || []; }
+    catch (error) { $("benchmarksStatus").textContent = "list_benchmarks failed: " + error.message; return; }
+    const loaded = benchmarkList.filter(set => set.loaded > 0);
+    ["questionsFlavor", "questionSetsFlavor"].forEach(id => {
+      const chosen = $(id).value;
+      $(id).innerHTML = (loaded.length ? loaded : benchmarkList).map(set => `<option value="${escapeText(set.id)}">${escapeText(set.title)}</option>`).join("");
+      if (chosen) $(id).value = chosen;
+    });
   }
   if (benchmarkTab === "sets") return drawBenchmarkSets();
   if (benchmarkTab === "questions") return loadQuestions();
   return loadQuestionSets();
 }
 
-// The body holds a plain table on Sets and Question Sets and the standard table on Questions, so the standard one is let go before another is drawn.
-function clearBenchmarksBody() {
-  const body = $("benchmarksBody");
-  if (body.table) { body.table.destroy(); body.table = null; }
-  body.classList.remove("data-table");
+// Where a set stands, said once on its badge: staged and ready to play, imported, or not yet in Data Explorer.
+function setBadge(set) {
+  if (set.staged > 0) return `<span class="state-badge done">STAGED</span>`;
+  if (set.loaded > 0) return `<span class="state-badge ${set.loaded >= set.published ? "done" : "partial"}">IMPORTED</span>`;
+  return `<span class="state-badge none">NOT IMPORTED</span>`;
 }
 
 function drawBenchmarkSets() {
-  clearBenchmarksBody();
   const count = value => Number(value || 0).toLocaleString();
-  $("benchmarksBody").innerHTML = `<table class="tree"><thead><tr><th>Set</th><th>What It Is</th><th class="number">Published</th><th class="number">Loaded</th><th class="number">Staged</th><th>Revision</th><th></th></tr></thead><tbody>`
-    + benchmarkList.map(set => `<tr><td>${set.base ? "<strong>" : ""}${escapeText(set.title)}${set.base ? "</strong>" : ""}</td><td>${escapeText(set.description)}</td>
-      <td class="number">${count(set.published)}</td><td class="number">${count(set.loaded)}</td><td class="number">${count(set.staged)}</td><td>${escapeText(set.revision)}</td>
-      <td class="actions"><span class="row-buttons"><button data-run="download_benchmark" data-set="${escapeText(set.id)}">Download</button><button data-run="import_benchmark" data-set="${escapeText(set.id)}">Import</button><button data-run="stage_benchmark" data-set="${escapeText(set.id)}">Stage</button></span></td></tr>`).join("")
-    + "</tbody></table>";
-  $("benchmarksBody").querySelectorAll("button[data-run]").forEach(button => button.onclick = async () => {
-    $("benchmarksStatus").textContent = `${button.textContent}: ${button.dataset.set}`;
-    try { const answer = await callToolText(button.dataset.run, { set: button.dataset.set }); $("benchmarksStatus").textContent = answer.split("\n")[0]; }
-    catch (error) { $("benchmarksStatus").textContent = `${button.dataset.run} failed: ` + error.message; }
+  const groups = [...new Set(benchmarkList.map(set => set.benchmark))];
+  $("benchmarkGroups").innerHTML = groups.map(group => {
+    const sets = benchmarkList.filter(set => set.benchmark === group);
+    const open = !benchmarkOpen.has("closed:" + group);
+    return `<div class="bench-group"><div class="head" data-group="${escapeText(group)}"><span>${open ? "▾" : "▸"} ${escapeText(group)}</span><span class="reference">${sets.length} ${sets.length === 1 ? "set" : "sets"}</span></div>`
+      + (open ? sets.map(set => `<div class="set-card${set.id === benchmarkSelected ? " selected" : ""}" data-set="${escapeText(set.id)}" title="${escapeText(set.description)}">`
+        + `<input type="checkbox" data-check="${escapeText(set.id)}"${benchmarkChecked.has(set.id) ? " checked" : ""}>`
+        + `<div><div><span class="name">${escapeText(set.title)}</span><span class="line">${count(set.loaded)} of ${count(set.published)} questions loaded${set.staged ? `, ${count(set.staged)} staged` : ""}</span></div>`
+        + `<div class="facts">${set.revision ? "Revision " + escapeText(set.revision) : "Not imported"}</div></div><span class="badge-hang">${setBadge(set)}</span></div>`).join("") : "")
+      + `</div>`;
+  }).join("");
+  $("benchmarkGroups").querySelectorAll(".bench-group > .head").forEach(head => head.onclick = () => {
+    const key = "closed:" + head.dataset.group;
+    if (benchmarkOpen.has(key)) benchmarkOpen.delete(key); else benchmarkOpen.add(key);
+    drawBenchmarkSets();
   });
-  $("benchmarksStatus").textContent = `${benchmarkList.length} sets`;
-  markUpdated($("benchmarksStatus"));
+  $("benchmarkGroups").querySelectorAll(".set-card").forEach(card => card.onclick = event => {
+    if (event.target.matches("input")) return;
+    benchmarkSelected = card.dataset.set; drawBenchmarkSets();
+  });
+  $("benchmarkGroups").querySelectorAll("input[data-check]").forEach(box => box.onchange = () => {
+    if (box.checked) benchmarkChecked.add(box.dataset.check); else benchmarkChecked.delete(box.dataset.check);
+    document.querySelectorAll("#benchmarkSets [data-step]").forEach(button => button.disabled = !benchmarkChecked.size);
+  });
+  document.querySelectorAll("#benchmarkSets [data-step]").forEach(button => button.disabled = !benchmarkChecked.size);
+  const set = benchmarkList.find(each => each.id === benchmarkSelected);
+  $("benchmarkDetail").innerHTML = set ? `<div class="title">${escapeText(set.title)}</div><div class="description">${escapeText(set.description)}</div>`
+    + `<div class="facts"><span>Published</span><span>${count(set.published)} questions</span><span>Loaded</span><span>${count(set.loaded)}</span>`
+    + `<span>Revision</span><span>${escapeText(set.revision || "none")}</span><span>Staged</span><span>${count(set.staged)} ready to play</span></div>` : "";
+  markUpdated($("benchmarkGroups"));
 }
 
-async function loadQuestions() {
-  $("benchmarksStatus").textContent = "Reading get_questions";
-  const args = { flavor: $("benchmarkFlavor").value, page: questionsPage, search: $("questionsSearch").value.trim() };
-  if ($("questionsType").value) args.type = $("questionsType").value;
+async function runBenchmarkStep(tool) {
+  for (const set of [...benchmarkChecked]) {
+    $("benchmarksStatus").textContent = `${tool}: ${set}`;
+    try { $("benchmarksStatus").textContent = (await callToolText(tool, { set: set })).split("\n")[0]; }
+    catch (error) { $("benchmarksStatus").textContent = `${tool} failed: ` + error.message; return; }
+  }
+}
+
+function drawQuestionCards() {
+  $("questionCards").innerHTML = questionsShown.map(question => {
+    const open = questionsOpen === question.id;
+    return `<div class="question-card${question.contested ? " contested" : ""}" data-id="${escapeText(question.id)}"><div class="lines"><div class="question">${escapeText(question.question)}</div>`
+      + `<div class="expected">Expected: ${escapeText(question.answer)}</div></div>`
+      + (open ? `<div class="contest-box"><div class="standing">${escapeText(question.standing)}</div><textarea placeholder="Why the expected answer is wrong, in plain words"></textarea>`
+        + `<div class="presses"><button class="std" data-contest="true"${question.contested ? " disabled" : ""} title="Contest: set this question aside from every draw"><span class="mdl">&#xE7BA;</span>Contest</button>`
+        + `<button class="std" data-contest="false"${question.contested ? "" : " disabled"} title="Withdraw the contest: bring this question back into every draw"><span class="mdl">&#xE7A7;</span>Withdraw</button></div></div>` : "")
+      + `<div class="footing">${question.contested ? "<b>Contested · </b>" : ""}${escapeText(question.id)} · ${escapeText(question.type)}</div></div>`;
+  }).join("");
+  $("questionCards").querySelectorAll(".question-card").forEach(card => {
+    const toggle = () => { questionsOpen = questionsOpen === card.dataset.id ? null : card.dataset.id; drawQuestionCards(); };
+    card.querySelector(".lines").onclick = toggle;
+    card.querySelector(".footing").onclick = toggle;
+    card.querySelectorAll("[data-contest]").forEach(button => button.onclick = async () => {
+      const contested = button.dataset.contest === "true", because = card.querySelector("textarea").value.trim();
+      card.querySelectorAll("[data-contest]").forEach(each => each.disabled = true);
+      try {
+        const answer = await callTool("set_contest", { questionId: card.dataset.id, contested: contested, because: because });
+        if (answer.saved === false) { card.querySelector(".standing").textContent = answer.message; drawQuestionCardsLater(); return; }
+        await loadQuestions(true);
+      } catch (error) { card.querySelector(".standing").textContent = "The contest could not be written: " + error.message; }
+    });
+  });
+}
+
+function drawQuestionCardsLater() { setTimeout(() => $("questionCards").querySelectorAll(".question-card").forEach(card => {
+  const question = questionsShown.find(each => each.id === card.dataset.id);
+  card.querySelectorAll("[data-contest]").forEach(button => button.disabled = (button.dataset.contest === "true") === question.contested);
+}), 0); }
+
+async function loadQuestions(keep) {
+  $("questionsStatus").textContent = "Reading get_questions";
   try {
-    const answer = await callTool("get_questions", args);
+    const answer = await callTool("get_questions", { flavor: $("questionsFlavor").value || "oracle", search: $("questionsSearch").value.trim(), page: questionsPage,
+      uncontested: $("questionsUncontested").checked, contested: $("questionsContested").checked });
+    if (answer.message) { $("questionsStatus").textContent = answer.message; return; }
     questionsPages = answer.pages || 1;
-    const chosen = $("questionsType").value;
-    $("questionsType").innerHTML = `<option value="">All Types</option><option value="abstention">abstention</option>` + (answer.types || []).map(type => `<option>${escapeText(type)}</option>`).join("");
-    $("questionsType").value = chosen;
-    if (!$("benchmarksBody").table) { clearBenchmarksBody(); $("benchmarksBody").innerHTML = ""; }
-    dataTable($("benchmarksBody"), [
-      { field: "id", headerName: "Id", maxWidth: 140 },
-      { field: "type", headerName: "Type", maxWidth: 190 },
-      { field: "question", headerName: "Question", flex: 3, wrapText: true, autoHeight: true },
-      { field: "answer", headerName: "Expected Answer", flex: 2, wrapText: true, autoHeight: true },
-      { field: "turns", headerName: "Turns", maxWidth: 90, type: "numericColumn" },
-      { field: "contestedBecause", headerName: "Contested", flex: 1, wrapText: true, autoHeight: true }
-    ], answer.questions || [], { pagination: false });
-    $("benchmarksStatus").textContent = `Page ${(questionsPage + 1).toLocaleString()} of ${questionsPages.toLocaleString()}: ${(answer.total || 0).toLocaleString()} questions`;
-    markUpdated($("benchmarksStatus"));
-  } catch (error) { $("benchmarksStatus").textContent = "get_questions failed: " + error.message; }
+    questionsShown = answer.questions || [];
+    if (!keep) questionsOpen = null;
+    drawQuestionCards();
+    $("questionsStatus").textContent = `${answer.countLine} | Page ${(questionsPage + 1).toLocaleString()} of ${questionsPages.toLocaleString()}`;
+    $("questionsPrevious").disabled = questionsPage === 0; $("questionsNext").disabled = questionsPage + 1 >= questionsPages;
+    markUpdated($("questionsStatus"));
+  } catch (error) { $("questionsStatus").textContent = "get_questions failed: " + error.message; }
+}
+
+function drawQuestionSets() {
+  const answer = questionSetsAnswer, strata = answer.strata || [];
+  const row = (cls, first, cells, set) => `<div class="qs-row ${cls}"${set ? ` data-set="${set}"` : ""}><span>${escapeText(first)}</span>${cells.map(cell => `<span>${escapeText(cell)}</span>`).join("")}</div>`;
+  const sum = pick => strata.reduce((total, stratum) => total + pick(stratum), 0);
+  $("questionSetsTable").innerHTML = row("header", "Set", strata.map(stratum => stratum.stratum).concat("total"))
+    + row("plain", "Benchmark", strata.map(stratum => String(stratum.benchmark)).concat(String(sum(stratum => stratum.benchmark))))
+    + row("plain", "Share", strata.map(stratum => (stratum.share * 100).toFixed(1) + "%").concat("100%"))
+    + row("plain", "Left over", strata.map(stratum => String(stratum.leftOut)).concat(String(sum(stratum => stratum.leftOut))))
+    + Array.from({ length: 10 }, (_, index) => row("set" + (index + 1 === questionSetChosen ? " chosen" : ""), `Set ${index + 1}`,
+      strata.map(stratum => String(stratum.perSet[index])).concat(String(sum(stratum => stratum.perSet[index]))), index + 1)).join("");
+  $("questionSetsTable").querySelectorAll("[data-set]").forEach(element => element.onclick = () => { questionSetChosen = Number(element.dataset.set); drawQuestionSets(); });
+  const widest = Math.max(0, ...strata.map(stratum => stratum.share));
+  $("questionSetsBars").innerHTML = strata.map(stratum => `<div class="qs-bar"><span>${escapeText(stratum.stratum)}</span><div class="track"><span style="width:${widest ? Math.max(1, stratum.share / widest * 100) : 0}%"></span></div>`
+    + `<span>${stratum.benchmark} · ${(stratum.share * 100).toFixed(1)}% · ${stratum.perSet[0]} per set</span></div>`).join("");
+  const inSet = (answer.sets || [])[questionSetChosen - 1] || [];
+  $("questionSetDetail").innerHTML = inSet.length ? `<div class="set-title">Set ${questionSetChosen}</div>` + strata.map(stratum => {
+    const questions = inSet.filter(question => question.stratum === stratum.stratum);
+    return questions.length ? `<div class="stratum">${escapeText(stratum.stratum)} (${questions.length})</div>` + questions.map(question =>
+      `<div class="item">• ${escapeText(question.question)}${stratum.stratum === answer.abstention ? ` (${escapeText(question.type)})` : ""}</div>`).join("") : "";
+  }).join("") : "";
 }
 
 async function loadQuestionSets() {
-  $("benchmarksStatus").textContent = "Reading get_question_sets";
+  $("questionSetsStatus").textContent = "Reading get_question_sets";
   try {
-    const answer = await callTool("get_question_sets", { flavor: $("benchmarkFlavor").value });
-    const strata = answer.strata || [];
-    const sets = strata.length ? strata[0].perSet.length : 0;
-    clearBenchmarksBody();
-    $("benchmarksBody").innerHTML = `<table class="tree"><thead><tr><th>Stratum</th><th class="number">In the Benchmark</th><th class="number">Share</th>`
-      + Array.from({ length: sets }, (_, index) => `<th class="number">Set ${index + 1}</th>`).join("") + `<th class="number">Left Out</th></tr></thead><tbody>`
-      + strata.map(row => `<tr><td>${escapeText(row.stratum)}</td><td class="number">${row.benchmark.toLocaleString()}</td><td class="number">${(row.share * 100).toFixed(1)}%</td>`
-        + row.perSet.map(count => `<td class="number">${count}</td>`).join("") + `<td class="number">${row.leftOut}</td></tr>`).join("")
-      + `</tbody></table><div class="note">${escapeText(answer.total || "")}</div>`;
-    $("benchmarksStatus").textContent = `Version ${answer.version}`;
-    markUpdated($("benchmarksStatus"));
-  } catch (error) { $("benchmarksStatus").textContent = "get_question_sets failed: " + error.message; }
+    const args = { flavor: $("questionSetsFlavor").value || "oracle" };
+    if ($("questionSetsVersion").value) args.version = $("questionSetsVersion").value;
+    const answer = await callTool("get_question_sets", args);
+    if (answer.message) { $("questionSetsStatus").textContent = answer.message; return; }
+    questionSetsAnswer = answer;
+    $("questionSetsVersion").innerHTML = (answer.versions || []).map(version => `<option${version === answer.version ? " selected" : ""}>${escapeText(version)}</option>`).join("");
+    if (!(answer.strata || []).length) { $("questionSetsTable").innerHTML = $("questionSetsBars").innerHTML = $("questionSetDetail").innerHTML = ""; $("questionSetsStatus").textContent = "This set is not loaded; import it on Benchmarks."; return; }
+    drawQuestionSets();
+    $("questionSetsStatus").textContent = `${answer.total} (read ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}).`;
+    markUpdated($("questionSetsStatus"));
+  } catch (error) { $("questionSetsStatus").textContent = "Unable to read the questions from Data Explorer. " + error.message; }
+}
+
+async function newQuestionSetVersion() {
+  $("questionSetsNew").disabled = true;
+  try {
+    const answer = await callTool("add_question_set_version", {});
+    $("questionSetsVersion").innerHTML = `<option selected>${escapeText(answer.version)}</option>`;
+    await loadQuestionSets();
+  } catch (error) { $("questionSetsStatus").textContent = "No new version was saved: " + error.message; }
+  finally { $("questionSetsNew").disabled = false; }
 }
 
 // Evaluations: every evaluation a row with Run, through list_evaluations and run_evaluation, and the newest runs a row each, a run opened through
@@ -2083,12 +2214,17 @@ $("evaluationTabs").querySelectorAll("button").forEach(button => button.onclick 
 $("evaluationsRefresh").onclick = loadEvaluations;
 $("benchmarkTabs").querySelectorAll("button").forEach(button => button.onclick = () => openBenchmarkTab(button.dataset.tab));
 $("benchmarksRefresh").onclick = () => { benchmarkList = []; loadBenchmarks(); };
-$("benchmarkFlavor").onchange = () => { questionsPage = 0; loadBenchmarks(); };
-$("questionsType").onchange = () => { questionsPage = 0; loadQuestions(); };
+document.querySelectorAll("#benchmarkSets [data-step]").forEach(button => button.onclick = () => runBenchmarkStep(button.dataset.step));
+$("questionsRefresh").onclick = () => loadQuestions();
+$("questionsFlavor").onchange = () => { questionsPage = 0; loadQuestions(); };
 $("questionsSearch").onchange = () => { questionsPage = 0; loadQuestions(); };
+$("questionsUncontested").onchange = $("questionsContested").onchange = () => { questionsPage = 0; loadQuestions(); };
 $("questionsPrevious").onclick = () => { if (questionsPage > 0) { questionsPage--; loadQuestions(); } };
 $("questionsNext").onclick = () => { if (questionsPage + 1 < questionsPages) { questionsPage++; loadQuestions(); } };
-["questionsPrevious", "questionsNext", "questionsSearch", "questionsType", "benchmarkFlavor"].forEach(id => $(id).hidden = true);
+$("questionSetsFlavor").onchange = () => { $("questionSetsVersion").innerHTML = ""; loadQuestionSets(); };
+$("questionSetsVersion").onchange = () => loadQuestionSets();
+$("questionSetsRefresh").onclick = () => loadQuestionSets();
+$("questionSetsNew").onclick = newQuestionSetVersion;
 $("configureTabs").querySelectorAll("button").forEach(button => button.onclick = () => openConfigureTab(button.dataset.tab));
 $("addInstruction").onclick = () => { const text = $("newInstruction").value.trim(); if (!text) return; $("newInstruction").value = ""; saveInstruction({ text: text }); };
 $("newInstruction").onkeydown = event => { if (event.key === "Enter") $("addInstruction").click(); };

@@ -248,7 +248,7 @@ public static class Program
         services.AddSingleton(provider => new ExcludedWords(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new Metadata(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ConfigureTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
-        services.AddSingleton(provider => new BenchmarkTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new BenchmarkTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         Func<string, CancellationToken, Task<string>> TextQuery(NonRetryingKustoClient kusto) => async (csl, token) =>
         {
             var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
