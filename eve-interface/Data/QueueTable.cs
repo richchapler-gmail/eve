@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace maas.Data;
 
 // One queue item as one row of QueueItems: a definite thing, a task, an idea or a photo to review, with one id for life.
-public sealed record QueueItem(string ItemId, DateTimeOffset SavedAt, string SavedBy, string Queue, string Tab, string Title, string Description,
+public sealed record QueueItem(string ItemId, DateTimeOffset SavedAt, string SavedBy, string Owner, string Subject, string Title, string Description,
     double Priority, string Status, string WaitingOn, string Recurrence, string ParentId = "", IReadOnlyList<string>? WaitsOn = null)
 {
     public IReadOnlyList<string> WaitsOnIds => WaitsOn ?? [];
@@ -21,22 +21,24 @@ public static class QueueTable
     public const string SetFunctionName = "set_queue_item";
 
     public static readonly string[] Statuses = ["Open", "Waiting", "Done", "Dropped"];
-    // maas is the system's build work, eve is eve's own intentions beside her journal, and owner is the owner's; a new item is the system's unless named.
-    public static readonly string[] Queues = ["maas", "eve", "owner"];
-    public const string DefaultQueue = "maas";
-    public const string DefaultTab = "Backlog";
+    // Whose move it is, Eve's or the owner's, so an item is passed back and forth by changing its owner; a new item is Eve's unless named.
+    public static readonly string[] Owners = ["Eve", "Owner"];
+    public const string DefaultOwner = "Eve";
+    public const int SubjectWords = 2;
 
-    private const string Columns = "ItemId, SavedAt, SavedBy, Queue, Tab, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = tostring(WaitsOn)";
+    // A row from before Owner was written takes it from its old Queue, the owner's queue as Owner's and the rest as Eve's; Queue and Tab are
+    // no longer written. eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole
+    private const string Columns = "ItemId, SavedAt, SavedBy, Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')), Subject, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = tostring(WaitsOn)";
 
-    // Each item's latest row, narrowed by queue, tab and status when given, most important first: the lowest priority number, then oldest.
-    public static string LatestQuery(string? queue, string? tab, string? status)
+    // Each item's latest row, narrowed by owner, subject and status when given, most important first: the lowest priority number, then oldest.
+    public static string LatestQuery(string? owner, string? subject, string? status)
     {
         var filters = new List<string>();
-        if (!string.IsNullOrWhiteSpace(queue)) filters.Add($"Queue == {KustoText.Quote(queue.Trim())}");
-        if (!string.IsNullOrWhiteSpace(tab)) filters.Add($"Tab == {KustoText.Quote(tab.Trim())}");
+        if (!string.IsNullOrWhiteSpace(owner)) filters.Add($"Owner == {KustoText.Quote(owner.Trim())}");
+        if (!string.IsNullOrWhiteSpace(subject)) filters.Add($"Subject == {KustoText.Quote(subject.Trim())}");
         if (!string.IsNullOrWhiteSpace(status)) filters.Add($"Status == {KustoText.Quote(status.Trim())}");
         string where = filters.Count == 0 ? string.Empty : " | where " + string.Join(" and ", filters);
-        return $"{EveTables.QueueItems} | summarize arg_max(SavedAt, *) by ItemId{where} | order by Priority asc, SavedAt asc | project {Columns}";
+        return $"{EveTables.QueueItems} | summarize arg_max(SavedAt, *) by ItemId | project {Columns}{where} | order by Priority asc, SavedAt asc";
     }
 
     // Every row of one item, oldest first, so its history reads in the order it happened.
@@ -45,8 +47,8 @@ public static class QueueTable
 
     public static IReadOnlyList<QueueItem> Read(IReadOnlyList<KustoRow> rows)
         => rows.Where(row => !string.IsNullOrEmpty(row.Text("ItemId")) && row.Time("SavedAt") is not null)
-            .Select(row => new QueueItem(row.Text("ItemId")!, row.Time("SavedAt")!.Value, row.Text("SavedBy") ?? "", row.Text("Queue") ?? "",
-                row.Text("Tab") ?? "", row.Text("Title") ?? "", row.Text("Description") ?? "", row.Number("Priority") ?? 0, row.Text("Status") ?? "",
+            .Select(row => new QueueItem(row.Text("ItemId")!, row.Time("SavedAt")!.Value, row.Text("SavedBy") ?? "", row.Text("Owner") ?? "",
+                row.Text("Subject") ?? "", row.Text("Title") ?? "", row.Text("Description") ?? "", row.Number("Priority") ?? 0, row.Text("Status") ?? "",
                 row.Text("WaitingOn") ?? "", row.Text("Recurrence") ?? "", row.Text("ParentId") ?? "", Ids(row.Text("WaitsOn"))))
             .ToList();
 
@@ -58,7 +60,7 @@ public static class QueueTable
     }
 
     // A change from a call: a field it names replaces the item's latest, a field it leaves out keeps it, and an item with no id is a new one,
-    // which must have a title. A status outside Statuses is refused, so a typo cannot hide an item.
+    // which must have a title and a two-word subject. A status or owner outside its list is refused, so a typo cannot hide an item.
     public static (QueueItem? Item, string? Refusal) Change(JsonObject body, QueueItem? latest, string savedBy, DateTimeOffset now, Func<string> newId)
     {
         ArgumentNullException.ThrowIfNull(body);
@@ -69,9 +71,14 @@ public static class QueueTable
         string? status = Field("status")?.Trim();
         if (status is not null && !Statuses.Contains(status, StringComparer.Ordinal))
             return (null, $"Not saved: status is one of {string.Join(", ", Statuses)}.");
-        string? queueName = Field("queue")?.Trim();
-        if (queueName is { Length: > 0 } && !Queues.Contains(queueName, StringComparer.Ordinal))
-            return (null, $"Not saved: queue is one of {string.Join(", ", Queues)}.");
+        string? owner = Field("owner")?.Trim();
+        if (owner is { Length: > 0 } && !Owners.Contains(owner, StringComparer.Ordinal))
+            return (null, $"Not saved: owner is one of {string.Join(", ", Owners)}.");
+        string? subject = Field("subject") is { } named && string.Join(' ', named.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) is { Length: > 0 } words ? words : null;
+        if (latest is null && string.IsNullOrEmpty(subject))
+            return (null, "Not saved: a new item needs a subject of two words.");
+        if (subject is not null && subject.Split(' ').Length != SubjectWords)
+            return (null, "Not saved: a subject is two words, such as Web Interface.");
         IReadOnlyList<string>? waitsOn = body["waitsOn"] is JsonArray links ? links.Select(node => node?.ToString().Trim() ?? "").Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToList() : null;
         double? priority = body["priority"] is JsonValue number && number.TryGetValue(out double given) ? given : null;
 
@@ -79,8 +86,8 @@ public static class QueueTable
             latest?.ItemId ?? newId(),
             now,
             savedBy,
-            Field("queue")?.Trim() is { Length: > 0 } queue ? queue : latest?.Queue ?? DefaultQueue,
-            Field("tab")?.Trim() is { Length: > 0 } tab ? tab : latest?.Tab ?? DefaultTab,
+            owner is { Length: > 0 } ? owner : latest?.Owner ?? DefaultOwner,
+            subject ?? latest!.Subject,
             string.IsNullOrEmpty(title) ? latest!.Title : title,
             Field("description") ?? latest?.Description ?? "",
             priority ?? latest?.Priority ?? 1000,
@@ -139,7 +146,8 @@ public static class QueueTable
         return (added, null);
     }
 
-    // One `.set-or-append` in the table's column order, WaitsOn travelling as JSON text that parse_json makes an array.
+    // One `.set-or-append` in the table's column order, WaitsOn travelling as JSON text that parse_json makes an array, and the retired Queue
+    // and Tab written empty.
     public static string AppendCommand(IReadOnlyList<QueueItem> items)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -148,17 +156,17 @@ public static class QueueTable
         var rows = items.Select(item => string.Join(", ",
             KustoText.Quote(item.ItemId),
             $"datetime({item.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)})",
-            KustoText.Quote(item.SavedBy), KustoText.Quote(item.Queue), KustoText.Quote(item.Tab), KustoText.Quote(item.Title),
+            KustoText.Quote(item.SavedBy), KustoText.Quote(item.Owner), KustoText.Quote(item.Subject), KustoText.Quote(item.Title),
             KustoText.Quote(item.Description), $"real({item.Priority.ToString("R", CultureInfo.InvariantCulture)})",
             KustoText.Quote(item.Status), KustoText.Quote(item.WaitingOn), KustoText.Quote(item.Recurrence), KustoText.Quote(item.ParentId),
             KustoText.Quote(System.Text.Json.JsonSerializer.Serialize(item.WaitsOnIds))));
         return string.Join("\n",
             $".set-or-append {EveTables.QueueItems} <|",
-            "datatable(ItemId: string, SavedAt: datetime, SavedBy: string, Queue: string, Tab: string, Title: string, Description: string, Priority: real, Status: string, WaitingOn: string, Recurrence: string, ParentId: string, WaitsOnJson: string)",
+            "datatable(ItemId: string, SavedAt: datetime, SavedBy: string, Owner: string, Subject: string, Title: string, Description: string, Priority: real, Status: string, WaitingOn: string, Recurrence: string, ParentId: string, WaitsOnJson: string)",
             "[",
             "    " + string.Join(",\n    ", rows),
             "]",
-            "| project ItemId, SavedAt, SavedBy, Queue, Tab, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = parse_json(WaitsOnJson)");
+            "| project ItemId, SavedAt, SavedBy, Queue = \"\", Tab = \"\", Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = parse_json(WaitsOnJson), Owner, Subject");
     }
 
     public static JsonObject Json(QueueItem item)
@@ -167,8 +175,8 @@ public static class QueueTable
             ["itemId"] = item.ItemId,
             ["savedAt"] = item.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
             ["savedBy"] = item.SavedBy,
-            ["queue"] = item.Queue,
-            ["tab"] = item.Tab,
+            ["owner"] = item.Owner,
+            ["subject"] = item.Subject,
             ["title"] = item.Title,
             ["description"] = item.Description,
             ["priority"] = item.Priority,

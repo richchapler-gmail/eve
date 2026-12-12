@@ -268,27 +268,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [Fact]
     public void AQueueAppendProjectsTheColumnsQueueItemsDeclares()
     {
-        var item = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", "maas", "Backlog", "A title", "", 1, "Open", "", "", "", ["q-0"]);
+        var item = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", "Eve", "Web Interface", "A title", "", 1, "Open", "", "", "", ["q-0"]);
         string projected = QueueTable.AppendCommand([item]).Split('\n').Last()["| project ".Length..];
 
         Assert.Equal(GraphSchemaScript.DeclaredTableColumns(EveTables.QueueItems).Select(column => column.Split(':')[0].Trim()),
             projected.Split(',').Select(column => column.Split('=')[0].Trim()));
     }
 
-    // set_queue_item keeps every field a call leaves out, needs a title only for a new item, refuses a status it does not know and a change
-    // that changes nothing, so an item is never blanked or hidden by a careless call.
+    // set_queue_item keeps every field a call leaves out, needs a title and a two-word subject only for a new item, refuses a status or owner
+    // it does not know and a change that changes nothing, so an item is never blanked or hidden by a careless call.
     [Theory]
-    [InlineData("""{"title":"A new idea"}""", false, true, "a new item with a title")]
-    [InlineData("""{"description":"more"}""", false, false, "a new item with no title")]
+    [InlineData("""{"title":"A new idea","subject":"Web Interface"}""", false, true, "a new item with a title and subject")]
+    [InlineData("""{"description":"more","subject":"Web Interface"}""", false, false, "a new item with no title")]
+    [InlineData("""{"title":"A new idea"}""", false, false, "a new item with no subject")]
+    [InlineData("""{"subject":"Interface"}""", true, false, "a subject of one word")]
+    [InlineData("""{"subject":"Desktop  Removal"}""", true, true, "a subject of two words, spaced loosely")]
+    [InlineData("""{"owner":"Owner"}""", true, true, "an item passed to the owner")]
     [InlineData("""{"priority":2}""", true, true, "a change to one field")]
     [InlineData("""{"status":"Finished"}""", true, false, "a status it does not know")]
     [InlineData("""{"title":"Kept"}""", true, false, "a change that changes nothing")]
-    [InlineData("""{"queue":"someone"}""", true, false, "a queue it does not know")]
+    [InlineData("""{"owner":"someone"}""", true, false, "an owner it does not know")]
     [InlineData("""{"waitsOn":["q-1"]}""", true, false, "an item waiting on itself")]
     [InlineData("""{"waitsOn":["q-2"]}""", true, true, "an item waiting on another")]
     public void SetQueueItemKeepsWhatACallLeavesOut(string body, bool existing, bool saved, string equivalenceClass)
     {
-        var latest = existing ? new QueueItem("q-1", DateTimeOffset.UnixEpoch, "owner", "maas", "Backlog", "Kept", "its words", 1, "Open", "", "") : null;
+        var latest = existing ? new QueueItem("q-1", DateTimeOffset.UnixEpoch, "owner", "Eve", "Web Interface", "Kept", "its words", 1, "Open", "", "") : null;
 
         var (item, refusal) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
 
@@ -323,8 +327,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         int next = 0;
         string NewId() => "q-" + next++;
-        var nested = System.Text.Json.Nodes.JsonNode.Parse("""[{"key":"a","title":"A section"},{"parentKey":"a","title":"A task in it"}]""")!.AsArray();
-        var broken = System.Text.Json.Nodes.JsonNode.Parse("""[{"title":"Fine"},{"parentKey":"nowhere","title":"Lost"}]""")!.AsArray();
+        var nested = System.Text.Json.Nodes.JsonNode.Parse("""[{"key":"a","title":"A section","subject":"Web Interface"},{"parentKey":"a","title":"A task in it","subject":"Web Interface"}]""")!.AsArray();
+        var broken = System.Text.Json.Nodes.JsonNode.Parse("""[{"title":"Fine","subject":"Web Interface"},{"parentKey":"nowhere","title":"Lost","subject":"Web Interface"}]""")!.AsArray();
 
         var (items, _) = QueueTable.AddMany(nested, "eve", DateTimeOffset.UnixEpoch, NewId);
         var (none, refusal) = QueueTable.AddMany(broken, "eve", DateTimeOffset.UnixEpoch, NewId);

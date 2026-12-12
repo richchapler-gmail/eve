@@ -31,7 +31,7 @@ public sealed class QueueItems
             return new JsonObject { ["itemId"] = itemId, ["history"] = new JsonArray(history.Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
         }
 
-        var items = QueueTable.Read(await _query(QueueTable.LatestQuery(Text(body, "queue"), Text(body, "tab"), Text(body, "status")), cancellationToken).ConfigureAwait(false));
+        var items = QueueTable.Read(await _query(QueueTable.LatestQuery(Text(body, "owner"), Text(body, "subject"), Text(body, "status")), cancellationToken).ConfigureAwait(false));
         return new JsonObject { ["items"] = new JsonArray(items.Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
     }
 

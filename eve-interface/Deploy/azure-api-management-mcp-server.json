@@ -1295,18 +1295,17 @@
                     "type": "string",
                     "description": "One item's id, to read its whole history instead of the list."
                   },
-                  "queue": {
+                  "owner": {
                     "type": "string",
                     "enum": [
-                      "maas",
-                      "eve",
-                      "owner"
+                      "Eve",
+                      "Owner"
                     ],
-                    "description": "Whose queue: maas, the system's build work; eve, eve's own; or owner; every queue when left out."
+                    "description": "Whose move it is, Eve's or the owner's; both when left out."
                   },
-                  "tab": {
+                  "subject": {
                     "type": "string",
-                    "description": "Backlog, Evaluations or Inbox; every tab when left out."
+                    "description": "What it is about, in two words, such as Web Interface; every subject when left out."
                   },
                   "status": {
                     "type": "string",
@@ -1329,18 +1328,17 @@
                     "type": "string",
                     "description": "What it means, in the owner's words where they were given."
                   },
-                  "queue": {
+                  "owner": {
                     "type": "string",
                     "enum": [
-                      "maas",
-                      "eve",
-                      "owner"
+                      "Eve",
+                      "Owner"
                     ],
-                    "description": "Whose queue: maas, the system's build work; eve, eve's own; or owner; maas for a new item when left out."
+                    "description": "Whose move it is, Eve's or the owner's; Eve for a new item when left out; change it to pass an item back."
                   },
-                  "tab": {
+                  "subject": {
                     "type": "string",
-                    "description": "Backlog, Evaluations or Inbox; Backlog for a new item when left out."
+                    "description": "What it is about, in two words, such as Web Interface; needed for a new item."
                   },
                   "priority": {
                     "type": "number",

@@ -287,6 +287,7 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 )
 
 // Every saved version of every queue item, one row per change, never updated: an item is its latest row by SavedAt, and its rows its history.
+// Queue and Tab are no longer written, Owner and Subject having taken their place; they stay because a column only goes on the end.
 // eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole
 .create-merge table QueueItems (
 	ItemId: string,
@@ -301,7 +302,9 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 	WaitingOn: string,
 	Recurrence: string,
 	ParentId: string,
-	WaitsOn: dynamic
+	WaitsOn: dynamic,
+	Owner: string,
+	Subject: string
 )
 
 // A run's states, one row per change and never updated: a run is its latest row by RecordedAt. Evaluations holds what is played; Runs, each time it was.
