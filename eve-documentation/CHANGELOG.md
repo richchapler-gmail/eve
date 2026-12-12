@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1811 · Queue and Exclusions pills: the drop target is a solid line, and clears
+
+At the owner's question, "why a dashed line instead of a solid line?". On the web interface's Queue page and Exclusions tab, the pill or area a drag is over was outlined with a dashed line. On the Queue, that line could be left behind when a drag ended without a drop. The outline is now solid, and every one clears when a drag ends. Not run here; tests unchanged at 3,106.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1803 · Queue page: boxes inside the pills, and a dialog to edit an item
 
 At the owner's word, "use the little boxes inside of the pills like we did for nouns" and "put text boxes and buttons that can be read". On the web interface's Queue page, an item's state shows as small boxes inside its pill. Its status shows when not Open, with what it waits on in the box's hover. Pending Dependency shows when it waits on an open item. The day it last changed shows, with the time in the hover. A pill that waits on another is greyed and sits under the item it waits on. Pressing a pill opens a dialog with Title, Description, Status and Waiting On, and readable Save and Cancel buttons. This replaces the text area that opened inside the list, whose Save button was white on white. Comments with who and when, and assigning one, need columns the table does not have yet, and stay queued. Not run here; tests unchanged at 3,106.
