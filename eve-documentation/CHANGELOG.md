@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.1255 · Eve's mark on the browser tab
+
+At the owner's word, "and on the web tab icon?": the web page names the robotic hand with a pen as its tab icon, a 32-pixel PNG carried in the page itself. Not run here; tests unchanged at 3,136.
+Substrate: Azure unchanged, Data Explorer unchanged, code one line more, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.1250 · Eve's mark at the foot of the side bar and behind the Dashboard
 
 At the owner's words, "can we put the new icon in the bottom of the navigation bar? or what about even as a watermark on the dashboard?", both. The robotic hand with a pen, the app's new icon, sits small and half-faded under the side bar's + Group and Reset, and faintly in the middle of the Dashboard behind its widgets. The page carries the image itself, 128 pixels as PNG in base64, about 24 KiB, so it needs no request of its own. Not run here; the page's script passes a syntax check; tests unchanged at 3,136.
