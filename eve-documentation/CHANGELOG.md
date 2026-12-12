@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.644 · Queue at the top of the side bar, its tabs To Do, Pending and Done
+
+At the owner's words, "maybe Q should be a top level navigation item. And it's Q as a protocol... underneath that the children... to do, pending, those sorts of things". Queue leaves Manage for the top level, beside Dashboard and Memory, as Memory did. Its tabs are now its states. To Do holds what is open, Pending what waits, and Done what was finished or dropped, newest first. Whose queue moves to the bar as a filter beside Subject: the person signed in, named by their sign-in, then Eve, then Everyone. Not run here; tests unchanged at 3,132.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.637 · The desktop's Graph page removed; the web Queue gains a Done tab
 
 At the owner's approval, "the graph page is ready to deprecate in the desktop app... you did it perfectly", the queue item Remove the desktop's Graph page, unblocked by it. The desktop's Graph page is gone: its nav item, its panel and side bar, MainWindow.Graph.cs and the WebView profile only it used. The renderer itself, Assets/Graph's page, script and vendored libraries, stays: the web Graph's frame embeds the page, and the renderer's browser tests run it with its own copies. What the header's Acting As menu and Transcript shared with it moved into MainWindow.ActingUser.cs. The desktop's own code is 871 lines shorter, 25,043 to 24,172. At the owner's words, "at some point, we probably should have like a done queue", the web Queue gains a Done tab, what either owner finished or dropped, newest first. Its items open in the details pane like any other. Not run here; tests unchanged at 3,132.
