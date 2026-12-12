@@ -35,7 +35,8 @@ public static class QueueTable
     public static string OwnerFor(string owner, string person) => owner == OwnerAlias && IsPerson(person) ? person : owner;
 
     public static bool IsPerson(string id) => id.Length > 0 && !string.Equals(id, "eve", StringComparison.OrdinalIgnoreCase);
-    public const int SubjectWords = 2;
+    // A subject is written as resources are, lowercase words joined by hyphens, such as web-interface; two words is a guide, not a rule.
+    public static string SubjectFor(string named) => string.Join('-', named.ToLowerInvariant().Split([' ', '-', '_'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     // A row from before Owner was written takes it from its old Queue, the owner's queue as Owner's and the rest as Eve's; Queue and Tab are
     // no longer written. eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole
@@ -47,7 +48,7 @@ public static class QueueTable
         var filters = new List<string>();
         if (!string.IsNullOrWhiteSpace(owner))
             filters.Add($"Owner in ({string.Join(", ", owner.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(KustoText.Quote))})");
-        if (!string.IsNullOrWhiteSpace(subject)) filters.Add($"Subject == {KustoText.Quote(subject.Trim())}");
+        if (!string.IsNullOrWhiteSpace(subject)) filters.Add($"replace_regex(tolower(trim(@'[\\s_-]+', Subject)), @'[\\s_-]+', '-') == {KustoText.Quote(SubjectFor(subject))}");
         if (!string.IsNullOrWhiteSpace(status)) filters.Add($"Status == {KustoText.Quote(status.Trim())}");
         string where = filters.Count == 0 ? string.Empty : " | where " + string.Join(" and ", filters);
         return $"{EveTables.QueueItems} | summarize arg_max(SavedAt, *) by ItemId | project {Columns}{where} | order by Priority asc, SavedAt asc";
@@ -60,7 +61,7 @@ public static class QueueTable
     public static IReadOnlyList<QueueItem> Read(IReadOnlyList<KustoRow> rows)
         => rows.Where(row => !string.IsNullOrEmpty(row.Text("ItemId")) && row.Time("SavedAt") is not null)
             .Select(row => new QueueItem(row.Text("ItemId")!, row.Time("SavedAt")!.Value, row.Text("SavedBy") ?? "", row.Text("Owner") ?? "",
-                row.Text("Subject") ?? "", row.Text("Title") ?? "", row.Text("Description") ?? "", row.Number("Priority") ?? 0, row.Text("Status") ?? "",
+                SubjectFor(row.Text("Subject") ?? ""), row.Text("Title") ?? "", row.Text("Description") ?? "", row.Number("Priority") ?? 0, row.Text("Status") ?? "",
                 row.Text("WaitingOn") ?? "", row.Text("Recurrence") ?? "", row.Text("ParentId") ?? "", Ids(row.Text("WaitsOn"))) { Comment = row.Text("Comment") ?? "" })
             .ToList();
 
@@ -72,7 +73,7 @@ public static class QueueTable
     }
 
     // A change from a call: a field it names replaces the item's latest, a field it leaves out keeps it, and an item with no id is a new one,
-    // which must have a title and a two-word subject. A status or owner outside its list is refused, so a typo cannot hide an item.
+    // which must have a title and a subject. A status or owner outside its list is refused, so a typo cannot hide an item.
     public static (QueueItem? Item, string? Refusal) Change(JsonObject body, QueueItem? latest, string savedBy, DateTimeOffset now, Func<string> newId)
     {
         ArgumentNullException.ThrowIfNull(body);
@@ -87,11 +88,9 @@ public static class QueueTable
         if (owner is not null && !Owners.Contains(owner, StringComparer.Ordinal) && owner != savedBy && owner != latest?.Owner)
             return (null, $"Not saved: owner is Eve, or the person asking, named as Owner or by their sign-in.");
         string comment = Field("comment")?.Trim() ?? "";
-        string? subject = Field("subject") is { } named && string.Join(' ', named.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) is { Length: > 0 } words ? words : null;
+        string? subject = Field("subject") is { } named && SubjectFor(named) is { Length: > 0 } words ? words : null;
         if (latest is null && string.IsNullOrEmpty(subject))
-            return (null, "Not saved: a new item needs a subject of two words.");
-        if (subject is not null && subject.Split(' ').Length != SubjectWords)
-            return (null, "Not saved: a subject is two words, such as Web Interface.");
+            return (null, "Not saved: a new item needs a subject, such as web-interface.");
         IReadOnlyList<string>? waitsOn = body["waitsOn"] is JsonArray links ? links.Select(node => node?.ToString().Trim() ?? "").Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToList() : null;
         double? priority = body["priority"] is JsonValue number && number.TryGetValue(out double given) ? given : null;
 
