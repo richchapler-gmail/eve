@@ -143,6 +143,8 @@ public static class WebInterface
   .toolbar select.filter { margin-left: 6px; }
   .page-part { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .page-part[hidden] { display: none; }
+  /* Where a page's data comes from sits above it, one short chart, a bar a source. */
+  .panel.sources { height: 190px; flex: none; display: flex; flex-direction: column; }
   /* A pill is one thing that can be pressed or dragged: a word, a queue item. */
   .pill-area { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 4px; }
   .pill-area.over, .pill.over { outline: 2px solid #23446e; outline-offset: 2px; }
@@ -239,6 +241,7 @@ public static class WebInterface
           <select id="wordsPart" class="filter"><option value="">All Parts</option><option value="NOUN">Noun</option><option value="PROPN">Name</option><option value="VERB">Verb</option><option value="AUX">Helper Verb</option><option value="ADJ">Adjective</option><option value="ADV">Adverb</option><option value="PRON">Pronoun</option><option value="DET">Determiner</option><option value="ADP">Preposition</option><option value="CCONJ,SCONJ">Conjunction</option><option value="PART">Particle</option><option value="NUM">Number</option><option value="INTJ">Interjection</option><option value="X,SYM">Other</option></select>
           <select id="wordsLexicon" class="filter"><option value="">All Lexicons</option><option>Treebank</option><option>WordNet</option><option>Wiktionary</option><option>Brown</option></select>
         </div>
+        <div class="panel sources"><div class="panel-title"><span>Sources</span><span id="wordsSourcesStatus"></span></div><div class="chart" id="wordsSources"></div></div>
         <div class="panel fill" id="wordsTable"></div>
       </div>
       <div class="page-part fill" id="metadataExclusions" hidden>
@@ -395,6 +398,23 @@ const barLabels = {
   id: "barLabels",
   afterDatasetsDraw(chart, args, options) {
     const { ctx } = chart;
+    if (options.horizontal) {
+      // A bar a category along the value axis: each wide enough part says its value inside, and the bar's total sits past its end.
+      const ends = new Array(chart.data.labels.length).fill(null), sums = new Array(chart.data.labels.length).fill(0);
+      ctx.save();
+      ctx.font = `${CHART_FONT.size}px ${CHART_FONT.family}`;
+      chart.data.datasets.forEach((dataset, datasetIndex) => chart.getDatasetMeta(datasetIndex).data.forEach((element, index) => {
+        const value = dataset.data[index];
+        if (!value) return;
+        sums[index] += value;
+        ends[index] = Math.max(ends[index] ?? element.x, element.x);
+        if (element.x - element.base >= 44) { ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(options.format(value), (element.x + element.base) / 2, element.y + 4); }
+      }));
+      ctx.fillStyle = "#1b2738"; ctx.textAlign = "left";
+      chart.getDatasetMeta(0).data.forEach((element, index) => { if (ends[index] !== null) ctx.fillText(options.format(sums[index]), ends[index] + 4, element.y + 4); });
+      ctx.restore();
+      return;
+    }
     const count = chart.data.labels.length;
     const tops = new Array(count).fill(null), totals = new Array(count).fill(0);
     ctx.save();
@@ -427,7 +447,10 @@ function chartIn(element, config) {
   element.chart = new Chart(element.querySelector("canvas"), config);
 }
 
-function stackedBarChart(element, categories, series, format) {
+function stackedBarChart(element, categories, series, format, settings) {
+  const horizontal = !!(settings && settings.horizontal);
+  const valueAxis = { stacked: true, grid: { color: "#eef1f5" }, border: { display: false }, ticks: { font: CHART_FONT, color: "#5b6b80", callback: value => format(value), maxTicksLimit: 5 } };
+  const categoryAxis = { stacked: true, grid: { display: false }, ticks: { font: CHART_FONT, color: "#5b6b80" } };
   chartIn(element, {
     type: "bar",
     data: {
@@ -437,15 +460,13 @@ function stackedBarChart(element, categories, series, format) {
     },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false,
-      layout: { padding: { top: 14 } },
-      scales: {
-        x: { stacked: true, grid: { display: false }, ticks: { font: CHART_FONT, color: "#5b6b80" } },
-        y: { stacked: true, grid: { color: "#eef1f5" }, border: { display: false }, ticks: { font: CHART_FONT, color: "#5b6b80", callback: value => format(value), maxTicksLimit: 5 } }
-      },
+      indexAxis: horizontal ? "y" : "x",
+      layout: { padding: horizontal ? { right: 56 } : { top: 14 } },
+      scales: horizontal ? { x: valueAxis, y: categoryAxis } : { x: categoryAxis, y: valueAxis },
       plugins: {
         legend: { position: "bottom", labels: { font: CHART_FONT, color: "#5b6b80", boxWidth: 7, boxHeight: 7, padding: 10 } },
         tooltip: { callbacks: { label: context => `${context.dataset.label}: ${format(context.raw)}` } },
-        barLabels: { format: format }
+        barLabels: { format: format, horizontal: horizontal }
       }
     },
     plugins: [barLabels]
@@ -820,14 +841,27 @@ function loadMetadata() {
 let wordsPage = 0;
 let wordsPages = 1;
 
+let wordsSourcesDrawn = false;
+
+// Each lexicon a bar, its parts stacked in one legend for all four, so the sources read against each other.
+function drawWordsSources(sources) {
+  const labels = [...new Set(sources.flatMap(source => Object.keys(source.parts)))];
+  const totals = label => sources.reduce((sum, source) => sum + (source.parts[label] || 0), 0);
+  labels.sort((a, b) => totals(b) - totals(a));
+  stackedBarChart($("wordsSources"), sources.map(source => source.source), labels.map((label, index) => ({ name: label, color: PART_COLORS[index % PART_COLORS.length],
+    values: sources.map(source => source.parts[label] || 0) })), value => Math.round(value).toLocaleString(), { horizontal: true });
+  wordsSourcesDrawn = true;
+}
+
 async function loadWords() {
   $("wordsStatus").textContent = "Reading get_words";
-  const args = { search: $("wordsSearch").value.trim(), page: wordsPage };
+  const args = { search: $("wordsSearch").value.trim(), page: wordsPage, sources: !wordsSourcesDrawn };
   if ($("wordsPart").value) args.parts = [$("wordsPart").value];
   if ($("wordsLexicon").value) args.lexicons = [$("wordsLexicon").value];
   try {
     const answer = await callTool("get_words", args);
     wordsPages = answer.pages || 1;
+    if (answer.sources) drawWordsSources(answer.sources);
     dataTable($("wordsTable"), [
       { field: "word", headerName: "Word", maxWidth: 200 },
       { field: "parts", headerName: "Parts", maxWidth: 180 },
@@ -854,9 +888,9 @@ function locationHtml(location) {
 }
 
 async function loadLocations() {
-  if (!locationsDashboard) locationsDashboard = addWidgets($("locationsDashboard"), "maas.locations", [
-    { id: "locationsTree", title: "Locations", body: "fill scroll locations", position: { x: 0, y: 0, w: 7, h: 6 } },
-    { id: "locationsLevels", title: "Names by Level", body: "chart", position: { x: 7, y: 0, w: 5, h: 3 } }
+  if (!locationsDashboard) locationsDashboard = addWidgets($("locationsDashboard"), "maas.locations.sources", [
+    { id: "locationsLevels", title: "Sources: GeoNames, Names by Level", body: "chart", position: { x: 0, y: 0, w: 12, h: 2 } },
+    { id: "locationsTree", title: "Locations", body: "fill scroll locations", position: { x: 0, y: 2, w: 12, h: 4 } }
   ]);
   $("locationsStatus").textContent = "Reading list_locations";
   try {
@@ -865,7 +899,8 @@ async function loadLocations() {
     $("locationsTree").innerHTML = locations.length ? locations.map(locationHtml).join("") : "GeoNames is not loaded.";
     $("locationsTreeStatus").textContent = locations.length.toLocaleString() + " continents";
     const levels = answer.levels || [];
-    stackedBarChart($("locationsLevels"), levels.map(level => level.level), [{ name: "Names", color: "#23446e", values: levels.map(level => level.names) }], value => Math.round(value).toLocaleString());
+    stackedBarChart($("locationsLevels"), ["GeoNames"], levels.map((level, index) => ({ name: level.level, color: PART_COLORS[index % PART_COLORS.length], values: [level.names] })),
+      value => Math.round(value).toLocaleString(), { horizontal: true });
     $("locationsStatus").textContent = "";
     markUpdated($("locationsStatus"));
   } catch (error) {

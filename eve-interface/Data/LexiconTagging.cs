@@ -204,7 +204,9 @@ public static class LexiconWords
                 : $"\n| extend NodeId = tolower(Entry) | lookup kind=leftouter ({EveTables.Nodes} | summarize Turns = dcount(TranscriptId) by NodeId) on NodeId") +
             "\n| extend Turns = coalesce(Turns, 0)" + PartFilter(tags, lexicons ?? []);
         // Materialized, so the page and its total read one summary of every word rather than two; on a small cluster two ran out of memory.
-        return $"let entries = materialize({Sources}{filter}\n{ByEntry}{graphed});\n" +
+        // The answer is kept a day in Data Explorer's results cache, since the lexicons change only when one is imported, so a page asked again is
+        // not summarized again.
+        return $"{CachedADay}let entries = materialize({Sources}{filter}\n{ByEntry}{graphed});\n" +
                // Words that begin with a letter come before punctuation and digits, so a page opens on words and not on runs of "!".
                "entries | extend Letters = Entry matches regex \"^[[:alpha:]]\" " +
                $"| order by {order} | serialize Row = row_number() | where Row > {skip} and Row <= {skip + PageSize}\n" +
@@ -233,6 +235,24 @@ public static class LexiconWords
            "| project Position, Entry, Treebank, WordNet, Wiktionary, Brown | order by Position asc";
 
     public const string GetFunctionName = "get_words";
+
+    private const string CachedADay = "set query_results_cache_max_age = time(1d);\n";
+
+    // Each lexicon's rows by part, for the Sources chart above the words, kept a day as the words are.
+    public static readonly string SourcesQuery = CachedADay + LexiconTagging.CountsQuery;
+
+    // Each lexicon's rows by part as Words names a part, a tag no part names counted as other, the lexicons in their own order.
+    public static System.Text.Json.Nodes.JsonArray Sources(IReadOnlyList<KustoRow> rows)
+    {
+        string Label(string tag) => WordTypes.All.FirstOrDefault(type => type.Value.Split(',').Contains(tag)).Label ?? "other";
+        var counts = LexiconTagging.ReadCounts(rows);
+        return new System.Text.Json.Nodes.JsonArray(LexiconSources.Keys.Where(counts.ContainsKey).Select(key => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject
+        {
+            ["source"] = key,
+            ["parts"] = new System.Text.Json.Nodes.JsonObject(counts[key].GroupBy(pair => Label(pair.Key)).OrderByDescending(group => group.Sum(pair => pair.Value))
+                .Select(group => new KeyValuePair<string, System.Text.Json.Nodes.JsonNode?>(group.Key, group.Sum(pair => pair.Value)))),
+        }).ToArray());
+    }
 
     // get_words' query from its arguments: the words searched, the column sorted by, the page, and the parts and lexicons chosen.
     public static (string Query, bool Edges, int Page) Ask(System.Text.Json.Nodes.JsonObject body)

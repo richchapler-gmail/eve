@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1932 · Metadata page: Sources on top of Words and Locations, and Words kept ready
+
+At the owner's words on the web interface's Metadata page, "It spent a lot of time loading this and I feel like it should already be prepared", "Sources should be at the top" and "one chart with four lines... one per source and a common legend". Words now opens with Sources: one chart, a bar for each lexicon, Treebank, WordNet, Wiktionary and Brown, its parts stacked under one legend for all four. get_words gives them when asked with sources. get_words' page and the Sources counts are kept a day in Data Explorer's results cache, since the lexicons change only on import. A page asked again comes back without summarizing about a million rows again. The first read after a change is still slow. Locations opens with its source too, GeoNames, a bar stacked by level, above the tree. Charts can now draw their bars across, a category a bar, with values inside and the total past the end. Not run here; tests unchanged at 3,106.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1925 · Cost page: Who Was Paid is Cost by Resource
 
 At the owner's word, the Cost page's Spend widget that 1.2026.1211.1841 gave one grain is titled Cost by Resource, and the comments that named it say so too. Not run here; tests unchanged at 3,106.

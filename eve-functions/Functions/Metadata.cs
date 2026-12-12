@@ -19,7 +19,13 @@ public sealed class Metadata
     public async Task<JsonNode?> GetWordsAsync(JsonObject body, CancellationToken cancellationToken)
     {
         var (query, edges, page) = LexiconWords.Ask(body);
-        return LexiconWords.Answer(await _query(query, cancellationToken).ConfigureAwait(false), edges, page);
+        var words = _query(query, cancellationToken);
+        bool withSources = body["sources"] is JsonValue flag && flag.TryGetValue(out bool asked) && asked;
+        var sources = withSources ? _query(LexiconWords.SourcesQuery, cancellationToken) : null;
+        var answer = LexiconWords.Answer(await words.ConfigureAwait(false), edges, page);
+        if (sources is not null)
+            answer["sources"] = LexiconWords.Sources(await sources.ConfigureAwait(false));
+        return answer;
     }
 
     public async Task<JsonNode?> ListLocationsAsync(JsonObject body, CancellationToken cancellationToken)
