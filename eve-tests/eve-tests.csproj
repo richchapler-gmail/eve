@@ -576,6 +576,7 @@
     <Compile Include="..\eve-interface\Data\WordListPublication.cs" Link="Deploy\WordListPublication.cs" />
     <Compile Include="..\eve-interface\Data\TranscriptPageQuery.cs" Link="Graph\TranscriptPageQuery.cs" />
     <Compile Include="..\eve-interface\Data\InstructionTable.cs" Link="Graph\InstructionTable.cs" />
+    <Compile Include="..\eve-interface\Data\ConfigureAnswer.cs" Link="Graph\ConfigureAnswer.cs" />
     <Compile Include="..\eve-interface\Data\AssistantNames.cs" Link="Graph\AssistantNames.cs" />
     <Compile Include="..\eve-interface\Data\TextCache.cs" Link="Graph\TextCache.cs" />
     <Compile Include="..\eve-interface\Data\EmbeddingSize.cs" Link="Graph\EmbeddingSize.cs" />
