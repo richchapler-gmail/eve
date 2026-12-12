@@ -598,6 +598,39 @@ public sealed class InstructionsTabTests
     public void ANewInstructionIsNamedFromItsWords(string text, string id)
         => Assert.Equal(id, InstructionTable.NewId(text, Now));
 
+    // set_instruction adds an instruction named from its words, changes one by its id, deletes one by its id, and refuses a change with no words.
+    [Theory]
+    [InlineData("""{"text":"End the answer once it is answered."}""", "end-the-answer-once-20261024120000", false, null)] // a new one, named from its words
+    [InlineData("""{"id":"keep-it-short","text":"Keep it shorter."}""", "keep-it-short", false, null)]                    // one changed by its id
+    [InlineData("""{"id":"keep-it-short","retired":true}""", "keep-it-short", true, null)]                                // one deleted by its id
+    [InlineData("""{"id":"keep-it-short"}""", null, false, "No words")]                                                  // a change with no words
+    public void SetInstructionAddsChangesOrDeletesByItsId(string body, string? id, bool retired, string? refusal)
+    {
+        var (named, _, isRetired, refused) = ConfigureAnswer.Instruction(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), Now);
+
+        Assert.Equal(id, named);
+        Assert.Equal(retired, isRetired);
+        if (refusal is null) Assert.Null(refused); else Assert.StartsWith(refusal, refused);
+    }
+
+    // set_enrich_settings writes a row only for a setting that differs from the live one, and refuses the whole change when one is out of bounds.
+    [Fact]
+    public void SetEnrichSettingsWritesOnlyWhatChangedAndRefusesOutOfBounds()
+    {
+        IReadOnlyList<IReadOnlyList<KustoRow>> none = [[], [], [], [], [], []];
+        var live = ConfigureAnswer.Settings(none);
+
+        var (one, nothingRefused) = ConfigureAnswer.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"mostPacked":7,"similarityThreshold":0.5}""")!.AsObject(), live, none, Now);
+        var (none2, outOfBounds) = ConfigureAnswer.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"similarityThreshold":2}""")!.AsObject(), live, none, Now);
+        var (_, unchanged) = ConfigureAnswer.Change(System.Text.Json.Nodes.JsonNode.Parse("{}")!.AsObject(), live, none, Now);
+
+        Assert.Null(nothingRefused);
+        Assert.Single(one);
+        Assert.Empty(none2);
+        Assert.StartsWith("Similarity threshold:", outOfBounds);
+        Assert.NotNull(unchanged);
+    }
+
     // A retired version and an empty one are not in force, so the tab and the packing never see them.
     [Fact]
     public void OnlyTheInstructionsInForceAreRead()

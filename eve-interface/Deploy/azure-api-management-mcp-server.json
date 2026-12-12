@@ -87,7 +87,12 @@
     "getExcludedWordsName": "get_excluded_words",
     "setExcludedWordsName": "set_excluded_words",
     "getWordsName": "get_words",
-    "listLocationsName": "list_locations"
+    "listLocationsName": "list_locations",
+    "configureSchemaName": "configureRequest",
+    "getInstructionsName": "get_instructions",
+    "setInstructionName": "set_instruction",
+    "getEnrichSettingsName": "get_enrich_settings",
+    "setEnrichSettingsName": "set_enrich_settings"
   },
   "resources": [
     {
@@ -1918,6 +1923,253 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/schemas",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('configureSchemaName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('listLocationsName'))]"
+      ],
+      "properties": {
+        "contentType": "application/vnd.oai.openapi.components+json",
+        "document": {
+          "components": {
+            "schemas": {
+              "GetInstructionsRequest": {
+                "type": "object",
+                "properties": {}
+              },
+              "SetInstructionRequest": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "The instruction to change or delete; left out, a new one is added."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "The instruction, said as you would say it to her."
+                  },
+                  "retired": {
+                    "type": "boolean",
+                    "description": "True to delete the instruction."
+                  }
+                }
+              },
+              "GetEnrichSettingsRequest": {
+                "type": "object",
+                "properties": {}
+              },
+              "SetEnrichSettingsRequest": {
+                "type": "object",
+                "properties": {
+                  "similarityThreshold": {
+                    "type": "number",
+                    "description": "How close a past turn must be to be packed, 0 to 1."
+                  },
+                  "mostPacked": {
+                    "type": "number",
+                    "description": "How many transcripts and chunks are packed at most."
+                  },
+                  "turnsBefore": {
+                    "type": "number",
+                    "description": "How many turns before each packed one are packed with it."
+                  },
+                  "assistantWeight": {
+                    "type": "number",
+                    "description": "How much the assistant's words weigh against the person's, 0 to 1."
+                  },
+                  "rarityBar": {
+                    "type": "number",
+                    "description": "How close a word must be to count as found when its rarity is weighed, 0 to 1."
+                  },
+                  "packDeviations": {
+                    "type": "number",
+                    "description": "How many standard deviations over the mean a Word Sum must stand to be packed, 0 to 3."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getInstructionsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('configureSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('listLocationsName'))]"
+      ],
+      "properties": {
+        "displayName": "get_instructions",
+        "description": "The instructions packed into every prompt.",
+        "method": "POST",
+        "urlTemplate": "/get_instructions/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('configureSchemaName')]",
+              "typeName": "GetInstructionsRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('setInstructionName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('configureSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getInstructionsName'))]"
+      ],
+      "properties": {
+        "displayName": "set_instruction",
+        "description": "An instruction added, changed or deleted.",
+        "method": "POST",
+        "urlTemplate": "/set_instruction/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('configureSchemaName')]",
+              "typeName": "SetInstructionRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getEnrichSettingsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('configureSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setInstructionName'))]"
+      ],
+      "properties": {
+        "displayName": "get_enrich_settings",
+        "description": "The six settings Enrich packs by.",
+        "method": "POST",
+        "urlTemplate": "/get_enrich_settings/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('configureSchemaName')]",
+              "typeName": "GetEnrichSettingsRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('setEnrichSettingsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('configureSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getEnrichSettingsName'))]"
+      ],
+      "properties": {
+        "displayName": "set_enrich_settings",
+        "description": "Enrich's packing settings changed.",
+        "method": "POST",
+        "urlTemplate": "/set_enrich_settings/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('configureSchemaName')]",
+              "typeName": "SetEnrichSettingsRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getInstructionsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('listLocationsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getInstructionsName'))]"
+      ],
+      "properties": {
+        "displayName": "get_instructions",
+        "description": "The instructions in force, in the order they are packed, each with its id, who saved it and when. Only an admin may call it. Call it when the person asks what Eve's instructions are.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getInstructionsName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('setInstructionName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getInstructionsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setInstructionName'))]"
+      ],
+      "properties": {
+        "displayName": "set_instruction",
+        "description": "Adds an instruction packed into every prompt, changes one's words by its id, or deletes one with retired true; each is a new version, so its history is kept. Only an admin may call it. Call it when the person asks to add, change or remove an instruction.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setInstructionName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getEnrichSettingsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setInstructionName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getEnrichSettingsName'))]"
+      ],
+      "properties": {
+        "displayName": "get_enrich_settings",
+        "description": "The six settings Enrich packs memories by, each its live value, bounds and what it does. Only an admin may call it. Call it when the person asks how packing is set.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getEnrichSettingsName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('setEnrichSettingsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getEnrichSettingsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setEnrichSettingsName'))]"
+      ],
+      "properties": {
+        "displayName": "set_enrich_settings",
+        "description": "Changes any of Enrich's six packing settings, each checked against its bounds and saved as a new version that the next turn packs by. Only an admin may call it. Call it when the person asks to change how memories are packed.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setEnrichSettingsName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
@@ -1942,7 +2194,11 @@
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getExcludedWordsName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setExcludedWordsName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getWordsName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('listLocationsName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('listLocationsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getInstructionsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setInstructionName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getEnrichSettingsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setEnrichSettingsName'))]"
       ],
       "properties": {
         "format": "rawxml",
