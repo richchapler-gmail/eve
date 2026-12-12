@@ -143,6 +143,11 @@ public static class WebInterface
   .toolbar select.filter { margin-left: 6px; }
   .page-part { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .page-part[hidden] { display: none; }
+  /* A list beside the one row it opens, read as the tool writes it. */
+  .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; min-height: 0; }
+  .detail-text { white-space: pre-wrap; font-size: 12px; line-height: 1.5; }
+  tr.chosen td { background: #e7ecf3; }
+  tr.open-row { cursor: pointer; }
   .toolbar [hidden] { display: none; }
   td .row-buttons { display: inline-flex; gap: 4px; }
   td .row-buttons button { background: #fff; color: var(--panel-ink); border: 1px solid #c3c9d1; border-radius: 4px; padding: 2px 8px; font-size: 11px; }
@@ -311,6 +316,18 @@ public static class WebInterface
         <select id="benchmarkFlavor" class="filter"></select>
       </div>
       <div class="panel fill scroll" id="benchmarksBody"></div>
+      <div class="updated" data-updated></div>
+    </section>
+    <section id="page-evaluations" class="page" hidden>
+      <div class="tabs" id="evaluationTabs"><button class="current" data-tab="evaluations">Evaluations</button><button data-tab="runs">Runs</button></div>
+      <div class="toolbar">
+        <button id="evaluationsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
+        <span class="status" id="evaluationsStatus"></span>
+      </div>
+      <div class="split fill">
+        <div class="panel fill scroll" id="evaluationsList"></div>
+        <div class="panel fill scroll" id="evaluationsDetail"><div class="note">Choose a row to read it.</div></div>
+      </div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-logs" class="page" hidden>
@@ -769,6 +786,7 @@ const PAGES = [
   { group: "Manage", name: "Configure", id: "configure", load: loadConfigure },
   { group: "Manage", name: "Logs", id: "logs", load: loadLogs },
   { group: "Prepare", name: "Metadata", id: "metadata", load: loadMetadata },
+  { group: "Test", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Test", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks }
 ];
 
@@ -1186,6 +1204,72 @@ async function loadQuestionSets() {
   } catch (error) { $("benchmarksStatus").textContent = "get_question_sets failed: " + error.message; }
 }
 
+// Evaluations: every evaluation a row with Run, through list_evaluations and run_evaluation, and the newest runs a row each, a run opened through
+// read_run; the tools' own lines are read into the rows and a run is shown as read_run writes it.
+let evaluationTab = "evaluations";
+
+function openEvaluationTab(tab) {
+  evaluationTab = tab;
+  $("evaluationTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
+  $("evaluationsDetail").innerHTML = `<div class="note">Choose a row to read it.</div>`;
+  loadEvaluations();
+}
+
+function loadEvaluations() { return evaluationTab === "runs" ? loadRuns() : loadEvaluationList(); }
+
+async function loadEvaluationList() {
+  $("evaluationsStatus").textContent = "Reading list_evaluations";
+  try {
+    const lines = (await callToolText("list_evaluations", {})).split("\n").filter(line => line.trim());
+    const rows = lines.map(line => { const at = line.indexOf(": "); const head = line.slice(0, at).split(" "); return { id: head[0], version: head[1] || "", about: line.slice(at + 2) }; });
+    $("evaluationsList").innerHTML = `<table class="tree"><thead><tr><th>Evaluation</th><th>Version</th><th>What It Is</th><th></th></tr></thead><tbody>`
+      + rows.map(row => `<tr class="open-row" data-id="${escapeText(row.id)}"><td>${escapeText(row.id)}</td><td>${escapeText(row.version)}</td><td>${escapeText(row.about)}</td>
+        <td class="actions"><span class="row-buttons"><button data-run="${escapeText(row.id)}">Run</button></span></td></tr>`).join("") + "</tbody></table>";
+    $("evaluationsList").querySelectorAll("tr.open-row").forEach(row => row.onclick = () => openEvaluation(row));
+    $("evaluationsList").querySelectorAll("button[data-run]").forEach(button => button.onclick = event => { event.stopPropagation(); runEvaluation(button.dataset.run); });
+    $("evaluationsStatus").textContent = `${rows.length} evaluations`;
+    markUpdated($("evaluationsStatus"));
+  } catch (error) { $("evaluationsStatus").textContent = "list_evaluations failed: " + error.message; }
+}
+
+function chooseRow(row) { row.parentElement.querySelectorAll("tr.chosen").forEach(each => each.classList.remove("chosen")); row.classList.add("chosen"); }
+
+async function openEvaluation(row) {
+  chooseRow(row);
+  $("evaluationsDetail").innerHTML = `<div class="note">Reading ${escapeText(row.dataset.id)}</div>`;
+  try { $("evaluationsDetail").innerHTML = `<div class="detail-text">${escapeText(await callToolText("list_evaluations", { id: row.dataset.id }))}</div>`; }
+  catch (error) { $("evaluationsDetail").innerHTML = `<div class="note">list_evaluations failed: ${escapeText(error.message)}</div>`; }
+}
+
+async function runEvaluation(id) {
+  $("evaluationsStatus").textContent = `Starting ${id}`;
+  try {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    $("evaluationsStatus").textContent = (await callToolText("run_evaluation", { evaluationId: id, timeZone: timeZone })).split("\n")[0];
+  } catch (error) { $("evaluationsStatus").textContent = "run_evaluation failed: " + error.message; }
+}
+
+async function loadRuns() {
+  $("evaluationsStatus").textContent = "Reading read_run";
+  try {
+    const lines = (await callToolText("read_run", {})).split("\n").filter(line => line.trim());
+    const rows = lines.map(line => { const at = line.indexOf(": "); const rest = line.slice(at + 2); const parts = rest.split(", "); return { id: line.slice(0, at), evaluation: parts[0], status: parts[1] || "", detail: parts.slice(2).join(", ") }; });
+    $("evaluationsList").innerHTML = `<table class="tree"><thead><tr><th>Run</th><th>Evaluation</th><th>Status</th><th>When</th></tr></thead><tbody>`
+      + rows.map(row => `<tr class="open-row" data-id="${escapeText(row.id)}"><td>${escapeText(row.id)}</td><td>${escapeText(row.evaluation)}</td><td>${escapeText(row.status)}</td><td>${escapeText(row.detail)}</td></tr>`).join("")
+      + "</tbody></table>";
+    $("evaluationsList").querySelectorAll("tr.open-row").forEach(row => row.onclick = () => openRun(row));
+    $("evaluationsStatus").textContent = `${rows.length} newest runs`;
+    markUpdated($("evaluationsStatus"));
+  } catch (error) { $("evaluationsStatus").textContent = "read_run failed: " + error.message; }
+}
+
+async function openRun(row) {
+  chooseRow(row);
+  $("evaluationsDetail").innerHTML = `<div class="note">Reading ${escapeText(row.dataset.id)}</div>`;
+  try { $("evaluationsDetail").innerHTML = `<div class="detail-text">${escapeText(await callToolText("read_run", { runId: row.dataset.id }))}</div>`; }
+  catch (error) { $("evaluationsDetail").innerHTML = `<div class="note">read_run failed: ${escapeText(error.message)}</div>`; }
+}
+
 async function loadLogs() {
   if (!logsDashboard) logsDashboard = addWidgets($("logsDashboard"), "maas.logs", [
     { id: "logsByType", title: "Rows by Type and Level", body: "chart", position: { x: 0, y: 0, w: 12, h: 2 } },
@@ -1385,6 +1469,8 @@ $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
 $("logsMinutes").onchange = loadLogs;
 $("logsRefresh").onclick = loadLogs;
+$("evaluationTabs").querySelectorAll("button").forEach(button => button.onclick = () => openEvaluationTab(button.dataset.tab));
+$("evaluationsRefresh").onclick = loadEvaluations;
 $("benchmarkTabs").querySelectorAll("button").forEach(button => button.onclick = () => openBenchmarkTab(button.dataset.tab));
 $("benchmarksRefresh").onclick = () => { benchmarkList = []; loadBenchmarks(); };
 $("benchmarkFlavor").onchange = () => { questionsPage = 0; loadBenchmarks(); };
