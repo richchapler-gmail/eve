@@ -275,14 +275,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             projected.Split(',').Select(column => column.Split('=')[0].Trim()));
     }
 
-    // set_queue_item keeps every field a call leaves out, needs a title and a two-word subject only for a new item, refuses a status or owner
+    // set_queue_item keeps every field a call leaves out, needs a title and a subject only for a new item, refuses a status or owner
     // it does not know and a change that changes nothing, so an item is never blanked or hidden by a careless call.
     [Theory]
     [InlineData("""{"title":"A new idea","subject":"Web Interface"}""", false, true, "a new item with a title and subject")]
     [InlineData("""{"description":"more","subject":"Web Interface"}""", false, false, "a new item with no title")]
     [InlineData("""{"title":"A new idea"}""", false, false, "a new item with no subject")]
-    [InlineData("""{"subject":"Interface"}""", true, false, "a subject of one word")]
-    [InlineData("""{"subject":"Desktop  Removal"}""", true, true, "a subject of two words, spaced loosely")]
+    [InlineData("""{"subject":"Interface"}""", true, true, "a subject of one word")]
+    [InlineData("""{"subject":"  "}""", false, false, "a new item whose subject is only spaces")]
     [InlineData("""{"owner":"Owner"}""", true, true, "an item passed to the owner")]
     [InlineData("""{"priority":2}""", true, true, "a change to one field")]
     [InlineData("""{"status":"Finished"}""", true, false, "a status it does not know")]
@@ -300,6 +300,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True((item is not null) == saved, equivalenceClass + ": " + refusal);
         if (item is not null && existing)
             Assert.Equal(("q-1", "Kept", "its words"), (item.ItemId, item.Title, item.Description));
+    }
+
+    // A subject is stored as resources are named, lowercase and hyphenated, so "Web Interface" and "web-interface" are one subject.
+    [Theory]
+    [InlineData("Web Interface", "web-interface", "two words in Proper Case")]
+    [InlineData("  Desktop  Removal ", "desktop-removal", "two words spaced loosely")]
+    [InlineData("gwu-doctorate", "gwu-doctorate", "already hyphenated")]
+    [InlineData("Eve Storage And Files", "eve-storage-and-files", "more than two words")]
+    public void ASubjectIsLowercaseAndHyphenated(string named, string stored, string equivalenceClass)
+    {
+        Assert.True(QueueTable.SubjectFor(named) == stored, equivalenceClass);
     }
 
     // A journal entry is written by position, so its append projects Journal's columns exactly, by name and in order.

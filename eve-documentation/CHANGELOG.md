@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.1002 · Queue subjects as resources are named, items dropped into a parent, side-bar children moved
+
+From the owner's review: "two words is nice guidance, but i don't want to be constrained... i'd rather have all lowercase and the way you did resources... e.g. gwu-doctorate". set_queue_item now stores a subject lowercase and hyphenated, any number of words, and no longer refuses one that is not two words; get_queue_items reads an older "Web Interface" as web-interface and filters the same way, so old and new rows share a box. On the web Queue the subject boxes lose their counts; an item dropped on the left of another goes before it, dropped on its right end becomes its last child, and dropped on a subject's heading moves to that subject; either way it takes the target's subject. A page's children in the side bar now drag by their own grip, shown on hover, and keep their order. Tests 3,132 to 3,136: one row of set_queue_item's theory now saves a one-word subject, one row tests a blank subject, and a new theory of four rows covers how a subject is written.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 60 lines more, tests 3,132 to 3,136.
+
 ### 2026-12-12 · Build 1.2026.1212.955 · The side bar's gaps even, the Queue's details pane shown at once
 
 At the owner's word, "let's make the gap on the right of the navigation the same as the gap on the left": the side bar now has 28 pixels on each side of its text. The Queue's details pane shows as soon as the page opens, so it is there even when get_queue_items fails, as it did once while Deploy All was publishing. Not run here; tests unchanged at 3,132.

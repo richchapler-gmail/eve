@@ -394,6 +394,7 @@ public static class WebInterface
   .comment { border: 1px solid var(--panel-line); border-radius: 6px; padding: 6px 8px; margin: 4px 0; color: var(--panel-ink); }
   .comment.approved { border-color: rgba(27, 127, 75, .55); background: rgba(27, 127, 75, .05); }
   .comment-head .when { color: var(--panel-quiet); } .comment-text { white-space: pre-wrap; user-select: text; margin-top: 2px; }
+  .queue-list .pill.over-into { box-shadow: inset -6px 0 0 #2f6fb4; } .queue-list .subject-head.over { outline: 2px solid #2f6fb4; }
   .comment-box { font: inherit; font-size: 12px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 4px 6px; }
   .std.approve { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
   /* The side bar is always arrangeable: each item's faint grip drags it, a page's children sit indented under it and move with it. */
@@ -401,7 +402,8 @@ public static class WebInterface
   .nav-section { min-height: 6px; }
   .nav-item { position: relative; } .nav-item.dragging { opacity: .5; }
   .nav-item .grip { position: absolute; left: -12px; top: 5px; font-size: 9px; color: var(--ink-quiet); opacity: .35; cursor: move; user-select: none; }
-  .nav-item:hover .grip { opacity: .8; }
+  .nav-item:hover > .grip { opacity: .8; }
+  .nav-child { position: relative; } .nav-child .grip { left: 8px; top: 4px; opacity: 0; } .nav-child:hover .grip { opacity: .8; } .nav-child.dragging { opacity: .5; }
   nav a.child { padding: 3px 10px 3px 22px; font-size: 12px; }
   nav [contenteditable="true"] { outline: 1px dashed rgba(255, 255, 255, .35); border-radius: 3px; }
   /* Configure as the desktop drew it: Packing's blue box of six callouts, and Instructions' add box over a card per instruction. */
@@ -2159,8 +2161,10 @@ const queueOwnerName = owner => owner === "Eve" ? "Eve" : owner === queueYou || 
 const queueWho = savedBy => !savedBy || savedBy.toLowerCase() === "eve" ? "Eve" : savedBy === queueYou ? queueMe() : savedBy;
 let queueState = "todo";
 
-const NO_SUBJECT = "No Subject";
-const queueSubjectOf = item => item.subject || NO_SUBJECT;
+// A subject reads as resources are named, lowercase and hyphenated, so an older "Web Interface" and a newer "web-interface" are one box.
+const NO_SUBJECT = "no-subject";
+const queueSubjectName = text => (text || "").toLowerCase().split(/[\s_-]+/).filter(Boolean).join("-");
+const queueSubjectOf = item => queueSubjectName(item.subject) || NO_SUBJECT;
 const queueStored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch (error) { return fallback; } };
 const queueStore = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) { /* kept for this visit */ } };
 
@@ -2203,7 +2207,7 @@ function drawQueue() {
         item.savedAt ? badge(new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""].join("");
       return `<div class="queue-row${depth === 0 ? " top" : ""}" style="margin-left:${depth * 22}px; padding-left:${depth ? 8 : 0}px"><span class="pill${parents.has(item.itemId) ? " parent" : ""}${pending ? " pending" : ""}${item.itemId === queueOpen ? " chosen" : ""}" draggable="true" data-id="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${badges}</span></div>`;
     }).join("") : "";
-    return `<div class="subject-box"><div class="subject-head" data-subject="${escapeText(subject)}"><span class="chevron">${open ? "▾" : "▸"}</span>${escapeText(subject)}<span class="count">${items.length}</span></div>${open ? `<div class="subject-body">${rows}</div>` : ""}</div>`;
+    return `<div class="subject-box"><div class="subject-head" data-subject="${escapeText(subject)}"><span class="chevron">${open ? "▾" : "▸"}</span>${escapeText(subject)}</div>${open ? `<div class="subject-body">${rows}</div>` : ""}</div>`;
   }).join("") || "Nothing open.";
   $("queueRows").querySelectorAll(".subject-head").forEach(head => head.onclick = () => {
     const now = new Set(queueStored("maas.queue.collapsed", []));
@@ -2215,9 +2219,15 @@ function drawQueue() {
     pill.onclick = () => openQueueDetail(pill.dataset.id);
     pill.ondragstart = event => event.dataTransfer.setData("text/plain", pill.dataset.id);
     pill.ondragend = () => $("queueRows").querySelectorAll(".over").forEach(each => each.classList.remove("over"));
-    pill.ondragover = event => { event.preventDefault(); pill.classList.add("over"); };
-    pill.ondragleave = () => pill.classList.remove("over");
-    pill.ondrop = event => { event.preventDefault(); pill.classList.remove("over"); dropQueueItem(event.dataTransfer.getData("text/plain"), pill.dataset.id); };
+    const into = event => event.offsetX > pill.clientWidth * .6;
+    pill.ondragover = event => { event.preventDefault(); pill.classList.toggle("over", !into(event)); pill.classList.toggle("over-into", into(event)); };
+    pill.ondragleave = () => pill.classList.remove("over", "over-into");
+    pill.ondrop = event => { event.preventDefault(); pill.classList.remove("over", "over-into"); dropQueueItem(event.dataTransfer.getData("text/plain"), pill.dataset.id, into(event)); };
+  });
+  $("queueRows").querySelectorAll(".subject-head").forEach(head => {
+    head.ondragover = event => { event.preventDefault(); head.classList.add("over"); };
+    head.ondragleave = () => head.classList.remove("over");
+    head.ondrop = event => { event.preventDefault(); head.classList.remove("over"); dropQueueOnSubject(event.dataTransfer.getData("text/plain"), head.dataset.subject); };
   });
 }
 
@@ -2241,7 +2251,7 @@ async function openQueueDetail(itemId) {
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
   $("queueDetail").innerHTML = `<div class="detail-head"><span class="detail-title">${escapeText(item.title)}</span><button class="std small" id="queueDetailClose" title="Close the details"><span class="mdl">&#xE711;</span></button></div>`
     + field("Title", `<input id="queueTitle" value="${escapeText(item.title)}">`)
-    + field("Subject", `<input id="queueSubject" value="${escapeText(item.subject || "")}" placeholder="Two words, such as Web Interface">`)
+    + field("Subject", `<input id="queueSubject" value="${escapeText(item.subject || "")}" placeholder="Lowercase and hyphenated, such as web-interface">`)
     + field("Owner", `<select id="queueOwner"><option value="Eve"${item.owner === "Eve" ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${item.owner !== "Eve" ? " selected" : ""}>${escapeText(queueMe())}</option></select>`)
     + field("Status", `<select id="queueStatusPick">${["Open", "Waiting", "Done", "Dropped"].map(status => `<option${status === item.status ? " selected" : ""}>${status}</option>`).join("")}</select>`)
     + field("Waiting On", `<input id="queueWaitingOn" value="${escapeText(item.waitingOn || "")}" placeholder="Why it waits and on whom">`)
@@ -2273,20 +2283,41 @@ async function openQueueDetail(itemId) {
   } catch (error) { $("queueHistory").textContent = "get_queue_items failed: " + error.message; }
 }
 
-// An item dropped on another takes the position just before it, under the same parent, so only the moved item gets a new row.
-function dropQueueItem(movedId, targetId) {
+// An item dropped on the left of another takes the position just before it, under the same parent; dropped on its right end it becomes the
+// last of that one's children. Either way it takes the target's subject, and only the moved item gets a new row.
+function dropQueueItem(movedId, targetId, into) {
   if (!movedId || movedId === targetId) return;
   const ids = new Set(queueAll.map(item => item.itemId));
   const parentOf = item => item.parentId && ids.has(item.parentId) ? item.parentId : "";
   const target = queueAll.find(item => item.itemId === targetId);
-  for (let parent = parentOf(target); parent; parent = parentOf(queueAll.find(item => item.itemId === parent)))
-    if (parent === movedId) return;
-  const siblings = queueAll.filter(item => parentOf(item) === parentOf(target) && item.itemId !== movedId).sort((a, b) => a.priority - b.priority);
-  const index = siblings.indexOf(target);
-  const before = index > 0 ? siblings[index - 1].priority : target.priority - 1;
-  const change = { itemId: movedId, priority: (before + target.priority) / 2 };
   const moved = queueAll.find(item => item.itemId === movedId);
-  if (parentOf(moved) !== parentOf(target)) change.parentId = parentOf(target);
+  if (!target || !moved) return;
+  for (let parent = into ? targetId : parentOf(target); parent; parent = parentOf(queueAll.find(item => item.itemId === parent)))
+    if (parent === movedId) return;
+  const change = { itemId: movedId };
+  const newParent = into ? targetId : parentOf(target);
+  if (into) {
+    const children = queueAll.filter(item => parentOf(item) === targetId && item.itemId !== movedId);
+    change.priority = children.reduce((highest, item) => Math.max(highest, item.priority), target.priority) + 1;
+  } else {
+    const siblings = queueAll.filter(item => parentOf(item) === parentOf(target) && item.itemId !== movedId).sort((a, b) => a.priority - b.priority);
+    const index = siblings.indexOf(target);
+    const before = index > 0 ? siblings[index - 1].priority : target.priority - 1;
+    change.priority = (before + target.priority) / 2;
+  }
+  if (parentOf(moved) !== newParent) change.parentId = newParent;
+  if (queueSubjectOf(moved) !== queueSubjectOf(target)) change.subject = target.subject;
+  saveQueueItem(change);
+}
+
+// An item dropped on a subject's heading moves to that subject, at its top level and last.
+function dropQueueOnSubject(movedId, subject) {
+  const moved = queueAll.find(item => item.itemId === movedId);
+  if (!moved || subject === NO_SUBJECT) return;
+  const last = queueAll.reduce((highest, item) => Math.max(highest, item.priority), 0);
+  const change = { itemId: movedId, priority: last + 1 };
+  if (moved.parentId) change.parentId = "";
+  if (queueSubjectOf(moved) !== subject) change.subject = subject;
   saveQueueItem(change);
 }
 
@@ -2339,7 +2370,7 @@ function addQueueItem() {
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
   $("queueDetail").innerHTML = `<div class="detail-head" id="queueNew"><span class="detail-title">New Item</span><button class="std small" id="queueDetailClose" title="Close without adding"><span class="mdl">&#xE711;</span></button></div>`
     + field("Title", `<input id="queueTitle" placeholder="What the item is">`)
-    + field("Subject", `<input id="queueSubject" value="${escapeText(chosen && chosen !== NO_SUBJECT ? chosen : "")}" placeholder="Two words, such as Web Interface">`)
+    + field("Subject", `<input id="queueSubject" value="${escapeText(chosen && chosen !== NO_SUBJECT ? chosen : "")}" placeholder="Lowercase and hyphenated, such as web-interface">`)
     + field("Owner", `<select id="queueOwner"><option value="Eve"${actingEve() ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${actingEve() ? "" : " selected"}>${escapeText(queueMe())}</option></select>`)
     + field("Description", `<textarea id="queueDescription" rows="5"></textarea>`)
     + `<div class="detail-buttons"><button class="std accent" id="queueSave"><span class="mdl">&#xE710;</span>Add</button><span class="dim" id="queueDetailStatus"></span></div>`;
@@ -2390,9 +2421,14 @@ function drawNav(current) {
   $("settingsCog").classList.toggle("current", current.id === "settings");
   const arrangement = navArrangement();
   const place = navPlace();
-  const children = page => (page.children || []).map(([id, name], index) => {
+  const childOrder = page => {
+    const kept = (arrangement.children || {})[page.id] || [];
+    const known = (page.children || []).map(([id]) => id);
+    return kept.filter(id => known.includes(id)).concat(known.filter(id => !kept.includes(id))).map(id => page.children.find(([each]) => each === id));
+  };
+  const children = page => childOrder(page).map(([id, name], index) => {
     const on = page.id === current.id && (place.child === id || (!place.child && index === 0));
-    return `<a href="#${page.id}/${id}" class="child${on ? " current" : ""}" draggable="false">${escapeText(name)}</a>`;
+    return `<div class="nav-child" data-child="${id}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><a href="#${page.id}/${id}" class="child${on ? " current" : ""}" draggable="false">${escapeText(name)}</a></div>`;
   }).join("");
   const item = (id, top) => {
     const page = PAGES.find(each => each.id === id);
@@ -2404,7 +2440,11 @@ function drawNav(current) {
       + `<div class="nav-section" data-section="${index}">${section.items.map(id => item(id, section.name === "")).join("")}</div>`).join("")
     + `<div class="nav-tools"><button class="link" id="navAddGroup">+ Group</button><button class="link" id="navReset">Reset</button></div>`;
   const collect = () => {
-    const next = { sections: [], names: arrangement.names };
+    const next = { sections: [], names: arrangement.names, children: {} };
+    $("nav").querySelectorAll(".nav-item").forEach(element => {
+      const kids = [...element.querySelectorAll(".nav-child")].map(child => child.dataset.child);
+      if (kids.length) next.children[element.dataset.page] = kids;
+    });
     $("nav").querySelectorAll(".nav-section").forEach(sectionElement => {
       const index = Number(sectionElement.dataset.section);
       const head = $("nav").querySelector(`.group[data-section="${index}"]`);
@@ -2425,13 +2465,19 @@ function drawNav(current) {
   });
   $("nav").querySelectorAll(".group").forEach(head => head.ondblclick = () => rename(head, () => { saveNavArrangement(collect()); drawNav(current); }));
   let dragged = null;
-  $("nav").querySelectorAll(".nav-item").forEach(element => {
+  $("nav").querySelectorAll(".nav-child").forEach(element => {
     const grip = element.querySelector(".grip");
+    grip.ondragstart = event => { event.stopPropagation(); dragged = element; element.classList.add("dragging"); event.dataTransfer.setDragImage(element, 0, 0); };
+    grip.ondragend = () => { element.classList.remove("dragging"); dragged = null; saveNavArrangement(collect()); drawNav(current); };
+    element.ondragover = event => { event.preventDefault(); event.stopPropagation(); if (dragged && dragged !== element && dragged.classList.contains("nav-child") && dragged.parentNode === element.parentNode) element.parentNode.insertBefore(dragged, element); };
+  });
+  $("nav").querySelectorAll(".nav-item").forEach(element => {
+    const grip = element.querySelector(":scope > .grip");
     grip.ondragstart = event => { dragged = element; element.classList.add("dragging"); event.dataTransfer.setDragImage(element, 0, 0); };
     grip.ondragend = () => { element.classList.remove("dragging"); dragged = null; saveNavArrangement(collect()); drawNav(current); };
-    element.ondragover = event => { event.preventDefault(); if (dragged && dragged !== element) element.parentNode.insertBefore(dragged, element); };
+    element.ondragover = event => { event.preventDefault(); if (dragged && dragged !== element && dragged.classList.contains("nav-item")) element.parentNode.insertBefore(dragged, element); };
   });
-  $("nav").querySelectorAll(".nav-section").forEach(section => section.ondragover = event => { event.preventDefault(); if (dragged && !section.contains(dragged)) section.appendChild(dragged); });
+  $("nav").querySelectorAll(".nav-section").forEach(section => section.ondragover = event => { event.preventDefault(); if (dragged && dragged.classList.contains("nav-item") && !section.contains(dragged)) section.appendChild(dragged); });
   $("navAddGroup").onclick = () => { const next = collect(); next.sections.push({ name: "New Group", items: [] }); saveNavArrangement(next); drawNav(current); };
   $("navReset").onclick = () => { try { localStorage.removeItem("maas.nav"); } catch (error) { /* nothing kept */ } drawNav(current); };
 }
