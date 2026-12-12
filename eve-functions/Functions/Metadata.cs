@@ -24,7 +24,7 @@ public sealed class Metadata
         var sources = withSources ? _query(LexiconWords.SourcesQuery, cancellationToken) : null;
         var answer = LexiconWords.Answer(await words.ConfigureAwait(false), edges, page);
         if (sources is not null)
-            answer["sources"] = LexiconWords.Sources(await sources.ConfigureAwait(false));
+            answer["sources"] = LexiconWords.SourceCounts(await sources.ConfigureAwait(false));
         return answer;
     }
 

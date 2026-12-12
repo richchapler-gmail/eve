@@ -242,7 +242,7 @@ public static class LexiconWords
     public static readonly string SourcesQuery = CachedADay + LexiconTagging.CountsQuery;
 
     // Each lexicon's rows by part as Words names a part, a tag no part names counted as other, the lexicons in their own order.
-    public static System.Text.Json.Nodes.JsonArray Sources(IReadOnlyList<KustoRow> rows)
+    public static System.Text.Json.Nodes.JsonArray SourceCounts(IReadOnlyList<KustoRow> rows)
     {
         string Label(string tag) => WordTypes.All.FirstOrDefault(type => type.Value.Split(',').Contains(tag)).Label ?? "other";
         var counts = LexiconTagging.ReadCounts(rows);
