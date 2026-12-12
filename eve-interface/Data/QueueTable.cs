@@ -83,7 +83,7 @@ public static class QueueTable
         string? status = Field("status")?.Trim();
         if (status is not null && !Statuses.Contains(status, StringComparer.Ordinal))
             return (null, $"Not saved: status is one of {string.Join(", ", Statuses)}.");
-        string? owner = Field("owner")?.Trim() is { Length: > 0 } named ? OwnerFor(named, savedBy) : null;
+        string? owner = Field("owner")?.Trim() is { Length: > 0 } ownerNamed ? OwnerFor(ownerNamed, savedBy) : null;
         if (owner is not null && !Owners.Contains(owner, StringComparer.Ordinal) && owner != savedBy && owner != latest?.Owner)
             return (null, $"Not saved: owner is Eve, or the person asking, named as Owner or by their sign-in.");
         string comment = Field("comment")?.Trim() ?? "";
