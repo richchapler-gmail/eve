@@ -498,6 +498,7 @@ public static class WebInterface
       <div class="toolbar">
         <button id="queueAdd" class="quiet"><span class="mdl">&#xE710;</span> Add</button>
         <span class="status" id="queueStatus"></span>
+        <select id="queueOwnerFilter" class="filter" title="Owner"></select>
         <select id="queueSubjectFilter" class="filter" title="Subject"></select>
       </div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
@@ -1076,8 +1077,8 @@ const GROUPS = ["Prepare", "Test", "Manage"];
 const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
   { group: "", name: "Memory", id: "memory", load: loadOperational },
+  { group: "", name: "Queue", id: "queue", load: loadQueue },
   { group: "Manage", name: "Cost", id: "cost", load: loadCost },
-  { group: "Manage", name: "Queue", id: "queue", load: loadQueue },
   { group: "Header", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Logs", id: "logs", load: loadLogs },
   { group: "Prepare", name: "Metadata", id: "metadata", load: loadMetadata },
@@ -2148,16 +2149,21 @@ async function loadDashboard() {
 // collapses; an item pressed opens in the details pane at the right, whose width is dragged by the bar between them, its fields saved and its
 // history read there; dragged onto another, an item takes that one's position and parent; a child sits under its parent, indented.
 let queueAll = [], queueDone = [], queueItems = [], queueOpen = null, queueYou = "", queueOwnerTab = null;
-// A tab per owner, each emptying their own: the person signed in, named as their sign-in, then Eve, then everything.
+// The Queue as a protocol's own page: a tab per state, To Do, Pending and Done, and whose queue at the bar, the person signed in named as their
+// sign-in, Eve or everyone, so each empties their own.
 const queueMe = () => (tokenClaims().email || tokenClaims().name || "Me").split("@")[0];
 const queueOwnerName = owner => owner === "Eve" ? "Eve" : owner === queueYou || owner === "Owner" ? queueMe() : owner;
 const queueWho = savedBy => !savedBy || savedBy.toLowerCase() === "eve" ? "Eve" : savedBy === queueYou ? queueMe() : savedBy;
+const QUEUE_STATES = [["todo", "To Do"], ["pending", "Pending"], ["done", "Done"]];
+let queueState = "todo";
 
 function drawQueueTabs() {
-  const tabs = [[queueYou || "Owner", queueMe()], ["Eve", "Eve"], ["", "All"], ["Done", "Done"]];
-  if (queueOwnerTab === null) queueOwnerTab = tabs[0][0];
-  $("queueTabs").innerHTML = tabs.map(([value, label]) => `<button class="${value === queueOwnerTab ? "current" : ""}" data-owner="${escapeText(value)}">${escapeText(label)}</button>`).join("");
-  $("queueTabs").querySelectorAll("button").forEach(button => button.onclick = () => { queueOwnerTab = button.dataset.owner; drawQueueTabs(); showQueueFiltered(); });
+  $("queueTabs").innerHTML = QUEUE_STATES.map(([value, label]) => `<button class="${value === queueState ? "current" : ""}" data-state="${value}">${label}</button>`).join("");
+  $("queueTabs").querySelectorAll("button").forEach(button => button.onclick = () => { queueState = button.dataset.state; drawQueueTabs(); showQueueFiltered(); });
+  const chosen = queueOwnerTab ?? (queueYou || "Owner");
+  $("queueOwnerFilter").innerHTML = [[queueYou || "Owner", queueMe()], ["Eve", "Eve"], ["", "Everyone"]].map(([value, label]) => `<option value="${escapeText(value)}">${escapeText(label)}</option>`).join("");
+  $("queueOwnerFilter").value = chosen;
+  queueOwnerTab = $("queueOwnerFilter").value;
 }
 const NO_SUBJECT = "No Subject";
 const queueSubjectOf = item => item.subject || NO_SUBJECT;
@@ -2300,10 +2306,10 @@ async function saveQueueItem(change, fromDetail) {
 
 function showQueueFiltered() {
   const subject = $("queueSubjectFilter").value;
-  // Done holds what either of us finished or dropped, newest first, so the emptied queues can be read back.
-  const pool = queueOwnerTab === "Done" ? queueDone : queueAll;
+  // To Do is what is open, Pending what waits, Done what was finished or dropped, newest first, so the emptied queue can be read back.
+  const pool = queueState === "done" ? queueDone : queueAll.filter(item => queueState === "pending" ? item.status === "Waiting" : item.status !== "Waiting");
   queueItems = pool.filter(item => (!subject || queueSubjectOf(item) === subject)
-    && (!queueOwnerTab || queueOwnerTab === "Done" || (queueOwnerTab === "Eve" ? item.owner === "Eve" : item.owner !== "Eve")));
+    && (!queueOwnerTab || (queueOwnerTab === "Eve" ? item.owner === "Eve" : item.owner !== "Eve")));
   drawQueue();
 }
 
@@ -2331,7 +2337,7 @@ async function addQueueItem() {
   const chosen = $("queueSubjectFilter").value;
   const subject = chosen && chosen !== NO_SUBJECT ? chosen : prompt("Its subject, in two words?");
   if (!subject || !subject.trim()) return;
-  await saveQueueItem({ title: title.trim(), subject: subject.trim(), owner: queueOwnerTab && queueOwnerTab !== "Done" ? queueOwnerTab : "Eve", priority: last + 1 });
+  await saveQueueItem({ title: title.trim(), subject: subject.trim(), owner: queueOwnerTab || "Eve", priority: last + 1 });
 }
 
 // The bar between the list and the details pane, dragged to make the pane wider or narrower; the width is kept in this browser.
@@ -2486,6 +2492,7 @@ $("buildLink").onclick = () => { showWhatsNew($("whatsNewList")); $("whatsNewPop
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 $("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));
 $("queueSubjectFilter").onchange = showQueueFiltered;
+$("queueOwnerFilter").onchange = () => { queueOwnerTab = $("queueOwnerFilter").value; showQueueFiltered(); };
 $("queueSplitter").onmousedown = dragQueueSplitter;
 $("queueAdd").onclick = addQueueItem;
 $("copy").onclick = copyCost;
