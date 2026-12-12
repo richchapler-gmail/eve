@@ -122,6 +122,9 @@ public static class WebInterface
   .item-title { font-size: 13px; font-weight: 700; margin-top: 10px; }
   .item-title:first-child { margin-top: 0; }
   .item-date { font-size: 12px; color: var(--panel-quiet); }
+  .release { cursor: copy; border-radius: 6px; padding: 2px 4px; margin: 0 -4px; }
+  .release:hover { background: #f1f3f6; }
+  .release .copied { font-size: 11px; font-weight: 400; color: #2e7d32; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: 11px; }
   /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
   .chart { flex: 1; min-height: 0; position: relative; }
@@ -691,12 +694,25 @@ const PAGES = [
 // What's New, the releases of the build that deployed this page, newest first, each under its build and when it was made.
 const WHATS_NEW = __WHATSNEW__;
 
+// A release pressed is copied whole, its build, when and changes, so it can be pasted into a chat.
+const releaseText = release => `Build ${release.build}, ${release.when}\n${release.changes.map(change => "- " + change.replace(/^• /, "")).join("\n")}`;
+
 function whatsNewHtml() {
   return WHATS_NEW.length === 0 ? "<div class=\"item-date\">Nothing listed for this build.</div>"
-    : WHATS_NEW.map(release => `<div class="item-title">Build ${escapeText(release.build)}</div><div class="item-date">${escapeText(release.when)}</div><ul class="item-bullets">${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul>`).join("");
+    : WHATS_NEW.map((release, index) => `<div class="release" data-release="${index}" title="Press to copy"><div class="item-title">Build ${escapeText(release.build)} <span class="copied"></span></div><div class="item-date">${escapeText(release.when)}</div><ul class="item-bullets">${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul></div>`).join("");
 }
 
-function drawWhatsNew() { $("whatsNew").innerHTML = whatsNewHtml(); }
+function showWhatsNew(element) {
+  element.innerHTML = whatsNewHtml();
+  element.querySelectorAll(".release").forEach(block => block.onclick = async () => {
+    const mark = block.querySelector(".copied");
+    try { await navigator.clipboard.writeText(releaseText(WHATS_NEW[Number(block.dataset.release)])); mark.textContent = "Copied"; }
+    catch (error) { mark.textContent = "Could not copy"; }
+    setTimeout(() => { mark.textContent = ""; }, 1500);
+  });
+}
+
+function drawWhatsNew() { showWhatsNew($("whatsNew")); }
 
 // The web interface's one table, AG Grid Community: columns sorted and filtered from their headings, sized to its panel, in the one look;
 // every table of rows on the web draws through it.
@@ -1104,7 +1120,7 @@ $("wordsPart").onchange = () => { wordsPage = 0; loadWords(); };
 $("wordsLexicon").onchange = () => { wordsPage = 0; loadWords(); };
 $("locationsRefresh").onclick = loadLocations;
 $("exclusionsAdd").onclick = () => { const word = $("exclusionsWord").value.trim(); $("exclusionsWord").value = ""; setExclusions(word ? [word] : [], true); };
-$("buildLink").onclick = () => { $("whatsNewList").innerHTML = whatsNewHtml(); $("whatsNewPopover").hidden = false; };
+$("buildLink").onclick = () => { showWhatsNew($("whatsNewList")); $("whatsNewPopover").hidden = false; };
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 $("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));
 $("queueName").onchange = () => { queueOpen = null; loadQueue(); };

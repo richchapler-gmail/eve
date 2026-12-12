@@ -1221,7 +1221,8 @@ public sealed class CostMoneyTests
         => Assert.True(CostAnswer.Range(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject()) == range, equivalenceClass);
 
     // get_cost answers what the web interface's Cost page shows: each vendor's total and the last day it reported, who was paid this month
-    // by name, and the month by vendor, then part.
+    // at one grain, each Anthropic model as the table names it and each Azure resource, never a vendor beside its parts, and the month by
+    // vendor, then part.
     [Fact]
     public void GetCostAnswersEachVendorWhoWasPaidAndTheMonthByVendorAndPart()
     {
@@ -1235,7 +1236,8 @@ public sealed class CostMoneyTests
 
         Assert.Equal("2026-12-10", answer["vendors"]!["anthropic"]!["reportedThrough"]!.GetValue<string>());
         Assert.Equal("2026-12-09", answer["vendors"]!["azure"]!["reportedThrough"]!.GetValue<string>());
-        Assert.Equal(new[] { "Anthropic", "exampledataexplorer" }, answer["paid"]!.AsArray().Select(part => part!["name"]!.GetValue<string>()));
+        Assert.Equal(new[] { answer["tree"]![0]!["children"]![0]!["name"]!.GetValue<string>(), "exampledataexplorer" }, answer["paid"]!.AsArray().Select(part => part!["name"]!.GetValue<string>()));
+        Assert.DoesNotContain(answer["paid"]!.AsArray(), part => part!["name"]!.GetValue<string>() == "Anthropic");
         Assert.Equal(new[] { "Anthropic", "Azure" }, answer["tree"]!.AsArray().Select(node => node!["name"]!.GetValue<string>()));
         Assert.Equal("exampledataexplorer", answer["tree"]![1]!["children"]![0]!["name"]!.GetValue<string>());
     }
