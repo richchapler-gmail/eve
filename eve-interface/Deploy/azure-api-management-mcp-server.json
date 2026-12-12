@@ -92,7 +92,11 @@
     "getInstructionsName": "get_instructions",
     "setInstructionName": "set_instruction",
     "getEnrichSettingsName": "get_enrich_settings",
-    "setEnrichSettingsName": "set_enrich_settings"
+    "setEnrichSettingsName": "set_enrich_settings",
+    "benchmarksSchemaName": "benchmarksRequest",
+    "listBenchmarksName": "list_benchmarks",
+    "getQuestionsName": "get_questions",
+    "getQuestionSetsName": "get_question_sets"
   },
   "resources": [
     {
@@ -2170,6 +2174,196 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/schemas",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('benchmarksSchemaName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setEnrichSettingsName'))]"
+      ],
+      "properties": {
+        "contentType": "application/vnd.oai.openapi.components+json",
+        "document": {
+          "components": {
+            "schemas": {
+              "ListBenchmarksRequest": {
+                "type": "object",
+                "properties": {}
+              },
+              "GetQuestionsRequest": {
+                "type": "object",
+                "required": [
+                  "flavor"
+                ],
+                "properties": {
+                  "flavor": {
+                    "type": "string",
+                    "description": "The set, by one of list_benchmarks' ids."
+                  },
+                  "type": {
+                    "type": "string",
+                    "description": "Only questions of this type, or abstention."
+                  },
+                  "search": {
+                    "type": "string",
+                    "description": "Only questions whose words, answer or id hold this."
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Which page of 50, from 0."
+                  }
+                }
+              },
+              "GetQuestionSetsRequest": {
+                "type": "object",
+                "required": [
+                  "flavor"
+                ],
+                "properties": {
+                  "flavor": {
+                    "type": "string",
+                    "description": "The set, by one of list_benchmarks' ids."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('listBenchmarksName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('benchmarksSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('setEnrichSettingsName'))]"
+      ],
+      "properties": {
+        "displayName": "list_benchmarks",
+        "description": "Each benchmark set and how much of it is loaded and staged.",
+        "method": "POST",
+        "urlTemplate": "/list_benchmarks/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('benchmarksSchemaName')]",
+              "typeName": "ListBenchmarksRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getQuestionsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('benchmarksSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('listBenchmarksName'))]"
+      ],
+      "properties": {
+        "displayName": "get_questions",
+        "description": "A page of a benchmark set's questions.",
+        "method": "POST",
+        "urlTemplate": "/get_questions/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('benchmarksSchemaName')]",
+              "typeName": "GetQuestionsRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getQuestionSetsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('benchmarksSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getQuestionsName'))]"
+      ],
+      "properties": {
+        "displayName": "get_question_sets",
+        "description": "How a set's questions are dealt into question sets.",
+        "method": "POST",
+        "urlTemplate": "/get_question_sets/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('benchmarksSchemaName')]",
+              "typeName": "GetQuestionSetsRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('listBenchmarksName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setEnrichSettingsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('listBenchmarksName'))]"
+      ],
+      "properties": {
+        "displayName": "list_benchmarks",
+        "description": "Each benchmark set Eve is evaluated on: what it is, how many questions its publication holds, how many are loaded and from which revision, and how many are staged ready for an evaluation. Only an admin may call it. Call it when the person asks which benchmarks are loaded or staged.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('listBenchmarksName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getQuestionsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('listBenchmarksName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getQuestionsName'))]"
+      ],
+      "properties": {
+        "displayName": "get_questions",
+        "description": "A page of fifty of a benchmark set's questions, narrowed by type and search, each with its expected answer, its date, how many turns it reads, and whether it stands contested and why. Only an admin may call it. Call it when the person asks what a set's questions are or looks for one.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getQuestionsName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getQuestionSetsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getQuestionsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getQuestionSetsName'))]"
+      ],
+      "properties": {
+        "displayName": "get_question_sets",
+        "description": "How a benchmark set's questions are dealt into the question sets at the latest version: each stratum, how many the benchmark holds, its share and how many each set takes. Only an admin may call it. Call it when the person asks how the question sets are made up.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getQuestionSetsName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
@@ -2198,7 +2392,10 @@
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getInstructionsName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setInstructionName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getEnrichSettingsName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setEnrichSettingsName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('setEnrichSettingsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('listBenchmarksName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getQuestionsName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getQuestionSetsName'))]"
       ],
       "properties": {
         "format": "rawxml",

@@ -644,6 +644,7 @@
     <Compile Include="..\eve-interface\Data\LoCoMoAudit.cs" Link="Testing\LoCoMoAudit.cs" />
     <Compile Include="..\eve-interface\Data\QuestionList.cs" Link="Testing\QuestionList.cs" />
     <Compile Include="..\eve-interface\Data\LongMemEvalQuestionSets.cs" Link="Testing\LongMemEvalQuestionSets.cs" />
+    <Compile Include="..\eve-interface\Data\BenchmarkAnswer.cs" Link="Testing\BenchmarkAnswer.cs" />
     <Compile Include="..\eve-interface\Data\LongMemEvalLocalFile.cs" Link="Testing\LongMemEvalLocalFile.cs" />
     <Compile Include="..\eve-interface\Data\LongMemEvalHistory.cs" Link="Testing\LongMemEvalHistory.cs" />
     <Compile Include="..\eve-interface\Data\KeptHistory.cs" Link="Testing\KeptHistory.cs" />

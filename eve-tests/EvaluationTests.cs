@@ -1,3 +1,4 @@
+using System.Linq;
 ﻿using System.Threading.Tasks;
 using System.Threading;
 using System.Collections.Generic;
@@ -605,6 +606,27 @@ public sealed class EvaluationTests
         Assert.False(standings["conv-47_q148"].Contested);
         Assert.Equal("asked on purpose", standings["conv-47_q148"].Because);
         Assert.True(standings["gpt4_e414231f"].Contested);
+    }
+
+    // get_questions searches a set's questions by their words, answer or id, pages them by fifty, names each type once, and says which
+    // stand contested and why; get_questions and get_question_sets take only a set list_benchmarks names.
+    [Fact]
+    public void GetQuestionsSearchesPagesAndSaysWhichAreContested()
+    {
+        LongMemEvalQuestion Question(string id, string type, string words) => new("oracle", id, type, false, words, "an answer", "2023/05/30", [], [], [], [], 4);
+        var questions = Enumerable.Range(0, 60).Select(index => Question($"q{index}", index % 2 == 0 ? "temporal-reasoning" : "multi-session", "where did I go")).Append(Question("q-dog", "single-session-user", "what is my dog's name")).ToList();
+        var standings = new Dictionary<string, ContestStanding> { ["q-dog"] = new("LongMemEval", "q-dog", true, "a tester", "two dogs are named", "Wu", DateTimeOffset.UnixEpoch) };
+
+        var everything = BenchmarkAnswer.Questions(questions, standings, new System.Text.Json.Nodes.JsonObject { ["page"] = 1 });
+        var dog = BenchmarkAnswer.Questions(questions, standings, new System.Text.Json.Nodes.JsonObject { ["search"] = "DOG" });
+
+        Assert.Equal(61, everything["total"]!.GetValue<int>());
+        Assert.Equal(11, everything["questions"]!.AsArray().Count);
+        Assert.Equal(2, everything["pages"]!.GetValue<int>());
+        Assert.Equal(3, everything["types"]!.AsArray().Count);
+        Assert.Equal("two dogs are named", dog["questions"]![0]!["contestedBecause"]!.GetValue<string>());
+        Assert.Null(BenchmarkAnswer.Flavor(new System.Text.Json.Nodes.JsonObject { ["flavor"] = "oracle\" | drop" }));
+        Assert.Equal("oracle", BenchmarkAnswer.Flavor(new System.Text.Json.Nodes.JsonObject { ["flavor"] = "oracle" }));
     }
 
     // What the Questions page says of a question's contest.
