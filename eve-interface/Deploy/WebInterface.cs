@@ -153,9 +153,20 @@ public static class WebInterface
   .queue-row .pill { max-width: 100%; white-space: normal; }
   .queue-row .pill.parent { font-weight: 600; background: #e7ecf3; font-size: 13px; }
   .queue-row:not(.top) .pill:not(.parent) { font-size: 11px; }
-  .queue-row .pill.waiting { border-style: dashed; }
-  .queue-edit { margin: 4px 0 6px 0; display: flex; flex-direction: column; gap: 4px; }
-  .queue-edit textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; font-size: 12px; }
+  /* What an item's state is shows as small boxes inside its pill, as a noun's parts do on the desktop; one waiting on another sits greyed under it. */
+  .pill .badge { display: inline-block; border: 1px solid var(--panel-line); background: #fff; border-radius: 4px; padding: 0 5px; font-size: 10px; font-weight: 400; color: var(--panel-quiet); line-height: 16px; }
+  .pill .badge.status { color: #8a5a00; border-color: #e7c873; background: #fff8e1; }
+  .pill.pending { opacity: .55; background: #eceff3; }
+  /* A dialog over the page, its text boxes and buttons in the page's own light look so every word reads. */
+  .dialog-back { position: fixed; inset: 0; background: rgba(10,20,35,.45); z-index: 20; display: flex; align-items: center; justify-content: center; }
+  .dialog-back[hidden] { display: none; }
+  .dialog { background: #fff; color: var(--panel-ink); border-radius: 10px; padding: 16px 18px; width: min(560px, 92vw); display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+  .dialog .panel-title { font-size: 15px; font-weight: 600; border-bottom: 1px solid var(--panel-line); padding-bottom: 6px; }
+  .dialog label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--panel-quiet); }
+  .dialog input, .dialog textarea, .dialog select { font: inherit; font-size: 13px; color: var(--panel-ink); background: #fff; border: 1px solid #d5dce5; border-radius: 5px; padding: 6px 8px; }
+  .dialog textarea { min-height: 90px; resize: vertical; }
+  .dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+  .dialog button.secondary { background: #fff; color: var(--panel-ink); border: 1px solid #d5dce5; }
   /* Locations expand to what they hold and collapse again, one indent a level. */
   .locations details { margin-left: 14px; }
   .locations > details { margin-left: 0; }
@@ -183,6 +194,14 @@ public static class WebInterface
 </head>
 <body>
 <header><div class="left"><button class="menu" id="navToggle" title="Show or hide the side bar">☰</button><div class="brand"><h1>MaaS</h1><div class="tagline">memory-as-a-service</div></div></div><div class="corner"><button class="link person" id="person">Sign In</button><div id="acting">nothing is captured until you sign in</div><button class="link build" id="buildLink">__BUILD__</button></div></header>
+<div id="queueDialogBack" class="dialog-back" hidden><div class="dialog" role="dialog" aria-label="Queue item">
+  <div class="panel-title" id="queueDialogTitle">Item</div>
+  <label>Title<input id="queueTitle"></label>
+  <label>Description<textarea id="queueDescription"></textarea></label>
+  <label>Status<select id="queueStatusPick"><option>Open</option><option>Waiting</option><option>Done</option><option>Dropped</option></select></label>
+  <label>Waiting On<input id="queueWaitingOn" placeholder="Why it waits and on whom"></label>
+  <div class="buttons"><button class="secondary" id="queueCancel">Cancel</button><button id="queueSave">Save</button></div>
+</div></div>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
 <main>
@@ -923,12 +942,19 @@ function drawQueueTabs() {
   $("queueTabs").querySelectorAll("button").forEach(button => button.onclick = () => { queueTab = button.dataset.tab; queueOpen = null; loadQueue(); });
 }
 
+// Where an item is drawn: under the first open item it waits on, else under its parent, else at the top.
+function queueParentOf(item, ids) {
+  const blocker = (item.waitsOn || []).find(id => ids.has(id));
+  if (blocker) return blocker;
+  return item.parentId && ids.has(item.parentId) ? item.parentId : "";
+}
+
 // The items in reading order: each item with no parent here, by position, then its children beneath it, by position, to any depth.
 function queueTree() {
   const ids = new Set(queueItems.map(item => item.itemId));
   const byPosition = (a, b) => a.priority - b.priority;
   const ordered = [];
-  const walk = (parentId, depth) => queueItems.filter(item => (item.parentId && ids.has(item.parentId) ? item.parentId : "") === parentId).sort(byPosition)
+  const walk = (parentId, depth) => queueItems.filter(item => queueParentOf(item, ids) === parentId).sort(byPosition)
     .forEach(item => { ordered.push({ item: item, depth: depth }); walk(item.itemId, depth + 1); });
   walk("", 0);
   return ordered;
@@ -936,26 +962,43 @@ function queueTree() {
 
 function drawQueue() {
   const tree = queueTree();
-  const titles = Object.fromEntries(queueItems.map(item => [item.itemId, item.title]));
-  const parents = new Set(queueItems.map(item => item.parentId).filter(Boolean));
+  const ids = new Set(queueItems.map(item => item.itemId));
+  const parents = new Set(queueItems.map(item => queueParentOf(item, ids)).filter(Boolean));
+  const badge = (text, kind, title) => `<span class="badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
   $("queueRows").innerHTML = tree.map(({ item, depth }) => {
-    const waits = (item.waitsOn || []).map(id => titles[id] || id);
-    const notes = [item.status !== "Open" ? item.status : "", item.waitingOn || "", waits.length ? "waits on " + waits.join(", ") : ""].filter(Boolean).join(" | ");
-    const pill = `<span class="pill${parents.has(item.itemId) ? " parent" : ""}${item.status === "Waiting" || waits.length ? " waiting" : ""}" draggable="true" data-id="${escapeText(item.itemId)}">`
-      + `${escapeText(item.title)}${notes ? ` <span class="quiet">${escapeText(notes)}</span>` : ""}</span>`;
-    const edit = queueOpen === item.itemId
-      ? `<div class="queue-edit"><textarea id="queueDescription">${escapeText(item.description || "")}</textarea><div><button class="quiet" id="queueSave">Save</button></div></div>` : "";
-    return `<div class="queue-row${depth === 0 ? " top" : ""}" style="margin-left:${depth * 22}px; padding-left:${depth ? 8 : 0}px">${pill}${edit}</div>`;
+    const pending = (item.waitsOn || []).some(id => ids.has(id));
+    const badges = [
+      item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "",
+      pending ? badge("Pending Dependency", "", "") : "",
+      item.savedAt ? badge(new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""
+    ].join("");
+    const pill = `<span class="pill${parents.has(item.itemId) ? " parent" : ""}${pending ? " pending" : ""}" draggable="true" data-id="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${badges}</span>`;
+    return `<div class="queue-row${depth === 0 ? " top" : ""}" style="margin-left:${depth * 22}px; padding-left:${depth ? 8 : 0}px">${pill}</div>`;
   }).join("") || `Nothing in ${escapeText(queueTab)}.`;
   $("queueRows").querySelectorAll(".pill[data-id]").forEach(pill => {
-    pill.onclick = () => { queueOpen = queueOpen === pill.dataset.id ? null : pill.dataset.id; drawQueue(); };
+    pill.onclick = () => openQueueDialog(pill.dataset.id);
     pill.ondragstart = event => event.dataTransfer.setData("text/plain", pill.dataset.id);
     pill.ondragover = event => { event.preventDefault(); pill.classList.add("over"); };
     pill.ondragleave = () => pill.classList.remove("over");
     pill.ondrop = event => { event.preventDefault(); pill.classList.remove("over"); dropQueueItem(event.dataTransfer.getData("text/plain"), pill.dataset.id); };
   });
-  if ($("queueSave")) $("queueSave").onclick = () => saveQueueItem({ itemId: queueOpen, description: $("queueDescription").value });
 }
+
+// An item pressed opens in a dialog: its title, description, status and what it waits on, each saved as one new row.
+function openQueueDialog(itemId) {
+  const item = queueItems.find(each => each.itemId === itemId);
+  if (!item) return;
+  queueOpen = itemId;
+  $("queueDialogTitle").textContent = item.title;
+  $("queueTitle").value = item.title || "";
+  $("queueDescription").value = item.description || "";
+  $("queueStatusPick").value = item.status || "Open";
+  $("queueWaitingOn").value = item.waitingOn || "";
+  $("queueDialogBack").hidden = false;
+  $("queueTitle").focus();
+}
+
+function closeQueueDialog() { $("queueDialogBack").hidden = true; queueOpen = null; }
 
 // An item dropped on another takes the position just before it, under the same parent, so only the moved item gets a new row.
 function dropQueueItem(movedId, targetId) {
@@ -1033,6 +1076,13 @@ window.addEventListener("hashchange", () => { if (sessionStorage.getItem("token"
 
 $("person").onclick = () => { if (sessionStorage.getItem("token")) $("personMenu").hidden = !$("personMenu").hidden; else signIn(); };
 $("signOut").onclick = signOut;
+$("queueCancel").onclick = closeQueueDialog;
+$("queueDialogBack").onclick = event => { if (event.target === $("queueDialogBack")) closeQueueDialog(); };
+$("queueSave").onclick = () => {
+  const change = { itemId: queueOpen, title: $("queueTitle").value.trim(), description: $("queueDescription").value, status: $("queueStatusPick").value, waitingOn: $("queueWaitingOn").value };
+  closeQueueDialog();
+  saveQueueItem(change);
+};
 try { if (localStorage.getItem("maas.nav") === "collapsed") $("nav").classList.add("collapsed"); } catch (error) { }
 $("navToggle").onclick = () => {
   const collapsed = $("nav").classList.toggle("collapsed");
