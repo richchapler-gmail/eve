@@ -254,6 +254,12 @@ public static class LexiconWords
         }).ToArray());
     }
 
+    // Only the parts Words offers, since a part is written into the query as it is given.
+    public static IReadOnlyList<string> ChosenTags(System.Text.Json.Nodes.JsonObject body)
+        => WordTypes.Tags((body["parts"] as System.Text.Json.Nodes.JsonArray ?? [])
+            .Select(item => item is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out string? text) ? text : null)
+            .OfType<string>().Where(part => WordTypes.All.Any(type => type.Value == part)).ToHashSet(StringComparer.Ordinal));
+
     // get_words' query from its arguments: the words searched, the column sorted by, the page, and the parts and lexicons chosen.
     public static (string Query, bool Edges, int Page) Ask(System.Text.Json.Nodes.JsonObject body)
     {
@@ -264,22 +270,29 @@ public static class LexiconWords
         var column = Enum.TryParse(Text("sort"), ignoreCase: true, out WordsColumn sorted) ? sorted : WordsColumn.Word;
         bool descending = body["descending"] is System.Text.Json.Nodes.JsonValue flag && flag.TryGetValue(out bool down) && down;
         int page = body["page"] is System.Text.Json.Nodes.JsonValue number && number.TryGetValue(out int given) ? Math.Max(given, 0) : 0;
-        // Only the parts Words offers, since a part is written into the query as it is given.
-        var tags = WordTypes.Tags(List("parts").Where(part => WordTypes.All.Any(type => type.Value == part)).ToHashSet(StringComparer.Ordinal));
+        var tags = ChosenTags(body);
         var lexicons = List("lexicons").Where(LexiconSources.Keys.Contains).ToArray();
         return (Query(Text("search"), column, descending, page, tags, lexicons), WordTypes.CountsEdges(tags), page);
     }
 
     // get_words' answer: a page of words, what each lexicon gives each, whether a turn made it part of the graph, and the total matched.
-    public static System.Text.Json.Nodes.JsonObject Answer(IReadOnlyList<KustoRow> rows, bool edges, int page)
+    // Each word also as the desktop's row showed it: its parts by name, each lexicon's parts by name or ✗, "3 of 4", what else the lexicons call it
+    // past the parts chosen, why, and whether the graph uses it.
+    public static System.Text.Json.Nodes.JsonObject Answer(IReadOnlyList<KustoRow> rows, bool edges, int page, IReadOnlyList<string>? chosenTags = null)
     {
         var (words, total) = Read(rows, edges);
+        static string Cell(string tags) => tags.Length > 0 ? string.Join(", ", WordSources.Split(tags).Select(QuestionWords.TagName).Distinct(StringComparer.Ordinal)) : "✗";
         return new System.Text.Json.Nodes.JsonObject
         {
             ["words"] = new System.Text.Json.Nodes.JsonArray(words.Select(word => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject
             {
                 ["word"] = word.Word, ["parts"] = word.Tag, ["treebank"] = word.Treebank, ["wordNet"] = word.WordNet,
                 ["wiktionary"] = word.Wiktionary, ["brown"] = word.Brown, ["lexicons"] = word.Lexicons, ["inGraph"] = word.Role,
+                ["tagName"] = QuestionWords.TagNames(WordSources.Split(word.Tag)),
+                ["role"] = string.Join(" · ", new[] { word.Role, WordTypes.Also(chosenTags ?? [], word) }.Where(part => part.Length > 0)),
+                ["why"] = word.Why.Length > 0 ? word.Why : $"{QuestionWords.TagNames(WordSources.Split(word.Tag))}, every part the lexicons give it",
+                ["used"] = word.Used, ["appearsIn"] = $"{word.Lexicons} of 4",
+                ["treebankNames"] = Cell(word.Treebank), ["wordNetNames"] = Cell(word.WordNet), ["wiktionaryNames"] = Cell(word.Wiktionary), ["brownNames"] = Cell(word.Brown),
             }).ToArray()),
             ["total"] = total,
             ["page"] = page,
