@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.1747 · Eve's desktop icon white on transparent
+
+At the owner's word, "can you make the icon for the desktop app white on transparent instead of blue?": every tile, the store logo, the splash screen and the window icon's nine sizes are now the robotic hand in white on a transparent ground, matching the mark at the foot of the web side bar. Tests unchanged.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.1519 · Eve's mark white across the foot of the side bar, children indented less, grips brighter
 
 At the owner's words, "for the icon in the navigation bar... bottom center... white on transparent so it stands out and as wide as the navigation bar. indents on child navigation should not be so big and the half waffles should be a little bit brighter by default and on roll-over". The side bar is now a column the height of the page, and Eve's mark sits white at its foot, as wide as the side bar. A page's children are indented 12 pixels instead of 22. The grips start brighter and turn white on hover, and a child's grip now shows faintly before hover. This goes on the open due-date branch, since Update follows the open branch. Not run here; the page's script passes a syntax check; tests 3,139.
