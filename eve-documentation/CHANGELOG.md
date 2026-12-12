@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.936 · The build under MaaS in the web header
+
+At the owner's word, "let's put build under MaaS... it looks good followed by memory-as-a-service". The header's left now reads MaaS and its tagline on one line with the build under them, still opening What's New when pressed; the right keeps the Settings cog and who is signed in. Not run here; tests unchanged at 3,132.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.644 · Queue at the top of the side bar, its tabs To Do, Pending and Done
 
 At the owner's words, "maybe Q should be a top level navigation item. And it's Q as a protocol... underneath that the children... to do, pending, those sorts of things". Queue leaves Manage for the top level, beside Dashboard and Memory, as Memory did. Its tabs are now its states. To Do holds what is open, Pending what waits, and Done what was finished or dropped, newest first. Whose queue moves to the bar as a filter beside Subject: the person signed in, named by their sign-in, then Eve, then Everyone. Not run here; tests unchanged at 3,132.

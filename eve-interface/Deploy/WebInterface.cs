@@ -89,7 +89,7 @@ public static class WebInterface
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
   header { height: var(--header); box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line); }
   header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 19px; line-height: 1; }
-  /* One tight line, as Azure's portal: the name and its tagline at the left; at the right the build, the Settings cog, then who is signed in over
+  /* One tight line, as Azure's portal: the name and its tagline at the left, the build under them; at the right the Settings cog, then who is signed in over
      whose memory the turn uses, the name pressed for Sign Out. */
   header .tagline { font-family: "Segoe Script", "Segoe UI", cursive; font-size: 11px; color: var(--ink-quiet); }
   main { height: calc(100% - var(--header)); box-sizing: border-box; padding: 14px 16px; }
@@ -97,7 +97,6 @@ public static class WebInterface
   .corner .who { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
   .corner button.person { font-size: 12px; color: #fff; }
   .corner #acting { font-size: 10px; }
-  .corner button.build { font-size: 11px; }
   .corner button.cog { font-size: 16px; color: #fff; padding: 4px; border-radius: 4px; }
   .corner button.cog:hover, .corner button.cog.current { background: rgba(255, 255, 255, .12); }
   .popover.menu { width: auto; padding: 8px 14px; }
@@ -107,7 +106,9 @@ public static class WebInterface
   /* As narrow as its words, so a page has the rest of the width. */
   nav { white-space: nowrap; }
   header .left { display: flex; align-items: center; gap: 12px; }
-  header .brand { display: flex; align-items: baseline; gap: 10px; }
+  header .brand { display: flex; flex-direction: column; line-height: 1.15; }
+  header .brand .name { display: flex; align-items: baseline; gap: 10px; }
+  header .brand button.build { align-self: flex-start; padding: 0; font-size: 10px; color: var(--ink-quiet); }
   /* A navigation group is larger than the items it holds, so a child never reads bigger than its parent. */
   nav .group { font-size: 13px; font-weight: 600; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
   /* A page with no group, the Dashboard, sits at a group's level and in its type, so the side bar reads as one list of levels. */
@@ -478,7 +479,7 @@ public static class WebInterface
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
-<header><div class="left"><div class="brand"><h1>MaaS</h1><div class="tagline">memory-as-a-service</div></div></div><div class="corner"><button class="link build" id="buildLink">__BUILD__</button><button class="link cog" id="settingsCog" title="Settings"><span class="mdl">&#xE713;</span></button><div class="who"><button class="link person" id="person">Sign In</button><div id="acting">nothing is captured until you sign in</div></div></div></header>
+<header><div class="left"><div class="brand"><div class="name"><h1>MaaS</h1><div class="tagline">memory-as-a-service</div></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><button class="link cog" id="settingsCog" title="Settings"><span class="mdl">&#xE713;</span></button><div class="who"><button class="link person" id="person">Sign In</button><div id="acting">nothing is captured until you sign in</div></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
 <main>
