@@ -142,7 +142,7 @@ public static class WebInterface
   .page-part[hidden] { display: none; }
   /* A pill is one thing that can be pressed or dragged: a word, a queue item. */
   .pill-area { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 4px; }
-  .pill-area.over, .pill.over { outline: 2px dashed #23446e; outline-offset: 2px; }
+  .pill-area.over, .pill.over { outline: 2px solid #23446e; outline-offset: 2px; }
   .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--panel-line); border-radius: 999px; background: #f1f3f6; font-size: 12px; cursor: grab; user-select: none; }
   .pill:hover { border-color: #23446e; }
   .pill .quiet { color: var(--panel-quiet); font-size: 11px; }
@@ -978,6 +978,7 @@ function drawQueue() {
   $("queueRows").querySelectorAll(".pill[data-id]").forEach(pill => {
     pill.onclick = () => openQueueDialog(pill.dataset.id);
     pill.ondragstart = event => event.dataTransfer.setData("text/plain", pill.dataset.id);
+    pill.ondragend = () => $("queueRows").querySelectorAll(".over").forEach(each => each.classList.remove("over"));
     pill.ondragover = event => { event.preventDefault(); pill.classList.add("over"); };
     pill.ondragleave = () => pill.classList.remove("over");
     pill.ondrop = event => { event.preventDefault(); pill.classList.remove("over"); dropQueueItem(event.dataTransfer.getData("text/plain"), pill.dataset.id); };
