@@ -579,6 +579,7 @@
     <Compile Include="..\eve-interface\Data\ConfigureAnswer.cs" Link="Graph\ConfigureAnswer.cs" />
     <Compile Include="..\eve-interface\Data\AssistantNames.cs" Link="Graph\AssistantNames.cs" />
     <Compile Include="..\eve-interface\Data\TextCache.cs" Link="Graph\TextCache.cs" />
+    <Compile Include="..\eve-interface\Data\OperationalAnswer.cs" Link="Graph\OperationalAnswer.cs" />
     <Compile Include="..\eve-interface\Data\EmbeddingSize.cs" Link="Graph\EmbeddingSize.cs" />
     <Compile Include="..\eve-interface\Data\RowPaging.cs" Link="Graph\RowPaging.cs" />
 

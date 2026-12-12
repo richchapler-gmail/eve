@@ -1,0 +1,72 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json.Nodes;
+
+namespace maas.Data;
+
+// What the web interface's Operational page reads, a page at a time: the turns recorded for the person asking, the chunks recall reads with
+// their tiers, the texts the embedding cache holds, and the graph's nodes with how many turns name each and what each links to.
+public static class OperationalAnswer
+{
+    public const string GetTranscriptsFunctionName = "get_transcripts";
+    public const string GetChunksFunctionName = "get_chunks";
+    public const string GetCacheFunctionName = "get_cache";
+    public const string GetGraphFunctionName = "get_graph";
+    public const int PageSize = 50;
+
+    public static string Search(JsonObject body) => body["search"] is JsonValue value && value.TryGetValue(out string? text) ? text?.Trim() ?? string.Empty : string.Empty;
+    public static int Page(JsonObject body) => body["page"] is JsonValue number && number.TryGetValue(out int given) ? Math.Max(given, 0) : 0;
+    public static string Tier(JsonObject body)
+        => body["tier"] is JsonValue value && value.TryGetValue(out string? text) && ChunkTiers.Choices.Contains(text) ? text! : ChunkTiers.Everyone;
+
+    // A page's rows, one past the page read so More can be said without counting, each row the columns named, times as UTC text.
+    public static JsonObject Rows(IReadOnlyList<KustoRow> rows, int page, IReadOnlyList<string> columns, IReadOnlyList<string> times)
+    {
+        var shown = rows.Take(PageSize).Select(row =>
+        {
+            var item = new JsonObject();
+            foreach (string column in columns)
+                item[column] = times.Contains(column) ? row.Time(column)?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) : row.Text(column);
+            return (JsonNode?)item;
+        }).ToArray();
+        return new JsonObject { ["rows"] = new JsonArray(shown), ["page"] = page, ["more"] = rows.Count > PageSize };
+    }
+
+    public static string TranscriptsQuery(string userId, JsonObject body)
+        => TranscriptPageQuery.Build(EveTables.Transcripts, Page(body) * PageSize, PageSize, Search(body), null, [userId]);
+
+    public static readonly IReadOnlyList<string> TranscriptColumns = ["Timestamp", "Channel", "Prompt", "Response", "Model"];
+
+    public static string ChunksQuery(JsonObject body) => ChunkTiers.PageQuery(Page(body) * PageSize, PageSize, Search(body), Tier(body));
+
+    public static readonly IReadOnlyList<string> ChunkColumns = ["Tier", "Who", "Kind", "Chunk", "Folded", "Turns", "LastTurn"];
+
+    public static string CacheQuery(JsonObject body) => TextCache.NewestQuery(Page(body) * PageSize, PageSize, Search(body));
+
+    public static readonly IReadOnlyList<string> CacheColumns = ["Text", "Created", "Dimensions", "Start"];
+
+    // The graph's nodes, most named first, each with how many turns name it and when last; searched before it is paged.
+    public static string NodesQuery(JsonObject body)
+    {
+        string search = Search(body);
+        string filter = search.Length == 0 ? string.Empty : $" | where NodeId contains {KustoText.Quote(search)}";
+        int skip = Page(body) * PageSize;
+        return $"{EveTables.Nodes}{filter} | summarize Turns = dcount(TranscriptId), Last = max(Created) by NodeId | order by Turns desc, NodeId asc "
+            + $"| serialize Row = row_number() | where Row > {skip.ToString(CultureInfo.InvariantCulture)} | take {(PageSize + 1).ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    public static readonly IReadOnlyList<string> NodeColumns = ["NodeId", "Turns", "Last"];
+
+    // What one node links to and is linked from, each link once with how many turns say it.
+    public static string? EdgesQuery(JsonObject body)
+    {
+        string? node = body["node"] is JsonValue value && value.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
+        return node is null ? null
+            : $"{EveTables.Edges} | where SourceId == {KustoText.Quote(node)} or TargetId == {KustoText.Quote(node)} "
+              + "| summarize Turns = dcount(TranscriptId) by SourceId, Type, TargetId | order by Turns desc | take 200";
+    }
+
+    public static readonly IReadOnlyList<string> EdgeColumns = ["SourceId", "Type", "TargetId", "Turns"];
+}
