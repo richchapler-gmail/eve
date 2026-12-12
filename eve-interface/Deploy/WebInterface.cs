@@ -78,12 +78,13 @@ public static class WebInterface
   nav.collapsed { max-width: 0; }
   header .left { display: flex; align-items: center; gap: 12px; }
   header button.menu { background: transparent; border: 0; color: var(--ink-quiet); font-size: 18px; padding: 2px 4px; }
-  nav .group { font-size: 11px; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
+  /* A navigation group is larger than the items it holds, so a child never reads bigger than its parent. */
+  nav .group { font-size: 13px; font-weight: 600; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
   /* A page with no group, the Dashboard, sits at a group's level and in its type, so the side bar reads as one list of levels. */
-  nav a.top { font-size: 11px; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; padding: 4px 0; margin: 4px 0; border-radius: 0; }
+  nav a.top { font-size: 13px; font-weight: 600; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; padding: 4px 0; margin: 4px 0; border-radius: 0; }
   nav a.top:hover { background: transparent; color: var(--ink); }
   nav a.top.current { background: transparent; color: var(--ink); font-weight: 600; }
-  nav a { display: block; color: var(--ink); text-decoration: none; padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+  nav a { display: block; color: var(--ink); text-decoration: none; padding: 5px 10px; border-radius: 6px; font-size: 12px; }
   nav a:hover { background: var(--raised); }
   nav a.current { background: #23446e; }
   /* A page fills the window below the header and never scrolls past it; a part that can grow, a table, scrolls inside its own panel. */
@@ -150,7 +151,8 @@ public static class WebInterface
   .queue-row { border-left: 1px solid var(--panel-line); }
   .queue-row.top { border-left: 0; }
   .queue-row .pill { max-width: 100%; white-space: normal; }
-  .queue-row .pill.parent { font-weight: 600; background: #e7ecf3; }
+  .queue-row .pill.parent { font-weight: 600; background: #e7ecf3; font-size: 13px; }
+  .queue-row:not(.top) .pill:not(.parent) { font-size: 11px; }
   .queue-row .pill.waiting { border-style: dashed; }
   .queue-edit { margin: 4px 0 6px 0; display: flex; flex-direction: column; gap: 4px; }
   .queue-edit textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; font-size: 12px; }
