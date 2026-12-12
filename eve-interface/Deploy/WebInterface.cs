@@ -494,7 +494,7 @@ public static class WebInterface
       </div>
       <div class="updated" data-updated></div>
     </section>
-    <section id="page-configure" class="page" hidden>
+    <section id="page-settings" class="page" hidden>
       <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="instructions">Instructions</button></div>
       <div class="page-part fill scroll" id="configurePacking">
         <div class="lead">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next turn once saved.</div>
@@ -1035,7 +1035,7 @@ const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
   { group: "Manage", name: "Cost", id: "cost", load: loadCost },
   { group: "Manage", name: "Queue", id: "queue", load: loadQueue },
-  { group: "Manage", name: "Configure", id: "configure", load: loadConfigure },
+  { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Logs", id: "logs", load: loadLogs },
   { group: "Prepare", name: "Operational", id: "operational", load: loadOperational },
   { group: "Prepare", name: "Metadata", id: "metadata", load: loadMetadata },
