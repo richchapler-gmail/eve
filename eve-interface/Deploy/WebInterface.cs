@@ -389,6 +389,11 @@ public static class WebInterface
   .detail-buttons { display: flex; gap: 8px; align-items: center; }
   .detail-section { font-weight: 600; margin-top: 6px; border-top: 1px solid var(--panel-line); padding-top: 6px; }
   .history-row { margin: 2px 0; } .history-row .when { color: var(--panel-quiet); }
+  .comment { border: 1px solid var(--panel-line); border-radius: 6px; padding: 6px 8px; margin: 4px 0; color: var(--panel-ink); }
+  .comment.approved { border-color: rgba(27, 127, 75, .55); background: rgba(27, 127, 75, .05); }
+  .comment-head .when { color: var(--panel-quiet); } .comment-text { white-space: pre-wrap; user-select: text; margin-top: 2px; }
+  .comment-box { font: inherit; font-size: 12px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 4px 6px; }
+  .std.approve { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
   /* The side bar in its editing state: each name typed over, each item dragged by its grip, a group with no items still a place to drop. */
   .nav-tools { margin-top: 14px; display: flex; gap: 10px; } .nav-tools button { font-size: 11px; color: var(--ink-quiet); }
   nav .group.editing { outline: 1px dashed rgba(255, 255, 255, .25); padding: 2px 4px; border-radius: 4px; }
@@ -489,11 +494,11 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-queue" class="page" hidden>
+      <div class="tabs" id="queueTabs"></div>
       <div class="toolbar">
         <button id="queueAdd" class="quiet"><span class="mdl">&#xE710;</span> Add</button>
         <span class="status" id="queueStatus"></span>
         <select id="queueSubjectFilter" class="filter" title="Subject"></select>
-        <select id="queueName" class="filter" title="Owner"><option value="" selected>Eve and Owner</option><option value="Eve">Eve</option><option value="Owner">Owner</option></select>
       </div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
       <div class="updated" data-updated></div>
@@ -2075,9 +2080,11 @@ const DASHBOARD_WIDGETS = [
   { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawWhatsNew() },
   { id: "dashboardQueue", title: "Queue", about: "The open items, Eve's and the owner's, most important first", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
-      const items = ((await callTool("get_queue_items", {})).items || []).filter(item => item.status === "Open" || item.status === "Waiting").slice(0, 40);
+      const answer = await callTool("get_queue_items", {});
+      queueYou = answer.you || queueYou;
+      const items = (answer.items || []).filter(item => item.status === "Open" || item.status === "Waiting").slice(0, 40);
       $("dashboardQueue").innerHTML = `<div class="pill-area">${items.map(item => `<span class="pill${item.status === "Waiting" ? " pending" : ""}" title="${escapeText(item.description || "")}">${escapeText(item.title)} `
-        + `<span class="badge">${escapeText(item.subject || "No Subject")}</span><span class="badge">${escapeText(item.owner)}</span></span>`).join("") || "Nothing open."}</div>`;
+        + `<span class="badge">${escapeText(item.subject || "No Subject")}</span><span class="badge">${escapeText(queueOwnerName(item.owner))}</span></span>`).join("") || "Nothing open."}</div>`;
       $("dashboardQueue").querySelectorAll(".pill").forEach(pill => pill.onclick = () => { location.hash = "#queue"; });
     } },
   { id: "dashboardErrors", title: "Errors, Last Hour", about: "Every error Logs holds from the last hour", body: "fill scroll", position: { w: 6, h: 4 },
@@ -2140,7 +2147,18 @@ async function loadDashboard() {
 // The Queue: each open item of the chosen owner and subject, most important first, through get_queue_items, in a box per subject that expands and
 // collapses; an item pressed opens in the details pane at the right, whose width is dragged by the bar between them, its fields saved and its
 // history read there; dragged onto another, an item takes that one's position and parent; a child sits under its parent, indented.
-let queueAll = [], queueItems = [], queueOpen = null;
+let queueAll = [], queueItems = [], queueOpen = null, queueYou = "", queueOwnerTab = null;
+// A tab per owner, each emptying their own: the person signed in, named as their sign-in, then Eve, then everything.
+const queueMe = () => (tokenClaims().email || tokenClaims().name || "Me").split("@")[0];
+const queueOwnerName = owner => owner === "Eve" ? "Eve" : owner === queueYou || owner === "Owner" ? queueMe() : owner;
+const queueWho = savedBy => !savedBy || savedBy.toLowerCase() === "eve" ? "Eve" : savedBy === queueYou ? queueMe() : savedBy;
+
+function drawQueueTabs() {
+  const tabs = [[queueYou || "Owner", queueMe()], ["Eve", "Eve"], ["", "All"]];
+  if (queueOwnerTab === null) queueOwnerTab = tabs[0][0];
+  $("queueTabs").innerHTML = tabs.map(([value, label]) => `<button class="${value === queueOwnerTab ? "current" : ""}" data-owner="${escapeText(value)}">${escapeText(label)}</button>`).join("");
+  $("queueTabs").querySelectorAll("button").forEach(button => button.onclick = () => { queueOwnerTab = button.dataset.owner; drawQueueTabs(); showQueueFiltered(); });
+}
 const NO_SUBJECT = "No Subject";
 const queueSubjectOf = item => item.subject || NO_SUBJECT;
 const queueStored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch (error) { return fallback; } };
@@ -2181,7 +2199,7 @@ function drawQueue() {
     const open = !collapsed.has(subject);
     const rows = open ? queueTree(items).map(({ item, depth }) => {
       const pending = (item.waitsOn || []).some(id => all.has(id));
-      const badges = [badge(item.owner, "", "Owner"), item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
+      const badges = [badge(queueOwnerName(item.owner), "", "Owner"), item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
         item.savedAt ? badge(new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""].join("");
       return `<div class="queue-row${depth === 0 ? " top" : ""}" style="margin-left:${depth * 22}px; padding-left:${depth ? 8 : 0}px"><span class="pill${parents.has(item.itemId) ? " parent" : ""}${pending ? " pending" : ""}${item.itemId === queueOpen ? " chosen" : ""}" draggable="true" data-id="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${badges}</span></div>`;
     }).join("") : "";
@@ -2219,23 +2237,33 @@ async function openQueueDetail(itemId) {
   $("queueDetail").innerHTML = `<div class="detail-head"><span class="detail-title">${escapeText(item.title)}</span><button class="std small" id="queueDetailClose" title="Close the details"><span class="mdl">&#xE711;</span></button></div>`
     + field("Title", `<input id="queueTitle" value="${escapeText(item.title)}">`)
     + field("Subject", `<input id="queueSubject" value="${escapeText(item.subject || "")}" placeholder="Two words, such as Web Interface">`)
-    + field("Owner", `<select id="queueOwner"><option${item.owner === "Eve" ? " selected" : ""}>Eve</option><option${item.owner === "Owner" ? " selected" : ""}>Owner</option></select>`)
+    + field("Owner", `<select id="queueOwner"><option value="Eve"${item.owner === "Eve" ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${item.owner !== "Eve" ? " selected" : ""}>${escapeText(queueMe())}</option></select>`)
     + field("Status", `<select id="queueStatusPick">${["Open", "Waiting", "Done", "Dropped"].map(status => `<option${status === item.status ? " selected" : ""}>${status}</option>`).join("")}</select>`)
     + field("Waiting On", `<input id="queueWaitingOn" value="${escapeText(item.waitingOn || "")}" placeholder="Why it waits and on whom">`)
     + field("Description", `<textarea id="queueDescription" rows="5">${escapeText(item.description || "")}</textarea>`)
     + `<div class="detail-buttons"><button class="std accent" id="queueSave"><span class="mdl">&#xE74E;</span>Save</button><span class="dim" id="queueDetailStatus"></span></div>`
+    + `<div class="detail-section">Comments</div><div id="queueComments" class="dim">Reading its comments</div>`
+    + `<textarea id="queueComment" class="comment-box" rows="3" placeholder="A comment, or why you approve it"></textarea>`
+    + `<div class="detail-buttons"><button class="std" id="queueCommentSave"><span class="mdl">&#xE8BD;</span>Comment</button>`
+    + `<button class="std approve" id="queueApprove" title="Approve it: marked Done, with your comment as the reason"><span class="mdl">&#xE73E;</span>Approve</button></div>`
     + `<div class="detail-section">History</div><div id="queueHistory" class="dim">Reading its history</div>`;
   $("queueDetailClose").onclick = () => { queueOpen = null; showQueueDetail(false); drawQueue(); };
   $("queueSave").onclick = () => saveQueueItem({ itemId: itemId, title: $("queueTitle").value.trim(), subject: $("queueSubject").value.trim(), owner: $("queueOwner").value,
     description: $("queueDescription").value, status: $("queueStatusPick").value, waitingOn: $("queueWaitingOn").value }, true);
+  $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem({ itemId: itemId, comment: comment }, true); };
+  $("queueApprove").onclick = () => saveQueueItem({ itemId: itemId, status: "Done", comment: "Approved" + ($("queueComment").value.trim() ? ": " + $("queueComment").value.trim() : "") }, true);
   try {
     const history = ((await callTool("get_queue_items", { itemId: itemId })).history || []).slice().reverse();
     if (queueOpen !== itemId) return;
+    const comments = history.filter(row => row.comment);
+    $("queueComments").innerHTML = comments.map(row => `<div class="comment${row.comment.startsWith("Approved") ? " approved" : ""}"><div class="comment-head">`
+      + `${row.comment.startsWith("Approved") ? `<span class="state-badge done">APPROVED</span> ` : ""}<b>${escapeText(queueWho(row.savedBy))}</b> <span class="when">${escapeText(new Date(row.savedAt).toLocaleString())}</span></div>`
+      + `<div class="comment-text">${escapeText(row.comment.replace(/^Approved:? ?/, "") || (row.comment.startsWith("Approved") ? "" : row.comment))}</div></div>`).join("") || "No comments yet.";
     $("queueHistory").innerHTML = history.map((row, index) => {
       const before = history[index + 1];
       const changed = before ? ["title", "subject", "owner", "status", "waitingOn", "description", "priority", "parentId"].filter(key => JSON.stringify(row[key]) !== JSON.stringify(before[key])) : [];
-      return `<div class="history-row"><span class="when">${escapeText(new Date(row.savedAt).toLocaleString())}</span> ${before ? (changed.length ? "changed " + changed.join(", ") : "saved unchanged") : "added"}`
-        + `${changed.includes("status") ? ` to ${escapeText(row.status)}` : ""}</div>`;
+      return `<div class="history-row"><span class="when">${escapeText(new Date(row.savedAt).toLocaleString())}</span> ${escapeText(queueWho(row.savedBy))} ${before ? (changed.length ? "changed " + changed.join(", ") : row.comment ? "commented" : "saved unchanged") : "added it"}`
+        + `${changed.includes("status") ? ` to ${escapeText(row.status)}` : ""}${changed.includes("owner") ? `, passed to ${escapeText(queueOwnerName(row.owner))}` : ""}</div>`;
     }).join("") || "No history.";
   } catch (error) { $("queueHistory").textContent = "get_queue_items failed: " + error.message; }
 }
@@ -2272,15 +2300,18 @@ async function saveQueueItem(change, fromDetail) {
 
 function showQueueFiltered() {
   const subject = $("queueSubjectFilter").value;
-  queueItems = subject ? queueAll.filter(item => queueSubjectOf(item) === subject) : queueAll;
+  queueItems = queueAll.filter(item => (!subject || queueSubjectOf(item) === subject)
+    && (!queueOwnerTab || (queueOwnerTab === "Eve" ? item.owner === "Eve" : item.owner !== "Eve")));
   drawQueue();
 }
 
 async function loadQueue() {
   $("queueStatus").textContent = "Reading get_queue_items";
   try {
-    const answer = await callTool("get_queue_items", $("queueName").value ? { owner: $("queueName").value } : {});
+    const answer = await callTool("get_queue_items", {});
+    queueYou = answer.you || "";
     queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
+    drawQueueTabs();
     drawQueueFilter();
     showQueueFiltered();
     if (queueOpen && !queueAll.some(item => item.itemId === queueOpen)) { queueOpen = null; showQueueDetail(false); }
@@ -2297,7 +2328,7 @@ async function addQueueItem() {
   const chosen = $("queueSubjectFilter").value;
   const subject = chosen && chosen !== NO_SUBJECT ? chosen : prompt("Its subject, in two words?");
   if (!subject || !subject.trim()) return;
-  await saveQueueItem({ title: title.trim(), subject: subject.trim(), owner: $("queueName").value || "Eve", priority: last + 1 });
+  await saveQueueItem({ title: title.trim(), subject: subject.trim(), owner: queueOwnerTab || "Eve", priority: last + 1 });
 }
 
 // The bar between the list and the details pane, dragged to make the pane wider or narrower; the width is kept in this browser.
@@ -2451,7 +2482,6 @@ $("exclusionsEvery").onclick = async () => {
 $("buildLink").onclick = () => { showWhatsNew($("whatsNewList")); $("whatsNewPopover").hidden = false; };
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 $("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));
-$("queueName").onchange = () => loadQueue();
 $("queueSubjectFilter").onchange = showQueueFiltered;
 $("queueSplitter").onmousedown = dragQueueSplitter;
 $("queueAdd").onclick = addQueueItem;
