@@ -42,8 +42,10 @@ public static class ConfigureAnswer
         return (id ?? InstructionTable.NewId(text!, now), text, retired, null);
     }
 
-    // The six settings Enrich packs by, each its live value or its default when none was ever saved, with its bounds and what it does.
-    public sealed record Setting(string Key, string Name, double Value, double Least, double Most, double Step, string Meaning);
+    // The six settings Enrich packs by, each its live value or its default when none was ever saved, with its bounds, its step, whether it reads
+    // as a percent, what it does, and when and by whom it was last saved, as the desktop's Packing page drew them.
+    public sealed record Setting(string Key, string Name, double Value, double Least, double Most, double Step, string Meaning, bool Percent = false,
+        string HistoryName = "", DateTimeOffset? SavedAt = null, string Source = "");
 
     public static IReadOnlyList<string> SettingQueries { get; } =
     [
@@ -52,21 +54,29 @@ public static class ConfigureAnswer
     ];
 
     public static IReadOnlyList<Setting> Settings(IReadOnlyList<IReadOnlyList<KustoRow>> live)
-        =>
+    {
+        var similarity = RecallSimilarity.Read(live[0]);
+        var packed = RecallPackedTurns.Read(live[1]);
+        var before = RecallPrecedingTurns.Read(live[2]);
+        var weight = RecallEveWeight.Read(live[3]);
+        var rarity = RecallRankSetting.RarityBar.Read(live[4]);
+        var deviations = RecallRankSetting.PackDeviations.Read(live[5]);
+        return
         [
-            new("similarityThreshold", "Similarity threshold", RecallSimilarity.Read(live[0])?.Threshold ?? RecallSimilarity.Default, 0, 1, 0.01,
-                "High packs only close matches. Low packs loose ones too."),
-            new("mostPacked", "Most packed", RecallPackedTurns.Read(live[1])?.Cap ?? RecallPackedTurns.Default, 0, 20, 1,
-                "The best transcripts and chunks on the recall list, together. High packs more. Low keeps the prompt short."),
-            new("turnsBefore", "Turns before each", RecallPrecedingTurns.Read(live[2])?.Count ?? RecallPrecedingTurns.Default, 0, 5, 1,
-                "High packs more of what led to each transcript. Zero packs each alone."),
-            new("assistantWeight", "The assistant's words weigh", RecallEveWeight.Read(live[3])?.Weight ?? RecallEveWeight.Default, 0, 1, 0.05,
-                "High counts her words like yours. Low counts only yours."),
-            new("rarityBar", "Rarity Bar", RecallRankSetting.RarityBar.Read(live[4])?.Value ?? RecallRankSetting.RarityBar.Default, 0, 1, 0.01,
-                "How close a word must be to count as found when its rarity is weighed. High makes rare words count more."),
-            new("packDeviations", "Pack Deviations", RecallRankSetting.PackDeviations.Read(live[5])?.Value ?? RecallRankSetting.PackDeviations.Default, 0, 3, 0.1,
-                "Packs only a Word Sum this many standard deviations over the mean. Zero packs by the cap alone."),
+            new("similarityThreshold", "Similarity threshold", similarity?.Threshold ?? RecallSimilarity.Default, 0, 1, 0.01,
+                "High packs only close matches. Low packs loose ones too.", true, "similarity threshold", similarity?.Timestamp, similarity?.Source ?? ""),
+            new("mostPacked", "Most packed", packed?.Cap ?? RecallPackedTurns.Default, 1, 20, 1,
+                "The best transcripts and chunks on the recall list, together. High packs more. Low keeps the prompt short.", false, "most packed", packed?.Timestamp, packed?.Source ?? ""),
+            new("turnsBefore", "Turns before each", before?.Count ?? RecallPrecedingTurns.Default, 0, 5, 1,
+                "High packs more of what led to each transcript. Zero packs each alone.", false, "turns before each", before?.Timestamp, before?.Source ?? ""),
+            new("assistantWeight", "The assistant's words weigh", weight?.Weight ?? RecallEveWeight.Default, 0, 1, 0.01,
+                "High counts her words like yours. Low counts only yours.", true, "the assistant's weight", weight?.Timestamp, weight?.Source ?? ""),
+            new("rarityBar", "Rarity Bar", rarity?.Value ?? RecallRankSetting.RarityBar.Default, 0, 1, 0.01,
+                "How close a word must be to count as found when its rarity is weighed. High makes rare words count more.", true, "rarity bar", rarity?.Timestamp, rarity?.Source ?? ""),
+            new("packDeviations", "Pack Deviations", deviations?.Value ?? RecallRankSetting.PackDeviations.Default, 0, 3, 0.25,
+                "Packs only a Word Sum this many standard deviations over the mean. Zero packs by the cap alone.", false, "pack deviations", deviations?.Timestamp, deviations?.Source ?? ""),
         ];
+    }
 
     public static JsonObject EnrichSettings(IReadOnlyList<Setting> settings)
         => new()
@@ -74,7 +84,9 @@ public static class ConfigureAnswer
             ["settings"] = new JsonArray(settings.Select(setting => (JsonNode?)new JsonObject
             {
                 ["key"] = setting.Key, ["name"] = setting.Name, ["value"] = setting.Value, ["least"] = setting.Least,
-                ["most"] = setting.Most, ["step"] = setting.Step, ["meaning"] = setting.Meaning,
+                ["most"] = setting.Most, ["step"] = setting.Step, ["meaning"] = setting.Meaning, ["percent"] = setting.Percent,
+                ["historyName"] = setting.HistoryName, ["source"] = setting.Source,
+                ["savedAt"] = setting.SavedAt?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
             }).ToArray()),
         };
 

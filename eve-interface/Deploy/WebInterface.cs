@@ -272,16 +272,33 @@ public static class WebInterface
   td .row-buttons { display: inline-flex; gap: 4px; }
   td .row-buttons button { background: #fff; color: var(--panel-ink); border: 1px solid #c3c9d1; border-radius: 4px; padding: 2px 8px; font-size: 11px; }
   /* Configure: an instruction a card with its words and who saved it, and a setting a slider with its value and what it does. */
-  .instruction-add { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
-  .instruction-add textarea, .instruction textarea { flex: 1; min-height: 44px; font: inherit; font-size: 13px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 6px 8px; resize: vertical; }
-  .instruction-list { display: flex; flex-direction: column; gap: 8px; }
-  .instruction { border: 1px solid var(--panel-line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
-  .instruction .text { font-size: 13px; white-space: pre-wrap; }
-  .instruction .meta { font-size: 11px; color: var(--panel-quiet); display: flex; gap: 8px; align-items: center; }
-  .instruction .meta .actions { margin-left: auto; display: flex; gap: 6px; }
-  .instruction button, .instruction-add button { background: #fff; color: var(--panel-ink); border: 1px solid #c3c9d1; border-radius: 4px; padding: 3px 9px; font-size: 11px; }
-  .settings { display: grid; grid-template-columns: max-content 260px 70px 1fr; gap: 10px 14px; align-items: center; margin-top: 10px; font-size: 13px; }
-  .settings .meaning { font-size: 11px; color: var(--panel-quiet); }
+  /* The desktop's standard buttons: 28 high at the body size, 22 high a size down inside a row of content, the accent for a box's one action. */
+  .std { height: 28px; padding: 0 8px; font-size: 12px; background: #fff; color: var(--panel-ink); border: 1px solid #c3c9d1; border-radius: 4px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .std.small { height: 22px; padding: 0 6px; font-size: 11px; gap: 4px; }
+  .std.accent { background: #23446e; border-color: #23446e; color: #fff; }
+  .std:disabled { opacity: .5; }
+  /* The desktop's icons themselves, Windows' own icon font, on the machines the owner uses. */
+  .mdl { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 1em; line-height: 1; }
+  /* Configure as the desktop drew it: Packing's blue box of six callouts, and Instructions' add box over a card per instruction. */
+  .lead { font-size: 12px; color: #000; opacity: .75; }
+  .blue-box { background: #1f4466; border-radius: 6px; padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+  .blue-box .box-head { display: flex; align-items: center; gap: 8px; }
+  .blue-box .box-head .title { flex: 1; font-size: 14px; font-weight: 600; color: #fff; }
+  .white-box { background: #fff; border-radius: 5px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .callout { background: #eef5fc; border: 1px solid #c8ddef; border-radius: 4px; padding: 7px 10px; display: flex; align-items: center; gap: 10px; }
+  .callout .name { width: 190px; flex: none; font-size: 12px; font-weight: 600; color: #000; }
+  .callout input[type=range] { width: 180px; flex: none; }
+  .callout .number { width: 36px; flex: none; font-size: 12px; color: #000; }
+  .callout .meaning { font-size: 11px; color: #000; opacity: .65; max-width: 560px; }
+  .hint-line { font-size: 11px; color: #000; opacity: .65; }
+  .body-line { font-size: 12px; color: #000; }
+  .add-box { background: #f8fafc; border: 1px solid #bfd8ee; border-radius: 6px; padding: 4px 10px; display: flex; gap: 8px; align-items: flex-start; }
+  .add-box input, .instruction-card textarea { flex: 1; font: inherit; font-size: 12px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 4px 6px; }
+  .instruction-card { margin: 2px 0; padding: 4px 10px; background: #e8f1fa; border: 1px solid #bfd8ee; border-radius: 6px; display: flex; flex-direction: column; gap: 2px; }
+  .instruction-card .row { display: flex; gap: 8px; align-items: flex-start; }
+  .instruction-card .text { flex: 1; font-size: 12px; color: #111827; white-space: pre-wrap; user-select: text; }
+  .instruction-card .actions { display: flex; gap: 6px; }
+  .instruction-card .footer { font-size: 11px; color: #6b7280; white-space: nowrap; }
   .settings input[type=number] { width: 64px; font: inherit; font-size: 12px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 2px 4px; }
   /* Where a page's data comes from sits above it, one short chart, a bar a source. */
   .panel.sources { height: 190px; flex: none; display: flex; flex-direction: column; }
@@ -405,24 +422,16 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-configure" class="page" hidden>
-      <div class="tabs" id="configureTabs"><button class="current" data-tab="instructions">Instructions</button><button data-tab="enrich">Enrich Settings</button></div>
-      <div class="page-part fill" id="configureInstructions">
-        <div class="toolbar">
-          <button id="instructionsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
-          <span class="status" id="instructionsStatus"></span>
-        </div>
-        <div class="panel fill scroll">
-          <div class="instruction-add"><textarea id="newInstruction" placeholder="A new instruction, said as you would say it to her"></textarea><button id="addInstruction">Add</button></div>
-          <div id="instructionList" class="instruction-list"></div>
-        </div>
+      <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="instructions">Instructions</button></div>
+      <div class="page-part fill scroll" id="configurePacking">
+        <div class="lead">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next turn once saved.</div>
+        <div class="blue-box"><div class="box-head"><span class="title">Packing</span><button class="std accent" id="packingSave"><span class="mdl">&#xE74E;</span>Save</button></div>
+          <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div class="body-line" id="packingStatus"></div></div></div>
       </div>
-      <div class="page-part fill" id="configureEnrich" hidden>
-        <div class="toolbar">
-          <button id="enrichRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
-          <button id="enrichSave" class="quiet"><span class="glyph">✓</span>Save</button>
-          <span class="status" id="enrichStatus"></span>
-        </div>
-        <div class="panel fill scroll"><div class="note">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next turn once saved.</div><div id="enrichSettings" class="settings"></div></div>
+      <div class="page-part fill scroll" id="configureInstructions" hidden>
+        <div class="lead" id="instructionsStatus" hidden></div>
+        <div class="add-box"><input id="newInstruction" placeholder="A new instruction, said as you would say it to her"><button class="std small accent" id="addInstruction"><span class="mdl">&#xE710;</span>Add</button></div>
+        <div id="instructionList"></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -1180,89 +1189,102 @@ async function setExclusions(words, excluded) {
 }
 
 
-// Configure: the instructions packed into every prompt, read and changed through get_instructions and set_instruction, and Enrich's six
-// packing settings through get_enrich_settings and set_enrich_settings, each change a new version as the desktop saves it.
-let configureTab = "instructions";
+// Configure as the desktop drew it: Packing, Enrich's six settings each a callout with its slider, through get_enrich_settings and
+// set_enrich_settings, and Instructions, a card per instruction in force with Edit and Delete under an add box, through get_instructions and
+// set_instruction; each change a new version as the desktop saved it.
+let configureTab = "packing";
 
 function openConfigureTab(tab) {
   configureTab = tab;
   $("configureTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
+  $("configurePacking").hidden = tab !== "packing";
   $("configureInstructions").hidden = tab !== "instructions";
-  $("configureEnrich").hidden = tab !== "enrich";
   loadConfigure();
 }
 
-function loadConfigure() { return configureTab === "enrich" ? loadEnrichSettings() : loadInstructions(); }
+function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : loadInstructions(); }
 
-function drawInstructions(answer) {
-  const list = answer.instructions || [];
-  $("instructionList").innerHTML = list.map(instruction => `<div class="instruction" data-id="${escapeText(instruction.id)}">
-    <div class="text">${escapeText(instruction.text)}</div>
-    <div class="meta"><span>${escapeText(instruction.savedBy)}, ${new Date(instruction.savedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}, version ${instruction.version}</span>
-      <span class="actions"><button data-edit>Edit</button><button data-delete>Delete</button></span></div></div>`).join("") || "No instructions in force.";
-  $("instructionList").querySelectorAll(".instruction").forEach(card => {
+const savedStamp = iso => stamp(iso);
+let instructionsShown = [], instructionEditing = null;
+
+function drawInstructions() {
+  $("instructionList").innerHTML = instructionsShown.map(instruction => {
+    const editing = instruction.id === instructionEditing;
+    return `<div class="instruction-card" data-id="${escapeText(instruction.id)}"><div class="row">`
+      + (editing ? `<textarea rows="2">${escapeText(instruction.text)}</textarea>` : `<div class="text">${escapeText(instruction.text)}</div>`)
+      + `<div class="actions">${editing ? `<button class="std small accent" data-save><span class="mdl">&#xE74E;</span>Save</button><button class="std small" data-cancel><span class="mdl">&#xE711;</span>Cancel</button>`
+        : `<button class="std small" data-delete><span class="mdl">&#xE74D;</span>Delete</button><button class="std small" data-edit><span class="mdl">&#xE70F;</span>Edit</button>`}</div></div>`
+      + `<div class="footer">Saved ${escapeText(savedStamp(instruction.savedAt))} by ${escapeText(instruction.savedBy || "unknown")}</div></div>`;
+  }).join("");
+  $("instructionList").querySelectorAll(".instruction-card").forEach(card => {
     const id = card.dataset.id;
-    card.querySelector("[data-delete]").onclick = () => saveInstruction({ id: id, retired: true });
-    card.querySelector("[data-edit]").onclick = () => {
-      const text = list.find(each => each.id === id).text;
-      card.querySelector(".text").outerHTML = `<textarea>${escapeText(text)}</textarea>`;
-      card.querySelector(".actions").innerHTML = `<button data-save>Save</button><button data-cancel>Cancel</button>`;
-      card.querySelector("[data-save]").onclick = () => saveInstruction({ id: id, text: card.querySelector("textarea").value });
-      card.querySelector("[data-cancel]").onclick = () => drawInstructions(answer);
-    };
+    const press = (name, action) => { const button = card.querySelector(`[data-${name}]`); if (button) button.onclick = action; };
+    press("delete", () => saveInstruction({ id: id, retired: true }));
+    press("edit", () => { instructionEditing = id; drawInstructions(); });
+    press("cancel", () => { instructionEditing = null; drawInstructions(); });
+    press("save", () => saveInstruction({ id: id, text: card.querySelector("textarea").value }));
   });
-  $("instructionsStatus").textContent = `${list.length.toLocaleString()} in force`;
 }
 
+function instructionsLine(text) { $("instructionsStatus").hidden = !text; $("instructionsStatus").textContent = text || ""; }
+
 async function loadInstructions() {
-  $("instructionsStatus").textContent = "Reading get_instructions";
-  try { drawInstructions(await callTool("get_instructions", {})); markUpdated($("instructionsStatus")); }
-  catch (error) { $("instructionsStatus").textContent = "get_instructions failed: " + error.message; }
+  instructionsLine("Reading get_instructions");
+  try { instructionsShown = (await callTool("get_instructions", {})).instructions || []; drawInstructions(); instructionsLine(""); markUpdated($("instructionList")); }
+  catch (error) { instructionsLine("get_instructions failed: " + error.message); }
 }
 
 async function saveInstruction(change) {
-  $("instructionsStatus").textContent = "Saving";
+  instructionsLine("Saving");
   try {
     const answer = await callTool("set_instruction", change);
-    if (answer.saved === false) { $("instructionsStatus").textContent = answer.message; return; }
-    drawInstructions(answer);
-    $("instructionsStatus").textContent = answer.message;
-    markUpdated($("instructionsStatus"));
-  } catch (error) { $("instructionsStatus").textContent = "set_instruction failed: " + error.message; }
+    if (answer.saved === false) { instructionsLine(answer.message); return; }
+    instructionEditing = null;
+    instructionsShown = answer.instructions || [];
+    drawInstructions();
+    instructionsLine("");
+    markUpdated($("instructionList"));
+  } catch (error) { instructionsLine("set_instruction failed: " + error.message); }
 }
 
 let enrichSettings = [];
+const settingShown = (setting, value) => setting.percent ? Math.round(value * 100) + "%" : setting.step >= 1 ? String(Math.round(value)) : String(Math.round(value * 100) / 100);
 
 function drawEnrichSettings(answer) {
   enrichSettings = answer.settings || [];
-  $("enrichSettings").innerHTML = enrichSettings.map(setting => `<span>${escapeText(setting.name)}</span>
-    <input type="range" min="${setting.least}" max="${setting.most}" step="${setting.step}" value="${setting.value}" data-key="${escapeText(setting.key)}">
-    <input type="number" min="${setting.least}" max="${setting.most}" step="${setting.step}" value="${setting.value}" data-number="${escapeText(setting.key)}">
-    <span class="meaning">${escapeText(setting.meaning)}</span>`).join("");
-  $("enrichSettings").querySelectorAll("input[type=range]").forEach(slider => slider.oninput = () => { $("enrichSettings").querySelector(`[data-number="${slider.dataset.key}"]`).value = slider.value; });
-  $("enrichSettings").querySelectorAll("input[type=number]").forEach(box => box.oninput = () => { $("enrichSettings").querySelector(`[data-key="${box.dataset.number}"]`).value = box.value; });
+  $("packingSettings").innerHTML = enrichSettings.map(setting => `<div class="callout"><span class="name">${escapeText(setting.name)}</span>`
+    + `<input type="range" min="${setting.least}" max="${setting.most}" step="${setting.step}" value="${setting.value}" data-key="${escapeText(setting.key)}">`
+    + `<span class="number" data-number="${escapeText(setting.key)}">${escapeText(settingShown(setting, setting.value))}</span>`
+    + `<span class="meaning">${escapeText(setting.meaning)}</span></div>`).join("");
+  $("packingSettings").style.display = "flex"; $("packingSettings").style.flexDirection = "column"; $("packingSettings").style.gap = "8px";
+  $("packingSettings").querySelectorAll("input[type=range]").forEach(slider => slider.oninput = () => {
+    const setting = enrichSettings.find(each => each.key === slider.dataset.key);
+    $("packingSettings").querySelector(`[data-number="${slider.dataset.key}"]`).textContent = settingShown(setting, Number(slider.value));
+  });
+  $("packingHistory").textContent = "Last saved: " + enrichSettings.map(setting => setting.savedAt
+    ? `${setting.historyName} ${savedStamp(setting.savedAt)} by ${setting.source || "nobody named"}` : `${setting.historyName} not saved, its default in force`).join(" · ");
 }
 
 async function loadEnrichSettings() {
-  $("enrichStatus").textContent = "Reading get_enrich_settings";
-  try { drawEnrichSettings(await callTool("get_enrich_settings", {})); $("enrichStatus").textContent = ""; markUpdated($("enrichStatus")); }
-  catch (error) { $("enrichStatus").textContent = "get_enrich_settings failed: " + error.message; }
+  $("packingStatus").textContent = "Reading get_enrich_settings";
+  try { drawEnrichSettings(await callTool("get_enrich_settings", {})); $("packingStatus").textContent = ""; markUpdated($("packingStatus")); }
+  catch (error) { $("packingStatus").textContent = "get_enrich_settings failed: " + error.message; }
 }
 
 async function saveEnrichSettings() {
   const change = {};
-  $("enrichSettings").querySelectorAll("input[type=number]").forEach(box => {
-    const setting = enrichSettings.find(each => each.key === box.dataset.number);
-    if (setting && Math.abs(Number(box.value) - setting.value) > 0.0001) change[setting.key] = Number(box.value);
+  $("packingSettings").querySelectorAll("input[type=range]").forEach(slider => {
+    const setting = enrichSettings.find(each => each.key === slider.dataset.key);
+    if (setting && Math.abs(Number(slider.value) - setting.value) > 0.0001) change[setting.key] = Number(slider.value);
   });
-  if (!Object.keys(change).length) { $("enrichStatus").textContent = "Nothing changed"; return; }
-  $("enrichStatus").textContent = "Saving";
+  if (!Object.keys(change).length) { $("packingStatus").textContent = "Nothing changed."; return; }
+  $("packingStatus").textContent = "Appending…";
   try {
     const answer = await callTool("set_enrich_settings", change);
     drawEnrichSettings(answer);
-    $("enrichStatus").textContent = answer.message;
-    markUpdated($("enrichStatus"));
-  } catch (error) { $("enrichStatus").textContent = "set_enrich_settings failed: " + error.message; }
+    $("packingStatus").textContent = answer.saved === false ? answer.message : "Saved. The next turn on every channel packs with it.";
+    markUpdated($("packingStatus"));
+  } catch (error) { $("packingStatus").textContent = "The recall settings could not be saved: " + error.message; }
 }
 
 // Benchmarks: each set and how much of it is loaded and staged, with Download, Import and Stage as the desktop has them; a set's questions a page
@@ -1973,10 +1995,9 @@ $("questionsPrevious").onclick = () => { if (questionsPage > 0) { questionsPage-
 $("questionsNext").onclick = () => { if (questionsPage + 1 < questionsPages) { questionsPage++; loadQuestions(); } };
 ["questionsPrevious", "questionsNext", "questionsSearch", "questionsType", "benchmarkFlavor"].forEach(id => $(id).hidden = true);
 $("configureTabs").querySelectorAll("button").forEach(button => button.onclick = () => openConfigureTab(button.dataset.tab));
-$("instructionsRefresh").onclick = loadInstructions;
 $("addInstruction").onclick = () => { const text = $("newInstruction").value.trim(); if (!text) return; $("newInstruction").value = ""; saveInstruction({ text: text }); };
-$("enrichRefresh").onclick = loadEnrichSettings;
-$("enrichSave").onclick = saveEnrichSettings;
+$("newInstruction").onkeydown = event => { if (event.key === "Enter") $("addInstruction").click(); };
+$("packingSave").onclick = saveEnrichSettings;
 $("exclusionsRefresh").onclick = loadExclusions;
 $("metadataTabs").querySelectorAll("button").forEach(button => button.onclick = () => openMetadataTab(button.dataset.tab));
 $("wordsRefresh").onclick = loadWords;
