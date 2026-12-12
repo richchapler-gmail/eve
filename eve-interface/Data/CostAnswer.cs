@@ -33,7 +33,7 @@ public static class CostAnswer
     }
 
     // The last days through today, oldest first, then the month so far and where it is headed, then what the web interface's Cost page shows beside them:
-    // each vendor over the range with the last day it reported, cost per turn, who was paid this month, and the month by vendor, part and day.
+    // each vendor over the range with the last day it reported, cost per turn, cost by resource this month, and the month by vendor, part and day.
     public static JsonObject Answer(CostAnalysis analysis, DateOnly today, int days, IReadOnlyList<string> notes, CostRange range = CostRange.MonthToDate)
     {
         ArgumentNullException.ThrowIfNull(analysis);
@@ -63,7 +63,7 @@ public static class CostAnswer
         var monthStart = new DateOnly(today.Year, today.Month, 1);
         var monthDays = Enumerable.Range(0, today.Day).Select(offset => analysis.DayOrEmpty(monthStart.AddDays(offset))).ToList();
 
-        // Who was paid at one grain: each Anthropic model and each Azure resource, never a vendor beside its own parts.
+        // Cost by resource at one grain: each Anthropic model and each Azure resource, never a vendor beside its own parts.
         var paid = new JsonArray();
         foreach (var model in CostAnalysis.LatestAnthropic(analysis.AnthropicRows).Where(row => row.UsageDate >= monthStart && row.UsageDate <= today)
                      .GroupBy(row => CostModelVocabulary.Current(string.IsNullOrWhiteSpace(row.Model) ? row.Description : row.Model), StringComparer.OrdinalIgnoreCase)
