@@ -82,7 +82,6 @@ public sealed partial class MainWindow : Window
         LogDetailResizeBar.Target = LogDetailBorder;
         ShowLogDetailHeading(LogDetailEmpty, chosen: false);
         ShowAssistantName();
-        ShowGraphSidePanel(LocalSetting.Read(GraphSidePanelCollapsedSetting) != "true");
 
         // Held until the log's sink is attached, then sent with the rest.
         if (maas.Diagnostics.CrashRecord.TakeLast() is { } crash)

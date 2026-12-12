@@ -302,8 +302,6 @@ public sealed partial class MainWindow
                 await PurgeUnkeptRunsAsync(line => PurgeDataStatusTextBlock.Text = line, PurgeRecordedData.UserGroups.Where(chosen.Contains).ToArray()).ConfigureAwait(true);
                 if (graph)
                 {
-                    _graphSnapshot = null;
-                    _graphNodesSnapshot = null;
                 }
                 string status = PurgeDataStatusTextBlock.Text;
                 await LoadPurgeUsersAsync().ConfigureAwait(true);
@@ -353,8 +351,6 @@ public sealed partial class MainWindow
             // The tabs hold what they last read, so they are told to read again rather than show what no longer exists.
             if (graph)
             {
-                _graphSnapshot = null;
-                _graphNodesSnapshot = null;
             }
 
             // The users come from Transcripts, so the list is read again once any of them may have gone; the counts are read again either way.

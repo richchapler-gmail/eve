@@ -2147,14 +2147,14 @@ async function loadDashboard() {
 // The Queue: each open item of the chosen owner and subject, most important first, through get_queue_items, in a box per subject that expands and
 // collapses; an item pressed opens in the details pane at the right, whose width is dragged by the bar between them, its fields saved and its
 // history read there; dragged onto another, an item takes that one's position and parent; a child sits under its parent, indented.
-let queueAll = [], queueItems = [], queueOpen = null, queueYou = "", queueOwnerTab = null;
+let queueAll = [], queueDone = [], queueItems = [], queueOpen = null, queueYou = "", queueOwnerTab = null;
 // A tab per owner, each emptying their own: the person signed in, named as their sign-in, then Eve, then everything.
 const queueMe = () => (tokenClaims().email || tokenClaims().name || "Me").split("@")[0];
 const queueOwnerName = owner => owner === "Eve" ? "Eve" : owner === queueYou || owner === "Owner" ? queueMe() : owner;
 const queueWho = savedBy => !savedBy || savedBy.toLowerCase() === "eve" ? "Eve" : savedBy === queueYou ? queueMe() : savedBy;
 
 function drawQueueTabs() {
-  const tabs = [[queueYou || "Owner", queueMe()], ["Eve", "Eve"], ["", "All"]];
+  const tabs = [[queueYou || "Owner", queueMe()], ["Eve", "Eve"], ["", "All"], ["Done", "Done"]];
   if (queueOwnerTab === null) queueOwnerTab = tabs[0][0];
   $("queueTabs").innerHTML = tabs.map(([value, label]) => `<button class="${value === queueOwnerTab ? "current" : ""}" data-owner="${escapeText(value)}">${escapeText(label)}</button>`).join("");
   $("queueTabs").querySelectorAll("button").forEach(button => button.onclick = () => { queueOwnerTab = button.dataset.owner; drawQueueTabs(); showQueueFiltered(); });
@@ -2228,7 +2228,7 @@ function showQueueDetail(shown) {
 
 // An item pressed shows in the details pane: its fields, saved as one new row, and its history, every row it has had, newest first.
 async function openQueueDetail(itemId) {
-  const item = queueAll.find(each => each.itemId === itemId);
+  const item = queueAll.concat(queueDone).find(each => each.itemId === itemId);
   if (!item) return;
   queueOpen = itemId;
   drawQueue();
@@ -2300,8 +2300,10 @@ async function saveQueueItem(change, fromDetail) {
 
 function showQueueFiltered() {
   const subject = $("queueSubjectFilter").value;
-  queueItems = queueAll.filter(item => (!subject || queueSubjectOf(item) === subject)
-    && (!queueOwnerTab || (queueOwnerTab === "Eve" ? item.owner === "Eve" : item.owner !== "Eve")));
+  // Done holds what either of us finished or dropped, newest first, so the emptied queues can be read back.
+  const pool = queueOwnerTab === "Done" ? queueDone : queueAll;
+  queueItems = pool.filter(item => (!subject || queueSubjectOf(item) === subject)
+    && (!queueOwnerTab || queueOwnerTab === "Done" || (queueOwnerTab === "Eve" ? item.owner === "Eve" : item.owner !== "Eve")));
   drawQueue();
 }
 
@@ -2311,10 +2313,11 @@ async function loadQueue() {
     const answer = await callTool("get_queue_items", {});
     queueYou = answer.you || "";
     queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
+    queueDone = (answer.items || []).filter(item => item.status === "Done" || item.status === "Dropped").sort((a, b) => b.savedAt.localeCompare(a.savedAt));
     drawQueueTabs();
     drawQueueFilter();
     showQueueFiltered();
-    if (queueOpen && !queueAll.some(item => item.itemId === queueOpen)) { queueOpen = null; showQueueDetail(false); }
+    if (queueOpen && !queueAll.concat(queueDone).some(item => item.itemId === queueOpen)) { queueOpen = null; showQueueDetail(false); }
     $("queueStatus").textContent = ""; markUpdated($("queueStatus"));
   } catch (error) {
     $("queueStatus").textContent = "get_queue_items failed: " + error.message;
@@ -2328,7 +2331,7 @@ async function addQueueItem() {
   const chosen = $("queueSubjectFilter").value;
   const subject = chosen && chosen !== NO_SUBJECT ? chosen : prompt("Its subject, in two words?");
   if (!subject || !subject.trim()) return;
-  await saveQueueItem({ title: title.trim(), subject: subject.trim(), owner: queueOwnerTab || "Eve", priority: last + 1 });
+  await saveQueueItem({ title: title.trim(), subject: subject.trim(), owner: queueOwnerTab && queueOwnerTab !== "Done" ? queueOwnerTab : "Eve", priority: last + 1 });
 }
 
 // The bar between the list and the details pane, dragged to make the pane wider or narrower; the width is kept in this browser.

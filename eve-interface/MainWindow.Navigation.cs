@@ -101,7 +101,7 @@ public sealed partial class MainWindow
             ExpandOnlyNavGroup(group);
 
         // The header's Acting As menu lists every user with a memory, so they are read once for it.
-        if (tab is AppTab.Graph or AppTab.Transcripts && _outputsUsers.Count == 0)
+        if (tab is AppTab.Transcripts && _outputsUsers.Count == 0)
             _ = FillOutputsUsersAsync();
         ShowFooterLine();
 
@@ -173,7 +173,6 @@ public sealed partial class MainWindow
     {
         switch (_lastOperationalTab)
         {
-            case AppTab.Graph: GraphTabButton_Click(GraphTabButton, e); break;
             case AppTab.Chunks: ChunksTabButton_Click(ChunksTabButton, e); break;
             case AppTab.Cache: CacheTabButton_Click(CacheTabButton, e); break;
             default: TranscriptsTabButton_Click(TranscriptsTabButton, e); break;
@@ -212,7 +211,6 @@ public sealed partial class MainWindow
     private (AppTab Tab, FrameworkElement Panel, TextBlock Text, Border Highlight)[] TabVisuals() =>
     [
         (AppTab.Transcripts, TranscriptsPanel, TranscriptsTabTextBlock, TranscriptsTabHighlight),
-        (AppTab.Graph, GraphPanel, GraphTabTextBlock, GraphTabHighlight),
         (AppTab.History, HistoryPanel, HistoryTabTextBlock, HistoryTabHighlight),
         (AppTab.Run, RunPanel, RunTabTextBlock, RunTabHighlight),
         (AppTab.Evaluations, EvaluationsPagePanel, EvaluationsTabTextBlock, EvaluationsTabHighlight),

@@ -5,7 +5,6 @@
 public enum AppTab
 {
     Transcripts,
-    Graph,
     History,
     Run,
     Evaluations,
@@ -36,7 +35,7 @@ public static class AppTabDisplay
     // The app itself, an administrator's alone: Configure with Deploy among its tabs, then Log, where Update is watched; Cost is on the web interface.
     public const string ManageGroup = "Manage";
 
-    // After Manage: what a prompt is enriched with, Metadata, then what a turn left behind, Transcript and Graph, what Eve has stored, Cache, the benchmarks, their questions and the question sets dealt from them, and emptying it all, Purge.
+    // After Manage: what a prompt is enriched with, Metadata, then what a turn left behind, Transcript, what Eve has stored, Cache, the benchmarks, their questions and the question sets dealt from them, and emptying it all, Purge.
     public const string PrepareGroup = "Prepare";
 
     public const string ConfigureSubgroup = "Configure";
@@ -49,7 +48,7 @@ public static class AppTabDisplay
     {
         AppTab.Deploy or AppTab.ConfigureModels or AppTab.ConfigureChannels or AppTab.EnrichSettings or AppTab.Instructions => ConfigureSubgroup,
         AppTab.Words or AppTab.Exclusions or AppTab.Locations => MetadataSubgroup,
-        AppTab.Transcripts or AppTab.Graph or AppTab.Chunks or AppTab.Cache => OperationalSubgroup,
+        AppTab.Transcripts or AppTab.Chunks or AppTab.Cache => OperationalSubgroup,
         _ => null
     };
 
@@ -57,7 +56,7 @@ public static class AppTabDisplay
     public static string? NavGroupOf(AppTab tab) => tab switch
     {
         AppTab.History or AppTab.Run or AppTab.Conversation or AppTab.Evaluations or AppTab.LongMemEval or AppTab.Questions or AppTab.QuestionSets => EvaluationsGroup,
-        AppTab.Transcripts or AppTab.Graph or AppTab.Chunks or AppTab.Cache or AppTab.PurgeData or AppTab.Words or AppTab.Exclusions or AppTab.Locations => PrepareGroup,
+        AppTab.Transcripts or AppTab.Chunks or AppTab.Cache or AppTab.PurgeData or AppTab.Words or AppTab.Exclusions or AppTab.Locations => PrepareGroup,
         AppTab.Deploy or AppTab.Logs or AppTab.ConfigureModels or AppTab.ConfigureChannels or AppTab.EnrichSettings or AppTab.Instructions => ManageGroup,
         _ => null
     };

@@ -197,9 +197,6 @@ public sealed partial class MainWindow
             case AppTab.Transcripts:
                 await RunFooterActivityAsync("Transcript", "Reading recent transcript turns", () => RefreshTranscriptsAsync());
                 break;
-            case AppTab.Graph:
-                await RunFooterActivityAsync("Graph", "Reading graph memory", OpenGraphAsync);
-                break;
             case AppTab.Cache:
                 await RunFooterActivityAsync("Cache", "Reading the embedding cache", () => RefreshCacheAsync());
                 break;
