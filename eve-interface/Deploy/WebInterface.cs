@@ -67,17 +67,15 @@ public static class WebInterface
   header .tagline { font-family: "Segoe Script", "Segoe UI", cursive; font-size: 12px; color: var(--ink-quiet); margin-left: 2px; }
   main { height: calc(100% - var(--header)); box-sizing: border-box; padding: 14px 16px; }
   .corner { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 11px; color: var(--ink-quiet); }
-  .corner button.person { font-size: 15px; color: #fff; }
+  .corner button.person { font-size: 14px; color: #fff; }
   .corner button.build { font-size: 11px; }
   .popover.menu { width: auto; padding: 8px 14px; }
   .popover.menu button.link { color: var(--panel-ink); font-size: 13px; }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
   .shell { display: grid; grid-template-columns: max-content 1fr; gap: 14px; height: 100%; }
-  /* As narrow as its words, and it slides away from the menu button at the header's left, so a page can have the whole width. */
-  nav { max-width: 240px; overflow: hidden; white-space: nowrap; transition: max-width .2s ease; }
-  nav.collapsed { max-width: 0; }
+  /* As narrow as its words, so a page has the rest of the width. */
+  nav { white-space: nowrap; }
   header .left { display: flex; align-items: center; gap: 12px; }
-  header button.menu { background: transparent; border: 0; color: var(--ink-quiet); font-size: 18px; padding: 2px 4px; }
   /* A navigation group is larger than the items it holds, so a child never reads bigger than its parent. */
   nav .group { font-size: 13px; font-weight: 600; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
   /* A page with no group, the Dashboard, sits at a group's level and in its type, so the side bar reads as one list of levels. */
@@ -96,13 +94,15 @@ public static class WebInterface
   /* The page bar: the desktop's light rounded bar of standard buttons, each a glyph and a word, with the page's status at its right. */
   .toolbar { display: flex; gap: 6px; align-items: center; background: #f1f3f6; border: 1px solid var(--panel-line); border-radius: 8px; padding: 5px 6px; }
   .toolbar .status { margin-left: auto; color: var(--panel-quiet); font-size: 12px; }
-  .toolbar button { background: #fff; color: var(--panel-ink); border: 1px solid #d5dce5; border-radius: 5px; padding: 4px 10px; font-size: 12px; }
+  /* The standard button, as the desktop's: small type and a silver outline on white, whatever bar it sits on. */
+  .toolbar button, .toolbar button.quiet, .dialog button.secondary { background: #fff; color: var(--panel-ink); border: 1px solid #c3c9d1; border-radius: 4px; padding: 3px 9px; font-size: 11px; }
+  .toolbar button:hover { border-color: #8f98a3; }
   .toolbar button .glyph { margin-right: 5px; color: var(--panel-quiet); }
   button { background: #2f6fb3; color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
   button.quiet { background: transparent; border: 1px solid #3a5272; }
   button.link { background: transparent; border: 0; padding: 0; font-size: 12px; color: #c8d6e8; }
   button.link:hover { text-decoration: underline; }
-  select, .toolbar input { background: #fff; color: var(--panel-ink); border: 1px solid #d5dce5; border-radius: 5px; padding: 4px; font-size: 12px; }
+  select, .toolbar input { background: #fff; color: var(--panel-ink); border: 1px solid #c3c9d1; border-radius: 4px; padding: 3px 4px; font-size: 11px; }
   /* A card: a figure with its label above and its detail below, small enough that a row of them is read at a glance. */
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
   .card { background: #fff; border: 1px solid var(--panel-line); border-radius: 8px; padding: 10px 12px; }
@@ -171,7 +171,7 @@ public static class WebInterface
   .dialog input, .dialog textarea, .dialog select { font: inherit; font-size: 13px; color: var(--panel-ink); background: #fff; border: 1px solid #d5dce5; border-radius: 5px; padding: 6px 8px; }
   .dialog textarea { min-height: 90px; resize: vertical; }
   .dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; }
-  .dialog button.secondary { background: #fff; color: var(--panel-ink); border: 1px solid #d5dce5; }
+
   /* Locations expand to what they hold and collapse again, one indent a level. */
   .locations details { margin-left: 14px; }
   .locations > details { margin-left: 0; }
@@ -198,7 +198,7 @@ public static class WebInterface
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
-<header><div class="left"><button class="menu" id="navToggle" title="Show or hide the side bar">☰</button><div class="brand"><h1>MaaS</h1><div class="tagline">memory-as-a-service</div></div></div><div class="corner"><button class="link person" id="person">Sign In</button><div id="acting">nothing is captured until you sign in</div><button class="link build" id="buildLink">__BUILD__</button></div></header>
+<header><div class="left"><div class="brand"><h1>MaaS</h1><div class="tagline">memory-as-a-service</div></div></div><div class="corner"><button class="link person" id="person">Sign In</button><div id="acting">nothing is captured until you sign in</div><button class="link build" id="buildLink">__BUILD__</button></div></header>
 <div id="queueDialogBack" class="dialog-back" hidden><div class="dialog" role="dialog" aria-label="Queue item">
   <div class="panel-title" id="queueDialogTitle">Item</div>
   <label>Title<input id="queueTitle"></label>
@@ -328,13 +328,21 @@ async function finishSignIn(params) {
 }
 
 // The name the gateway's token carries, which it holds once the sign-in passes them on; until then the page says only that someone is signed in.
-function personName() {
+// Who the gateway's token says is signed in, read as the desktop's header reads its sign-in: the name, then the address in parentheses.
+function tokenClaims() {
   try {
     const part = (sessionStorage.getItem("token") || "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const claims = JSON.parse(decodeURIComponent(escape(atob(part))));
-    return claims.name || claims.email || "Signed In";
-  } catch (error) { return "Signed In"; }
+    return JSON.parse(decodeURIComponent(escape(atob(part))));
+  } catch (error) { return {}; }
 }
+
+function personName() {
+  const claims = tokenClaims();
+  if (claims.name && claims.email) return `${claims.name} (${claims.email})`;
+  return claims.name || claims.email || "Signed In";
+}
+
+const actingAs = () => "acting as " + (tokenClaims().email || "Me");
 
 function signOut() {
   sessionStorage.clear();
@@ -1119,7 +1127,7 @@ function show() {
   $("signedOut").hidden = signedIn;
   $("signedIn").hidden = !signedIn;
   $("person").textContent = signedIn ? personName() : "Sign In";
-  $("acting").textContent = signedIn ? "acting as Me" : "nothing is captured until you sign in";
+  $("acting").textContent = signedIn ? actingAs() : "nothing is captured until you sign in";
   $("buildLink").hidden = !"__BUILD__".length;
   if (signedIn) openPage();
 }
@@ -1134,12 +1142,6 @@ $("queueSave").onclick = () => {
   const change = { itemId: queueOpen, title: $("queueTitle").value.trim(), description: $("queueDescription").value, status: $("queueStatusPick").value, waitingOn: $("queueWaitingOn").value };
   closeQueueDialog();
   saveQueueItem(change);
-};
-try { if (localStorage.getItem("maas.nav") === "collapsed") $("nav").classList.add("collapsed"); } catch (error) { }
-$("navToggle").onclick = () => {
-  const collapsed = $("nav").classList.toggle("collapsed");
-  try { localStorage.setItem("maas.nav", collapsed ? "collapsed" : "open"); } catch (error) { }
-  setTimeout(() => window.dispatchEvent(new Event("resize")), 250);
 };
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
