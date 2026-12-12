@@ -358,6 +358,13 @@ public static class WebInterface
   .question-set-detail .set-title { font-size: 18px; font-weight: 600; color: #0e2740; }
   .question-set-detail .stratum { font-size: 14px; font-weight: 600; color: #1f2937; margin: 10px 0 2px; }
   .question-set-detail .item { font-size: 12px; color: #374151; margin: 1px 0 1px 12px; user-select: text; }
+  /* The dashboard's own: the list Add Widget opens, each offer a line with its Add, and the ✕ on a widget's title that takes it off. */
+  .widget-picker { background: #fff; border: 1px solid #c3c9d1; border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-width: 520px; font-size: 12px; }
+  .widget-picker[hidden] { display: none; }
+  .widget-offer { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+  .widget-remove { margin-left: 6px; background: transparent; border: 0; color: var(--panel-quiet); font-size: 12px; cursor: pointer; padding: 0 2px; }
+  .widget-remove:hover { color: #b42318; }
+  .widget-line { font-size: 12px; margin: 2px 0; } .widget-line .dim, .widget-line.dim, .widget-offer .dim { color: #6b7280; }
   /* Configure as the desktop drew it: Packing's blue box of six callouts, and Instructions' add box over a card per instruction. */
   .lead { font-size: 12px; color: #000; opacity: .75; }
   .blue-box { background: #1f4466; border-radius: 6px; padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
@@ -454,6 +461,8 @@ public static class WebInterface
   <div id="signedIn" class="shell" hidden>
     <nav id="nav"></nav>
     <section id="page-dashboard" class="page" hidden>
+      <div class="toolbar"><button id="dashboardAdd" class="quiet"><span class="mdl">&#xE710;</span> Add Widget</button><span class="status" id="dashboardStatus"></span></div>
+      <div class="widget-picker" id="widgetPicker" hidden></div>
       <div class="grid-stack fill" id="dashboard"></div>
       <div class="updated" data-updated></div>
     </section>
@@ -1102,11 +1111,14 @@ function addWidgets(element, key, widgets) {
     // gridstack writes a widget's content as text, so the widget's markup is set on its content element after it is placed.
     // A widget of cards or pills is locked to its height, so it never shrinks its contents into a scroll.
     const fixed = widget.fixed ? { noResize: true, minH: widget.position.h, maxH: widget.position.h } : {};
-    const item = grid.addWidget({ id: widget.id, x: position.x, y: position.y, w: position.w, h: widget.fixed ? widget.position.h : position.h, ...fixed });
+    const placed = saved[widget.id] ? { x: position.x, y: position.y } : { autoPosition: true };
+    const item = grid.addWidget({ id: widget.id, ...placed, w: position.w, h: widget.fixed ? widget.position.h : position.h, ...fixed });
     const content = item.querySelector(".grid-stack-item-content");
     content.classList.add("panel", "widget");
-    content.innerHTML = `<div class="panel-title"><span>${escapeText(widget.title)}</span><span id="${widget.id}Status"></span></div><div class="${widget.body}" id="${widget.id}"></div>`;
+    content.innerHTML = `<div class="panel-title"><span>${escapeText(widget.title)}</span><span id="${widget.id}Status"></span>${widget.remove ? `<button class="widget-remove" title="Take ${escapeText(widget.title)} off the dashboard">✕</button>` : ""}</div><div class="${widget.body}" id="${widget.id}"></div>`;
+    if (widget.remove) content.querySelector(".widget-remove").onclick = () => widget.remove(widget.id);
   });
+  grid.off("change");
   grid.on("change", () => {
     const positions = {};
     grid.getGridItems().forEach(item => { const node = item.gridstackNode; positions[node.id] = { x: node.x, y: node.y, w: node.w, h: node.h }; });
@@ -2000,20 +2012,77 @@ async function copyLogs(errorsOnly) {
   } catch (error) { $("logsStatus").textContent = "Copy failed: " + error.message; }
 }
 
+// The dashboard: widgets chosen from every page, each placed where the owner last left it; Add Widget lists those not on it yet, and a widget's ✕
+// takes it off. Which are on it, and where, are kept in this browser.
+const DASHBOARD_WIDGETS = [
+  { id: "dashboardCost", title: "Cost, Last 5 Days, As Billed", about: "Each day's spend by vendor, from Cost", body: "chart", position: { w: 8, h: 6 },
+    draw: async () => drawChart($("dashboardCost"), (await callTool("get_cost", { days: 5 })).days) },
+  { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawWhatsNew() },
+  { id: "dashboardQueue", title: "Queue", about: "The open items, Eve's and the owner's, most important first", body: "fill scroll", position: { w: 6, h: 4 },
+    draw: async () => {
+      const items = ((await callTool("get_queue_items", {})).items || []).filter(item => item.status === "Open" || item.status === "Waiting").slice(0, 40);
+      $("dashboardQueue").innerHTML = `<div class="pill-area">${items.map(item => `<span class="pill${item.status === "Waiting" ? " pending" : ""}" title="${escapeText(item.description || "")}">${escapeText(item.title)} `
+        + `<span class="badge">${escapeText(item.subject || "No Subject")}</span><span class="badge">${escapeText(item.owner)}</span></span>`).join("") || "Nothing open."}</div>`;
+      $("dashboardQueue").querySelectorAll(".pill").forEach(pill => pill.onclick = () => { location.hash = "#queue"; });
+    } },
+  { id: "dashboardErrors", title: "Errors, Last Hour", about: "Every error Logs holds from the last hour", body: "fill scroll", position: { w: 6, h: 4 },
+    draw: async () => {
+      const rows = (await callTool("get_logs", { range: "Last Hour", levels: "ERROR", offsetMinutes: -new Date().getTimezoneOffset() })).rows || [];
+      $("dashboardErrors").innerHTML = rows.length ? rows.map(row => `<div class="widget-line"><span class="dim">${escapeText(logWhen(row))}</span> ${escapeText(row.type)} · ${escapeText(logMessage(row))}</div>`).join("") : `<div class="note">No errors in the last hour.</div>`;
+    } },
+  { id: "dashboardTurn", title: "Latest Turn", about: "The newest turn recorded for you, from Transcripts", body: "fill scroll", position: { w: 6, h: 4 },
+    draw: async () => {
+      const row = ((await callTool("get_transcripts", { page: 0 })).rows || [])[0];
+      $("dashboardTurn").innerHTML = row ? `<div class="widget-line dim">${escapeText(new Date(row.Timestamp).toLocaleString())} · ${escapeText(row.Channel || "")}</div>`
+        + `<div class="widget-line"><b>Prompt:</b> ${escapeText(row.Prompt)}</div><div class="widget-line"><b>Response:</b> ${escapeText(row.Response)}</div>` : `<div class="note">No turns recorded yet.</div>`;
+    } },
+  { id: "dashboardChunks", title: "Chunks", about: "How many chunks each tier holds, from Chunks", body: "pill-area", position: { w: 4, h: 2 },
+    draw: async () => {
+      const tiers = (await callTool("get_chunks", { page: 0 })).tiers || {};
+      $("dashboardChunks").innerHTML = ["Bronze", "Silver", "Gold"].map(tier => `<span class="tier-pill tier-${tier}">${tier} ${Number(tiers[tier] || 0).toLocaleString()}</span>`).join(" ");
+    } },
+  { id: "dashboardBenchmarks", title: "Benchmarks", about: "Each set and where it stands, from Benchmarks", body: "fill scroll", position: { w: 6, h: 4 },
+    draw: async () => {
+      const sets = (await callTool("list_benchmarks", {})).benchmarks || [];
+      $("dashboardBenchmarks").innerHTML = sets.map(set => `<div class="widget-line">${setBadge(set)} ${escapeText(set.title)} <span class="dim">${Number(set.loaded || 0).toLocaleString()} of ${Number(set.published || 0).toLocaleString()} loaded</span></div>`).join("");
+    } }
+];
+const DASHBOARD_DEFAULT = ["dashboardCost", "whatsNew"];
+
+function dashboardChosen() {
+  try { const chosen = JSON.parse(localStorage.getItem("maas.dashboard.widgets") || "null"); if (Array.isArray(chosen)) return chosen.filter(id => DASHBOARD_WIDGETS.some(widget => widget.id === id)); }
+  catch (error) { /* the default stands */ }
+  return [...DASHBOARD_DEFAULT];
+}
+
+function saveDashboardChosen(chosen) { try { localStorage.setItem("maas.dashboard.widgets", JSON.stringify(chosen)); } catch (error) { /* kept for this visit */ } }
+
+function changeDashboard(chosen) {
+  saveDashboardChosen(chosen);
+  dashboard = null;
+  $("widgetPicker").hidden = true;
+  loadDashboard();
+}
+
+function drawWidgetPicker() {
+  const chosen = dashboardChosen();
+  const offered = DASHBOARD_WIDGETS.filter(widget => !chosen.includes(widget.id));
+  $("widgetPicker").innerHTML = offered.length ? offered.map(widget => `<div class="widget-offer"><div><b>${escapeText(widget.title)}</b><div class="dim">${escapeText(widget.about)}</div></div>`
+    + `<button class="std small accent" data-add="${widget.id}"><span class="mdl">&#xE710;</span>Add</button></div>`).join("") : `<div class="note">Every widget is on the dashboard.</div>`;
+  $("widgetPicker").querySelectorAll("[data-add]").forEach(button => button.onclick = () => changeDashboard(dashboardChosen().concat(button.dataset.add)));
+}
+
 async function loadDashboard() {
-  if (!dashboard) dashboard = addWidgets($("dashboard"), "maas.dashboard", [
-    { id: "dashboardCost", title: "Cost, Last 5 Days, As Billed", body: "chart", position: { x: 0, y: 0, w: 8, h: 6 } },
-    { id: "whatsNew", title: "What's New", body: "fill scroll", position: { x: 8, y: 0, w: 4, h: 6 } }
-  ]);
-  drawWhatsNew();
-  $("dashboardCostStatus").textContent = "Reading get_cost";
-  try {
-    const cost = await callTool("get_cost", { days: 5 });
-    drawChart($("dashboardCost"), cost.days);
-    $("dashboardCostStatus").textContent = ""; markUpdated($("dashboard"));
-  } catch (error) {
-    $("dashboardCostStatus").textContent = "get_cost failed: " + error.message;
-  }
+  const chosen = dashboardChosen();
+  const widgets = chosen.map(id => DASHBOARD_WIDGETS.find(widget => widget.id === id))
+    .map(widget => Object.assign({}, widget, { remove: id => changeDashboard(dashboardChosen().filter(each => each !== id)) }));
+  if (!dashboard) dashboard = addWidgets($("dashboard"), "maas.dashboard", widgets);
+  await Promise.all(widgets.map(async widget => {
+    const status = $(widget.id + "Status");
+    try { await widget.draw(); if (status) status.textContent = ""; }
+    catch (error) { if (status) status.textContent = "Not read: " + error.message; }
+  }));
+  markUpdated($("dashboard"));
 }
 
 // The Queue: each open item of the chosen owner, a tab per subject, most important first, through get_queue_items; an item opens in a dialog
@@ -2184,6 +2253,7 @@ $("queueSave").onclick = () => {
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
 $("logsRefresh").onclick = () => loadLogs();
+$("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 $("logsCopy").onclick = () => copyLogs(false);
 $("logsCopyErrors").onclick = () => copyLogs(true);
 $("logsNewer").onclick = () => { if (logsCursors.length) { logsCursors.pop(); loadLogs(); } };

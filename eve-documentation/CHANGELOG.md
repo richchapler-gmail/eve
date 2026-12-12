@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.604 · Dashboard: Add Widget, from anywhere in the web interface
+
+At the owner's words, "make it so i can add a widget on the dashboard... widgets from anywhere else in the app... for example, I might want to add Queue to the dashboard". The Dashboard gains Add Widget on its bar, which lists every widget not yet on it, each with a line saying what it shows and Add. Each widget's title carries ✕, which takes it off. The widgets are Cost, What's New, Queue, Errors from the last hour, the Latest Turn, Chunks by tier and Benchmarks. Queue shows the open and waiting items as pills with their subject and owner, and opens Queue when pressed. Which widgets are on, and where, are kept in the browser as the layout already was; a new widget takes the first free place. Not run here; tests unchanged at 3,131.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.550 · Manage › Configure renamed Settings on the web
 
 At the owner's word, "Change configure to Settings". The web interface's Manage item Configure is now Settings, its page and address #settings with it; its Packing and Instructions tabs are unchanged. Not run here; tests unchanged at 3,131.
