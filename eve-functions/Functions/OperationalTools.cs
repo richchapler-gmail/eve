@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,14 +8,107 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// MCP tools: get_transcripts, the turns recorded for the person asking, a page at a time; get_chunks, the chunks recall reads with their tiers;
-// get_cache, the texts the embedding cache holds; get_graph, the graph's nodes most named first, and one node's links when it is named.
+// MCP tools: get_transcripts, the turns recorded for the person asking, a page at a time, and get_transcript_turn, one of them whole as the
+// Transcripts page draws it; get_chunks, the chunks recall reads with their tiers, and start_chunk_fold, the fold run now; get_cache, the texts
+// the embedding cache holds; get_graph, the graph's nodes most named first; get_graph_drawing and get_graph_selection, the drawn graph.
 public sealed class OperationalTools
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
+    private readonly Func<string, CancellationToken, Task<string>> _text;
+    private readonly Func<CancellationToken, Task<string?>> _startFold;
+    private readonly Func<DateTimeOffset> _now;
 
-    public OperationalTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query)
-        => _query = query ?? throw new ArgumentNullException(nameof(query));
+    public OperationalTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task<string>>? text = null,
+        Func<CancellationToken, Task<string?>>? startFold = null, Func<DateTimeOffset>? now = null)
+    {
+        _query = query ?? throw new ArgumentNullException(nameof(query));
+        _text = text ?? ((_, _) => Task.FromResult("{}"));
+        _startFold = startFold ?? (_ => Task.FromResult<string?>("no fold pipeline is known to the function app"));
+        _now = now ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    private static string? Person(JsonObject body)
+        => body[NameAskingUser.UserIdField] is JsonValue user && user.TryGetValue(out string? id) && !string.IsNullOrWhiteSpace(id) ? id : null;
+
+    // One of the person asking's turns, the newest first by page, whole as the desktop's Transcripts page drew it.
+    public async Task<JsonNode?> GetTranscriptTurnAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Person(body) is not { } userId)
+            return new JsonObject { ["message"] = "No person was named, so no turns are read." };
+        int page = OperationalAnswer.Page(body);
+        string raw = await _text(TranscriptPageQuery.Build(EveTables.Transcripts, page, 1, OperationalAnswer.Search(body), null, [userId]), cancellationToken).ConfigureAwait(false);
+        var exchanges = TranscriptStore.ParseExchanges(raw);
+        var shown = exchanges.Take(1).ToArray();
+        return new JsonObject
+        {
+            ["turn"] = shown.Length == 0 ? null : TranscriptTurnView.Of(shown[0], _now(), TranscriptExchange.UsualSummarizing(shown)),
+            ["page"] = page,
+            ["more"] = exchanges.Count > 1
+        };
+    }
+
+    // The person asking's graph, as the desktop drew the person it acted as.
+    public async Task<JsonNode?> GetGraphDrawingAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Person(body) is not { } userId)
+            return new JsonObject { ["message"] = "No person was named, so no graph is read." };
+        var (nodes, trails) = await ReadGraphAsync(userId, cancellationToken).ConfigureAwait(false);
+        return GraphDrawing.Answer(nodes.ToGraphSnapshot(trails), GraphDrawing.Text(body, "search"), GraphDrawing.Hops(body));
+    }
+
+    // A node or an edge pressed on the drawn graph: what the desktop's side bar said of it, the turns behind it and where each came from.
+    public async Task<JsonNode?> GetGraphSelectionAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Person(body) is not { } userId)
+            return new JsonObject { ["message"] = "No person was named, so no graph is read." };
+        string node = GraphDrawing.Text(body, "node"), edge = GraphDrawing.Text(body, "edge");
+        var (nodes, trails) = await ReadGraphAsync(userId, cancellationToken).ConfigureAwait(false);
+        var snapshot = nodes.ToGraphSnapshot(trails);
+        if (node.Length > 0)
+        {
+            var summary = nodes.Nodes.FirstOrDefault(candidate => string.Equals(candidate.Name, node, StringComparison.Ordinal));
+            if (summary is null && snapshot.Nodes.FirstOrDefault(candidate => candidate.Id == node) is { } endpoint)
+                summary = new GraphNodeSummary(endpoint.Id, endpoint.Turns, endpoint.Occurrences, endpoint.FirstSeen, endpoint.LastSeen, endpoint.Provenance.Author);
+            if (summary is null)
+                return new JsonObject { ["message"] = "That node is no longer in the last snapshot. Refresh to read again." };
+            var turns = await new GraphNodesReader(_text, userIds: [userId]).ReadNodeTurnsAsync(summary.Name, cancellationToken).ConfigureAwait(false);
+            var detail = GraphNodeDetails.ForNode(summary, turns, GraphDrawing.Time, snapshot.Edges);
+            return GraphDrawing.Detail(await WithOriginsAsync(detail, MemoryOriginReader.ForNodeQuery(summary.Name), cancellationToken).ConfigureAwait(false));
+        }
+        if (snapshot.Edges.FirstOrDefault(candidate => string.Equals(candidate.Id, edge, StringComparison.Ordinal)) is not { } found)
+            return new JsonObject { ["message"] = "That edge is no longer in the last snapshot. Refresh to read again." };
+        var occurrences = await new GraphTrailsReader(_text, transcriptsTable: EveTables.Transcripts, userIds: [userId])
+            .ReadTrailOccurrencesAsync(found.SourceNodeId, found.TargetNodeId, cancellationToken).ConfigureAwait(false);
+        var authors = string.Equals(found.Provenance.Author, GraphNodeAuthors.Both, StringComparison.Ordinal)
+            ? new[] { GraphNodeAuthors.User, GraphNodeAuthors.Eve }
+            : new[] { GraphNodeAuthors.Normalize(found.Provenance.Author) };
+        var trail = new GraphTrailSummary(found.SourceNodeId, found.TargetNodeId, found.EdgeType, found.Weight, authors, [], found.LastSeen);
+        return GraphDrawing.Detail(await WithOriginsAsync(GraphTrailDetails.ForTrail(trail, occurrences),
+            MemoryOriginReader.ForEdgeQuery(found.SourceNodeId, found.TargetNodeId), cancellationToken).ConfigureAwait(false));
+    }
+
+    private async Task<(GraphNodesSnapshot Nodes, GraphEdgesSnapshot Trails)> ReadGraphAsync(string userId, CancellationToken cancellationToken)
+    {
+        var nodes = new GraphNodesReader(_text, userIds: [userId]).ReadSnapshotAsync(cancellationToken);
+        var trails = new GraphTrailsReader(_text, transcriptsTable: EveTables.Transcripts, userIds: [userId]).ReadSnapshotAsync(cancellationToken);
+        return (await nodes.ConfigureAwait(false), await trails.ConfigureAwait(false));
+    }
+
+    // Each turn's origin under its TurnId, so a memory a test planted names the run that planted it; an origin not read leaves the detail as it was.
+    private async Task<GraphNodeDetail> WithOriginsAsync(GraphNodeDetail detail, string query, CancellationToken cancellationToken)
+    {
+        try { return MemoryOriginReader.WithOrigins(detail, MemoryOriginReader.Read(await _query(query, cancellationToken).ConfigureAwait(false))); }
+        catch (InvalidOperationException) { return detail; }
+    }
+
+    // The fold pipeline run now, as its hourly trigger would, at most ChunkFolding.NewPerRun new Silver chunks.
+    public async Task<JsonNode?> StartChunkFoldAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        string? refusal = await _startFold(cancellationToken).ConfigureAwait(false);
+        return refusal is null
+            ? new JsonObject { ["started"] = true, ["message"] = $"Folding chunks: started, at most {ChunkFolding.NewPerRun} new Silver, Refresh in a minute" }
+            : new JsonObject { ["started"] = false, ["message"] = "Folding chunks failed: " + refusal };
+    }
 
     // Only the person asking's own turns, as the desktop shows only the person it acts as.
     public async Task<JsonNode?> GetTranscriptsAsync(JsonObject body, CancellationToken cancellationToken)
@@ -38,8 +132,18 @@ public sealed class OperationalTools
         return answer;
     }
 
+    // A page of the cache, and with check named, whether check_cache holds that text, the Cache page's test of the read enrich_prompt makes.
     public async Task<JsonNode?> GetCacheAsync(JsonObject body, CancellationToken cancellationToken)
     {
+        if (GraphDrawing.Text(body, "check") is { Length: > 0 } check)
+        {
+            var vectors = TextCache.ReadVectors(KustoTable.ReadObjects(await _text(TextCache.CheckQuery([check]), cancellationToken).ConfigureAwait(false)));
+            return new JsonObject
+            {
+                ["check"] = check,
+                ["message"] = vectors.TryGetValue(check, out var vector) ? $"Cached: {TextCache.Shown(vector)}" : "Not cached: enrich_prompt would embed it and append it."
+            };
+        }
         var page = _query(OperationalAnswer.CacheQuery(body), cancellationToken);
         var summary = _query(TextCache.SummaryQuery, cancellationToken);
         var answer = OperationalAnswer.Rows(await page.ConfigureAwait(false), OperationalAnswer.Page(body), OperationalAnswer.CacheColumns, ["Created"]);

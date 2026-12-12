@@ -580,6 +580,8 @@
     <Compile Include="..\eve-interface\Data\AssistantNames.cs" Link="Graph\AssistantNames.cs" />
     <Compile Include="..\eve-interface\Data\TextCache.cs" Link="Graph\TextCache.cs" />
     <Compile Include="..\eve-interface\Data\OperationalAnswer.cs" Link="Graph\OperationalAnswer.cs" />
+    <Compile Include="..\eve-interface\Data\TranscriptTurnView.cs" Link="Graph\TranscriptTurnView.cs" />
+    <Compile Include="..\eve-interface\Data\GraphDrawing.cs" Link="Graph\GraphDrawing.cs" />
     <Compile Include="..\eve-interface\Data\EmbeddingSize.cs" Link="Graph\EmbeddingSize.cs" />
     <Compile Include="..\eve-interface\Data\RowPaging.cs" Link="Graph\RowPaging.cs" />
 
@@ -697,6 +699,9 @@
     <Compile Include="..\eve-functions\Functions\EvaluationTools.cs" Link="Functions\Functions\EvaluationTools.cs" />
     <Compile Include="..\eve-interface\Data\EvaluationToolNames.cs" Link="Functions\Functions\EvaluationToolNames.cs" />
     <EmbeddedResource Include="..\eve-interface\Deploy\deploy-manifest.json" LogicalName="maas.deploy-manifest.json" />
+    <EmbeddedResource Include="..\eve-interface\Assets\Graph\index.html" LogicalName="eve.Graph.index.html" />
+    <EmbeddedResource Include="..\eve-interface\Assets\Graph\graph.js" LogicalName="eve.Graph.graph.js" />
+    <EmbeddedResource Include="..\eve-interface\Assets\Graph\render-errors.js" LogicalName="eve.Graph.render-errors.js" />
     <Compile Include="..\eve-functions\Functions\JudgeResponse.cs" Link="Functions\Functions\JudgeResponse.cs" />
     <Compile Include="..\eve-functions\Functions\ReadFingerprint.cs" Link="Functions\Functions\ReadFingerprint.cs" />
     <Compile Include="..\eve-functions\Functions\CheckRecorded.cs" Link="Functions\Functions\CheckRecorded.cs" />

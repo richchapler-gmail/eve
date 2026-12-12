@@ -34,13 +34,40 @@ public static class WebInterface
         => System.Text.Json.JsonSerializer.Serialize((releases ?? []).Select(release => new { build = release.Build, when = release.When, changes = release.Changes }))
             .Replace("@", "\\u0040", StringComparison.Ordinal);
 
+    // The desktop's Graph page itself, its renderer unchanged, as the web Graph tab's frame: the WebView's message channel stood in for by the
+    // frame's, its two libraries from the CDN since a policy cannot carry them, and the whole written as a JSON string the page hands the frame.
+    public static string GraphPage()
+    {
+        static string Resource(string name)
+        {
+            using var stream = typeof(WebInterface).Assembly.GetManifestResourceStream("eve.Graph." + name)
+                ?? throw new InvalidOperationException($"The build carries no eve.Graph.{name}.");
+            using var reader = new System.IO.StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+        const string channel = "<script>window.chrome = window.chrome || {}; window.chrome.webview = { addEventListener: function (type, handler) { "
+            + "window.addEventListener(\"message\", function (event) { if (event.source === window.parent) handler({ data: event.data }); }); }, "
+            + "postMessage: function (message) { window.parent.postMessage({ graph: message }, \"*\"); } };</script>";
+        string page = System.Text.RegularExpressions.Regex.Replace(Resource("index.html"), "<meta http-equiv=\"Content-Security-Policy\"[^>]*>", string.Empty);
+        return page
+            .Replace("<script src=\"render-errors.js\"></script>", channel + "<script>" + Resource("render-errors.js") + "</script>", StringComparison.Ordinal)
+            .Replace("<script src=\"vendor/three.min.js\"></script>", "<script src=\"https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js\"></script>", StringComparison.Ordinal)
+            .Replace("<script src=\"vendor/3d-force-graph.min.js\"></script>", "<script src=\"https://cdn.jsdelivr.net/npm/3d-force-graph@1.73.4/dist/3d-force-graph.min.js\"></script>", StringComparison.Ordinal)
+            .Replace("<script src=\"graph.js\"></script>", "<script>" + Resource("graph.js") + "</script>", StringComparison.Ordinal);
+    }
+
+    // Written into the page's script, so a closing tag inside it is broken up and every @ is its escape, as What's New's are.
+    public static string GraphPageJson()
+        => System.Text.Json.JsonSerializer.Serialize(GraphPage()).Replace("</", "<\\/", StringComparison.Ordinal).Replace("@", "\\u0040", StringComparison.Ordinal);
+
     public static string Page(string oauth, string mcp, string home, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null)
     {
         string page = Template.Replace("__OAUTH__", oauth, StringComparison.Ordinal)
             .Replace("__MCP__", mcp, StringComparison.Ordinal)
             .Replace("__HOME__", home, StringComparison.Ordinal)
             .Replace("__BUILD__", build.Length == 0 ? "" : "Build: " + build, StringComparison.Ordinal)
-            .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal);
+            .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
+            .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal);
         if (page.Contains("{{", StringComparison.Ordinal) || page.Contains("@(", StringComparison.Ordinal) || page.Contains("@{", StringComparison.Ordinal))
             throw new InvalidOperationException("The web interface page holds text the gateway's policy would read as a named value or an expression.");
         return page;
@@ -143,6 +170,99 @@ public static class WebInterface
   .toolbar select.filter { margin-left: 6px; }
   .page-part { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .page-part[hidden] { display: none; }
+  /* Operational's tabs as the desktop drew them: the transcript's turn in its blue box, the drawn graph on its dark ground, and each table's
+     footer with its pager at the right. */
+  .toolbar .at-right { margin-left: auto; width: 320px; }
+  .table-footer { display: flex; align-items: center; gap: 6px; justify-content: flex-end; font-size: 12px; color: var(--panel-quiet); }
+  .table-footer .status { margin-right: auto; }
+  .table-footer button, .summary-line button.standard, .test-row button { background: #fff; color: var(--panel-ink); border: 1px solid #c3c9d1; border-radius: 4px; padding: 3px 9px; font-size: 11px; }
+  .table-footer .switch { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+  .summary-line { display: flex; align-items: center; gap: 12px; font-size: 12px; color: #000; }
+  .summary-line span { flex: 1; }
+  .test-box { background: #f8fafc; border: 1px solid #bfd8ee; border-radius: 6px; padding: 4px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+  .test-title { font-weight: 600; color: #111827; }
+  .test-row { display: flex; gap: 8px; }
+  .test-row input { flex: 1; border: 1px solid #c3c9d1; border-radius: 4px; padding: 3px 6px; font-size: 12px; }
+  .test-row button.accent { background: #23446e; color: #fff; border-color: #23446e; }
+  .tier-pill { display: inline-block; border-radius: 8px; padding: 0 7px; font-size: 11px; line-height: 16px; color: #000; }
+  .tier-Bronze { background: #f1d8c2; } .tier-Silver { background: #e2e5ea; } .tier-Gold { background: #f6e7a8; }
+  .turn { position: relative; margin: 2px 3px 14px; padding: 6px 10px 14px; background: #1f4466; border-radius: 6px; }
+  .turn .headline { text-align: right; font-size: 14px; line-height: 22px; font-weight: 600; color: #fff; }
+  .turn .sections { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: 8px; row-gap: 4px; }
+  .turn .label { font-size: 11px; line-height: 15px; color: #d6e2ee; margin-top: 2px; }
+  .turn .label.sub { margin-left: 4px; }
+  .turn .value { background: #fff; border-radius: 4px; padding: 2px 14px 2px 6px; display: flex; gap: 8px; align-items: flex-start; min-width: 0; cursor: pointer; }
+  .turn .value .text { flex: 1; min-width: 0; font-size: 11px; line-height: 15px; color: #000; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .turn .value .text.one { max-height: 38px; overflow-y: auto; }
+  .turn .value .text.response { color: #0e6b3f; }
+  .turn .value .text.packed { color: #374151; }
+  .turn .value .text.missing { color: #6b7280; }
+  .turn .vector { font-family: Consolas, monospace; font-size: 9px; color: #6b7280; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+  .turn .pills { display: flex; flex-wrap: wrap; gap: 3px 4px; margin: 1px 0; flex: 1; min-width: 0; }
+  .turn .stack { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+  .tpill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; box-sizing: border-box; background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: 9px; padding: 0 7px; font-size: 11px; line-height: 15px; color: #000; white-space: nowrap; }
+  .tpill.half { max-width: 50%; }
+  .tpill .words { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .tpill.kind { background: #fff; padding: 1px 2px 1px 7px; }
+  .tpill .kindbox { background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: 7px; padding: 0 5px 1px; font-size: 10px; color: #6b7280; line-height: 13px; }
+  .tpill b { font-weight: 600; }
+  .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: #23446e; border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: 8px; align-items: center; font-size: 11px; line-height: 15px; }
+  .score .bar { height: 9px; background: #f2f2f2; border-radius: 2px; }
+  .score .bar span { display: block; height: 100%; background: #1f4466; border-radius: 2px; }
+  .score .tpill { max-width: 420px; }
+  .score .numbers { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .score .equation { grid-column: 2 / span 3; font-size: 11px; color: #555; margin-bottom: 4px; user-select: text; }
+  .score .equation .total { font-weight: 700; font-size: 12px; color: #000; }
+  .timeline { background: #fff; border-radius: 4px; padding: 6px 8px; display: flex; align-items: flex-start; min-width: 0; }
+  .timeline .stretch { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .timeline .lane { position: relative; height: 16px; }
+  .timeline .lane .rule { position: absolute; top: 0; bottom: 0; width: 1px; background: #e5e7eb; }
+  .timeline .lane .step { position: absolute; top: 1px; height: 14px; }
+  .timeline .ticks { position: relative; height: 13px; font-size: 8px; color: dimgray; }
+  .timeline .ticks span { position: absolute; top: 1px; white-space: nowrap; }
+  .timeline .break { width: 52px; flex: none; display: flex; flex-direction: column; align-items: center; font-size: 9px; color: dimgray; }
+  .timeline .legend { align-self: center; display: flex; gap: 10px; border: 1px solid #d0d0d0; border-radius: 4px; padding: 1px 6px 2px; margin-top: 2px; font-size: 9px; color: #000; white-space: nowrap; max-width: 100%; overflow: hidden; }
+  .timeline .legend i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 3px; vertical-align: middle; }
+  .turn .lanes .label { height: 16px; padding-top: 3px; box-sizing: border-box; margin-top: 0; }
+  .turn .footer { display: flex; flex-wrap: wrap; gap: 3px 4px; margin: 6px 0 0 120px; }
+  .turn .when { position: absolute; right: -5px; bottom: -5px; background: #fff; border-radius: 8px; }
+  .turn .when span { display: inline-block; font-size: 11px; padding: 0 6px 1px; border-radius: 8px; color: #3e6a93; background: rgba(62, 106, 147, 0.12); border: 1px solid rgba(62, 106, 147, 0.55); }
+  .press-overlay { position: fixed; inset: 0; background: rgba(15, 27, 45, .35); display: flex; align-items: center; justify-content: center; z-index: 60; }
+  .press-overlay div { background: #fff; color: #000; max-width: min(900px, 80vw); max-height: 80vh; overflow: auto; padding: 14px 16px; border-radius: 8px; font-size: 12px; line-height: 17px; white-space: pre-wrap; user-select: text; }
+  .graph-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; background: #0b1622; border-radius: 8px; padding: 12px; }
+  .graph-page.collapsed { grid-template-columns: minmax(0, 1fr) 40px; }
+  .graph-stage { position: relative; min-height: 0; }
+  .graph-stage iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .graph-status { position: absolute; top: 10px; right: 10px; padding: 5px 10px; border-radius: 6px; background: rgba(19, 42, 64, .8); border: 1px solid #3a5878; color: #d6e2ee; font-size: 12px; pointer-events: none; }
+  .graph-overlay { position: absolute; inset: 0; background: #0b1622; border-radius: 4px; display: flex; align-items: center; justify-content: center; text-align: center; color: #d6e2ee; font-size: 12px; padding: 24px; }
+  .graph-overlay[hidden] { display: none; }
+  .graph-overlay .title { font-size: 14px; font-weight: 600; color: #fff; margin-bottom: 8px; }
+  .graph-side { background: #132a40; border: 1px solid #3a5878; border-radius: 8px; padding: 14px; color: #d6e2ee; font-size: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .graph-collapse { align-self: flex-end; background: transparent; border: 0; color: #d6e2ee; font-size: 14px; padding: 0 4px; }
+  .graph-side-name { display: none; writing-mode: vertical-rl; cursor: pointer; }
+  .graph-page.collapsed .graph-side { padding: 8px 6px; }
+  .graph-page.collapsed .graph-side-name { display: block; }
+  .graph-page.collapsed .graph-side-content { display: none; }
+  .graph-search { border: 1px solid #3a5878; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .graph-search input { background: #fff; color: #000; border: 1px solid #c3c9d1; border-radius: 4px; padding: 4px 6px; font-size: 12px; }
+  .graph-hops { display: flex; justify-content: space-between; align-items: center; }
+  .graph-hops input { width: 80px; }
+  .graph-search-line { font-size: 11px; }
+  .graph-search button { background: #fff; color: var(--panel-ink); border: 1px solid #c3c9d1; border-radius: 4px; padding: 4px 9px; font-size: 12px; }
+  .graph-rule { height: 1px; background: rgba(255, 255, 255, .2); margin: 4px 0; }
+  .graph-selection .heading { font-weight: 600; color: #fff; margin: 8px 0 2px; overflow-wrap: anywhere; }
+  .graph-selection .row-label { font-size: 11px; color: rgba(255, 255, 255, .6); }
+  .graph-selection .row-text { color: #fff; overflow-wrap: anywhere; user-select: text; margin-bottom: 4px; white-space: pre-wrap; }
+  .graph-selection .note { color: rgba(255, 255, 255, .6); }
+  .header-filter { display: flex; align-items: center; gap: 4px; cursor: pointer; font-weight: 600; width: 100%; }
+  .header-filter .funnel { color: var(--panel-quiet); font-size: 10px; }
+  .header-filter .hf-value { font-weight: 400; color: var(--panel-quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hf-pop { position: fixed; z-index: 70; background: #fff; border: 1px solid #c3c9d1; border-radius: 6px; padding: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, .15); }
+  .hf-pop input, .hf-pop select { font-size: 12px; padding: 3px 6px; width: 260px; }
+  .data-table .dim { color: #555; }
+  .data-table .mono { font-family: Consolas, monospace; }
   /* A list beside the one row it opens, read as the tool writes it. */
   .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; min-height: 0; }
   .detail-text { white-space: pre-wrap; font-size: 12px; line-height: 1.5; }
@@ -334,17 +454,35 @@ public static class WebInterface
     </section>
     <section id="page-operational" class="page" hidden>
       <div class="tabs" id="operationalTabs"><button class="current" data-tab="transcripts">Transcripts</button><button data-tab="graph">Graph</button><button data-tab="chunks">Chunks</button><button data-tab="cache">Cache</button></div>
-      <div class="toolbar">
-        <button id="operationalRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
-        <button id="operationalPrevious" class="quiet"><span class="glyph">‹</span>Newer</button>
-        <button id="operationalNext" class="quiet"><span class="glyph">›</span>Older</button>
-        <span class="status" id="operationalStatus"></span>
-        <input id="operationalSearch" class="filter" placeholder="Search">
-        <select id="operationalTier" class="filter" hidden><option>All</option><option>Bronze</option><option>Silver</option><option>Gold</option></select>
+      <div class="page-part fill" id="opTranscripts">
+        <div class="toolbar">
+          <button id="turnCopy" class="quiet"><span class="glyph">⧉</span>Copy</button>
+          <button id="turnRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
+          <input id="turnSearch" class="filter at-right" placeholder="Search">
+        </div>
+        <div class="fill scroll" id="turnView"></div>
+        <div class="table-footer"><span class="status" id="turnStatus"></span><label class="switch"><input type="checkbox" id="turnAuto" checked>Auto Refresh</label><button id="turnNewer" class="quiet">‹ Newer</button><button id="turnOlder" class="quiet">Older ›</button></div>
       </div>
-      <div class="split fill" id="operationalSplit" style="grid-template-columns: minmax(0, 1fr)">
-        <div class="panel fill" id="operationalTable"></div>
-        <div class="panel fill scroll" id="operationalSide" hidden></div>
+      <div class="page-part fill graph-page" id="opGraph" hidden>
+        <div class="graph-stage"><iframe id="graphFrame" title="Graph"></iframe><div class="graph-status" id="graphStatus">Not read yet.</div>
+          <div class="graph-overlay" id="graphOverlay"><div><div class="title" id="graphOverlayTitle">Not read yet</div><div id="graphOverlayDetail">Select Go to read the graph.</div></div></div></div>
+        <div class="graph-side" id="graphSide"><button class="graph-collapse" id="graphCollapse" title="Collapse the search">›</button><div class="graph-side-name" id="graphSideName">Search</div>
+          <div class="graph-side-content" id="graphSideContent">
+            <div class="graph-search"><input id="graphSearch" placeholder="Search"><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
+              <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo"><span class="glyph">⌕</span>Go</button></div>
+            <div class="graph-rule"></div>
+            <div class="graph-selection" id="graphSelection"></div>
+          </div></div>
+      </div>
+      <div class="page-part fill" id="opChunks" hidden>
+        <div class="summary-line"><span id="chunksSummary"></span><button id="chunksFold" class="standard" title="Run the hourly fold now: the Bronze chunks written since the last fold join the Silver they match, and at most 3 new Silver chunks are made">Fold chunks</button></div>
+        <div class="panel fill" id="chunksTable"></div>
+        <div class="table-footer"><span class="status" id="chunksStatus"></span><button id="chunksNewer" class="quiet">‹ Newer</button><button id="chunksOlder" class="quiet">Older ›</button></div>
+      </div>
+      <div class="page-part fill" id="opCache" hidden>
+        <div class="panel fill" id="cacheTable"></div>
+        <div class="table-footer"><span class="status" id="cacheStatus"></span><button id="cacheNewer" class="quiet">‹ Newer</button><button id="cacheOlder" class="quiet">Older ›</button></div>
+        <div class="test-box"><div class="test-title">Test: check_cache</div><div class="test-row"><input id="cacheCheckText" placeholder="A text, such as a noun or a place"><button id="cacheCheck" class="accent">✓ Check</button></div><div id="cacheCheckResult"></div></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -1289,75 +1427,308 @@ async function openRun(row) {
   catch (error) { $("evaluationsDetail").innerHTML = `<div class="note">read_run failed: ${escapeText(error.message)}</div>`; }
 }
 
-// Operational: what memory holds, a page of fifty at a time from Data Explorer: the person's turns through get_transcripts, the graph's nodes
-// and one node's links through get_graph, the chunks recall reads through get_chunks, and the embedding cache through get_cache.
+// Operational: what memory holds, each tab drawn as the desktop drew it. Transcripts shows one turn whole through get_transcript_turn; Graph
+// draws the desktop's own graph page in a frame, fed by get_graph_drawing, and reads a pressed node or edge through get_graph_selection;
+// Chunks and Cache are tables filtered from their headings and paged from their footers.
 let operationalTab = "transcripts";
-let operationalPage = 0;
-let operationalMore = false;
-
-const OPERATIONAL = {
-  transcripts: { tool: "get_transcripts", columns: [
-    { field: "Timestamp", headerName: "When", maxWidth: 170, valueFormatter: cell => cell.value ? new Date(cell.value).toLocaleString() : "" },
-    { field: "Channel", headerName: "Channel", maxWidth: 110 },
-    { field: "Prompt", headerName: "Prompt", flex: 3, wrapText: true, autoHeight: true },
-    { field: "Response", headerName: "Response", flex: 4, wrapText: true, autoHeight: true },
-    { field: "Model", headerName: "Model", maxWidth: 170 }] },
-  graph: { tool: "get_graph", columns: [
-    { field: "NodeId", headerName: "Node", flex: 2 },
-    { field: "Turns", headerName: "Turns", maxWidth: 100, type: "numericColumn" },
-    { field: "Last", headerName: "Last Named", maxWidth: 180, valueFormatter: cell => cell.value ? new Date(cell.value).toLocaleString() : "" }] },
-  chunks: { tool: "get_chunks", columns: [
-    { field: "Tier", headerName: "Tier", maxWidth: 90 },
-    { field: "Who", headerName: "Whose", maxWidth: 160 },
-    { field: "Kind", headerName: "Kind", maxWidth: 120 },
-    { field: "Chunk", headerName: "Chunk", flex: 4, wrapText: true, autoHeight: true },
-    { field: "Folded", headerName: "Folded", maxWidth: 90, type: "numericColumn" },
-    { field: "LastTurn", headerName: "Last Turn", maxWidth: 170, valueFormatter: cell => cell.value ? new Date(cell.value).toLocaleString() : "" }] },
-  cache: { tool: "get_cache", columns: [
-    { field: "Text", headerName: "Text", flex: 4, wrapText: true, autoHeight: true },
-    { field: "Created", headerName: "Created", maxWidth: 180, valueFormatter: cell => cell.value ? new Date(cell.value).toLocaleString() : "" },
-    { field: "Dimensions", headerName: "Dimensions", maxWidth: 110, type: "numericColumn" },
-    { field: "Start", headerName: "Vector Starts", flex: 2 }] }
-};
+const GRAPH_PAGE = __GRAPHPAGE__;
 
 function openOperationalTab(tab) {
   operationalTab = tab;
-  operationalPage = 0;
   $("operationalTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
-  $("operationalTier").hidden = tab !== "chunks";
-  $("operationalSide").hidden = tab !== "graph";
-  $("operationalSplit").style.gridTemplateColumns = tab === "graph" ? "" : "minmax(0, 1fr)";
-  const table = $("operationalTable");
-  if (table.table) { table.table.destroy(); table.table = null; }
-  table.innerHTML = "";
+  $("opTranscripts").hidden = tab !== "transcripts";
+  $("opGraph").hidden = tab !== "graph";
+  $("opChunks").hidden = tab !== "chunks";
+  $("opCache").hidden = tab !== "cache";
   loadOperational();
 }
 
-async function loadOperational(node) {
-  const view = OPERATIONAL[operationalTab];
-  $("operationalStatus").textContent = `Reading ${view.tool}`;
-  const args = { page: operationalPage, search: $("operationalSearch").value.trim() };
-  if (operationalTab === "chunks") args.tier = $("operationalTier").value;
-  if (node) args.node = node;
+function loadOperational() {
+  if (operationalTab === "transcripts") return loadTurn();
+  if (operationalTab === "graph") return openGraph();
+  if (operationalTab === "chunks") return loadChunks();
+  return loadCache();
+}
+
+// A box pressed shows its whole text over the page, as the desktop's boxes did; pressed again, or anywhere, it goes.
+function showWhole(text) {
+  if (!text) return;
+  const back = document.createElement("div");
+  back.className = "press-overlay";
+  back.innerHTML = `<div>${escapeText(text)}</div>`;
+  back.onclick = () => back.remove();
+  document.body.appendChild(back);
+}
+
+const boldMarkdown = text => escapeText(text).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+const turnWhen = iso => new Date(iso).toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).replace(" at ", " ");
+const textPill = (text, half) => `<span class="tpill${half ? " half" : ""}" title="${escapeText(text)}"><span class="words">${escapeText(text)}</span></span>`;
+const kindPill = (words, kind, tip, bold, half) => `<span class="tpill kind${half ? " half" : ""}" title="${escapeText(tip || "")}"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="kindbox">${escapeText(kind)}</span></span>`;
+
+// One labelled section: its label at the left on the blue, its white box at the right, the whole of it shown when the box is pressed.
+function turnSection(label, sub, inner, whole) {
+  return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value" data-whole="${escapeText(whole || "")}">${inner}</div>`;
+}
+
+function turnSide(side, label, response) {
+  const entities = side.entities.length
+    ? `<div class="pills">${side.entities.map(entity => kindPill(entity.entity, entity.kind, entity.tip, true)).join("")}</div>`
+    : `<div class="text missing">No nouns or locations found</div>`;
+  const summary = (side.summarySpinning ? `<div class="spin"></div>` : "") + (side.summaryFacts.length
+    ? `<div class="pills">${side.summaryFacts.map(fact => textPill(fact, true)).join("")}</div>`
+    : `<div class="text one${turnSummaryWritten ? "" : " missing"}">${escapeText(side.summary)}</div>`);
+  const chunks = (side.chunksSpinning ? `<div class="spin"></div>` : "") + (side.chunks.length
+    ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, chunk.tip, false, true)).join("")}</div>`
+    : `<div class="text one ${side.chunksTextWritten ? "packed" : "missing"}">${escapeText(side.chunksText)}</div>${side.chunksVector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.chunksVector)}</div>` : ""}`);
+  return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`, side.text)
+    + turnSection("└ Words and Locations", true, entities, side.entities.map(entity => entity.line).join("\n") || "No nouns or locations found")
+    + turnSection("└ Summary", true, summary, side.summary)
+    + turnSection(side.chunksLabel, true, chunks, side.chunks.map(chunk => `${chunk.kind}  ${chunk.chunk}`).join("\n") || side.chunksText);
+}
+
+function turnScores(why) {
+  return why.scores.map(score => {
+    const equation = score.equation ? `<div class="equation">${score.equation.labelled
+      ? `<b>Words (W) </b>${escapeText(score.equation.words)}<b>  |  Meaning (M) </b>${escapeText(score.equation.meaning)}<b>  |  Score (S) </b>${escapeText(score.equation.formula)}`
+      : escapeText(score.equation.words)}<span class="total">${escapeText(score.equation.score)}</span></div>` : "";
+    const tier = score.tier ? `<span class="kindbox tier-${escapeText(score.tier)}">${escapeText(score.tier)}</span>` : "";
+    return `<div class="score"><span>${escapeText(score.name)}</span><div class="bar"><span style="width:${score.share * 100}%"></span></div>`
+      + `<span class="tpill kind"><span class="words">${escapeText(score.pulled)}</span><span class="kindbox">${escapeText(score.kind)}</span>${tier}</span>`
+      + `<span class="numbers">${escapeText(score.numbers)}</span>${equation}</div>`;
+  }).join("");
+}
+
+// The turn's clock as the desktop's chart drew it: each stretch at its own scale with the time between cut out, the lanes with Real-Time above
+// Async and the clock between them, each step in its colour where it ran, and under each stretch the legend of its steps in the order they ran.
+function turnTimeline(timeline) {
+  if (!timeline.rows.some(row => row.steps.length)) return `<div class="timeline"><span class="text missing">nothing timed</span></div>`;
+  const clock = (iso, ms) => { const at = new Date(new Date(iso).getTime() + ms); return String(at.getMinutes()).padStart(2, "0") + ":" + String(at.getSeconds()).padStart(2, "0"); };
+  const parts = timeline.stretches.map((stretch, index) => {
+    const length = Math.max(1, stretch.toMs - stretch.fromMs);
+    const rules = stretch.ticks.map(ms => `<span class="rule" style="left:${ms / length * 100}%"></span>`).join("");
+    const lanes = timeline.rows.map((row, rowIndex) => {
+      let at = 0;
+      const steps = row.steps.filter(step => step.startMs >= stretch.fromMs && step.startMs < stretch.toMs).map(step => {
+        const startsAt = Math.max(at, step.startMs - stretch.fromMs);
+        at = startsAt + step.ms;
+        return `<span class="step" style="left:${startsAt / length * 100}%;width:${step.ms / length * 100}%;background:${step.color}" title="${escapeText(step.name + " " + step.seconds)}"></span>`;
+      }).join("");
+      const ticks = rowIndex === 1 ? `<div class="ticks">${stretch.ticks.map(ms => `<span style="left:min(calc(${ms / length * 100}% - 12px), calc(100% - 24px))">${clock(stretch.start, ms)}</span>`).join("")}</div>` : "";
+      return ticks + `<div class="lane">${rules}${steps}</div>`;
+    }).join("");
+    const legend = timeline.rows.flatMap(row => row.steps).filter(step => step.startMs >= stretch.fromMs && step.startMs < stretch.toMs)
+      .sort((a, b) => a.startMs - b.startMs).map(step => `<span><i style="background:${step.color}"></i>${escapeText(step.name + " " + step.seconds)}</span>`).join("");
+    const cut = index > 0 ? `<div class="break"><svg width="52" height="45"><line x1="26" y1="2" x2="18" y2="43" stroke="#9ca3af" stroke-width="1.5"/><line x1="33" y1="2" x2="25" y2="43" stroke="#9ca3af" stroke-width="1.5"/></svg>${escapeText(stretch.cut)}</div>` : "";
+    return cut + `<div class="stretch">${lanes}<div class="legend">${legend}</div></div>`;
+  }).join("");
+  return `<div class="timeline">${parts}</div>`;
+}
+
+let turnPage = 0, turnMore = false, turnShown = null, turnSummaryWritten = false, turnTimer = null;
+
+function drawTurn(turn) {
+  turnShown = turn;
+  if (!turn) { $("turnView").innerHTML = `<div class="note">No turns recorded${$("turnSearch").value.trim() ? " that hold that" : ""}.</div>`; return; }
+  turnSummaryWritten = turn.summaryWritten;
+  const packed = turn.packed;
+  const packedInner = `<div class="stack">${packed.instructions.length ? `<div class="pills">${packed.instructions.map(text => textPill(text, true)).join("")}</div>` : ""}`
+    + `${packed.memories.length ? `<div class="pills">${packed.memories.map(memory => kindPill(memory.chunk, memory.kind, memory.tip)).join("")}</div>` : ""}`
+    + `${packed.text.trim() ? `<div class="text ${packed.has ? "packed" : "missing"}">${boldMarkdown(packed.text)}</div>` : ""}</div>`;
+  const why = turn.why;
+  const whyInner = `<div class="stack"><div class="text ${why.written ? "packed" : "missing"}">${escapeText(why.brief)}</div>${turnScores(why)}</div>`;
+  const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
+  $("turnView").innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
+    + `<div class="sections">${turnSide(turn.prompt, "Prompt", false)}`
+    + turnSection("Packed Prompt", false, packedInner, packed.text)
+    + turnSection("└ Why", true, whyInner, why.brief + (why.scores.length ? "\n\n" + why.scores.map(score => `${score.name}  ${score.tier ? score.tier + " " : ""}${score.kind}: ${score.pulled}  ${score.numbers}`).join("\n") : ""))
+    + turnSide(turn.response, "Response", true)
+    + lanes + turnTimeline(turn.timeline) + `</div>`
+    + (turn.footer.length ? `<div class="footer">${turn.footer.map(part => `<span class="tpill"><b>${escapeText(part.header)}</b>: ${escapeText(part.value)}</span>`).join("")}</div>` : "")
+    + `<div class="when" title="When this turn was said"><span>◷ ${escapeText(turnWhen(turn.timestamp))}</span></div></div>`;
+  $("turnView").querySelectorAll(".value").forEach(box => box.onclick = () => { if (!String(window.getSelection())) showWhole(box.dataset.whole); });
+}
+
+async function loadTurn(quiet) {
+  if (!quiet) $("turnStatus").textContent = "Reading get_transcript_turn";
   try {
-    const answer = await callTool(view.tool, args);
-    if (answer.message) { $("operationalStatus").textContent = answer.message; return; }
-    operationalMore = !!answer.more;
-    const table = dataTable($("operationalTable"), view.columns, answer.rows || [], operationalTab === "graph"
-      ? { pagination: false, rowSelection: { mode: "singleRow", checkboxes: false, enableClickSelection: true }, onRowClicked: event => loadOperational(event.data.NodeId) }
-      : { pagination: false });
-    if (operationalTab === "graph" && answer.edges) {
-      $("operationalSide").innerHTML = `<div class="panel-title"><span>${escapeText(node)}</span></div><table class="tree"><thead><tr><th>From</th><th>Link</th><th>To</th><th class="number">Turns</th></tr></thead><tbody>`
-        + answer.edges.map(edge => `<tr><td>${escapeText(edge.SourceId)}</td><td>${escapeText(edge.Type)}</td><td>${escapeText(edge.TargetId)}</td><td class="number">${escapeText(edge.Turns)}</td></tr>`).join("")
-        + "</tbody></table>";
-    } else if (operationalTab === "graph" && !node) {
-      $("operationalSide").innerHTML = `<div class="note">Choose a node to read its links.</div>`;
+    const answer = await callTool("get_transcript_turn", { page: turnPage, search: $("turnSearch").value.trim() });
+    if (answer.message) { $("turnStatus").textContent = answer.message; return; }
+    turnMore = !!answer.more;
+    drawTurn(answer.turn);
+    $("turnStatus").textContent = (answer.turn ? `Turn ${(turnPage + 1).toLocaleString()}` : "No rows") + ($("turnSearch").value.trim() ? ` | Search: ${$("turnSearch").value.trim()}` : "");
+    $("turnNewer").disabled = turnPage === 0; $("turnOlder").disabled = !turnMore;
+    markUpdated($("turnStatus"));
+  } catch (error) { $("turnStatus").textContent = "get_transcript_turn failed: " + error.message; }
+  // Only the newest turn refreshes itself, every 20 seconds while the tab is open, since refreshing an older one would move it under the reader.
+  clearTimeout(turnTimer);
+  turnTimer = setTimeout(() => { if ($("turnAuto").checked && turnPage === 0 && !$("opTranscripts").hidden && !$("page-operational").hidden) loadTurn(true); }, 20000);
+}
+
+// The graph: the desktop's page in a frame, its messages passed through, the snapshot sent once the page says it is ready.
+let graphReady = false, graphWaiting = null, graphRead = false;
+
+function graphOverlay(title, detail) {
+  $("graphOverlay").hidden = !title;
+  $("graphOverlayTitle").textContent = title || "";
+  $("graphOverlayDetail").textContent = detail || "";
+}
+
+function sendGraph(answer) {
+  if (!graphReady) { graphWaiting = answer; return; }
+  $("graphFrame").contentWindow.postMessage(answer.snapshot, "*");
+  $("graphFrame").contentWindow.postMessage(answer.filter, "*");
+}
+
+window.addEventListener("message", event => {
+  if (event.source !== $("graphFrame").contentWindow || !event.data || !event.data.graph) return;
+  const message = event.data.graph;
+  if (message.kind === "ready") { graphReady = true; if (graphWaiting) { sendGraph(graphWaiting); graphWaiting = null; } }
+  else if (message.kind === "rendered") graphOverlay("");
+  else if (message.kind === "nodeSelected") readGraphSelection({ node: message.id });
+  else if (message.kind === "edgeSelected") readGraphSelection({ edge: message.id });
+  else if (message.kind === "renderFailed") graphOverlay("Could not draw the graph", message.message || "Graph rendering failed without an error message.");
+});
+
+function openGraph() {
+  if (!$("graphFrame").srcdoc) $("graphFrame").srcdoc = GRAPH_PAGE;
+  let collapsed = false;
+  try { collapsed = localStorage.getItem("maas.graph.collapsed") === "true"; } catch (error) { collapsed = false; }
+  $("opGraph").classList.toggle("collapsed", collapsed);
+  if (!graphRead) loadGraph();
+}
+
+async function loadGraph() {
+  graphRead = true;
+  $("graphGo").disabled = true;
+  graphOverlay("Reading", "Reading the current nodes and edges.");
+  try {
+    const answer = await callTool("get_graph_drawing", { search: $("graphSearch").value.trim(), hops: Math.max(1, Number($("graphHops").value) || 1) });
+    if (answer.message) { graphOverlay("Could not read the graph", answer.message); return; }
+    $("graphStatus").textContent = answer.status;
+    $("graphSearchLine").hidden = !answer.searchLine;
+    $("graphSearchLine").textContent = answer.searchLine;
+    if (answer.overlay) { graphOverlay(answer.overlay.title, answer.overlay.detail); return; }
+    graphOverlay("Drawing", "Drawing the nodes and edges.");
+    sendGraph(answer);
+  } catch (error) { graphOverlay("Could not read the graph", "get_graph_drawing failed: " + error.message); }
+  finally { $("graphGo").disabled = false; }
+}
+
+async function readGraphSelection(pressed) {
+  const box = $("graphSelection");
+  if (!pressed.node && !pressed.edge) { box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="heading">Selection</div><div class="heading">${escapeText(pressed.node || pressed.edge)}</div><div class="row-label">Status</div><div class="row-text">Reading transcript turns...</div>`;
+  try {
+    const detail = await callTool("get_graph_selection", pressed);
+    if (detail.message) { box.innerHTML = `<div class="heading">Selection</div><div class="note">${escapeText(detail.message)}</div>`; return; }
+    box.innerHTML = `<div class="heading">Selection</div><div class="heading">${escapeText(detail.title)}</div>` + detail.rows.map(row => row.label === null || row.label === undefined
+      ? `<div class="heading">${escapeText(row.text)}</div>` : `<div class="row-label">${escapeText(row.label)}</div><div class="row-text">${escapeText(row.text)}</div>`).join("");
+  } catch (error) { box.innerHTML = `<div class="heading">Could not read graph details</div><div class="row-label">Reason</div><div class="row-text">${escapeText(error.message)}</div>`; }
+}
+
+// A heading that filters its column, the standard HeaderFilter: its title, a funnel, and what it is set to; pressed, it opens a list or a search.
+function headerFilter(spec) {
+  return class {
+    init() {
+      this.element = document.createElement("div");
+      this.element.className = "header-filter";
+      this.draw = () => { const value = spec.value(); this.element.innerHTML = `<span>${escapeText(spec.title)}</span><span class="funnel">⏷</span>${value ? `<span class="hf-value">${escapeText(value)}</span>` : ""}`; };
+      this.draw();
+      this.element.onclick = event => { event.stopPropagation(); openHeaderFilter(this.element, spec, this.draw); };
     }
-    const extra = operationalTab === "chunks" && answer.tiers ? " | " + Object.entries(answer.tiers).map(([tier, count]) => `${tier} ${Number(count).toLocaleString()}`).join(", ")
-      : operationalTab === "cache" && answer.texts !== undefined ? ` | ${Number(answer.texts).toLocaleString()} texts` : "";
-    $("operationalStatus").textContent = `Page ${(operationalPage + 1).toLocaleString()}${operationalMore ? "" : ", the last"}${extra}`;
-    markUpdated($("operationalStatus"));
-  } catch (error) { $("operationalStatus").textContent = `${view.tool} failed: ` + error.message; }
+    getGui() { return this.element; }
+    refresh() { this.draw(); return true; }
+  };
+}
+
+function openHeaderFilter(anchor, spec, redraw) {
+  document.querySelectorAll(".hf-pop").forEach(pop => pop.remove());
+  const pop = document.createElement("div");
+  pop.className = "hf-pop";
+  const place = anchor.getBoundingClientRect();
+  pop.style.left = place.left + "px"; pop.style.top = place.bottom + 4 + "px";
+  pop.innerHTML = spec.choices ? `<select>${spec.choices.map(choice => `<option${choice === (spec.value() || spec.choices[0]) ? " selected" : ""}>${escapeText(choice)}</option>`).join("")}</select>`
+    : `<input placeholder="Search" value="${escapeText(spec.value())}">`;
+  const field = pop.firstChild;
+  const apply = () => { spec.apply(field.value.trim()); pop.remove(); redraw(); };
+  if (spec.choices) field.onchange = apply; else field.onkeydown = event => { if (event.key === "Enter") apply(); if (event.key === "Escape") pop.remove(); };
+  document.body.appendChild(pop);
+  field.focus();
+  setTimeout(() => document.addEventListener("click", function close(event) { if (!pop.contains(event.target)) { pop.remove(); document.removeEventListener("click", close); } }), 0);
+}
+
+const stamp = iso => { if (!iso) return ""; const at = new Date(iso), two = n => String(n).padStart(2, "0"); return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`; };
+let chunksPage = 0, chunksMore = false, chunksTier = "", chunksSearch = "";
+
+async function loadChunks() {
+  $("chunksStatus").textContent = "Reading get_chunks";
+  try {
+    const answer = await callTool("get_chunks", { page: chunksPage, search: chunksSearch, tier: chunksTier || "All" });
+    if (answer.message) { $("chunksStatus").textContent = answer.message; return; }
+    chunksMore = !!answer.more;
+    dataTable($("chunksTable"), [
+      { field: "Tier", width: 90, flex: 0, headerComponent: headerFilter({ title: "Tier", choices: ["All", "Bronze", "Silver", "Gold"], value: () => chunksTier, apply: value => { chunksTier = value === "All" ? "" : value; chunksPage = 0; loadChunks(); } }),
+        cellRenderer: cell => `<span class="tier-pill tier-${escapeText(cell.value)}">${escapeText(cell.value)}</span>` },
+      { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, MaaS, or both for a turn's summary", tooltipField: "Who" },
+      { field: "Kind", width: 90, flex: 0, cellClass: "dim" },
+      { field: "Chunk", flex: 1, tooltipField: "Chunk", headerComponent: headerFilter({ title: "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } }) },
+      { field: "Folded", width: 60, flex: 0, headerTooltip: "How many Bronze chunks this one stands for; a Bronze chunk is one", valueFormatter: cell => Number(cell.value || 0).toLocaleString() },
+      { field: "LastTurn", headerName: "Last Turn", width: 140, flex: 0, cellClass: "dim", headerTooltip: "When the newest turn behind it happened", valueFormatter: cell => stamp(cell.value) },
+      { field: "Turns", width: 50, flex: 0, cellClass: "dim", headerTooltip: "How many turns it came from", valueFormatter: cell => Number(cell.value || 0).toLocaleString() }
+    ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
+    const rows = (answer.rows || []).length;
+    $("chunksStatus").textContent = [rows ? `Rows ${chunksPage * 50 + 1}–${chunksPage * 50 + rows}` : "No rows",
+      ["Bronze", "Silver", "Gold"].map(tier => `${tier} ${Number((answer.tiers || {})[tier] || 0).toLocaleString()}`).join(" | "),
+      chunksSearch ? `Search: ${chunksSearch}` : ""].filter(Boolean).join(" | ");
+    $("chunksNewer").disabled = chunksPage === 0; $("chunksOlder").disabled = !chunksMore;
+    markUpdated($("chunksStatus"));
+  } catch (error) { $("chunksStatus").textContent = "get_chunks failed: " + error.message; }
+}
+
+async function foldChunks() {
+  $("chunksFold").disabled = true;
+  $("chunksSummary").textContent = "Folding chunks";
+  try { $("chunksSummary").textContent = (await callTool("start_chunk_fold", {})).message; }
+  catch (error) { $("chunksSummary").textContent = "Folding chunks failed: " + error.message; }
+  finally { $("chunksFold").disabled = false; }
+}
+
+let cachePage = 0, cacheMore = false, cacheSearch = "";
+
+function age(iso) {
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  const parts = [[Math.floor(minutes / 1440), "day"], [Math.floor(minutes / 60) % 24, "hour"], [minutes % 60, "minute"]].filter(([count]) => count > 0).slice(0, 2);
+  return parts.length ? parts.map(([count, unit]) => `${count} ${unit}${count === 1 ? "" : "s"}`).join(" ") : "just now";
+}
+
+async function loadCache() {
+  $("cacheStatus").textContent = "Reading get_cache";
+  try {
+    const answer = await callTool("get_cache", { page: cachePage, search: cacheSearch });
+    if (answer.message) { $("cacheStatus").textContent = answer.message; return; }
+    cacheMore = !!answer.more;
+    const rows = answer.rows || [];
+    dataTable($("cacheTable"), [
+      { field: "Text", flex: 1, tooltipField: "Text", headerComponent: headerFilter({ title: "Text", value: () => cacheSearch, apply: value => { cacheSearch = value; cachePage = 0; loadCache(); } }) },
+      { field: "Created", width: 150, flex: 0, cellClass: "dim", valueFormatter: cell => cell.value ? stamp(cell.value) : "unknown time" },
+      { field: "Start", headerName: "Vector", width: 260, flex: 0, cellClass: "dim mono", valueFormatter: cell => cell.value ? cell.value + " …" : "" }
+    ], rows, { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
+    const texts = Number(answer.texts || 0), dimensions = rows.length ? Number(rows[0].Dimensions || 0) : 0;
+    $("cacheStatus").textContent = [rows.length ? `Rows ${cachePage * 50 + 1}–${cachePage * 50 + rows.length}` : "No rows",
+      texts ? `${texts.toLocaleString()} texts, ${dimensions.toLocaleString()} dimensions each` : "Empty",
+      texts && answer.newest ? `Newest ${age(answer.newest)}` : "", cacheSearch ? `Search: ${cacheSearch}` : ""].filter(Boolean).join(" | ");
+    $("cacheNewer").disabled = cachePage === 0; $("cacheOlder").disabled = !cacheMore;
+    markUpdated($("cacheStatus"));
+  } catch (error) { $("cacheStatus").textContent = "get_cache failed: " + error.message; }
+}
+
+async function checkCache() {
+  const text = $("cacheCheckText").value.trim();
+  if (!text) { $("cacheCheckResult").textContent = "Write a text first."; return; }
+  $("cacheCheck").disabled = true;
+  try { $("cacheCheckResult").textContent = (await callTool("get_cache", { check: text })).message; }
+  catch (error) { $("cacheCheckResult").textContent = "check_cache failed. " + error.message; }
+  finally { $("cacheCheck").disabled = false; }
 }
 
 async function loadLogs() {
@@ -1572,11 +1943,25 @@ $("range").onchange = loadCost;
 $("logsMinutes").onchange = loadLogs;
 $("logsRefresh").onclick = loadLogs;
 $("operationalTabs").querySelectorAll("button").forEach(button => button.onclick = () => openOperationalTab(button.dataset.tab));
-$("operationalRefresh").onclick = () => loadOperational();
-$("operationalPrevious").onclick = () => { if (operationalPage > 0) { operationalPage--; loadOperational(); } };
-$("operationalNext").onclick = () => { if (operationalMore) { operationalPage++; loadOperational(); } };
-$("operationalSearch").onchange = () => { operationalPage = 0; loadOperational(); };
-$("operationalTier").onchange = () => { operationalPage = 0; loadOperational(); };
+$("turnRefresh").onclick = () => loadTurn();
+$("turnNewer").onclick = () => { if (turnPage > 0) { turnPage--; loadTurn(); } };
+$("turnOlder").onclick = () => { if (turnMore) { turnPage++; loadTurn(); } };
+$("turnSearch").onchange = () => { turnPage = 0; loadTurn(); };
+$("turnAuto").onchange = () => { if ($("turnAuto").checked) loadTurn(); };
+$("turnCopy").onclick = () => { if (turnShown) navigator.clipboard.writeText(`${turnWhen(turnShown.timestamp)}\t${turnShown.prompt.text}\t${turnShown.response.text}`); };
+$("graphGo").onclick = loadGraph;
+$("graphSearch").onkeydown = event => { if (event.key === "Enter") loadGraph(); };
+$("graphCollapse").onclick = $("graphSideName").onclick = () => {
+  const collapsed = $("opGraph").classList.toggle("collapsed");
+  try { localStorage.setItem("maas.graph.collapsed", String(collapsed)); } catch (error) { /* the choice lasts the visit */ }
+};
+$("chunksFold").onclick = foldChunks;
+$("chunksNewer").onclick = () => { if (chunksPage > 0) { chunksPage--; loadChunks(); } };
+$("chunksOlder").onclick = () => { if (chunksMore) { chunksPage++; loadChunks(); } };
+$("cacheNewer").onclick = () => { if (cachePage > 0) { cachePage--; loadCache(); } };
+$("cacheOlder").onclick = () => { if (cacheMore) { cachePage++; loadCache(); } };
+$("cacheCheck").onclick = checkCache;
+$("cacheCheckText").onkeydown = event => { if (event.key === "Enter") checkCache(); };
 $("evaluationTabs").querySelectorAll("button").forEach(button => button.onclick = () => openEvaluationTab(button.dataset.tab));
 $("evaluationsRefresh").onclick = loadEvaluations;
 $("benchmarkTabs").querySelectorAll("button").forEach(button => button.onclick = () => openBenchmarkTab(button.dataset.tab));

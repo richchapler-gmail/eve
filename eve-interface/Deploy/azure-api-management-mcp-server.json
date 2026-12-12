@@ -101,7 +101,11 @@
     "getTranscriptsName": "get_transcripts",
     "getChunksName": "get_chunks",
     "getCacheName": "get_cache",
-    "getGraphName": "get_graph"
+    "getGraphName": "get_graph",
+    "getTranscriptTurnName": "get_transcript_turn",
+    "getGraphDrawingName": "get_graph_drawing",
+    "getGraphSelectionName": "get_graph_selection",
+    "startChunkFoldName": "start_chunk_fold"
   },
   "resources": [
     {
@@ -2427,6 +2431,10 @@
                     "type": "integer",
                     "minimum": 0,
                     "description": "Which page of 50, from 0."
+                  },
+                  "check": {
+                    "type": "string",
+                    "description": "A text to look for in the cache, as check_cache reads it; answers whether it is cached instead of a page."
                   }
                 }
               },
@@ -2447,6 +2455,51 @@
                     "description": "A node whose links to read beside the page."
                   }
                 }
+              },
+              "GetTranscriptTurnRequest": {
+                "type": "object",
+                "properties": {
+                  "search": {
+                    "type": "string",
+                    "description": "Only turns holding this."
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Which turn, from 0, the newest."
+                  }
+                }
+              },
+              "GetGraphDrawingRequest": {
+                "type": "object",
+                "properties": {
+                  "search": {
+                    "type": "string",
+                    "description": "A word to find; the nodes it names and those within hops of them are drawn."
+                  },
+                  "hops": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "How far from a found node to draw; 1 when left out."
+                  }
+                }
+              },
+              "GetGraphSelectionRequest": {
+                "type": "object",
+                "properties": {
+                  "node": {
+                    "type": "string",
+                    "description": "The node pressed."
+                  },
+                  "edge": {
+                    "type": "string",
+                    "description": "The edge pressed, by its id."
+                  }
+                }
+              },
+              "StartChunkFoldRequest": {
+                "type": "object",
+                "properties": {}
               }
             }
           }
@@ -2574,6 +2627,126 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getTranscriptTurnName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('operationalSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getGraphName'))]"
+      ],
+      "properties": {
+        "displayName": "get_transcript_turn",
+        "description": "One of the person's recorded turns, whole.",
+        "method": "POST",
+        "urlTemplate": "/get_transcript_turn/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('operationalSchemaName')]",
+              "typeName": "GetTranscriptTurnRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getGraphDrawingName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('operationalSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getTranscriptTurnName'))]"
+      ],
+      "properties": {
+        "displayName": "get_graph_drawing",
+        "description": "The person's graph, as it is drawn.",
+        "method": "POST",
+        "urlTemplate": "/get_graph_drawing/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('operationalSchemaName')]",
+              "typeName": "GetGraphDrawingRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getGraphSelectionName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('operationalSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getGraphDrawingName'))]"
+      ],
+      "properties": {
+        "displayName": "get_graph_selection",
+        "description": "What a pressed node or edge holds.",
+        "method": "POST",
+        "urlTemplate": "/get_graph_selection/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('operationalSchemaName')]",
+              "typeName": "GetGraphSelectionRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('startChunkFoldName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('operationalSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getGraphSelectionName'))]"
+      ],
+      "properties": {
+        "displayName": "start_chunk_fold",
+        "description": "The chunk fold, run now.",
+        "method": "POST",
+        "urlTemplate": "/start_chunk_fold/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('operationalSchemaName')]",
+              "typeName": "StartChunkFoldRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/tools",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getTranscriptsName'))]",
@@ -2630,6 +2803,62 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getTranscriptTurnName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getGraphName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getTranscriptTurnName'))]"
+      ],
+      "properties": {
+        "displayName": "get_transcript_turn",
+        "description": "One of the turns recorded for the person asking, newest first by page, whole as the Transcripts page draws it: the prompt and response with their words, locations, summaries and chunks, the Packed Prompt, why each memory was packed with its score, the turn's timeline and its analysis. Only an admin may call it. Call it when the person asks to read one recorded turn in full.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getTranscriptTurnName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getGraphDrawingName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getTranscriptTurnName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getGraphDrawingName'))]"
+      ],
+      "properties": {
+        "displayName": "get_graph_drawing",
+        "description": "The person asking's graph as the Graph page draws it: every node and edge with its author, type and counts, the status line, and the nodes a search reaches within its hops. Only an admin may call it. Call it when a page draws the graph.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getGraphDrawingName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getGraphSelectionName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getGraphDrawingName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getGraphSelectionName'))]"
+      ],
+      "properties": {
+        "displayName": "get_graph_selection",
+        "description": "What one node or edge of the person asking's graph holds: its counts, when it was first and last named, the turns behind it and where each came from. Only an admin may call it. Call it when a node or an edge is pressed on the drawn graph.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getGraphSelectionName'))]"
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('startChunkFoldName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getGraphSelectionName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('startChunkFoldName'))]"
+      ],
+      "properties": {
+        "displayName": "start_chunk_fold",
+        "description": "Runs the hourly fold now: the Bronze chunks written since the last fold join the Silver they match, and at most 3 new Silver chunks are made. Only an admin may call it. Call it when the person asks to fold the chunks now.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('startChunkFoldName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
@@ -2665,7 +2894,11 @@
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getTranscriptsName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getChunksName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getCacheName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getGraphName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getGraphName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getTranscriptTurnName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getGraphDrawingName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getGraphSelectionName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('startChunkFoldName'))]"
       ],
       "properties": {
         "format": "rawxml",
