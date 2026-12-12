@@ -2,6 +2,21 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.1340 · The due-date branch brought up to main
+
+A follow-up on the open branch of build 1.2026.1212.1012, the due date on queue items. Update follows the open branch, so while it stayed open the owner's app and web page held at 1012 and never received what merged to main after it: the new icon (1213), Eve's mark in the side bar and Dashboard (1250) and on the browser tab (1255). Main is merged into the branch, so this build carries all of them with the due date. Tests 3,139.
+Substrate: unchanged from the entries it joins.
+
+### 2026-12-12 · Build 1.2026.1212.1012 · ⚠️ Big change: a due date on queue items, and Sort
+
+At the owner's word, "can you add a due date on the queue lines and provide for sort". QueueItems gains a Due column on its end, a day written yyyy-MM-dd and carried from row to row; set_queue_item takes due, refuses any other form, and clears it when given empty; get_queue_items returns it. On the web Queue a line with a due date shows a Due badge, red once past and not done; the details pane and a new item each have a Due field; a Sort dropdown orders each parent's items by priority, due date (undated last) or last changed. It ships alone because it changes a table's columns. Tests 3,136 to 3,139: three rows of set_queue_item's theory for a due day well written, badly written, and cleared when never set.
+Substrate: Azure unchanged, Data Explorer one column more on QueueItems, code about 30 lines more, tests 3,136 to 3,139.
+
+### 2026-12-12 · Build 1.2026.1212.1255 · Eve's mark on the browser tab
+
+At the owner's word, "and on the web tab icon?": the web page names the robotic hand with a pen as its tab icon, a 32-pixel PNG carried in the page itself. Not run here; tests unchanged at 3,136.
+Substrate: Azure unchanged, Data Explorer unchanged, code one line more, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.1250 · Eve's mark at the foot of the side bar and behind the Dashboard
 
 At the owner's words, "can we put the new icon in the bottom of the navigation bar? or what about even as a watermark on the dashboard?", both. The robotic hand with a pen, the app's new icon, sits small and half-faded under the side bar's + Group and Reset, and faintly in the middle of the Dashboard behind its widgets. The page carries the image itself, 128 pixels as PNG in base64, about 24 KiB, so it needs no request of its own. Not run here; the page's script passes a syntax check; tests unchanged at 3,136.
