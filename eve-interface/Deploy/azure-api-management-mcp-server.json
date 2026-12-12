@@ -1304,11 +1304,7 @@
                   },
                   "owner": {
                     "type": "string",
-                    "enum": [
-                      "Eve",
-                      "Owner"
-                    ],
-                    "description": "Whose move it is, Eve's or the owner's; both when left out."
+                    "description": "Whose queue: Eve, or Owner for the person asking; both when left out."
                   },
                   "subject": {
                     "type": "string",
@@ -1335,13 +1331,13 @@
                     "type": "string",
                     "description": "What it means, in the owner's words where they were given."
                   },
+                  "comment": {
+                    "type": "string",
+                    "description": "Something said with this change, kept on its row in the item's history: a comment, or why it is approved."
+                  },
                   "owner": {
                     "type": "string",
-                    "enum": [
-                      "Eve",
-                      "Owner"
-                    ],
-                    "description": "Whose move it is, Eve's or the owner's; Eve for a new item when left out; change it to pass an item back."
+                    "description": "Whose move it is: Eve, or the person asking, named as Owner or by their sign-in id; Eve for a new item when left out. Change it to pass an item to the other, into their queue to check or do."
                   },
                   "subject": {
                     "type": "string",
@@ -1464,7 +1460,7 @@
       ],
       "properties": {
         "displayName": "get_queue_items",
-        "description": "The queue of eve's work and the owner's: each item, its title, description, tab, position, status and what it waits on, most important first, or one item's whole history of changes. Only an admin may call it. Call it when the person asks what is in the queue or backlog, what is next, or what waits on them, or a page draws the queue.",
+        "description": "The queue of eve's work and the owner's: each item, its owner, subject, title, description, position, status and what it waits on, most important first, or one item's whole history of changes with every comment. Only an admin may call it. Call it when the person asks what is in the queue or backlog, what is next, or what waits on them, or a page draws the queue.",
         "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getQueueItemsName'))]"
       }
     },

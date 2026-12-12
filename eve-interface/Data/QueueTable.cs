@@ -11,6 +11,9 @@ public sealed record QueueItem(string ItemId, DateTimeOffset SavedAt, string Sav
     double Priority, string Status, string WaitingOn, string Recurrence, string ParentId = "", IReadOnlyList<string>? WaitsOn = null)
 {
     public IReadOnlyList<string> WaitsOnIds => WaitsOn ?? [];
+
+    // What was said with this change, a comment or an approval's reason, on this row alone and never carried to the next.
+    public string Comment { get; init; } = "";
 }
 
 // get_queue_items' and set_queue_item's reading and writing of QueueItems: a change is a new row for the same item, never an update, so an
@@ -21,20 +24,29 @@ public static class QueueTable
     public const string SetFunctionName = "set_queue_item";
 
     public static readonly string[] Statuses = ["Open", "Waiting", "Done", "Dropped"];
-    // Whose move it is, Eve's or the owner's, so an item is passed back and forth by changing its owner; a new item is Eve's unless named.
-    public static readonly string[] Owners = ["Eve", "Owner"];
-    public const string DefaultOwner = "Eve";
+    // Whose move it is, Eve's or a person's by their sign-in id, so an item is passed back and forth by changing its owner and each empties their
+    // own; Owner, the value before sign-ins were named, stands for the person asking. A new item is Eve's unless named.
+    public const string Eve = "Eve";
+    public const string OwnerAlias = "Owner";
+    public static readonly string[] Owners = [Eve, OwnerAlias];
+    public const string DefaultOwner = Eve;
+
+    // The owner a call names, as stored: Owner becomes the person asking when one is known.
+    public static string OwnerFor(string owner, string person) => owner == OwnerAlias && IsPerson(person) ? person : owner;
+
+    public static bool IsPerson(string id) => id.Length > 0 && !string.Equals(id, "eve", StringComparison.OrdinalIgnoreCase);
     public const int SubjectWords = 2;
 
     // A row from before Owner was written takes it from its old Queue, the owner's queue as Owner's and the rest as Eve's; Queue and Tab are
     // no longer written. eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole
-    private const string Columns = "ItemId, SavedAt, SavedBy, Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')), Subject, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = tostring(WaitsOn)";
+    private const string Columns = "ItemId, SavedAt, SavedBy, Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')), Subject, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = tostring(WaitsOn), Comment";
 
     // Each item's latest row, narrowed by owner, subject and status when given, most important first: the lowest priority number, then oldest.
     public static string LatestQuery(string? owner, string? subject, string? status)
     {
         var filters = new List<string>();
-        if (!string.IsNullOrWhiteSpace(owner)) filters.Add($"Owner == {KustoText.Quote(owner.Trim())}");
+        if (!string.IsNullOrWhiteSpace(owner))
+            filters.Add($"Owner in ({string.Join(", ", owner.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(KustoText.Quote))})");
         if (!string.IsNullOrWhiteSpace(subject)) filters.Add($"Subject == {KustoText.Quote(subject.Trim())}");
         if (!string.IsNullOrWhiteSpace(status)) filters.Add($"Status == {KustoText.Quote(status.Trim())}");
         string where = filters.Count == 0 ? string.Empty : " | where " + string.Join(" and ", filters);
@@ -49,7 +61,7 @@ public static class QueueTable
         => rows.Where(row => !string.IsNullOrEmpty(row.Text("ItemId")) && row.Time("SavedAt") is not null)
             .Select(row => new QueueItem(row.Text("ItemId")!, row.Time("SavedAt")!.Value, row.Text("SavedBy") ?? "", row.Text("Owner") ?? "",
                 row.Text("Subject") ?? "", row.Text("Title") ?? "", row.Text("Description") ?? "", row.Number("Priority") ?? 0, row.Text("Status") ?? "",
-                row.Text("WaitingOn") ?? "", row.Text("Recurrence") ?? "", row.Text("ParentId") ?? "", Ids(row.Text("WaitsOn"))))
+                row.Text("WaitingOn") ?? "", row.Text("Recurrence") ?? "", row.Text("ParentId") ?? "", Ids(row.Text("WaitsOn"))) { Comment = row.Text("Comment") ?? "" })
             .ToList();
 
     private static IReadOnlyList<string> Ids(string? json)
@@ -71,9 +83,10 @@ public static class QueueTable
         string? status = Field("status")?.Trim();
         if (status is not null && !Statuses.Contains(status, StringComparer.Ordinal))
             return (null, $"Not saved: status is one of {string.Join(", ", Statuses)}.");
-        string? owner = Field("owner")?.Trim();
-        if (owner is { Length: > 0 } && !Owners.Contains(owner, StringComparer.Ordinal))
-            return (null, $"Not saved: owner is one of {string.Join(", ", Owners)}.");
+        string? owner = Field("owner")?.Trim() is { Length: > 0 } ownerNamed ? OwnerFor(ownerNamed, savedBy) : null;
+        if (owner is not null && !Owners.Contains(owner, StringComparer.Ordinal) && owner != savedBy && owner != latest?.Owner)
+            return (null, $"Not saved: owner is Eve, or the person asking, named as Owner or by their sign-in.");
+        string comment = Field("comment")?.Trim() ?? "";
         string? subject = Field("subject") is { } named && string.Join(' ', named.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) is { Length: > 0 } words ? words : null;
         if (latest is null && string.IsNullOrEmpty(subject))
             return (null, "Not saved: a new item needs a subject of two words.");
@@ -95,16 +108,16 @@ public static class QueueTable
             Field("waitingOn") ?? latest?.WaitingOn ?? "",
             Field("recurrence") ?? latest?.Recurrence ?? "",
             Field("parentId")?.Trim() ?? latest?.ParentId ?? "",
-            waitsOn ?? latest?.WaitsOnIds ?? []);
+            waitsOn ?? latest?.WaitsOnIds ?? []) { Comment = comment };
         if (item.ParentId == item.ItemId || item.WaitsOnIds.Contains(item.ItemId))
             return (null, "Not saved: an item cannot be its own parent or wait on itself.");
-        if (latest is not null && Same(item, latest))
+        if (latest is not null && comment.Length == 0 && Same(item, latest))
             return (null, $"Not saved: {latest.Title} already reads that way.");
         return (item, null);
     }
 
     private static bool Same(QueueItem item, QueueItem latest)
-        => item with { SavedAt = latest.SavedAt, SavedBy = latest.SavedBy, WaitsOn = latest.WaitsOn } == latest && item.WaitsOnIds.SequenceEqual(latest.WaitsOnIds);
+        => item with { SavedAt = latest.SavedAt, SavedBy = latest.SavedBy, WaitsOn = latest.WaitsOn, Comment = latest.Comment } == latest && item.WaitsOnIds.SequenceEqual(latest.WaitsOnIds);
 
     // Many new items in one call, as a list moved in from elsewhere arrives: each must be new and have a title, and an item may name its
     // parent by the key another in the same call gives itself, so a nested list keeps its shape. Nothing is added unless all of it can be.
@@ -159,14 +172,14 @@ public static class QueueTable
             KustoText.Quote(item.SavedBy), KustoText.Quote(item.Owner), KustoText.Quote(item.Subject), KustoText.Quote(item.Title),
             KustoText.Quote(item.Description), $"real({item.Priority.ToString("R", CultureInfo.InvariantCulture)})",
             KustoText.Quote(item.Status), KustoText.Quote(item.WaitingOn), KustoText.Quote(item.Recurrence), KustoText.Quote(item.ParentId),
-            KustoText.Quote(System.Text.Json.JsonSerializer.Serialize(item.WaitsOnIds))));
+            KustoText.Quote(System.Text.Json.JsonSerializer.Serialize(item.WaitsOnIds)), KustoText.Quote(item.Comment)));
         return string.Join("\n",
             $".set-or-append {EveTables.QueueItems} <|",
-            "datatable(ItemId: string, SavedAt: datetime, SavedBy: string, Owner: string, Subject: string, Title: string, Description: string, Priority: real, Status: string, WaitingOn: string, Recurrence: string, ParentId: string, WaitsOnJson: string)",
+            "datatable(ItemId: string, SavedAt: datetime, SavedBy: string, Owner: string, Subject: string, Title: string, Description: string, Priority: real, Status: string, WaitingOn: string, Recurrence: string, ParentId: string, WaitsOnJson: string, Comment: string)",
             "[",
             "    " + string.Join(",\n    ", rows),
             "]",
-            "| project ItemId, SavedAt, SavedBy, Queue = \"\", Tab = \"\", Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = parse_json(WaitsOnJson), Owner, Subject");
+            "| project ItemId, SavedAt, SavedBy, Queue = \"\", Tab = \"\", Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = parse_json(WaitsOnJson), Owner, Subject, Comment");
     }
 
     public static JsonObject Json(QueueItem item)
@@ -184,6 +197,7 @@ public static class QueueTable
             ["waitingOn"] = item.WaitingOn,
             ["recurrence"] = item.Recurrence,
             ["parentId"] = item.ParentId,
-            ["waitsOn"] = new JsonArray(item.WaitsOnIds.Select(id => (JsonNode?)id).ToArray())
+            ["waitsOn"] = new JsonArray(item.WaitsOnIds.Select(id => (JsonNode?)id).ToArray()),
+            ["comment"] = item.Comment
         };
 }

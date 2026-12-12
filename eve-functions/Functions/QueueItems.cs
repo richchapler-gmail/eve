@@ -27,12 +27,17 @@ public sealed class QueueItems
     {
         if (Text(body, "itemId") is { Length: > 0 } itemId)
         {
-            var history = QueueTable.Read(await _query(QueueTable.HistoryQuery(itemId), cancellationToken).ConfigureAwait(false));
-            return new JsonObject { ["itemId"] = itemId, ["history"] = new JsonArray(history.Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
+            string asking = Text(body, NameAskingUser.UserIdField) ?? "";
+            var history = QueueTable.Read(await _query(QueueTable.HistoryQuery(itemId), cancellationToken).ConfigureAwait(false)).Select(item => item with { Owner = QueueTable.OwnerFor(item.Owner, asking) });
+            return new JsonObject { ["you"] = asking, ["itemId"] = itemId, ["history"] = new JsonArray(history.Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
         }
 
-        var items = QueueTable.Read(await _query(QueueTable.LatestQuery(Text(body, "owner"), Text(body, "subject"), Text(body, "status")), cancellationToken).ConfigureAwait(false));
-        return new JsonObject { ["items"] = new JsonArray(items.Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
+        // Owner, the value before sign-ins were named, is read as the person asking, so their queue holds what was theirs before.
+        string person = Text(body, NameAskingUser.UserIdField) ?? "";
+        string? owner = Text(body, "owner") is { } named ? (QueueTable.OwnerFor(named, person) == person && QueueTable.IsPerson(person) ? $"{person},{QueueTable.OwnerAlias}" : named) : null;
+        var items = QueueTable.Read(await _query(QueueTable.LatestQuery(owner, Text(body, "subject"), Text(body, "status")), cancellationToken).ConfigureAwait(false))
+            .Select(item => item with { Owner = QueueTable.OwnerFor(item.Owner, person) });
+        return new JsonObject { ["you"] = person, ["items"] = new JsonArray(items.Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
     }
 
     public async Task<JsonNode?> SetAsync(JsonObject body, CancellationToken cancellationToken)
