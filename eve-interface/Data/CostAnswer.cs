@@ -63,7 +63,12 @@ public static class CostAnswer
         var monthStart = new DateOnly(today.Year, today.Month, 1);
         var monthDays = Enumerable.Range(0, today.Day).Select(offset => analysis.DayOrEmpty(monthStart.AddDays(offset))).ToList();
 
-        var paid = new JsonArray { Paid(CostTree.AnthropicName, Reported(monthDays, day => day.AnthropicActual).Sum) };
+        // Who was paid at one grain: each Anthropic model and each Azure resource, never a vendor beside its own parts.
+        var paid = new JsonArray();
+        foreach (var model in CostAnalysis.LatestAnthropic(analysis.AnthropicRows).Where(row => row.UsageDate >= monthStart && row.UsageDate <= today)
+                     .GroupBy(row => CostModelVocabulary.Current(string.IsNullOrWhiteSpace(row.Model) ? row.Description : row.Model), StringComparer.OrdinalIgnoreCase)
+                     .Select(group => (Name: group.Key, Cost: group.Sum(row => row.Cost))).OrderByDescending(model => model.Cost))
+            paid.Add(Paid(model.Name, model.Cost));
         foreach (var resource in analysis.ByResource(monthStart, today))
             paid.Add(Paid(resource.Name, resource.Cost));
 
