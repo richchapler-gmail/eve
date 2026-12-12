@@ -143,6 +143,18 @@ public static class WebInterface
   .toolbar select.filter { margin-left: 6px; }
   .page-part { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .page-part[hidden] { display: none; }
+  /* Configure: an instruction a card with its words and who saved it, and a setting a slider with its value and what it does. */
+  .instruction-add { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
+  .instruction-add textarea, .instruction textarea { flex: 1; min-height: 44px; font: inherit; font-size: 13px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 6px 8px; resize: vertical; }
+  .instruction-list { display: flex; flex-direction: column; gap: 8px; }
+  .instruction { border: 1px solid var(--panel-line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .instruction .text { font-size: 13px; white-space: pre-wrap; }
+  .instruction .meta { font-size: 11px; color: var(--panel-quiet); display: flex; gap: 8px; align-items: center; }
+  .instruction .meta .actions { margin-left: auto; display: flex; gap: 6px; }
+  .instruction button, .instruction-add button { background: #fff; color: var(--panel-ink); border: 1px solid #c3c9d1; border-radius: 4px; padding: 3px 9px; font-size: 11px; }
+  .settings { display: grid; grid-template-columns: max-content 260px 70px 1fr; gap: 10px 14px; align-items: center; margin-top: 10px; font-size: 13px; }
+  .settings .meaning { font-size: 11px; color: var(--panel-quiet); }
+  .settings input[type=number] { width: 64px; font: inherit; font-size: 12px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 2px 4px; }
   /* Where a page's data comes from sits above it, one short chart, a bar a source. */
   .panel.sources { height: 190px; flex: none; display: flex; flex-direction: column; }
   /* A pill is one thing that can be pressed or dragged: a word, a queue item. */
@@ -259,6 +271,28 @@ public static class WebInterface
           <span class="status" id="locationsStatus"></span>
         </div>
         <div class="grid-stack fill" id="locationsDashboard"></div>
+      </div>
+      <div class="updated" data-updated></div>
+    </section>
+    <section id="page-configure" class="page" hidden>
+      <div class="tabs" id="configureTabs"><button class="current" data-tab="instructions">Instructions</button><button data-tab="enrich">Enrich Settings</button></div>
+      <div class="page-part fill" id="configureInstructions">
+        <div class="toolbar">
+          <button id="instructionsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
+          <span class="status" id="instructionsStatus"></span>
+        </div>
+        <div class="panel fill scroll">
+          <div class="instruction-add"><textarea id="newInstruction" placeholder="A new instruction, said as you would say it to her"></textarea><button id="addInstruction">Add</button></div>
+          <div id="instructionList" class="instruction-list"></div>
+        </div>
+      </div>
+      <div class="page-part fill" id="configureEnrich" hidden>
+        <div class="toolbar">
+          <button id="enrichRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
+          <button id="enrichSave" class="quiet"><span class="glyph">✓</span>Save</button>
+          <span class="status" id="enrichStatus"></span>
+        </div>
+        <div class="panel fill scroll"><div class="note">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next turn once saved.</div><div id="enrichSettings" class="settings"></div></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -715,6 +749,7 @@ const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
   { group: "Manage", name: "Cost", id: "cost", load: loadCost },
   { group: "Manage", name: "Queue", id: "queue", load: loadQueue },
+  { group: "Manage", name: "Configure", id: "configure", load: loadConfigure },
   { group: "Manage", name: "Logs", id: "logs", load: loadLogs },
   { group: "Prepare", name: "Metadata", id: "metadata", load: loadMetadata }
 ];
@@ -952,6 +987,91 @@ async function setExclusions(words, excluded) {
 }
 
 
+// Configure: the instructions packed into every prompt, read and changed through get_instructions and set_instruction, and Enrich's six
+// packing settings through get_enrich_settings and set_enrich_settings, each change a new version as the desktop saves it.
+let configureTab = "instructions";
+
+function openConfigureTab(tab) {
+  configureTab = tab;
+  $("configureTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
+  $("configureInstructions").hidden = tab !== "instructions";
+  $("configureEnrich").hidden = tab !== "enrich";
+  loadConfigure();
+}
+
+function loadConfigure() { return configureTab === "enrich" ? loadEnrichSettings() : loadInstructions(); }
+
+function drawInstructions(answer) {
+  const list = answer.instructions || [];
+  $("instructionList").innerHTML = list.map(instruction => `<div class="instruction" data-id="${escapeText(instruction.id)}">
+    <div class="text">${escapeText(instruction.text)}</div>
+    <div class="meta"><span>${escapeText(instruction.savedBy)}, ${new Date(instruction.savedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}, version ${instruction.version}</span>
+      <span class="actions"><button data-edit>Edit</button><button data-delete>Delete</button></span></div></div>`).join("") || "No instructions in force.";
+  $("instructionList").querySelectorAll(".instruction").forEach(card => {
+    const id = card.dataset.id;
+    card.querySelector("[data-delete]").onclick = () => saveInstruction({ id: id, retired: true });
+    card.querySelector("[data-edit]").onclick = () => {
+      const text = list.find(each => each.id === id).text;
+      card.querySelector(".text").outerHTML = `<textarea>${escapeText(text)}</textarea>`;
+      card.querySelector(".actions").innerHTML = `<button data-save>Save</button><button data-cancel>Cancel</button>`;
+      card.querySelector("[data-save]").onclick = () => saveInstruction({ id: id, text: card.querySelector("textarea").value });
+      card.querySelector("[data-cancel]").onclick = () => drawInstructions(answer);
+    };
+  });
+  $("instructionsStatus").textContent = `${list.length.toLocaleString()} in force`;
+}
+
+async function loadInstructions() {
+  $("instructionsStatus").textContent = "Reading get_instructions";
+  try { drawInstructions(await callTool("get_instructions", {})); markUpdated($("instructionsStatus")); }
+  catch (error) { $("instructionsStatus").textContent = "get_instructions failed: " + error.message; }
+}
+
+async function saveInstruction(change) {
+  $("instructionsStatus").textContent = "Saving";
+  try {
+    const answer = await callTool("set_instruction", change);
+    if (answer.saved === false) { $("instructionsStatus").textContent = answer.message; return; }
+    drawInstructions(answer);
+    $("instructionsStatus").textContent = answer.message;
+    markUpdated($("instructionsStatus"));
+  } catch (error) { $("instructionsStatus").textContent = "set_instruction failed: " + error.message; }
+}
+
+let enrichSettings = [];
+
+function drawEnrichSettings(answer) {
+  enrichSettings = answer.settings || [];
+  $("enrichSettings").innerHTML = enrichSettings.map(setting => `<span>${escapeText(setting.name)}</span>
+    <input type="range" min="${setting.least}" max="${setting.most}" step="${setting.step}" value="${setting.value}" data-key="${escapeText(setting.key)}">
+    <input type="number" min="${setting.least}" max="${setting.most}" step="${setting.step}" value="${setting.value}" data-number="${escapeText(setting.key)}">
+    <span class="meaning">${escapeText(setting.meaning)}</span>`).join("");
+  $("enrichSettings").querySelectorAll("input[type=range]").forEach(slider => slider.oninput = () => { $("enrichSettings").querySelector(`[data-number="${slider.dataset.key}"]`).value = slider.value; });
+  $("enrichSettings").querySelectorAll("input[type=number]").forEach(box => box.oninput = () => { $("enrichSettings").querySelector(`[data-key="${box.dataset.number}"]`).value = box.value; });
+}
+
+async function loadEnrichSettings() {
+  $("enrichStatus").textContent = "Reading get_enrich_settings";
+  try { drawEnrichSettings(await callTool("get_enrich_settings", {})); $("enrichStatus").textContent = ""; markUpdated($("enrichStatus")); }
+  catch (error) { $("enrichStatus").textContent = "get_enrich_settings failed: " + error.message; }
+}
+
+async function saveEnrichSettings() {
+  const change = {};
+  $("enrichSettings").querySelectorAll("input[type=number]").forEach(box => {
+    const setting = enrichSettings.find(each => each.key === box.dataset.number);
+    if (setting && Math.abs(Number(box.value) - setting.value) > 0.0001) change[setting.key] = Number(box.value);
+  });
+  if (!Object.keys(change).length) { $("enrichStatus").textContent = "Nothing changed"; return; }
+  $("enrichStatus").textContent = "Saving";
+  try {
+    const answer = await callTool("set_enrich_settings", change);
+    drawEnrichSettings(answer);
+    $("enrichStatus").textContent = answer.message;
+    markUpdated($("enrichStatus"));
+  } catch (error) { $("enrichStatus").textContent = "set_enrich_settings failed: " + error.message; }
+}
+
 async function loadLogs() {
   if (!logsDashboard) logsDashboard = addWidgets($("logsDashboard"), "maas.logs", [
     { id: "logsByType", title: "Rows by Type and Level", body: "chart", position: { x: 0, y: 0, w: 12, h: 2 } },
@@ -1151,6 +1271,11 @@ $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
 $("logsMinutes").onchange = loadLogs;
 $("logsRefresh").onclick = loadLogs;
+$("configureTabs").querySelectorAll("button").forEach(button => button.onclick = () => openConfigureTab(button.dataset.tab));
+$("instructionsRefresh").onclick = loadInstructions;
+$("addInstruction").onclick = () => { const text = $("newInstruction").value.trim(); if (!text) return; $("newInstruction").value = ""; saveInstruction({ text: text }); };
+$("enrichRefresh").onclick = loadEnrichSettings;
+$("enrichSave").onclick = saveEnrichSettings;
 $("exclusionsRefresh").onclick = loadExclusions;
 $("metadataTabs").querySelectorAll("button").forEach(button => button.onclick = () => openMetadataTab(button.dataset.tab));
 $("wordsRefresh").onclick = loadWords;

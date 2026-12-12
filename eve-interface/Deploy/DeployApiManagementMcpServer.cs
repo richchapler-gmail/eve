@@ -53,7 +53,11 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Metadata, read by an admin as the web interface's Metadata page does: the excluded words, read and changed, the lexicons' words and the locations.
     public static IReadOnlyList<string> MetadataToolNames { get; } = [maas.Data.ExcludedWordsTable.GetFunctionName, maas.Data.ExcludedWordsTable.SetFunctionName, maas.Data.LexiconWords.GetFunctionName, maas.Data.GeoNamesLocations.ListLocationsFunctionName];
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. JournalToolNames, .. MetadataToolNames];
+    // Configure, read and changed by an admin, as the web interface's Configure page does: the instructions and Enrich's packing settings.
+    public static IReadOnlyList<string> ConfigureToolNames { get; } = [maas.Data.ConfigureAnswer.GetInstructionsFunctionName, maas.Data.ConfigureAnswer.SetInstructionFunctionName,
+        maas.Data.ConfigureAnswer.GetEnrichSettingsFunctionName, maas.Data.ConfigureAnswer.SetEnrichSettingsFunctionName];
+
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. JournalToolNames, .. MetadataToolNames, .. ConfigureToolNames];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
@@ -384,7 +388,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ["Tools"] = string.Join(", ", ToolNames),
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
                 ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value",
-                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(JournalToolNames).Concat(MetadataToolNames))}"
+                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(JournalToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames))}"
             });
         }
         catch (OperationCanceledException)
