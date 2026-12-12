@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.550 · Manage › Configure renamed Settings on the web
+
+At the owner's word, "Change configure to Settings". The web interface's Manage item Configure is now Settings, its page and address #settings with it; its Packing and Instructions tabs are unchanged. Not run here; tests unchanged at 3,131.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.540 · Benchmarks on the web drawn as the desktop drew them, with contests and new question-set versions
 
 ⚠️ Big change: two new functions and MCP tools, set_contest and add_question_set_version, on the pattern the benchmark tools proved. At the owner's word, "Do all of that", the parity pass and the gaps it named. set_contest contests a question, setting it aside from every draw, or withdraws its contest, always with a reason, as the desktop's Contest box wrote it. add_question_set_version saves the next version, a fresh shuffle of the ten question sets, as the desktop's New version did. get_questions now shows or leaves out contested and uncontested questions, and says where each contest stands. get_question_sets reads any version, and answers each set's questions under its strata and how many are left over. Test › Benchmarks on the web shows the sets as cards in a blue box per benchmark, each badged STAGED, IMPORTED or NOT IMPORTED. Checked sets are Downloaded, Imported and Staged from the bar, and a pressed set shows its detail below. Questions shows three columns of blue cards, a contested one edged white, with Uncontested and Contested at the bar's right. A pressed card opens its contest, with its standing, a reason, Contest and Withdraw. Question Sets shows the set and version with New version, the table of strata and sets, the mix as bars, and the chosen set's questions. A question's Conversation comes with the Evaluation pages. Tests 3,127 to 3,131.
