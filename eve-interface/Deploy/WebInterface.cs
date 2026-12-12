@@ -287,7 +287,8 @@ public static class WebInterface
   /* The desktop's icons themselves, Windows' own icon font, on the machines the owner uses. */
   .mdl { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 1em; line-height: 1; }
   /* Metadata as the desktop drew it: Words' table framed beside its filters, Locations' lines of pills, Exclusions' two drop areas of pills. */
-  .words-widgets { height: 280px; flex: none; }
+  .words-widgets, .sources-widgets { height: 280px; flex: none; }
+  .sources-filter { font-size: 11px; padding: 1px 4px; border: 1px solid #c3c9d1; border-radius: 4px; margin-left: 8px; }
   .words-body { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 12px; min-height: 0; }
   .words-frame { border: 1px solid #bfd8ee; border-radius: 4px; display: flex; flex-direction: column; min-height: 0; }
   .words-frame .data-table { flex: 1; }
@@ -509,7 +510,7 @@ public static class WebInterface
         </div>
       </div>
       <div class="page-part fill scroll" id="metadataLocations" hidden>
-        <div class="panel"><div class="panel-title"><span>Sources</span></div><div class="pill-area" id="locationsLevels"></div></div>
+        <div class="grid-stack sources-widgets" id="locationsDashboard"></div>
         <div class="body-line quiet-line" id="locationsStatus"></div>
         <div id="locationsTree" class="location-lines"></div>
       </div>
@@ -1182,14 +1183,36 @@ const WORD_TYPES = [["NOUN", "noun"], ["PROPN", "name"], ["VERB", "verb"], ["AUX
   ["DET", "determiner"], ["ADP", "preposition"], ["CCONJ,SCONJ", "conjunction"], ["PART", "particle"], ["NUM", "number"], ["INTJ", "interjection"], ["X,SYM", "other"]];
 const LEXICONS = ["Treebank", "WordNet", "Wiktionary", "Brown"];
 
-// Each lexicon a bar, its parts stacked in one legend for all four, so the sources read against each other.
-function drawWordsSources(sources) {
-  const labels = [...new Set(sources.flatMap(source => Object.keys(source.parts)))];
-  const totals = label => sources.reduce((sum, source) => sum + (source.parts[label] || 0), 0);
+// Sources: one widget wherever it is placed, every source a bar, the lexicons' words by part and GeoNames' names by level, stacked on one legend,
+// its filter choosing words, locations or both, set per place and kept in this browser.
+const SOURCE_KINDS = { all: "Every Source", words: "Words", locations: "Locations" };
+
+function sourcesWidget(id, kind, extra) {
+  return Object.assign({ id: id, title: "Sources", about: "What each source holds: the lexicons' words by part and GeoNames' names by level", body: "chart", position: { x: 0, y: 0, w: 12, h: 6 }, sourcesKind: kind }, extra || {});
+}
+
+async function drawSources(id, fallback, given) {
+  const status = $(id + "Status");
+  let kind = fallback;
+  try { kind = localStorage.getItem("maas.sources." + id) || fallback; } catch (error) { kind = fallback; }
+  if (status && !status.querySelector("select")) {
+    status.innerHTML = `<select class="sources-filter">${Object.entries(SOURCE_KINDS).map(([value, label]) => `<option value="${value}"${value === kind ? " selected" : ""}>${label}</option>`).join("")}</select>`;
+    status.querySelector("select").onchange = event => { try { localStorage.setItem("maas.sources." + id, event.target.value); } catch (error) { /* kept for this visit */ } drawSources(id, fallback, given); };
+  }
+  const bars = [];
+  if (kind !== "locations") {
+    const sources = (given && given.sources) || (await callTool("get_words", { page: 0, sources: true })).sources || [];
+    sources.forEach(source => bars.push({ name: source.source, parts: source.parts }));
+  }
+  if (kind !== "words") {
+    const levels = (given && given.levels) || (await callTool("list_locations", {})).levels || [];
+    if (levels.length) bars.push({ name: "GeoNames", parts: Object.fromEntries(levels.map(level => [level.level, level.names])) });
+  }
+  const labels = [...new Set(bars.flatMap(bar => Object.keys(bar.parts)))];
+  const totals = label => bars.reduce((sum, bar) => sum + (bar.parts[label] || 0), 0);
   labels.sort((a, b) => totals(b) - totals(a));
-  stackedBarChart($("wordsSources"), sources.map(source => source.source), labels.map((label, index) => ({ name: label, color: PART_COLORS[index % PART_COLORS.length],
-    values: sources.map(source => source.parts[label] || 0) })), value => Math.round(value).toLocaleString(), { horizontal: true });
-  wordsSourcesDrawn = true;
+  stackedBarChart($(id), bars.map(bar => bar.name), labels.map((label, index) => ({ name: label, color: PART_COLORS[index % PART_COLORS.length],
+    values: bars.map(bar => bar.parts[label] || 0) })), value => Math.round(value).toLocaleString(), { horizontal: true });
 }
 
 function drawWordsPane() {
@@ -1213,9 +1236,7 @@ function wordsHeading(title, column) {
 let wordsDashboard = null;
 
 async function loadWords() {
-  if (!wordsDashboard) wordsDashboard = addWidgets($("wordsDashboard"), "maas.words", [
-    { id: "wordsSources", title: "Sources", body: "chart", position: { x: 0, y: 0, w: 12, h: 6 } }
-  ]);
+  if (!wordsDashboard) wordsDashboard = addWidgets($("wordsDashboard"), "maas.words", [sourcesWidget("wordsSources", "words")]);
   if (!$("wordsPane").innerHTML) drawWordsPane();
   $("wordsStatus").textContent = "Reading get_words";
   const args = { search: $("wordsSearch").value.trim(), page: wordsPage, sources: !wordsSourcesDrawn, sort: wordsSort, descending: wordsDescending };
@@ -1224,7 +1245,7 @@ async function loadWords() {
   try {
     const answer = await callTool("get_words", args);
     wordsPages = answer.pages || 1;
-    if (answer.sources) drawWordsSources(answer.sources);
+    if (answer.sources) drawSources("wordsSources", "words", { sources: answer.sources });
     const table = $("wordsTable");
     if (table.table) { table.table.destroy(); table.table = null; table.innerHTML = ""; }
     dataTable(table, [
@@ -1266,15 +1287,15 @@ function showLocationLevel(places, level) {
   host.appendChild(line);
 }
 
+let locationsDashboard = null;
+
 async function loadLocations() {
   $("locationsStatus").textContent = "Reading list_locations";
   try {
     const answer = await callTool("list_locations", {});
     const locations = answer.locations || [], levels = answer.levels || [];
-    // GeoNames as a pill, each level a box inside it with how many names it holds.
-    $("locationsLevels").innerHTML = levels.length
-      ? `<span class="pill">GeoNames · continents, countries and first-level regions ${levels.map(level => `<span class="badge">${escapeText(level.level)} ${level.names.toLocaleString()}</span>`).join(" ")}</span>`
-      : `<span class="pill">GeoNames · continents, countries and first-level regions <span class="badge">NOT IMPORTED</span></span>`;
+    if (!locationsDashboard) locationsDashboard = addWidgets($("locationsDashboard"), "maas.locations.sources", [sourcesWidget("locationsSources", "locations")]);
+    drawSources("locationsSources", "locations", { levels: levels });
     $("locationsTree").innerHTML = "";
     const count = countPlaces(locations);
     $("locationsStatus").textContent = count ? `${count.toLocaleString()} places GeoNames holds; press a place for what it holds.` : "GeoNames is not imported; Import it on Sources, and every place it holds is listed here.";
@@ -1769,9 +1790,11 @@ function turnTimeline(timeline) {
 
 let turnPage = 0, turnMore = false, turnShown = null, turnSummaryWritten = false, turnTimer = null;
 
-function drawTurn(turn) {
-  turnShown = turn;
-  if (!turn) { $("turnView").innerHTML = `<div class="note">No turns recorded${$("turnSearch").value.trim() ? " that hold that" : ""}.</div>`; return; }
+// Into Memory's Transcripts by default, or into any widget that shows a turn.
+function drawTurn(turn, host) {
+  const into = host || $("turnView");
+  if (!host) turnShown = turn;
+  if (!turn) { into.innerHTML = `<div class="note">No turns recorded${!host && $("turnSearch").value.trim() ? " that hold that" : ""}.</div>`; return; }
   turnSummaryWritten = turn.summaryWritten;
   const packed = turn.packed;
   const packedInner = `<div class="stack">${packed.instructions.length ? `<div class="pills">${packed.instructions.map(text => textPill(text, true)).join("")}</div>` : ""}`
@@ -1780,7 +1803,7 @@ function drawTurn(turn) {
   const why = turn.why;
   const whyInner = `<div class="stack"><div class="text ${why.written ? "packed" : "missing"}">${escapeText(why.brief)}</div>${turnScores(why)}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
-  $("turnView").innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
+  into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
     + `<div class="sections">${turnSide(turn.prompt, "Prompt", false)}`
     + turnSection("Packed Prompt", false, packedInner, packed.text)
     + turnSection("└ Why", true, whyInner, why.brief + (why.scores.length ? "\n\n" + why.scores.map(score => `${score.name}  ${score.tier ? score.tier + " " : ""}${score.kind}: ${score.pulled}  ${score.numbers}`).join("\n") : ""))
@@ -1788,7 +1811,7 @@ function drawTurn(turn) {
     + lanes + turnTimeline(turn.timeline) + `</div>`
     + (turn.footer.length ? `<div class="footer">${turn.footer.map(part => `<span class="tpill"><b>${escapeText(part.header)}</b>: ${escapeText(part.value)}</span>`).join("")}</div>` : "")
     + `<div class="when" title="When this turn was said"><span>◷ ${escapeText(turnWhen(turn.timestamp))}</span></div></div>`;
-  $("turnView").querySelectorAll(".value").forEach(box => box.onclick = () => { if (!String(window.getSelection())) showWhole(box.dataset.whole); });
+  into.querySelectorAll(".value").forEach(box => box.onclick = () => { if (!String(window.getSelection())) showWhole(box.dataset.whole); });
 }
 
 async function loadTurn(quiet) {
@@ -2062,21 +2085,9 @@ const DASHBOARD_WIDGETS = [
       const rows = (await callTool("get_logs", { range: "Last Hour", levels: "ERROR", offsetMinutes: -new Date().getTimezoneOffset() })).rows || [];
       $("dashboardErrors").innerHTML = rows.length ? rows.map(row => `<div class="widget-line"><span class="dim">${escapeText(logWhen(row))}</span> ${escapeText(row.type)} · ${escapeText(logMessage(row))}</div>`).join("") : `<div class="note">No errors in the last hour.</div>`;
     } },
-  { id: "dashboardTurn", title: "Latest Turn", about: "The newest turn recorded for you, from Transcripts", body: "fill scroll", position: { w: 6, h: 4 },
-    draw: async () => {
-      const row = ((await callTool("get_transcripts", { page: 0 })).rows || [])[0];
-      $("dashboardTurn").innerHTML = row ? `<div class="widget-line dim">${escapeText(new Date(row.Timestamp).toLocaleString())} · ${escapeText(row.Channel || "")}</div>`
-        + `<div class="widget-line"><b>Prompt:</b> ${escapeText(row.Prompt)}</div><div class="widget-line"><b>Response:</b> ${escapeText(row.Response)}</div>` : `<div class="note">No turns recorded yet.</div>`;
-    } },
-  { id: "dashboardWordSources", title: "Word Sources", about: "What each lexicon holds, by part, from Metadata", body: "chart", position: { w: 8, h: 3 },
-    draw: async () => {
-      const sources = (await callTool("get_words", { page: 0, sources: true })).sources || [];
-      const labels = [...new Set(sources.flatMap(source => Object.keys(source.parts)))];
-      const totals = label => sources.reduce((sum, source) => sum + (source.parts[label] || 0), 0);
-      labels.sort((a, b) => totals(b) - totals(a));
-      stackedBarChart($("dashboardWordSources"), sources.map(source => source.source), labels.map((label, index) => ({ name: label, color: PART_COLORS[index % PART_COLORS.length],
-        values: sources.map(source => source.parts[label] || 0) })), value => Math.round(value).toLocaleString(), { horizontal: true });
-    } },
+  { id: "dashboardTurn", title: "Latest Turn", about: "The newest turn recorded for you, whole, as Memory's Transcripts draws it", body: "fill scroll", position: { w: 12, h: 6 },
+    draw: async () => drawTurn((await callTool("get_transcript_turn", { page: 0 })).turn, $("dashboardTurn")) },
+  sourcesWidget("dashboardSources", "all", { position: { w: 8, h: 3 }, draw: async () => drawSources("dashboardSources", "all") }),
   { id: "dashboardChunks", title: "Chunks", about: "How many chunks each tier holds, from Chunks", body: "pill-area", position: { w: 4, h: 2 },
     draw: async () => {
       const tiers = (await callTool("get_chunks", { page: 0 })).tiers || {};
