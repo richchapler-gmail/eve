@@ -84,18 +84,22 @@ public static class WebInterface
   /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
      so a new page or chart takes this look without styling of its own. */
   :root { --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: #0f1b2d; --raised: #162741; --line: #23344d;
-          --panel: #fff; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --header: 64px; }
+          --panel: #fff; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --header: 44px; }
   html, body { height: 100%; }
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
-  header { height: var(--header); box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; border-bottom: 1px solid var(--line); }
-  header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 24px; line-height: 1.1; }
-  /* The header as the desktop's: the name with its tagline under it at the left; at the right who is signed in, whose memory the turn uses,
-     then the build, each a line, the name pressed for Sign Out. */
-  header .tagline { font-family: "Segoe Script", "Segoe UI", cursive; font-size: 12px; color: var(--ink-quiet); margin-left: 2px; }
+  header { height: var(--header); box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 19px; line-height: 1; }
+  /* One tight line, as Azure's portal: the name and its tagline at the left; at the right the build, the Settings cog, then who is signed in over
+     whose memory the turn uses, the name pressed for Sign Out. */
+  header .tagline { font-family: "Segoe Script", "Segoe UI", cursive; font-size: 11px; color: var(--ink-quiet); }
   main { height: calc(100% - var(--header)); box-sizing: border-box; padding: 14px 16px; }
-  .corner { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 11px; color: var(--ink-quiet); }
-  .corner button.person { font-size: 14px; color: #fff; }
+  .corner { display: flex; align-items: center; gap: 14px; font-size: 11px; color: var(--ink-quiet); }
+  .corner .who { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+  .corner button.person { font-size: 12px; color: #fff; }
+  .corner #acting { font-size: 10px; }
   .corner button.build { font-size: 11px; }
+  .corner button.cog { font-size: 16px; color: #fff; padding: 4px; border-radius: 4px; }
+  .corner button.cog:hover, .corner button.cog.current { background: rgba(255, 255, 255, .12); }
   .popover.menu { width: auto; padding: 8px 14px; }
   .popover.menu button.link { color: var(--panel-ink); font-size: 13px; }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
@@ -103,6 +107,7 @@ public static class WebInterface
   /* As narrow as its words, so a page has the rest of the width. */
   nav { white-space: nowrap; }
   header .left { display: flex; align-items: center; gap: 12px; }
+  header .brand { display: flex; align-items: baseline; gap: 10px; }
   /* A navigation group is larger than the items it holds, so a child never reads bigger than its parent. */
   nav .group { font-size: 13px; font-weight: 600; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
   /* A page with no group, the Dashboard, sits at a group's level and in its type, so the side bar reads as one list of levels. */
@@ -282,6 +287,7 @@ public static class WebInterface
   /* The desktop's icons themselves, Windows' own icon font, on the machines the owner uses. */
   .mdl { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 1em; line-height: 1; }
   /* Metadata as the desktop drew it: Words' table framed beside its filters, Locations' lines of pills, Exclusions' two drop areas of pills. */
+  .words-widgets { height: 280px; flex: none; }
   .words-body { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 12px; min-height: 0; }
   .words-frame { border: 1px solid #bfd8ee; border-radius: 4px; display: flex; flex-direction: column; min-height: 0; }
   .words-frame .data-table { flex: 1; }
@@ -365,6 +371,31 @@ public static class WebInterface
   .widget-remove { margin-left: 6px; background: transparent; border: 0; color: var(--panel-quiet); font-size: 12px; cursor: pointer; padding: 0 2px; }
   .widget-remove:hover { color: #b42318; }
   .widget-line { font-size: 12px; margin: 2px 0; } .widget-line .dim, .widget-line.dim, .widget-offer .dim { color: #6b7280; }
+  /* The Queue: a box per subject that expands and collapses, and the details pane beside the list, the bar between them dragged to size it. */
+  .subject-box { margin-bottom: 8px; }
+  .subject-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--panel-ink); cursor: pointer; padding: 4px 6px; border-radius: 6px; background: #eef2f7; }
+  .subject-head .chevron { width: 10px; color: var(--panel-quiet); } .subject-head .count { font-weight: 400; color: var(--panel-quiet); font-size: 11px; }
+  .subject-body { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 0 10px; }
+  .queue-row .pill.chosen { outline: 2px solid #23446e; }
+  .queue-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
+  .splitter { cursor: col-resize; width: 6px; background: transparent; border-left: 1px solid var(--panel-line); margin-left: 4px; }
+  .splitter[hidden] { display: none; } .splitter:hover { background: #dbe3ee; }
+  .queue-detail { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+  .queue-detail[hidden] { display: none; }
+  .detail-head { display: flex; align-items: flex-start; gap: 8px; } .detail-title { flex: 1; font-size: 14px; font-weight: 600; }
+  .detail-field { display: flex; flex-direction: column; gap: 2px; } .detail-field span { font-weight: 600; color: var(--panel-quiet); font-size: 11px; }
+  .detail-field input, .detail-field select, .detail-field textarea { font: inherit; font-size: 12px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 4px 6px; }
+  .detail-buttons { display: flex; gap: 8px; align-items: center; }
+  .detail-section { font-weight: 600; margin-top: 6px; border-top: 1px solid var(--panel-line); padding-top: 6px; }
+  .history-row { margin: 2px 0; } .history-row .when { color: var(--panel-quiet); }
+  /* The side bar in its editing state: each name typed over, each item dragged by its grip, a group with no items still a place to drop. */
+  .nav-tools { margin-top: 14px; display: flex; gap: 10px; } .nav-tools button { font-size: 11px; color: var(--ink-quiet); }
+  nav .group.editing { outline: 1px dashed rgba(255, 255, 255, .25); padding: 2px 4px; border-radius: 4px; }
+  .nav-section { min-height: 6px; }
+  .nav-edit-item { display: flex; gap: 6px; align-items: center; padding: 4px 6px; font-size: 12px; color: var(--ink); border-radius: 4px; cursor: grab; }
+  .nav-edit-item.top { font-weight: 600; text-transform: uppercase; font-size: 13px; color: var(--ink-quiet); }
+  .nav-edit-item .grip { color: var(--ink-quiet); font-size: 10px; } .nav-edit-item [contenteditable] { outline: 1px dashed rgba(255, 255, 255, .25); padding: 0 3px; border-radius: 3px; }
+  .nav-edit-item.dragging { opacity: .5; }
   /* Configure as the desktop drew it: Packing's blue box of six callouts, and Instructions' add box over a card per instruction. */
   .lead { font-size: 12px; color: #000; opacity: .75; }
   .blue-box { background: #1f4466; border-radius: 6px; padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
@@ -441,17 +472,7 @@ public static class WebInterface
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
-<header><div class="left"><div class="brand"><h1>MaaS</h1><div class="tagline">memory-as-a-service</div></div></div><div class="corner"><button class="link person" id="person">Sign In</button><div id="acting">nothing is captured until you sign in</div><button class="link build" id="buildLink">__BUILD__</button></div></header>
-<div id="queueDialogBack" class="dialog-back" hidden><div class="dialog" role="dialog" aria-label="Queue item">
-  <div class="panel-title" id="queueDialogTitle">Item</div>
-  <label>Title<input id="queueTitle"></label>
-  <label>Subject<input id="queueSubject" placeholder="Two words, such as Web Interface"></label>
-  <label>Owner<select id="queueOwner"><option>Eve</option><option>Owner</option></select></label>
-  <label>Description<textarea id="queueDescription"></textarea></label>
-  <label>Status<select id="queueStatusPick"><option>Open</option><option>Waiting</option><option>Done</option><option>Dropped</option></select></label>
-  <label>Waiting On<input id="queueWaitingOn" placeholder="Why it waits and on whom"></label>
-  <div class="buttons"><button class="secondary" id="queueCancel">Cancel</button><button id="queueSave">Save</button></div>
-</div></div>
+<header><div class="left"><div class="brand"><h1>MaaS</h1><div class="tagline">memory-as-a-service</div></div></div><div class="corner"><button class="link build" id="buildLink">__BUILD__</button><button class="link cog" id="settingsCog" title="Settings"><span class="mdl">&#xE713;</span></button><div class="who"><button class="link person" id="person">Sign In</button><div id="acting">nothing is captured until you sign in</div></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
 <main>
@@ -467,19 +488,19 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-queue" class="page" hidden>
-      <div class="tabs" id="queueTabs"></div>
       <div class="toolbar">
-        <button id="queueAdd" class="quiet"><span class="glyph">＋</span>Add</button>
+        <button id="queueAdd" class="quiet"><span class="mdl">&#xE710;</span> Add</button>
         <span class="status" id="queueStatus"></span>
-        <select id="queueName" class="filter"><option value="" selected>Eve and Owner</option><option value="Eve">Eve</option><option value="Owner">Owner</option></select>
+        <select id="queueSubjectFilter" class="filter" title="Subject"></select>
+        <select id="queueName" class="filter" title="Owner"><option value="" selected>Eve and Owner</option><option value="Eve">Eve</option><option value="Owner">Owner</option></select>
       </div>
-      <div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div>
+      <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-metadata" class="page" hidden>
       <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="locations">Locations</button><button data-tab="exclusions">Exclusions</button></div>
       <div class="page-part fill" id="metadataWords">
-        <div class="panel sources"><div class="panel-title"><span>Sources</span><span id="wordsSourcesStatus"></span></div><div class="chart" id="wordsSources"></div></div>
+        <div class="grid-stack words-widgets" id="wordsDashboard"></div>
         <div class="toolbar"><input id="wordsSearch" class="filter at-right" placeholder="Search" title="Every word holding what you typed, in the lexicons chosen"></div>
         <div class="words-body fill">
           <div class="words-frame"><div class="fill" id="wordsTable"></div>
@@ -554,7 +575,7 @@ public static class WebInterface
       </div>
       <div class="updated" data-updated></div>
     </section>
-    <section id="page-operational" class="page" hidden>
+    <section id="page-memory" class="page" hidden>
       <div class="tabs" id="operationalTabs"><button class="current" data-tab="transcripts">Transcripts</button><button data-tab="graph">Graph</button><button data-tab="chunks">Chunks</button><button data-tab="cache">Cache</button></div>
       <div class="page-part fill" id="opTranscripts">
         <div class="toolbar">
@@ -698,24 +719,30 @@ async function rpc(method, params, id) {
   return answer.result;
 }
 
+// A tool call through the session, begun again once when the gateway answers with no result, as it does for a session it has let go.
+async function callRaw(name, args) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!session) {
+      await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "maas-web-interface", version: "0" } }, 1);
+      await rpc("notifications/initialized", {}, null);
+    }
+    const result = await rpc("tools/call", { name: name, arguments: args }, Date.now());
+    if (result) return result;
+    session = null;
+  }
+  throw new Error(name + " got no answer from Eve MCP; refresh the page and try again.");
+}
+
 // A tool whose answer is text, not JSON, such as read_logs.
 async function callToolText(name, args) {
-  if (!session) {
-    await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "maas-web-interface", version: "0" } }, 1);
-    await rpc("notifications/initialized", {}, null);
-  }
-  const result = await rpc("tools/call", { name: name, arguments: args }, Date.now());
+  const result = await callRaw(name, args);
   const text = (result.content || []).filter(part => part.type === "text").map(part => part.text).join("");
   if (result.isError) throw new Error(text || name + " failed.");
   try { const value = JSON.parse(text); return value && value.output !== undefined ? value.output : value; } catch (error) { return text; }
 }
 
 async function callTool(name, args) {
-  if (!session) {
-    await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "maas-web-interface", version: "0" } }, 1);
-    await rpc("notifications/initialized", {}, null);
-  }
-  const result = await rpc("tools/call", { name: name, arguments: args }, Date.now());
+  const result = await callRaw(name, args);
   const text = (result.content || []).filter(part => part.type === "text").map(part => part.text).join("");
   if (result.isError) throw new Error(text || name + " failed.");
   let value = JSON.parse(text);
@@ -745,7 +772,7 @@ const barLabels = {
         if (!value) return;
         sums[index] += value;
         ends[index] = Math.max(ends[index] ?? element.x, element.x);
-        if (element.x - element.base >= 44) { ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(options.format(value), (element.x + element.base) / 2, element.y + 4); }
+        if (element.x - element.base >= 44 && element.height >= 14) { ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(options.format(value), (element.x + element.base) / 2, element.y + 4); }
       }));
       ctx.fillStyle = "#1b2738"; ctx.textAlign = "left";
       chart.getDatasetMeta(0).data.forEach((element, index) => { if (ends[index] !== null) ctx.fillText(options.format(sums[index]), ends[index] + 4, element.y + 4); });
@@ -1042,11 +1069,11 @@ async function copyCost() {
 const GROUPS = ["Prepare", "Test", "Manage"];
 const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
+  { group: "", name: "Memory", id: "memory", load: loadOperational },
   { group: "Manage", name: "Cost", id: "cost", load: loadCost },
   { group: "Manage", name: "Queue", id: "queue", load: loadQueue },
-  { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
+  { group: "Header", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Logs", id: "logs", load: loadLogs },
-  { group: "Prepare", name: "Operational", id: "operational", load: loadOperational },
   { group: "Prepare", name: "Metadata", id: "metadata", load: loadMetadata },
   { group: "Test", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Test", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks }
@@ -1183,7 +1210,12 @@ function wordsHeading(title, column) {
     getGui() { return this.element; } refresh() { return false; } };
 }
 
+let wordsDashboard = null;
+
 async function loadWords() {
+  if (!wordsDashboard) wordsDashboard = addWidgets($("wordsDashboard"), "maas.words", [
+    { id: "wordsSources", title: "Sources", body: "chart", position: { x: 0, y: 0, w: 12, h: 6 } }
+  ]);
   if (!$("wordsPane").innerHTML) drawWordsPane();
   $("wordsStatus").textContent = "Reading get_words";
   const args = { search: $("wordsSearch").value.trim(), page: wordsPage, sources: !wordsSourcesDrawn, sort: wordsSort, descending: wordsDescending };
@@ -1772,7 +1804,7 @@ async function loadTurn(quiet) {
   } catch (error) { $("turnStatus").textContent = "get_transcript_turn failed: " + error.message; }
   // Only the newest turn refreshes itself, every 20 seconds while the tab is open, since refreshing an older one would move it under the reader.
   clearTimeout(turnTimer);
-  turnTimer = setTimeout(() => { if ($("turnAuto").checked && turnPage === 0 && !$("opTranscripts").hidden && !$("page-operational").hidden) loadTurn(true); }, 20000);
+  turnTimer = setTimeout(() => { if ($("turnAuto").checked && turnPage === 0 && !$("opTranscripts").hidden && !$("page-memory").hidden) loadTurn(true); }, 20000);
 }
 
 // The graph: the desktop's page in a frame, its messages passed through, the snapshot sent once the page says it is ready.
@@ -2036,6 +2068,15 @@ const DASHBOARD_WIDGETS = [
       $("dashboardTurn").innerHTML = row ? `<div class="widget-line dim">${escapeText(new Date(row.Timestamp).toLocaleString())} · ${escapeText(row.Channel || "")}</div>`
         + `<div class="widget-line"><b>Prompt:</b> ${escapeText(row.Prompt)}</div><div class="widget-line"><b>Response:</b> ${escapeText(row.Response)}</div>` : `<div class="note">No turns recorded yet.</div>`;
     } },
+  { id: "dashboardWordSources", title: "Word Sources", about: "What each lexicon holds, by part, from Metadata", body: "chart", position: { w: 8, h: 3 },
+    draw: async () => {
+      const sources = (await callTool("get_words", { page: 0, sources: true })).sources || [];
+      const labels = [...new Set(sources.flatMap(source => Object.keys(source.parts)))];
+      const totals = label => sources.reduce((sum, source) => sum + (source.parts[label] || 0), 0);
+      labels.sort((a, b) => totals(b) - totals(a));
+      stackedBarChart($("dashboardWordSources"), sources.map(source => source.source), labels.map((label, index) => ({ name: label, color: PART_COLORS[index % PART_COLORS.length],
+        values: sources.map(source => source.parts[label] || 0) })), value => Math.round(value).toLocaleString(), { horizontal: true });
+    } },
   { id: "dashboardChunks", title: "Chunks", about: "How many chunks each tier holds, from Chunks", body: "pill-area", position: { w: 4, h: 2 },
     draw: async () => {
       const tiers = (await callTool("get_chunks", { page: 0 })).tiers || {};
@@ -2085,55 +2126,64 @@ async function loadDashboard() {
   markUpdated($("dashboard"));
 }
 
-// The Queue: each open item of the chosen owner, a tab per subject, most important first, through get_queue_items; an item opens in a dialog
-// when pressed, and dragged onto another takes that one's position and parent, each change a new row; a child sits under its parent, indented.
-const ALL_SUBJECTS = "All";
-let queueTab = ALL_SUBJECTS, queueAll = [], queueItems = [], queueOpen = null;
+// The Queue: each open item of the chosen owner and subject, most important first, through get_queue_items, in a box per subject that expands and
+// collapses; an item pressed opens in the details pane at the right, whose width is dragged by the bar between them, its fields saved and its
+// history read there; dragged onto another, an item takes that one's position and parent; a child sits under its parent, indented.
+let queueAll = [], queueItems = [], queueOpen = null;
+const NO_SUBJECT = "No Subject";
+const queueSubjectOf = item => item.subject || NO_SUBJECT;
+const queueStored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch (error) { return fallback; } };
+const queueStore = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) { /* kept for this visit */ } };
 
-function drawQueueTabs() {
-  const subjects = [ALL_SUBJECTS, ...[...new Set(queueAll.map(item => item.subject || "No Subject"))].sort()];
-  if (!subjects.includes(queueTab)) queueTab = ALL_SUBJECTS;
-  $("queueTabs").innerHTML = subjects.map(tab => `<button class="${tab === queueTab ? "current" : ""}" data-tab="${escapeText(tab)}">${escapeText(tab)}</button>`).join("");
-  $("queueTabs").querySelectorAll("button").forEach(button => button.onclick = () => { queueTab = button.dataset.tab; queueOpen = null; showQueueTab(); });
-}
-
-// Where an item is drawn: under the first open item it waits on, else under its parent, else at the top.
+// Where an item is drawn: under the first open item it waits on, else under its parent, else at the top of its subject.
 function queueParentOf(item, ids) {
   const blocker = (item.waitsOn || []).find(id => ids.has(id));
   if (blocker) return blocker;
   return item.parentId && ids.has(item.parentId) ? item.parentId : "";
 }
 
-// The items in reading order: each item with no parent here, by position, then its children beneath it, by position, to any depth.
-function queueTree() {
-  const ids = new Set(queueItems.map(item => item.itemId));
-  const byPosition = (a, b) => a.priority - b.priority;
+// One subject's items in reading order: each with no parent among them, by position, then its children beneath it, to any depth.
+function queueTree(items) {
+  const ids = new Set(items.map(item => item.itemId));
   const ordered = [];
-  const walk = (parentId, depth) => queueItems.filter(item => queueParentOf(item, ids) === parentId).sort(byPosition)
+  const walk = (parentId, depth) => items.filter(item => queueParentOf(item, ids) === parentId).sort((a, b) => a.priority - b.priority)
     .forEach(item => { ordered.push({ item: item, depth: depth }); walk(item.itemId, depth + 1); });
   walk("", 0);
   return ordered;
 }
 
+function drawQueueFilter() {
+  const subjects = [...new Set(queueAll.map(queueSubjectOf))].sort((a, b) => a === NO_SUBJECT ? 1 : b === NO_SUBJECT ? -1 : a.localeCompare(b));
+  const chosen = $("queueSubjectFilter").value;
+  $("queueSubjectFilter").innerHTML = `<option value="">Every Subject</option>` + subjects.map(subject => `<option>${escapeText(subject)}</option>`).join("");
+  $("queueSubjectFilter").value = subjects.includes(chosen) ? chosen : "";
+}
+
 function drawQueue() {
-  const tree = queueTree();
-  const ids = new Set(queueItems.map(item => item.itemId));
-  const parents = new Set(queueItems.map(item => queueParentOf(item, ids)).filter(Boolean));
+  const all = new Set(queueAll.map(item => item.itemId));
+  const parents = new Set(queueAll.map(item => queueParentOf(item, all)).filter(Boolean));
+  const collapsed = new Set(queueStored("maas.queue.collapsed", []));
   const badge = (text, kind, title) => `<span class="badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
-  $("queueRows").innerHTML = tree.map(({ item, depth }) => {
-    const pending = (item.waitsOn || []).some(id => ids.has(id));
-    const badges = [
-      queueTab === ALL_SUBJECTS ? badge(item.subject || "No Subject", "", "Subject") : "",
-      $("queueName").value === "" ? badge(item.owner, "", "Owner") : "",
-      item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "",
-      pending ? badge("Pending Dependency", "", "") : "",
-      item.savedAt ? badge(new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""
-    ].join("");
-    const pill = `<span class="pill${parents.has(item.itemId) ? " parent" : ""}${pending ? " pending" : ""}" draggable="true" data-id="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${badges}</span>`;
-    return `<div class="queue-row${depth === 0 ? " top" : ""}" style="margin-left:${depth * 22}px; padding-left:${depth ? 8 : 0}px">${pill}</div>`;
-  }).join("") || `Nothing in ${escapeText(queueTab)}.`;
+  const subjects = [...new Set(queueItems.map(queueSubjectOf))].sort((a, b) => a === NO_SUBJECT ? 1 : b === NO_SUBJECT ? -1 : a.localeCompare(b));
+  $("queueRows").innerHTML = subjects.map(subject => {
+    const items = queueItems.filter(item => queueSubjectOf(item) === subject);
+    const open = !collapsed.has(subject);
+    const rows = open ? queueTree(items).map(({ item, depth }) => {
+      const pending = (item.waitsOn || []).some(id => all.has(id));
+      const badges = [badge(item.owner, "", "Owner"), item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
+        item.savedAt ? badge(new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""].join("");
+      return `<div class="queue-row${depth === 0 ? " top" : ""}" style="margin-left:${depth * 22}px; padding-left:${depth ? 8 : 0}px"><span class="pill${parents.has(item.itemId) ? " parent" : ""}${pending ? " pending" : ""}${item.itemId === queueOpen ? " chosen" : ""}" draggable="true" data-id="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${badges}</span></div>`;
+    }).join("") : "";
+    return `<div class="subject-box"><div class="subject-head" data-subject="${escapeText(subject)}"><span class="chevron">${open ? "▾" : "▸"}</span>${escapeText(subject)}<span class="count">${items.length}</span></div>${open ? `<div class="subject-body">${rows}</div>` : ""}</div>`;
+  }).join("") || "Nothing open.";
+  $("queueRows").querySelectorAll(".subject-head").forEach(head => head.onclick = () => {
+    const now = new Set(queueStored("maas.queue.collapsed", []));
+    if (now.has(head.dataset.subject)) now.delete(head.dataset.subject); else now.add(head.dataset.subject);
+    queueStore("maas.queue.collapsed", [...now]);
+    drawQueue();
+  });
   $("queueRows").querySelectorAll(".pill[data-id]").forEach(pill => {
-    pill.onclick = () => openQueueDialog(pill.dataset.id);
+    pill.onclick = () => openQueueDetail(pill.dataset.id);
     pill.ondragstart = event => event.dataTransfer.setData("text/plain", pill.dataset.id);
     pill.ondragend = () => $("queueRows").querySelectorAll(".over").forEach(each => each.classList.remove("over"));
     pill.ondragover = event => { event.preventDefault(); pill.classList.add("over"); };
@@ -2142,55 +2192,76 @@ function drawQueue() {
   });
 }
 
-// An item pressed opens in a dialog: its title, description, status and what it waits on, each saved as one new row.
-function openQueueDialog(itemId) {
-  const item = queueItems.find(each => each.itemId === itemId);
-  if (!item) return;
-  queueOpen = itemId;
-  $("queueDialogTitle").textContent = item.title;
-  $("queueTitle").value = item.title || "";
-  $("queueSubject").value = item.subject || "";
-  $("queueOwner").value = item.owner || "Eve";
-  $("queueDescription").value = item.description || "";
-  $("queueStatusPick").value = item.status || "Open";
-  $("queueWaitingOn").value = item.waitingOn || "";
-  $("queueDialogBack").hidden = false;
-  $("queueTitle").focus();
+function showQueueDetail(shown) {
+  $("queueDetail").hidden = $("queueSplitter").hidden = !shown;
+  $("queueSplit").style.gridTemplateColumns = shown ? `minmax(0, 1fr) 6px ${queueStored("maas.queue.detailWidth", 420)}px` : "minmax(0, 1fr)";
 }
 
-function closeQueueDialog() { $("queueDialogBack").hidden = true; queueOpen = null; }
+// An item pressed shows in the details pane: its fields, saved as one new row, and its history, every row it has had, newest first.
+async function openQueueDetail(itemId) {
+  const item = queueAll.find(each => each.itemId === itemId);
+  if (!item) return;
+  queueOpen = itemId;
+  drawQueue();
+  showQueueDetail(true);
+  const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
+  $("queueDetail").innerHTML = `<div class="detail-head"><span class="detail-title">${escapeText(item.title)}</span><button class="std small" id="queueDetailClose" title="Close the details"><span class="mdl">&#xE711;</span></button></div>`
+    + field("Title", `<input id="queueTitle" value="${escapeText(item.title)}">`)
+    + field("Subject", `<input id="queueSubject" value="${escapeText(item.subject || "")}" placeholder="Two words, such as Web Interface">`)
+    + field("Owner", `<select id="queueOwner"><option${item.owner === "Eve" ? " selected" : ""}>Eve</option><option${item.owner === "Owner" ? " selected" : ""}>Owner</option></select>`)
+    + field("Status", `<select id="queueStatusPick">${["Open", "Waiting", "Done", "Dropped"].map(status => `<option${status === item.status ? " selected" : ""}>${status}</option>`).join("")}</select>`)
+    + field("Waiting On", `<input id="queueWaitingOn" value="${escapeText(item.waitingOn || "")}" placeholder="Why it waits and on whom">`)
+    + field("Description", `<textarea id="queueDescription" rows="5">${escapeText(item.description || "")}</textarea>`)
+    + `<div class="detail-buttons"><button class="std accent" id="queueSave"><span class="mdl">&#xE74E;</span>Save</button><span class="dim" id="queueDetailStatus"></span></div>`
+    + `<div class="detail-section">History</div><div id="queueHistory" class="dim">Reading its history</div>`;
+  $("queueDetailClose").onclick = () => { queueOpen = null; showQueueDetail(false); drawQueue(); };
+  $("queueSave").onclick = () => saveQueueItem({ itemId: itemId, title: $("queueTitle").value.trim(), subject: $("queueSubject").value.trim(), owner: $("queueOwner").value,
+    description: $("queueDescription").value, status: $("queueStatusPick").value, waitingOn: $("queueWaitingOn").value }, true);
+  try {
+    const history = ((await callTool("get_queue_items", { itemId: itemId })).history || []).slice().reverse();
+    if (queueOpen !== itemId) return;
+    $("queueHistory").innerHTML = history.map((row, index) => {
+      const before = history[index + 1];
+      const changed = before ? ["title", "subject", "owner", "status", "waitingOn", "description", "priority", "parentId"].filter(key => JSON.stringify(row[key]) !== JSON.stringify(before[key])) : [];
+      return `<div class="history-row"><span class="when">${escapeText(new Date(row.savedAt).toLocaleString())}</span> ${before ? (changed.length ? "changed " + changed.join(", ") : "saved unchanged") : "added"}`
+        + `${changed.includes("status") ? ` to ${escapeText(row.status)}` : ""}</div>`;
+    }).join("") || "No history.";
+  } catch (error) { $("queueHistory").textContent = "get_queue_items failed: " + error.message; }
+}
 
 // An item dropped on another takes the position just before it, under the same parent, so only the moved item gets a new row.
 function dropQueueItem(movedId, targetId) {
   if (!movedId || movedId === targetId) return;
-  const ids = new Set(queueItems.map(item => item.itemId));
+  const ids = new Set(queueAll.map(item => item.itemId));
   const parentOf = item => item.parentId && ids.has(item.parentId) ? item.parentId : "";
-  const target = queueItems.find(item => item.itemId === targetId);
-  for (let parent = parentOf(target); parent; parent = parentOf(queueItems.find(item => item.itemId === parent)))
+  const target = queueAll.find(item => item.itemId === targetId);
+  for (let parent = parentOf(target); parent; parent = parentOf(queueAll.find(item => item.itemId === parent)))
     if (parent === movedId) return;
-  const siblings = queueItems.filter(item => parentOf(item) === parentOf(target) && item.itemId !== movedId).sort((a, b) => a.priority - b.priority);
+  const siblings = queueAll.filter(item => parentOf(item) === parentOf(target) && item.itemId !== movedId).sort((a, b) => a.priority - b.priority);
   const index = siblings.indexOf(target);
   const before = index > 0 ? siblings[index - 1].priority : target.priority - 1;
   const change = { itemId: movedId, priority: (before + target.priority) / 2 };
-  const moved = queueItems.find(item => item.itemId === movedId);
+  const moved = queueAll.find(item => item.itemId === movedId);
   if (parentOf(moved) !== parentOf(target)) change.parentId = parentOf(target);
   saveQueueItem(change);
 }
 
-async function saveQueueItem(change) {
-  $("queueStatus").textContent = "Saving";
+async function saveQueueItem(change, fromDetail) {
+  const line = fromDetail ? $("queueDetailStatus") : $("queueStatus");
+  line.textContent = "Saving";
   try {
     const answer = await callTool("set_queue_item", change);
-    $("queueStatus").textContent = answer.saved ? "Saved " + new Date().toLocaleTimeString() : answer.message;
+    line.textContent = answer.saved ? "Saved " + new Date().toLocaleTimeString() : answer.message;
     await loadQueue();
+    if (answer.saved && fromDetail) openQueueDetail(change.itemId);
   } catch (error) {
-    $("queueStatus").textContent = "set_queue_item failed: " + error.message;
+    line.textContent = "set_queue_item failed: " + error.message;
   }
 }
 
-function showQueueTab() {
-  drawQueueTabs();
-  queueItems = queueTab === ALL_SUBJECTS ? queueAll : queueAll.filter(item => (item.subject || "No Subject") === queueTab);
+function showQueueFiltered() {
+  const subject = $("queueSubjectFilter").value;
+  queueItems = subject ? queueAll.filter(item => queueSubjectOf(item) === subject) : queueAll;
   drawQueue();
 }
 
@@ -2199,7 +2270,9 @@ async function loadQueue() {
   try {
     const answer = await callTool("get_queue_items", $("queueName").value ? { owner: $("queueName").value } : {});
     queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
-    showQueueTab();
+    drawQueueFilter();
+    showQueueFiltered();
+    if (queueOpen && !queueAll.some(item => item.itemId === queueOpen)) { queueOpen = null; showQueueDetail(false); }
     $("queueStatus").textContent = ""; markUpdated($("queueStatus"));
   } catch (error) {
     $("queueStatus").textContent = "get_queue_items failed: " + error.message;
@@ -2209,17 +2282,79 @@ async function loadQueue() {
 async function addQueueItem() {
   const title = prompt("What is the item?");
   if (!title || !title.trim()) return;
-  const last = queueItems.reduce((highest, item) => Math.max(highest, item.priority), 0);
-  const subject = queueTab !== ALL_SUBJECTS && queueTab !== "No Subject" ? queueTab : prompt("Its subject, in two words?");
+  const last = queueAll.reduce((highest, item) => Math.max(highest, item.priority), 0);
+  const chosen = $("queueSubjectFilter").value;
+  const subject = chosen && chosen !== NO_SUBJECT ? chosen : prompt("Its subject, in two words?");
   if (!subject || !subject.trim()) return;
   await saveQueueItem({ title: title.trim(), subject: subject.trim(), owner: $("queueName").value || "Eve", priority: last + 1 });
 }
 
+// The bar between the list and the details pane, dragged to make the pane wider or narrower; the width is kept in this browser.
+function dragQueueSplitter(event) {
+  event.preventDefault();
+  const right = $("queueSplit").getBoundingClientRect().right;
+  const move = moved => { const width = Math.max(260, Math.min(right - moved.clientX, $("queueSplit").clientWidth - 260)); queueStore("maas.queue.detailWidth", Math.round(width)); showQueueDetail(true); };
+  const stop = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", stop); };
+  document.addEventListener("mousemove", move);
+  document.addEventListener("mouseup", stop);
+}
+
+// The side bar as the owner arranges it: each group and each item renamed, items dragged to another place or group, groups added; kept in this
+// browser, and any page the arrangement does not name joins its own group, so a new page always shows.
+let navEditing = false;
+
+function navArrangement() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("maas.nav") || "null"); } catch (error) { saved = null; }
+  const visible = PAGES.filter(page => page.group !== "Header");
+  const arrangement = saved && Array.isArray(saved.sections) ? saved : { sections: [{ name: "", items: visible.filter(page => page.group === "").map(page => page.id) }]
+    .concat(GROUPS.map(group => ({ name: group, items: visible.filter(page => page.group === group).map(page => page.id) }))), names: {} };
+  const placed = new Set(arrangement.sections.flatMap(section => section.items));
+  arrangement.sections.forEach(section => section.items = section.items.filter(id => visible.some(page => page.id === id)));
+  visible.filter(page => !placed.has(page.id)).forEach(page => {
+    const home = arrangement.sections.find(section => section.name === page.group) || arrangement.sections[0];
+    home.items.push(page.id);
+  });
+  arrangement.names = arrangement.names || {};
+  return arrangement;
+}
+
+function saveNavArrangement(arrangement) { try { localStorage.setItem("maas.nav", JSON.stringify(arrangement)); } catch (error) { /* kept for this visit */ } }
+const navName = (arrangement, id) => arrangement.names[id] || PAGES.find(page => page.id === id).name;
+
 function drawNav(current) {
-  const ungrouped = PAGES.filter(page => page.group === "").map(page => `<a href="#${page.id}" class="top${page.id === current.id ? " current" : ""}">${page.name}</a>`).join("");
-  $("nav").innerHTML = ungrouped + GROUPS.filter(group => PAGES.some(page => page.group === group)).map(group =>
-    `<div class="group">${group}</div>` + PAGES.filter(page => page.group === group).map(page =>
-      `<a href="#${page.id}" class="${page.id === current.id ? "current" : ""}">${page.name}</a>`).join("")).join("");
+  $("settingsCog").classList.toggle("current", current.id === "settings");
+  const arrangement = navArrangement();
+  const item = (id, top) => navEditing
+    ? `<div class="nav-edit-item${top ? " top" : ""}" draggable="true" data-page="${id}"><span class="grip">⋮⋮</span><span contenteditable="true" data-name="${id}">${escapeText(navName(arrangement, id))}</span></div>`
+    : `<a href="#${id}" class="${top ? "top" : ""}${id === current.id ? " current" : ""}">${escapeText(navName(arrangement, id))}</a>`;
+  $("nav").innerHTML = arrangement.sections.map((section, index) =>
+    (section.name || navEditing ? `<div class="group${navEditing ? " editing" : ""}" data-section="${index}"${navEditing && section.name !== "" ? ' contenteditable="true"' : ""}>${escapeText(section.name || (navEditing ? "Top level" : ""))}</div>` : "")
+    + `<div class="nav-section" data-section="${index}">${section.items.map(id => item(id, section.name === "")).join("")}</div>`).join("")
+    + `<div class="nav-tools">${navEditing ? `<button class="link" id="navAddGroup">+ Group</button><button class="link" id="navReset">Reset</button><button class="link" id="navDone">Done</button>`
+      : `<button class="link" id="navEdit" title="Rename and rearrange the side bar"><span class="mdl">&#xE70F;</span></button>`}</div>`;
+  if (!navEditing) { $("navEdit").onclick = () => { navEditing = true; drawNav(current); }; return; }
+  const collect = () => {
+    const next = { sections: [], names: arrangement.names };
+    $("nav").querySelectorAll(".nav-section").forEach(sectionElement => {
+      const index = Number(sectionElement.dataset.section);
+      const head = $("nav").querySelector(`.group[data-section="${index}"]`);
+      next.sections.push({ name: arrangement.sections[index].name === "" ? "" : (head ? head.textContent.trim() : arrangement.sections[index].name),
+        items: [...sectionElement.querySelectorAll("[data-page]")].map(element => element.dataset.page) });
+    });
+    $("nav").querySelectorAll("[data-name]").forEach(element => { const name = element.textContent.trim(); if (name) next.names[element.dataset.name] = name; });
+    return next;
+  };
+  let dragged = null;
+  $("nav").querySelectorAll("[data-page]").forEach(element => {
+    element.ondragstart = () => { dragged = element; element.classList.add("dragging"); };
+    element.ondragend = () => { element.classList.remove("dragging"); dragged = null; };
+    element.ondragover = event => { event.preventDefault(); if (dragged && dragged !== element) element.parentNode.insertBefore(dragged, element); };
+  });
+  $("nav").querySelectorAll(".nav-section").forEach(section => section.ondragover = event => { event.preventDefault(); if (dragged && !section.contains(dragged)) section.appendChild(dragged); });
+  $("navAddGroup").onclick = () => { const next = collect(); next.sections.push({ name: "New Group", items: [] }); saveNavArrangement(next); drawNav(current); };
+  $("navReset").onclick = () => { try { localStorage.removeItem("maas.nav"); } catch (error) { /* nothing kept */ } drawNav(current); };
+  $("navDone").onclick = () => { saveNavArrangement(collect()); navEditing = false; drawNav(current); };
 }
 
 function openPage() {
@@ -2243,16 +2378,10 @@ window.addEventListener("hashchange", () => { if (sessionStorage.getItem("token"
 
 $("person").onclick = () => { if (sessionStorage.getItem("token")) $("personMenu").hidden = !$("personMenu").hidden; else signIn(); };
 $("signOut").onclick = signOut;
-$("queueCancel").onclick = closeQueueDialog;
-$("queueDialogBack").onclick = event => { if (event.target === $("queueDialogBack")) closeQueueDialog(); };
-$("queueSave").onclick = () => {
-  const change = { itemId: queueOpen, title: $("queueTitle").value.trim(), subject: $("queueSubject").value.trim(), owner: $("queueOwner").value, description: $("queueDescription").value, status: $("queueStatusPick").value, waitingOn: $("queueWaitingOn").value };
-  closeQueueDialog();
-  saveQueueItem(change);
-};
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
 $("logsRefresh").onclick = () => loadLogs();
+$("settingsCog").onclick = () => { location.hash = "#settings"; };
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 $("logsCopy").onclick = () => copyLogs(false);
 $("logsCopyErrors").onclick = () => copyLogs(true);
@@ -2311,7 +2440,9 @@ $("exclusionsEvery").onclick = async () => {
 $("buildLink").onclick = () => { showWhatsNew($("whatsNewList")); $("whatsNewPopover").hidden = false; };
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 $("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));
-$("queueName").onchange = () => { queueOpen = null; loadQueue(); };
+$("queueName").onchange = () => loadQueue();
+$("queueSubjectFilter").onchange = showQueueFiltered;
+$("queueSplitter").onmousedown = dragQueueSplitter;
 $("queueAdd").onclick = addQueueItem;
 $("copy").onclick = copyCost;
 
