@@ -611,6 +611,43 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("SourceId == " + KustoText.Quote(request["node"]!.GetValue<string>()), OperationalAnswer.EdgesQuery(request)!, StringComparison.Ordinal);
     }
 
+    // get_transcript_turn draws a turn as the desktop's box did: a turn just said and not yet summarized spins and says so, and one an hour old
+    // with no summary reads pending; a turn with no Packed Prompt says why rather than leaving the box blank, and its entities pass through.
+    [Theory]
+    [InlineData(0, true, "a turn just said, still summarizing")]
+    [InlineData(60, false, "a turn an hour old with no summary")]
+    public void ATranscriptTurnIsDrawnAsTheDesktopDrewIt(int minutesOld, bool spinning, string equivalenceClass)
+    {
+        var said = DateTimeOffset.UnixEpoch.AddDays(1);
+        var exchange = new TranscriptExchange(said, "c-1", "x-1", "t-1", "Where is the dog?", "", "**In** the yard.", "", 0, "", "", "a-model")
+        {
+            PromptEntities = [new EntityShown("noun", "dog", "cached")]
+        };
+
+        var turn = TranscriptTurnView.Of(exchange, said.AddMinutes(minutesOld), null);
+
+        Assert.True(spinning == turn["prompt"]!["chunksSpinning"]!.GetValue<bool>(), equivalenceClass);
+        Assert.Equal(spinning ? "Summarizing" : TranscriptVectors.Pending, turn["prompt"]!["chunksText"]!.GetValue<string>());
+        Assert.Equal("In the yard.", turn["response"]!["text"]!.GetValue<string>());
+        Assert.Equal("dog", turn["prompt"]!["entities"]![0]!["entity"]!.GetValue<string>());
+        Assert.False(turn["packed"]!["has"]!.GetValue<bool>());
+        Assert.Equal(TranscriptPlaceholders.PackedPromptMissing(false), turn["packed"]!["text"]!.GetValue<string>());
+    }
+
+    // The line under the graph's search tells an empty box, a word that names nothing and a word that names something apart, and says the walk
+    // stops at the speaker only when it met the speaker without the word naming it.
+    [Theory]
+    [InlineData(null, null, 1, "", "an empty search")]
+    [InlineData(new string[0], new string[0], 1, "Nothing in this graph is named \u201cdog\u201d.", "a word that names nothing")]
+    [InlineData(new[] { "dog" }, new[] { "dog", "yard" }, 2, "1 match, 2 nodes within 2 hops of \u201cdog\u201d.", "a word that names a node")]
+    [InlineData(new[] { "dog" }, new[] { "dog", "user" }, 1, "1 match, 2 nodes within 1 hop of \u201cdog\u201d. The walk stops at \u201cuser\u201d rather than crossing it.", "a walk that met the speaker")]
+    public void TheGraphSearchLineSaysWhatTheSearchFound(string[]? matched, string[]? reached, int hops, string expected, string equivalenceClass)
+    {
+        var reach = matched is null ? null : new GraphKeywordFilter.GraphKeywordReach(matched, reached!);
+
+        Assert.True(System.Text.RegularExpressions.Regex.Unescape(expected) == GraphDrawing.SearchLine(reach, "dog", hops), equivalenceClass);
+    }
+
     // get_words reads its arguments into the Words query: a part it does not offer is dropped rather than written into the query, an unknown
     // sort falls back to Word, the page is never below the first, and a verb alone counts edges.
     [Theory]

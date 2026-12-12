@@ -1,0 +1,167 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json.Nodes;
+
+namespace maas.Data;
+
+// One recorded turn as the Transcripts page draws it, every section the desktop's turn box shows worked out here from the same readers, so the
+// web page only lays out what this says and never reads a Packed Prompt or a score line itself.
+public static class TranscriptTurnView
+{
+    public const string FunctionName = "get_transcript_turn";
+
+    private const int PulledLength = 60;
+
+    public static JsonObject Of(TranscriptExchange exchange, DateTimeOffset now, TimeSpan? usual)
+    {
+        ArgumentNullException.ThrowIfNull(exchange);
+        var vectors = exchange.Vectors;
+        bool summarized = exchange.PromptSummary.Length > 0 || exchange.ResponseSummary.Length > 0 || vectors.Summarized;
+        bool summarizing = !summarized && now - exchange.Timestamp < TranscriptExchange.StillSummarizing;
+        string summarizingText = usual is { } typical ? $"Summarizing: usually {Math.Max(1, (int)Math.Round(typical.TotalSeconds))}s" : "Summarizing";
+        string missing = summarized ? TranscriptVectors.NoFacts : summarizing ? summarizingText : TranscriptVectors.Pending;
+
+        var (asked, answered) = TurnSummary.Halves(exchange.TurnSummary);
+        bool turnSummarized = asked.Length > 0 || answered.Length > 0 || summarized;
+
+        bool hasPacked = exchange.PackedPrompt.Length > 0;
+        var (sent, notSent) = PackedPromptReport.Halves(PackedPromptReport.WithoutHeading(exchange.PackedPrompt));
+        var memories = PackedMemories.Read(sent);
+        var timeline = TurnTimingAnalysis.Timeline(exchange.Timing, exchange.Timestamp, exchange.SummarizedAt, exchange.PackedPromptAt);
+
+        return new JsonObject
+        {
+            ["timestamp"] = Utc(exchange.Timestamp),
+            ["exchangeId"] = exchange.ExchangeId,
+            ["headline"] = exchange.Timing.HasTimings ? TurnTimingAnalysis.Seconds(TurnTimingAnalysis.AnswerMs(exchange.Timing)) : "",
+            ["prompt"] = Side(TranscriptPlaceholders.Prompt(exchange.Prompt, exchange.Pasted), exchange.Prompt.Trim().Length > 0 ? vectors.PromptCell : "",
+                exchange.PromptEntities, TranscriptPlaceholders.Summary(asked, turnSummarized, summarizing), TranscriptPlaceholders.SummaryFacts(asked),
+                exchange.PromptChunks, exchange.PromptSummary, exchange.PromptSummary.Length > 0 && exchange.PromptChunks.Count == 0 ? vectors.PromptSummaryCell : "",
+                missing, summarizing && exchange.PromptSummary.Length == 0, summarizing && asked.Length == 0 && answered.Length == 0),
+            ["response"] = Side(MarkdownPlainText.Strip(exchange.Response), vectors.ResponseCell,
+                exchange.ResponseEntities, TranscriptPlaceholders.Summary(answered, turnSummarized, summarizing), TranscriptPlaceholders.SummaryFacts(answered),
+                exchange.ResponseChunks, exchange.ResponseSummary, exchange.ResponseSummary.Length > 0 && exchange.ResponseChunks.Count == 0 ? vectors.ResponseSummaryCell : "",
+                missing, summarizing && exchange.ResponseSummary.Length == 0, summarizing && asked.Length == 0 && answered.Length == 0),
+            ["summaryWritten"] = asked.Length > 0 || answered.Length > 0,
+            ["packed"] = new JsonObject
+            {
+                ["has"] = hasPacked,
+                ["instructions"] = Strings(hasPacked ? PackedInstructions.Of(sent) : []),
+                ["memories"] = new JsonArray((hasPacked ? PackedMemoryPills.Of(sent) : []).Select(pill => (JsonNode?)new JsonObject { ["kind"] = pill.Kind, ["chunk"] = pill.Chunk, ["tip"] = pill.Tip }).ToArray()),
+                ["text"] = hasPacked ? RunReview.PackedMarkdown(PackedMemories.Lead(PackedInstructions.Without(sent))) : TranscriptPlaceholders.PackedPromptMissing(exchange.PackerVersion.Length > 0)
+            },
+            ["why"] = new JsonObject
+            {
+                ["brief"] = notSent.Length > 0 ? TranscriptPlaceholders.WhyBrief(notSent) : TranscriptPlaceholders.WhyPacked(hasPacked),
+                ["written"] = notSent.Length > 0,
+                ["scores"] = new JsonArray(RecallScoreLines.Read(notSent).Select(line => (JsonNode?)Score(line, memories)).ToArray())
+            },
+            ["timeline"] = Timeline(timeline),
+            ["footer"] = new JsonArray(string.IsNullOrWhiteSpace(exchange.Analyze) ? []
+                : [new JsonObject { ["header"] = TurnTimingAnalysis.DisplayName(TurnTimings.Analyze), ["value"] = exchange.Analyze }])
+        };
+    }
+
+    private static JsonObject Side(string text, string vectorCell, IReadOnlyList<EntityShown> entities, string summaryText, IReadOnlyList<string> summaryFacts,
+        IReadOnlyList<ChunkShown> chunks, string chunkSummary, string chunkSummaryCell, string missing, bool chunksSpinning, bool summarySpinning)
+        => new()
+        {
+            ["text"] = text,
+            ["vector"] = vectorCell,
+            ["entities"] = new JsonArray(entities.Select(entity => (JsonNode?)new JsonObject { ["entity"] = entity.Entity, ["kind"] = entity.Kind, ["tip"] = entity.Tip, ["line"] = entity.Line }).ToArray()),
+            ["summary"] = summaryText,
+            ["summaryFacts"] = Strings(summaryFacts),
+            ["summarySpinning"] = summarySpinning,
+            ["chunks"] = new JsonArray(chunks.Select(chunk => (JsonNode?)new JsonObject { ["chunk"] = chunk.Chunk, ["kind"] = chunk.Kind, ["tip"] = chunk.Tip }).ToArray()),
+            ["chunksLabel"] = chunks.Count > 0 ? $"└ Chunks ({chunks.Count})" : "└ Chunks",
+            ["chunksText"] = chunkSummary.Length > 0 ? TranscriptLanes.OneLine(chunkSummary) : missing,
+            ["chunksTextWritten"] = chunkSummary.Length > 0,
+            ["chunksVector"] = chunkSummaryCell,
+            ["chunksSpinning"] = chunksSpinning
+        };
+
+    // A score line as the Why box draws it: a bar its score long, a pill of what it pulled, its numbers, and the sum behind it in parts.
+    private static JsonObject Score(RecallScoreLine line, IReadOnlyList<PackedMemory> memories)
+    {
+        var (kind, text) = Pulled(line, memories);
+        var parts = RecallEquation.Parts(line.Equation);
+        int scoreAt = line.Equation.LastIndexOf("= ", StringComparison.Ordinal);
+        return new JsonObject
+        {
+            ["name"] = line.Name,
+            ["share"] = Math.Clamp(line.Score, 0, 1),
+            ["kind"] = kind,
+            ["tier"] = kind == "transcript" ? "" : ChunkTiers.Bronze,
+            ["pulled"] = text.Length <= PulledLength ? text : text[..PulledLength].TrimEnd() + "…",
+            ["numbers"] = Numbers(line),
+            ["equation"] = line.Equation.Length == 0 ? null : new JsonObject
+            {
+                ["words"] = parts is { } some ? some.Words : scoreAt < 0 ? line.Equation : line.Equation[..(scoreAt + 2)],
+                ["meaning"] = parts?.Meaning,
+                ["formula"] = parts?.Formula.Replace("max(W, P)", "max(W, M)", StringComparison.Ordinal),
+                ["score"] = parts is { } all ? all.Score : scoreAt < 0 ? "" : line.Equation[(scoreAt + 2)..],
+                ["labelled"] = parts is not null
+            }
+        };
+    }
+
+    private static (string Kind, string Text) Pulled(RecallScoreLine line, IReadOnlyList<PackedMemory> memories)
+    {
+        int place = int.TryParse(line.Name.Replace("Memory ", string.Empty, StringComparison.Ordinal), out int number) ? number : 0;
+        if (memories.FirstOrDefault(memory => memory.Place == place) is not { } memory)
+            return (line.IsFact ? "fact" : "transcript", string.Empty);
+        if (memory.IsChunk && memory.Lines[0].Split(" · ", 3) is { Length: 3 } parts)
+            return (parts[1], parts[2]);
+        return ("transcript", memory.Rows.FirstOrDefault().Said ?? string.Empty);
+    }
+
+    private static string Numbers(RecallScoreLine line)
+    {
+        string words = line.WordsSum.Length > 0 ? $"words {line.WordsSum} = {Two(line.Words)}" : $"words {Two(line.Words)}";
+        string meaning = $"meaning {Two(line.Meaning)}";
+        return (line.Words ?? 0) >= (line.Meaning ?? 0) ? $"{words} · {meaning}" : $"{meaning} · {words}";
+    }
+
+    private static string Two(double? value) => value is double number ? number.ToString("0.00", CultureInfo.InvariantCulture) : "not kept";
+
+    // The clock as the desktop's chart draws it: each row's steps, each stretch drawn at its own scale, the ticks of each, and each step's colour,
+    // biggest step first through the chart hues.
+    private static JsonObject Timeline(TurnTimeline timeline)
+    {
+        var colours = new Dictionary<TimelineStep, int>(ReferenceEqualityComparer.Instance);
+        foreach (var (step, index) in timeline.Rows.SelectMany(row => row.Steps).OrderByDescending(step => step.Ms).Select((step, index) => (step, index)))
+            colours[step] = index;
+        return new JsonObject
+        {
+            ["start"] = Utc(timeline.Start),
+            ["rows"] = new JsonArray(timeline.Rows.Select(row => (JsonNode?)new JsonObject
+            {
+                ["title"] = row.Title,
+                ["steps"] = new JsonArray(row.Steps.Select(step => (JsonNode?)new JsonObject
+                {
+                    ["name"] = step.Name, ["startMs"] = step.StartMs, ["ms"] = step.Ms, ["seconds"] = TurnTimingAnalysis.Seconds(step.Ms),
+                    ["color"] = "#" + ChartHues.Hue(colours[step]).ToString("X6", CultureInfo.InvariantCulture)
+                }).ToArray())
+            }).ToArray()),
+            ["stretches"] = new JsonArray(timeline.Stretches().Select((stretch, index) =>
+            {
+                long length = Math.Max(1, stretch.ToMs - stretch.FromMs);
+                var start = timeline.Start.AddMilliseconds(stretch.FromMs);
+                var previous = index > 0 ? timeline.Stretches()[index - 1] : null;
+                return (JsonNode?)new JsonObject
+                {
+                    ["fromMs"] = stretch.FromMs, ["toMs"] = stretch.ToMs,
+                    ["cut"] = previous is null ? "" : "+" + TurnTimingAnalysis.Short(stretch.FromMs - previous.ToMs),
+                    ["ticks"] = new JsonArray(TurnTimingAnalysis.TickOffsets(start, length).Select(ms => (JsonNode?)JsonValue.Create(ms)).ToArray()),
+                    ["start"] = Utc(start)
+                };
+            }).ToArray())
+        };
+    }
+
+    private static JsonArray Strings(IEnumerable<string> texts) => new(texts.Select(text => (JsonNode?)text).ToArray());
+
+    private static string Utc(DateTimeOffset time) => time.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+}

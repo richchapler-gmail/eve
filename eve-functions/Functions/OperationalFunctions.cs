@@ -7,7 +7,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// get_transcripts', get_chunks', get_cache's and get_graph's HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the
+// The Operational tools' HTTP entry points, get_transcripts' to get_graph_selection's, on the routes Eve MCP's tools call; an admin's alone, as the
 // desktop's Operational pages are.
 public sealed class OperationalFunctions
 {
@@ -45,4 +45,28 @@ public sealed class OperationalFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + OperationalAnswer.GetGraphFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, OperationalAnswer.GetGraphFunctionName, _operational.GetGraphAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(TranscriptTurnView.FunctionName)]
+    public Task<IActionResult> GetTranscriptTurnAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + TranscriptTurnView.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, TranscriptTurnView.FunctionName, _operational.GetTranscriptTurnAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(GraphDrawing.GetDrawingFunctionName)]
+    public Task<IActionResult> GetGraphDrawingAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + GraphDrawing.GetDrawingFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, GraphDrawing.GetDrawingFunctionName, _operational.GetGraphDrawingAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(GraphDrawing.GetSelectionFunctionName)]
+    public Task<IActionResult> GetGraphSelectionAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + GraphDrawing.GetSelectionFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, GraphDrawing.GetSelectionFunctionName, _operational.GetGraphSelectionAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(OperationalAnswer.StartChunkFoldFunctionName)]
+    public Task<IActionResult> StartChunkFoldAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + OperationalAnswer.StartChunkFoldFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, OperationalAnswer.StartChunkFoldFunctionName, _operational.StartChunkFoldAsync, context.CancellationToken, adminOnly: true);
 }

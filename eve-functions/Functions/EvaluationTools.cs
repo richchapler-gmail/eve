@@ -238,6 +238,26 @@ public sealed class EvaluationTools
             : $"{(int)response.StatusCode} {JsonKinds.Truncate(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false), 300)}";
     }
 
+    // createRun on the fold pipeline, beside the trial pipeline in the same factory, as the same identity; the reason when it cannot start.
+    public static async Task<string?> StartFoldAsync(HttpClient http, TokenCredential credential, string? clusterId, CancellationToken cancellationToken)
+    {
+        if (TrialPipeline(clusterId) is not { } pipeline)
+            return $"the function app's {FunctionSettings.DataExplorerClusterIdSetting} names no cluster, so the fold pipeline cannot be found";
+        string foldName = pipeline.PipelineName[..^"pipeline_trial".Length] + "pipeline_fold";
+        var token = await credential.GetTokenAsync(new TokenRequestContext([PrepareEntryPoints.ArmScope]), cancellationToken).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(HttpMethod.Post, TrialRequests.CreateRunUri(pipeline.FactoryId, foldName, DataFactoryApiVersion))
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(60));
+        using var response = await http.SendAsync(request, deadline.Token).ConfigureAwait(false);
+        return response.IsSuccessStatusCode
+            ? null
+            : $"{(int)response.StatusCode} {JsonKinds.Truncate(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false), 300)}";
+    }
+
     // The model catalog the desktop reads from the deploy manifest, embedded in the function app, so both resolve a family to the same model.
     public const string ManifestResource = "maas.deploy-manifest.json";
 
