@@ -592,12 +592,12 @@ function drawTree() {
 let lastCost = null;
 let costDashboard = null;
 
-// Spend is a dashboard like every other: the totals, the last five days, who was paid and the table by vendor, each a widget the owner arranges.
+// Spend is a dashboard like every other: the totals, the last five days, cost by resource and the table by vendor, each a widget the owner arranges.
 function addCostWidgets() {
   costDashboard = addWidgets($("costSpend"), "maas.cost", [
     { id: "costTotals", title: "Totals", body: "", position: { x: 0, y: 0, w: 12, h: 1 } },
     { id: "chart", title: "Last 5 Days, As Billed", body: "chart", position: { x: 0, y: 1, w: 8, h: 2 } },
-    { id: "paid", title: "Who Was Paid", body: "chart", position: { x: 8, y: 1, w: 4, h: 2 } },
+    { id: "paid", title: "Cost by Resource", body: "chart", position: { x: 8, y: 1, w: 4, h: 2 } },
     { id: "costTable", title: "Spend by Vendor", body: "fill scroll", position: { x: 0, y: 3, w: 12, h: 3 } }
   ]);
   $("costTotals").innerHTML = `<div class="cards" id="cards"></div><div id="perTurn" class="note"></div>`;

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1925 · Cost page: Who Was Paid is Cost by Resource
+
+At the owner's word, the Cost page's Spend widget that 1.2026.1211.1841 gave one grain is titled Cost by Resource, and the comments that named it say so too. Not run here; tests unchanged at 3,106.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1841 · Cost's Who Was Paid by model and resource; What's New copies a release
 
 At the owner's words. On "'Who was Paid' is wrong", get_cost's paid list, which the Cost page's Who Was Paid draws, now has one grain. Each Anthropic model is named as the vendor table names it, beside each Azure resource. Anthropic as a whole no longer sits beside Azure's parts. On "i want to be able to click on and copy a What's New item", pressing a release in What's New, on the Dashboard or under the build number, copies its build, when and changes, and says Copied. On "'Pills to press and drag' doesn't say what or where", every round's title now names the page and what changed on it, as this one does. Those two queue items are done. Tests unchanged at 3,106, one rewritten.

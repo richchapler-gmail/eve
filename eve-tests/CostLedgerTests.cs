@@ -1220,7 +1220,7 @@ public sealed class CostMoneyTests
     public void GetCostTakesARangeOrTheMonthSoFar(string body, CostRange range, string equivalenceClass)
         => Assert.True(CostAnswer.Range(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject()) == range, equivalenceClass);
 
-    // get_cost answers what the web interface's Cost page shows: each vendor's total and the last day it reported, who was paid this month
+    // get_cost answers what the web interface's Cost page shows: each vendor's total and the last day it reported, cost by resource this month
     // at one grain, each Anthropic model as the table names it and each Azure resource, never a vendor beside its parts, and the month by
     // vendor, then part.
     [Fact]
