@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.942 · Side bar children for Memory and Queue, acting as Eve, Add in the details pane
+
+From the owner's review of the web interface. Memory's Transcripts, Graph, Chunks and Cache, and Queue's To Do, Pending and Done, are now children under their pages in the side bar rather than tabs, each its own address such as #memory/graph. The side bar is always arrangeable: no pencil, no Top Level heading, the Dashboard pinned first with no grip, each other item dragged by a faint grip and renamed by a double press, with + Group and Reset beneath. "Acting as" in the header now does something: pressed, it chooses the person or Eve, and the Queue shows that one's items, so the owner filter is gone. The Queue's details pane always shows, and Add writes the new item there instead of two prompts. Not run here; the page's script passes a syntax check; tests unchanged at 3,132.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 35 lines more in the web page, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.936 · The build under MaaS in the web header
 
 At the owner's word, "let's put build under MaaS... it looks good followed by memory-as-a-service". The header's left now reads MaaS and its tagline on one line with the build under them, still opening What's New when pressed; the right keeps the Settings cog and who is signed in. Not run here; tests unchanged at 3,132.
