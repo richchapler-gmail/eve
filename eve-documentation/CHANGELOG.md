@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.1752 · Last Updated under Eve's mark in the side bar
+
+At the owner's word, "let's move 'Last Updated...' under the white hand... white text, smaller font, centered": each page's Last Updated line now shows once, small, white and centered under Eve's mark at the foot of the side bar, for whichever page is open. Not run here; the page's script passes a syntax check; tests unchanged.
+Substrate: Azure unchanged, Data Explorer unchanged, code a few lines more, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.1747 · Eve's desktop icon white on transparent
 
 At the owner's word, "can you make the icon for the desktop app white on transparent instead of blue?": every tile, the store logo, the splash screen and the window icon's nine sizes are now the robotic hand in white on a transparent ground, matching the mark at the foot of the web side bar. Tests unchanged.

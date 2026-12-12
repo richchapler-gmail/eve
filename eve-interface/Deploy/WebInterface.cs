@@ -403,7 +403,7 @@ public static class WebInterface
   .std.approve { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
   /* The side bar is always arrangeable: each item's faint grip drags it, a page's children sit indented under it and move with it. */
   /* Eve's mark sits white at the foot of the side bar, as wide as it, and faintly behind the Dashboard's widgets, so every page carries her signature. */
-  nav .nav-mark { display: block; width: 100%; margin: auto 0 8px; padding-top: 24px; opacity: .9; }
+  nav .nav-mark { display: block; width: 100%; margin: auto 0 4px; padding-top: 24px; opacity: .9; }
   .dashboard-marked { background-repeat: no-repeat; background-position: center; background-size: min(40%, 360px); }
   .nav-tools { margin-top: 14px; display: flex; gap: 10px; } .nav-tools button { font-size: 11px; color: var(--ink-quiet); }
   .nav-section { min-height: 6px; }
@@ -481,7 +481,8 @@ public static class WebInterface
   /* A table: AG Grid Community, every table on the web drawn through dataTable, its headings its filters as the desktop's HeaderFilter is. */
   .data-table { height: 100%; }
   /* When the page last read Eve, ghost text at the foot of every page, the same way on each. */
-  .updated { font-size: 11px; color: #a7b0bb; text-align: right; }
+  .updated { display: none; }
+  nav #navUpdated { font-size: 10px; color: #fff; text-align: center; margin-bottom: 8px; min-height: 13px; }
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack.min.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
@@ -923,7 +924,10 @@ function pieChart(element, parts, format) {
 function markUpdated(element) {
   const page = element.closest(".page");
   const foot = page && page.querySelector("[data-updated]");
-  if (foot) foot.textContent = "Last Updated: " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const text = "Last Updated: " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (foot) foot.textContent = text;
+  // The side bar shows the open page's time under Eve's mark; each page keeps its own for when it is opened again.
+  if (page && !page.hidden && $("navUpdated")) $("navUpdated").textContent = text;
 }
 
 const escapeText = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -2466,7 +2470,7 @@ function drawNav(current) {
       (section.name ? `<div class="group" data-section="${index}" title="Double-press to rename">${escapeText(section.name)}</div>` : "")
       + `<div class="nav-section" data-section="${index}">${section.items.map(id => item(id, section.name === "")).join("")}</div>`).join("")
     + `<div class="nav-tools"><button class="link" id="navAddGroup">+ Group</button><button class="link" id="navReset">Reset</button></div>`
-    + `<img class="nav-mark" src="${EVE_MARK_WHITE}" alt="Eve">`;
+    + `<img class="nav-mark" src="${EVE_MARK_WHITE}" alt="Eve"><div id="navUpdated">${escapeText((document.querySelector(".page:not([hidden]) [data-updated]") || {}).textContent || "")}</div>`;
   const collect = () => {
     const next = { sections: [], names: arrangement.names, children: {} };
     $("nav").querySelectorAll(".nav-item").forEach(element => {
