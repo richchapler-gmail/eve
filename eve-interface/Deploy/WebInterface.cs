@@ -396,6 +396,7 @@ public static class WebInterface
   .comment { border: 1px solid var(--panel-line); border-radius: 6px; padding: 6px 8px; margin: 4px 0; color: var(--panel-ink); }
   .comment.approved { border-color: rgba(27, 127, 75, .55); background: rgba(27, 127, 75, .05); }
   .comment-head .when { color: var(--panel-quiet); } .comment-text { white-space: pre-wrap; user-select: text; margin-top: 2px; }
+  .queue-list .badge.due { background: #e6f0fa; color: #1f4f80; } .queue-list .badge.late { background: #fbe3e3; color: #9b1c1c; }
   .queue-list .pill.over-into { box-shadow: inset -6px 0 0 #2f6fb4; } .queue-list .subject-head.over { outline: 2px solid #2f6fb4; }
   .comment-box { font: inherit; font-size: 12px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 4px 6px; }
   .std.approve { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
@@ -504,6 +505,7 @@ public static class WebInterface
       <div class="toolbar">
         <button id="queueAdd" class="quiet"><span class="mdl">&#xE710;</span> Add</button>
         <span class="status" id="queueStatus"></span>
+        <label class="dropdown"><span>Sort</span><select id="queueSort" class="filter"><option value="">priority</option><option value="due">due date</option><option value="changed">last changed</option></select></label>
         <label class="dropdown"><span>Time</span><select id="queueTimeFilter" class="filter"><option value="">all</option><option value="1">today</option><option value="7">last 7 days</option><option value="30">last 30 days</option></select></label>
         <label class="dropdown"><span>Subject</span><select id="queueSubjectFilter" class="filter"></select></label>
       </div>
@@ -2179,10 +2181,18 @@ function queueParentOf(item, ids) {
 }
 
 // One subject's items in reading order: each with no parent among them, by position, then its children beneath it, to any depth.
+// The order within each parent, as Sort is set: by priority as the queue stands, by the day due with undated items last, or newest change first.
+const queueOrder = () => {
+  const sort = $("queueSort").value;
+  if (sort === "due") return (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.priority - b.priority;
+  if (sort === "changed") return (a, b) => b.savedAt.localeCompare(a.savedAt);
+  return (a, b) => a.priority - b.priority;
+};
+
 function queueTree(items) {
   const ids = new Set(items.map(item => item.itemId));
   const ordered = [];
-  const walk = (parentId, depth) => items.filter(item => queueParentOf(item, ids) === parentId).sort((a, b) => a.priority - b.priority)
+  const walk = (parentId, depth) => items.filter(item => queueParentOf(item, ids) === parentId).sort(queueOrder())
     .forEach(item => { ordered.push({ item: item, depth: depth }); walk(item.itemId, depth + 1); });
   walk("", 0);
   return ordered;
@@ -2206,7 +2216,9 @@ function drawQueue() {
     const open = !collapsed.has(subject);
     const rows = open ? queueTree(items).map(({ item, depth }) => {
       const pending = (item.waitsOn || []).some(id => all.has(id));
-      const badges = [badge(queueOwnerName(item.owner), "", "Owner"), item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
+      const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
+      const dueBadge = item.due ? badge("Due " + new Date(item.due + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" }), late ? "late" : "due", "Due " + item.due) : "";
+      const badges = [dueBadge, badge(queueOwnerName(item.owner), "", "Owner"), item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
         item.savedAt ? badge(new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""].join("");
       return `<div class="queue-row${depth === 0 ? " top" : ""}" style="margin-left:${depth * 22}px; padding-left:${depth ? 8 : 0}px"><span class="pill${parents.has(item.itemId) ? " parent" : ""}${pending ? " pending" : ""}${item.itemId === queueOpen ? " chosen" : ""}" draggable="true" data-id="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${badges}</span></div>`;
     }).join("") : "";
@@ -2256,6 +2268,7 @@ async function openQueueDetail(itemId) {
     + field("Title", `<input id="queueTitle" value="${escapeText(item.title)}">`)
     + field("Subject", `<input id="queueSubject" value="${escapeText(item.subject || "")}" placeholder="Lowercase and hyphenated, such as web-interface">`)
     + field("Owner", `<select id="queueOwner"><option value="Eve"${item.owner === "Eve" ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${item.owner !== "Eve" ? " selected" : ""}>${escapeText(queueMe())}</option></select>`)
+    + field("Due", `<input id="queueDue" type="date" value="${escapeText(item.due || "")}">`)
     + field("Status", `<select id="queueStatusPick">${["Open", "Waiting", "Done", "Dropped"].map(status => `<option${status === item.status ? " selected" : ""}>${status}</option>`).join("")}</select>`)
     + field("Waiting On", `<input id="queueWaitingOn" value="${escapeText(item.waitingOn || "")}" placeholder="Why it waits and on whom">`)
     + field("Description", `<textarea id="queueDescription" rows="5">${escapeText(item.description || "")}</textarea>`)
@@ -2266,7 +2279,7 @@ async function openQueueDetail(itemId) {
     + `<button class="std approve" id="queueApprove" title="Approve it: marked Done, with your comment as the reason"><span class="mdl">&#xE73E;</span>Approve</button></div>`
     + `<div class="detail-section">History</div><div id="queueHistory" class="dim">Reading its history</div>`;
   $("queueDetailClose").onclick = () => { queueOpen = null; showQueueEmpty(); drawQueue(); };
-  $("queueSave").onclick = () => saveQueueItem({ itemId: itemId, title: $("queueTitle").value.trim(), subject: $("queueSubject").value.trim(), owner: $("queueOwner").value,
+  $("queueSave").onclick = () => saveQueueItem({ itemId: itemId, title: $("queueTitle").value.trim(), subject: $("queueSubject").value.trim(), owner: $("queueOwner").value, due: $("queueDue").value,
     description: $("queueDescription").value, status: $("queueStatusPick").value, waitingOn: $("queueWaitingOn").value }, true);
   $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem({ itemId: itemId, comment: comment }, true); };
   $("queueApprove").onclick = () => saveQueueItem({ itemId: itemId, status: "Done", comment: "Approved" + ($("queueComment").value.trim() ? ": " + $("queueComment").value.trim() : "") }, true);
@@ -2279,7 +2292,7 @@ async function openQueueDetail(itemId) {
       + `<div class="comment-text">${escapeText(row.comment.replace(/^Approved:? ?/, "") || (row.comment.startsWith("Approved") ? "" : row.comment))}</div></div>`).join("") || "No comments yet.";
     $("queueHistory").innerHTML = history.map((row, index) => {
       const before = history[index + 1];
-      const changed = before ? ["title", "subject", "owner", "status", "waitingOn", "description", "priority", "parentId"].filter(key => JSON.stringify(row[key]) !== JSON.stringify(before[key])) : [];
+      const changed = before ? ["title", "subject", "owner", "due", "status", "waitingOn", "description", "priority", "parentId"].filter(key => JSON.stringify(row[key]) !== JSON.stringify(before[key])) : [];
       return `<div class="history-row"><span class="when">${escapeText(new Date(row.savedAt).toLocaleString())}</span> ${escapeText(queueWho(row.savedBy))} ${before ? (changed.length ? "changed " + changed.join(", ") : row.comment ? "commented" : "saved unchanged") : "added it"}`
         + `${changed.includes("status") ? ` to ${escapeText(row.status)}` : ""}${changed.includes("owner") ? `, passed to ${escapeText(queueOwnerName(row.owner))}` : ""}</div>`;
     }).join("") || "No history.";
@@ -2378,6 +2391,7 @@ function addQueueItem() {
     + field("Title", `<input id="queueTitle" placeholder="What the item is">`)
     + field("Subject", `<input id="queueSubject" value="${escapeText(chosen && chosen !== NO_SUBJECT ? chosen : "")}" placeholder="Lowercase and hyphenated, such as web-interface">`)
     + field("Owner", `<select id="queueOwner"><option value="Eve"${actingEve() ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${actingEve() ? "" : " selected"}>${escapeText(queueMe())}</option></select>`)
+    + field("Due", `<input id="queueDue" type="date">`)
     + field("Description", `<textarea id="queueDescription" rows="5"></textarea>`)
     + `<div class="detail-buttons"><button class="std accent" id="queueSave"><span class="mdl">&#xE710;</span>Add</button><span class="dim" id="queueDetailStatus"></span></div>`;
   $("queueTitle").focus();
@@ -2386,7 +2400,7 @@ function addQueueItem() {
     const title = $("queueTitle").value.trim(), subject = $("queueSubject").value.trim();
     if (!title || !subject) { $("queueDetailStatus").textContent = "A title and a two-word subject are needed"; return; }
     const last = queueAll.reduce((highest, item) => Math.max(highest, item.priority), 0);
-    saveQueueItem({ title: title, subject: subject, owner: $("queueOwner").value, description: $("queueDescription").value, priority: last + 1 }, true);
+    saveQueueItem({ title: title, subject: subject, owner: $("queueOwner").value, due: $("queueDue").value, description: $("queueDescription").value, priority: last + 1 }, true);
   };
 }
 
@@ -2582,6 +2596,7 @@ $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 $("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));
 $("queueSubjectFilter").onchange = showQueueFiltered;
 $("queueTimeFilter").onchange = showQueueFiltered;
+$("queueSort").onchange = showQueueFiltered;
 $("queueSplitter").onmousedown = dragQueueSplitter;
 $("queueAdd").onclick = addQueueItem;
 $("copy").onclick = copyCost;

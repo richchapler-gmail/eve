@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.1012 · ⚠️ Big change: a due date on queue items, and Sort
+
+At the owner's word, "can you add a due date on the queue lines and provide for sort". QueueItems gains a Due column on its end, a day written yyyy-MM-dd and carried from row to row; set_queue_item takes due, refuses any other form, and clears it when given empty; get_queue_items returns it. On the web Queue a line with a due date shows a Due badge, red once past and not done; the details pane and a new item each have a Due field; a Sort dropdown orders each parent's items by priority, due date (undated last) or last changed. It ships alone because it changes a table's columns. Tests 3,136 to 3,139: three rows of set_queue_item's theory for a due day well written, badly written, and cleared when never set.
+Substrate: Azure unchanged, Data Explorer one column more on QueueItems, code about 30 lines more, tests 3,136 to 3,139.
+
 ### 2026-12-12 · Build 1.2026.1212.1007 · A header on every dropdown, and a Time filter on the Queue
 
 At the owner's words, "each dropdown should have a header... 'Every Subject' should be header Subject and first option 'all'" and "let's put a filter for time on the queue". The web page's toolbar dropdowns now carry a small header above them: Subject and Time on the Queue, Flavor on Benchmarks' Questions, Range on Cost, and Source on the Sources widget. A dropdown that can show everything starts with "all". The Queue's Time filter narrows to items changed today, in the last 7 days or in the last 30 days. Not run here; the page's script passes a syntax check; tests unchanged at 3,136.

@@ -305,7 +305,8 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 	WaitsOn: dynamic,
 	Owner: string,
 	Subject: string,
-	Comment: string
+	Comment: string,
+	Due: string
 )
 
 // A run's states, one row per change and never updated: a run is its latest row by RecordedAt. Evaluations holds what is played; Runs, each time it was.
