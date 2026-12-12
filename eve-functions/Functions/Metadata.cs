@@ -22,7 +22,7 @@ public sealed class Metadata
         var words = _query(query, cancellationToken);
         bool withSources = body["sources"] is JsonValue flag && flag.TryGetValue(out bool asked) && asked;
         var sources = withSources ? _query(LexiconWords.SourcesQuery, cancellationToken) : null;
-        var answer = LexiconWords.Answer(await words.ConfigureAwait(false), edges, page);
+        var answer = LexiconWords.Answer(await words.ConfigureAwait(false), edges, page, LexiconWords.ChosenTags(body));
         if (sources is not null)
             answer["sources"] = LexiconWords.SourceCounts(await sources.ConfigureAwait(false));
         return answer;

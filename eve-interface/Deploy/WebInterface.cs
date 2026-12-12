@@ -279,6 +279,35 @@ public static class WebInterface
   .std:disabled { opacity: .5; }
   /* The desktop's icons themselves, Windows' own icon font, on the machines the owner uses. */
   .mdl { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 1em; line-height: 1; }
+  /* Metadata as the desktop drew it: Words' table framed beside its filters, Locations' lines of pills, Exclusions' two drop areas of pills. */
+  .words-body { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 12px; min-height: 0; }
+  .words-frame { border: 1px solid #bfd8ee; border-radius: 4px; display: flex; flex-direction: column; min-height: 0; }
+  .words-frame .data-table { flex: 1; }
+  .words-pager { display: flex; align-items: center; padding: 4px 8px; border-top: 1px solid #bfd8ee; font-size: 12px; color: #374151; }
+  .words-pager span { flex: 1; text-align: center; }
+  .words-pane { overflow-y: auto; display: flex; flex-direction: column; gap: 16px; font-size: 12px; }
+  .words-pane .pane-title { font-weight: 600; margin-bottom: 4px; }
+  .words-pane label { display: flex; gap: 6px; align-items: center; margin: 2px 0; }
+  .data-table .word-cell { font-weight: 600; color: #0f4c93; }
+  .data-table .unused { opacity: .6; }
+  .quiet-line { color: #374151; }
+  .location-lines { display: flex; flex-direction: column; gap: 6px; }
+  .location-line { display: flex; flex-wrap: wrap; gap: 6px; }
+  .location-pill { background: #eef5fc; border: .5px solid #000; border-radius: 11px; padding: 3px 10px; font-size: 11px; color: #0f4c93; cursor: pointer; }
+  .location-pill.leaf { cursor: default; }
+  .location-pill.chosen { background: #132f4c; color: #fff; }
+  .exclusion-add { display: grid; grid-template-columns: 220px 1fr auto; gap: 8px; }
+  .exclusion-add input { font-size: 14px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 4px 8px; }
+  .exclusion-heading { font-size: 14px; font-weight: 600; color: #0f4c93; }
+  .exclusion-heading-row { display: flex; align-items: center; gap: 8px; } .exclusion-heading-row .exclusion-heading { flex: 1; }
+  .exclusion-area { border-radius: 6px; padding: 8px; min-height: 48px; display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; box-sizing: border-box; }
+  .exclusion-area.excluded { background: #fdf2f2; border: 1px solid #e8b4b4; }
+  .exclusion-area.proposed { background: #f3f7fb; border: 1px solid #bfd8ee; }
+  .exclusion-area.over { outline: 2px solid #23446e; outline-offset: 2px; }
+  .exclusion-pill { border-radius: 11px; padding: 2px 9px; font-size: 11px; cursor: grab; user-select: none; }
+  .excluded .exclusion-pill { background: #b42318; border: 1px solid #912018; color: #fff; }
+  .proposed .exclusion-pill { background: #fff; border: 1px solid #bfd8ee; color: #0f4c93; }
+  .exclusion-area .empty { font-size: 12px; color: #6b7280; }
   /* Configure as the desktop drew it: Packing's blue box of six callouts, and Instructions' add box over a card per instruction. */
   .lead { font-size: 12px; color: #000; opacity: .75; }
   .blue-box { background: #1f4466; border-radius: 6px; padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
@@ -391,33 +420,27 @@ public static class WebInterface
     <section id="page-metadata" class="page" hidden>
       <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="locations">Locations</button><button data-tab="exclusions">Exclusions</button></div>
       <div class="page-part fill" id="metadataWords">
-        <div class="toolbar">
-          <button id="wordsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
-          <button id="wordsPrevious" class="quiet"><span class="glyph">‹</span>Previous</button>
-          <button id="wordsNext" class="quiet"><span class="glyph">›</span>Next</button>
-          <span class="status" id="wordsStatus"></span>
-          <input id="wordsSearch" class="filter" placeholder="Search">
-          <select id="wordsPart" class="filter"><option value="">All Parts</option><option value="NOUN">Noun</option><option value="PROPN">Name</option><option value="VERB">Verb</option><option value="AUX">Helper Verb</option><option value="ADJ">Adjective</option><option value="ADV">Adverb</option><option value="PRON">Pronoun</option><option value="DET">Determiner</option><option value="ADP">Preposition</option><option value="CCONJ,SCONJ">Conjunction</option><option value="PART">Particle</option><option value="NUM">Number</option><option value="INTJ">Interjection</option><option value="X,SYM">Other</option></select>
-          <select id="wordsLexicon" class="filter"><option value="">All Lexicons</option><option>Treebank</option><option>WordNet</option><option>Wiktionary</option><option>Brown</option></select>
-        </div>
         <div class="panel sources"><div class="panel-title"><span>Sources</span><span id="wordsSourcesStatus"></span></div><div class="chart" id="wordsSources"></div></div>
-        <div class="panel fill" id="wordsTable"></div>
-      </div>
-      <div class="page-part fill" id="metadataExclusions" hidden>
-        <div class="toolbar">
-          <button id="exclusionsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
-          <input id="exclusionsWord" placeholder="A word to exclude">
-          <button id="exclusionsAdd" class="quiet"><span class="glyph">＋</span>Exclude</button>
-          <span class="status" id="metadataStatus"></span>
+        <div class="toolbar"><input id="wordsSearch" class="filter at-right" placeholder="Search" title="Every word holding what you typed, in the lexicons chosen"></div>
+        <div class="words-body fill">
+          <div class="words-frame"><div class="fill" id="wordsTable"></div>
+            <div class="words-pager"><button class="std" id="wordsPrevious"><span class="mdl">&#xE76B;</span>Previous</button><span id="wordsStatus"></span><button class="std" id="wordsNext"><span class="mdl">&#xE76C;</span>Next</button></div></div>
+          <div class="words-pane" id="wordsPane"></div>
         </div>
-        <div class="grid-stack fill" id="exclusionsDashboard"></div>
       </div>
-      <div class="page-part fill" id="metadataLocations" hidden>
-        <div class="toolbar">
-          <button id="locationsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
-          <span class="status" id="locationsStatus"></span>
-        </div>
-        <div class="grid-stack fill" id="locationsDashboard"></div>
+      <div class="page-part fill scroll" id="metadataLocations" hidden>
+        <div class="panel"><div class="panel-title"><span>Sources</span></div><div class="pill-area" id="locationsLevels"></div></div>
+        <div class="body-line quiet-line" id="locationsStatus"></div>
+        <div id="locationsTree" class="location-lines"></div>
+      </div>
+      <div class="page-part fill scroll" id="metadataExclusions" hidden>
+        <div class="lead">Words fnParse leaves untagged whatever the lexicons say, so they never become a node or an edge: a shout, a stray letter, anything ridiculous. Found as they come; each row says who excluded it and why, and Include brings it back.</div>
+        <div class="exclusion-add"><input id="exclusionsWord" placeholder="A word"><input id="exclusionsReason" placeholder="Why it is out, in plain words"><button class="std accent" id="exclusionsAdd"><span class="mdl">&#xE711;</span>Exclude</button></div>
+        <div class="lead" id="metadataStatus"></div>
+        <div class="exclusion-heading">Excluded</div>
+        <div class="exclusion-area excluded" id="exclusionsExcluded"></div>
+        <div class="exclusion-heading-row"><span class="exclusion-heading">Proposed from the build's own lexicons</span><button class="std" id="exclusionsEvery" title="Put every proposed word on the list, each with its reason"><span class="mdl">&#xE711;</span>Exclude every proposed</button></div>
+        <div class="exclusion-area proposed" id="exclusionsProposed"></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -1039,34 +1062,10 @@ function parseLogs(text) {
     .map(parts => ({ time: parts[0], type: parts[1], level: parts[2], source: parts[3], message: parts.slice(4).join(" · ") }));
 }
 
-// Metadata's Exclusions: the words kept out of the graph and those the lexicons propose, each a pill; pressed or dragged across, a pill is
-// excluded or brought back through set_excluded_words.
-let exclusionsDashboard = null;
-
-function exclusionPills(element, words, excluded) {
-  element.classList.add("pill-area");
-  element.innerHTML = words.map(word => `<span class="pill" draggable="true" data-word="${escapeText(word.word)}" title="${escapeText(word.because || "")}">${escapeText(word.word)}</span>`).join("") || "None.";
-  element.querySelectorAll(".pill").forEach(pill => {
-    pill.onclick = () => setExclusions([pill.dataset.word], !excluded);
-    pill.ondragstart = event => event.dataTransfer.setData("text/plain", JSON.stringify({ word: pill.dataset.word, excluded: excluded }));
-  });
-  element.ondragover = event => { event.preventDefault(); element.classList.add("over"); };
-  element.ondragleave = () => element.classList.remove("over");
-  element.ondrop = event => {
-    event.preventDefault(); element.classList.remove("over");
-    let dragged = null;
-    try { dragged = JSON.parse(event.dataTransfer.getData("text/plain")); } catch (error) { return; }
-    if (dragged && dragged.excluded !== excluded) setExclusions([dragged.word], excluded);
-  };
-}
-
-function drawExclusions(answer) {
-  exclusionPills($("exclusionsExcluded"), answer.excluded || [], true);
-  exclusionPills($("exclusionsProposed"), answer.proposed || [], false);
-  $("exclusionsExcludedStatus").textContent = (answer.excluded || []).length.toLocaleString();
-  $("exclusionsProposedStatus").textContent = (answer.proposed || []).length.toLocaleString();
-}
-
+// Metadata as the desktop drew it. Words: the Sources chart over the words, a page of fifty from get_words with its columns as the desktop's, the
+// Word, Tag and Appears in headings sorting it, each row's Exclude, and the Type and Lexicon filters laid open beside it. Locations: GeoNames'
+// pill over its places, a line of pills a level, continents, then the countries of the one pressed, then its regions. Exclusions: the excluded
+// and the proposed as pills in two drop areas, pressed or dragged across through set_excluded_words.
 let metadataTab = "words";
 
 function openMetadataTab(tab) {
@@ -1084,11 +1083,11 @@ function loadMetadata() {
   return loadExclusions();
 }
 
-// Metadata's Words: a page of fifty from get_words, searched, narrowed by part and lexicon, and paged in Data Explorer, not in the table.
-let wordsPage = 0;
-let wordsPages = 1;
-
-let wordsSourcesDrawn = false;
+let wordsPage = 0, wordsPages = 1, wordsSort = "Word", wordsDescending = false, wordsSourcesDrawn = false;
+const wordsTypes = new Set(), wordsLexicons = new Set();
+const WORD_TYPES = [["NOUN", "noun"], ["PROPN", "name"], ["VERB", "verb"], ["AUX", "helper verb"], ["ADJ", "adjective"], ["ADV", "adverb"], ["PRON", "pronoun"],
+  ["DET", "determiner"], ["ADP", "preposition"], ["CCONJ,SCONJ", "conjunction"], ["PART", "particle"], ["NUM", "number"], ["INTJ", "interjection"], ["X,SYM", "other"]];
+const LEXICONS = ["Treebank", "WordNet", "Wiktionary", "Brown"];
 
 // Each lexicon a bar, its parts stacked in one legend for all four, so the sources read against each other.
 function drawWordsSources(sources) {
@@ -1100,92 +1099,137 @@ function drawWordsSources(sources) {
   wordsSourcesDrawn = true;
 }
 
+function drawWordsPane() {
+  const list = (title, items, chosen) => `<div><div class="pane-title">${title}</div>${items.map(([value, label]) =>
+    `<label><input type="checkbox" data-pane="${title}" value="${escapeText(value)}"${chosen.has(value) ? " checked" : ""}>${escapeText(label)}</label>`).join("")}</div>`;
+  $("wordsPane").innerHTML = list("Type", WORD_TYPES, wordsTypes) + list("Lexicon", LEXICONS.map(name => [name, name]), wordsLexicons);
+  $("wordsPane").querySelectorAll("input").forEach(box => box.onchange = () => {
+    const chosen = box.dataset.pane === "Type" ? wordsTypes : wordsLexicons;
+    if (box.checked) chosen.add(box.value); else chosen.delete(box.value);
+    wordsPage = 0; loadWords();
+  });
+}
+
+function wordsHeading(title, column) {
+  const glyph = wordsSort === column ? (wordsDescending ? " ▼" : " ▲") : "";
+  return class { init() { this.element = document.createElement("div"); this.element.className = "header-filter"; this.element.textContent = title + glyph;
+    this.element.onclick = () => { if (wordsSort === column) wordsDescending = !wordsDescending; else { wordsSort = column; wordsDescending = false; } wordsPage = 0; loadWords(); }; }
+    getGui() { return this.element; } refresh() { return false; } };
+}
+
 async function loadWords() {
+  if (!$("wordsPane").innerHTML) drawWordsPane();
   $("wordsStatus").textContent = "Reading get_words";
-  const args = { search: $("wordsSearch").value.trim(), page: wordsPage, sources: !wordsSourcesDrawn };
-  if ($("wordsPart").value) args.parts = [$("wordsPart").value];
-  if ($("wordsLexicon").value) args.lexicons = [$("wordsLexicon").value];
+  const args = { search: $("wordsSearch").value.trim(), page: wordsPage, sources: !wordsSourcesDrawn, sort: wordsSort, descending: wordsDescending };
+  if (wordsTypes.size) args.parts = [...wordsTypes];
+  if (wordsLexicons.size) args.lexicons = [...wordsLexicons];
   try {
     const answer = await callTool("get_words", args);
     wordsPages = answer.pages || 1;
     if (answer.sources) drawWordsSources(answer.sources);
-    dataTable($("wordsTable"), [
-      { field: "word", headerName: "Word", maxWidth: 200 },
-      { field: "parts", headerName: "Parts", maxWidth: 180 },
-      { field: "treebank", headerName: "Treebank" },
-      { field: "wordNet", headerName: "WordNet" },
-      { field: "wiktionary", headerName: "Wiktionary" },
-      { field: "brown", headerName: "Brown" },
-      { field: "lexicons", headerName: "Lexicons", maxWidth: 110, type: "numericColumn" },
-      { field: "inGraph", headerName: "In the Graph", maxWidth: 180 }
-    ], answer.words || [], { pagination: false });
+    const table = $("wordsTable");
+    if (table.table) { table.table.destroy(); table.table = null; table.innerHTML = ""; }
+    dataTable(table, [
+      { field: "word", width: 140, flex: 0, cellClass: "word-cell", tooltipField: "why", headerComponent: wordsHeading("Word", "Word") },
+      { field: "tagName", width: 90, flex: 0, headerComponent: wordsHeading("Tag", "Tag") },
+      { field: "role", headerName: "In the graph", width: 140, flex: 0, cellClass: "dim" },
+      { field: "appearsIn", width: 80, flex: 0, headerTooltip: "How many of the four lexicons hold the word; press to sort by it", headerComponent: wordsHeading("Appears in", "Lexicons") },
+      { field: "treebankNames", headerName: "Treebank", width: 100, flex: 0 },
+      { field: "wordNetNames", headerName: "WordNet", width: 100, flex: 0 },
+      { field: "wiktionaryNames", headerName: "Wiktionary", width: 100, flex: 0 },
+      { field: "brownNames", headerName: "Brown", width: 100, flex: 0 },
+      { field: "word", headerName: "", flex: 1, cellRenderer: cell => { const button = document.createElement("button"); button.className = "std small";
+        button.title = "Put this word on the exclusion list, so it never becomes a node or an edge"; button.innerHTML = '<span class="mdl">&#xE711;</span>Exclude';
+        button.onclick = () => setExclusions([cell.value], true, "Excluded from Words"); return button; } }
+    ], answer.words || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true }, rowClassRules: { unused: params => params.data && params.data.used === false } });
     $("wordsStatus").textContent = `Page ${(wordsPage + 1).toLocaleString()} of ${wordsPages.toLocaleString()}: ${(answer.total || 0).toLocaleString()} words`;
+    $("wordsPrevious").disabled = wordsPage === 0; $("wordsNext").disabled = wordsPage + 1 >= wordsPages;
     markUpdated($("wordsStatus"));
-  } catch (error) {
-    $("wordsStatus").textContent = "get_words failed: " + error.message;
-  }
+  } catch (error) { $("wordsStatus").textContent = "get_words failed: " + error.message; }
 }
 
-// Metadata's Locations: every location GeoNames holds, continents expanding to countries and countries to regions, beside its names by level.
-let locationsDashboard = null;
+function countPlaces(locations) { return locations.reduce((sum, location) => sum + 1 + countPlaces(location.holds || []), 0); }
 
-function locationHtml(location) {
-  if (!location.holds) return `<div class="leaf">${escapeText(location.name)}</div>`;
-  return `<details><summary>${escapeText(location.name)} <span class="count">${location.holds.length.toLocaleString()}</span></summary>${location.holds.map(locationHtml).join("")}</details>`;
+function showLocationLevel(places, level) {
+  const host = $("locationsTree");
+  while (host.children.length > level) host.lastChild.remove();
+  if (!places.length) return;
+  const line = document.createElement("div");
+  line.className = "location-line";
+  line.style.marginLeft = level * 16 + "px";
+  places.forEach(place => {
+    const pill = document.createElement("span");
+    const holds = place.holds || [];
+    pill.className = "location-pill" + (holds.length ? "" : " leaf");
+    pill.textContent = holds.length ? place.name + " ›" : place.name;
+    if (holds.length) pill.onclick = () => { line.querySelectorAll(".chosen").forEach(other => other.classList.remove("chosen")); pill.classList.add("chosen"); showLocationLevel(holds, level + 1); };
+    line.appendChild(pill);
+  });
+  host.appendChild(line);
 }
 
 async function loadLocations() {
-  if (!locationsDashboard) locationsDashboard = addWidgets($("locationsDashboard"), "maas.locations.pills", [
-    { id: "locationsLevels", title: "Sources", body: "pill-area", position: { x: 0, y: 0, w: 12, h: 1 }, fixed: true },
-    { id: "locationsTree", title: "Locations", body: "fill scroll locations", position: { x: 0, y: 1, w: 12, h: 5 } }
-  ]);
   $("locationsStatus").textContent = "Reading list_locations";
   try {
     const answer = await callTool("list_locations", {});
-    const locations = answer.locations || [];
-    $("locationsTree").innerHTML = locations.length ? locations.map(locationHtml).join("") : "GeoNames is not loaded.";
-    $("locationsTreeStatus").textContent = locations.length.toLocaleString() + " continents";
-    const levels = answer.levels || [];
-    // GeoNames as a pill, each level a box inside it with how many names it holds, as the desktop's source box shows it.
+    const locations = answer.locations || [], levels = answer.levels || [];
+    // GeoNames as a pill, each level a box inside it with how many names it holds.
     $("locationsLevels").innerHTML = levels.length
-      ? `<span class="pill">GeoNames ${levels.map(level => `<span class="badge">${escapeText(level.level)} ${level.names.toLocaleString()}</span>`).join(" ")}</span>`
-      : "GeoNames is not loaded.";
-    $("locationsStatus").textContent = "";
+      ? `<span class="pill">GeoNames · continents, countries and first-level regions ${levels.map(level => `<span class="badge">${escapeText(level.level)} ${level.names.toLocaleString()}</span>`).join(" ")}</span>`
+      : `<span class="pill">GeoNames · continents, countries and first-level regions <span class="badge">NOT IMPORTED</span></span>`;
+    $("locationsTree").innerHTML = "";
+    const count = countPlaces(locations);
+    $("locationsStatus").textContent = count ? `${count.toLocaleString()} places GeoNames holds; press a place for what it holds.` : "GeoNames is not imported; Import it on Sources, and every place it holds is listed here.";
+    showLocationLevel(locations, 0);
     markUpdated($("locationsStatus"));
-  } catch (error) {
-    $("locationsStatus").textContent = "list_locations failed: " + error.message;
-  }
+  } catch (error) { $("locationsStatus").textContent = "The places could not be read: " + error.message; }
+}
+
+let exclusionsShown = { excluded: [], proposed: [] };
+
+function exclusionPills(element, words, excluded) {
+  element.innerHTML = words.length ? words.map(word => `<span class="exclusion-pill" draggable="true" data-word="${escapeText(word.word)}" title="${escapeText(
+    excluded ? `${word.by ? "Excluded by " + word.by : "Excluded"}${word.at ? " " + stamp(word.at) : ""}${word.because ? ": " + word.because : ""}` : word.because || "")}">${escapeText(word.word)}</span>`).join("")
+    : `<span class="empty">${excluded ? "Drag a proposed word here, or press it, to exclude it." : "Nothing proposed."}</span>`;
+  element.querySelectorAll(".exclusion-pill").forEach(pill => {
+    const word = words.find(each => each.word === pill.dataset.word);
+    pill.onclick = () => setExclusions([pill.dataset.word], !excluded, excluded ? null : word && word.because);
+    pill.ondragstart = event => event.dataTransfer.setData("text/plain", JSON.stringify({ word: pill.dataset.word, excluded: excluded, because: word && word.because }));
+  });
+  element.ondragover = event => { event.preventDefault(); element.classList.add("over"); };
+  element.ondragleave = () => element.classList.remove("over");
+  element.ondrop = event => {
+    event.preventDefault(); element.classList.remove("over");
+    let dragged = null;
+    try { dragged = JSON.parse(event.dataTransfer.getData("text/plain")); } catch (error) { return; }
+    if (dragged && dragged.excluded !== excluded) setExclusions([dragged.word], excluded, excluded ? dragged.because : null);
+  };
+}
+
+function drawExclusions(answer) {
+  exclusionsShown = { excluded: answer.excluded || [], proposed: answer.proposed || [] };
+  exclusionPills($("exclusionsExcluded"), exclusionsShown.excluded, true);
+  exclusionPills($("exclusionsProposed"), exclusionsShown.proposed, false);
 }
 
 async function loadExclusions() {
-  if (!exclusionsDashboard) {
-    exclusionsDashboard = addWidgets($("exclusionsDashboard"), "maas.exclusions", [
-      { id: "exclusionsExcluded", title: "Excluded", body: "fill scroll", position: { x: 0, y: 0, w: 6, h: 6 } },
-      { id: "exclusionsProposed", title: "Proposed", body: "fill scroll", position: { x: 6, y: 0, w: 6, h: 6 } }
-    ]);
-  }
   $("metadataStatus").textContent = "Reading get_excluded_words";
-  try {
-    drawExclusions(await callTool("get_excluded_words", {}));
-    $("metadataStatus").textContent = "";
-    markUpdated($("metadataStatus"));
-  } catch (error) {
-    $("metadataStatus").textContent = "get_excluded_words failed: " + error.message;
-  }
+  try { drawExclusions(await callTool("get_excluded_words", {})); $("metadataStatus").textContent = ""; markUpdated($("metadataStatus")); }
+  catch (error) { $("metadataStatus").textContent = "get_excluded_words failed: " + error.message; }
 }
 
-async function setExclusions(words, excluded) {
-  if (!words.length) { $("metadataStatus").textContent = excluded ? "Choose or type a word to exclude" : "Choose a word to bring back"; return; }
+async function setExclusions(words, excluded, because) {
+  if (!words.length) { $("metadataStatus").textContent = excluded ? "Type a word to exclude." : "Choose a word to bring back."; return; }
   $("metadataStatus").textContent = "Saving";
+  const change = { words: words, excluded: excluded };
+  if (because) change.because = because;
   try {
-    const answer = await callTool("set_excluded_words", { words: words, excluded: excluded });
+    const answer = await callTool("set_excluded_words", change);
     if (answer.saved === false) { $("metadataStatus").textContent = answer.message; return; }
     drawExclusions(answer);
     $("metadataStatus").textContent = answer.message;
     markUpdated($("metadataStatus"));
-  } catch (error) {
-    $("metadataStatus").textContent = "set_excluded_words failed: " + error.message;
-  }
+  } catch (error) { $("metadataStatus").textContent = "set_excluded_words failed: " + error.message; }
 }
 
 
@@ -1998,16 +2042,15 @@ $("configureTabs").querySelectorAll("button").forEach(button => button.onclick =
 $("addInstruction").onclick = () => { const text = $("newInstruction").value.trim(); if (!text) return; $("newInstruction").value = ""; saveInstruction({ text: text }); };
 $("newInstruction").onkeydown = event => { if (event.key === "Enter") $("addInstruction").click(); };
 $("packingSave").onclick = saveEnrichSettings;
-$("exclusionsRefresh").onclick = loadExclusions;
 $("metadataTabs").querySelectorAll("button").forEach(button => button.onclick = () => openMetadataTab(button.dataset.tab));
-$("wordsRefresh").onclick = loadWords;
 $("wordsPrevious").onclick = () => { if (wordsPage > 0) { wordsPage--; loadWords(); } };
 $("wordsNext").onclick = () => { if (wordsPage + 1 < wordsPages) { wordsPage++; loadWords(); } };
 $("wordsSearch").onchange = () => { wordsPage = 0; loadWords(); };
-$("wordsPart").onchange = () => { wordsPage = 0; loadWords(); };
-$("wordsLexicon").onchange = () => { wordsPage = 0; loadWords(); };
-$("locationsRefresh").onclick = loadLocations;
-$("exclusionsAdd").onclick = () => { const word = $("exclusionsWord").value.trim(); $("exclusionsWord").value = ""; setExclusions(word ? [word] : [], true); };
+$("exclusionsAdd").onclick = () => { const word = $("exclusionsWord").value.trim(), reason = $("exclusionsReason").value.trim(); $("exclusionsWord").value = ""; $("exclusionsReason").value = ""; setExclusions(word ? [word] : [], true, reason); };
+$("exclusionsEvery").onclick = async () => {
+  const proposed = exclusionsShown.proposed;
+  for (const reason of [...new Set(proposed.map(word => word.because || ""))]) await setExclusions(proposed.filter(word => (word.because || "") === reason).map(word => word.word), true, reason);
+};
 $("buildLink").onclick = () => { showWhatsNew($("whatsNewList")); $("whatsNewPopover").hidden = false; };
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 $("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));
