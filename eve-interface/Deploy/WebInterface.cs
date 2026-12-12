@@ -623,11 +623,11 @@ let costDashboard = null;
 
 // Spend is a dashboard like every other: the totals, the last five days, cost by resource and the table by vendor, each a widget the owner arranges.
 function addCostWidgets() {
-  costDashboard = addWidgets($("costSpend"), "maas.cost", [
-    { id: "costTotals", title: "Totals", body: "", position: { x: 0, y: 0, w: 12, h: 1 } },
-    { id: "chart", title: "Last 5 Days, As Billed", body: "chart", position: { x: 0, y: 1, w: 8, h: 2 } },
-    { id: "paid", title: "Cost by Resource", body: "chart", position: { x: 8, y: 1, w: 4, h: 2 } },
-    { id: "costTable", title: "Spend by Vendor", body: "fill scroll", position: { x: 0, y: 3, w: 12, h: 3 } }
+  costDashboard = addWidgets($("costSpend"), "maas.cost.fixed", [
+    { id: "costTotals", title: "Totals", body: "", position: { x: 0, y: 0, w: 12, h: 2 }, fixed: true },
+    { id: "chart", title: "Last 5 Days, As Billed", body: "chart", position: { x: 0, y: 2, w: 8, h: 2 } },
+    { id: "paid", title: "Cost by Resource", body: "chart", position: { x: 8, y: 2, w: 4, h: 2 } },
+    { id: "costTable", title: "Spend by Vendor", body: "fill scroll", position: { x: 0, y: 4, w: 12, h: 2 } }
   ]);
   $("costTotals").innerHTML = `<div class="cards" id="cards"></div><div id="perTurn" class="note"></div>`;
   $("costTable").innerHTML = `<table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Last 2d</th><th class="number">Last 7d</th><th class="number">Last 30d</th><th class="number">MTD</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table><ul id="notes"></ul>`;
@@ -776,7 +776,9 @@ function addWidgets(element, key, widgets) {
   widgets.forEach(widget => {
     const position = saved[widget.id] || widget.position;
     // gridstack writes a widget's content as text, so the widget's markup is set on its content element after it is placed.
-    const item = grid.addWidget({ id: widget.id, x: position.x, y: position.y, w: position.w, h: position.h });
+    // A widget of cards or pills is locked to its height, so it never shrinks its contents into a scroll.
+    const fixed = widget.fixed ? { noResize: true, minH: widget.position.h, maxH: widget.position.h } : {};
+    const item = grid.addWidget({ id: widget.id, x: position.x, y: position.y, w: position.w, h: widget.fixed ? widget.position.h : position.h, ...fixed });
     const content = item.querySelector(".grid-stack-item-content");
     content.classList.add("panel", "widget");
     content.innerHTML = `<div class="panel-title"><span>${escapeText(widget.title)}</span><span id="${widget.id}Status"></span></div><div class="${widget.body}" id="${widget.id}"></div>`;
@@ -896,9 +898,9 @@ function locationHtml(location) {
 }
 
 async function loadLocations() {
-  if (!locationsDashboard) locationsDashboard = addWidgets($("locationsDashboard"), "maas.locations.sources", [
-    { id: "locationsLevels", title: "Sources: GeoNames, Names by Level", body: "chart", position: { x: 0, y: 0, w: 12, h: 2 } },
-    { id: "locationsTree", title: "Locations", body: "fill scroll locations", position: { x: 0, y: 2, w: 12, h: 4 } }
+  if (!locationsDashboard) locationsDashboard = addWidgets($("locationsDashboard"), "maas.locations.pills", [
+    { id: "locationsLevels", title: "Sources", body: "pill-area", position: { x: 0, y: 0, w: 12, h: 1 }, fixed: true },
+    { id: "locationsTree", title: "Locations", body: "fill scroll locations", position: { x: 0, y: 1, w: 12, h: 5 } }
   ]);
   $("locationsStatus").textContent = "Reading list_locations";
   try {
@@ -907,8 +909,10 @@ async function loadLocations() {
     $("locationsTree").innerHTML = locations.length ? locations.map(locationHtml).join("") : "GeoNames is not loaded.";
     $("locationsTreeStatus").textContent = locations.length.toLocaleString() + " continents";
     const levels = answer.levels || [];
-    stackedBarChart($("locationsLevels"), ["GeoNames"], levels.map((level, index) => ({ name: level.level, color: PART_COLORS[index % PART_COLORS.length], values: [level.names] })),
-      value => Math.round(value).toLocaleString(), { horizontal: true });
+    // GeoNames as a pill, each level a box inside it with how many names it holds, as the desktop's source box shows it.
+    $("locationsLevels").innerHTML = levels.length
+      ? `<span class="pill">GeoNames ${levels.map(level => `<span class="badge">${escapeText(level.level)} ${level.names.toLocaleString()}</span>`).join(" ")}</span>`
+      : "GeoNames is not loaded.";
     $("locationsStatus").textContent = "";
     markUpdated($("locationsStatus"));
   } catch (error) {
