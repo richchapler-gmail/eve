@@ -103,9 +103,9 @@ public static class WebInterface
   .popover.menu { width: auto; padding: 8px 14px; }
   .popover.menu button.link { color: var(--panel-ink); font-size: 13px; }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
-  .shell { display: grid; grid-template-columns: max-content 1fr; gap: 14px; height: 100%; }
+  .shell { display: grid; grid-template-columns: max-content 1fr; gap: 16px; height: 100%; }
   /* As narrow as its words, so a page has the rest of the width. */
-  nav { white-space: nowrap; padding-left: 12px; }
+  nav { white-space: nowrap; padding: 0 12px; }
   header .left { display: flex; align-items: center; gap: 12px; }
   header .brand { display: flex; flex-direction: column; line-height: 1.15; }
   header .brand .name { display: flex; align-items: baseline; gap: 10px; }
@@ -2313,6 +2313,7 @@ function showQueueFiltered() {
 }
 
 async function loadQueue() {
+  if (!queueOpen && !$("queueNew")) showQueueEmpty();
   $("queueStatus").textContent = "Reading get_queue_items";
   try {
     const answer = await callTool("get_queue_items", {});
