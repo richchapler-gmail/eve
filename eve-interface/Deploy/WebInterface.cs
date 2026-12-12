@@ -126,6 +126,8 @@ public static class WebInterface
   .fill { flex: 1; min-height: 0; }
   .scroll { overflow: auto; }
   /* The page bar: the desktop's light rounded bar of standard buttons, each a glyph and a word, with the page's status at its right. */
+  /* Every dropdown carries its header above it, small, so what it narrows is read before what it is set to. */
+  label.dropdown { display: inline-flex; flex-direction: column; gap: 1px; } label.dropdown > span { font-size: 10px; color: var(--panel-quiet); padding-left: 2px; }
   .toolbar { display: flex; gap: 6px; align-items: center; background: #f1f3f6; border: 1px solid var(--panel-line); border-radius: 8px; padding: 5px 6px; }
   .toolbar .status { margin-left: auto; color: var(--panel-quiet); font-size: 12px; }
   /* The standard button, as the desktop's: small type and a silver outline on white, whatever bar it sits on. */
@@ -502,7 +504,8 @@ public static class WebInterface
       <div class="toolbar">
         <button id="queueAdd" class="quiet"><span class="mdl">&#xE710;</span> Add</button>
         <span class="status" id="queueStatus"></span>
-        <select id="queueSubjectFilter" class="filter" title="Subject"></select>
+        <label class="dropdown"><span>Time</span><select id="queueTimeFilter" class="filter"><option value="">all</option><option value="1">today</option><option value="7">last 7 days</option><option value="30">last 30 days</option></select></label>
+        <label class="dropdown"><span>Subject</span><select id="queueSubjectFilter" class="filter"></select></label>
       </div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
       <div class="updated" data-updated></div>
@@ -558,7 +561,7 @@ public static class WebInterface
         <div class="set-detail fill scroll" id="benchmarkDetail"></div>
       </div>
       <div class="page-part fill" id="benchmarkQuestions" hidden>
-        <div class="toolbar"><button id="questionsRefresh" class="quiet"><span class="mdl">&#xE72C;</span> Refresh</button><select id="questionsFlavor" class="filter"></select>
+        <div class="toolbar"><button id="questionsRefresh" class="quiet"><span class="mdl">&#xE72C;</span> Refresh</button><label class="dropdown"><span>Flavor</span><select id="questionsFlavor" class="filter"></select></label>
           <label class="check at-right" title="Show the questions in play"><input type="checkbox" id="questionsUncontested" checked>Uncontested</label><label class="check" title="Show the contested questions"><input type="checkbox" id="questionsContested" checked>Contested</label>
           <input id="questionsSearch" class="filter" placeholder="Search" style="width:320px"></div>
         <div class="fill scroll"><div class="question-cards" id="questionCards"></div></div>
@@ -636,7 +639,7 @@ public static class WebInterface
         <button id="refresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
         <button id="copy" class="quiet"><span class="glyph">⧉</span>Copy</button>
         <span class="status" id="status"></span>
-        <select id="range" class="filter"><option value="MonthToDate" selected>Month-to-Date (MTD)</option><option value="Last30Days">Last 30 Days</option><option value="Last7Days">Last 7 Days</option><option value="Last2Days">Last 2 Days</option></select>
+        <label class="dropdown"><span>Range</span><select id="range" class="filter"><option value="MonthToDate" selected>Month-to-Date (MTD)</option><option value="Last30Days">Last 30 Days</option><option value="Last7Days">Last 7 Days</option><option value="Last2Days">Last 2 Days</option></select></label>
       </div>
       <div class="grid-stack fill" id="costSpend"></div>
       <div class="page-part fill" id="costPrices" hidden>
@@ -1197,7 +1200,7 @@ const LEXICONS = ["Treebank", "WordNet", "Wiktionary", "Brown"];
 
 // Sources: one widget wherever it is placed, every source a bar, the lexicons' words by part and GeoNames' names by level, stacked on one legend,
 // its filter choosing words, locations or both, set per place and kept in this browser.
-const SOURCE_KINDS = { all: "Every Source", words: "Words", locations: "Locations" };
+const SOURCE_KINDS = { all: "all", words: "Words", locations: "Locations" };
 
 function sourcesWidget(id, kind, extra) {
   return Object.assign({ id: id, title: "Sources", about: "What each source holds: the lexicons' words by part and GeoNames' names by level", body: "chart", position: { x: 0, y: 0, w: 12, h: 6 }, sourcesKind: kind }, extra || {});
@@ -1208,7 +1211,7 @@ async function drawSources(id, fallback, given) {
   let kind = fallback;
   try { kind = localStorage.getItem("maas.sources." + id) || fallback; } catch (error) { kind = fallback; }
   if (status && !status.querySelector("select")) {
-    status.innerHTML = `<select class="sources-filter">${Object.entries(SOURCE_KINDS).map(([value, label]) => `<option value="${value}"${value === kind ? " selected" : ""}>${label}</option>`).join("")}</select>`;
+    status.innerHTML = `<label class="dropdown"><span>Source</span><select class="sources-filter">${Object.entries(SOURCE_KINDS).map(([value, label]) => `<option value="${value}"${value === kind ? " selected" : ""}>${label}</option>`).join("")}</select></label>`;
     status.querySelector("select").onchange = event => { try { localStorage.setItem("maas.sources." + id, event.target.value); } catch (error) { /* kept for this visit */ } drawSources(id, fallback, given); };
   }
   const bars = [];
@@ -2188,7 +2191,7 @@ function queueTree(items) {
 function drawQueueFilter() {
   const subjects = [...new Set(queueAll.map(queueSubjectOf))].sort((a, b) => a === NO_SUBJECT ? 1 : b === NO_SUBJECT ? -1 : a.localeCompare(b));
   const chosen = $("queueSubjectFilter").value;
-  $("queueSubjectFilter").innerHTML = `<option value="">Every Subject</option>` + subjects.map(subject => `<option>${escapeText(subject)}</option>`).join("");
+  $("queueSubjectFilter").innerHTML = `<option value="">all</option>` + subjects.map(subject => `<option>${escapeText(subject)}</option>`).join("");
   $("queueSubjectFilter").value = subjects.includes(chosen) ? chosen : "";
 }
 
@@ -2338,7 +2341,10 @@ function showQueueFiltered() {
   const subject = $("queueSubjectFilter").value;
   // To Do is what is open, Pending what waits, Done what was finished or dropped, newest first, so the emptied queue can be read back.
   const pool = queueState === "done" ? queueDone : queueAll.filter(item => queueState === "pending" ? item.status === "Waiting" : item.status !== "Waiting");
-  queueItems = pool.filter(item => (!subject || queueSubjectOf(item) === subject)
+  // Time narrows to what changed in the last day, week or month, by when each item was last saved.
+  const days = Number($("queueTimeFilter").value || 0);
+  const since = days ? Date.now() - days * 86400000 : 0;
+  queueItems = pool.filter(item => (!subject || queueSubjectOf(item) === subject) && (!since || new Date(item.savedAt).getTime() >= since)
     && (actingEve() ? item.owner === "Eve" : item.owner !== "Eve"));
   drawQueue();
 }
@@ -2575,6 +2581,7 @@ $("buildLink").onclick = () => { showWhatsNew($("whatsNewList")); $("whatsNewPop
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 $("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));
 $("queueSubjectFilter").onchange = showQueueFiltered;
+$("queueTimeFilter").onchange = showQueueFiltered;
 $("queueSplitter").onmousedown = dragQueueSplitter;
 $("queueAdd").onclick = addQueueItem;
 $("copy").onclick = copyCost;

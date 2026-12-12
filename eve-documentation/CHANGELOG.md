@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.1007 · A header on every dropdown, and a Time filter on the Queue
+
+At the owner's words, "each dropdown should have a header... 'Every Subject' should be header Subject and first option 'all'" and "let's put a filter for time on the queue". The web page's toolbar dropdowns now carry a small header above them: Subject and Time on the Queue, Flavor on Benchmarks' Questions, Range on Cost, and Source on the Sources widget. A dropdown that can show everything starts with "all". The Queue's Time filter narrows to items changed today, in the last 7 days or in the last 30 days. Not run here; the page's script passes a syntax check; tests unchanged at 3,136.
+Substrate: Azure unchanged, Data Explorer unchanged, code about 10 lines more, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.1002 · Queue subjects as resources are named, items dropped into a parent, side-bar children moved
 
 From the owner's review: "two words is nice guidance, but i don't want to be constrained... i'd rather have all lowercase and the way you did resources... e.g. gwu-doctorate". set_queue_item now stores a subject lowercase and hyphenated, any number of words, and no longer refuses one that is not two words; get_queue_items reads an older "Web Interface" as web-interface and filters the same way, so old and new rows share a box. On the web Queue the subject boxes lose their counts; an item dropped on the left of another goes before it, dropped on its right end becomes its last child, and dropped on a subject's heading moves to that subject; either way it takes the target's subject. A page's children in the side bar now drag by their own grip, shown on hover, and keep their order. Tests 3,132 to 3,136: one row of set_queue_item's theory now saves a one-word subject, one row tests a blank subject, and a new theory of four rows covers how a subject is written.
