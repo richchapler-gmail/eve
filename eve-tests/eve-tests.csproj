@@ -582,6 +582,7 @@
     <Compile Include="..\eve-interface\Data\OperationalAnswer.cs" Link="Graph\OperationalAnswer.cs" />
     <Compile Include="..\eve-interface\Data\TranscriptTurnView.cs" Link="Graph\TranscriptTurnView.cs" />
     <Compile Include="..\eve-interface\Data\GraphDrawing.cs" Link="Graph\GraphDrawing.cs" />
+    <Compile Include="..\eve-interface\Data\LogsPage.cs" Link="Graph\LogsPage.cs" />
     <Compile Include="..\eve-interface\Data\EmbeddingSize.cs" Link="Graph\EmbeddingSize.cs" />
     <Compile Include="..\eve-interface\Data\RowPaging.cs" Link="Graph\RowPaging.cs" />
 

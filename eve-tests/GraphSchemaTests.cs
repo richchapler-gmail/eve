@@ -648,6 +648,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(System.Text.RegularExpressions.Regex.Unescape(expected) == GraphDrawing.SearchLine(reach, "dog", hops), equivalenceClass);
     }
 
+    // get_logs draws Logs as the desktop did: consecutive repeats of one sentence collapse into one row with their count and window, a different
+    // level or a detail row never collapses, and a run's rows on one instant keep the order it did them.
+    [Theory]
+    [InlineData("tick,tick,tick", "INFO,INFO,INFO", "", 1, 3, "three repeats of one sentence")]
+    [InlineData("tick,tick", "INFO,ERROR", "", 2, 1, "the same sentence at another level")]
+    [InlineData("tick,tick", "INFO,INFO", "run|1", 2, 1, "a detail row")]
+    public void GetLogsCollapsesRepeatsAsTheDesktopDid(string messages, string levels, string detailId, int rows, int firstCount, string equivalenceClass)
+    {
+        var said = messages.Split(',');
+        var at = levels.Split(',');
+        var read = said.Select((message, index) => System.Text.Json.Nodes.JsonNode.Parse($$"""
+            {"Timestamp":"2026-12-12T10:00:0{{9 - index}}Z","Type":"enrich","Source":"app","Level":"{{at[index]}}","Message":"{{message}}","LogId":"{{(index == 1 ? detailId : "")}}","Activity":"","Detail":""}
+            """)!.AsObject()).ToArray();
+
+        var page = LogsPage.Answer(read)["rows"]!.AsArray();
+
+        Assert.True(rows == page.Count, equivalenceClass);
+        Assert.Equal(firstCount, page[0]!["count"]!.GetValue<int>());
+    }
+
     // get_words reads its arguments into the Words query: a part it does not offer is dropped rather than written into the query, an unknown
     // sort falls back to Word, the page is never below the first, and a verb alone counts edges.
     [Theory]
