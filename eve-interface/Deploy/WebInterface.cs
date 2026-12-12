@@ -222,6 +222,8 @@ public static class WebInterface
 <div id="queueDialogBack" class="dialog-back" hidden><div class="dialog" role="dialog" aria-label="Queue item">
   <div class="panel-title" id="queueDialogTitle">Item</div>
   <label>Title<input id="queueTitle"></label>
+  <label>Subject<input id="queueSubject" placeholder="Two words, such as Web Interface"></label>
+  <label>Owner<select id="queueOwner"><option>Eve</option><option>Owner</option></select></label>
   <label>Description<textarea id="queueDescription"></textarea></label>
   <label>Status<select id="queueStatusPick"><option>Open</option><option>Waiting</option><option>Done</option><option>Dropped</option></select></label>
   <label>Waiting On<input id="queueWaitingOn" placeholder="Why it waits and on whom"></label>
@@ -244,7 +246,7 @@ public static class WebInterface
       <div class="toolbar">
         <button id="queueAdd" class="quiet"><span class="glyph">＋</span>Add</button>
         <span class="status" id="queueStatus"></span>
-        <select id="queueName" class="filter"><option value="maas" selected>MaaS</option><option value="eve">eve</option><option value="owner">Owner</option></select>
+        <select id="queueName" class="filter"><option value="" selected>Eve and Owner</option><option value="Eve">Eve</option><option value="Owner">Owner</option></select>
       </div>
       <div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div>
       <div class="updated" data-updated></div>
@@ -1400,15 +1402,16 @@ async function loadDashboard() {
   }
 }
 
-// The Queue: each item of the chosen queue and tab, most important first, through get_queue_items; an item expands when pressed to show and
-// edit its description, and dragged onto another it takes that one's position and parent, each change a new row so its history is kept;
-// an item sits under its parent, indented, so a parent's children read as its own list.
-const QUEUE_TABS = ["Backlog", "Evaluations", "Inbox"];
-let queueTab = "Backlog", queueItems = [], queueOpen = null;
+// The Queue: each open item of the chosen owner, a tab per subject, most important first, through get_queue_items; an item opens in a dialog
+// when pressed, and dragged onto another takes that one's position and parent, each change a new row; a child sits under its parent, indented.
+const ALL_SUBJECTS = "All";
+let queueTab = ALL_SUBJECTS, queueAll = [], queueItems = [], queueOpen = null;
 
 function drawQueueTabs() {
-  $("queueTabs").innerHTML = QUEUE_TABS.map(tab => `<button class="${tab === queueTab ? "current" : ""}" data-tab="${tab}">${tab}</button>`).join("");
-  $("queueTabs").querySelectorAll("button").forEach(button => button.onclick = () => { queueTab = button.dataset.tab; queueOpen = null; loadQueue(); });
+  const subjects = [ALL_SUBJECTS, ...[...new Set(queueAll.map(item => item.subject || "No Subject"))].sort()];
+  if (!subjects.includes(queueTab)) queueTab = ALL_SUBJECTS;
+  $("queueTabs").innerHTML = subjects.map(tab => `<button class="${tab === queueTab ? "current" : ""}" data-tab="${escapeText(tab)}">${escapeText(tab)}</button>`).join("");
+  $("queueTabs").querySelectorAll("button").forEach(button => button.onclick = () => { queueTab = button.dataset.tab; queueOpen = null; showQueueTab(); });
 }
 
 // Where an item is drawn: under the first open item it waits on, else under its parent, else at the top.
@@ -1437,6 +1440,8 @@ function drawQueue() {
   $("queueRows").innerHTML = tree.map(({ item, depth }) => {
     const pending = (item.waitsOn || []).some(id => ids.has(id));
     const badges = [
+      queueTab === ALL_SUBJECTS ? badge(item.subject || "No Subject", "", "Subject") : "",
+      $("queueName").value === "" ? badge(item.owner, "", "Owner") : "",
       item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "",
       pending ? badge("Pending Dependency", "", "") : "",
       item.savedAt ? badge(new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""
@@ -1461,6 +1466,8 @@ function openQueueDialog(itemId) {
   queueOpen = itemId;
   $("queueDialogTitle").textContent = item.title;
   $("queueTitle").value = item.title || "";
+  $("queueSubject").value = item.subject || "";
+  $("queueOwner").value = item.owner || "Eve";
   $("queueDescription").value = item.description || "";
   $("queueStatusPick").value = item.status || "Open";
   $("queueWaitingOn").value = item.waitingOn || "";
@@ -1498,13 +1505,18 @@ async function saveQueueItem(change) {
   }
 }
 
-async function loadQueue() {
+function showQueueTab() {
   drawQueueTabs();
+  queueItems = queueTab === ALL_SUBJECTS ? queueAll : queueAll.filter(item => (item.subject || "No Subject") === queueTab);
+  drawQueue();
+}
+
+async function loadQueue() {
   $("queueStatus").textContent = "Reading get_queue_items";
   try {
-    const answer = await callTool("get_queue_items", { queue: $("queueName").value, tab: queueTab });
-    queueItems = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
-    drawQueue();
+    const answer = await callTool("get_queue_items", $("queueName").value ? { owner: $("queueName").value } : {});
+    queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
+    showQueueTab();
     $("queueStatus").textContent = ""; markUpdated($("queueStatus"));
   } catch (error) {
     $("queueStatus").textContent = "get_queue_items failed: " + error.message;
@@ -1515,7 +1527,9 @@ async function addQueueItem() {
   const title = prompt("What is the item?");
   if (!title || !title.trim()) return;
   const last = queueItems.reduce((highest, item) => Math.max(highest, item.priority), 0);
-  await saveQueueItem({ title: title.trim(), queue: $("queueName").value, tab: queueTab, priority: last + 1 });
+  const subject = queueTab !== ALL_SUBJECTS && queueTab !== "No Subject" ? queueTab : prompt("Its subject, in two words?");
+  if (!subject || !subject.trim()) return;
+  await saveQueueItem({ title: title.trim(), subject: subject.trim(), owner: $("queueName").value || "Eve", priority: last + 1 });
 }
 
 function drawNav(current) {
@@ -1549,7 +1563,7 @@ $("signOut").onclick = signOut;
 $("queueCancel").onclick = closeQueueDialog;
 $("queueDialogBack").onclick = event => { if (event.target === $("queueDialogBack")) closeQueueDialog(); };
 $("queueSave").onclick = () => {
-  const change = { itemId: queueOpen, title: $("queueTitle").value.trim(), description: $("queueDescription").value, status: $("queueStatusPick").value, waitingOn: $("queueWaitingOn").value };
+  const change = { itemId: queueOpen, title: $("queueTitle").value.trim(), subject: $("queueSubject").value.trim(), owner: $("queueOwner").value, description: $("queueDescription").value, status: $("queueStatusPick").value, waitingOn: $("queueWaitingOn").value };
   closeQueueDialog();
   saveQueueItem(change);
 };
