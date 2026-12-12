@@ -7,7 +7,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// list_benchmarks', get_questions' and get_question_sets' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the
+// list_benchmarks', get_questions', get_question_sets', set_contest's and add_question_set_version's HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the
 // benchmark tools are.
 public sealed class BenchmarkFunctions
 {
@@ -39,4 +39,16 @@ public sealed class BenchmarkFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + BenchmarkAnswer.GetQuestionSetsFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, BenchmarkAnswer.GetQuestionSetsFunctionName, _benchmarks.GetQuestionSetsAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(BenchmarkAnswer.SetContestFunctionName)]
+    public Task<IActionResult> SetContestAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + BenchmarkAnswer.SetContestFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, BenchmarkAnswer.SetContestFunctionName, _benchmarks.SetContestAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(BenchmarkAnswer.AddQuestionSetVersionFunctionName)]
+    public Task<IActionResult> AddQuestionSetVersionAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + BenchmarkAnswer.AddQuestionSetVersionFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, BenchmarkAnswer.AddQuestionSetVersionFunctionName, _benchmarks.AddQuestionSetVersionAsync, context.CancellationToken, adminOnly: true);
 }
