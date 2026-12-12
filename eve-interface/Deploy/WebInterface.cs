@@ -261,6 +261,8 @@ public static class WebInterface
   .header-filter .hf-value { font-weight: 400; color: var(--panel-quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hf-pop { position: fixed; z-index: 70; background: #fff; border: 1px solid #c3c9d1; border-radius: 6px; padding: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, .15); }
   .hf-pop input, .hf-pop select { font-size: 12px; padding: 3px 6px; width: 260px; }
+  .hf-pop .hf-list { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+  .hf-pop .hf-list label { display: flex; gap: 6px; align-items: center; } .hf-pop .hf-list input { width: auto; }
   .data-table .dim { color: #555; }
   .data-table .mono { font-family: Consolas, monospace; }
   /* A list beside the one row it opens, read as the tool writes it. */
@@ -308,6 +310,13 @@ public static class WebInterface
   .excluded .exclusion-pill { background: #b42318; border: 1px solid #912018; color: #fff; }
   .proposed .exclusion-pill { background: #fff; border: 1px solid #bfd8ee; color: #0f4c93; }
   .exclusion-area .empty { font-size: 12px; color: #6b7280; }
+  /* Logs as the desktop drew it: the table filtered from its headings, a run's detail rows indented, and the pressed row whole in the panel under it. */
+  .log-detail { background: #f8fafc; border: 1px solid #d0d0d0; border-radius: 4px; max-height: 320px; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .log-detail-head { display: flex; gap: 8px; align-items: flex-start; }
+  .log-detail-head span { flex: 1; font-size: 14px; font-weight: 600; color: #111827; user-select: text; white-space: pre-wrap; }
+  .log-detail-facts { font-size: 12px; color: #6b7280; user-select: text; }
+  .log-detail-text { font-size: 12px; font-family: Consolas, monospace; color: #111827; white-space: pre-wrap; user-select: text; }
+  .data-table .level-ERROR { color: #b42318; font-weight: 600; } .data-table .level-WARN { color: #8a5a00; }
   /* Configure as the desktop drew it: Packing's blue box of six callouts, and Instructions' add box over a card per instruction. */
   .lead { font-size: 12px; color: #000; opacity: .75; }
   .blue-box { background: #1f4466; border-radius: 6px; padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
@@ -520,11 +529,14 @@ public static class WebInterface
     </section>
     <section id="page-logs" class="page" hidden>
       <div class="toolbar">
-        <button id="logsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
-        <span class="status" id="logsStatus"></span>
-        <select id="logsMinutes" class="filter"><option value="60">Last Hour</option><option value="1440" selected>Last Day</option><option value="10080">Last 7 Days</option></select>
+        <button id="logsCopy" class="quiet"><span class="mdl">&#xE8C8;</span> Copy</button>
+        <button id="logsCopyErrors" class="quiet" title="Copy every error in the range, with the Type and search on screen"><span class="mdl">&#xE8C8;</span> Copy Errors</button>
+        <button id="logsRefresh" class="quiet"><span class="mdl">&#xE72C;</span> Refresh</button>
       </div>
-      <div class="grid-stack fill" id="logsDashboard"></div>
+      <div class="panel fill" id="logsTable"></div>
+      <div class="table-footer"><span class="status" id="logsStatus"></span><label class="switch"><input type="checkbox" id="logsAuto" checked>Auto Refresh</label><button id="logsNewer" class="quiet">‹ Newer</button><button id="logsOlder" class="quiet">Older ›</button></div>
+      <div class="log-detail"><div class="log-detail-head"><span id="logDetailHeading">Press a row to read it whole here.</span><button class="std small" id="logDetailCopy" disabled title="Copy everything shown here"><span class="mdl">&#xE8C8;</span></button><button class="std small" id="logDetailClose" disabled title="Clear the detail"><span class="mdl">&#xE711;</span></button></div>
+        <div class="log-detail-facts" id="logDetailFacts"></div><div class="log-detail-text" id="logDetailText"></div></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-cost" class="page" hidden>
@@ -1050,16 +1062,6 @@ function addWidgets(element, key, widgets) {
     widgets.forEach(widget => { const body = $(widget.id); if (body && body.chart) body.chart.resize(); });
   });
   return grid;
-}
-
-// Logs: a dashboard of its rows, how many of each type at each level, and the rows themselves in the standard table, read through read_logs.
-let logsDashboard = null;
-const LEVEL_COLORS = { ERROR: "#E15759", WARN: "#EDA100", INFO: "#2A78D6" };
-
-// read_logs answers lines of text, each its time, type, level, source and message set apart by a middle dot.
-function parseLogs(text) {
-  return String(text).split("\n").map(line => line.split(" · ")).filter(parts => parts.length >= 5 && /^\d{4}-/.test(parts[0]))
-    .map(parts => ({ time: parts[0], type: parts[1], level: parts[2], source: parts[3], message: parts.slice(4).join(" · ") }));
 }
 
 // Metadata as the desktop drew it. Words: the Sources chart over the words, a page of fifty from get_words with its columns as the desktop's, the
@@ -1713,13 +1715,21 @@ function openHeaderFilter(anchor, spec, redraw) {
   pop.className = "hf-pop";
   const place = anchor.getBoundingClientRect();
   pop.style.left = place.left + "px"; pop.style.top = place.bottom + 4 + "px";
-  pop.innerHTML = spec.choices ? `<select>${spec.choices.map(choice => `<option${choice === (spec.value() || spec.choices[0]) ? " selected" : ""}>${escapeText(choice)}</option>`).join("")}</select>`
-    : `<input placeholder="Search" value="${escapeText(spec.value())}">`;
-  const field = pop.firstChild;
-  const apply = () => { spec.apply(field.value.trim()); pop.remove(); redraw(); };
-  if (spec.choices) field.onchange = apply; else field.onkeydown = event => { if (event.key === "Enter") apply(); if (event.key === "Escape") pop.remove(); };
-  document.body.appendChild(pop);
-  field.focus();
+  if (spec.multi) {
+    // Several at once, a check box a value; none checked, or all, is every row.
+    const chosen = new Set(spec.chosen());
+    pop.innerHTML = `<div class="hf-list">${spec.multi().map(choice => `<label><input type="checkbox" value="${escapeText(choice)}"${chosen.has(choice) ? " checked" : ""}>${escapeText(choice)}</label>`).join("")}</div>`;
+    pop.querySelectorAll("input").forEach(box => box.onchange = () => { if (box.checked) chosen.add(box.value); else chosen.delete(box.value); spec.apply([...chosen]); redraw(); });
+    document.body.appendChild(pop);
+  } else {
+    pop.innerHTML = spec.choices ? `<select>${spec.choices.map(choice => `<option${choice === (spec.value() || spec.choices[0]) ? " selected" : ""}>${escapeText(choice)}</option>`).join("")}</select>`
+      : `<input placeholder="Search" value="${escapeText(spec.value())}">`;
+    const field = pop.firstChild;
+    const apply = () => { spec.apply(field.value.trim()); pop.remove(); redraw(); };
+    if (spec.choices) field.onchange = apply; else field.onkeydown = event => { if (event.key === "Enter") apply(); if (event.key === "Escape") pop.remove(); };
+    document.body.appendChild(pop);
+    field.focus();
+  }
   setTimeout(() => document.addEventListener("click", function close(event) { if (!pop.contains(event.target)) { pop.remove(); document.removeEventListener("click", close); } }), 0);
 }
 
@@ -1797,30 +1807,66 @@ async function checkCache() {
   finally { $("cacheCheck").disabled = false; }
 }
 
-async function loadLogs() {
-  if (!logsDashboard) logsDashboard = addWidgets($("logsDashboard"), "maas.logs", [
-    { id: "logsByType", title: "Rows by Type and Level", body: "chart", position: { x: 0, y: 0, w: 12, h: 2 } },
-    { id: "logsTable", title: "Rows", body: "fill", position: { x: 0, y: 2, w: 12, h: 4 } }
-  ]);
-  $("logsStatus").textContent = "Reading read_logs";
+// Logs as the desktop drew it, through get_logs: a page of rows newest first, repeats collapsed with their count and window, the Time heading
+// choosing the range, Type and Level each choosing several, Message searching; a row pressed is read whole in the panel under the table; Newer
+// and Older page by the oldest row read, and the newest page refreshes itself.
+let logsRange = "Last Hour", logsTypes = [], logsLevels = [], logsSearch = "", logsCursors = [], logsOldest = null, logsMore = false, logsChoices = { types: [], levels: [] }, logsTimer = null, logsRows = [];
+
+const logClock = iso => { const at = new Date(iso), two = n => String(n).padStart(2, "0"); return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`; };
+const logWhen = row => row.count > 1 ? (logClock(row.from).slice(0, 10) === logClock(row.to).slice(0, 10) ? `${logClock(row.from)}–${logClock(row.to).slice(11)}` : `${logClock(row.from)} to ${logClock(row.to)}`) : logClock(row.to);
+const logMessage = row => (row.isDetail ? "    " : "") + row.message + (row.count > 1 ? `   [x${row.count}]` : "");
+const logLine = row => [logWhen(row), row.type, row.source, row.level, logMessage(row)].join("\t") + (row.detail ? "\n" + row.detail : "");
+
+function logArgs(extra) {
+  return Object.assign({ range: logsRange, types: logsTypes.join(","), levels: logsLevels.join(","), search: logsSearch, offsetMinutes: -new Date().getTimezoneOffset() }, extra || {});
+}
+
+function showLogDetail(row) {
+  $("logDetailHeading").textContent = row ? logMessage(row).trim() : "Press a row to read it whole here.";
+  $("logDetailFacts").textContent = row ? [logWhen(row), row.type, row.source && "from " + row.source, row.level, row.activity, row.outcome, row.logId].filter(Boolean).join(" · ") : "";
+  $("logDetailText").textContent = row ? row.detail : "";
+  $("logDetailCopy").disabled = $("logDetailClose").disabled = !row;
+  $("logDetailCopy").onclick = () => row && navigator.clipboard.writeText([logMessage(row).trim(), $("logDetailFacts").textContent, row.detail].filter(Boolean).join("\n"));
+}
+
+async function loadLogs(quiet) {
+  if (!quiet) $("logsStatus").textContent = "Reading get_logs";
   try {
-    const answer = await callToolText("read_logs", { minutes: Number($("logsMinutes").value), limit: 1000 });
-    const rows = parseLogs(answer);
-    const types = [...new Set(rows.map(row => row.type))].sort();
-    stackedBarChart($("logsByType"), types, Object.keys(LEVEL_COLORS).map(level => ({ name: level, color: LEVEL_COLORS[level],
-      values: types.map(type => rows.filter(row => row.type === type && row.level === level).length) })), value => String(Math.round(value)));
-    dataTable($("logsTable"), [
-      { field: "time", headerName: "Time", maxWidth: 200, sort: "desc", valueFormatter: cell => new Date(cell.value).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }) },
-      { field: "type", headerName: "Type", maxWidth: 140 },
-      { field: "level", headerName: "Level", maxWidth: 100 },
-      { field: "source", headerName: "Source", maxWidth: 170 },
-      { field: "message", headerName: "Message", flex: 4 }
-    ], rows);
-    $("logsStatus").textContent = "";
+    const answer = await callTool("get_logs", logArgs(logsCursors.length ? { before: logsCursors[logsCursors.length - 1] } : {}));
+    logsRows = answer.rows || [];
+    logsOldest = answer.oldest; logsMore = !!answer.more;
+    logsChoices = { types: answer.types || [], levels: answer.levels || [] };
+    const table = $("logsTable");
+    if (table.table) { table.table.destroy(); table.table = null; table.innerHTML = ""; }
+    dataTable(table, [
+      { field: "to", width: 160, flex: 0, cellClass: "dim", wrapText: true, autoHeight: true, valueGetter: params => logWhen(params.data),
+        headerComponent: headerFilter({ title: "Time", always: true, choices: answer.ranges || ["Last Hour", "Today", "Everything"], value: () => logsRange, apply: value => { logsRange = value; logsCursors = []; loadLogs(); } }) },
+      { field: "type", width: 80, flex: 0, cellClass: "dim", headerComponent: headerFilter({ title: "Type", multi: () => logsChoices.types, value: () => logsTypes.join(", "), chosen: () => logsTypes, apply: value => { logsTypes = value; logsCursors = []; loadLogs(); } }) },
+      { field: "source", headerName: "From", width: 60, flex: 0, cellClass: "dim", tooltipField: "source" },
+      { field: "level", width: 70, flex: 0, cellClassRules: { "level-ERROR": params => params.value === "ERROR", "level-WARN": params => params.value === "WARN" },
+        headerComponent: headerFilter({ title: "Level", multi: () => logsChoices.levels, value: () => logsLevels.join(", "), chosen: () => logsLevels, apply: value => { logsLevels = value; logsCursors = []; loadLogs(); } }) },
+      { field: "message", flex: 4, valueGetter: params => logMessage(params.data), tooltipValueGetter: params => params.data.message,
+        headerComponent: headerFilter({ title: "Message", value: () => logsSearch, apply: value => { logsSearch = value; logsCursors = []; loadLogs(); } }) }
+    ], logsRows, { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true }, rowSelection: { mode: "singleRow", checkboxes: false, enableClickSelection: true },
+      onRowClicked: event => showLogDetail(event.data) });
+    $("logsStatus").textContent = [logsRows.length ? `Rows ${logsRows.length.toLocaleString()}` : "No rows", logsRange,
+      logsSearch ? `Search: ${logsSearch}` : "", `Last updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}`].filter(Boolean).join(" | ");
+    $("logsNewer").disabled = !logsCursors.length; $("logsOlder").disabled = !logsMore;
     markUpdated($("logsStatus"));
-  } catch (error) {
-    $("logsStatus").textContent = "read_logs failed: " + error.message;
-  }
+  } catch (error) { $("logsStatus").textContent = "get_logs failed: " + error.message; }
+  // The newest page reads itself again every 20 seconds while Logs is open, since the table writes on its own clock.
+  clearTimeout(logsTimer);
+  logsTimer = setTimeout(() => { if ($("logsAuto").checked && !logsCursors.length && !$("page-logs").hidden) loadLogs(true); }, 20000);
+}
+
+async function copyLogs(errorsOnly) {
+  const button = errorsOnly ? $("logsCopyErrors") : $("logsCopy");
+  try {
+    const rows = errorsOnly ? ((await callTool("get_logs", logArgs({ levels: "ERROR" }))).rows || []) : logsRows;
+    await navigator.clipboard.writeText([...rows].reverse().map(logLine).join("\n"));
+    button.title = `Copied ${rows.length.toLocaleString()} rows`;
+    $("logsStatus").textContent = `Copied ${rows.length.toLocaleString()} rows`;
+  } catch (error) { $("logsStatus").textContent = "Copy failed: " + error.message; }
 }
 
 async function loadDashboard() {
@@ -2006,8 +2052,13 @@ $("queueSave").onclick = () => {
 };
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
-$("logsMinutes").onchange = loadLogs;
-$("logsRefresh").onclick = loadLogs;
+$("logsRefresh").onclick = () => loadLogs();
+$("logsCopy").onclick = () => copyLogs(false);
+$("logsCopyErrors").onclick = () => copyLogs(true);
+$("logsNewer").onclick = () => { if (logsCursors.length) { logsCursors.pop(); loadLogs(); } };
+$("logsOlder").onclick = () => { if (logsMore && logsOldest) { logsCursors.push(logsOldest); loadLogs(); } };
+$("logsAuto").onchange = () => { if ($("logsAuto").checked) loadLogs(); };
+$("logDetailClose").onclick = () => showLogDetail(null);
 $("operationalTabs").querySelectorAll("button").forEach(button => button.onclick = () => openOperationalTab(button.dataset.tab));
 $("turnRefresh").onclick = () => loadTurn();
 $("turnNewer").onclick = () => { if (turnPage > 0) { turnPage--; loadTurn(); } };

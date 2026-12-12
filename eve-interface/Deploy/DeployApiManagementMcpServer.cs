@@ -65,7 +65,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // desktop drew them, and the chunk fold run now.
     public static IReadOnlyList<string> OperationalToolNames { get; } = [maas.Data.OperationalAnswer.GetTranscriptsFunctionName, maas.Data.OperationalAnswer.GetChunksFunctionName,
         maas.Data.OperationalAnswer.GetCacheFunctionName, maas.Data.OperationalAnswer.GetGraphFunctionName, maas.Data.TranscriptTurnView.FunctionName,
-        maas.Data.GraphDrawing.GetDrawingFunctionName, maas.Data.GraphDrawing.GetSelectionFunctionName, maas.Data.OperationalAnswer.StartChunkFoldFunctionName];
+        maas.Data.GraphDrawing.GetDrawingFunctionName, maas.Data.GraphDrawing.GetSelectionFunctionName, maas.Data.OperationalAnswer.StartChunkFoldFunctionName,
+        maas.Data.LogsPage.FunctionName];
 
     public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. JournalToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames];
 

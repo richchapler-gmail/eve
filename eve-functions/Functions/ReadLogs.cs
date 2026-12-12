@@ -52,6 +52,13 @@ public sealed class ReadLogs
         return JsonValue.Create(Text(rows, Named(body["search"]), body["detail"] is JsonValue asked && asked.TryGetValue(out bool withDetail) && withDetail));
     }
 
+    // MCP tool: get_logs, a page of Logs as the Logs page draws it, repeats collapsed and each row's detail formatted; an admin's alone.
+    public async Task<JsonNode?> GetAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return LogsPage.Answer(await _queryRows(LogsPage.Query(body, _now()), cancellationToken).ConfigureAwait(false));
+    }
+
     // One line a row, newest first: when, Type, Level, From and the message, with its detail beneath when asked; a search keeps the rows holding it.
     public static string Text(IReadOnlyList<JsonObject> rows, string? search, bool detail)
     {

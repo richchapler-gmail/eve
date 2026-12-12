@@ -105,7 +105,8 @@
     "getTranscriptTurnName": "get_transcript_turn",
     "getGraphDrawingName": "get_graph_drawing",
     "getGraphSelectionName": "get_graph_selection",
-    "startChunkFoldName": "start_chunk_fold"
+    "startChunkFoldName": "start_chunk_fold",
+    "getLogsName": "get_logs"
   },
   "resources": [
     {
@@ -2500,6 +2501,40 @@
               "StartChunkFoldRequest": {
                 "type": "object",
                 "properties": {}
+              },
+              "GetLogsRequest": {
+                "type": "object",
+                "properties": {
+                  "range": {
+                    "type": "string",
+                    "enum": [
+                      "Last Hour",
+                      "Today",
+                      "Everything"
+                    ],
+                    "description": "How far back to read; Last Hour when left out."
+                  },
+                  "types": {
+                    "type": "string",
+                    "description": "The Types to keep, joined by commas; every Type when left out."
+                  },
+                  "levels": {
+                    "type": "string",
+                    "description": "The Levels to keep, joined by commas; every Level when left out."
+                  },
+                  "search": {
+                    "type": "string",
+                    "description": "Only rows whose message or detail holds this."
+                  },
+                  "before": {
+                    "type": "string",
+                    "description": "Read rows older than this instant, the oldest a page read, to page on."
+                  },
+                  "offsetMinutes": {
+                    "type": "integer",
+                    "description": "The reader's offset from UTC in minutes, so Today starts at their midnight."
+                  }
+                }
               }
             }
           }
@@ -2747,6 +2782,36 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/operations",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('restApiName'), variables('getLogsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/schemas', parameters('serviceName'), variables('restApiName'), variables('operationalSchemaName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('startChunkFoldName'))]"
+      ],
+      "properties": {
+        "displayName": "get_logs",
+        "description": "A page of Logs as the Logs page draws it.",
+        "method": "POST",
+        "urlTemplate": "/get_logs/invoke",
+        "request": {
+          "representations": [
+            {
+              "contentType": "application/json",
+              "schemaId": "[variables('operationalSchemaName')]",
+              "typeName": "GetLogsRequest"
+            }
+          ]
+        },
+        "responses": [
+          {
+            "statusCode": 200,
+            "description": "The invoke envelope; output is the answer as JSON."
+          }
+        ]
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/tools",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getTranscriptsName'))]",
@@ -2859,6 +2924,20 @@
       }
     },
     {
+      "type": "Microsoft.ApiManagement/service/apis/tools",
+      "apiVersion": "2025-09-01-preview",
+      "name": "[format('{0}/{1}/{2}', parameters('serviceName'), variables('mcpServerName'), variables('getLogsName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('startChunkFoldName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getLogsName'))]"
+      ],
+      "properties": {
+        "displayName": "get_logs",
+        "description": "A page of two hundred Logs rows as the Logs page draws them, newest first, consecutive repeats collapsed with their count and window, each row's detail formatted, narrowed by range, Types, Levels and a search. Only an admin may call it. Call it when a page draws Logs.",
+        "operationId": "[resourceId('Microsoft.ApiManagement/service/apis/operations', parameters('serviceName'), variables('restApiName'), variables('getLogsName'))]"
+      }
+    },
+    {
       "type": "Microsoft.ApiManagement/service/apis/policies",
       "apiVersion": "2025-09-01-preview",
       "name": "[format('{0}/{1}/policy', parameters('serviceName'), variables('mcpServerName'))]",
@@ -2898,7 +2977,8 @@
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getTranscriptTurnName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getGraphDrawingName'))]",
         "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getGraphSelectionName'))]",
-        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('startChunkFoldName'))]"
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('startChunkFoldName'))]",
+        "[resourceId('Microsoft.ApiManagement/service/apis/tools', parameters('serviceName'), variables('mcpServerName'), variables('getLogsName'))]"
       ],
       "properties": {
         "format": "rawxml",

@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace maas.Functions;
 
-// read_logs' HTTP entry point, on the route Eve MCP's tool calls; anonymous at the host because Easy Auth validates the token and CheckCaller refuses the rest.
+// read_logs' and get_logs' HTTP entry points, on the route Eve MCP's tool calls; anonymous at the host because Easy Auth validates the token and CheckCaller refuses the rest.
 public sealed class ReadLogsFunctions
 {
     private readonly ReadLogs _readLogs;
@@ -28,4 +28,10 @@ public sealed class ReadLogsFunctions
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, LogQuery.ReadLogsFunctionName,
             (body, token) => _readLogs.ReadAsync(body, token),
             context.CancellationToken);
+
+    [Function(LogsPage.FunctionName)]
+    public Task<IActionResult> GetLogsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + LogsPage.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, LogsPage.FunctionName, _readLogs.GetAsync, context.CancellationToken, adminOnly: true);
 }
