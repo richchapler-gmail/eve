@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-11 · Build 1.2026.1211.1803 · Queue page: boxes inside the pills, and a dialog to edit an item
+
+At the owner's word, "use the little boxes inside of the pills like we did for nouns" and "put text boxes and buttons that can be read". On the web interface's Queue page, an item's state shows as small boxes inside its pill. Its status shows when not Open, with what it waits on in the box's hover. Pending Dependency shows when it waits on an open item. The day it last changed shows, with the time in the hover. A pill that waits on another is greyed and sits under the item it waits on. Pressing a pill opens a dialog with Title, Description, Status and Waiting On, and readable Save and Cancel buttons. This replaces the text area that opened inside the list, whose Save button was white on white. Comments with who and when, and assigning one, need columns the table does not have yet, and stay queued. Not run here; tests unchanged at 3,106.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-11 · Build 1.2026.1211.1757 · Web side bar and Queue: a child is smaller than its parent
 
 At the owner's word on the web interface, "child navigation items should be a smaller font than their parent". In the side bar, a group such as PREPARE or MANAGE, and the Dashboard beside them, is 13 and bold, and each page under it, such as Metadata or Cost, is 12. On the Queue page, a parent item's pill is 13 and bold and a child's is 11. Not run here; tests unchanged at 3,106.
