@@ -96,7 +96,8 @@ public static class WebInterface
   .corner { display: flex; align-items: center; gap: 14px; font-size: 11px; color: var(--ink-quiet); }
   .corner .who { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
   .corner button.person { font-size: 12px; color: #fff; }
-  .corner #acting { font-size: 10px; }
+  .corner #acting { font-size: 10px; color: var(--ink-quiet); }
+  .corner #acting:hover { color: #fff; }
   .corner button.cog { font-size: 16px; color: #fff; padding: 4px; border-radius: 4px; }
   .corner button.cog:hover, .corner button.cog.current { background: rgba(255, 255, 255, .12); }
   .popover.menu { width: auto; padding: 8px 14px; }
@@ -104,7 +105,7 @@ public static class WebInterface
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
   .shell { display: grid; grid-template-columns: max-content 1fr; gap: 14px; height: 100%; }
   /* As narrow as its words, so a page has the rest of the width. */
-  nav { white-space: nowrap; }
+  nav { white-space: nowrap; padding-left: 12px; }
   header .left { display: flex; align-items: center; gap: 12px; }
   header .brand { display: flex; flex-direction: column; line-height: 1.15; }
   header .brand .name { display: flex; align-items: baseline; gap: 10px; }
@@ -395,14 +396,14 @@ public static class WebInterface
   .comment-head .when { color: var(--panel-quiet); } .comment-text { white-space: pre-wrap; user-select: text; margin-top: 2px; }
   .comment-box { font: inherit; font-size: 12px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 4px 6px; }
   .std.approve { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
-  /* The side bar in its editing state: each name typed over, each item dragged by its grip, a group with no items still a place to drop. */
+  /* The side bar is always arrangeable: each item's faint grip drags it, a page's children sit indented under it and move with it. */
   .nav-tools { margin-top: 14px; display: flex; gap: 10px; } .nav-tools button { font-size: 11px; color: var(--ink-quiet); }
-  nav .group.editing { outline: 1px dashed rgba(255, 255, 255, .25); padding: 2px 4px; border-radius: 4px; }
   .nav-section { min-height: 6px; }
-  .nav-edit-item { display: flex; gap: 6px; align-items: center; padding: 4px 6px; font-size: 12px; color: var(--ink); border-radius: 4px; cursor: grab; }
-  .nav-edit-item.top { font-weight: 600; text-transform: uppercase; font-size: 13px; color: var(--ink-quiet); }
-  .nav-edit-item .grip { color: var(--ink-quiet); font-size: 10px; } .nav-edit-item [contenteditable] { outline: 1px dashed rgba(255, 255, 255, .25); padding: 0 3px; border-radius: 3px; }
-  .nav-edit-item.dragging { opacity: .5; }
+  .nav-item { position: relative; } .nav-item.dragging { opacity: .5; }
+  .nav-item .grip { position: absolute; left: -12px; top: 5px; font-size: 9px; color: var(--ink-quiet); opacity: .35; cursor: move; user-select: none; }
+  .nav-item:hover .grip { opacity: .8; }
+  nav a.child { padding: 3px 10px 3px 22px; font-size: 12px; }
+  nav [contenteditable="true"] { outline: 1px dashed rgba(255, 255, 255, .35); border-radius: 3px; }
   /* Configure as the desktop drew it: Packing's blue box of six callouts, and Instructions' add box over a card per instruction. */
   .lead { font-size: 12px; color: #000; opacity: .75; }
   .blue-box { background: #1f4466; border-radius: 6px; padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
@@ -479,8 +480,9 @@ public static class WebInterface
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
-<header><div class="left"><div class="brand"><div class="name"><h1>MaaS</h1><div class="tagline">memory-as-a-service</div></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><button class="link cog" id="settingsCog" title="Settings"><span class="mdl">&#xE713;</span></button><div class="who"><button class="link person" id="person">Sign In</button><div id="acting">nothing is captured until you sign in</div></div></div></header>
+<header><div class="left"><div class="brand"><div class="name"><h1>MaaS</h1><div class="tagline">memory-as-a-service</div></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><button class="link cog" id="settingsCog" title="Settings"><span class="mdl">&#xE713;</span></button><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
+<div id="actingMenu" class="popover menu" hidden><button class="link" id="actingMe"></button><br><button class="link" id="actingEve">Eve</button></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
 <main>
   <div id="signedOut" hidden>
@@ -495,11 +497,9 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-queue" class="page" hidden>
-      <div class="tabs" id="queueTabs"></div>
       <div class="toolbar">
         <button id="queueAdd" class="quiet"><span class="mdl">&#xE710;</span> Add</button>
         <span class="status" id="queueStatus"></span>
-        <select id="queueOwnerFilter" class="filter" title="Owner"></select>
         <select id="queueSubjectFilter" class="filter" title="Subject"></select>
       </div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
@@ -584,7 +584,6 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-memory" class="page" hidden>
-      <div class="tabs" id="operationalTabs"><button class="current" data-tab="transcripts">Transcripts</button><button data-tab="graph">Graph</button><button data-tab="chunks">Chunks</button><button data-tab="cache">Cache</button></div>
       <div class="page-part fill" id="opTranscripts">
         <div class="toolbar">
           <button id="turnCopy" class="quiet"><span class="glyph">⧉</span>Copy</button>
@@ -700,7 +699,9 @@ function personName() {
   return claims.name || claims.email || "Signed In";
 }
 
-const actingAs = () => "acting as " + (tokenClaims().email || "Me");
+// Whom the person acts as: themselves, or Eve, to see and empty her queue; kept for this visit.
+const actingEve = () => sessionStorage.getItem("maas.actingEve") === "1";
+const actingAs = () => "acting as " + (actingEve() ? "Eve" : (tokenClaims().email || "Me"));
 
 function signOut() {
   sessionStorage.clear();
@@ -1077,8 +1078,10 @@ async function copyCost() {
 const GROUPS = ["Prepare", "Test", "Manage"];
 const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
-  { group: "", name: "Memory", id: "memory", load: loadOperational },
-  { group: "", name: "Queue", id: "queue", load: loadQueue },
+  { group: "", name: "Memory", id: "memory", load: loadOperational, open: child => openOperationalTab(child || "transcripts"),
+    children: [["transcripts", "Transcripts"], ["graph", "Graph"], ["chunks", "Chunks"], ["cache", "Cache"]] },
+  { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "todo"; loadQueue(); },
+    children: [["todo", "To Do"], ["pending", "Pending"], ["done", "Done"]] },
   { group: "Manage", name: "Cost", id: "cost", load: loadCost },
   { group: "Header", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Logs", id: "logs", load: loadLogs },
@@ -1706,7 +1709,6 @@ const GRAPH_PAGE = __GRAPHPAGE__;
 
 function openOperationalTab(tab) {
   operationalTab = tab;
-  $("operationalTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
   $("opTranscripts").hidden = tab !== "transcripts";
   $("opGraph").hidden = tab !== "graph";
   $("opChunks").hidden = tab !== "chunks";
@@ -2149,23 +2151,14 @@ async function loadDashboard() {
 // The Queue: each open item of the chosen owner and subject, most important first, through get_queue_items, in a box per subject that expands and
 // collapses; an item pressed opens in the details pane at the right, whose width is dragged by the bar between them, its fields saved and its
 // history read there; dragged onto another, an item takes that one's position and parent; a child sits under its parent, indented.
-let queueAll = [], queueDone = [], queueItems = [], queueOpen = null, queueYou = "", queueOwnerTab = null;
-// The Queue as a protocol's own page: a tab per state, To Do, Pending and Done, and whose queue at the bar, the person signed in named as their
-// sign-in, Eve or everyone, so each empties their own.
+let queueAll = [], queueDone = [], queueItems = [], queueOpen = null, queueYou = "";
+// The Queue as a protocol's own page: its states, To Do, Pending and Done, are its children in the side bar, and whose queue shows is whom the
+// person is acting as in the header, themselves or Eve, so each empties their own.
 const queueMe = () => (tokenClaims().email || tokenClaims().name || "Me").split("@")[0];
 const queueOwnerName = owner => owner === "Eve" ? "Eve" : owner === queueYou || owner === "Owner" ? queueMe() : owner;
 const queueWho = savedBy => !savedBy || savedBy.toLowerCase() === "eve" ? "Eve" : savedBy === queueYou ? queueMe() : savedBy;
-const QUEUE_STATES = [["todo", "To Do"], ["pending", "Pending"], ["done", "Done"]];
 let queueState = "todo";
 
-function drawQueueTabs() {
-  $("queueTabs").innerHTML = QUEUE_STATES.map(([value, label]) => `<button class="${value === queueState ? "current" : ""}" data-state="${value}">${label}</button>`).join("");
-  $("queueTabs").querySelectorAll("button").forEach(button => button.onclick = () => { queueState = button.dataset.state; drawQueueTabs(); showQueueFiltered(); });
-  const chosen = queueOwnerTab ?? (queueYou || "Owner");
-  $("queueOwnerFilter").innerHTML = [[queueYou || "Owner", queueMe()], ["Eve", "Eve"], ["", "Everyone"]].map(([value, label]) => `<option value="${escapeText(value)}">${escapeText(label)}</option>`).join("");
-  $("queueOwnerFilter").value = chosen;
-  queueOwnerTab = $("queueOwnerFilter").value;
-}
 const NO_SUBJECT = "No Subject";
 const queueSubjectOf = item => item.subject || NO_SUBJECT;
 const queueStored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch (error) { return fallback; } };
@@ -2228,9 +2221,14 @@ function drawQueue() {
   });
 }
 
-function showQueueDetail(shown) {
-  $("queueDetail").hidden = $("queueSplitter").hidden = !shown;
-  $("queueSplit").style.gridTemplateColumns = shown ? `minmax(0, 1fr) 6px ${queueStored("maas.queue.detailWidth", 420)}px` : "minmax(0, 1fr)";
+function showQueueDetail() {
+  $("queueDetail").hidden = $("queueSplitter").hidden = false;
+  $("queueSplit").style.gridTemplateColumns = `minmax(0, 1fr) 6px ${queueStored("maas.queue.detailWidth", 420)}px`;
+}
+
+function showQueueEmpty() {
+  showQueueDetail();
+  $("queueDetail").innerHTML = `<div class="dim">Press an item to see it here, or Add one.</div>`;
 }
 
 // An item pressed shows in the details pane: its fields, saved as one new row, and its history, every row it has had, newest first.
@@ -2239,7 +2237,7 @@ async function openQueueDetail(itemId) {
   if (!item) return;
   queueOpen = itemId;
   drawQueue();
-  showQueueDetail(true);
+  showQueueDetail();
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
   $("queueDetail").innerHTML = `<div class="detail-head"><span class="detail-title">${escapeText(item.title)}</span><button class="std small" id="queueDetailClose" title="Close the details"><span class="mdl">&#xE711;</span></button></div>`
     + field("Title", `<input id="queueTitle" value="${escapeText(item.title)}">`)
@@ -2254,7 +2252,7 @@ async function openQueueDetail(itemId) {
     + `<div class="detail-buttons"><button class="std" id="queueCommentSave"><span class="mdl">&#xE8BD;</span>Comment</button>`
     + `<button class="std approve" id="queueApprove" title="Approve it: marked Done, with your comment as the reason"><span class="mdl">&#xE73E;</span>Approve</button></div>`
     + `<div class="detail-section">History</div><div id="queueHistory" class="dim">Reading its history</div>`;
-  $("queueDetailClose").onclick = () => { queueOpen = null; showQueueDetail(false); drawQueue(); };
+  $("queueDetailClose").onclick = () => { queueOpen = null; showQueueEmpty(); drawQueue(); };
   $("queueSave").onclick = () => saveQueueItem({ itemId: itemId, title: $("queueTitle").value.trim(), subject: $("queueSubject").value.trim(), owner: $("queueOwner").value,
     description: $("queueDescription").value, status: $("queueStatusPick").value, waitingOn: $("queueWaitingOn").value }, true);
   $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem({ itemId: itemId, comment: comment }, true); };
@@ -2299,7 +2297,7 @@ async function saveQueueItem(change, fromDetail) {
     const answer = await callTool("set_queue_item", change);
     line.textContent = answer.saved ? "Saved " + new Date().toLocaleTimeString() : answer.message;
     await loadQueue();
-    if (answer.saved && fromDetail) openQueueDetail(change.itemId);
+    if (answer.saved && fromDetail) openQueueDetail(change.itemId || (answer.item && answer.item.itemId));
   } catch (error) {
     line.textContent = "set_queue_item failed: " + error.message;
   }
@@ -2310,7 +2308,7 @@ function showQueueFiltered() {
   // To Do is what is open, Pending what waits, Done what was finished or dropped, newest first, so the emptied queue can be read back.
   const pool = queueState === "done" ? queueDone : queueAll.filter(item => queueState === "pending" ? item.status === "Waiting" : item.status !== "Waiting");
   queueItems = pool.filter(item => (!subject || queueSubjectOf(item) === subject)
-    && (!queueOwnerTab || (queueOwnerTab === "Eve" ? item.owner === "Eve" : item.owner !== "Eve")));
+    && (actingEve() ? item.owner === "Eve" : item.owner !== "Eve"));
   drawQueue();
 }
 
@@ -2321,40 +2319,51 @@ async function loadQueue() {
     queueYou = answer.you || "";
     queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
     queueDone = (answer.items || []).filter(item => item.status === "Done" || item.status === "Dropped").sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-    drawQueueTabs();
     drawQueueFilter();
     showQueueFiltered();
-    if (queueOpen && !queueAll.concat(queueDone).some(item => item.itemId === queueOpen)) { queueOpen = null; showQueueDetail(false); }
+    if (queueOpen && !queueAll.concat(queueDone).some(item => item.itemId === queueOpen)) queueOpen = null;
+    if (!queueOpen && !$("queueNew")) showQueueEmpty();
     $("queueStatus").textContent = ""; markUpdated($("queueStatus"));
   } catch (error) {
     $("queueStatus").textContent = "get_queue_items failed: " + error.message;
   }
 }
 
-async function addQueueItem() {
-  const title = prompt("What is the item?");
-  if (!title || !title.trim()) return;
-  const last = queueAll.reduce((highest, item) => Math.max(highest, item.priority), 0);
+// A new item is written in the details pane, its subject the one chosen at the bar if any, its owner whom the person is acting as.
+function addQueueItem() {
+  queueOpen = null;
+  drawQueue();
+  showQueueDetail();
   const chosen = $("queueSubjectFilter").value;
-  const subject = chosen && chosen !== NO_SUBJECT ? chosen : prompt("Its subject, in two words?");
-  if (!subject || !subject.trim()) return;
-  await saveQueueItem({ title: title.trim(), subject: subject.trim(), owner: queueOwnerTab || "Eve", priority: last + 1 });
+  const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
+  $("queueDetail").innerHTML = `<div class="detail-head" id="queueNew"><span class="detail-title">New Item</span><button class="std small" id="queueDetailClose" title="Close without adding"><span class="mdl">&#xE711;</span></button></div>`
+    + field("Title", `<input id="queueTitle" placeholder="What the item is">`)
+    + field("Subject", `<input id="queueSubject" value="${escapeText(chosen && chosen !== NO_SUBJECT ? chosen : "")}" placeholder="Two words, such as Web Interface">`)
+    + field("Owner", `<select id="queueOwner"><option value="Eve"${actingEve() ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${actingEve() ? "" : " selected"}>${escapeText(queueMe())}</option></select>`)
+    + field("Description", `<textarea id="queueDescription" rows="5"></textarea>`)
+    + `<div class="detail-buttons"><button class="std accent" id="queueSave"><span class="mdl">&#xE710;</span>Add</button><span class="dim" id="queueDetailStatus"></span></div>`;
+  $("queueTitle").focus();
+  $("queueDetailClose").onclick = showQueueEmpty;
+  $("queueSave").onclick = () => {
+    const title = $("queueTitle").value.trim(), subject = $("queueSubject").value.trim();
+    if (!title || !subject) { $("queueDetailStatus").textContent = "A title and a two-word subject are needed"; return; }
+    const last = queueAll.reduce((highest, item) => Math.max(highest, item.priority), 0);
+    saveQueueItem({ title: title, subject: subject, owner: $("queueOwner").value, description: $("queueDescription").value, priority: last + 1 }, true);
+  };
 }
 
 // The bar between the list and the details pane, dragged to make the pane wider or narrower; the width is kept in this browser.
 function dragQueueSplitter(event) {
   event.preventDefault();
   const right = $("queueSplit").getBoundingClientRect().right;
-  const move = moved => { const width = Math.max(260, Math.min(right - moved.clientX, $("queueSplit").clientWidth - 260)); queueStore("maas.queue.detailWidth", Math.round(width)); showQueueDetail(true); };
+  const move = moved => { const width = Math.max(260, Math.min(right - moved.clientX, $("queueSplit").clientWidth - 260)); queueStore("maas.queue.detailWidth", Math.round(width)); showQueueDetail(); };
   const stop = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", stop); };
   document.addEventListener("mousemove", move);
   document.addEventListener("mouseup", stop);
 }
 
-// The side bar as the owner arranges it: each group and each item renamed, items dragged to another place or group, groups added; kept in this
-// browser, and any page the arrangement does not name joins its own group, so a new page always shows.
-let navEditing = false;
-
+// The side bar as the owner arranges it, always: an item or group dragged by its grip to another place, a name double-pressed to rename it,
+// groups added; kept in this browser. The Dashboard stays first, and a page the arrangement does not name joins its own group.
 function navArrangement() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("maas.nav") || "null"); } catch (error) { saved = null; }
@@ -2362,58 +2371,76 @@ function navArrangement() {
   const arrangement = saved && Array.isArray(saved.sections) ? saved : { sections: [{ name: "", items: visible.filter(page => page.group === "").map(page => page.id) }]
     .concat(GROUPS.map(group => ({ name: group, items: visible.filter(page => page.group === group).map(page => page.id) }))), names: {} };
   const placed = new Set(arrangement.sections.flatMap(section => section.items));
-  arrangement.sections.forEach(section => section.items = section.items.filter(id => visible.some(page => page.id === id)));
-  visible.filter(page => !placed.has(page.id)).forEach(page => {
+  arrangement.sections.forEach(section => section.items = section.items.filter(id => visible.some(page => page.id === id) && id !== "dashboard"));
+  visible.filter(page => !placed.has(page.id) && page.id !== "dashboard").forEach(page => {
     const home = arrangement.sections.find(section => section.name === page.group) || arrangement.sections[0];
     home.items.push(page.id);
   });
+  if (!arrangement.sections.length || arrangement.sections[0].name !== "") arrangement.sections.unshift({ name: "", items: [] });
   arrangement.names = arrangement.names || {};
   return arrangement;
 }
 
 function saveNavArrangement(arrangement) { try { localStorage.setItem("maas.nav", JSON.stringify(arrangement)); } catch (error) { /* kept for this visit */ } }
 const navName = (arrangement, id) => arrangement.names[id] || PAGES.find(page => page.id === id).name;
+const navPlace = () => { const [id, child] = location.hash.slice(1).split("/"); return { id: id, child: child || "" }; };
 
 function drawNav(current) {
   $("settingsCog").classList.toggle("current", current.id === "settings");
   const arrangement = navArrangement();
-  const item = (id, top) => navEditing
-    ? `<div class="nav-edit-item${top ? " top" : ""}" draggable="true" data-page="${id}"><span class="grip">⋮⋮</span><span contenteditable="true" data-name="${id}">${escapeText(navName(arrangement, id))}</span></div>`
-    : `<a href="#${id}" class="${top ? "top" : ""}${id === current.id ? " current" : ""}">${escapeText(navName(arrangement, id))}</a>`;
-  $("nav").innerHTML = arrangement.sections.map((section, index) =>
-    (section.name || navEditing ? `<div class="group${navEditing ? " editing" : ""}" data-section="${index}"${navEditing && section.name !== "" ? ' contenteditable="true"' : ""}>${escapeText(section.name || (navEditing ? "Top level" : ""))}</div>` : "")
-    + `<div class="nav-section" data-section="${index}">${section.items.map(id => item(id, section.name === "")).join("")}</div>`).join("")
-    + `<div class="nav-tools">${navEditing ? `<button class="link" id="navAddGroup">+ Group</button><button class="link" id="navReset">Reset</button><button class="link" id="navDone">Done</button>`
-      : `<button class="link" id="navEdit" title="Rename and rearrange the side bar"><span class="mdl">&#xE70F;</span></button>`}</div>`;
-  if (!navEditing) { $("navEdit").onclick = () => { navEditing = true; drawNav(current); }; return; }
+  const place = navPlace();
+  const children = page => (page.children || []).map(([id, name], index) => {
+    const on = page.id === current.id && (place.child === id || (!place.child && index === 0));
+    return `<a href="#${page.id}/${id}" class="child${on ? " current" : ""}" draggable="false">${escapeText(name)}</a>`;
+  }).join("");
+  const item = (id, top) => {
+    const page = PAGES.find(each => each.id === id);
+    return `<div class="nav-item" data-page="${id}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><a href="#${id}" draggable="false" data-name="${id}" class="${top ? "top" : ""}${id === current.id && !page.children ? " current" : ""}">${escapeText(navName(arrangement, id))}</a>${children(page)}</div>`;
+  };
+  $("nav").innerHTML = `<a href="#dashboard" class="top pinned${current.id === "dashboard" ? " current" : ""}">${escapeText(navName(arrangement, "dashboard"))}</a>`
+    + arrangement.sections.map((section, index) =>
+      (section.name ? `<div class="group" data-section="${index}" title="Double-press to rename">${escapeText(section.name)}</div>` : "")
+      + `<div class="nav-section" data-section="${index}">${section.items.map(id => item(id, section.name === "")).join("")}</div>`).join("")
+    + `<div class="nav-tools"><button class="link" id="navAddGroup">+ Group</button><button class="link" id="navReset">Reset</button></div>`;
   const collect = () => {
     const next = { sections: [], names: arrangement.names };
     $("nav").querySelectorAll(".nav-section").forEach(sectionElement => {
       const index = Number(sectionElement.dataset.section);
       const head = $("nav").querySelector(`.group[data-section="${index}"]`);
-      next.sections.push({ name: arrangement.sections[index].name === "" ? "" : (head ? head.textContent.trim() : arrangement.sections[index].name),
-        items: [...sectionElement.querySelectorAll("[data-page]")].map(element => element.dataset.page) });
+      next.sections.push({ name: head ? head.textContent.trim() : "", items: [...sectionElement.querySelectorAll(".nav-item")].map(element => element.dataset.page) });
     });
-    $("nav").querySelectorAll("[data-name]").forEach(element => { const name = element.textContent.trim(); if (name) next.names[element.dataset.name] = name; });
     return next;
   };
+  const rename = (element, done) => {
+    element.contentEditable = "true"; element.focus();
+    document.getSelection().selectAllChildren(element);
+    element.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); element.blur(); } if (event.key === "Escape") drawNav(current); };
+    element.onblur = () => { element.contentEditable = "false"; done(element.textContent.trim()); };
+  };
+  $("nav").querySelectorAll("a[data-name], a.pinned").forEach(link => link.ondblclick = event => {
+    event.preventDefault();
+    const id = link.dataset.name || "dashboard";
+    rename(link, name => { const next = collect(); if (name) next.names[id] = name; saveNavArrangement(next); drawNav(current); });
+  });
+  $("nav").querySelectorAll(".group").forEach(head => head.ondblclick = () => rename(head, () => { saveNavArrangement(collect()); drawNav(current); }));
   let dragged = null;
-  $("nav").querySelectorAll("[data-page]").forEach(element => {
-    element.ondragstart = () => { dragged = element; element.classList.add("dragging"); };
-    element.ondragend = () => { element.classList.remove("dragging"); dragged = null; };
+  $("nav").querySelectorAll(".nav-item").forEach(element => {
+    const grip = element.querySelector(".grip");
+    grip.ondragstart = event => { dragged = element; element.classList.add("dragging"); event.dataTransfer.setDragImage(element, 0, 0); };
+    grip.ondragend = () => { element.classList.remove("dragging"); dragged = null; saveNavArrangement(collect()); drawNav(current); };
     element.ondragover = event => { event.preventDefault(); if (dragged && dragged !== element) element.parentNode.insertBefore(dragged, element); };
   });
   $("nav").querySelectorAll(".nav-section").forEach(section => section.ondragover = event => { event.preventDefault(); if (dragged && !section.contains(dragged)) section.appendChild(dragged); });
   $("navAddGroup").onclick = () => { const next = collect(); next.sections.push({ name: "New Group", items: [] }); saveNavArrangement(next); drawNav(current); };
   $("navReset").onclick = () => { try { localStorage.removeItem("maas.nav"); } catch (error) { /* nothing kept */ } drawNav(current); };
-  $("navDone").onclick = () => { saveNavArrangement(collect()); navEditing = false; drawNav(current); };
 }
 
 function openPage() {
-  const current = PAGES.find(page => "#" + page.id === location.hash) || PAGES[0];
+  const place = navPlace();
+  const current = PAGES.find(page => page.id === place.id) || PAGES[0];
   PAGES.forEach(page => $("page-" + page.id).hidden = page !== current);
   drawNav(current);
-  current.load();
+  if (current.open) current.open(place.child); else current.load();
 }
 
 function show() {
@@ -2428,6 +2455,15 @@ function show() {
 
 window.addEventListener("hashchange", () => { if (sessionStorage.getItem("token")) openPage(); });
 
+$("acting").onclick = () => { if (!sessionStorage.getItem("token")) return; $("actingMe").textContent = tokenClaims().email || "Me"; $("actingMenu").hidden = !$("actingMenu").hidden; };
+const chooseActing = eve => {
+  sessionStorage.setItem("maas.actingEve", eve ? "1" : "0");
+  $("actingMenu").hidden = true;
+  $("acting").textContent = actingAs();
+  if (location.hash.startsWith("#queue")) { queueOpen = null; showQueueEmpty(); showQueueFiltered(); }
+};
+$("actingMe").onclick = () => chooseActing(false);
+$("actingEve").onclick = () => chooseActing(true);
 $("person").onclick = () => { if (sessionStorage.getItem("token")) $("personMenu").hidden = !$("personMenu").hidden; else signIn(); };
 $("signOut").onclick = signOut;
 $("refresh").onclick = loadCost;
@@ -2441,7 +2477,6 @@ $("logsNewer").onclick = () => { if (logsCursors.length) { logsCursors.pop(); lo
 $("logsOlder").onclick = () => { if (logsMore && logsOldest) { logsCursors.push(logsOldest); loadLogs(); } };
 $("logsAuto").onchange = () => { if ($("logsAuto").checked) loadLogs(); };
 $("logDetailClose").onclick = () => showLogDetail(null);
-$("operationalTabs").querySelectorAll("button").forEach(button => button.onclick = () => openOperationalTab(button.dataset.tab));
 $("turnRefresh").onclick = () => loadTurn();
 $("turnNewer").onclick = () => { if (turnPage > 0) { turnPage--; loadTurn(); } };
 $("turnOlder").onclick = () => { if (turnMore) { turnPage++; loadTurn(); } };
@@ -2493,7 +2528,6 @@ $("buildLink").onclick = () => { showWhatsNew($("whatsNewList")); $("whatsNewPop
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 $("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));
 $("queueSubjectFilter").onchange = showQueueFiltered;
-$("queueOwnerFilter").onchange = () => { queueOwnerTab = $("queueOwnerFilter").value; showQueueFiltered(); };
 $("queueSplitter").onmousedown = dragQueueSplitter;
 $("queueAdd").onclick = addQueueItem;
 $("copy").onclick = copyCost;
