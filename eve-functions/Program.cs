@@ -249,6 +249,7 @@ public static class Program
         services.AddSingleton(provider => new Metadata(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ConfigureTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new BenchmarkTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new OperationalTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
     }
 
     // The vault client is built on first read, so a missing vault setting fails the call that needs the key and not the app's start.

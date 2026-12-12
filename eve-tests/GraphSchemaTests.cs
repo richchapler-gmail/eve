@@ -593,6 +593,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(12, answer["levels"]![0]!["names"]!.GetValue<int>());
     }
 
+    // The Operational tools take their words as data: a node or search is quoted into the query, a tier it does not name is every tier, and a
+    // page is never below the first.
+    [Theory]
+    [InlineData("""{"node":"dog' | drop","tier":"Platinum","page":-2}""", "All", 0)] // a node that would break out, a tier that is none, a page below the first
+    [InlineData("""{"node":"dog","tier":"Silver","page":3}""", "Silver", 3)]       // a node, a tier and a later page
+    public void OperationalToolsQuoteWhatTheyAreGiven(string body, string tier, int page)
+    {
+        var request = System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject();
+
+        Assert.Equal(tier, OperationalAnswer.Tier(request));
+        Assert.Equal(page, OperationalAnswer.Page(request));
+        Assert.Contains("SourceId == " + KustoText.Quote(request["node"]!.GetValue<string>()), OperationalAnswer.EdgesQuery(request)!, StringComparison.Ordinal);
+    }
+
     // get_words reads its arguments into the Words query: a part it does not offer is dropped rather than written into the query, an unknown
     // sort falls back to Word, the page is never below the first, and a verb alone counts edges.
     [Theory]

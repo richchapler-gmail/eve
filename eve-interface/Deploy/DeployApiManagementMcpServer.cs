@@ -61,7 +61,11 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public static IReadOnlyList<string> BenchmarkReadToolNames { get; } = [maas.Data.BenchmarkAnswer.ListFunctionName, maas.Data.BenchmarkAnswer.GetQuestionsFunctionName,
         maas.Data.BenchmarkAnswer.GetQuestionSetsFunctionName];
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. JournalToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. BenchmarkReadToolNames];
+    // What memory holds, read by an admin as the web interface's Operational page does: turns, chunks, the cache and the graph.
+    public static IReadOnlyList<string> OperationalToolNames { get; } = [maas.Data.OperationalAnswer.GetTranscriptsFunctionName, maas.Data.OperationalAnswer.GetChunksFunctionName,
+        maas.Data.OperationalAnswer.GetCacheFunctionName, maas.Data.OperationalAnswer.GetGraphFunctionName];
+
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. JournalToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
@@ -392,7 +396,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ["Tools"] = string.Join(", ", ToolNames),
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
                 ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value",
-                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(JournalToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(BenchmarkReadToolNames))}"
+                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(JournalToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames))}"
             });
         }
         catch (OperationCanceledException)

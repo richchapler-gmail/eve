@@ -330,6 +330,22 @@ public static class WebInterface
       </div>
       <div class="updated" data-updated></div>
     </section>
+    <section id="page-operational" class="page" hidden>
+      <div class="tabs" id="operationalTabs"><button class="current" data-tab="transcripts">Transcripts</button><button data-tab="graph">Graph</button><button data-tab="chunks">Chunks</button><button data-tab="cache">Cache</button></div>
+      <div class="toolbar">
+        <button id="operationalRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
+        <button id="operationalPrevious" class="quiet"><span class="glyph">‹</span>Newer</button>
+        <button id="operationalNext" class="quiet"><span class="glyph">›</span>Older</button>
+        <span class="status" id="operationalStatus"></span>
+        <input id="operationalSearch" class="filter" placeholder="Search">
+        <select id="operationalTier" class="filter" hidden><option>All</option><option>Bronze</option><option>Silver</option><option>Gold</option></select>
+      </div>
+      <div class="split fill" id="operationalSplit" style="grid-template-columns: minmax(0, 1fr)">
+        <div class="panel fill" id="operationalTable"></div>
+        <div class="panel fill scroll" id="operationalSide" hidden></div>
+      </div>
+      <div class="updated" data-updated></div>
+    </section>
     <section id="page-logs" class="page" hidden>
       <div class="toolbar">
         <button id="logsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
@@ -785,6 +801,7 @@ const PAGES = [
   { group: "Manage", name: "Queue", id: "queue", load: loadQueue },
   { group: "Manage", name: "Configure", id: "configure", load: loadConfigure },
   { group: "Manage", name: "Logs", id: "logs", load: loadLogs },
+  { group: "Prepare", name: "Operational", id: "operational", load: loadOperational },
   { group: "Prepare", name: "Metadata", id: "metadata", load: loadMetadata },
   { group: "Test", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Test", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks }
@@ -1270,6 +1287,77 @@ async function openRun(row) {
   catch (error) { $("evaluationsDetail").innerHTML = `<div class="note">read_run failed: ${escapeText(error.message)}</div>`; }
 }
 
+// Operational: what memory holds, a page of fifty at a time from Data Explorer: the person's turns through get_transcripts, the graph's nodes
+// and one node's links through get_graph, the chunks recall reads through get_chunks, and the embedding cache through get_cache.
+let operationalTab = "transcripts";
+let operationalPage = 0;
+let operationalMore = false;
+
+const OPERATIONAL = {
+  transcripts: { tool: "get_transcripts", columns: [
+    { field: "Timestamp", headerName: "When", maxWidth: 170, valueFormatter: cell => cell.value ? new Date(cell.value).toLocaleString() : "" },
+    { field: "Channel", headerName: "Channel", maxWidth: 110 },
+    { field: "Prompt", headerName: "Prompt", flex: 3, wrapText: true, autoHeight: true },
+    { field: "Response", headerName: "Response", flex: 4, wrapText: true, autoHeight: true },
+    { field: "Model", headerName: "Model", maxWidth: 170 }] },
+  graph: { tool: "get_graph", columns: [
+    { field: "NodeId", headerName: "Node", flex: 2 },
+    { field: "Turns", headerName: "Turns", maxWidth: 100, type: "numericColumn" },
+    { field: "Last", headerName: "Last Named", maxWidth: 180, valueFormatter: cell => cell.value ? new Date(cell.value).toLocaleString() : "" }] },
+  chunks: { tool: "get_chunks", columns: [
+    { field: "Tier", headerName: "Tier", maxWidth: 90 },
+    { field: "Who", headerName: "Whose", maxWidth: 160 },
+    { field: "Kind", headerName: "Kind", maxWidth: 120 },
+    { field: "Chunk", headerName: "Chunk", flex: 4, wrapText: true, autoHeight: true },
+    { field: "Folded", headerName: "Folded", maxWidth: 90, type: "numericColumn" },
+    { field: "LastTurn", headerName: "Last Turn", maxWidth: 170, valueFormatter: cell => cell.value ? new Date(cell.value).toLocaleString() : "" }] },
+  cache: { tool: "get_cache", columns: [
+    { field: "Text", headerName: "Text", flex: 4, wrapText: true, autoHeight: true },
+    { field: "Created", headerName: "Created", maxWidth: 180, valueFormatter: cell => cell.value ? new Date(cell.value).toLocaleString() : "" },
+    { field: "Dimensions", headerName: "Dimensions", maxWidth: 110, type: "numericColumn" },
+    { field: "Start", headerName: "Vector Starts", flex: 2 }] }
+};
+
+function openOperationalTab(tab) {
+  operationalTab = tab;
+  operationalPage = 0;
+  $("operationalTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
+  $("operationalTier").hidden = tab !== "chunks";
+  $("operationalSide").hidden = tab !== "graph";
+  $("operationalSplit").style.gridTemplateColumns = tab === "graph" ? "" : "minmax(0, 1fr)";
+  const table = $("operationalTable");
+  if (table.table) { table.table.destroy(); table.table = null; }
+  table.innerHTML = "";
+  loadOperational();
+}
+
+async function loadOperational(node) {
+  const view = OPERATIONAL[operationalTab];
+  $("operationalStatus").textContent = `Reading ${view.tool}`;
+  const args = { page: operationalPage, search: $("operationalSearch").value.trim() };
+  if (operationalTab === "chunks") args.tier = $("operationalTier").value;
+  if (node) args.node = node;
+  try {
+    const answer = await callTool(view.tool, args);
+    if (answer.message) { $("operationalStatus").textContent = answer.message; return; }
+    operationalMore = !!answer.more;
+    const table = dataTable($("operationalTable"), view.columns, answer.rows || [], operationalTab === "graph"
+      ? { pagination: false, rowSelection: { mode: "singleRow", checkboxes: false, enableClickSelection: true }, onRowClicked: event => loadOperational(event.data.NodeId) }
+      : { pagination: false });
+    if (operationalTab === "graph" && answer.edges) {
+      $("operationalSide").innerHTML = `<div class="panel-title"><span>${escapeText(node)}</span></div><table class="tree"><thead><tr><th>From</th><th>Link</th><th>To</th><th class="number">Turns</th></tr></thead><tbody>`
+        + answer.edges.map(edge => `<tr><td>${escapeText(edge.SourceId)}</td><td>${escapeText(edge.Type)}</td><td>${escapeText(edge.TargetId)}</td><td class="number">${escapeText(edge.Turns)}</td></tr>`).join("")
+        + "</tbody></table>";
+    } else if (operationalTab === "graph" && !node) {
+      $("operationalSide").innerHTML = `<div class="note">Choose a node to read its links.</div>`;
+    }
+    const extra = operationalTab === "chunks" && answer.tiers ? " | " + Object.entries(answer.tiers).map(([tier, count]) => `${tier} ${Number(count).toLocaleString()}`).join(", ")
+      : operationalTab === "cache" && answer.texts !== undefined ? ` | ${Number(answer.texts).toLocaleString()} texts` : "";
+    $("operationalStatus").textContent = `Page ${(operationalPage + 1).toLocaleString()}${operationalMore ? "" : ", the last"}${extra}`;
+    markUpdated($("operationalStatus"));
+  } catch (error) { $("operationalStatus").textContent = `${view.tool} failed: ` + error.message; }
+}
+
 async function loadLogs() {
   if (!logsDashboard) logsDashboard = addWidgets($("logsDashboard"), "maas.logs", [
     { id: "logsByType", title: "Rows by Type and Level", body: "chart", position: { x: 0, y: 0, w: 12, h: 2 } },
@@ -1469,6 +1557,12 @@ $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
 $("logsMinutes").onchange = loadLogs;
 $("logsRefresh").onclick = loadLogs;
+$("operationalTabs").querySelectorAll("button").forEach(button => button.onclick = () => openOperationalTab(button.dataset.tab));
+$("operationalRefresh").onclick = () => loadOperational();
+$("operationalPrevious").onclick = () => { if (operationalPage > 0) { operationalPage--; loadOperational(); } };
+$("operationalNext").onclick = () => { if (operationalMore) { operationalPage++; loadOperational(); } };
+$("operationalSearch").onchange = () => { operationalPage = 0; loadOperational(); };
+$("operationalTier").onchange = () => { operationalPage = 0; loadOperational(); };
 $("evaluationTabs").querySelectorAll("button").forEach(button => button.onclick = () => openEvaluationTab(button.dataset.tab));
 $("evaluationsRefresh").onclick = loadEvaluations;
 $("benchmarkTabs").querySelectorAll("button").forEach(button => button.onclick = () => openBenchmarkTab(button.dataset.tab));
