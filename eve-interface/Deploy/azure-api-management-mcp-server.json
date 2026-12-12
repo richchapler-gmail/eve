@@ -1725,6 +1725,10 @@
                       ]
                     },
                     "description": "Only words these lexicons hold."
+                  },
+                  "sources": {
+                    "type": "boolean",
+                    "description": "Also each lexicon's rows by part, for a chart of the sources."
                   }
                 }
               },
