@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.704 · A one-day trial of Haiku for summaries
+
+Summaries are about 97 percent of what Claude has cost this month, $19.50 of the $20 itemized, all of it Sonnet over 4,615 calls. Until 9:00 Central on December 14, every summary and restatement is also asked of Haiku, under the Caller summarize-shadow so its cost reads apart, and the two answers are logged side by side as a transcribe row headed "Summary trial", for the owner and Eve to judge whether Haiku does well enough. Sonnet's answer is still the one kept; the trial ends by itself at that hour and its code is removed in the next round. Not run here; tests unchanged.
+Substrate: Azure unchanged, Data Explorer unchanged, code up 27 lines, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.1928 · Groups move by a grip, What's New in pills, chart text smaller again
 
 The side bar's groups, Prepare, Test and Manage, now carry a grip as Memory and Queue do and move with the pages they hold, and a page inside a group sits as a child does under Memory, its grip and words lined up with the children, since the brighter grips of 1519 had left those pages' grips out in the gutter. Each release in What's New is a light blue pill, as the Queue's parents are, with its date at 9 pixels and its changes as dashes. The chart font drops again, from 11 to 10. Not run here; the page's script passes a syntax check; tests unchanged.

@@ -14,6 +14,11 @@ public static class TurnSummary
     // The Costs row's Caller, so what summaries spend is read apart from what the answers spent.
     public const string Caller = "summarize";
 
+    // A one-day trial: each summary is asked of Haiku too, its answer logged beside Sonnet's, to judge whether Haiku can take the job at a fraction of the cost.
+    public const string ShadowModel = "claude-haiku-5-5";
+    public const string ShadowCaller = "summarize-shadow";
+    public static readonly DateTimeOffset ShadowUntil = new(2026, 12, 14, 9, 0, 0, TimeSpan.FromHours(-6));
+
     // Chunks are made with no cap: a long side is summarized a piece at a time, each piece short enough that its chunks fit this output.
     public const int MaxTokens = 4096;
 
