@@ -1,4 +1,5 @@
-<Project>
+﻿<Project>
+  <Import Project="$(MSBuildThisFileDirectory)eve-bicep.props" />
   <!--
     The eve-interface and eve-functions source that builds without Windows, linked rather than copied, so what the tests assert on and what
     eve-deploy runs in GitHub are the same files the desktop and the function app build. eve-interface targets net8.0-windows, which rules
@@ -38,7 +39,6 @@
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\azure-data-explorer-event-hub.json" LogicalName="eve.Deploy.azure-data-explorer-event-hub.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\azure-data-explorer-export.json" LogicalName="eve.Deploy.azure-data-explorer-export.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\azure-data-explorer-schema.json" LogicalName="eve.Deploy.azure-data-explorer-schema.json" />
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\github-deploy-identity.json" LogicalName="eve.Deploy.github-deploy-identity.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Import\PosLexicon\pos-word-tags.json" LogicalName="eve.Import.PosLexicon.pos-word-tags.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Import\PosLexicon\wordnet-word-tags.json" LogicalName="eve.Import.PosLexicon.wordnet-word-tags.json" />
   </ItemGroup>

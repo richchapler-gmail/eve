@@ -1,0 +1,21 @@
+<Project>
+  <!--
+    Azure infrastructure is written in Bicep and compiled to ARM JSON before the build embeds it, so a step deploys a template by the same
+    eve.Deploy.<name>.json resource it always has. eve-documentation/DECISIONS.md#decision-infrastructure-is-bicep-one-file-per-resource
+  -->
+  <PropertyGroup>
+    <BicepOutputPath>$(IntermediateOutputPath)bicep</BicepOutputPath>
+    <BicepCompileAfterTargets>BeforeBuild</BicepCompileAfterTargets>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Azure.Bicep.MSBuild" Version="0.49.2" PrivateAssets="all" />
+    <PackageReference Include="Azure.Bicep.CommandLine.win-x64" Version="0.49.2" PrivateAssets="all" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+    <PackageReference Include="Azure.Bicep.CommandLine.linux-x64" Version="0.49.2" PrivateAssets="all" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
+    <Bicep Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\*.bicep" />
+  </ItemGroup>
+  <Target Name="EmbedCompiledBicep" AfterTargets="BicepCompile">
+    <ItemGroup>
+      <EmbeddedResource Include="@(_BicepResolved->'%(OutputFile)')" LogicalName="eve.Deploy.%(_BicepResolved.Filename).json" />
+    </ItemGroup>
+  </Target>
+</Project>
