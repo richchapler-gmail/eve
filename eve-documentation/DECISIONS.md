@@ -4595,3 +4595,7 @@ Deploy All runs only while the owner's desktop app is open, so deployment moves 
 - **What breaks if undone**: a merge reaches Azure only when the owner opens the desktop and Deploy All runs
 - **The repository is public**: the subscription, tenant and client ids are kept as secrets, though none is a password, because a variable shows in the run's log
 - **Both deploy the page until the desktop step retires**: Deploy All's gateway template still carries the page's policy, so whichever runs last wins, and both write the same page from the same source
+
+## decision-infrastructure-is-bicep-one-file-per-resource
+
+Azure infrastructure is written in Bicep, one .bicep file per resource, kept beside the step code in eve-interface/Deploy, since the deploy lineage fingerprints that folder's top level. eve-bicep.props compiles each file to ARM JSON just after BeforeBuild and embeds it as eve.Deploy.<name>.json, the same resource name a hand-written template had, so a step deploys it unchanged and the template sent to Azure stays readable. Resources share a file only when one cannot exist without the other, as a federated credential cannot without its identity. Undoing it means restoring the hand-written JSON under the same names; moving a .bicep into a subfolder hides it from the lineage and Deploy All stops rerunning its step when it changes.

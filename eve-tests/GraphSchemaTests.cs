@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System;
@@ -849,6 +849,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("eve.Deploy.azure-api-management.json", "gateway", "the API Management template, whose publisher fields Azure requires")]
     [InlineData("eve.Deploy.azure-api-management-mcp-server.json", "mcp", "the MCP server template, which needs the function app's host, its three policies and the gateway sign-in's five")]
     [InlineData("eve.Deploy.azure-data-explorer-export.json", "export", "the export template, the cluster's private endpoint and the container")]
+    [InlineData("eve.Deploy.github-deploy-identity.json", "github", "a template compiled from Bicep at build, the GitHub deploy identity")]
     public void EveryTemplateParameterIsSupplied(string template, string row, string equivalenceClass)
     {
         var context = DeployContexts.Create();
@@ -858,6 +859,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             "gateway" => DeployAzureApiManagement.TemplateParameters(context),
             "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunctionapp.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa"),
             "export" => DeployDataExplorerExport.TemplateParameters(context).ToDictionary(pair => pair.Key, pair => pair.Value?.ToString() ?? ""),
+            "github" => DeployGitHubDeployIdentity.TemplateParameters(context, "owner/repository"),
             _ => DeployDataExplorerEventHubConnection.TemplateParameters(context)
         };
         using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(template));
