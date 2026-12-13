@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.1621 · The two governance findings from the owner's Run
+
+The owner's Run at 19:25 UTC logged two findings. Language: the Bicep item added to BACKLOG in 1.2026.1213.1052 carried a spoken quote with a curse in it; it is reworded to the reason it gave, which the Standards ask of a tracked file anyway. Privacy: an ssh remote in TheGitHubDeployIdentityTrustsTheCloneOriginsRepository, added in 1.2026.1213.806, reads as an address at github.com; its row is marked audit-fixture, since git is the ssh user and no person. Tests unchanged at 3,147.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-13 · Build 1.2026.1213.1325 · The GitHub deploy identity trusts the subject GitHub sends, and Bicep compiles in one process
 
 A fix for 1.2026.1213.806: the first GitHub run with the secrets set was refused by Entra, AADSTS700213, because GitHub names the repository in its token as owner@id/name@id and the identity trusted the plain owner/name. The GitHub Deploy Identity row now reads both ids from GitHub's public description of the clone's origin, once a run, and trusts that subject; DECISIONS gains platform-github-names-a-repository-by-its-ids-in-a-token. Separately, eve-bicep.props turns on batch compilation, since compiling the 92 files one process each added two to three minutes to every build. Tests 3,146 to 3,147.
