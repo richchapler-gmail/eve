@@ -191,6 +191,8 @@ public static class EnrichPrompt
         var ranked = memories.Select((memory, index) => (memory, index))
             .OrderByDescending(item => item.memory.Score ?? double.MinValue).ThenBy(item => item.index)
             .Select((item, place) => string.Join("\n", item.memory.Lines.Select((line, at) => at == 0 ? maas.Data.PackedMemories.HeadingOf(place + 1, item.memory.Kind) + " " + line : line)));
+        if (memories.Count > 0)
+            blocks.Add(maas.Data.PackedMemories.Header);
         blocks.AddRange(ranked);
         // What was recalled first, then the instructions, then the prompt last, as long-context practice puts the question after its material.
         if (heads.Count > 0)

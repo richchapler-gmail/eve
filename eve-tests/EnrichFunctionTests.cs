@@ -851,7 +851,7 @@ public sealed class EnrichFunctionTests
         var turn = new JsonObject { ["dateTime"] = "when", ["prompt"] = "hello", ["response"] = "hi" };
         var speakers = user is null ? null : new maas.Data.SpeakerNames(user, assistant!);
 
-        Assert.Equal("#1, Transcript " + expected + "\n\nAsk", EnrichPrompt.PackPrompt("Ask", [turn], speakers: speakers));
+        Assert.Equal(maas.Data.PackedMemories.Header + "\n\n" + "#1, Transcript " + expected + "\n\nAsk", EnrichPrompt.PackPrompt("Ask", [turn], speakers: speakers));
     }
 
     // A recorded name that carries its sign-in in parentheses is packed as the name alone.
@@ -867,7 +867,7 @@ public sealed class EnrichFunctionTests
     {
         var turn = new JsonObject { ["dateTime"] = "when", ["prompt"] = "hello", ["response"] = "hi" };
 
-        Assert.Equal("#1, Transcript (when): Alex Doe: hello\neve: hi\n\nAsk", EnrichPrompt.PackPrompt("Ask", [turn], personName: "Alex Doe"));
+        Assert.Equal(maas.Data.PackedMemories.Header + "\n\n" + "#1, Transcript (when): Alex Doe: hello\neve: hi\n\nAsk", EnrichPrompt.PackPrompt("Ask", [turn], personName: "Alex Doe"));
     }
 
     // A line break in what was said stays inside its line, and the screens read it back as it was said, spacing evened.
@@ -1058,7 +1058,7 @@ public sealed class EnrichFunctionTests
 
         string packed = EnrichPrompt.PackPrompt("what is my favorite band?", [before, turn], chunks: [older, newer]);
 
-        Assert.Equal("#1, Preference (202611010900): Alex's favorite band is Queen.\n\n"
+        Assert.Equal(maas.Data.PackedMemories.Header + "\n\n" + "#1, Preference (202611010900): Alex's favorite band is Queen.\n\n"
             + "#2, Transcript (when): you: I like music\neve: Noted\n(when): you: Concert tonight\neve: Enjoy\n\n"
             + "#3, Preference (202612060900): Alex's favorite band is the Beatles.\n\n"
             + "what is my favorite band?", packed);
