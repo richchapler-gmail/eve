@@ -471,6 +471,9 @@
         { "path": "properties.publisherEmail", "kind": "required", "expected": "{publisherEmail}", "azureDefault": null, "reason": "API Management requires an owner's address and sends its system notifications there" },
         { "path": "properties.publisherName", "kind": "required", "expected": "{publisherName}", "azureDefault": null, "reason": "API Management requires an owner's name and shows it on the developer portal" },
         { "path": "identity.type", "kind": "required", "expected": "SystemAssigned", "azureDefault": null, "reason": "the gateway calls the function app as this identity, which holds Functions.Invoke; without it every call through the MCP server is refused 401 by the function app" }
+      ],
+      "grants": [
+        {"principal": "github-deploy-identity", "principalForm": "object-id", "role": "API Management Service Contributor", "scope": "self", "grantedBy": "role-assignment-github-deploy-api-management", "reason": "GitHub puts the web interface page's policy to the gateway as this identity on every merge that changes it, and without this the put is refused 403; it holds no role anywhere else"}
       ]
     },
     {
@@ -486,9 +489,7 @@
         "MCP servers need management API version 2025-09-01-preview or later. Endpoint: https://{permanentPrefix}apimanagement.azure-api.net/{permanentPrefix}-mcp/mcp."
       ],
       "settings": [],
-      "grants": [
-        {"principal": "github-deploy-identity", "principalForm": "object-id", "role": "API Management Service Contributor", "scope": "self", "grantedBy": "role-assignment-github-deploy-api-management", "reason": "GitHub puts the web interface page's policy to the gateway as this identity on every merge that changes it, and without this the put is refused 403; it holds no role anywhere else"}
-      ]
+      "grants": []
     },
     {
       "id": "github-deploy-identity",
