@@ -64,7 +64,8 @@
     "Azure Event Hubs Data Receiver": { "id": "a638d3c7-ab3a-418d-83e6-5f17a39d4fde", "resolveByName": true },
     "Cost Management Reader": { "id": "72fafb9e-0641-4937-9268-a91bfd8191a3", "resolveByName": false },
     "Contributor": { "id": "b24988ac-6180-42a0-ab88-20f7382dd24c", "resolveByName": false },
-    "Data Factory Contributor": { "id": "673868aa-7521-48a0-acc6-0f60742d39f5", "resolveByName": false }
+    "Data Factory Contributor": { "id": "673868aa-7521-48a0-acc6-0f60742d39f5", "resolveByName": false },
+    "API Management Service Contributor": { "id": "312a565d-c81f-4fd8-895a-4e21e48d571c", "resolveByName": false }
   },
 
   "defaultFamily": "Sonnet",

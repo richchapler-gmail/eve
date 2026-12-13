@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.825 · The GitHub deploy identity's role declared
+
+A follow-up to 1.2026.1213.806: the owner's Deploy All failed the row Role Assignment GitHub Deploy API Management, because the manifest's roles list did not name API Management Service Contributor, and a grant the list does not declare is refused as one nobody reviewed. The role is declared with its id, and a new test fails any ARM grant whose role the list does not declare, which would have caught it. Tests 3,143 to 3,144.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests up 1 case.
+
 ### 2026-12-13 · Build 1.2026.1213.813 · What's New: no dash on a single change, dates a pixel smaller
 
 On the owner's word, "I don't think we need the '- ' symbols in front of the build details since there is only one sentence for each", a release's change shows a dash only when the release has more than one, and its date drops from 9 to 8 pixels. Not run here; the page's script is unchanged; tests unchanged at 3,143.

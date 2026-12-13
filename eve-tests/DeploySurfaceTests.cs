@@ -207,6 +207,19 @@ public class DeploySurfaceTests
             Assert.Equal($"repo:{repository}:ref:refs/heads/main", DeployGitHubDeployIdentity.Subject(repository));
     }
 
+    // A role a grant names but the roles list does not declare fails its row at deploy time, as the GitHub deploy identity's first grant did.
+    [Fact]
+    public void EveryRoleAGrantNamesIsDeclared()
+    {
+        var context = DeployContexts.Create();
+        var roles = DeployManifest.Roles().Select(role => role.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var named = DeployManifest.Resources(context).SelectMany(resource => DeployManifest.GrantsFor(resource.Id, context))
+            .Where(grant => grant.Mechanism == GrantMechanisms.Arm)
+            .Select(grant => grant.Role).Distinct();
+
+        Assert.All(named, role => Assert.Contains(role, roles));
+    }
+
     // No resource step grants a role itself, so every grant shows, and is retried, as its own row.
     [Fact]
     public void EveryManifestGrantIsMadeByARoleAssignmentRow()
