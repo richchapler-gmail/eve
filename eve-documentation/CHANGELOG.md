@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.1121 · Data Explorer's cluster and database, each its own Bicep file
+
+Following 1.2026.1213.1115, azure-data-explorer.json, the cluster and its database in one template, becomes two Bicep files: azure-data-explorer.bicep, the cluster with its query URI output, and azure-data-explorer-database.bicep, the database. The Azure Data Explorer row deploys the cluster, then the database as a second deployment, and its check compares the database with the database's own template. TheDataExplorerDeploymentCarriesTheComposedNames becomes TheDataExplorerDeploymentsCarryTheComposedNames, checking both bodies send exactly what each compiled file declares. Tests unchanged at 3,145.
+Substrate: Azure unchanged, Data Explorer unchanged, code about even, tests unchanged.
+
 ### 2026-12-13 · Build 1.2026.1213.1115 · Data Explorer's schema script and data connection templates in Bicep
 
 Following 1.2026.1213.1109, the two single-resource Data Explorer templates become Bicep: azure-data-explorer-schema.bicep, the database script, and azure-data-explorer-event-hub.bicep, the Event Hub data connection, each the same resource and parameters under the same embedded name. Tests unchanged at 3,145.
