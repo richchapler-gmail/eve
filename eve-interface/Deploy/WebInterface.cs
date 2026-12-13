@@ -159,8 +159,11 @@ public static class WebInterface
   .item-title { font-size: 13px; font-weight: 700; margin-top: 10px; }
   .item-title:first-child { margin-top: 0; }
   .item-date { font-size: 12px; color: var(--panel-quiet); }
-  .release { cursor: copy; border-radius: 6px; padding: 2px 4px; margin: 0 -4px; }
-  .release:hover { background: #f1f3f6; }
+  /* Each release is a pill, as the Queue's parents are, so the builds space evenly; its date is small and its changes read as dashes. */
+  .release { cursor: copy; border: 1px solid var(--panel-line); border-radius: 10px; background: #e7ecf3; padding: 5px 10px; margin: 0 0 6px; }
+  .release:hover { border-color: #23446e; }
+  .release .item-title { margin-top: 0; } .release .item-date { font-size: 9px; }
+  .release ul.item-bullets { list-style: none; padding-left: 0; } .release ul.item-bullets li::before { content: "- "; }
   .release .copied { font-size: 11px; font-weight: 400; color: #2e7d32; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: 11px; }
   /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
@@ -409,6 +412,9 @@ public static class WebInterface
   .nav-item { position: relative; } .nav-item.dragging { opacity: .5; }
   .nav-item .grip { position: absolute; left: -12px; top: 5px; font-size: 9px; color: #a9bdd3; opacity: .6; cursor: move; user-select: none; }
   .nav-item:hover > .grip { opacity: 1; color: #fff; }
+  /* A group moves by its grip as a page does, and a page inside a group sits as a child does under its page, so every level lines up. */
+  nav .group { position: relative; } nav .group > .grip { position: absolute; left: -12px; top: 3px; font-size: 9px; color: #a9bdd3; opacity: .6; cursor: move; user-select: none; } nav .group:hover > .grip { opacity: 1; color: #fff; } nav .group.dragging { opacity: .5; }
+  .nav-item.in-group > .grip { left: 2px; top: 6px; opacity: .45; } .nav-item.in-group > a { padding-left: 12px; }
   .nav-child { position: relative; } .nav-child .grip { left: 2px; top: 4px; opacity: .45; } .nav-child:hover .grip { opacity: 1; color: #fff; } .nav-child.dragging { opacity: .5; }
   nav a.child { padding: 3px 10px 3px 12px; font-size: 12px; }
   nav [contenteditable="true"] { outline: 1px dashed rgba(255, 255, 255, .35); border-radius: 3px; }
@@ -801,7 +807,7 @@ async function callTool(name, args) {
 // the next by a white gap, labelled with its value where it fits and the bar has more than one, the total above each bar, and a small quiet
 // legend below; every bar chart draws through it, so the look is set here once.
 const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6" };
-const CHART_FONT = { family: "Segoe UI, system-ui, sans-serif", size: 11 };
+const CHART_FONT = { family: "Segoe UI, system-ui, sans-serif", size: 10 };
 // A day as Dec 9, read in UTC since the dates are UTC days.
 const shortDate = day => new Date(String(day).slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -2489,11 +2495,11 @@ function drawNav(current) {
   }).join("");
   const item = (id, top) => {
     const page = PAGES.find(each => each.id === id);
-    return `<div class="nav-item" data-page="${id}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><a href="#${id}" draggable="false" data-name="${id}" class="${top ? "top" : ""}${id === current.id && !page.children ? " current" : ""}">${escapeText(navName(arrangement, id))}</a>${children(page)}</div>`;
+    return `<div class="nav-item${top ? "" : " in-group"}" data-page="${id}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><a href="#${id}" draggable="false" data-name="${id}" class="${top ? "top" : ""}${id === current.id && !page.children ? " current" : ""}">${escapeText(navName(arrangement, id))}</a>${children(page)}</div>`;
   };
   $("nav").innerHTML = `<a href="#dashboard" class="top pinned${current.id === "dashboard" ? " current" : ""}">${escapeText(navName(arrangement, "dashboard"))}</a>`
     + arrangement.sections.map((section, index) =>
-      (section.name ? `<div class="group" data-section="${index}" title="Double-press to rename">${escapeText(section.name)}</div>` : "")
+      (section.name ? `<div class="group" data-section="${index}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><span class="group-name" title="Double-press to rename">${escapeText(section.name)}</span></div>` : "")
       + `<div class="nav-section" data-section="${index}">${section.items.map(id => item(id, section.name === "")).join("")}</div>`).join("")
     + `<div class="nav-tools"><button class="link" id="navAddGroup">+ Group</button><button class="link" id="navReset">Reset</button></div>`
     + `<img class="nav-mark" src="${EVE_MARK_WHITE}" alt="Eve"><div id="navUpdated">${escapeText((document.querySelector(".page:not([hidden]) [data-updated]") || {}).textContent || "")}</div>`;
@@ -2506,7 +2512,7 @@ function drawNav(current) {
     $("nav").querySelectorAll(".nav-section").forEach(sectionElement => {
       const index = Number(sectionElement.dataset.section);
       const head = $("nav").querySelector(`.group[data-section="${index}"]`);
-      next.sections.push({ name: head ? head.textContent.trim() : "", items: [...sectionElement.querySelectorAll(".nav-item")].map(element => element.dataset.page) });
+      next.sections.push({ name: head ? head.querySelector(".group-name").textContent.trim() : "", items: [...sectionElement.querySelectorAll(".nav-item")].map(element => element.dataset.page) });
     });
     return next;
   };
@@ -2521,8 +2527,20 @@ function drawNav(current) {
     const id = link.dataset.name || "dashboard";
     rename(link, name => { const next = collect(); if (name) next.names[id] = name; saveNavArrangement(next); drawNav(current); });
   });
-  $("nav").querySelectorAll(".group").forEach(head => head.ondblclick = () => rename(head, () => { saveNavArrangement(collect()); drawNav(current); }));
+  $("nav").querySelectorAll(".group-name").forEach(name => name.ondblclick = () => rename(name, () => { saveNavArrangement(collect()); drawNav(current); }));
   let dragged = null;
+  $("nav").querySelectorAll(".group").forEach(head => {
+    const grip = head.querySelector(".grip");
+    grip.ondragstart = event => { dragged = head; head.classList.add("dragging"); event.dataTransfer.setDragImage(head, 0, 0); };
+    grip.ondragend = () => { head.classList.remove("dragging"); dragged = null; saveNavArrangement(collect()); drawNav(current); };
+    head.ondragover = event => {
+      if (!dragged || dragged === head || !dragged.classList.contains("group")) return;
+      event.preventDefault();
+      const body = $("nav").querySelector(`.nav-section[data-section="${dragged.dataset.section}"]`);
+      head.parentNode.insertBefore(dragged, head);
+      head.parentNode.insertBefore(body, head);
+    };
+  });
   $("nav").querySelectorAll(".nav-child").forEach(element => {
     const grip = element.querySelector(".grip");
     grip.ondragstart = event => { event.stopPropagation(); dragged = element; element.classList.add("dragging"); event.dataTransfer.setDragImage(element, 0, 0); };

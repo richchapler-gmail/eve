@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.1928 · Groups move by a grip, What's New in pills, chart text smaller again
+
+The side bar's groups, Prepare, Test and Manage, now carry a grip as Memory and Queue do and move with the pages they hold, and a page inside a group sits as a child does under Memory, its grip and words lined up with the children, since the brighter grips of 1519 had left those pages' grips out in the gutter. Each release in What's New is a light blue pill, as the Queue's parents are, with its date at 9 pixels and its changes as dashes. The chart font drops again, from 11 to 10. Not run here; the page's script passes a syntax check; tests unchanged.
+Substrate: Azure unchanged, Data Explorer unchanged, code up 18 lines, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.1923 · The web interface keeps its sign-in
 
 The web interface kept its token in the tab's session storage, so every new tab or visit sent the owner back through the sign-in. It now keeps the gateway's token and refresh token in the browser's local storage: a visit reuses the token while it has a minute left of its 30 days, renews it silently with the refresh token after that, and signs in only when both are gone. Sign Out clears both; the acting-as choice still lasts one visit. Not run here; the page's script passes a syntax check; tests unchanged.
