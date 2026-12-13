@@ -33,7 +33,6 @@
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\eve-graph-schema.kql" LogicalName="eve.Deploy.eve-graph-schema.kql" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\azure-api-management-mcp-server.json" LogicalName="eve.Deploy.azure-api-management-mcp-server.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\azure-data-factory.json" LogicalName="eve.Deploy.azure-data-factory.json" />
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\azure-data-explorer-export.json" LogicalName="eve.Deploy.azure-data-explorer-export.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Import\PosLexicon\pos-word-tags.json" LogicalName="eve.Import.PosLexicon.pos-word-tags.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Import\PosLexicon\wordnet-word-tags.json" LogicalName="eve.Import.PosLexicon.wordnet-word-tags.json" />
   </ItemGroup>

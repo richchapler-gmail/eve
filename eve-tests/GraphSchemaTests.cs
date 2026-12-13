@@ -847,7 +847,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("eve.Deploy.azure-data-explorer-event-hub.json", "connection", "the data connection template")]
     [InlineData("eve.Deploy.azure-api-management.json", "gateway", "the API Management template, whose publisher fields Azure requires")]
     [InlineData("eve.Deploy.azure-api-management-mcp-server.json", "mcp", "the MCP server template, which needs the function app's host, its three policies and the gateway sign-in's five")]
-    [InlineData("eve.Deploy.azure-data-explorer-export.json", "export", "the export template, the cluster's private endpoint and the container")]
     [InlineData("eve.Deploy.github-deploy-identity.json", "github", "a template compiled from Bicep at build, the GitHub deploy identity")]
     public void EveryTemplateParameterIsSupplied(string template, string row, string equivalenceClass)
     {
@@ -856,7 +855,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         {
             "gateway" => DeployAzureApiManagement.TemplateParameters(context),
             "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunctionapp.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa"),
-            "export" => DeployDataExplorerExport.TemplateParameters(context).ToDictionary(pair => pair.Key, pair => pair.Value?.ToString() ?? ""),
             "github" => DeployGitHubDeployIdentity.TemplateParameters(context, "owner/repository"),
             _ => DeployDataExplorerEventHubConnection.TemplateParameters(context)
         };
@@ -869,19 +867,24 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(declared.SetEquals(supplied.Keys), equivalenceClass);
     }
 
-    // Each Event Hub deployment, the namespace, a hub or a consumer group from one shared template, sends exactly the parameters its template
-    // declares, since ARM refuses an undeclared one and fails on a missing one.
-    [Fact]
-    public void EveryEventHubDeploymentSuppliesItsTemplatesParameters()
+    // A row that deploys one Bicep file per resource sends each exactly the parameters its template declares, under a deployment name of its
+    // own, since ARM refuses an undeclared parameter, fails on a missing one, and one name would overwrite the other's record.
+    [Theory]
+    [InlineData("event-hub", 6)] // the namespace, three hubs and two consumer groups from three shared files
+    [InlineData("export", 3)] // the private endpoint, the blob service and the container
+    public void EveryDeploymentOfARowSuppliesItsTemplatesParameters(string row, int count)
     {
-        var deployments = DeployAzureEventHub.Deployments(DeployContexts.Create());
+        var context = DeployContexts.Create();
+        var deployments = row == "export"
+            ? DeployDataExplorerExport.Deployments(context).Select(d => (d.Template, d.DeploymentName, Keys: d.Parameters.Keys.ToArray())).ToArray()
+            : DeployAzureEventHub.Deployments(context).Select(d => (d.Template, d.DeploymentName, Keys: d.Parameters.Keys.ToArray())).ToArray();
 
-        Assert.Equal(6, deployments.Select(deployment => deployment.DeploymentName).Distinct().Count());
-        foreach (var (template, _, parameters) in deployments)
+        Assert.Equal(count, deployments.Select(deployment => deployment.DeploymentName).Distinct().Count());
+        foreach (var (template, _, keys) in deployments)
         {
             using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(template));
             var declared = document.RootElement.GetProperty("parameters").EnumerateObject().Select(parameter => parameter.Name).ToHashSet();
-            Assert.True(declared.SetEquals(parameters.Keys), template);
+            Assert.True(declared.SetEquals(keys), template);
         }
     }
 

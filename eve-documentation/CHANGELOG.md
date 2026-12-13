@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.1131 · The export's private endpoint, blob service and container, each its own Bicep file
+
+Following 1.2026.1213.1126, azure-data-explorer-export.json, three resources in one template, becomes three Bicep files: azure-data-explorer-private-endpoint.bicep, azure-storage-blob-service.bicep and azure-storage-container.bicep, the last two written for any storage account and container so another row can reuse them. The Data Explorer Export row deploys them in order, each its own deployment. EveryEventHubDeploymentSuppliesItsTemplatesParameters becomes EveryDeploymentOfARowSuppliesItsTemplatesParameters, a theory over the Event Hub and the export, and replaces the export's row of EveryTemplateParameterIsSupplied. The manifest's rows already converted now say they deploy from Bicep. Tests 3,145 to 3,145: one row moved between tests.
+Substrate: Azure unchanged, Data Explorer unchanged, code about even, tests unchanged.
+
 ### 2026-12-13 · Build 1.2026.1213.1126 · The Event Hub's namespace, hubs and consumer groups, each from its own Bicep file
 
 Following 1.2026.1213.1121, azure-event-hub.json, six resources in one template, becomes three Bicep files used six times: azure-event-hub-namespace.bicep once, azure-event-hub.bicep once per hub (records, lexicon-jobs, benchmark-jobs) and azure-event-hub-consumer-group.bicep once per reader (dataexplorer, embedturn), the way one helper class is called from each place it is needed. The Azure Event Hub row deploys them in order, each its own deployment, and checks each hub and group against its own template. The template-parameter test's hub row gives way to EveryEventHubDeploymentSuppliesItsTemplatesParameters, covering all six. Tests unchanged at 3,145.
