@@ -21,7 +21,9 @@ public sealed class DeployAzureEventHub : IDeployStep
     public const string LexiconJobsHubName = maas.Data.SendEvent.LexiconJobsHubName;
     public const string BenchmarkJobsHubName = maas.Data.SendEvent.BenchmarkJobsHubName;
 
-    private const string TemplateResource = "eve.Deploy.azure-event-hub.json";
+    public const string NamespaceTemplate = "eve.Deploy.azure-event-hub-namespace.json";
+    public const string HubTemplate = "eve.Deploy.azure-event-hub.json";
+    public const string ConsumerGroupTemplate = "eve.Deploy.azure-event-hub-consumer-group.json";
     private const string ApiVersion = "2024-01-01";
 
     private readonly Func<string, TokenCredential> _credentialFactory;
@@ -54,8 +56,6 @@ public sealed class DeployAzureEventHub : IDeployStep
             var credential = _credentialFactory(context.TenantId);
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromSeconds(30), cancellationToken);
             var evidence = new List<string>();
-            string template = ArmTemplateDeployment.ReadEmbedded(TemplateResource);
-
             string namespaceUri = $"{DeployArm.BaseUri}{NamespaceResourceId(context)}?api-version={ApiVersion}";
             using var response = await http.GetAsync(namespaceUri, cancellationToken);
             evidence.Add($"GET {namespaceUri} -> {(int)response.StatusCode}");
@@ -86,6 +86,7 @@ public sealed class DeployAzureEventHub : IDeployStep
                 evidence.Add($"GET {path} -> {(int)child.StatusCode}");
                 if (child.StatusCode == HttpStatusCode.NotFound)
                     return DeployStepPresence.Missing($"{NamespaceName(context)}{path}").Showing([.. evidence]);
+                string template = ArmTemplateDeployment.ReadEmbedded(type.EndsWith("/consumergroups", StringComparison.Ordinal) ? ConsumerGroupTemplate : HubTemplate);
                 var differences = TemplateDifferences(template, type, await child.Content.ReadAsStringAsync(cancellationToken));
                 evidence.AddRange(differences.Count == 0 ? [$"{path} matches the template"] : differences);
                 if (differences.Count > 0)
@@ -114,16 +115,21 @@ public sealed class DeployAzureEventHub : IDeployStep
             .ToArray();
     }
 
-    public static Dictionary<string, string> TemplateParameters(DeployContext context) => new()
+    // Each resource its own template and deployment, in the order each needs the one before: the namespace, its three hubs, then the
+    // records hub's two consumer groups. eve-documentation/DECISIONS.md#decision-infrastructure-is-bicep-one-file-per-resource
+    public static IReadOnlyList<(string Template, string DeploymentName, Dictionary<string, string> Parameters)> Deployments(DeployContext context)
     {
-        ["namespaceName"] = NamespaceName(context),
-        ["location"] = context.Location,
-        ["eventHubName"] = EventHubName,
-        ["consumerGroupName"] = ConsumerGroupName,
-        ["embedTurnConsumerGroupName"] = EmbedTurnConsumerGroupName,
-        ["lexiconJobsHubName"] = LexiconJobsHubName,
-        ["benchmarkJobsHubName"] = BenchmarkJobsHubName
-    };
+        string ns = NamespaceName(context);
+        var deployments = new List<(string, string, Dictionary<string, string>)>
+        {
+            (NamespaceTemplate, ns, new() { ["namespaceName"] = ns, ["location"] = context.Location })
+        };
+        foreach (string hub in new[] { EventHubName, LexiconJobsHubName, BenchmarkJobsHubName })
+            deployments.Add((HubTemplate, $"{ns}-{hub}", new() { ["namespaceName"] = ns, ["eventHubName"] = hub }));
+        foreach (string group in new[] { ConsumerGroupName, EmbedTurnConsumerGroupName })
+            deployments.Add((ConsumerGroupTemplate, $"{ns}-{EventHubName}-{group}", new() { ["namespaceName"] = ns, ["eventHubName"] = EventHubName, ["consumerGroupName"] = group }));
+        return deployments;
+    }
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
@@ -134,8 +140,11 @@ public sealed class DeployAzureEventHub : IDeployStep
             var credential = _credentialFactory(context.TenantId);
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context));
-            await ArmTemplateDeployment.DeployAsync(http, context, NamespaceName(context), body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            foreach (var (template, deploymentName, parameters) in Deployments(context))
+            {
+                var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(template), parameters);
+                await ArmTemplateDeployment.DeployAsync(http, context, deploymentName, body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            }
 
             string summary = $"{FullyQualifiedNamespace(context)}/{EventHubName} is ready";
             log.Success(summary);

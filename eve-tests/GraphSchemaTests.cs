@@ -844,7 +844,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
     // Every parameter each template declares is supplied, so a deployment cannot fail on a missing value.
     [Theory]
-    [InlineData("eve.Deploy.azure-event-hub.json", "hub", "the Event Hub template")]
     [InlineData("eve.Deploy.azure-data-explorer-event-hub.json", "connection", "the data connection template")]
     [InlineData("eve.Deploy.azure-api-management.json", "gateway", "the API Management template, whose publisher fields Azure requires")]
     [InlineData("eve.Deploy.azure-api-management-mcp-server.json", "mcp", "the MCP server template, which needs the function app's host, its three policies and the gateway sign-in's five")]
@@ -855,7 +854,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var context = DeployContexts.Create();
         var supplied = row switch
         {
-            "hub" => DeployAzureEventHub.TemplateParameters(context),
             "gateway" => DeployAzureApiManagement.TemplateParameters(context),
             "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunctionapp.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa"),
             "export" => DeployDataExplorerExport.TemplateParameters(context).ToDictionary(pair => pair.Key, pair => pair.Value?.ToString() ?? ""),
@@ -869,6 +867,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             .ToHashSet();
 
         Assert.True(declared.SetEquals(supplied.Keys), equivalenceClass);
+    }
+
+    // Each Event Hub deployment, the namespace, a hub or a consumer group from one shared template, sends exactly the parameters its template
+    // declares, since ARM refuses an undeclared one and fails on a missing one.
+    [Fact]
+    public void EveryEventHubDeploymentSuppliesItsTemplatesParameters()
+    {
+        var deployments = DeployAzureEventHub.Deployments(DeployContexts.Create());
+
+        Assert.Equal(6, deployments.Select(deployment => deployment.DeploymentName).Distinct().Count());
+        foreach (var (template, _, parameters) in deployments)
+        {
+            using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(template));
+            var declared = document.RootElement.GetProperty("parameters").EnumerateObject().Select(parameter => parameter.Name).ToHashSet();
+            Assert.True(declared.SetEquals(parameters.Keys), template);
+        }
     }
 
     // The hub and consumer group are compared with the template's declared properties.
