@@ -4,7 +4,7 @@
     eve.Deploy.<name>.json resource it always has. eve-documentation/DECISIONS.md#decision-infrastructure-is-bicep-one-file-per-resource
   -->
   <PropertyGroup>
-    <BicepOutputPath>$(IntermediateOutputPath)bicep</BicepOutputPath>
+    <BicepOutputPath>$(BaseIntermediateOutputPath)bicep</BicepOutputPath>
     <BicepCompileAfterTargets>BeforeBuild</BicepCompileAfterTargets>
   </PropertyGroup>
   <ItemGroup>
