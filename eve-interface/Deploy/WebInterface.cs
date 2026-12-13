@@ -159,11 +159,11 @@ public static class WebInterface
   .item-title { font-size: 13px; font-weight: 700; margin-top: 10px; }
   .item-title:first-child { margin-top: 0; }
   .item-date { font-size: 12px; color: var(--panel-quiet); }
-  /* Each release is a pill, as the Queue's parents are, so the builds space evenly; its date is small and its changes read as dashes. */
+  /* Each release is a pill, as the Queue's parents are, so the builds space evenly; its date is smallest, and a dash marks a change only where there are several. */
   .release { cursor: copy; border: 1px solid var(--panel-line); border-radius: 10px; background: #e7ecf3; padding: 5px 10px; margin: 0 0 6px; }
   .release:hover { border-color: #23446e; }
-  .release .item-title { margin-top: 0; } .release .item-date { font-size: 9px; }
-  .release ul.item-bullets { list-style: none; padding-left: 0; } .release ul.item-bullets li::before { content: "- "; }
+  .release .item-title { margin-top: 0; } .release .item-date { font-size: 8px; }
+  .release ul.item-bullets { list-style: none; padding-left: 0; } .release ul.item-bullets li:not(:only-child)::before { content: "- "; }
   .release .copied { font-size: 11px; font-weight: 400; color: #2e7d32; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: 11px; }
   /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
