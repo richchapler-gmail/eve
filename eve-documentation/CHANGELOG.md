@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.1052 · Infrastructure in Bicep, one file per resource
+
+At the owner's direction, CLAUDE.md's rule for Azure infrastructure changes from ARM templates to Bicep, one file per resource, compiled to ARM JSON at build so the deployed template stays readable, with resources sharing a file only when they must deploy together. BACKLOG gains the item, first in line: every Deploy All row its own Bicep file, the large templates split, and the rows with no template given one, in many small rounds, each proven by Deploy All. No code changed; tests unchanged at 3,144.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-13 · Build 1.2026.1213.905 · The Packed Prompt says its memories may not help
 
 At the owner's ask, a Packed Prompt that carries memories now opens with one line, "Recalled memories, which may or may not bear on the prompt; use what fits and ignore the rest:", so a model reads recall that missed, five rows of quiz chatter in the morning's example, as something to set aside rather than context it must use. A prompt with nothing recalled carries no such line, and the screens' readers skip it. Three cases updated; tests unchanged at 3,144. Its companion, a thumbs up from the answering model on each memory that helped, is queued.

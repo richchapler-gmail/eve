@@ -115,4 +115,4 @@
 - **Talk one function at a time.** When we discuss the design, every point names a specific function, says what it does, and asks whether that one thing makes sense or could be more discrete.
 
 ## Infrastructure Management
-- Use ARM templates for Azure infrastructure work; do not use Bicep unless explicitly requested otherwise.
+- **Azure infrastructure is written in Bicep, one file per resource**, compiled to ARM JSON at build so the template deployed stays readable; resources share a file only when they must be deployed together, and the report says why.
