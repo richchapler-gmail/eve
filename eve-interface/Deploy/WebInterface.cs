@@ -689,20 +689,44 @@ async function finishSignIn(params) {
   const response = await fetch(OAUTH + "/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form.toString() });
   const answer = await response.json();
   if (!answer.access_token) throw new Error("The gateway gave no token: " + (answer.error || response.status));
-  sessionStorage.setItem("token", answer.access_token);
+  keepTokens(answer);
   sessionStorage.removeItem("verifier");
   sessionStorage.removeItem("state");
   history.replaceState(null, "", HOME);
 }
 
-// The name the gateway's token carries, which it holds once the sign-in passes them on; until then the page says only that someone is signed in.
-// Who the gateway's token says is signed in, read as the desktop's header reads its sign-in: the name, then the address in parentheses.
-function tokenClaims() {
+// The sign-in is kept in this browser until its token expires, so a new tab or visit skips the sign-in; the refresh token renews it after that.
+function keepTokens(answer) {
+  localStorage.setItem("maas.token", answer.access_token);
+  if (answer.refresh_token) localStorage.setItem("maas.refresh", answer.refresh_token);
+}
+
+function claimsOf(text) {
   try {
-    const part = (sessionStorage.getItem("token") || "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const part = (text || "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
     return JSON.parse(decodeURIComponent(escape(atob(part))));
   } catch (error) { return {}; }
 }
+
+// The kept token while it has a minute left, else none.
+function token() {
+  const kept = localStorage.getItem("maas.token");
+  const expires = claimsOf(kept).exp;
+  return kept && (!expires || expires * 1000 > Date.now() + 60000) ? kept : null;
+}
+
+async function renewSignIn() {
+  const refresh = localStorage.getItem("maas.refresh");
+  if (!refresh || token()) return;
+  try {
+    const form = new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh, client_id: "maas-web-interface" });
+    const answer = await (await fetch(OAUTH + "/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form.toString() })).json();
+    if (answer.access_token) keepTokens(answer); else localStorage.removeItem("maas.refresh");
+  } catch (error) { localStorage.removeItem("maas.refresh"); }
+}
+
+// Who the gateway's token says is signed in, read as the desktop's header reads its sign-in: the name, then the address in parentheses.
+const tokenClaims = () => claimsOf(token());
 
 function personName() {
   const claims = tokenClaims();
@@ -716,6 +740,8 @@ const actingAs = () => "acting as " + (actingEve() ? "Eve" : (tokenClaims().emai
 
 function signOut() {
   sessionStorage.clear();
+  localStorage.removeItem("maas.token");
+  localStorage.removeItem("maas.refresh");
   session = null;
   $("personMenu").hidden = true;
   show();
@@ -723,7 +749,7 @@ function signOut() {
 
 // One JSON-RPC message to Eve MCP; its answer may come as JSON or as a server-sent event, and either is read.
 async function rpc(method, params, id) {
-  const headers = { "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "Authorization": "Bearer " + sessionStorage.getItem("token") };
+  const headers = { "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "Authorization": "Bearer " + token() };
   if (session) headers["Mcp-Session-Id"] = session;
   const message = id === null ? { jsonrpc: "2.0", method: method, params: params } : { jsonrpc: "2.0", id: id, method: method, params: params };
   const response = await fetch(MCP, { method: "POST", headers: headers, body: JSON.stringify(message) });
@@ -2523,7 +2549,7 @@ function openPage() {
 }
 
 function show() {
-  const signedIn = !!sessionStorage.getItem("token");
+  const signedIn = !!token();
   $("signedOut").hidden = signedIn;
   $("signedIn").hidden = !signedIn;
   $("person").textContent = signedIn ? personName() : "Sign In";
@@ -2532,9 +2558,9 @@ function show() {
   if (signedIn) openPage();
 }
 
-window.addEventListener("hashchange", () => { if (sessionStorage.getItem("token")) openPage(); });
+window.addEventListener("hashchange", () => { if (token()) openPage(); });
 
-$("acting").onclick = () => { if (!sessionStorage.getItem("token")) return; $("actingMe").textContent = tokenClaims().email || "Me"; $("actingMenu").hidden = !$("actingMenu").hidden; };
+$("acting").onclick = () => { if (!token()) return; $("actingMe").textContent = tokenClaims().email || "Me"; $("actingMenu").hidden = !$("actingMenu").hidden; };
 const chooseActing = eve => {
   sessionStorage.setItem("maas.actingEve", eve ? "1" : "0");
   $("actingMenu").hidden = true;
@@ -2543,7 +2569,7 @@ const chooseActing = eve => {
 };
 $("actingMe").onclick = () => chooseActing(false);
 $("actingEve").onclick = () => chooseActing(true);
-$("person").onclick = () => { if (sessionStorage.getItem("token")) $("personMenu").hidden = !$("personMenu").hidden; else signIn(); };
+$("person").onclick = () => { if (token()) $("personMenu").hidden = !$("personMenu").hidden; else signIn(); };
 $("signOut").onclick = signOut;
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
@@ -2619,6 +2645,7 @@ $("copy").onclick = copyCost;
     try { await finishSignIn(params); }
     catch (error) { document.body.insertAdjacentHTML("afterbegin", `<p style="padding:16px">${error.message}</p>`); }
   }
+  else await renewSignIn();
   show();
 })();
 </script>
