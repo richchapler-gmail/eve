@@ -60,6 +60,9 @@ public static class PackedMemories
 
     public const string TranscriptKind = "Transcript";
 
+    // Said before the memories, so a model reads them as recall that may miss rather than as context it must use.
+    public const string Header = "Recalled memories, which may or may not bear on the prompt; use what fits and ignore the rest:";
+
     // A transcript's turn, "(202612061706): Alex: said"; its place and kind are put before it when it leads its memory.
     public static string Said(string when, string who, string said) => $"({Stamp(when)}): {OneLine(who)}: {OneLine(said)}";
 
@@ -184,6 +187,8 @@ public static class PackedMemories
         foreach (string raw in (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n'))
         {
             string line = raw.Trim();
+            if (line == Header)
+                continue;
             if (Heading.IsMatch(line))
                 inMemory = true;
             else if (line.Length == 0)
