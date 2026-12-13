@@ -150,15 +150,37 @@ public static class Program
                     var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
                         Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: TurnSummary.Model, MaxTokens: TurnSummary.MaxTokens,
                         Instruction: instruction, Caller: TurnSummary.Caller, Channel: CostChannels.Automated, TurnId: turnId), token).ConfigureAwait(false);
-                    return JsonKinds.IsTruthy(output["ok"])
-                        ? (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty)
-                        : (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the summary's model call failed");
+                    if (!JsonKinds.IsTruthy(output["ok"]))
+                        return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the summary's model call failed");
+                    string summary = JsonKinds.StringOrNull(output["response"]) ?? string.Empty;
+                    if (DateTimeOffset.UtcNow < TurnSummary.ShadowUntil)
+                        await CompareShadowAsync(provider, instruction, turnId, text, summary, token).ConfigureAwait(false);
+                    return (summary, string.Empty);
                 }
                 catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
                 {
                     return (string.Empty, ExceptionText.Of(error));
                 }
             };
+
+        // The trial's second answer, from Haiku, logged beside Sonnet's; it never changes the summary kept, and its failure is only logged.
+        static async Task CompareShadowAsync(IServiceProvider provider, string instruction, string turnId, string text, string summary, CancellationToken token)
+        {
+            var log = provider.GetRequiredService<AppLog>();
+            try
+            {
+                var shadow = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
+                    Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: TurnSummary.ShadowModel, MaxTokens: TurnSummary.MaxTokens,
+                    Instruction: instruction, Caller: TurnSummary.ShadowCaller, Channel: CostChannels.Automated, TurnId: turnId), token).ConfigureAwait(false);
+                string answer = JsonKinds.IsTruthy(shadow["ok"]) ? JsonKinds.StringOrNull(shadow["response"]) ?? string.Empty : "failed: " + (JsonKinds.StringOrNull(shadow["failure"]?["message"]) ?? "no message");
+                string kind = instruction == TurnSummary.RestateInstruction ? "restate" : "summarize";
+                log.Info($"Summary trial: turn {turnId}, {kind}\nSonnet:\n{summary}\nHaiku:\n{answer}", LogTypes.Transcribe);
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
+            {
+                log.Warn($"Summary trial: turn {turnId}, Haiku failed: {ExceptionText.Of(error)}", LogTypes.Transcribe);
+            }
+        }
 
         // run_turn reaches Enrich, fnGenerate and Transcribe through the same singletons their routes use, in this process.
         services.AddSingleton(provider => TurnEntryPoints.Create(
