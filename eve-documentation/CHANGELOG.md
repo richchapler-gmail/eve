@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.1313 · Configure moves from the side bar to a Settings cog in the desktop's header
+
+At the owner's word, "could we put a standard cog icon in the upper right like Microsoft does instead of the navigation item". The web interface has had its Settings cog since 1.2026.1212.611; the desktop now matches it. A Settings cog sits at the header's upper right, left of who is signed in, and opens Configure on the tab last shown, drawn selected while a Configure page is open. Configure leaves Manage in the side bar, which now holds Logs alone. Configure's pages belong to no side bar group, so opening one no longer expands Manage. The cog shows only to an administrator, as Manage does. Each_tab_sits_under_the_side_bar_parent_named_for_its_group's Deploy and Configure rows become one row saying Configure's pages are in no group. Not run here; tests 3,146 to 3,145.
+Substrate: Azure unchanged, Data Explorer unchanged, code about even, tests one row fewer.
+
 ### 2026-12-13 · Build 1.2026.1213.1301 · Compiled Bicep goes under obj, not into the clone
 
 A fix for 1.2026.1213.1059: eve-bicep.props set the Bicep output under $(IntermediateOutputPath), which is not yet defined where the props are read, so every build wrote its compiled templates to eve-interface/bicep, an untracked folder that left the clone with uncommitted changes and stopped the desktop's Update from pulling. The output now goes under $(BaseIntermediateOutputPath), obj, which is defined before the project is read, and .gitignore names eve-interface/bicep so a folder left by an older build no longer blocks a pull. Tests unchanged at 3,146.
