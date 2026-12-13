@@ -6,6 +6,8 @@
   <PropertyGroup>
     <BicepOutputPath>$(BaseIntermediateOutputPath)bicep</BicepOutputPath>
     <BicepCompileAfterTargets>BeforeBuild</BicepCompileAfterTargets>
+    <!-- One Bicep process for every file rather than one each, which added a second and a half per file to every build. -->
+    <BicepBatchCompilation>true</BicepBatchCompilation>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Azure.Bicep.MSBuild" Version="0.49.2" PrivateAssets="all" />

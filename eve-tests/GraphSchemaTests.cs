@@ -855,7 +855,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         {
             "gateway" => DeployAzureApiManagement.TemplateParameters(context),
             "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunctionapp.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa"),
-            "github" => DeployGitHubDeployIdentity.TemplateParameters(context, "owner/repository"),
+            "github" => DeployGitHubDeployIdentity.TemplateParameters(context, "repo:owner@1/repository@2:ref:refs/heads/main"),
             _ => DeployDataExplorerEventHubConnection.TemplateParameters(context)
         };
         using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(template));
