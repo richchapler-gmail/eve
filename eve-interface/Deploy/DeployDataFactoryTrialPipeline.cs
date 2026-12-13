@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -105,7 +105,7 @@ public sealed class DeployDataFactoryTrialPipeline : IDeployStep
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
             string factoryId = DeployDataFactoryPipelines.FactoryId(context);
-            var (queryUri, databaseName) = await DeployDataFactoryPipelines.RequireFactoryAsync(http, credential, context, cancellationToken);
+            await DeployDataFactoryPipelines.RequireFactoryAsync(http, credential, context, cancellationToken);
 
             string host = await DeployDataFactoryPipelines.ResolveFunctionAppHostAsync(http, context, log, cancellationToken);
 
@@ -125,10 +125,8 @@ public sealed class DeployDataFactoryTrialPipeline : IDeployStep
                 ? "the factory holds no pipeline by this name, so this creates it"
                 : definitionChanged ? "the deployed definition differs from this one, so it is being rewritten" : "the deployed definition already holds everything this one says");
 
-            var parameters = DeployAzureDataFactory.TemplateParameters(context, queryUri, databaseName);
-            parameters["trialPipeline"] = JsonNode.Parse(content)!["properties"]!.DeepClone();
-
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.TemplateResource), parameters);
+            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.PipelineTemplate),
+                DeployAzureDataFactory.PipelineParameters(context, pipelineName, JsonNode.Parse(content)!["properties"]!.DeepClone()));
             await ArmTemplateDeployment.DeployAsync(http, context, $"{context.DataFactoryName}-pipeline-trial", body, TimeSpan.FromMinutes(15), log, cancellationToken);
 
             await ProveAsync(http, factoryId, pipelineName, definitionChanged, log, cancellationToken);

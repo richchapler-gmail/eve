@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -87,14 +87,16 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
             CostCaptureCommands.AppendAnthropicCosts(EveTables.AnthropicCosts, DataFactoryPipelinePublication.QueryAnthropicCostsActivity),
             CostCaptureCommands.DefaultWindowDays);
 
+    public const string TriggerDescription = "The daily cost capture. Created started, because capturing cost daily is a standing decision; a person may stop it and a deploy leaves it stopped.";
+
     // The recurrence the manifest declares, at the capture hour; an existing trigger keeps its start so a redeploy does not move it.
     public static Dictionary<string, JsonNode?> TriggerParameters(DataFactoryTrigger? existing, DateTimeOffset now) => new()
     {
-        ["costsTriggerFrequency"] = DeployManifest.DeclaredValue(StepId, "trigger.frequency"),
-        ["costsTriggerInterval"] = int.Parse(DeployManifest.DeclaredValue(StepId, "trigger.interval"), System.Globalization.CultureInfo.InvariantCulture),
-        ["costsTriggerTimeZone"] = DeployManifest.DeclaredValue(StepId, "trigger.timeZone"),
-        ["costsTriggerStartTime"] = DataFactoryTriggerRules.DailyStartTime(existing, now),
-        ["costsTriggerEndTime"] = DataFactoryTriggerRules.EndTime(now)
+        ["frequency"] = DeployManifest.DeclaredValue(StepId, "trigger.frequency"),
+        ["interval"] = int.Parse(DeployManifest.DeclaredValue(StepId, "trigger.interval"), System.Globalization.CultureInfo.InvariantCulture),
+        ["timeZone"] = DeployManifest.DeclaredValue(StepId, "trigger.timeZone"),
+        ["startTime"] = DataFactoryTriggerRules.DailyStartTime(existing, now),
+        ["endTime"] = DataFactoryTriggerRules.EndTime(now)
     };
 
     // ---- what the destination holds -----------------------------------------------------------------
@@ -137,7 +139,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
             string factoryId = DeployDataFactoryPipelines.FactoryId(context);
-            var (queryUri, databaseName) = await DeployDataFactoryPipelines.RequireFactoryAsync(http, credential, context, cancellationToken);
+            await DeployDataFactoryPipelines.RequireFactoryAsync(http, credential, context, cancellationToken);
 
             string content = DataFactoryPipelinePublication.BuildCostsContent(Settings(context));
             log.Detail($"costs pipeline built: {LogDetail.Plural(content.Length, "char")}, Azure from {CostQueryUrl(context)} and Anthropic from {AnthropicCostReportAddress}, a {CostCaptureCommands.DefaultWindowDays}-day window by default");
@@ -146,8 +148,8 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
             bool definitionChanged = !DataFactoryPipelinePublication.Covers(existing, content);
 
             var trigger = await DeployDataFactoryPipelines.WriteWithTriggerAsync(
-                http, factoryId, triggerName, "costsPipeline", content, before => TriggerParameters(before, DateTimeOffset.UtcNow),
-                $"{context.DataFactoryName}-pipeline-costs", "capturing cost daily", queryUri, databaseName, context, log, cancellationToken);
+                http, factoryId, pipelineName, triggerName, TriggerDescription, content, before => TriggerParameters(before, DateTimeOffset.UtcNow),
+                $"{context.DataFactoryName}-pipeline-costs", "capturing cost daily", context, log, cancellationToken);
 
             bool? adminKeySet = await DeployAnthropicAdminKey.IsSetAsync(http, context, cancellationToken);
             await ProveAsync(http, factoryId, pipelineName, definitionChanged, adminKeySet == false, log, cancellationToken);
