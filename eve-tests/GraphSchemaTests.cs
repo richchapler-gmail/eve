@@ -121,7 +121,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [Fact]
     public void TheDatabaseIsComparedWithTheTemplate()
     {
-        string template = DeployAzureDataExplorer.ReadTemplate();
+        string template = DeployAzureDataExplorer.ReadDatabaseTemplate();
 
         Assert.Empty(DeployAzureDataExplorer.DatabaseDifferences(template, """{"properties":{"softDeletePeriod":"P365D","hotCachePeriod":"P31D","provisioningState":"Succeeded"}}"""));
         Assert.Equal(["hotCachePeriod is P7D, expected P31D"], DeployAzureDataExplorer.DatabaseDifferences(template, """{"properties":{"softDeletePeriod":"P365D","hotCachePeriod":"P7D"}}"""));
@@ -1136,19 +1136,27 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void ADeployRowReadsTheDatabaseOnlyWhenTheClusterCanAnswer(string state, bool answers, string equivalenceClass)
         => Assert.True(DeployAzureDataExplorer.HostAnswers(state) == answers, equivalenceClass);
 
-    // The template travels inside the deployment with the names this deployment composes, not values written into the file.
+    // Each template travels inside its deployment with the names this deployment composes, exactly the parameters the compiled file declares,
+    // since ARM refuses a parameter a template does not declare.
     [Fact]
-    public void TheDataExplorerDeploymentCarriesTheComposedNames()
+    public void TheDataExplorerDeploymentsCarryTheComposedNames()
     {
         var context = DeployContexts.Create();
-        var body = DeployAzureDataExplorer.DeploymentBody(
-            DeployAzureDataExplorer.ReadTemplate(), DeployAzureDataExplorer.ClusterName(context), context.Location,
+        var cluster = DeployAzureDataExplorer.DeploymentBody(
+            DeployAzureDataExplorer.ReadTemplate(), DeployAzureDataExplorer.ClusterName(context), context.Location);
+        var database = DeployAzureDataExplorer.DatabaseDeploymentBody(
+            DeployAzureDataExplorer.ReadDatabaseTemplate(), DeployAzureDataExplorer.ClusterName(context), context.Location,
             DeployAzureDataExplorer.DatabaseName(context));
 
-        var parameters = body["properties"]!["parameters"]!;
-        Assert.Equal(DeployAzureDataExplorer.ClusterName(context), (string?)parameters["clusterName"]!["value"]);
-        Assert.Equal(DeployAzureDataExplorer.DatabaseName(context), (string?)parameters["databaseName"]!["value"]);
-        Assert.Equal(["clusterName", "location", "databaseName"], parameters.AsObject().Select(pair => pair.Key).ToArray());
+        Assert.Equal(DeployAzureDataExplorer.ClusterName(context), (string?)cluster["properties"]!["parameters"]!["clusterName"]!["value"]);
+        Assert.Equal(DeployAzureDataExplorer.DatabaseName(context), (string?)database["properties"]!["parameters"]!["databaseName"]!["value"]);
+        foreach (var (body, template) in new[] { (cluster, DeployAzureDataExplorer.ReadTemplate()), (database, DeployAzureDataExplorer.ReadDatabaseTemplate()) })
+        {
+            using var document = JsonDocument.Parse(template);
+            var declared = document.RootElement.GetProperty("parameters").EnumerateObject()
+                .Where(parameter => !parameter.Value.TryGetProperty("defaultValue", out _)).Select(parameter => parameter.Name).ToHashSet();
+            Assert.True(declared.SetEquals(body["properties"]!["parameters"]!.AsObject().Select(pair => pair.Key)));
+        }
     }
 
     private const string FoundryAccount = "evefoundry";

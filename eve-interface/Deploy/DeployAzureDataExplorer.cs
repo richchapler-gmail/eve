@@ -1,10 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -23,6 +21,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
     public const string StepId = "azure-data-explorer";
 
     private const string TemplateResource = "eve.Deploy.azure-data-explorer.json";
+    private const string DatabaseTemplateResource = "eve.Deploy.azure-data-explorer-database.json";
     private const string ClusterApiVersion = "2023-08-15";
     private const string DeploymentApiVersion = "2021-04-01";
 
@@ -68,7 +67,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
             var credential = _credentialFactory(context.TenantId);
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromSeconds(30), cancellationToken);
             var evidence = new List<string>();
-            string template = ReadTemplate();
+            string template = ReadDatabaseTemplate();
 
             // The cluster and its declared settings.
             string uri = ClusterUri(context);
@@ -172,6 +171,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
             await StartIfStoppedAsync(context, credential, log, cancellationToken);
             string queryUri = await DeployTemplateAsync(context, credential, log, cancellationToken);
             string database = DatabaseName(context);
+            await DeployDatabaseAsync(context, credential, log, cancellationToken);
             await StartIfStoppedAsync(context, credential, log, cancellationToken);
 
             // Every table and function is a child row of its own, after Role Assignment You Data Explorer admits you.
@@ -212,7 +212,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
             $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourcegroups/{context.PermanentResourceGroupName}" +
             $"/providers/Microsoft.Resources/deployments/{deploymentName}?api-version={DeploymentApiVersion}";
 
-        var body = DeploymentBody(ReadTemplate(), ClusterName(context), context.Location, DatabaseName(context));
+        var body = DeploymentBody(ReadTemplate(), ClusterName(context), context.Location);
 
         log.Step($"Deploying the ARM template for {ClusterName(context)} as {deploymentName}");
         using (var put = await http.PutAsync(deploymentUri, new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), cancellationToken))
@@ -244,6 +244,14 @@ public sealed class DeployAzureDataExplorer : IDeployStep
 
             log.Detail($"{deploymentName} is {state} after {(DateTimeOffset.UtcNow - started).TotalMinutes:0.0} minutes");
         }
+    }
+
+    // The database is its own template, deployed once the cluster it belongs to has succeeded.
+    private static async Task DeployDatabaseAsync(DeployContext context, TokenCredential credential, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
+        var body = DatabaseDeploymentBody(ReadDatabaseTemplate(), ClusterName(context), context.Location, DatabaseName(context));
+        await ArmTemplateDeployment.DeployAsync(http, context, $"{ClusterName(context)}-{DatabaseName(context)}", body, TimeSpan.FromMinutes(10), log, cancellationToken);
     }
 
     // Auto-stop, or anything else, may have parked the cluster, and an ARM deployment does not wake it, so Deploy does.
@@ -279,21 +287,11 @@ public sealed class DeployAzureDataExplorer : IDeployStep
         }
     }
 
-    public static JsonObject DeploymentBody(string template, string clusterName, string location, string databaseName)
-        => new()
-        {
-            ["properties"] = new JsonObject
-            {
-                ["mode"] = "Incremental",
-                ["template"] = JsonNode.Parse(template),
-                ["parameters"] = new JsonObject
-                {
-                    ["clusterName"] = new JsonObject { ["value"] = clusterName },
-                    ["location"] = new JsonObject { ["value"] = location },
-                    ["databaseName"] = new JsonObject { ["value"] = databaseName }
-                }
-            }
-        };
+    public static JsonObject DeploymentBody(string template, string clusterName, string location)
+        => ArmTemplateDeployment.Body(template, new Dictionary<string, string> { ["clusterName"] = clusterName, ["location"] = location });
+
+    public static JsonObject DatabaseDeploymentBody(string template, string clusterName, string location, string databaseName)
+        => ArmTemplateDeployment.Body(template, new Dictionary<string, string> { ["clusterName"] = clusterName, ["databaseName"] = databaseName, ["location"] = location });
 
     public static (string State, string QueryUri, string Error) ReadDeployment(string body)
     {
@@ -312,11 +310,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
         return (state, queryUri, error);
     }
 
-    public static string ReadTemplate()
-    {
-        using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(TemplateResource)
-            ?? throw new InvalidOperationException($"The embedded ARM template {TemplateResource} was not found.");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
-    }
+    public static string ReadTemplate() => ArmTemplateDeployment.ReadEmbedded(TemplateResource);
+
+    public static string ReadDatabaseTemplate() => ArmTemplateDeployment.ReadEmbedded(DatabaseTemplateResource);
 }
