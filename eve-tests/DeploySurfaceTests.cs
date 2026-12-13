@@ -195,7 +195,7 @@ public class DeploySurfaceTests
     // The GitHub deploy identity trusts the branch GitHub names in its token, read from the clone's origin so no account is written into a file.
     [Theory]
     [InlineData("https://github.com/owner/repo.git", "owner/repo")] // https with .git
-    [InlineData("git@github.com:owner/repo.git", "owner/repo")] // ssh
+    [InlineData("git@github.com:owner/repo.git", "owner/repo")] // ssh, whose user git is no person, audit-fixture
     [InlineData("https://github.com/owner/repo", "owner/repo")] // https without .git
     [InlineData("https://dev.azure.com/owner/project/_git/repo", null)] // not GitHub
     public void TheGitHubDeployIdentityTrustsTheCloneOriginsRepository(string url, string? repository)
