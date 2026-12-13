@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -89,6 +89,11 @@ public static class DataFactoryPipelinePublication
     // A log write is the same row every time, so retrying a throttled one is safe: eve-documentation/DECISIONS.md#platform-kusto-throttles-the-log-write.
     public const int LogWriteRetryCount = 3;
     public const int LogWriteRetryIntervalSeconds = 30;
+
+    // A cost read writes nothing, so repeating it is safe; Cost Management answers 429 when a shared tenant has spent its query quota, and the quota
+    // refills in minutes, so the read waits five minutes between tries. eve-documentation/DECISIONS.md#platform-cost-management-throttles-with-429
+    public const int CostReadRetryCount = 4;
+    public const int CostReadRetryIntervalSeconds = 300;
 
     // True only when the key read itself failed; the check runs only once the Anthropic branch stopped, so false means it stopped after the key was read.
     public static string AdminKeyReadFailedExpression
@@ -429,7 +434,8 @@ public static class DataFactoryPipelinePublication
         writer.WriteString("name", name);
         writer.WriteString("type", WebActivityType);
         WriteDependsOn(writer, dependsOn, SucceededCondition);
-        WritePolicy(writer, costs.References.ActivityTimeout, 0, secureInput, secureOutput);
+        WritePolicy(writer, costs.References.ActivityTimeout, name.StartsWith("Query ", StringComparison.Ordinal) ? CostReadRetryCount : 0,
+            secureInput, secureOutput, CostReadRetryIntervalSeconds);
 
         writer.WriteStartObject("typeProperties");
         writer.WriteString("method", method);
@@ -594,12 +600,12 @@ public static class DataFactoryPipelinePublication
 
     // Retry is zero for a call that can answer differently for the same row, because both answers would reach the table; a log write is the same row every time.
     // Secure input and output keep a value out of the factory's run history; the next activity still reads it.
-    private static void WritePolicy(Utf8JsonWriter writer, string timeout, int retry, bool secureInput = false, bool secureOutput = false)
+    private static void WritePolicy(Utf8JsonWriter writer, string timeout, int retry, bool secureInput = false, bool secureOutput = false, int retryIntervalSeconds = LogWriteRetryIntervalSeconds)
     {
         writer.WriteStartObject("policy");
         writer.WriteString("timeout", timeout);
         writer.WriteNumber("retry", retry);
-        writer.WriteNumber("retryIntervalInSeconds", LogWriteRetryIntervalSeconds);
+        writer.WriteNumber("retryIntervalInSeconds", retryIntervalSeconds);
         writer.WriteBoolean("secureOutput", secureOutput);
         writer.WriteBoolean("secureInput", secureInput);
         writer.WriteEndObject();

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.1717 · The cost queries retry when Cost Management throttles them
+
+The cost chart showed no Azure cost after December 9. The owner found the cause in the factory's run history: the costs pipeline's Query Azure costs failed with 429, Too many requests, and a web call there was never retried, so the night's Azure figures were lost while Anthropic's carried on. The two cost queries now retry four times five minutes apart; they write nothing, so a retry cannot double a row. Every other activity keeps its rule. OnlyTheCostQueriesRetryAfterThrottling checks it; DECISIONS gains platform-cost-management-throttles-with-429. The next nightly run's seven-day window refills the missing days. Tests 3,146 to 3,147.
+Substrate: Azure unchanged, Data Explorer unchanged, code up about 10 lines, tests up 1.
+
 ### 2026-12-13 · Build 1.2026.1213.1654 · main merged into the Settings cog branch
 
 A follow-up on the open branch of 1.2026.1213.1313, the Settings cog: main had moved on by 1.2026.1213.1325 and 1.2026.1213.1621 while the owner's Update stayed on this branch, so his app never received the GitHub deploy identity's fix. main is merged in, the build number and this file the only conflicts, so the branch carries both and can merge. Tests 3,146: main's 3,147 less the row the cog merged into one.

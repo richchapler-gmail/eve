@@ -166,6 +166,32 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     private static string CostsContent()
         => DataFactoryPipelinePublication.BuildCostsContent(DeployDataFactoryCostsPipeline.Settings(DeployContexts.Create()));
 
+    // The two cost queries write nothing, so they try again five minutes apart when Cost Management answers 429; every other activity keeps its own rule.
+    [Fact]
+    public void OnlyTheCostQueriesRetryAfterThrottling()
+    {
+        using var document = JsonDocument.Parse(CostsContent());
+        var retried = new List<string>();
+        void Walk(JsonElement activities)
+        {
+            foreach (var activity in activities.EnumerateArray())
+            {
+                if (activity.GetProperty("type").GetString() == "WebActivity" && activity.GetProperty("policy").GetProperty("retry").GetInt32() > 0)
+                {
+                    retried.Add(activity.GetProperty("name").GetString()!);
+                    Assert.Equal(DataFactoryPipelinePublication.CostReadRetryIntervalSeconds, activity.GetProperty("policy").GetProperty("retryIntervalInSeconds").GetInt32());
+                }
+                if (activity.TryGetProperty("typeProperties", out var properties))
+                    foreach (string branch in new[] { "ifTrueActivities", "ifFalseActivities" })
+                        if (properties.TryGetProperty(branch, out var inner))
+                            Walk(inner);
+            }
+        }
+        Walk(document.RootElement.GetProperty("properties").GetProperty("activities"));
+
+        Assert.Equal([DataFactoryPipelinePublication.QueryAnthropicCostsActivity, DataFactoryPipelinePublication.QueryAzureCostsActivity], retried.Order(StringComparer.Ordinal));
+    }
+
     // The costs trigger is started after every write, so it is stopped for the write only when the factory would refuse to update it running.
     [Theory]
     [InlineData(null, false)] // no trigger yet: nothing to stop
