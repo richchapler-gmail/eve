@@ -399,3 +399,6 @@ tools/request-capture/out/
 # They belong here rather than in %TEMP% so they are visible while the round is running and
 # gone before the report is written, and they are ignored so a stray one cannot be committed.
 .scratch/
+
+# Bicep compiled outside obj by builds before 1.2026.1213.1301
+eve-interface/bicep/

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.1301 · Compiled Bicep goes under obj, not into the clone
+
+A fix for 1.2026.1213.1059: eve-bicep.props set the Bicep output under $(IntermediateOutputPath), which is not yet defined where the props are read, so every build wrote its compiled templates to eve-interface/bicep, an untracked folder that left the clone with uncommitted changes and stopped the desktop's Update from pulling. The output now goes under $(BaseIntermediateOutputPath), obj, which is defined before the project is read, and .gitignore names eve-interface/bicep so a folder left by an older build no longer blocks a pull. Tests unchanged at 3,146.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-13 · Build 1.2026.1213.1148 · The MCP server's 125 resources, one Bicep file per API, policy, schema, tool and operation
 
 Following 1.2026.1213.1139, azure-api-management-mcp-server.json, 3,384 lines and 125 resources, becomes 75 Bicep files composed by azure-api-management-mcp-server.bicep: one per API, one per API policy, one per request schema, one per MCP tool holding its REST operation and the tool together since a tool cannot exist without its operation, and one per sign-in or page operation with its policy. Each is a module of the composing file, deployed once what it depends on exists, so writes under one API still run one after another as API Management requires, and the row deploys the one compiled template as before. The files were generated from the JSON by a converter written for the round and deleted after. TheCompiledMcpServerTemplateOffersEveryNamedTool checks the compiled template offers exactly the tools the step names. Tests 3,145 to 3,146.
