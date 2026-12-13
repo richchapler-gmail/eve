@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -28,7 +28,6 @@ public sealed class DeployDataExplorerExport : IDeployStep
         [EveTables.QueueItems, EveTables.Journal, EveTables.Transcripts, EveTables.Evaluations, EveTables.Runs, EveTables.Instructions,
          EveTables.AssistantNames, EveTables.ContestedQuestions, EveTables.ExcludedWords, EveTables.Rates];
 
-    private const string TemplateResource = "eve.Deploy.azure-data-explorer-export.json";
     private const string StorageApiVersion = "2023-05-01";
 
     private readonly Func<string, TokenCredential> _credentialFactory;
@@ -41,16 +40,33 @@ public sealed class DeployDataExplorerExport : IDeployStep
 
     public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(120);
 
-    public static Dictionary<string, System.Text.Json.Nodes.JsonNode?> TemplateParameters(DeployContext context)
-        => new()
-        {
-            ["clusterName"] = System.Text.Json.Nodes.JsonValue.Create(DeployAzureDataExplorer.ClusterName(context)),
-            ["storageAccountName"] = System.Text.Json.Nodes.JsonValue.Create(context.CallHandlerStorageName),
-            ["managedPrivateEndpointName"] = System.Text.Json.Nodes.JsonValue.Create(ManagedPrivateEndpointName),
-            ["containerName"] = System.Text.Json.Nodes.JsonValue.Create(ContainerName),
-            ["requestMessage"] = System.Text.Json.Nodes.JsonValue.Create(RequestMessage),
-            ["deleteRetentionDays"] = System.Text.Json.Nodes.JsonValue.Create(DeleteRetentionDays)
-        };
+    // Each resource its own template and deployment, in order: the cluster's private endpoint, the blob service's soft delete, then the
+    // container. eve-documentation/DECISIONS.md#decision-infrastructure-is-bicep-one-file-per-resource
+    public static IReadOnlyList<(string Template, string DeploymentName, Dictionary<string, System.Text.Json.Nodes.JsonNode?> Parameters)> Deployments(DeployContext context)
+    {
+        string cluster = DeployAzureDataExplorer.ClusterName(context);
+        static System.Text.Json.Nodes.JsonNode? Value<T>(T value) => System.Text.Json.Nodes.JsonValue.Create(value);
+        return
+        [
+            ("eve.Deploy.azure-data-explorer-private-endpoint.json", $"{cluster}-export", new()
+            {
+                ["clusterName"] = Value(cluster),
+                ["storageAccountName"] = Value(context.CallHandlerStorageName),
+                ["managedPrivateEndpointName"] = Value(ManagedPrivateEndpointName),
+                ["requestMessage"] = Value(RequestMessage)
+            }),
+            ("eve.Deploy.azure-storage-blob-service.json", $"{context.CallHandlerStorageName}-blob-service", new()
+            {
+                ["storageAccountName"] = Value(context.CallHandlerStorageName),
+                ["deleteRetentionDays"] = Value(DeleteRetentionDays)
+            }),
+            ("eve.Deploy.azure-storage-container.json", $"{context.CallHandlerStorageName}-{ContainerName}", new()
+            {
+                ["storageAccountName"] = Value(context.CallHandlerStorageName),
+                ["containerName"] = Value(ContainerName)
+            })
+        ];
+    }
 
     public static string ExternalTableName(string table) => "Export" + table;
 
@@ -97,8 +113,11 @@ public sealed class DeployDataExplorerExport : IDeployStep
             var credential = _credentialFactory(context.TenantId);
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context));
-            await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-export", body, TimeSpan.FromMinutes(20), log, cancellationToken);
+            foreach (var (template, deploymentName, parameters) in Deployments(context))
+            {
+                var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(template), parameters);
+                await ArmTemplateDeployment.DeployAsync(http, context, deploymentName, body, TimeSpan.FromMinutes(20), log, cancellationToken);
+            }
 
             int approved = await ApprovePendingAsync(http, context, log, cancellationToken);
             log.Detail(approved == 0 ? "the managed private endpoint was already approved" : $"approved {approved} managed private endpoint connection on the storage account");
