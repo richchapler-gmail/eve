@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -147,14 +147,13 @@ internal static class DeployDataFactoryPipelines
     public static async Task<DataFactoryTrigger?> WriteWithTriggerAsync(
         HttpClient http,
         string factoryId,
+        string pipelineName,
         string triggerName,
-        string pipelineParameter,
+        string triggerDescription,
         string content,
         Func<DataFactoryTrigger?, Dictionary<string, JsonNode?>> triggerParameters,
         string deploymentName,
         string standingDecision,
-        string queryUri,
-        string databaseName,
         DeployContext context,
         IDeployStepLog log,
         CancellationToken cancellationToken,
@@ -174,16 +173,15 @@ internal static class DeployDataFactoryPipelines
             await SetTriggerAsync(http, factoryId, triggerName, start: false, log, cancellationToken);
         }
 
-        var parameters = DeployAzureDataFactory.TemplateParameters(context, queryUri, databaseName);
-        parameters[pipelineParameter] = JsonNode.Parse(content)!["properties"]!.DeepClone();
-
-        foreach (var (name, value) in triggerParameters(before))
-            parameters[name] = value;
-
         try
         {
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.TemplateResource), parameters);
-            await ArmTemplateDeployment.DeployAsync(http, context, deploymentName, body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            var pipeline = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.PipelineTemplate),
+                DeployAzureDataFactory.PipelineParameters(context, pipelineName, JsonNode.Parse(content)!["properties"]!.DeepClone()));
+            await ArmTemplateDeployment.DeployAsync(http, context, deploymentName, pipeline, TimeSpan.FromMinutes(15), log, cancellationToken);
+
+            var trigger = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.TriggerTemplate),
+                DeployAzureDataFactory.TriggerParameters(context, triggerName, pipelineName, triggerDescription, triggerParameters(before)));
+            await ArmTemplateDeployment.DeployAsync(http, context, $"{deploymentName}-trigger", trigger, TimeSpan.FromMinutes(15), log, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException && before?.IsStarted == true)
         {

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -227,31 +227,33 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var now = DateTimeOffset.Parse("2026-10-18T09:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
         var parameters = DeployDataFactoryCostsPipeline.TriggerParameters(null, now);
 
-        Assert.Equal("Day", parameters["costsTriggerFrequency"]!.GetValue<string>());
-        Assert.Equal(1, parameters["costsTriggerInterval"]!.GetValue<int>());
-        Assert.Equal("UTC", parameters["costsTriggerTimeZone"]!.GetValue<string>());
-        Assert.Equal("2026-10-19T06:00:00Z", parameters["costsTriggerStartTime"]!.GetValue<string>());
-        Assert.Equal("2036-10-18T09:00:00Z", parameters["costsTriggerEndTime"]!.GetValue<string>());
+        Assert.Equal("Day", parameters["frequency"]!.GetValue<string>());
+        Assert.Equal(1, parameters["interval"]!.GetValue<int>());
+        Assert.Equal("UTC", parameters["timeZone"]!.GetValue<string>());
+        Assert.Equal("2026-10-19T06:00:00Z", parameters["startTime"]!.GetValue<string>());
+        Assert.Equal("2036-10-18T09:00:00Z", parameters["endTime"]!.GetValue<string>());
     }
 
-    // Every parameter the factory template requires is sent by the costs row, so adding one for a pipeline cannot break the others' deploys.
+    // Each Data Factory deployment sends exactly the parameters its Bicep file declares, the factory's three, a pipeline's and a trigger's, since
+    // ARM refuses an undeclared parameter and fails on a missing one.
     [Fact]
-    public void TheCostsRowSuppliesEveryParameterTheFactoryTemplateRequires()
+    public void EveryDataFactoryDeploymentSuppliesItsTemplatesParameters()
     {
-        var supplied = DeployAzureDataFactory.TemplateParameters(DeployContexts.Create(), "https://cluster", "database").Keys
-            .Concat(DeployDataFactoryCostsPipeline.TriggerParameters(null, DateTimeOffset.UtcNow).Keys)
-            .Append("costsPipeline")
-            .ToHashSet(StringComparer.Ordinal);
+        var context = DeployContexts.Create();
+        var deployments = DeployAzureDataFactory.Deployments(context, "https://cluster", "database")
+            .Select(deployment => (deployment.Template, Keys: deployment.Parameters.Keys.ToArray()))
+            .Append((DeployAzureDataFactory.PipelineTemplate, DeployAzureDataFactory.PipelineParameters(context, "pipeline", new System.Text.Json.Nodes.JsonObject()).Keys.ToArray()))
+            .Append((DeployAzureDataFactory.TriggerTemplate, DeployAzureDataFactory.TriggerParameters(context, "trigger", "pipeline", "description",
+                DeployDataFactoryCostsPipeline.TriggerParameters(null, DateTimeOffset.UtcNow)).Keys.ToArray()))
+            .Append((DeployAzureDataFactory.TriggerTemplate, DeployAzureDataFactory.TriggerParameters(context, "trigger", "pipeline", "description",
+                DeployDataFactoryFoldPipeline.TriggerParameters(null, DateTimeOffset.UtcNow)).Keys.ToArray()));
 
-        using var template = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.TemplateResource));
-        var required = template.RootElement.GetProperty("parameters").EnumerateObject()
-            .Where(parameter => !parameter.Value.TryGetProperty("defaultValue", out _))
-            .Select(parameter => parameter.Name)
-            .ToArray();
-
-        Assert.Contains("costsPipelineName", required);
-        Assert.All(required, name => Assert.True(supplied.Contains(name), $"{name} is required by the template and not sent"));
-        Assert.All(supplied, name => Assert.True(template.RootElement.GetProperty("parameters").TryGetProperty(name, out _), $"{name} is sent and the template declares no such parameter"));
+        foreach (var (template, keys) in deployments)
+        {
+            using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(template));
+            var declared = document.RootElement.GetProperty("parameters").EnumerateObject().Select(parameter => parameter.Name).ToHashSet();
+            Assert.True(declared.SetEquals(keys), template);
+        }
     }
 
     // The built definition and a trigger as the factory reports it match the manifest, so a fresh deploy confirms rather than reporting Differs.
@@ -446,7 +448,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var parameters = DeployDataFactoryFoldPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-09T21:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
 
         Assert.Equal(("Hour", 1, "UTC", "2026-12-09T22:00:00Z"),
-            (parameters["foldTriggerFrequency"]!.GetValue<string>(), parameters["foldTriggerInterval"]!.GetValue<int>(), parameters["foldTriggerTimeZone"]!.GetValue<string>(), parameters["foldTriggerStartTime"]!.GetValue<string>()));
+            (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>(), parameters["timeZone"]!.GetValue<string>(), parameters["startTime"]!.GetValue<string>()));
     }
 
     // ---- helpers -----------------------------------------------------------------------------------

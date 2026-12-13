@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -56,14 +56,16 @@ public sealed class DeployDataFactoryFoldPipeline : IDeployStep
             PipelineDescription,
             ChunkFolding.Command);
 
+    public const string TriggerDescription = "The hourly fold of Bronze chunks into Silver. Created started, because folding hourly is a standing decision; a person may stop it and a deploy starts it again.";
+
     // The recurrence the manifest declares; an existing trigger keeps its start so a redeploy does not move it.
     public static Dictionary<string, JsonNode?> TriggerParameters(DataFactoryTrigger? existing, DateTimeOffset now) => new()
     {
-        ["foldTriggerFrequency"] = DeployManifest.DeclaredValue(StepId, "trigger.frequency"),
-        ["foldTriggerInterval"] = int.Parse(DeployManifest.DeclaredValue(StepId, "trigger.interval"), System.Globalization.CultureInfo.InvariantCulture),
-        ["foldTriggerTimeZone"] = DeployManifest.DeclaredValue(StepId, "trigger.timeZone"),
-        ["foldTriggerStartTime"] = DataFactoryTriggerRules.HourlyStartTime(existing, now),
-        ["foldTriggerEndTime"] = DataFactoryTriggerRules.EndTime(now)
+        ["frequency"] = DeployManifest.DeclaredValue(StepId, "trigger.frequency"),
+        ["interval"] = int.Parse(DeployManifest.DeclaredValue(StepId, "trigger.interval"), System.Globalization.CultureInfo.InvariantCulture),
+        ["timeZone"] = DeployManifest.DeclaredValue(StepId, "trigger.timeZone"),
+        ["startTime"] = DataFactoryTriggerRules.HourlyStartTime(existing, now),
+        ["endTime"] = DataFactoryTriggerRules.EndTime(now)
     };
 
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
@@ -100,7 +102,7 @@ public sealed class DeployDataFactoryFoldPipeline : IDeployStep
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
             string factoryId = DeployDataFactoryPipelines.FactoryId(context);
-            var (queryUri, databaseName) = await DeployDataFactoryPipelines.RequireFactoryAsync(http, credential, context, cancellationToken);
+            await DeployDataFactoryPipelines.RequireFactoryAsync(http, credential, context, cancellationToken);
 
             string content = DataFactoryPipelinePublication.BuildFoldContent(Settings(context));
             log.Detail($"fold pipeline built: {LogDetail.Plural(content.Length, "char")}, one command, at most {ChunkFolding.NewPerRun} new Silver chunks a run");
@@ -109,8 +111,8 @@ public sealed class DeployDataFactoryFoldPipeline : IDeployStep
             bool definitionChanged = !DataFactoryPipelinePublication.Covers(existing, content);
 
             var trigger = await DeployDataFactoryPipelines.WriteWithTriggerAsync(
-                http, factoryId, triggerName, "foldPipeline", content, before => TriggerParameters(before, DateTimeOffset.UtcNow),
-                $"{context.DataFactoryName}-pipeline-fold", "folding chunks hourly", queryUri, databaseName, context, log, cancellationToken,
+                http, factoryId, pipelineName, triggerName, TriggerDescription, content, before => TriggerParameters(before, DateTimeOffset.UtcNow),
+                $"{context.DataFactoryName}-pipeline-fold", "folding chunks hourly", context, log, cancellationToken,
                 startTrigger: !ChunkFolding.Paused);
 
             if (ChunkFolding.Paused)

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -18,7 +18,12 @@ public sealed class DeployAzureDataFactory : IDeployStep
 {
     public const string StepId = "azure-data-factory";
 
-    public const string TemplateResource = "eve.Deploy.azure-data-factory.json";
+    // Each resource its own Bicep file: eve-documentation/DECISIONS.md#decision-infrastructure-is-bicep-one-file-per-resource
+    public const string FactoryTemplate = "eve.Deploy.azure-data-factory.json";
+    public const string LinkedServiceTemplate = "eve.Deploy.azure-data-factory-linked-service.json";
+    public const string DatasetTemplate = "eve.Deploy.azure-data-factory-dataset.json";
+    public const string PipelineTemplate = "eve.Deploy.azure-data-factory-pipeline.json";
+    public const string TriggerTemplate = "eve.Deploy.azure-data-factory-schedule-trigger.json";
 
     // What the linked service reports when it names no service principal and no user-assigned credential.
     public const string SystemAssignedIdentityCredential = "system-assigned identity";
@@ -53,20 +58,41 @@ public sealed class DeployAzureDataFactory : IDeployStep
         => $"{DeployArm.BaseUri}{factoryId}/datasets/{name}?api-version={DeployDataFactoryPipelines.ApiVersion}";
 
     // The parameters every deployment of the template sends; a pipeline row adds its own definition, and an absent one is not deployed.
-    public static Dictionary<string, JsonNode?> TemplateParameters(DeployContext context, string queryUri, string databaseName) => new()
+    public static IReadOnlyList<(string Template, string DeploymentName, Dictionary<string, JsonNode?> Parameters)> Deployments(DeployContext context, string queryUri, string databaseName)
+    {
+        string factory = context.DataFactoryName;
+        return
+        [
+            (FactoryTemplate, $"{factory}-factory", new() { ["factoryName"] = factory, ["location"] = context.Location }),
+            (LinkedServiceTemplate, $"{factory}-linked-service", new()
+            {
+                ["factoryName"] = factory, ["linkedServiceName"] = LinkedServiceName(context), ["dataExplorerEndpoint"] = queryUri, ["dataExplorerDatabase"] = databaseName
+            }),
+            (DatasetTemplate, $"{factory}-dataset", new() { ["factoryName"] = factory, ["datasetName"] = DatasetName(context), ["linkedServiceName"] = LinkedServiceName(context) })
+        ];
+    }
+
+    public static Dictionary<string, JsonNode?> PipelineParameters(DeployContext context, string pipelineName, JsonNode pipeline) => new()
     {
         ["factoryName"] = context.DataFactoryName,
-        ["location"] = context.Location,
-        ["linkedServiceName"] = LinkedServiceName(context),
-        ["datasetName"] = DatasetName(context),
-        ["dataExplorerEndpoint"] = queryUri,
-        ["dataExplorerDatabase"] = databaseName,
-        ["costsPipelineName"] = DeployDataFactoryCostsPipeline.PipelineName(context),
-        ["costsTriggerName"] = DeployDataFactoryCostsPipeline.TriggerName(context),
-        ["foldPipelineName"] = DeployDataFactoryFoldPipeline.PipelineName(context),
-        ["foldTriggerName"] = DeployDataFactoryFoldPipeline.TriggerName(context),
-        ["trialPipelineName"] = DeployDataFactoryTrialPipeline.PipelineName(context)
+        ["pipelineName"] = pipelineName,
+        ["pipeline"] = pipeline
     };
+
+    // The trigger's recurrence comes from its row: frequency, interval, timeZone, startTime and endTime.
+    public static Dictionary<string, JsonNode?> TriggerParameters(DeployContext context, string triggerName, string pipelineName, string description, IReadOnlyDictionary<string, JsonNode?> recurrence)
+    {
+        var parameters = new Dictionary<string, JsonNode?>
+        {
+            ["factoryName"] = context.DataFactoryName,
+            ["triggerName"] = triggerName,
+            ["pipelineName"] = pipelineName,
+            ["triggerDescription"] = description
+        };
+        foreach (var (name, value) in recurrence)
+            parameters[name] = value;
+        return parameters;
+    }
 
     // ---- what the destination holds -----------------------------------------------------------------
 
@@ -200,8 +226,11 @@ public sealed class DeployAzureDataFactory : IDeployStep
 
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, queryUri, databaseName));
-            await ArmTemplateDeployment.DeployAsync(http, context, $"{name}-factory", body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            foreach (var (template, deploymentName, parameters) in Deployments(context, queryUri, databaseName))
+            {
+                var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(template), parameters);
+                await ArmTemplateDeployment.DeployAsync(http, context, deploymentName, body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            }
 
             log.Step($"Reading {name}'s identity");
             var identity = await DataFactoryIdentity.ReadAsync(credential, context, cancellationToken, directoryAttempts: 6);
