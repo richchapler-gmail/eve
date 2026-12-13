@@ -45,7 +45,6 @@
     <EmbeddedResource Include="Assets\Graph\index.html" LogicalName="eve.Graph.index.html" />
     <EmbeddedResource Include="Assets\Graph\graph.js" LogicalName="eve.Graph.graph.js" />
     <EmbeddedResource Include="Assets\Graph\render-errors.js" LogicalName="eve.Graph.render-errors.js" />
-    <EmbeddedResource Include="Deploy\azure-api-management-mcp-server.json" LogicalName="eve.Deploy.azure-api-management-mcp-server.json" />
     <EmbeddedResource Include="Import\PosLexicon\pos-word-tags.json" LogicalName="eve.Import.PosLexicon.pos-word-tags.json" />
     <EmbeddedResource Include="Import\PosLexicon\wordnet-word-tags.json" LogicalName="eve.Import.PosLexicon.wordnet-word-tags.json" />
     <!-- Copied rather than embedded, so the file the app reads is the file in the repo. A manifest
