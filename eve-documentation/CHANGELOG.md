@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.1654 · main merged into the Settings cog branch
+
+A follow-up on the open branch of 1.2026.1213.1313, the Settings cog: main had moved on by 1.2026.1213.1325 and 1.2026.1213.1621 while the owner's Update stayed on this branch, so his app never received the GitHub deploy identity's fix. main is merged in, the build number and this file the only conflicts, so the branch carries both and can merge. Tests 3,146: main's 3,147 less the row the cog merged into one.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests unchanged.
+
 ### 2026-12-13 · Build 1.2026.1213.1621 · The two governance findings from the owner's Run
 
 The owner's Run at 19:25 UTC logged two findings. Language: the Bicep item added to BACKLOG in 1.2026.1213.1052 carried a spoken quote with a curse in it; it is reworded to the reason it gave, which the Standards ask of a tracked file anyway. Privacy: an ssh remote in TheGitHubDeployIdentityTrustsTheCloneOriginsRepository, added in 1.2026.1213.806, reads as an address at github.com; its row is marked audit-fixture, since git is the ssh user and no person. Tests unchanged at 3,147.
@@ -11,6 +16,11 @@ Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests uncha
 
 A fix for 1.2026.1213.806: the first GitHub run with the secrets set was refused by Entra, AADSTS700213, because GitHub names the repository in its token as owner@id/name@id and the identity trusted the plain owner/name. The GitHub Deploy Identity row now reads both ids from GitHub's public description of the clone's origin, once a run, and trusts that subject; DECISIONS gains platform-github-names-a-repository-by-its-ids-in-a-token. Separately, eve-bicep.props turns on batch compilation, since compiling the 92 files one process each added two to three minutes to every build. Tests 3,146 to 3,147.
 Substrate: Azure unchanged, Data Explorer unchanged, code up about 30 lines, tests up 1.
+
+### 2026-12-13 · Build 1.2026.1213.1313 · Configure moves from the side bar to a Settings cog in the desktop's header
+
+At the owner's word, "could we put a standard cog icon in the upper right like Microsoft does instead of the navigation item". The web interface has had its Settings cog since 1.2026.1212.611; the desktop now matches it. A Settings cog sits at the header's upper right, left of who is signed in, and opens Configure on the tab last shown, drawn selected while a Configure page is open. Configure leaves Manage in the side bar, which now holds Logs alone. Configure's pages belong to no side bar group, so opening one no longer expands Manage. The cog shows only to an administrator, as Manage does. Each_tab_sits_under_the_side_bar_parent_named_for_its_group's Deploy and Configure rows become one row saying Configure's pages are in no group. Not run here; tests 3,146 to 3,145.
+Substrate: Azure unchanged, Data Explorer unchanged, code about even, tests one row fewer.
 
 ### 2026-12-13 · Build 1.2026.1213.1301 · Compiled Bicep goes under obj, not into the clone
 

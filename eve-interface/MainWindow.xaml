@@ -575,6 +575,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <!-- Three equal rows shared by both sides, so nothing is placed by hand and nothing drifts: eve across the first two beside the name and who
                  the next turn is for, memory-as-a-service on the third beside the build. -->
@@ -615,9 +616,19 @@
             <TextBlock x:Name="TaglineTextBlock" Grid.Row="2" Text="memory-as-a-service" FontFamily="Segoe Script" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" Margin="2,0,0,0" />
             <!-- Who is signed in at the upper right as other apps show it, the build under the name, so a screenshot of any page says which build it shows
                  and whose it is. Pressed, the name or who the next turn is for opens whose memory the next turn reads and writes. -->
+            <!-- Configure from a Settings cog at the upper right, left of who is signed in, as Microsoft's apps and the web interface put it, rather than
+                 from the side bar; drawn selected while a Configure page is shown. An administrator's alone: MainWindow.Access.cs. -->
+            <Button x:Name="ConfigureCogButton" Grid.Column="1" Grid.RowSpan="2" Padding="0" Margin="0,0,10,0" MinWidth="0" MinHeight="0" Background="Transparent" BorderThickness="0"
+                    VerticalAlignment="Center" Click="ConfigureTab_Click" ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings" Visibility="Collapsed">
+                <Grid>
+                    <Border x:Name="ConfigureCogHighlight" Background="Transparent" CornerRadius="4" />
+                    <TextBlock x:Name="ConfigureCogGlyph" Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{StaticResource SectionHeadingFontSize}"
+                               Foreground="{StaticResource NavTextBrush}" Margin="7" />
+                </Grid>
+            </Button>
             <Button
                 x:Name="ActingUserButton"
-                Grid.Column="1"
+                Grid.Column="2"
                 Grid.RowSpan="2"
                 Background="Transparent"
                 BorderThickness="0"
@@ -647,7 +658,7 @@
                     </Button.Flyout>
             </Button>
             <!-- Check for Updates sits on the build line, since what it looks for is a newer build than the one named beside it. -->
-            <StackPanel Grid.Column="1" Grid.Row="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <StackPanel Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button x:Name="CheckForUpdatesButton" Click="CheckForUpdatesButton_Click" Background="Transparent" BorderThickness="0" Padding="4,2" MinWidth="0" MinHeight="0"
                         ToolTipService.ToolTip="Check for Updates: look now for a newer build on what Update follows" AutomationProperties.Name="Check for Updates">
                     <!-- The icon turns while the look runs, so the press answers where it was made. -->
@@ -664,9 +675,9 @@
                 <HyperlinkButton x:Name="WebInterfaceLink" Content="· Web Interface" Padding="4,0,0,0" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" Click="WebInterfaceLink_Click" />
             </StackPanel>
             <!-- Only a real photo: initials beside the name repeat it. -->
-            <PersonPicture x:Name="SignedInPersonPicture" Grid.Column="2" Grid.RowSpan="3" Width="36" Height="36" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Signed In" Visibility="Collapsed" />
+            <PersonPicture x:Name="SignedInPersonPicture" Grid.Column="3" Grid.RowSpan="3" Width="36" Height="36" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Signed In" Visibility="Collapsed" />
             <!-- The header holds Eve alone, the name and the build; every page's controls are on its own bar. -->
-            <Border Grid.Row="4" Grid.ColumnSpan="3" Background="#0E2740" />
+            <Border Grid.Row="4" Grid.ColumnSpan="4" Background="#0E2740" />
         </Grid>
 
         <!-- The side bar replaces the tab strip. Each top-level entry sits in its own rounded frame, and a parent's children sit together in one white rounded box under it, their words starting where the parent's word starts, past its chevron (25 = 12 + the chevron + its 6 of spacing, less the white box's 3): System, Data, Measure, Evaluate and Monitor, in the order the work happens; the app opens on Logs. -->
@@ -828,7 +839,7 @@
                         </Border>
                     </StackPanel>
                 </Border>
-                <!-- SYSTEM. Last, after Evaluate: the app itself: its tests, its deployment and its own updates. An administrator's alone: MainWindow.Access.cs. -->
+                <!-- SYSTEM. Last, after Evaluate: the app's Logs, where its updates are watched; Configure is the header's cog. An administrator's alone: MainWindow.Access.cs. -->
                 <Border x:Name="ManageNavGroup" BorderBrush="{StaticResource NavBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="3" Margin="0,0,0,6">
                     <StackPanel>
                         <Button x:Name="ManageNavGroupButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="NavGroupButton_Click">
@@ -847,13 +858,6 @@
                                 <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#240E2740" />
                             </Border.Resources>
                             <StackPanel Spacing="2">
-                                <!-- One entry, its pages tabs across the top of the canvas, so the side bar holds one line for them. -->
-                                <Button x:Name="ConfigureTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="ConfigureTab_Click">
-                                    <Grid>
-                                        <Border x:Name="ConfigureTabHighlight" Background="Transparent" CornerRadius="4" />
-                                        <TextBlock x:Name="ConfigureTabTextBlock" Text="Configure" FontSize="{StaticResource SectionHeadingFontSize}" Foreground="{StaticResource NavChildTextBrush}" Margin="17,7,12,7" />
-                                    </Grid>
-                                </Button>
                                 <!-- What has happened, read from any page; Update lands on Logs. -->
                                 <Button x:Name="LogsTabButton" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="LogsTabButton_Click">
                                     <Grid>
@@ -876,7 +880,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <!-- The Configure page's tabs, over each of its pages and no other. -->
+            <!-- The Configure page's tabs, opened from the header's cog, over each of its pages and no other. -->
             <Border x:Name="ConfigureTabsBar" Grid.Row="0" Visibility="Collapsed" Background="White" RequestedTheme="Light" Padding="12,8,12,6" BorderBrush="#D8E0E8" BorderThickness="0,0,0,1">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                     <!-- Deploy is a Configure tab, since Update deploys by itself and only its settings are a person's. -->

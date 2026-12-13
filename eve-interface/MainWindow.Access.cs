@@ -17,6 +17,7 @@ public sealed partial class MainWindow
         var administrator = access == EveAccessLevel.Administrator ? Visibility.Visible : Visibility.Collapsed;
 
         ManageNavGroup.Visibility = administrator;
+        ConfigureCogButton.Visibility = administrator;
         EvaluationsNavGroup.Visibility = administrator;
         PrepareNavGroup.Visibility = administrator;
         OperationalTabButton.Visibility = administrator;

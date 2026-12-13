@@ -59,8 +59,8 @@ public sealed partial class MainWindow
             bool isSelected = visual.Tab == tab;
 
             visual.Panel.Visibility = ReferenceEquals(visual.Panel, shownPanel) ? Visibility.Visible : Visibility.Collapsed;
-            // A child sits on its parent's white box, so its resting text is dark; a top-level entry sits on the dark bar.
-            bool isChild = AppTabDisplay.NavGroupOf(visual.Tab) is not null;
+            // A child sits on its parent's white box, and a tab on its white tab bar, so its resting text is dark; a top-level entry sits on the dark bar.
+            bool isChild = AppTabDisplay.NavGroupOf(visual.Tab) is not null || AppTabDisplay.NavSubgroupOf(visual.Tab) is not null;
             bool drawnSelected = isSelected;
             visual.Text.Foreground = drawnSelected ? new SolidColorBrush(Colors.White)
                 : StyleBrushes.Named(isChild ? "NavChildTextBrush" : "NavTextBrush");
@@ -78,11 +78,11 @@ public sealed partial class MainWindow
             _lastOperationalTab = tab;
         else if (level == AppTabDisplay.MetadataSubgroup)
             _lastMetadataTab = tab;
-        foreach (var (name, bar, text, highlight) in LevelVisuals())
+        foreach (var (name, bar, text, highlight, restingBrush) in LevelVisuals())
         {
             bool shown = level == name;
             bar.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-            text.Foreground = shown ? new SolidColorBrush(Colors.White) : StyleBrushes.Named("NavChildTextBrush");
+            text.Foreground = shown ? new SolidColorBrush(Colors.White) : StyleBrushes.Named(restingBrush);
             highlight.Background = new SolidColorBrush(shown ? Color.FromArgb(0xFF, 0x1F, 0x44, 0x66) : Colors.Transparent);
         }
         EvaluationBreadcrumbBar.Visibility = evaluationsPage ? Visibility.Visible : Visibility.Collapsed;
@@ -161,12 +161,12 @@ public sealed partial class MainWindow
                 ShowNavGroup(group, ReferenceEquals(group.Children, expanded.Children));
     }
 
-    // Each level beneath a group: its tab bar over the canvas and its one side bar entry.
-    private (string Name, FrameworkElement Bar, TextBlock Text, Border Highlight)[] LevelVisuals() =>
+    // Each level: its tab bar over the canvas and the one entry that opens it, Configure's the header's cog, which rests on the dark header.
+    private (string Name, FrameworkElement Bar, TextBlock Text, Border Highlight, string RestingBrush)[] LevelVisuals() =>
     [
-        (AppTabDisplay.ConfigureSubgroup, ConfigureTabsBar, ConfigureTabTextBlock, ConfigureTabHighlight),
-        (AppTabDisplay.OperationalSubgroup, OperationalTabsBar, OperationalTabTextBlock, OperationalTabHighlight),
-        (AppTabDisplay.MetadataSubgroup, MetadataTabsBar, MetadataTabTextBlock, MetadataTabHighlight)
+        (AppTabDisplay.ConfigureSubgroup, ConfigureTabsBar, ConfigureCogGlyph, ConfigureCogHighlight, "NavTextBrush"),
+        (AppTabDisplay.OperationalSubgroup, OperationalTabsBar, OperationalTabTextBlock, OperationalTabHighlight, "NavChildTextBrush"),
+        (AppTabDisplay.MetadataSubgroup, MetadataTabsBar, MetadataTabTextBlock, MetadataTabHighlight, "NavChildTextBrush")
     ];
 
     private void OperationalTab_Click(object sender, RoutedEventArgs e)
