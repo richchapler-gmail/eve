@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.1808 · No watermark on the Dashboard
+
+At the owner's word, "the watermark is overkill": the faint hand behind the Dashboard's widgets is gone, and with it the slate image it used, about 24 KiB of the page. Eve's white mark stays at the foot of the side bar and on the browser tab. Not run here; the page's script passes a syntax check; tests unchanged.
+Substrate: Azure unchanged, Data Explorer unchanged, code a few lines and one inline image fewer, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.1752 · Last Updated under Eve's mark in the side bar
 
 At the owner's word, "let's move 'Last Updated...' under the white hand... white text, smaller font, centered": each page's Last Updated line now shows once, small, white and centered under Eve's mark at the foot of the side bar, for whichever page is open. Not run here; the page's script passes a syntax check; tests unchanged.
