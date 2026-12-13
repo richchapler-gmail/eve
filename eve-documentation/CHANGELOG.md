@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.1115 · Data Explorer's schema script and data connection templates in Bicep
+
+Following 1.2026.1213.1109, the two single-resource Data Explorer templates become Bicep: azure-data-explorer-schema.bicep, the database script, and azure-data-explorer-event-hub.bicep, the Event Hub data connection, each the same resource and parameters under the same embedded name. Tests unchanged at 3,145.
+Substrate: Azure unchanged, Data Explorer unchanged, code about even, tests unchanged.
+
 ### 2026-12-13 · Build 1.2026.1213.1109 · The API Management gateway's template in Bicep
 
 Following 1.2026.1213.1108, which proved Bicep compiling at build, azure-api-management.json becomes azure-api-management.bicep: the one gateway resource, the same parameters, embedded under the same name. Tests unchanged at 3,145; the gateway's row of EveryTemplateParameterIsSupplied reads the compiled template.
