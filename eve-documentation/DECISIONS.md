@@ -4599,3 +4599,7 @@ Deploy All runs only while the owner's desktop app is open, so deployment moves 
 ## decision-infrastructure-is-bicep-one-file-per-resource
 
 Azure infrastructure is written in Bicep, one .bicep file per resource, kept beside the step code in eve-interface/Deploy, since the deploy lineage fingerprints that folder's top level. eve-bicep.props compiles each file to ARM JSON just after BeforeBuild and embeds it as eve.Deploy.<name>.json, the same resource name a hand-written template had, so a step deploys it unchanged and the template sent to Azure stays readable. Resources share a file only when one cannot exist without the other, as a federated credential cannot without its identity. Undoing it means restoring the hand-written JSON under the same names; moving a .bicep into a subfolder hides it from the lineage and Deploy All stops rerunning its step when it changes.
+
+## platform-github-names-a-repository-by-its-ids-in-a-token
+
+GitHub's Actions token names the repository with each name followed by its immutable id, repo:owner@ownerId/name@repositoryId:ref:refs/heads/main, not the plain repo:owner/name form its older documentation shows, and Entra matches a federated credential's subject exactly, refusing the sign-in with AADSTS700213 otherwise. The GitHub Deploy Identity row reads the two ids from GitHub's public description of the clone's origin repository and trusts that subject, so a renamed account or repository still signs in and no id is written into a tracked file.

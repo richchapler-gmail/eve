@@ -195,7 +195,7 @@ public class DeploySurfaceTests
     // The GitHub deploy identity trusts the branch GitHub names in its token, read from the clone's origin so no account is written into a file.
     [Theory]
     [InlineData("https://github.com/owner/repo.git", "owner/repo")] // https with .git
-    [InlineData("git@github.com:owner/repo.git", "owner/repo")] // ssh
+    [InlineData("git@github.com:owner/repo.git", "owner/repo")] // ssh, whose user git is no person, audit-fixture
     [InlineData("https://github.com/owner/repo", "owner/repo")] // https without .git
     [InlineData("https://dev.azure.com/owner/project/_git/repo", null)] // not GitHub
     public void TheGitHubDeployIdentityTrustsTheCloneOriginsRepository(string url, string? repository)
@@ -203,9 +203,13 @@ public class DeploySurfaceTests
         string config = "[core]\n\tbare = false\n[remote \"upstream\"]\n\turl = https://github.com/other/fork.git\n[remote \"origin\"]\n\turl = " + url + "\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n";
 
         Assert.Equal(repository, DeployGitHubDeployIdentity.RepositoryFromRemote(DeployGitHubDeployIdentity.RemoteInConfig(config)));
-        if (repository is not null)
-            Assert.Equal($"repo:{repository}:ref:refs/heads/main", DeployGitHubDeployIdentity.Subject(repository));
     }
+
+    // GitHub names the repository in its token by each name and its immutable id, so the subject is built from the ids GitHub reports.
+    [Fact]
+    public void TheGitHubDeployIdentityTrustsTheSubjectWithIds()
+        => Assert.Equal("repo:owner@456/repo@123:ref:refs/heads/main",
+            DeployGitHubDeployIdentity.SubjectFromRepositoryJson("owner/repo", """{"id":123,"name":"repo","owner":{"login":"owner","id":456}}"""));
 
     // A role a grant names but the roles list does not declare fails its row at deploy time, as the GitHub deploy identity's first grant did.
     [Fact]
