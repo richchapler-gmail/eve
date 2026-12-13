@@ -775,7 +775,9 @@ async function callTool(name, args) {
 // the next by a white gap, labelled with its value where it fits and the bar has more than one, the total above each bar, and a small quiet
 // legend below; every bar chart draws through it, so the look is set here once.
 const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6" };
-const CHART_FONT = { family: "Segoe UI, system-ui, sans-serif", size: 12 };
+const CHART_FONT = { family: "Segoe UI, system-ui, sans-serif", size: 11 };
+// A day as Dec 9, read in UTC since the dates are UTC days.
+const shortDate = day => new Date(String(day).slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 // Writes each segment's value inside it, where it fits and its bar has more than one, and each bar's total above it.
 const barLabels = {
@@ -867,7 +869,7 @@ function lineChart(element, series, format) {
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
       scales: {
-        x: { type: "linear", grid: { display: false }, ticks: { font: CHART_FONT, color: "#5b6b80", maxTicksLimit: 6, callback: value => new Date(value).toISOString().slice(0, 10) } },
+        x: { type: "linear", grid: { display: false }, ticks: { font: CHART_FONT, color: "#5b6b80", maxTicksLimit: 6, callback: value => shortDate(new Date(value).toISOString()) } },
         y: { beginAtZero: true, grid: { color: "#eef1f5" }, border: { display: false }, ticks: { font: CHART_FONT, color: "#5b6b80", callback: value => format(value), maxTicksLimit: 5 } }
       },
       plugins: {
@@ -935,7 +937,7 @@ const dollars = value => "$" + value.toFixed(2);
 // The last five days of what was read, so each bar is wide enough to read; the range still sets the cards and the per-turn line.
 function drawChart(element, days) {
   const recent = days.slice(-5);
-  stackedBarChart(element, recent.map(day => day.date.slice(5)), [
+  stackedBarChart(element, recent.map(day => shortDate(day.date)), [
     { name: "Anthropic", color: VENDOR.anthropic, values: recent.map(day => day.claude) },
     { name: "Azure", color: VENDOR.azure, values: recent.map(day => day.azure) }
   ], dollars);
@@ -953,7 +955,7 @@ function card(label, figures) {
 }
 
 function vendorCard(name, source, vendor) {
-  const through = vendor.reportedThrough ? `reported through ${vendor.reportedThrough.slice(5)}, later days not billed yet` : "no day reported yet";
+  const through = vendor.reportedThrough ? `reported through ${shortDate(vendor.reportedThrough)}, later days not billed yet` : "no day reported yet";
   const pulled = vendor.pulledAt ? `last pulled ${new Date(vendor.pulledAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "never pulled";
   return `<div class="card"><div class="label">${name}</div><div class="value">${money(vendor.total)}</div><div class="fresh">${source}: ${through}, ${pulled}</div></div>`;
 }
