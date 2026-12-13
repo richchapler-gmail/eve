@@ -888,6 +888,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         }
     }
 
+    // The MCP server's compiled template, its modules nested inside it, offers exactly the tools the step names, so a tool's file left out of the
+    // composition, or one composed and not named, is caught before a deploy.
+    [Fact]
+    public void TheCompiledMcpServerTemplateOffersEveryNamedTool()
+    {
+        using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded("eve.Deploy.azure-api-management-mcp-server.json"));
+        var offered = new List<string>();
+        void Walk(JsonElement element)
+        {
+            if (element.ValueKind == JsonValueKind.Object)
+            {
+                if (element.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() == "Microsoft.ApiManagement/service/apis/tools")
+                    offered.Add(element.GetProperty("properties").GetProperty("displayName").GetString()!);
+                foreach (var property in element.EnumerateObject())
+                    Walk(property.Value);
+            }
+            else if (element.ValueKind == JsonValueKind.Array)
+                foreach (var item in element.EnumerateArray())
+                    Walk(item);
+        }
+        Walk(document.RootElement);
+
+        Assert.Equal(DeployApiManagementMcpServer.ToolNames.Order(StringComparer.Ordinal), offered.Order(StringComparer.Ordinal));
+    }
+
     // The hub and consumer group are compared with the template's declared properties.
     [Fact]
     public void TheEventHubIsComparedWithTheTemplate()

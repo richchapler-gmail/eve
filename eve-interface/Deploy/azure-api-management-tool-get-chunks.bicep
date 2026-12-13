@@ -1,0 +1,45 @@
+// The MCP tool get_chunks: its REST operation on Eve Functions and the tool that offers it, in one file since a tool cannot exist without its operation.
+param serviceName string
+param namePrefix string
+
+var getChunksName = 'get_chunks'
+var mcpServerName = '${namePrefix}-mcp'
+var operationalSchemaName = 'operationalRequest'
+var restApiName = '${namePrefix}-functions'
+
+resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: '${serviceName}/${restApiName}/${getChunksName}'
+  properties: {
+    displayName: 'get_chunks'
+    description: 'A page of the chunks recall reads.'
+    method: 'POST'
+    urlTemplate: '/get_chunks/invoke'
+    request: {
+      representations: [
+        {
+          contentType: 'application/json'
+          schemaId: operationalSchemaName
+          typeName: 'GetChunksRequest'
+        }
+      ]
+    }
+    responses: [
+      {
+        statusCode: 200
+        description: 'The invoke envelope; output is the answer as JSON.'
+      }
+    ]
+  }
+}
+
+resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
+  name: '${serviceName}/${mcpServerName}/${getChunksName}'
+  properties: {
+    displayName: 'get_chunks'
+    description: 'A page of fifty of the chunks recall reads, newest first, each with its tier, whose words, kind and text, and how many of each tier there are; searched and narrowed by tier. Only an admin may call it. Call it when the person asks what chunks memory holds.'
+    operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, getChunksName)
+  }
+  dependsOn: [
+    operation
+  ]
+}

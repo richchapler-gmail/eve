@@ -1,0 +1,113 @@
+// A request schema on Eve Functions, queue, which the operations that name it read their body by.
+param serviceName string
+param namePrefix string
+
+var queueSchemaName = 'queueRequest'
+var restApiName = '${namePrefix}-functions'
+
+resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
+  name: '${serviceName}/${restApiName}/${queueSchemaName}'
+  properties: {
+    contentType: 'application/vnd.oai.openapi.components+json'
+    document: {
+      components: {
+        schemas: {
+          QueueRequest: {
+            type: 'object'
+            properties: {
+              itemId: {
+                type: 'string'
+                description: 'One item\'s id, to read its whole history instead of the list.'
+              }
+              owner: {
+                type: 'string'
+                description: 'Whose queue: Eve, or Owner for the person asking; both when left out.'
+              }
+              subject: {
+                type: 'string'
+                description: 'What it is about, lowercase words joined by hyphens, such as web-interface; every subject when left out.'
+              }
+              status: {
+                type: 'string'
+                description: 'Open, Waiting, Done or Dropped; every status when left out.'
+              }
+            }
+          }
+          SetQueueItemRequest: {
+            type: 'object'
+            properties: {
+              itemId: {
+                type: 'string'
+                description: 'The item to change; left out, a new item is added and its id returned.'
+              }
+              title: {
+                type: 'string'
+                description: 'What the item is, in a few words; needed for a new item.'
+              }
+              description: {
+                type: 'string'
+                description: 'What it means, in the owner\'s words where they were given.'
+              }
+              comment: {
+                type: 'string'
+                description: 'Something said with this change, kept on its row in the item\'s history: a comment, or why it is approved.'
+              }
+              owner: {
+                type: 'string'
+                description: 'Whose move it is: Eve, or the person asking, named as Owner or by their sign-in id; Eve for a new item when left out. Change it to pass an item to the other, into their queue to check or do.'
+              }
+              subject: {
+                type: 'string'
+                description: 'What it is about, lowercase words joined by hyphens, such as web-interface, two words as a guide; needed for a new item.'
+              }
+              priority: {
+                type: 'number'
+                description: 'Its position, lowest first; a new item goes last when left out.'
+              }
+              due: {
+                type: 'string'
+                description: 'The day it is due, written yyyy-MM-dd, such as 2026-12-18; empty to clear it.'
+              }
+              status: {
+                type: 'string'
+                enum: [
+                  'Open'
+                  'Waiting'
+                  'Done'
+                  'Dropped'
+                ]
+                description: 'Open for a new item when left out.'
+              }
+              waitingOn: {
+                type: 'string'
+                description: 'Why it waits and on whom, when its status is Waiting.'
+              }
+              recurrence: {
+                type: 'string'
+                description: 'When it comes back, such as monthly, for a recurring item.'
+              }
+              parentId: {
+                type: 'string'
+                description: 'The item this one sits inside, for items nested to any depth.'
+              }
+              waitsOn: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The ids of the items this one cannot start before, across any branch; replaces the list it had.'
+              }
+              items: {
+                type: 'array'
+                items: {
+                  type: 'object'
+                }
+                description: 'Many new items at once, up to 500, each with the fields above and no itemId; an item may give itself a key and name another\'s key as parentKey, so a nested list keeps its shape. Nothing is added unless all can be.'
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

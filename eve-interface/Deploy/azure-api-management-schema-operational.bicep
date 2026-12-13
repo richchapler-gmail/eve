@@ -1,0 +1,193 @@
+// A request schema on Eve Functions, operational, which the operations that name it read their body by.
+param serviceName string
+param namePrefix string
+
+var operationalSchemaName = 'operationalRequest'
+var restApiName = '${namePrefix}-functions'
+
+resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
+  name: '${serviceName}/${restApiName}/${operationalSchemaName}'
+  properties: {
+    contentType: 'application/vnd.oai.openapi.components+json'
+    document: {
+      components: {
+        schemas: {
+          GetTranscriptsRequest: {
+            type: 'object'
+            properties: {
+              search: {
+                type: 'string'
+                description: 'Only rows holding this.'
+              }
+              page: {
+                type: 'integer'
+                minimum: 0
+                description: 'Which page of 50, from 0.'
+              }
+            }
+          }
+          GetChunksRequest: {
+            type: 'object'
+            properties: {
+              search: {
+                type: 'string'
+                description: 'Only rows holding this.'
+              }
+              page: {
+                type: 'integer'
+                minimum: 0
+                description: 'Which page of 50, from 0.'
+              }
+              tier: {
+                type: 'string'
+                enum: [
+                  'All'
+                  'Bronze'
+                  'Silver'
+                  'Gold'
+                ]
+                description: 'Only chunks of this tier; All when left out.'
+              }
+            }
+          }
+          GetCacheRequest: {
+            type: 'object'
+            properties: {
+              search: {
+                type: 'string'
+                description: 'Only rows holding this.'
+              }
+              page: {
+                type: 'integer'
+                minimum: 0
+                description: 'Which page of 50, from 0.'
+              }
+              check: {
+                type: 'string'
+                description: 'A text to look for in the cache, as check_cache reads it; answers whether it is cached instead of a page.'
+              }
+            }
+          }
+          GetGraphRequest: {
+            type: 'object'
+            properties: {
+              search: {
+                type: 'string'
+                description: 'Only rows holding this.'
+              }
+              page: {
+                type: 'integer'
+                minimum: 0
+                description: 'Which page of 50, from 0.'
+              }
+              node: {
+                type: 'string'
+                description: 'A node whose links to read beside the page.'
+              }
+            }
+          }
+          GetTranscriptTurnRequest: {
+            type: 'object'
+            properties: {
+              search: {
+                type: 'string'
+                description: 'Only turns holding this.'
+              }
+              page: {
+                type: 'integer'
+                minimum: 0
+                description: 'Which turn, from 0, the newest.'
+              }
+            }
+          }
+          GetGraphDrawingRequest: {
+            type: 'object'
+            properties: {
+              search: {
+                type: 'string'
+                description: 'A word to find; the nodes it names and those within hops of them are drawn.'
+              }
+              hops: {
+                type: 'integer'
+                minimum: 1
+                description: 'How far from a found node to draw; 1 when left out.'
+              }
+            }
+          }
+          GetGraphSelectionRequest: {
+            type: 'object'
+            properties: {
+              node: {
+                type: 'string'
+                description: 'The node pressed.'
+              }
+              edge: {
+                type: 'string'
+                description: 'The edge pressed, by its id.'
+              }
+            }
+          }
+          StartChunkFoldRequest: {
+            type: 'object'
+            properties: {}
+          }
+          GetLogsRequest: {
+            type: 'object'
+            properties: {
+              range: {
+                type: 'string'
+                enum: [
+                  'Last Hour'
+                  'Today'
+                  'Everything'
+                ]
+                description: 'How far back to read; Last Hour when left out.'
+              }
+              types: {
+                type: 'string'
+                description: 'The Types to keep, joined by commas; every Type when left out.'
+              }
+              levels: {
+                type: 'string'
+                description: 'The Levels to keep, joined by commas; every Level when left out.'
+              }
+              search: {
+                type: 'string'
+                description: 'Only rows whose message or detail holds this.'
+              }
+              before: {
+                type: 'string'
+                description: 'Read rows older than this instant, the oldest a page read, to page on.'
+              }
+              offsetMinutes: {
+                type: 'integer'
+                description: 'The reader\'s offset from UTC in minutes, so Today starts at their midnight.'
+              }
+            }
+          }
+          SetContestRequest: {
+            type: 'object'
+            properties: {
+              questionId: {
+                type: 'string'
+                description: 'The question, by its id.'
+              }
+              contested: {
+                type: 'boolean'
+                description: 'True to contest it, setting it aside from every draw; false to withdraw the contest. True when left out.'
+              }
+              because: {
+                type: 'string'
+                description: 'Why the expected answer is wrong, or why the contest is withdrawn, in plain words; needed.'
+              }
+            }
+          }
+          AddQuestionSetVersionRequest: {
+            type: 'object'
+            properties: {}
+          }
+        }
+      }
+    }
+  }
+}

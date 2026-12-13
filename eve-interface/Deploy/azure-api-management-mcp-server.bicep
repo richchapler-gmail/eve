@@ -1,0 +1,905 @@
+// Eve MCP in the gateway, composed of one file per API, policy, schema, tool and operation, each a module deployed once what it needs exists.
+// eve-documentation/DECISIONS.md#decision-infrastructure-is-bicep-one-file-per-resource
+metadata description = 'Eve\'s MCP server in API Management: the function app\'s functions as REST operations, called as the gateway\'s own identity with the channel and the signed-in person named, an MCP server that offers each operation as a tool of the same name and admits only a person signed in with Entra, and the protected resource metadata that tells Claude where to sign in. Writes under one API run one after another, because API Management refuses a write to an API another write has just changed (PreconditionFailed, Resource was modified since last retrieval).'
+
+param serviceName string
+param namePrefix string
+param functionAppHost string
+param restApiPolicy string
+param mcpServerPolicy string
+param protectedResourcePolicy string
+param oauthMetadataPolicy string
+param oauthRegisterPolicy string
+param oauthAuthorizePolicy string
+param oauthCallbackPolicy string
+param oauthTokenPolicy string
+param webInterfacePagePolicy string
+
+module apiRest 'azure-api-management-api-rest.bicep' = {
+  name: '${namePrefix}-mcp-api-rest'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    functionAppHost: functionAppHost
+  }
+}
+
+module policyRest 'azure-api-management-policy-rest.bicep' = {
+  name: '${namePrefix}-mcp-policy-rest'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    restApiPolicy: restApiPolicy
+  }
+  dependsOn: [
+    apiRest
+  ]
+}
+
+module apiMcpServer 'azure-api-management-api-mcp-server.bicep' = {
+  name: '${namePrefix}-mcp-api-mcp-server'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+}
+
+module schemaTranscribe 'azure-api-management-schema-transcribe.bicep' = {
+  name: '${namePrefix}-mcp-schema-transcribe'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    apiRest
+    policyRest
+  ]
+}
+
+module toolSendEvent 'azure-api-management-tool-send-event.bicep' = {
+  name: '${namePrefix}-mcp-tool-send-event'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaTranscribe
+    apiMcpServer
+  ]
+}
+
+module schemaEnrich 'azure-api-management-schema-enrich.bicep' = {
+  name: '${namePrefix}-mcp-schema-enrich'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolSendEvent
+  ]
+}
+
+module toolEnrichPrompt 'azure-api-management-tool-enrich-prompt.bicep' = {
+  name: '${namePrefix}-mcp-tool-enrich-prompt'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaEnrich
+    toolSendEvent
+  ]
+}
+
+module schemaReadLogs 'azure-api-management-schema-read-logs.bicep' = {
+  name: '${namePrefix}-mcp-schema-read-logs'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolEnrichPrompt
+  ]
+}
+
+module toolReadLogs 'azure-api-management-tool-read-logs.bicep' = {
+  name: '${namePrefix}-mcp-tool-read-logs'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaReadLogs
+    toolEnrichPrompt
+  ]
+}
+
+module schemaGetCitation 'azure-api-management-schema-get-citation.bicep' = {
+  name: '${namePrefix}-mcp-schema-get-citation'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolReadLogs
+  ]
+}
+
+module toolGetCitation 'azure-api-management-tool-get-citation.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-citation'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaGetCitation
+    toolReadLogs
+  ]
+}
+
+module schemaLexicon 'azure-api-management-schema-lexicon.bicep' = {
+  name: '${namePrefix}-mcp-schema-lexicon'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolGetCitation
+  ]
+}
+
+module toolDownloadLexicon 'azure-api-management-tool-download-lexicon.bicep' = {
+  name: '${namePrefix}-mcp-tool-download-lexicon'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaLexicon
+    toolGetCitation
+  ]
+}
+
+module toolStageLexicon 'azure-api-management-tool-stage-lexicon.bicep' = {
+  name: '${namePrefix}-mcp-tool-stage-lexicon'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaLexicon
+    toolDownloadLexicon
+  ]
+}
+
+module toolImportLexicon 'azure-api-management-tool-import-lexicon.bicep' = {
+  name: '${namePrefix}-mcp-tool-import-lexicon'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaLexicon
+    toolStageLexicon
+  ]
+}
+
+module schemaEvaluation 'azure-api-management-schema-evaluation.bicep' = {
+  name: '${namePrefix}-mcp-schema-evaluation'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolImportLexicon
+  ]
+}
+
+module toolListEvaluations 'azure-api-management-tool-list-evaluations.bicep' = {
+  name: '${namePrefix}-mcp-tool-list-evaluations'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaEvaluation
+    toolImportLexicon
+  ]
+}
+
+module toolCreateEvaluation 'azure-api-management-tool-create-evaluation.bicep' = {
+  name: '${namePrefix}-mcp-tool-create-evaluation'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaEvaluation
+    toolListEvaluations
+  ]
+}
+
+module toolRunEvaluation 'azure-api-management-tool-run-evaluation.bicep' = {
+  name: '${namePrefix}-mcp-tool-run-evaluation'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaEvaluation
+    toolCreateEvaluation
+  ]
+}
+
+module toolReadRun 'azure-api-management-tool-read-run.bicep' = {
+  name: '${namePrefix}-mcp-tool-read-run'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaEvaluation
+    toolRunEvaluation
+  ]
+}
+
+module schemaBenchmark 'azure-api-management-schema-benchmark.bicep' = {
+  name: '${namePrefix}-mcp-schema-benchmark'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolReadRun
+  ]
+}
+
+module toolDownloadBenchmark 'azure-api-management-tool-download-benchmark.bicep' = {
+  name: '${namePrefix}-mcp-tool-download-benchmark'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaBenchmark
+    toolReadRun
+  ]
+}
+
+module toolImportBenchmark 'azure-api-management-tool-import-benchmark.bicep' = {
+  name: '${namePrefix}-mcp-tool-import-benchmark'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaBenchmark
+    toolDownloadBenchmark
+  ]
+}
+
+module toolStageBenchmark 'azure-api-management-tool-stage-benchmark.bicep' = {
+  name: '${namePrefix}-mcp-tool-stage-benchmark'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaBenchmark
+    toolImportBenchmark
+  ]
+}
+
+module schemaCost 'azure-api-management-schema-cost.bicep' = {
+  name: '${namePrefix}-mcp-schema-cost'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolStageBenchmark
+  ]
+}
+
+module toolGetCost 'azure-api-management-tool-get-cost.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-cost'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaCost
+    toolStageBenchmark
+  ]
+}
+
+module schemaPrices 'azure-api-management-schema-prices.bicep' = {
+  name: '${namePrefix}-mcp-schema-prices'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolGetCost
+  ]
+}
+
+module toolGetPrices 'azure-api-management-tool-get-prices.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-prices'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaPrices
+    toolGetCost
+  ]
+}
+
+module toolSetPrices 'azure-api-management-tool-set-prices.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-prices'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaPrices
+    toolGetPrices
+  ]
+}
+
+module schemaQueue 'azure-api-management-schema-queue.bicep' = {
+  name: '${namePrefix}-mcp-schema-queue'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolSetPrices
+  ]
+}
+
+module toolGetQueueItems 'azure-api-management-tool-get-queue-items.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-queue-items'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaQueue
+    toolSetPrices
+  ]
+}
+
+module toolSetQueueItem 'azure-api-management-tool-set-queue-item.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-queue-item'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaQueue
+    toolGetQueueItems
+  ]
+}
+
+module schemaJournal 'azure-api-management-schema-journal.bicep' = {
+  name: '${namePrefix}-mcp-schema-journal'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolSetQueueItem
+  ]
+}
+
+module toolReadJournal 'azure-api-management-tool-read-journal.bicep' = {
+  name: '${namePrefix}-mcp-tool-read-journal'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaJournal
+    toolSetQueueItem
+  ]
+}
+
+module toolWriteJournalEntry 'azure-api-management-tool-write-journal-entry.bicep' = {
+  name: '${namePrefix}-mcp-tool-write-journal-entry'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaJournal
+    toolReadJournal
+  ]
+}
+
+module schemaMetadata 'azure-api-management-schema-metadata.bicep' = {
+  name: '${namePrefix}-mcp-schema-metadata'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolWriteJournalEntry
+  ]
+}
+
+module toolGetExcludedWords 'azure-api-management-tool-get-excluded-words.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-excluded-words'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaMetadata
+    toolWriteJournalEntry
+  ]
+}
+
+module toolSetExcludedWords 'azure-api-management-tool-set-excluded-words.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-excluded-words'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaMetadata
+    toolGetExcludedWords
+  ]
+}
+
+module toolGetWords 'azure-api-management-tool-get-words.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-words'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaMetadata
+    toolSetExcludedWords
+  ]
+}
+
+module toolListLocations 'azure-api-management-tool-list-locations.bicep' = {
+  name: '${namePrefix}-mcp-tool-list-locations'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaMetadata
+    toolGetWords
+  ]
+}
+
+module schemaConfigure 'azure-api-management-schema-configure.bicep' = {
+  name: '${namePrefix}-mcp-schema-configure'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolListLocations
+  ]
+}
+
+module toolGetInstructions 'azure-api-management-tool-get-instructions.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-instructions'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaConfigure
+    toolListLocations
+  ]
+}
+
+module toolSetInstruction 'azure-api-management-tool-set-instruction.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-instruction'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaConfigure
+    toolGetInstructions
+  ]
+}
+
+module toolGetEnrichSettings 'azure-api-management-tool-get-enrich-settings.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-enrich-settings'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaConfigure
+    toolSetInstruction
+  ]
+}
+
+module toolSetEnrichSettings 'azure-api-management-tool-set-enrich-settings.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-enrich-settings'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaConfigure
+    toolGetEnrichSettings
+  ]
+}
+
+module schemaBenchmarks 'azure-api-management-schema-benchmarks.bicep' = {
+  name: '${namePrefix}-mcp-schema-benchmarks'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolSetEnrichSettings
+  ]
+}
+
+module toolListBenchmarks 'azure-api-management-tool-list-benchmarks.bicep' = {
+  name: '${namePrefix}-mcp-tool-list-benchmarks'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaBenchmarks
+    toolSetEnrichSettings
+  ]
+}
+
+module toolGetQuestions 'azure-api-management-tool-get-questions.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-questions'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaBenchmarks
+    toolListBenchmarks
+  ]
+}
+
+module toolGetQuestionSets 'azure-api-management-tool-get-question-sets.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-question-sets'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaBenchmarks
+    toolGetQuestions
+  ]
+}
+
+module schemaOperational 'azure-api-management-schema-operational.bicep' = {
+  name: '${namePrefix}-mcp-schema-operational'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolGetQuestionSets
+  ]
+}
+
+module toolGetTranscripts 'azure-api-management-tool-get-transcripts.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-transcripts'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolGetQuestionSets
+  ]
+}
+
+module toolGetChunks 'azure-api-management-tool-get-chunks.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-chunks'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolGetTranscripts
+  ]
+}
+
+module toolGetCache 'azure-api-management-tool-get-cache.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-cache'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolGetChunks
+  ]
+}
+
+module toolGetGraph 'azure-api-management-tool-get-graph.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-graph'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolGetCache
+  ]
+}
+
+module toolGetTranscriptTurn 'azure-api-management-tool-get-transcript-turn.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-transcript-turn'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolGetGraph
+  ]
+}
+
+module toolGetGraphDrawing 'azure-api-management-tool-get-graph-drawing.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-graph-drawing'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolGetTranscriptTurn
+  ]
+}
+
+module toolGetGraphSelection 'azure-api-management-tool-get-graph-selection.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-graph-selection'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolGetGraphDrawing
+  ]
+}
+
+module toolStartChunkFold 'azure-api-management-tool-start-chunk-fold.bicep' = {
+  name: '${namePrefix}-mcp-tool-start-chunk-fold'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolGetGraphSelection
+  ]
+}
+
+module toolGetLogs 'azure-api-management-tool-get-logs.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-logs'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolStartChunkFold
+  ]
+}
+
+module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-contest'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolGetLogs
+  ]
+}
+
+module toolAddQuestionSetVersion 'azure-api-management-tool-add-question-set-version.bicep' = {
+  name: '${namePrefix}-mcp-tool-add-question-set-version'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolSetContest
+  ]
+}
+
+module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
+  name: '${namePrefix}-mcp-policy-mcp-server'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    mcpServerPolicy: mcpServerPolicy
+  }
+  dependsOn: [
+    toolEnrichPrompt
+    toolReadLogs
+    toolGetCitation
+    toolDownloadLexicon
+    toolStageLexicon
+    toolImportLexicon
+    toolReadRun
+    toolDownloadBenchmark
+    toolImportBenchmark
+    toolStageBenchmark
+    toolGetCost
+    toolGetPrices
+    toolSetPrices
+    toolGetQueueItems
+    toolSetQueueItem
+    toolReadJournal
+    toolWriteJournalEntry
+    toolGetExcludedWords
+    toolSetExcludedWords
+    toolGetWords
+    toolListLocations
+    toolGetInstructions
+    toolSetInstruction
+    toolGetEnrichSettings
+    toolSetEnrichSettings
+    toolListBenchmarks
+    toolGetQuestions
+    toolGetQuestionSets
+    toolGetTranscripts
+    toolGetChunks
+    toolGetCache
+    toolGetGraph
+    toolGetTranscriptTurn
+    toolGetGraphDrawing
+    toolGetGraphSelection
+    toolStartChunkFold
+    toolGetLogs
+    toolSetContest
+    toolAddQuestionSetVersion
+  ]
+}
+
+module apiProtectedResource 'azure-api-management-api-protected-resource.bicep' = {
+  name: '${namePrefix}-mcp-api-protected-resource'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+}
+
+module operationProtectedResource 'azure-api-management-operation-protected-resource.bicep' = {
+  name: '${namePrefix}-mcp-operation-protected-resource'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    protectedResourcePolicy: protectedResourcePolicy
+  }
+  dependsOn: [
+    apiProtectedResource
+  ]
+}
+
+module apiOauth 'azure-api-management-api-oauth.bicep' = {
+  name: '${namePrefix}-mcp-api-oauth'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+}
+
+module operationOauthRegister 'azure-api-management-operation-oauth-register.bicep' = {
+  name: '${namePrefix}-mcp-operation-oauth-register'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    oauthRegisterPolicy: oauthRegisterPolicy
+  }
+  dependsOn: [
+    apiOauth
+  ]
+}
+
+module operationOauthAuthorize 'azure-api-management-operation-oauth-authorize.bicep' = {
+  name: '${namePrefix}-mcp-operation-oauth-authorize'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    oauthAuthorizePolicy: oauthAuthorizePolicy
+  }
+  dependsOn: [
+    operationOauthRegister
+  ]
+}
+
+module operationOauthCallback 'azure-api-management-operation-oauth-callback.bicep' = {
+  name: '${namePrefix}-mcp-operation-oauth-callback'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    oauthCallbackPolicy: oauthCallbackPolicy
+  }
+  dependsOn: [
+    operationOauthAuthorize
+  ]
+}
+
+module operationOauthToken 'azure-api-management-operation-oauth-token.bicep' = {
+  name: '${namePrefix}-mcp-operation-oauth-token'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    oauthTokenPolicy: oauthTokenPolicy
+  }
+  dependsOn: [
+    operationOauthCallback
+  ]
+}
+
+module operationOauthLocalMetadata 'azure-api-management-operation-oauth-local-metadata.bicep' = {
+  name: '${namePrefix}-mcp-operation-oauth-local-metadata'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    oauthMetadataPolicy: oauthMetadataPolicy
+  }
+  dependsOn: [
+    operationOauthToken
+  ]
+}
+
+module apiOauthMetadata 'azure-api-management-api-oauth-metadata.bicep' = {
+  name: '${namePrefix}-mcp-api-oauth-metadata'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+}
+
+module operationOauthMetadata 'azure-api-management-operation-oauth-metadata.bicep' = {
+  name: '${namePrefix}-mcp-operation-oauth-metadata'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    oauthMetadataPolicy: oauthMetadataPolicy
+  }
+  dependsOn: [
+    apiOauthMetadata
+  ]
+}
+
+module apiWebInterface 'azure-api-management-api-web-interface.bicep' = {
+  name: '${namePrefix}-mcp-api-web-interface'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+}
+
+module operationWebInterfacePage 'azure-api-management-operation-web-interface-page.bicep' = {
+  name: '${namePrefix}-mcp-operation-web-interface-page'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    webInterfacePagePolicy: webInterfacePagePolicy
+  }
+  dependsOn: [
+    apiWebInterface
+  ]
+}
