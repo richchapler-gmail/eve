@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "The identity GitHub signs in as to deploy, with no stored password: a managed identity that trusts only the repository's main branch. Its roles are granted by the Role Assignment GitHub Deploy rows. eve-documentation/DECISIONS.md#decision-deploy-all-moves-to-github-one-step-at-a-time"
+  },
+  "parameters": {
+    "identityName": {
+      "type": "string"
+    },
+    "location": {
+      "type": "string"
+    },
+    "subject": {
+      "type": "string",
+      "metadata": {
+        "description": "The repository's main branch as GitHub names it in a token, repo:owner/name:ref:refs/heads/main."
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[parameters('identityName')]",
+      "location": "[parameters('location')]"
+    },
+    {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials",
+      "apiVersion": "2023-01-31",
+      "name": "[format('{0}/{1}', parameters('identityName'), 'main')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('identityName'))]"
+      ],
+      "properties": {
+        "issuer": "https://token.actions.githubusercontent.com",
+        "subject": "[parameters('subject')]",
+        "audiences": [
+          "api://AzureADTokenExchange"
+        ]
+      }
+    }
+  ]
+}

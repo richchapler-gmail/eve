@@ -38,6 +38,7 @@
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\azure-data-explorer-event-hub.json" LogicalName="eve.Deploy.azure-data-explorer-event-hub.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\azure-data-explorer-export.json" LogicalName="eve.Deploy.azure-data-explorer-export.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\azure-data-explorer-schema.json" LogicalName="eve.Deploy.azure-data-explorer-schema.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\github-deploy-identity.json" LogicalName="eve.Deploy.github-deploy-identity.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Import\PosLexicon\pos-word-tags.json" LogicalName="eve.Import.PosLexicon.pos-word-tags.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Import\PosLexicon\wordnet-word-tags.json" LogicalName="eve.Import.PosLexicon.wordnet-word-tags.json" />
   </ItemGroup>
@@ -515,6 +516,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerDatabase.cs" Link="Deploy\DataExplorerDatabase.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\ArmTemplateDeployment.cs" Link="Deploy\ArmTemplateDeployment.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureEventHub.cs" Link="Deploy\DeployAzureEventHub.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployIdentity.cs" Link="Deploy\DeployGitHubDeployIdentity.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureApiManagement.cs" Link="Deploy\DeployAzureApiManagement.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployApiManagementMcpServer.cs" Link="Deploy\DeployApiManagementMcpServer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\EveOAuth.cs" Link="Deploy\EveOAuth.cs" />

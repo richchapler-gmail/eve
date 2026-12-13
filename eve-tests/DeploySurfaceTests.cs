@@ -192,6 +192,21 @@ public class DeploySurfaceTests
         Assert.Equal(name, row.ExpectedName(DeployContexts.Create()));
     }
 
+    // The GitHub deploy identity trusts the branch GitHub names in its token, read from the clone's origin so no account is written into a file.
+    [Theory]
+    [InlineData("https://github.com/owner/repo.git", "owner/repo")] // https with .git
+    [InlineData("git@github.com:owner/repo.git", "owner/repo")] // ssh
+    [InlineData("https://github.com/owner/repo", "owner/repo")] // https without .git
+    [InlineData("https://dev.azure.com/owner/project/_git/repo", null)] // not GitHub
+    public void TheGitHubDeployIdentityTrustsTheCloneOriginsRepository(string url, string? repository)
+    {
+        string config = "[core]\n\tbare = false\n[remote \"upstream\"]\n\turl = https://github.com/other/fork.git\n[remote \"origin\"]\n\turl = " + url + "\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n";
+
+        Assert.Equal(repository, DeployGitHubDeployIdentity.RepositoryFromRemote(DeployGitHubDeployIdentity.RemoteInConfig(config)));
+        if (repository is not null)
+            Assert.Equal($"repo:{repository}:ref:refs/heads/main", DeployGitHubDeployIdentity.Subject(repository));
+    }
+
     // No resource step grants a role itself, so every grant shows, and is retried, as its own row.
     [Fact]
     public void EveryManifestGrantIsMadeByARoleAssignmentRow()

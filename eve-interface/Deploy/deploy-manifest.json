@@ -108,6 +108,8 @@
     {"id": "azure-api-management", "title": "Azure API Management", "parent": "azure-permanent-resource-group", "resourceType": "API Management Service", "description": "Creates the API Management gateway, Developer tier, the cheapest that carries API Management's MCP server features, from an ARM template, with a system-assigned identity it calls the function app as. A new one takes 30 to 40 minutes to create and activate."},
     {"id": "role-assignment-api-management-call-handler", "title": "Role Assignment API Management Call Handler", "parent": "azure-api-management", "resourceType": "Role Assignment (API Management)", "description": "Grants the API Management gateway's managed identity the roles this manifest declares on Call Handler under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Application Registration"], "requiredBy": ["API Management MCP Server"], "roleAssignment": {"grantee": "api-management-identity", "resource": "Call Handler"}},
     {"id": "api-management-mcp-server", "title": "API Management MCP Server", "parent": "azure-api-management", "resourceType": "MCP Server", "description": "Deploys Eve Functions, the function app's enrich_prompt and send_event as REST operations the gateway calls as its own identity, naming the channel claude, and Eve MCP, an MCP server named MaaS offering each as a tool of the same name, from an ARM template. No subscription key.", "alsoRequires": ["Call Handler Code", "Azure Application Registration", "Eve Users"]},
+    {"id": "github-deploy-identity", "title": "GitHub Deploy Identity", "parent": "azure-permanent-resource-group", "resourceType": "Managed Identity (GitHub)", "description": "Creates the managed identity GitHub signs in as to run the steps that have moved off the desktop, from an ARM template, trusting only this clone's GitHub repository's main branch through a federated credential, so no password is stored. Its client id goes into the GitHub secret AZURE_CLIENT_ID, which only a person can set."},
+    {"id": "role-assignment-github-deploy-api-management", "title": "Role Assignment GitHub Deploy API Management", "parent": "github-deploy-identity", "resourceType": "Role Assignment (GitHub Deploy)", "description": "Grants the GitHub deploy identity the roles this manifest declares on API Management under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure API Management"], "roleAssignment": {"grantee": "github-deploy-identity", "resource": "API Management"}},
     {"id": "azure-event-hub", "title": "Azure Event Hub", "parent": "azure-permanent-resource-group", "resourceType": "Event Hubs Namespace", "description": "Creates the Event Hubs namespace, the records hub every channel sends transcript and log records to, Azure Data Explorer's dataexplorer consumer group, the lexicon-jobs hub the lexicon tools send their steps to and the benchmark-jobs hub the benchmark tools send theirs to, from an ARM template with key authentication disabled. Who may send and receive is granted by the Role Assignment rows."},
     {"id": "role-assignment-you-event-hub", "title": "Role Assignment You Event Hub", "parent": "azure-event-hub", "resourceType": "Role Assignment (You)", "description": "Grants you, the signed-in person, the roles this manifest declares on Event Hub under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Event Hub"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Event Hub"}},
     {"id": "microsoft-foundry", "title": "Microsoft Foundry", "parent": "azure-permanent-resource-group", "resourceType": "Foundry Account (Eve)", "description": "Creates or reuses the permanent Foundry account that hosts the project and the model deployments."},
@@ -483,6 +485,24 @@
         "MCP servers need management API version 2025-09-01-preview or later. Endpoint: https://{permanentPrefix}apimanagement.azure-api.net/{permanentPrefix}-mcp/mcp."
       ],
       "settings": [],
+      "grants": [
+        {"principal": "github-deploy-identity", "principalForm": "object-id", "role": "API Management Service Contributor", "scope": "self", "grantedBy": "role-assignment-github-deploy-api-management", "reason": "GitHub puts the web interface page's policy to the gateway as this identity on every merge that changes it, and without this the put is refused 403; it holds no role anywhere else"}
+      ]
+    },
+    {
+      "id": "github-deploy-identity",
+      "name": "{permanentPrefix}githubdeploy",
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "The identity GitHub signs in as to run the steps that have moved off the desktop, created by the ARM template in github-deploy-identity.json.",
+        "Permanent because its client id is written into a GitHub secret by hand, and a new identity would need it written again."
+      ],
+      "settings": [
+        { "path": "location", "kind": "immutable", "expected": "{location}", "azureDefault": null, "reason": "an identity cannot change region in place, and it sits beside the resources it deploys" }
+      ],
       "grants": []
     },
     {

@@ -53,6 +53,7 @@
     <EmbeddedResource Include="Deploy\azure-data-explorer-event-hub.json" LogicalName="eve.Deploy.azure-data-explorer-event-hub.json" />
     <EmbeddedResource Include="Deploy\azure-data-explorer-export.json" LogicalName="eve.Deploy.azure-data-explorer-export.json" />
     <EmbeddedResource Include="Deploy\azure-data-explorer-schema.json" LogicalName="eve.Deploy.azure-data-explorer-schema.json" />
+    <EmbeddedResource Include="Deploy\github-deploy-identity.json" LogicalName="eve.Deploy.github-deploy-identity.json" />
     <EmbeddedResource Include="Import\PosLexicon\pos-word-tags.json" LogicalName="eve.Import.PosLexicon.pos-word-tags.json" />
     <EmbeddedResource Include="Import\PosLexicon\wordnet-word-tags.json" LogicalName="eve.Import.PosLexicon.wordnet-word-tags.json" />
     <!-- Copied rather than embedded, so the file the app reads is the file in the repo. A manifest
