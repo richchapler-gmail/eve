@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.1108 · A test that the compiled Bicep is embedded
+
+A follow-up to 1.2026.1213.1059 on the same branch: its build passed, but no test read the compiled template, so a Bicep step that silently embedded nothing would still have passed. EveryTemplateParameterIsSupplied gains a row for github-deploy-identity, read from the embedded resource the build compiled. Tests 3,144 to 3,145.
+Substrate: Azure unchanged, Data Explorer unchanged, code unchanged, tests up 1.
+
 ### 2026-12-13 · Build 1.2026.1213.1059 · ⚠️ Bicep compiles at build: the GitHub deploy identity first
 
 A follow-up to 1.2026.1213.1052, the first conversion round. eve-bicep.props, imported by eve-interface and through eve-linked-source.props by eve-tests and eve-deploy, adds the Bicep compiler 0.49.2 and compiles every .bicep in eve-interface/Deploy to ARM JSON before the build embeds it under the name the hand-written template had. github-deploy-identity.json becomes github-deploy-identity.bicep, the identity and its federated credential in one file since the credential cannot exist alone. Tests unchanged at 3,144. Deploy All should show GitHub Deploy Identity already matched.
