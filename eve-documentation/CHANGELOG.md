@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-12 · Build 1.2026.1212.1839 · Chart text a point smaller, dates as Dec 9
+
+The charts' axes, data labels and legends drop from 12 to 11 pixels, all through the one chart font. Dates on the cost chart, the price lines and a vendor's "reported through" now read as Dec 9 rather than 12-09, through one shortDate helper read in UTC since the days are UTC days. Tables keep their own size. Not run here; the page's script passes a syntax check; tests unchanged.
+Substrate: Azure unchanged, Data Explorer unchanged, code up 2 lines, tests unchanged.
+
 ### 2026-12-12 · Build 1.2026.1212.1814 · A simplified hand for Eve's small icons
 
 The detailed hand lost its fidelity on the taskbar, so the small sizes now use the simplified glyph Gemini drew for them: a bold hand and pen, white on transparent. It covers the window icon's sizes from 16 to 48 pixels, the 44-pixel tile and its 24-pixel taskbar form, the store logo and the browser tab. The detailed hand stays for 64 pixels and up, the large tiles and the splash screen. Tests unchanged.
