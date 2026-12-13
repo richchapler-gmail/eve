@@ -1,0 +1,63 @@
+# The first piece of Deploy All run from GitHub rather than the desktop: the web interface's page, put to the gateway on every merge that changes it.
+# eve-documentation/DECISIONS.md#decision-deploy-all-moves-to-github-one-step-at-a-time
+name: deploy web interface
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'eve-interface/Deploy/WebInterface.cs'
+      - 'eve-interface/Assets/Graph/**'
+      - 'eve-interface/Package.appxmanifest'
+      - 'eve-deploy/**'
+      - 'eve-linked-source.props'
+      - '.github/workflows/deploy-web-interface.yml'
+  workflow_dispatch:
+
+# id-token lets the job sign in to Azure through the federated credential, so no password is stored here.
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-web-interface
+  cancel-in-progress: false
+
+jobs:
+  deploy-web-interface:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # What's New writes its times as the desktop does, in Central.
+      TZ: America/Chicago
+      # Secrets rather than variables, though none is a password, because this repository is public and a variable shows in the run's log.
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      HAS_IDENTITY: ${{ secrets.AZURE_CLIENT_ID != '' }}
+    steps:
+      # Nothing is deployed, and the run passes, until the owner has made the identity and set its three secrets.
+      - name: say whether the identity is set
+        run: echo "Identity set, $HAS_IDENTITY"
+      - uses: actions/checkout@v5
+        if: env.HAS_IDENTITY == 'true'
+        with:
+          # What's New reads the last releases from git's history, as the desktop's build does.
+          fetch-depth: 200
+      - uses: actions/setup-dotnet@v5
+        if: env.HAS_IDENTITY == 'true'
+        with:
+          dotnet-version: 8.0.x
+      - name: write the page's policy
+        if: env.HAS_IDENTITY == 'true'
+        run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- web-interface "$RUNNER_TEMP/deploy"
+      - uses: azure/login@v2
+        if: env.HAS_IDENTITY == 'true'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: put the policy to the gateway
+        if: env.HAS_IDENTITY == 'true'
+        run: |
+          id=$(cat "$RUNNER_TEMP/deploy/web-interface-policy.id")
+          az rest --method put --url "https://management.azure.com${id}?api-version=2024-05-01" --body "@$RUNNER_TEMP/deploy/web-interface-policy.json" --output none
+          echo "Deployed the web interface page"
