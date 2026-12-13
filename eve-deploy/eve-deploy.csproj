@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Deploy All's steps as GitHub runs them, one step at a time as each moves off the desktop; the first is the web interface's page. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>maas.DeployFromGitHub</RootNamespace>
+  </PropertyGroup>
+
+  <Import Project="..\eve-linked-source.props" />
+</Project>

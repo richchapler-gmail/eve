@@ -7,7 +7,8 @@ $root = $PSScriptRoot
 
 $projects = @(
 	@{ Name = 'eve-interface'; Path = 'eve-interface\eve-interface.csproj'; Args = @('-p:Platform=x64') },
-	@{ Name = 'eve-functions';     Path = 'eve-functions\eve-functions.csproj';         Args = @() }
+	@{ Name = 'eve-functions';     Path = 'eve-functions\eve-functions.csproj';         Args = @() },
+	@{ Name = 'eve-deploy';        Path = 'eve-deploy\eve-deploy.csproj';               Args = @() }
 )
 
 $buildWatch = [Diagnostics.Stopwatch]::StartNew()

@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Azure.Core;
+
+
+namespace maas.Deploy;
+
+// The managed identity GitHub signs in as to run the steps that have moved off the desktop, trusting only this repository's main branch, so no
+// password is stored. Its roles are the Role Assignment GitHub Deploy rows'. eve-documentation/DECISIONS.md#decision-deploy-all-moves-to-github-one-step-at-a-time
+public sealed class DeployGitHubDeployIdentity : IDeployStep
+{
+    public const string StepId = "github-deploy-identity";
+    public const string CredentialName = "main";
+    public const string Issuer = "https://token.actions.githubusercontent.com";
+
+    private const string TemplateResource = "eve.Deploy.github-deploy-identity.json";
+    private const string ApiVersion = "2023-01-31";
+
+    private readonly Func<string, TokenCredential> _credentialFactory;
+    private readonly Func<string?> _repository;
+
+    // repository reads owner/name from the clone, so no account name is written into a tracked file.
+    public DeployGitHubDeployIdentity(Func<string, TokenCredential> credentialFactory, Func<string?>? repository = null)
+    {
+        _credentialFactory = credentialFactory;
+        _repository = repository ?? RepositoryOfClone;
+    }
+
+    public string Id => StepId;
+
+    public string? DeployResultKey => "gitHubDeployIdentity";
+
+    public string? ExpectedName(DeployContext context) => IdentityName(context);
+
+    public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(60);
+
+    public static string IdentityName(DeployContext context) => $"{context.PermanentPrefix}githubdeploy";
+
+    public static string IdentityResourceId(DeployContext context) => DeployManifest.ArmIdFor(StepId, context);
+
+    // How GitHub names the repository's main branch in the token it hands Azure.
+    public static string Subject(string repository) => $"repo:{repository}:ref:refs/heads/main";
+
+    // owner/name from a GitHub remote's address, https or ssh; null for any other host.
+    public static string? RepositoryFromRemote(string? url)
+        => url is null ? null
+            : Regex.Match(url.Trim(), @"github\.com[:/](?<repository>[^/\s]+/[^/\s]+?)(\.git)?/?$", RegexOptions.CultureInvariant) is { Success: true } match
+                ? match.Groups["repository"].Value
+                : null;
+
+    // origin's address in the clone's own git config, read as text so no git process is needed.
+    public static string? RemoteInConfig(string config)
+    {
+        bool inOrigin = false;
+        foreach (string raw in config.Split('\n'))
+        {
+            string line = raw.Trim();
+            if (line.StartsWith('['))
+                inOrigin = line.Equals("[remote \"origin\"]", StringComparison.Ordinal);
+            else if (inOrigin && line.StartsWith("url", StringComparison.Ordinal) && line.IndexOf('=') is int at and > 0)
+                return line[(at + 1)..].Trim();
+        }
+        return null;
+    }
+
+    private static string? RepositoryOfClone()
+        => RepositoryFolder.FindUpward(Path.Combine(".git", "config")) is { } root
+            ? RepositoryFromRemote(RemoteInConfig(File.ReadAllText(Path.Combine(root, ".git", "config"))))
+            : null;
+
+    public static Dictionary<string, string> TemplateParameters(DeployContext context, string repository) => new()
+    {
+        ["identityName"] = IdentityName(context),
+        ["location"] = context.Location,
+        ["subject"] = Subject(repository)
+    };
+
+    public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
+        => DeployProbe.GuardAsync(async () =>
+        {
+            context.Validate();
+            var evidence = new List<string>();
+            if (_repository() is not { } repository)
+                return DeployStepPresence.Unknown("this clone's origin is not a GitHub repository").Showing("no github.com remote named origin in .git/config");
+
+            var credential = _credentialFactory(context.TenantId);
+            using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromSeconds(30), cancellationToken);
+
+            string identityUri = $"{DeployArm.BaseUri}{IdentityResourceId(context)}?api-version={ApiVersion}";
+            using var identity = await http.GetAsync(identityUri, cancellationToken);
+            evidence.Add($"GET {IdentityName(context)} -> {(int)identity.StatusCode}");
+            if (identity.StatusCode == HttpStatusCode.NotFound)
+                return DeployStepPresence.Missing(IdentityName(context)).Showing([.. evidence]);
+            if (!identity.IsSuccessStatusCode)
+                return DeployStepPresence.Unknown($"{IdentityName(context)} could not be read: {(int)identity.StatusCode}").Showing([.. evidence]);
+            string identityBody = await identity.Content.ReadAsStringAsync(cancellationToken);
+            string? clientId = ClientIdIn(identityBody);
+            var settings = DeployManifest.SettingsFor(StepId, context);
+            var observed = DeployAzureDataExplorer.ObserveCluster(identityBody, settings);
+            var verdict = PermanentResourceCheck.Evaluate(observed, settings);
+            evidence.AddRange(PermanentResourceCheck.Explain(observed, settings));
+            if (verdict.Outcome != PermanentResourceOutcome.PresentAndCorrect)
+                return DeployStepPresence.Differs($"{IdentityName(context)}: {verdict.Describe()}").Showing([.. evidence]);
+
+            using var credentialResponse = await http.GetAsync($"{DeployArm.BaseUri}{IdentityResourceId(context)}/federatedIdentityCredentials/{CredentialName}?api-version={ApiVersion}", cancellationToken);
+            evidence.Add($"GET federatedIdentityCredentials/{CredentialName} -> {(int)credentialResponse.StatusCode}");
+            if (credentialResponse.StatusCode == HttpStatusCode.NotFound)
+                return DeployStepPresence.Missing($"{IdentityName(context)} trusts no GitHub branch").Showing([.. evidence]);
+            string trusted = SubjectIn(await credentialResponse.Content.ReadAsStringAsync(cancellationToken)) ?? "nothing";
+            evidence.Add($"trusts {trusted}");
+            if (!string.Equals(trusted, Subject(repository), StringComparison.Ordinal))
+                return DeployStepPresence.Differs($"{IdentityName(context)} trusts {trusted}, expected {Subject(repository)}").Showing([.. evidence]);
+
+            return DeployStepPresence.Exists($"{IdentityName(context)} trusts {repository} main, client id {clientId}").Showing([.. evidence]);
+        });
+
+    public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        context.Validate();
+
+        try
+        {
+            if (_repository() is not { } repository)
+            {
+                log.Error("This clone's origin is not a GitHub repository, so there is no branch for the identity to trust.");
+                return DeployStepResult.Failed("no github.com remote named origin");
+            }
+
+            var credential = _credentialFactory(context.TenantId);
+            using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
+            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, repository));
+            await ArmTemplateDeployment.DeployAsync(http, context, IdentityName(context), body, TimeSpan.FromMinutes(5), log, cancellationToken);
+
+            using var identity = await http.GetAsync($"{DeployArm.BaseUri}{IdentityResourceId(context)}?api-version={ApiVersion}", cancellationToken);
+            string? clientId = ClientIdIn(await identity.Content.ReadAsStringAsync(cancellationToken));
+
+            // GitHub cannot be reached from here, so its secret is the owner's to set; eve-deploy/README.md says where.
+            string summary = $"{IdentityName(context)} trusts {repository} main; set the GitHub secret AZURE_CLIENT_ID to {clientId}";
+            log.Success(summary);
+            return DeployStepResult.Ok(summary, new Dictionary<string, string>
+            {
+                ["Name"] = IdentityName(context),
+                ["Client ID"] = clientId ?? "unread",
+                ["Trusts"] = Subject(repository)
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            log.Error($"{IdentityName(context)} was cancelled.");
+            return DeployStepResult.Failed("Cancelled");
+        }
+        catch (Exception ex)
+        {
+            log.Error($"{IdentityName(context)} failed: {ex.Message}");
+            return DeployStepResult.Failed(ex.Message);
+        }
+    }
+
+    public static string? ClientIdIn(string body) => PropertyIn(body, "clientId");
+
+    public static string? PrincipalIdIn(string body) => PropertyIn(body, "principalId");
+
+    private static string? SubjectIn(string body) => PropertyIn(body, "subject");
+
+    private static string? PropertyIn(string body, string name)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return document.RootElement.TryGetProperty("properties", out var properties) && properties.TryGetProperty(name, out var value)
+                ? value.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}

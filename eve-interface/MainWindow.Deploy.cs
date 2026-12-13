@@ -263,6 +263,7 @@ public sealed partial class MainWindow
             [DeployDataFactoryTrialPipeline.StepId] = () => new DeployDataFactoryTrialPipeline(GetDeployCredential),
             [DeployDataExplorerSchema.StepId] = () => new DeployDataExplorerSchema(GetDeployCredential),
             ["azure-event-hub"] = () => new DeployAzureEventHub(GetDeployCredential),
+            [DeployGitHubDeployIdentity.StepId] = () => new DeployGitHubDeployIdentity(GetDeployCredential),
             [DeployAzureApiManagement.StepId] = () => new DeployAzureApiManagement(GetDeployCredential),
             [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(GetDeployCredential, GetSignedInObjectId, RunningBuild, () => _whatsNew),
             ["microsoft-foundry"] = () => new DeployMicrosoftFoundry(GetDeployCredential, SaveFoundryConnection),

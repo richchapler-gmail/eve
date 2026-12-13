@@ -37,6 +37,7 @@ internal static class DeployResourceProvider
     public const string Kusto = "Microsoft.Kusto";
     public const string EventHub = "Microsoft.EventHub";
     public const string ApiManagement = "Microsoft.ApiManagement";
+    public const string ManagedIdentity = "Microsoft.ManagedIdentity";
 
     // Microsoft.Resources and Microsoft.Authorization are absent because every subscription has them registered by definition.
 
@@ -53,7 +54,8 @@ internal static class DeployResourceProvider
         Kusto,
         EventHub,
         KeyVault,
-        ApiManagement
+        ApiManagement,
+        ManagedIdentity
     };
 
     // What has to exist before the Function App is created. All four are needed by the site create

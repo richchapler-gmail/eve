@@ -53,6 +53,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-test-runs-the-suite-test-ps1-runs](#decision-test-runs-the-suite-test-ps1-runs)
 - [decision-a-build-deploys-itself-when-what-it-publishes-changed](#decision-a-build-deploys-itself-when-what-it-publishes-changed)
 - [decision-every-push-is-built-and-tested-on-github](#decision-every-push-is-built-and-tested-on-github)
+- [decision-deploy-all-moves-to-github-one-step-at-a-time](#decision-deploy-all-moves-to-github-one-step-at-a-time)
 - [decision-read-logs-reads-what-the-logs-page-reads](#decision-read-logs-reads-what-the-logs-page-reads)
 - [decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub](#decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub)
 - [decision-the-response-judge-grades-each-benchmark-answer-once](#decision-the-response-judge-grades-each-benchmark-answer-once)
@@ -4587,3 +4588,10 @@ eve keeps a journal, the table Journal, of her own thoughts, observations and in
 Version zero of protecting Data Explorer: each kept table exports its new rows every hour as Parquet into the storage account's private export container, a folder per table. These are the tables a person or eve wrote and a purge keeps. The cluster writes as its own system-assigned identity with Storage Blob Data Contributor, never a key. Tenant policy keeps the account closed to public networks and the cluster is not in the virtual network, so the cluster reaches the account through a managed private endpoint of its own, which Deploy All asks for and approves on the account by its request message. Blob and container soft delete keep a deleted file 14 days. It protects against a dropped or emptied table, not against losing the tenant, which decision-eve-is-kept-hybrid-never-in-one-place answers. A container per user is the next step, once each table's rows say whose they are.
 
 **Breaks if undone.** A purge or a bad command against a kept table is lost for good, since Data Explorer keeps no copy of its own outside the cluster.
+
+## decision-deploy-all-moves-to-github-one-step-at-a-time
+
+Deploy All runs only while the owner's desktop app is open, so deployment moves to GitHub Actions a step at a time, each proven before the next. A step that moves is run by eve-deploy, a console project that links the same eve-interface files as eve-tests through eve-linked-source.props, so GitHub runs the code the desktop runs rather than a copy; the workflow holds the sign-in and eve-deploy writes what the workflow puts to Azure. GitHub signs in as a user-assigned managed identity that trusts only the repository's main branch through a federated credential, so no password is stored, and it holds only the role its steps need, API Management Service Contributor on the gateway for the first. Deploy All makes the identity, the row GitHub Deploy Identity from github-deploy-identity.json, and grants its roles through the manifest like every other identity's; only the three GitHub secrets are set by hand, since the app cannot reach GitHub. The first step to move is the web interface's page, on every merge that changes it.
+- **What breaks if undone**: a merge reaches Azure only when the owner opens the desktop and Deploy All runs
+- **The repository is public**: the subscription, tenant and client ids are kept as secrets, though none is a password, because a variable shows in the run's log
+- **Both deploy the page until the desktop step retires**: Deploy All's gateway template still carries the page's policy, so whichever runs last wins, and both write the same page from the same source

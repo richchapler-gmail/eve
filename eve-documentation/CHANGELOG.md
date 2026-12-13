@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.802 · ⚠️ Big change: Deploy All makes the GitHub deploy identity
+
+A follow-up on the same branch as 1.2026.1213.750, whose entry said the GitHub identity was deployed once by hand. At the owner's ask, "can you add that to deploy all and just have it picked up by the app?", it is now two Deploy All rows: GitHub Deploy Identity, a managed identity made from github-deploy-identity.json that trusts only the main branch of the repository the clone's origin names, and Role Assignment GitHub Deploy API Management, its one role, declared as a grant on the gateway like every other identity's. Only the three GitHub secrets stay by hand, since the app cannot reach GitHub; the identity row shows the client id to paste. One test added, 3,139 to 3,143 cases.
+Substrate: Azure one managed identity and one role assignment, Data Explorer unchanged, code up one step class, tests up 4 cases.
+
+### 2026-12-13 · Build 1.2026.1213.750 · ⚠️ Big change: the web interface's page deploys from GitHub
+
+The first piece of Deploy All to move off the desktop, at the owner's ask, "can we do it for one small piece?". A new console project, eve-deploy, writes the web interface page's gateway policy from the same WebInterface code Deploy All runs, and a new workflow, deploy web interface, puts it to the gateway on every merge to main that changes the page, signed in as a managed identity GitHub reaches through a federated credential, with no password stored. The 381 eve-interface and eve-functions files eve-tests linked now live in eve-linked-source.props, which both projects import, so the deploy runs the files the tests assert on. The identity, its trust of main and its one role, API Management Service Contributor on the gateway, are github-deploy-identity.json, deployed once by hand. Until its three secrets are set the workflow passes without deploying. Not run here; CI builds it; tests unchanged at 3,139.
+Substrate: Azure one managed identity when the owner deploys it, Data Explorer unchanged, code up one project and one workflow, tests unchanged.
+
 ### 2026-12-13 · Build 1.2026.1213.704 · A one-day trial of Haiku for summaries
 
 Summaries are about 97 percent of what Claude has cost this month, $19.50 of the $20 itemized, all of it Sonnet over 4,615 calls. Until 9:00 Central on December 14, every summary and restatement is also asked of Haiku, under the Caller summarize-shadow so its cost reads apart, and the two answers are logged side by side as a transcribe row headed "Summary trial", for the owner and Eve to judge whether Haiku does well enough. Sonnet's answer is still the one kept; the trial ends by itself at that hour and its code is removed in the next round. Not run here; tests unchanged.

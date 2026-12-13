@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -72,6 +72,7 @@ public sealed class RoleAssignmentGrantee
         "data-factory-identity" => DataFactory,
         "data-explorer-identity" => DataExplorer,
         "api-management-identity" => ApiManagement,
+        "github-deploy-identity" => GitHubDeploy,
         _ => throw new InvalidOperationException($"deploy-manifest.json names a role assignment grantee '{key}' that no code reads a principal for.")
     };
 
@@ -159,6 +160,26 @@ public sealed class RoleAssignmentGrantee
         return DataFactoryIdentity.PrincipalIdIn(body) is { Length: > 0 } principalId
             ? new RoleAssignmentGranteeRead(new RoleAssignmentPrincipal(principalId, null, RoleAssignmentPrincipal.ServicePrincipal), false, $"{where} -> 200, principalId {principalId}")
             : new RoleAssignmentGranteeRead(null, false, $"{where} -> 200, no system-assigned identity; deploy the Azure API Management step");
+    });
+
+    // The user-assigned identity GitHub signs in as; its clientId is the application id a token carries.
+    public static RoleAssignmentGrantee GitHubDeploy { get; } = new("github-deploy-identity", "GitHub Deploy", async (credential, context, _, cancellationToken) =>
+    {
+        string where = $"GET userAssignedIdentities/{DeployGitHubDeployIdentity.IdentityName(context)}";
+
+        using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromSeconds(30), cancellationToken);
+        using var response = await http.GetAsync($"{DeployArm.BaseUri}{DeployGitHubDeployIdentity.IdentityResourceId(context)}?api-version=2023-01-31", cancellationToken);
+        string body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return new RoleAssignmentGranteeRead(null, false, $"{where} -> 404; deploy the GitHub Deploy Identity step");
+
+        if (!response.IsSuccessStatusCode)
+            return new RoleAssignmentGranteeRead(null, true, $"{where} -> {(int)response.StatusCode} {response.ReasonPhrase}: {DeployArm.Trim(body)}");
+
+        return DeployGitHubDeployIdentity.PrincipalIdIn(body) is { Length: > 0 } principalId
+            ? new RoleAssignmentGranteeRead(new RoleAssignmentPrincipal(principalId, DeployGitHubDeployIdentity.ClientIdIn(body), RoleAssignmentPrincipal.ServicePrincipal), false, $"{where} -> 200, principalId {principalId}")
+            : new RoleAssignmentGranteeRead(null, false, $"{where} -> 200, no principal yet");
     });
 
     // A managed identity's application id, which the directory knows and ARM does not; asked once, because ARM and Kusto grants need only the object id.
