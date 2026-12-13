@@ -284,7 +284,7 @@ public sealed class EnrichFunctionTests
         };
 
         Assert.Equal(
-            "#1, Transcript (202610101800): you: A frog and moose\neve: They were in the yard\n\n"
+            maas.Data.PackedMemories.Header + "\n\n" + "#1, Transcript (202610101800): you: A frog and moose\neve: They were in the yard\n\n"
                 + "**when**: 2026-10-12 14:00\n**when, happens**: Mon 2026-10-19 09:00\n\nAsk",
             EnrichPrompt.PackPrompt("Ask", [turn], findings));
     }
