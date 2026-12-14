@@ -543,6 +543,13 @@ public sealed class DataExplorerCopyTests
     public void EveryTableIsCheckedAgainstWhatTheSourceGaveIt(string state, bool cutover, long before, long after, long source, string expected)
         => Assert.Equal(expected, maas.Deploy.DataExplorerCopy.Verified(new("T", state, before, after, source), cutover).State);
 
+    [Theory]
+    [InlineData("AssistantNames: the copy ended Throttled: The control command was aborted", true)] // the operation's own state
+    [InlineData("Request is throttled", true)]                                                     // the service's refusal
+    [InlineData("403 Forbidden", false)]                                                           // a refusal that waiting does not cure
+    public void OnlyAThrottledTableIsTriedAgain(string message, bool throttled)
+        => Assert.Equal(throttled, maas.Deploy.DataExplorerCopy.IsThrottled(new InvalidOperationException(message)));
+
     [Fact]
     public void ACutoverCopyTakesOnlyLaterRowsUnderATagOfItsOwn()
     {

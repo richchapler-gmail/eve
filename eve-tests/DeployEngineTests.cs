@@ -168,6 +168,32 @@ public class DeployStateWriteTests
         }
     }
 
+    // A value a deploy records that the tracked file already holds stays out of the local file, so the tracked file's next change is not shadowed.
+    [Fact]
+    public void A_value_the_tracked_file_holds_is_not_repeated_in_the_local_file()
+    {
+        string directory = TempDirectory();
+
+        try
+        {
+            string tracked = Path.Combine(directory, DeclaredSettings.FileName);
+            File.WriteAllText(tracked, """{ "storageAccountName": "evest" }""");
+            File.WriteAllText(Path.Combine(directory, DeclaredSettings.LocalFileName), """{ "storageAccountName": "oldstorage", "subscriptionId": "sub" }""");
+
+            var snapshot = DeclaredSettings.LoadLayered(tracked);
+            var values = new Dictionary<string, JsonNode?> { ["storageAccountName"] = "evest" };
+            Assert.True(DeclaredSettings.UpdateSnapshot(snapshot, values, out string failure), failure);
+
+            var local = JsonNode.Parse(File.ReadAllText(Path.Combine(directory, DeclaredSettings.LocalFileName)))!.AsObject();
+            Assert.Null(local["storageAccountName"]);
+            Assert.Equal("sub", local["subscriptionId"]?.GetValue<string>());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     // A caller that does not know which file a key belongs to must not be able to smuggle a secret into either one.
     [Fact]
     public void A_declared_update_refuses_the_client_secret()

@@ -125,7 +125,7 @@ public static class DataExplorerCopy
             {
                 try
                 {
-                    var outcome = await CopyTableAsync(target, sourceUri, sourceDatabase, table, tag, since, say, cancellationToken);
+                    var outcome = await CopyWhenNotThrottledAsync(target, sourceUri, sourceDatabase, table, tag, since, say, cancellationToken);
                     if (outcome.State is "Copied" or "Already copied" && await HoldsRepeatsAsync(target, Source(sourceUri, sourceDatabase, table), table, cancellationToken))
                         outcome = outcome with { After = await DeduplicateAsync(target, table, tag, say, cancellationToken) };
                     outcomes.Add(Verified(outcome, since is not null));
@@ -145,6 +145,29 @@ public static class DataExplorerCopy
         }
         return outcomes;
     }
+
+    public const int ThrottledAttempts = 4;
+
+    // A table the cluster throttled is tried again after a wait that grows, since a deploy's own commands share the cluster with the copy;
+    // trying again is safe because the append is refused once its tag is there.
+    private static async Task<Outcome> CopyWhenNotThrottledAsync(DataExplorerClient target, string sourceUri, string sourceDatabase, string table, string tag, DateTime? since,
+        Action<string> say, CancellationToken cancellationToken)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await CopyTableAsync(target, sourceUri, sourceDatabase, table, tag, since, say, cancellationToken);
+            }
+            catch (Exception exception) when (attempt < ThrottledAttempts && IsThrottled(exception))
+            {
+                say($"{table}: throttled, trying again in {30 * attempt} seconds");
+                await Task.Delay(TimeSpan.FromSeconds(30 * attempt), cancellationToken);
+            }
+        }
+    }
+
+    public static bool IsThrottled(Exception exception) => exception.Message.Contains("hrottl", StringComparison.OrdinalIgnoreCase);
 
     private static async Task<Outcome> CopyTableAsync(DataExplorerClient target, string sourceUri, string sourceDatabase, string table, string tag, DateTime? since, Action<string> say,
         CancellationToken cancellationToken)
