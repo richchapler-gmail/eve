@@ -11,6 +11,8 @@ if (args is ["names"])
     return await DeployAll.CheckNamesAsync();
 if (args is ["health"])
     return await DeployAll.CheckHealthAsync();
+if (args is ["copy-data", string fromPrefix])
+    return await CopyData.RunAsync(fromPrefix);
 
 return args switch
 {
@@ -71,5 +73,6 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy all <folder or none>");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");
+    Console.Error.WriteLine("eve-deploy copy-data <prefix to copy from>");
     return 2;
 }

@@ -160,7 +160,7 @@ public static class DeployAll
 
     // In a workflow, a fresh GitHub token for every Entra sign-in, since the one azure/login was handed expires in minutes and a run takes an hour;
     // elsewhere, whoever the Azure CLI is signed in as.
-    private static TokenCredential Credential(string tenant)
+    internal static TokenCredential Credential(string tenant)
     {
         string? requestUrl = Environment.GetEnvironmentVariable("ACTIONS_ID_TOKEN_REQUEST_URL");
         string? requestToken = Environment.GetEnvironmentVariable("ACTIONS_ID_TOKEN_REQUEST_TOKEN");
@@ -183,7 +183,7 @@ public static class DeployAll
     private static readonly HttpClient GitHubTokens = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     // The instance's context: its prefix and storage from the workflow or appsettings.json's gitHubDeploy, and the directory ids from its group's tags.
-    private static async Task<(DeployContext Context, string? Administrator)> ContextAsync(TokenCredential credential, string tenant, string subscription)
+    internal static async Task<(DeployContext Context, string? Administrator)> ContextAsync(TokenCredential credential, string tenant, string subscription)
     {
         var naming = DeployNaming.ReadFromAppSettings(out _);
         var desktop = DeployContextBuilder.Compose(tenant, subscription, GenerateTimestamp.Generate(), naming, signedInUser: null,
@@ -277,7 +277,7 @@ public static class DeployAll
 
     private static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
 
-    private static string Required(string name)
+    internal static string Required(string name)
         => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : throw new InvalidOperationException($"{name} is not set.");
 
     // A step's narration on the run's log, each line under its row's title, and kept for Logs.

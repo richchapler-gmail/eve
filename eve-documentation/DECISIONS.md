@@ -55,6 +55,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-every-push-is-built-and-tested-on-github](#decision-every-push-is-built-and-tested-on-github)
 - [decision-deploy-all-moves-to-github-one-step-at-a-time](#decision-deploy-all-moves-to-github-one-step-at-a-time)
 - [decision-github-deploys-a-second-instance-beside-the-desktops](#decision-github-deploys-a-second-instance-beside-the-desktops)
+- [decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces](#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces)
 - [decision-read-logs-reads-what-the-logs-page-reads](#decision-read-logs-reads-what-the-logs-page-reads)
 - [decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub](#decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub)
 - [decision-the-response-judge-grades-each-benchmark-answer-once](#decision-the-response-judge-grades-each-benchmark-answer-once)
@@ -4619,3 +4620,12 @@ GitHub's Actions token names the repository with each name followed by its immut
 ## platform-cost-management-throttles-with-429
 
 Azure Cost Management's query API answers 429 Too many requests when the tenant has spent its query quota, and on a shared tenant other people's jobs spend it, so one query a day can still be refused. The Azure figures went silent from 2026-12-10 while Anthropic's carried on, and the run of 2026-12-13 shows the 429 on the Azure query. The two cost queries now retry four times five minutes apart; they write nothing, so a retry cannot double a row. Taking the retry away brings the silent gap back.
+
+## decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
+
+A new instance starts with the past of the one it replaces: eve-deploy's copy-data, run by the copy into eve workflow on demand, appends every table of the old database into the same table of the new one by a cross-cluster query run on the new cluster as GitHub's identity, which reads the old database as a viewer granted by the desktop's Role Assignment GitHub Deploy Data Explorer row.
+- **Not through Event Hub**: the copy is one bulk append per table, run once at a cutover; sent through the records hub every row would travel again as an event and be routed by the update policies a second time, so it goes straight to the cluster, the exception CLAUDE.md allows when the round says why
+- **Update policies are off while it runs**: a copied source table, EventHubRecords above all, would otherwise route its rows into tables the copy fills itself, doubling them; each policy is put back as it was, whatever happens
+- **The receiving schema decides**: each table is projected onto the new instance's columns, cast to its types, an absent column empty and a retired one left behind, since the new schema is the one the code reads
+- **Safe to run again**: each append is tagged copied-from-<prefix> and refused when an extent with that tag exists, so a second run adds nothing; a later copy of rows written to the old instance after the first needs a tag of its own and a filter, which is the cutover's work
+- **What breaks if undone**: without the viewer grant the copy is refused 403; without the tag a rerun doubles every table; with policies left on, every routed table holds its rows twice

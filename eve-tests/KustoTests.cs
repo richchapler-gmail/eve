@@ -498,3 +498,37 @@ public sealed class KustoCommandDiagnosisTests
         Assert.Contains(says, KustoCommandDiagnosis.ProbeSummary(results), StringComparison.Ordinal);
     }
 }
+
+// The copy that fills a new instance from the one it replaces: what it asks of the receiving cluster decides whether rows land in the right columns,
+// whether a second run doubles a table, and whether a copied source table routes its rows twice.
+public sealed class DataExplorerCopyTests
+{
+    private static readonly maas.Deploy.DataExplorerCopy.Column[] Target = [new("Id", "string"), new("At", "datetime"), new("Count", "long")];
+
+    [Fact]
+    public void TheReceivingSchemaDecidesTheColumnsAndTheirOrder()
+    {
+        // The source holds a column the receiver lacks, lacks one the receiver has, and holds one under another type.
+        var source = new maas.Deploy.DataExplorerCopy.Column[] { new("Count", "int"), new("Id", "string"), new("Retired", "string") };
+
+        Assert.Equal("['Id'] = ['Id'], ['At'] = datetime(null), ['Count'] = tolong(['Count'])", maas.Deploy.DataExplorerCopy.Projection(Target, source));
+    }
+
+    [Fact]
+    public void ASecondRunOfTheSameCopyAddsNothing()
+    {
+        string tag = maas.Deploy.DataExplorerCopy.Tag("maas");
+        string command = maas.Deploy.DataExplorerCopy.AppendCommand("Logs", tag, "source");
+
+        Assert.Contains("tags='[\"ingest-by:copied-from-maas\"]'", command, StringComparison.Ordinal);
+        Assert.Contains("ingestIfNotExists='[\"copied-from-maas\"]'", command, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, null)]                                                         // a table with no policy is left alone
+    [InlineData("[]", null)]                                                         // an empty policy array is left alone
+    [InlineData("[{\"Source\":\"A\",\"IsEnabled\":false}]", null)]                  // a policy already off needs no change
+    [InlineData("[{\"Source\":\"A\",\"IsEnabled\":true}]", "[{\"Source\":\"A\",\"IsEnabled\":false}]")] // a policy on is turned off, the rest kept
+    public void OnlyAPolicyThatIsOnIsTurnedOff(string? policy, string? expected)
+        => Assert.Equal(expected, maas.Deploy.DataExplorerCopy.Disabled(policy));
+}
