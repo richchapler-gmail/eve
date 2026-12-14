@@ -45,6 +45,14 @@ public sealed class DeployPermanentResourceGroup : IDeployStep
                 : DeployStepPresence.Missing(context.PermanentResourceGroupName);
         });
 
+    public const string GroupTemplate = "eve.Deploy.azure-resource-group.json";
+
+    public static Dictionary<string, string> TemplateParameters(string groupName, string location) => new()
+    {
+        ["resourceGroupName"] = groupName,
+        ["location"] = location
+    };
+
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
         context.Validate();
@@ -67,14 +75,17 @@ public sealed class DeployPermanentResourceGroup : IDeployStep
             if (!existed)
                 log.Detail("First run against this subscription: the group does not exist yet and is being created. Every later run finds it and changes nothing.");
 
-            // A group in another region is reported, not a divergence: eve-documentation/DECISIONS.md#decision-permanent-resources-are-reported-never-replaced.
-            var operation = await resourceGroups.CreateOrUpdateAsync(
-                WaitUntil.Completed,
-                groupName,
-                new ResourceGroupData(new AzureLocation(context.Location)),
-                cancellationToken);
+            // Made from its Bicep file at the subscription when missing; one that exists is read, never rewritten, so an identity that holds roles only
+            // inside it can run this row. A group in another region is reported, not a divergence: eve-documentation/DECISIONS.md#decision-permanent-resources-are-reported-never-replaced.
+            if (!existed)
+            {
+                using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
+                var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(GroupTemplate), TemplateParameters(groupName, context.Location));
+                await ArmTemplateDeployment.DeployAtSubscriptionAsync(http, context.SubscriptionId, context.Location, $"{groupName}-group", body, TimeSpan.FromMinutes(5), log, cancellationToken);
+            }
 
-            string location = operation.Value.Data.Location.ToString();
+            var group = await resourceGroups.GetAsync(groupName, cancellationToken);
+            string location = group.Value.Data.Location.ToString();
 
             if (existed && !string.Equals(location, context.Location, StringComparison.OrdinalIgnoreCase))
                 log.Detail($"The group's metadata lives in {location} rather than {context.Location}. That does not constrain where its resources live, so it is left as it is.");
@@ -88,7 +99,7 @@ public sealed class DeployPermanentResourceGroup : IDeployStep
                     ["Name"] = groupName,
                     ["Region"] = location,
                     ["Holds"] = "resources whose ids must not change between deployments",
-                    ["ID"] = $"{operation.Value.Id} ({(existed ? "reused" : "created")})"
+                    ["ID"] = $"{group.Value.Id} ({(existed ? "reused" : "created")})"
                 });
         }
         catch (OperationCanceledException)

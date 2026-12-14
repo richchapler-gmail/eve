@@ -851,6 +851,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("eve.Deploy.microsoft-foundry.json", "foundry", "the Foundry account, created from Bicep and converged in place")]
     [InlineData("eve.Deploy.microsoft-foundry-project.json", "project", "the Foundry project, created from Bicep on the account")]
     [InlineData("eve.Deploy.azure-storage-account.json", "storage", "the storage account, created from Bicep under its declared name")]
+    [InlineData("eve.Deploy.azure-resource-group.json", "group", "the resource group, created from Bicep at the subscription")]
     public void EveryTemplateParameterIsSupplied(string template, string row, string equivalenceClass)
     {
         var context = DeployContexts.Create();
@@ -862,6 +863,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             "foundry" => DeployMicrosoftFoundry.TemplateParameters(context),
             "project" => DeployMicrosoftFoundryProject.TemplateParameters(context),
             "storage" => DeployAzureCallHandlerStorage.TemplateParameters(context, "examplestorage"),
+            "group" => DeployPermanentResourceGroup.TemplateParameters(context.PermanentResourceGroupName, context.Location),
             _ => DeployDataExplorerEventHubConnection.TemplateParameters(context)
         };
         using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(template));
@@ -872,6 +874,34 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.True(declared.SetEquals(supplied.Keys), equivalenceClass);
     }
+
+    // Every grant the manifest declares is deployed from the Bicep file for its scope's type, into the scope's own group, with exactly the
+    // parameters that file declares; a scope no file covers is refused rather than PUT another way.
+    [Theory]
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.KeyVault/vaults/v", "key-vault", "eve")] // a vault, by the reader and writer roles
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Storage/storageAccounts/a", "storage-account", "eve")] // the function app's storage
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.EventHub/namespaces/n", "event-hub-namespace", "eve")] // the records hub's senders and receivers
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Kusto/clusters/c", "data-explorer", "eve")] // Contributor on the cluster, to start it
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.CognitiveServices/accounts/f", "foundry", "eve")] // the embedding model's callers
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.DataFactory/factories/d", "data-factory", "eve")] // who may start a pipeline
+    [InlineData("/subscriptions/s/resourceGroups/maas/providers/Microsoft.ApiManagement/service/g", "api-management", "maas")] // GitHub's page deploy
+    [InlineData("/subscriptions/s/resourceGroups/eve", "resource-group", "eve")] // a group, deployed into that group though the row runs from another
+    public void EveryGrantIsDeployedFromItsScopesBicepFile(string scope, string file, string group)
+    {
+        var deployment = RoleAssignmentTemplate.For("s", scope, "principal", "role", "ServicePrincipal");
+        using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(deployment.Template));
+
+        Assert.Equal(($"eve.Deploy.azure-role-assignment-{file}.json", group), (deployment.Template, deployment.ResourceGroup));
+        Assert.True(document.RootElement.GetProperty("parameters").EnumerateObject().Select(parameter => parameter.Name).ToHashSet().SetEquals(deployment.Parameters.Keys));
+        Assert.Equal(deployment.Name, $"role-{deployment.Parameters["assignmentName"]}");
+    }
+
+    // A grant on a type with no file, or on a scope that is not a group or a resource in one, is refused rather than written another way.
+    [Theory]
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Web/sites/f")] // a type no grant in the manifest is scoped to
+    [InlineData("/subscriptions/s")] // the subscription, which no identity here is granted on
+    public void AGrantOnAScopeNoFileCoversIsRefused(string scope)
+        => Assert.Throws<InvalidOperationException>(() => RoleAssignmentTemplate.For("s", scope, "principal", "role", "ServicePrincipal"));
 
     // The vault's template takes every setting from the manifest, so the probe and the create read one declared value each.
     [Fact]

@@ -62,7 +62,7 @@ public static class ArmTemplateDeployment
     }
 
     // One stable name, so re-running replaces the same deployment record rather than adding one per run.
-    public static async Task DeployAsync(
+    public static Task DeployAsync(
         HttpClient http,
         DeployContext context,
         string deploymentName,
@@ -70,10 +70,48 @@ public static class ArmTemplateDeployment
         TimeSpan timeout,
         IDeployStepLog log,
         CancellationToken cancellationToken)
-    {
-        string uri = $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourcegroups/{context.PermanentResourceGroupName}" +
-                     $"/providers/Microsoft.Resources/deployments/{deploymentName}?api-version={DeploymentApiVersion}";
+        => DeployAsync(http, context.SubscriptionId, context.PermanentResourceGroupName, deploymentName, body, timeout, log, cancellationToken);
 
+    // Into a named group, for a template scoped to a resource outside the instance's own group, as a grant on another instance's group is.
+    public static Task DeployAsync(
+        HttpClient http,
+        string subscriptionId,
+        string resourceGroup,
+        string deploymentName,
+        JsonObject body,
+        TimeSpan timeout,
+        IDeployStepLog log,
+        CancellationToken cancellationToken)
+        => DeployToAsync(http,
+            $"{DeployArm.BaseUri}/subscriptions/{subscriptionId}/resourcegroups/{resourceGroup}/providers/Microsoft.Resources/deployments/{deploymentName}?api-version={DeploymentApiVersion}",
+            deploymentName, body, timeout, log, cancellationToken);
+
+    // At the subscription, for a template that makes a resource group; ARM asks where to keep the deployment's record, which is the region.
+    public static Task DeployAtSubscriptionAsync(
+        HttpClient http,
+        string subscriptionId,
+        string location,
+        string deploymentName,
+        JsonObject body,
+        TimeSpan timeout,
+        IDeployStepLog log,
+        CancellationToken cancellationToken)
+    {
+        body["location"] = location;
+        return DeployToAsync(http,
+            $"{DeployArm.BaseUri}/subscriptions/{subscriptionId}/providers/Microsoft.Resources/deployments/{deploymentName}?api-version={DeploymentApiVersion}",
+            deploymentName, body, timeout, log, cancellationToken);
+    }
+
+    private static async Task DeployToAsync(
+        HttpClient http,
+        string uri,
+        string deploymentName,
+        JsonObject body,
+        TimeSpan timeout,
+        IDeployStepLog log,
+        CancellationToken cancellationToken)
+    {
         log.Step($"Deploying the ARM template as {deploymentName}");
         using (var put = await http.PutAsync(uri, new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), cancellationToken))
         {
@@ -81,10 +119,12 @@ public static class ArmTemplateDeployment
                 throw new InvalidOperationException($"The ARM deployment {deploymentName} was refused: {(int)put.StatusCode} {DeployArm.Trim(await put.Content.ReadAsStringAsync(cancellationToken))}");
         }
 
+        // Asked at once and then every interval, since a small deployment such as one role assignment has often finished by the first read.
         var started = DateTimeOffset.UtcNow;
-        while (true)
+        for (int read = 0; ; read++)
         {
-            await Task.Delay(PollInterval, cancellationToken);
+            if (read > 0)
+                await Task.Delay(PollInterval, cancellationToken);
             using var get = await http.GetAsync(uri, cancellationToken);
             var (state, error) = ReadState(await get.Content.ReadAsStringAsync(cancellationToken));
 

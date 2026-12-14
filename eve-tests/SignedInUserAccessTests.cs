@@ -39,13 +39,21 @@ public sealed class SignedInUserAccessTests
                     $$"""{"value":[{"id":"/subscriptions/x/providers/Microsoft.Authorization/roleDefinitions/{{guid}}","name":"{{guid}}"}]}""");
             }
 
+            // A grant is a template deployment, read back as finished.
+            if (request.Method == HttpMethod.Get && uri.Contains("/providers/Microsoft.Resources/deployments/", StringComparison.Ordinal))
+                return RecordingHandler.Json(HttpStatusCode.OK, """{"properties":{"provisioningState":"Succeeded"}}""");
+
             return RecordingHandler.Json(HttpStatusCode.Created, "{}");
         });
 
     private static List<RecordedRequest> Grants(RecordingHandler handler)
         => handler.Requests
-            .Where(r => r.Method == HttpMethod.Put && r.Uri.Contains("/providers/Microsoft.Authorization/roleAssignments/", StringComparison.Ordinal))
+            .Where(r => r.Method == HttpMethod.Put && r.Uri.Contains("/providers/Microsoft.Resources/deployments/role-", StringComparison.Ordinal))
             .ToList();
+
+    // One grant's template parameter, as the deployment sends it.
+    private static string Parameter(RecordedRequest grant, string name)
+        => JsonDocument.Parse(grant.Body).RootElement.GetProperty("properties").GetProperty("parameters").GetProperty(name).GetProperty("value").GetString()!;
 
     private static async Task<(RecordingHandler Handler, CapturingLog Log, IReadOnlyList<string> Failures)> RunAsync(bool resolveRoles = true)
     {
@@ -71,14 +79,15 @@ public sealed class SignedInUserAccessTests
 
         Assert.Single(grants);
 
-        string scope = DeployManifest.ArmIdFor("microsoft-foundry", DeployContexts.Create());
+        var context = DeployContexts.Create();
 
         foreach (var grant in grants)
         {
             Assert.StartsWith(
-                $"https://management.azure.com{scope}/providers/Microsoft.Authorization/roleAssignments/",
+                $"https://management.azure.com/subscriptions/{context.SubscriptionId}/resourcegroups/{context.PermanentResourceGroupName}/providers/Microsoft.Resources/deployments/role-",
                 grant.Uri,
                 StringComparison.Ordinal);
+            Assert.Equal(context.FoundryAccountName, Parameter(grant, "targetName"));
         }
     }
 
@@ -89,8 +98,7 @@ public sealed class SignedInUserAccessTests
         var grants = Grants((await RunAsync()).Handler);
 
         var granted = grants
-            .Select(grant => JsonDocument.Parse(grant.Body).RootElement
-                .GetProperty("properties").GetProperty("roleDefinitionId").GetString()!)
+            .Select(grant => Parameter(grant, "roleDefinitionId"))
             .Select(id => id[(id.LastIndexOf('/') + 1)..])
             .OrderBy(id => id, StringComparer.Ordinal)
             .ToArray();
@@ -124,10 +132,8 @@ public sealed class SignedInUserAccessTests
     {
         foreach (var grant in Grants((await RunAsync()).Handler))
         {
-            var properties = JsonDocument.Parse(grant.Body).RootElement.GetProperty("properties");
-
-            Assert.Equal("User", properties.GetProperty("principalType").GetString());
-            Assert.Equal(PrincipalId, properties.GetProperty("principalId").GetString());
+            Assert.Equal("User", Parameter(grant, "principalType"));
+            Assert.Equal(PrincipalId, Parameter(grant, "principalId"));
         }
     }
 

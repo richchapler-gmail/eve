@@ -94,9 +94,15 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
             var groups = subscription.GetResourceGroups();
             bool existed = await groups.ExistsAsync(name, cancellationToken);
 
-            ResourceGroupResource group = existed
-                ? (await groups.GetAsync(name, cancellationToken)).Value
-                : (await groups.CreateOrUpdateAsync(WaitUntil.Completed, name, new ResourceGroupData(new AzureLocation(context.Location)), cancellationToken)).Value;
+            // Made from the group's Bicep file, as the desktop's own group is.
+            if (!existed)
+            {
+                using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
+                var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(DeployPermanentResourceGroup.GroupTemplate), DeployPermanentResourceGroup.TemplateParameters(name, context.Location));
+                await ArmTemplateDeployment.DeployAtSubscriptionAsync(http, context.SubscriptionId, context.Location, $"{name}-group", body, TimeSpan.FromMinutes(5), log, cancellationToken);
+            }
+
+            ResourceGroupResource group = (await groups.GetAsync(name, cancellationToken)).Value;
             log.Step($"{(existed ? "Reusing" : "Created")} resource group {name} for the instance GitHub deploys");
 
             var wanted = await WantedTagsAsync(credential, context, cancellationToken);

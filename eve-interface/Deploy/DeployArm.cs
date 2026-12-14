@@ -79,39 +79,6 @@ internal static class DeployArm
         return null;
     }
 
-    // Named from what it grants, so re-running a step reuses the assignment rather than stacking a new one.
-    // principalType defaults to ServicePrincipal because Entra rejects a user declared as one.
-    public static async Task<HttpResponseMessage> PutRoleAssignmentAsync(
-        HttpClient http,
-        string subscriptionId,
-        string scope,
-        string principalId,
-        string roleId,
-        CancellationToken cancellationToken,
-        string principalType = "ServicePrincipal")
-    {
-        string roleDefinitionId = $"/subscriptions/{subscriptionId}/providers/Microsoft.Authorization/roleDefinitions/{roleId}";
-        string assignmentName = DeterministicGuid($"{scope}|{principalId}|{roleId}");
-        string uri = $"{BaseUri}{scope}/providers/Microsoft.Authorization/roleAssignments/{assignmentName}?api-version={RoleAssignmentApiVersion}";
-
-        string payload = JsonSerializer.Serialize(new
-        {
-            properties = new
-            {
-                roleDefinitionId,
-                principalId,
-                principalType
-            }
-        });
-
-        using var request = new HttpRequestMessage(HttpMethod.Put, uri)
-        {
-            Content = new StringContent(payload, Encoding.UTF8, "application/json")
-        };
-
-        return await http.SendAsync(request, cancellationToken);
-    }
-
     // Lists assignments at the scope by principal, so a role granted by any other tool counts and not only one carrying our deterministic name.
     // Returns the response so the caller can tell a 404 from a refusal.
     public static async Task<HttpResponseMessage> GetRoleAssignmentsAsync(
@@ -193,22 +160,8 @@ internal static class DeployArm
             // Falls through to the grant. See the note above about which way to be wrong.
         }
 
-        using var response = await PutRoleAssignmentAsync(
-            http, subscriptionId, scope, principalId, roleId, cancellationToken, principalType);
-
-        if (response.IsSuccessStatusCode)
-            return new RoleGrant(RoleGrantOutcome.Granted, string.Empty);
-
-        // Reached when the role is held under a DIFFERENT assignment name - granted in the portal,
-        // by a policy, or by another tool. Nothing was created, so nothing needs to propagate.
-        if (response.StatusCode == HttpStatusCode.Conflict)
-            return new RoleGrant(RoleGrantOutcome.AlreadyHeld, string.Empty);
-
-        string body = await response.Content.ReadAsStringAsync(cancellationToken);
-
-        return new RoleGrant(
-            RoleGrantOutcome.Refused,
-            $"{(int)response.StatusCode} {response.ReasonPhrase}: {Trim(body)}");
+        // From the Bicep file for the scope's type; one held under another assignment's name, granted in the portal or by another tool, reads as held.
+        return await RoleAssignmentTemplate.DeployAsync(http, subscriptionId, scope, principalId, roleId, principalType, cancellationToken);
     }
 
     public static string DeterministicGuid(string value)
