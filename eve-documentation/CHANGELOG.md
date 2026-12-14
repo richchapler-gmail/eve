@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.2227 · The copy finds repeats by its rows, not its extents
+
+A follow-up to 1.2026.1213.2151, whose run still removed nothing from Heuristics, HeuristicEntries, Instructions, Rates and ContestedQuestions: it asked whether a table held untagged extents beside copied ones, and Data Explorer had merged the copied extents with eve's seed extents, so every extent carried the tag. A table is now rewritten when it holds more rows than the source gave it and some of them repeat, which is read from the rows themselves. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer, the five seeded tables back to one row each when the copy runs again; code unchanged in size; tests unchanged.
+
 ### 2026-12-13 · Build 1.2026.1213.2151 · The copy's dedupe reaches the tables the records hub routes into
 
 A follow-up to 1.2026.1213.2129, whose dedupe skipped every table with an update policy, which is every table the records hub routes into, Heuristics, HeuristicEntries, Instructions, Rates and ContestedQuestions among them, so its second run removed repeats only from EventHubRecords. The rewrite runs while the copy holds every policy off, so it routes nothing and needs no exception; the exception is gone. Tests unchanged.
