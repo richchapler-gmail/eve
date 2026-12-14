@@ -44,7 +44,7 @@ public static class GraphDrawing
     // Over the graph only when there is nothing to draw, said as an answer when the graph is empty and as a fault when the read failed.
     private static JsonObject? Overlay(GraphSnapshot snapshot) => snapshot.State switch
     {
-        GraphSnapshotState.Empty => new JsonObject { ["title"] = "Nothing remembered yet", ["detail"] = "The nodes view was read and it holds no names. Have a conversation in a chat with MaaS's tools; the KQL extractor writes its nouns." },
+        GraphSnapshotState.Empty => new JsonObject { ["title"] = "Nothing remembered yet", ["detail"] = "The nodes view was read and it holds no names. Have a conversation in a chat with eve's tools; the KQL extractor writes its nouns." },
         GraphSnapshotState.Failed => new JsonObject { ["title"] = "Could not read the graph", ["detail"] = snapshot.Reason ?? "The graph query did not complete." },
         GraphSnapshotState.NotConfigured => new JsonObject { ["title"] = "No graph store", ["detail"] = snapshot.Reason ?? "Data Explorer is not configured." },
         _ => null

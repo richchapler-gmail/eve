@@ -300,7 +300,7 @@ public sealed partial class MainWindow
         if (!IsInstalledPackage())
         {
             if (sayWhenCurrent)
-                ReportUpdate("This copy runs from Visual Studio, which updates it by Run; the installed MaaS updates itself.");
+                ReportUpdate("This copy runs from Visual Studio, which updates it by Run; the installed eve updates itself.");
             return true;
         }
 
@@ -318,7 +318,7 @@ public sealed partial class MainWindow
         if (_pendingWork.Kind == PendingKind.Update && _lastOffer?.Build is { } offered)
             ShowUpdatingBar(offered);
 
-        int activity = BeginFooterActivity("Checking for a newer MaaS");
+        int activity = BeginFooterActivity("Checking for a newer eve");
         try
         {
             var updateLog = new UpdateLog(this, activity);
@@ -344,7 +344,7 @@ public sealed partial class MainWindow
                 else if (sayWhenCurrent && ChosenUpdateTrack() == UpdateTrack.Main && published is not null && published != runningText)
                     ReportUpdate($"Main is build {published}, older than the running {runningText}; it installs once main passes it.");
                 else if (sayWhenCurrent)
-                    ReportUpdate($"MaaS is current, build {runningText}.");
+                    ReportUpdate($"eve is current, build {runningText}.");
                 return true;
             }
 
@@ -409,8 +409,8 @@ public sealed partial class MainWindow
         int waiting = BeginFooterActivity($"Build {build} is ready; it installs when nothing is running");
         while (_isDeployRunning || _testRunCancellation is not null)
             await Task.Delay(TimeSpan.FromSeconds(5));
-        UpdateFooterActivity(waiting, $"Installing build {build}; MaaS closes and opens again");
-        _log.Info($"Update: installing build {build}; MaaS closes and opens again.", maas.Data.LogTypes.Update);
+        UpdateFooterActivity(waiting, $"Installing build {build}; eve closes and opens again");
+        _log.Info($"Update: installing build {build}; eve closes and opens again.", maas.Data.LogTypes.Update);
 
         // Windows starts eve again after the update only for a process that asked before it was shut down.
         RegisterApplicationRestart(null, 0);
@@ -428,7 +428,7 @@ public sealed partial class MainWindow
         }
 
         CompleteFooterActivity(waiting);
-        ReportFooterResult($"Build {build} is installed; it runs the next time MaaS opens.");
+        ReportFooterResult($"Build {build} is installed; it runs the next time eve opens.");
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]

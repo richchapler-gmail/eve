@@ -43,7 +43,7 @@ public sealed class DeployAnthropicAdminKey : IDeployStep
         "GET THE KEY:\n" +
         "• Admin keys exist only for a team organization, and only an organization admin can create one. An individual organization is converted in place, keeping its id and credits: platform.claude.com → Settings → Organization → Convert to team.\n" +
         "• platform.claude.com (the Claude Console) → Settings → Admin keys → Create admin key. Copy it now; it starts sk-ant-admin and is shown once.\n" +
-        $"• It is not the API key MaaS answers with; that one is {DeployAnthropicKey.SecretNameFor(_prefix())}.\n\n" +
+        $"• It is not the API key eve answers with; that one is {DeployAnthropicKey.SecretNameFor(_prefix())}.\n\n" +
         "PUT IT IN THE VAULT:\n" +
         $"• portal.azure.com → Key Vaults → {_vaultName()} → Objects → Secrets → Generate/Import.\n" +
         $"• Name: {SecretName}. Secret value: the admin key. SET AN EXPIRATION DATE, and leave Enabled set to Yes.\n\n" +

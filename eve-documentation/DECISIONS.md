@@ -4518,7 +4518,7 @@ A chunk's words hold no date unless the text named one; the day it was said is i
 
 ## decision-the-assistant-answers-to-the-name-its-person-chose
 
-The product is MaaS; each person may give their assistant a name of their own with the header's pencil. The name is kept per person in Data Explorer's AssistantNames, append-only with the newest save winning, and enrich_prompt packs "You are {name}." first among the instructions, so every chat the person uses answers to it. A person who never chose one, a blank save and a failed read are all MaaS, so a missing table or a slow read never costs a turn. Keeping the name only on one computer would leave the chats answering to MaaS; packing it anywhere but the instructions would let the chat treat it as a memory.
+The product is eve; each person may give their assistant a name of their own with the header's pencil. The name is kept per person in Data Explorer's AssistantNames, append-only with the newest save winning, and enrich_prompt packs "You are {name}." first among the instructions, so every chat the person uses answers to it. A person who never chose one, a blank save and a failed read are all eve, so a missing table or a slow read never costs a turn. Keeping the name only on one computer would leave the chats answering to the default; packing it anywhere but the instructions would let the chat treat it as a memory.
 
 ## platform-the-windows-account-broker-cannot-always-add-an-account
 
@@ -4640,3 +4640,7 @@ Every Azure resource is named for its instance's prefix, eve, and Microsoft's ab
 - **No leading a for Azure**: a code's a that only says Azure is dropped, since every resource here is Azure's: the Data Factory is evedf, from adf, and eveadf was taken besides. An a that stands for a word stays: apim's API and asp's App. Foundry is evef, for Microsoft Foundry, its current name, since the a of Microsoft's aif stood for AI, a word the product has since dropped
 - **Not Azure resources**: the Entra registration and the users group keep full words, eveappregistration and eveusers, named for the prefix rather than the group, so a new group never needs a new sign-in
 - **What breaks if undone**: the function app finds the trial pipeline by turning {prefix}dec into {prefix}df, so a cluster or factory named another way leaves evaluations without their pipeline
+
+## platform-a-lone-tool-argument-reaches-the-api-as-its-bare-value
+
+When an MCP tool that API Management makes from a REST operation is called with exactly one argument, the gateway sends the REST API that argument's bare value as the body, `Waiting` or `5`, rather than `{"status":"Waiting"}`; with two or more arguments it sends the object. Other users have reported the same on Microsoft Q&A (May 2026). Every eve function reads its body as an object, so each one-argument call failed: the web dashboard's cost widget, which passes only `days`, always did. Only Ocp-Apim-Subscription-Key crosses from the MCP server's policy to the REST API's, so the MCP server's policy adds the arguments to that header, after ` eve-arguments:` and in base64, when there is exactly one. The REST API's policy checks the token before the marker and sets the body back from what follows it. If the gateway is fixed, the header carries an object identical to the body, and nothing breaks.

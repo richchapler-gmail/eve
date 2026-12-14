@@ -831,7 +831,7 @@ public sealed partial class MainWindow
             _runtimeReconnectPending = true;
             AppendDeployLine($"Runtime reconnect failed: {ex.Message}", DeployLineLevel.Error);
             SetDeployStatus($"{completionStatus} Runtime reconnect failed: {ex.Message}");
-            ShowDeployBanner(ex.Message, "Runtime reconnect failed; restart MaaS after repairing its configuration.");
+            ShowDeployBanner(ex.Message, "Runtime reconnect failed; restart eve after repairing its configuration.");
         }
         finally
         {

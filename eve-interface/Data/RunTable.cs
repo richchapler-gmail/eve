@@ -578,7 +578,7 @@ public static class RunReview
         string line = $"{answer.BenchmarkJudge}'s judge: {Outcome(answer.BenchmarkPassed)}";
         if (answer.Partial is { } partial)
             return $"{line} · {partial.Line}";
-        return answer.StrictPassed is null ? line : $"{line} · MaaS's strict judge: {Outcome(answer.StrictPassed)}";
+        return answer.StrictPassed is null ? line : $"{line} · eve's strict judge: {Outcome(answer.StrictPassed)}";
     }
 
     // A run's results as read_run says them: each memory's score, then each question, what was expected and each answer's verdict with the

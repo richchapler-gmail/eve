@@ -301,7 +301,7 @@ public sealed class EnrichFunctionTests
         var result = await EnrichPrompt.EnrichCoreAsync("Ask about a frog", [Finding("when, said", "2026-10-12 14:00")], kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
 
         Assert.Equal(
-            "Instructions: You are MaaS. | Do not close with a question.\n\nAsk about a frog",
+            "Instructions: You are eve. | Do not close with a question.\n\nAsk about a frog",
             result["enrichedPrompt"]!.GetValue<string>());
     }
 
@@ -611,7 +611,7 @@ public sealed class EnrichFunctionTests
 
         var result = await EnrichPrompt.EnrichCoreAsync("Ask about a frog", [Finding("when, said", "2026-10-12 14:00")], kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
 
-        Assert.Equal("Instructions: You are MaaS.\n\nAsk about a frog", result["enrichedPrompt"]!.GetValue<string>());
+        Assert.Equal("Instructions: You are eve.\n\nAsk about a frog", result["enrichedPrompt"]!.GetValue<string>());
         Assert.Empty(result["packedTurns"]!.AsArray());
     }
 
@@ -621,7 +621,7 @@ public sealed class EnrichFunctionTests
     {
         var result = await EnrichPrompt.EnrichCoreAsync("Ask", null, new ScriptedKusto().QueryAsync, userId: User, embed: new ScriptedKusto().EmbedAsync);
 
-        Assert.Equal("Instructions: You are MaaS.\n\nAsk", result["enrichedPrompt"]!.GetValue<string>());
+        Assert.Equal("Instructions: You are eve.\n\nAsk", result["enrichedPrompt"]!.GetValue<string>());
     }
 
     // A noun embed_text gave no vector matches nothing, so Logs is told which and why, while the turn goes on.
@@ -1175,12 +1175,12 @@ public sealed class EnrichFunctionTests
     public void A_kept_report_reads_back_as_what_was_sent_and_why(string kept, string sent, string notSent)
         => Assert.Equal((sent, notSent), maas.Data.PackedPromptReport.Halves(kept));
 
-    // The assistant answers to the name its person chose, MaaS when none was chosen, a blank save or a failed read; the name leads the instructions.
+    // The assistant answers to the name its person chose, eve when none was chosen, a blank save or a failed read; the name leads the instructions.
     [Fact]
     public void The_assistant_answers_to_the_name_its_person_chose()
     {
-        Assert.Equal("You are MaaS.", maas.Data.AssistantNames.Instruction(maas.Data.AssistantNames.Chosen([])));
-        Assert.Equal("You are MaaS.", maas.Data.AssistantNames.Instruction(maas.Data.AssistantNames.Chosen(["  "])));
+        Assert.Equal("You are eve.", maas.Data.AssistantNames.Instruction(maas.Data.AssistantNames.Chosen([])));
+        Assert.Equal("You are eve.", maas.Data.AssistantNames.Instruction(maas.Data.AssistantNames.Chosen(["  "])));
         Assert.Equal("You are eve.", maas.Data.AssistantNames.Instruction(maas.Data.AssistantNames.Chosen([" eve "])));
         Assert.Contains("where UserId == \"alex-object-id\"", maas.Data.AssistantNames.LatestQuery("alex-object-id"), StringComparison.Ordinal);
     }
