@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-14 · Build 1.2026.1214.1235 · The side bar's groups are boxes, and the tab's icon is blue
+
+A follow-up to 1.2026.1214.1156's side bar. The owner: "do we need waffle and carrot? maybe it expands and contract when we click on the word only?", then "or put a box around it like we had in the desktop app and the carrot on the right", and "the waffle would be a handle on the box". Each group, and each page with tabs, is now a box with its chevron at the right. The name pressed expands or collapses it, and the grip shows at the box's left only on hover, to drag it. The tab's icon was white on a white tab, and is now the mark in blue. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code up about 10 lines; tests unchanged.
+
 ### 2026-12-14 · Build 1.2026.1214.1223 · The desktop leaves eve's deploy to GitHub, and the maas copy is retired
 
 A follow-up to 1.2026.1214.1156, whose merge started GitHub's deploy-eve while the desktop, having updated itself, ran Deploy All on the same instance at the same minute. Azure refused GitHub's gateway deployment as DeploymentActive, and the desktop's Data Explorer Copy turned every update policy off while it ran, so for those minutes rows reaching EventHubRecords, Logs among them, were not routed into their tables. The desktop no longer deploys on its own when GitHub deploys its instance; it records the build as deployed, says so in Logs, and leaves Deploy for the rows only the owner can run. appsettings.json no longer names maas in copyFrom, since every table is copied, so Data Explorer Copy no longer runs and never turns a policy off again. Tests unchanged.
