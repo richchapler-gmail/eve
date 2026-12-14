@@ -2299,6 +2299,10 @@ public sealed class GenerateRoundTests
 
             Methods.Add(request.Method.Method);
 
+            // A grant is a template deployment, read back as finished.
+            if (request.Method == HttpMethod.Get && request.RequestUri!.ToString().Contains("/providers/Microsoft.Resources/deployments/", StringComparison.Ordinal))
+                return Task.FromResult(Json("""{"properties":{"provisioningState":"Succeeded"}}"""));
+
             if (request.Method == HttpMethod.Get)
             {
                 // The scope and role id must be the ones the grant asks about, or the fixture would read as not held.
@@ -2369,7 +2373,7 @@ public sealed class GenerateRoundTests
         Assert.True(applied.NeedsPropagation);
     }
 
-    // The read comes first, in that order. A read after the write would answer "held" every time
+    // The read comes first, then the template's deployment and its read-back. A read after the write would answer "held" every time
     // and prove nothing.
     [Fact]
     public async Task TheReadHappensBeforeTheWrite()
@@ -2379,7 +2383,7 @@ public sealed class GenerateRoundTests
 
         await DeployAccess.ApplyAsync(http, "s", "principal", [Grant()], new CollectingLog(), "ServicePrincipal", CancellationToken.None);
 
-        Assert.Equal(["GET", "PUT"], handler.Methods);
+        Assert.Equal(["GET", "PUT", "GET"], handler.Methods);
     }
 
     // The log says which it was, because "granted" on a trial that changed nothing reads as a change.
