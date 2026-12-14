@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-14 · Build 1.2026.1214.1710 · The web page's tool calls answer again
+
+A follow-up on the same branch as 1.2026.1214.1659. Every tool call from the web page failed with "got no answer from Eve MCP", the dashboard's cost, Transcripts and the new Deploy page among them. Calling the gateway from the signed-in page showed why: eveapim answers a tools/call whose request id is past 32 bits, as Date.now() is, with 400 "Invalid JSON payload". The page then read that as no answer. Ids now count up from 2, and a refusal from the gateway is shown with its own message. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code up 4 lines; tests unchanged.
+
 ### 2026-12-14 · Build 1.2026.1214.1659 · The taskbar and window icon is white
 
 A follow-up to 1.2026.1214.1433, which set the window and taskbar icon in eve blue, a color that is hard to see on a dark taskbar. That icon, every size of eve.ico and the taskbar's unplated icon, is now white, like the tiles; the browser tab and the store logo stay blue, since they sit on light backgrounds. Tests unchanged.
