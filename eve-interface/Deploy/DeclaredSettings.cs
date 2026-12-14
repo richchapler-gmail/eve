@@ -52,7 +52,8 @@ public static class DeclaredSettings
         => RepositoryFolder.FindUpward(FileName) is { } folder ? Path.Combine(folder, FileName) : null;
 
     // Root is what is read; Own, when set, is the written file's keys alone, so a write never copies the tracked file's keys into the local one.
-    public sealed record Snapshot(JsonObject Root, string? Path, string? Problem, JsonObject? Own = null)
+    // Own is the local file's own values and Tracked the tracked file's, when the two are layered, so a write can tell an override from a repeat.
+    public sealed record Snapshot(JsonObject Root, string? Path, string? Problem, JsonObject? Own = null, JsonObject? Tracked = null)
     {
         public static Snapshot Empty { get; } = new([], null, null);
 
@@ -96,7 +97,7 @@ public static class DeclaredSettings
         foreach (var pair in local.Root)
             merged[pair.Key] = pair.Value?.DeepClone();
 
-        return new Snapshot(merged, localPath, null, local.Root);
+        return new Snapshot(merged, localPath, null, local.Root, tracked.Root);
     }
 
     public static Snapshot LoadFrom(string? path)
@@ -160,7 +161,9 @@ public static class DeclaredSettings
 
             foreach (var root in snapshot.Own is null ? new[] { snapshot.Root } : new[] { snapshot.Root, snapshot.Own })
             {
-                if (pair.Value is null)
+                // The local file holds only what differs from the tracked one, so a value a deploy repeats there cannot outlive the tracked file's next change.
+                bool repeat = ReferenceEquals(root, snapshot.Own) && snapshot.Tracked is { } tracked && JsonNode.DeepEquals(tracked[pair.Key], pair.Value);
+                if (pair.Value is null || repeat)
                     root.Remove(pair.Key);
                 else
                     root[pair.Key] = pair.Value.DeepClone();

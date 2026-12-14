@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-14 · Build 1.2026.1214.905 · The copy tries a throttled table again; the local file stops repeating the tracked one
+
+Two fixes from the first deploys into everg, after 1.2026.1214.751. The copy into everg left AnthropicCosts, AssistantNames and Logs behind, each throttled by the cluster while the deploy's own commands ran; a throttled table is now tried again up to four times after a growing wait, safe since the append is refused once tagged. And the deploy had recorded the storage name evememorystorage into appsettings.local.json while the tracked file said the same, so the tracked file's change to evest was shadowed and the first everg deploy built storage under the old name; a value the tracked file already holds is no longer written to the local file, and is taken out of it when it is there. BACKLOG gains a Resources page beside Cost. Tests up 4.
+Substrate: Azure unchanged; Data Explorer unchanged; code up about 30 lines; tests up 4.
+
 ### 2026-12-14 · Build 1.2026.1214.751 · ⚠️ The desktop fills everg from maas: keys and every table, as the owner
 
 A follow-up to 1.2026.1214.720, which moved every name to everg: GitHub's new identity there, eveid, holds nothing on maas, so the copy runs where both can be reached, the owner's desktop. appsettings.json's copyFrom names maas by its names as they are, maasvault and maasdataexplorer; a new row, Data Explorer Copy, runs the copy into eve as the owner, and the Anthropic Key rows copy a missing key from maasvault. Each is safe to run again. Tests up 4.
