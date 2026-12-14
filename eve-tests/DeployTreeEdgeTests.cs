@@ -508,8 +508,8 @@ public sealed class DeployTreeEdgeTests
         Assert.Contains("client-id-value", refused, StringComparison.Ordinal);
         Assert.Contains("REFUSED", refused, StringComparison.Ordinal);
         Assert.Equal(
-            "eveadf",
-            DeployRowDisplay.Name("azure-data-factory", hasHeldValue: true, value: "eveadf", resourceName: null));
+            "evedf",
+            DeployRowDisplay.Name("azure-data-factory", hasHeldValue: true, value: "evedf", resourceName: null));
 
         string existingComment = DeployRowDisplay.Comments(
             DeployStepState.Confirmed,
@@ -584,10 +584,10 @@ public sealed class DeployTreeEdgeTests
 
         Assert.Equal(["factory", "function"], dependentIds);
         Assert.Equal(
-            ["eveadf", "Function"],
+            ["evedf", "Function"],
             new[]
             {
-                DeployDependencyNames.DisplayName("eveadf", "Data Factory"),
+                DeployDependencyNames.DisplayName("evedf", "Data Factory"),
                 DeployDependencyNames.DisplayName(null, "Function")
             });
     }

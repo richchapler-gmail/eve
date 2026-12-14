@@ -36,7 +36,8 @@ public static class AzureResourceCodes
     public const string VirtualNetwork = "vnet";
     public const string PrivateEndpoint = "pep";
     public const string KeyVault = "kv";
-    public const string DataFactory = "adf";
+    // Microsoft's adf with its leading a for Azure dropped, since every resource here is Azure's; eveadf was also taken.
+    public const string DataFactory = "df";
     public const string DataExplorerCluster = "dec";
     public const string DataExplorerDatabase = "dedb";
     public const string EventHubsNamespace = "evhns";
