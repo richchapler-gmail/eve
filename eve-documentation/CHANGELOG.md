@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-14 · Build 1.2026.1214.615 · ⚠️ The desktop and the web interface point at eve
+
+The second of two rounds moving everything to eve, after 1.2026.1214.602. appsettings.json's own instance is now the one GitHub deploys, group eve and prefix evememory, so the desktop reads and deploys eve, its person rows make GitHub's identity, evememorygithubdeploy, in eve itself, and the deploy web interface workflow publishes eve's page. The README's connector address is eve's. maas is untouched and left for the owner to delete once eve is proven without it. Tests unchanged.
+Substrate: Azure, one new managed identity in eve once Deploy All runs; Data Explorer unchanged; code unchanged; tests unchanged.
+
 ### 2026-12-14 · Build 1.2026.1214.602 · The copy into eve takes a cutover's later rows
 
 A follow-up to 1.2026.1213.2030's copy of maas into eve, ahead of pointing the desktop and the web interface at eve. copy-data and the copy into eve workflow take an optional time, and then copy only the rows maas took in after it, under a tag of their own, so the rows written to maas between last night's copy and the switch reach eve without the first copy's rows coming twice. Tests up 1.
