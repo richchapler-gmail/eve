@@ -140,7 +140,7 @@ public static class DeployAll
             await foreach (var resource in group.GetGenericResourcesAsync())
                 owned.Add(resource.Data.Name);
         }
-        catch (Azure.RequestFailedException ex)
+        catch (global::Azure.RequestFailedException ex)
         {
             Console.WriteLine($"{context.PermanentResourceGroupName} holds nothing this identity can read yet ({ex.Status})");
         }
@@ -166,7 +166,7 @@ public static class DeployAll
             var subscriptionResource = await new ArmClient(credential, subscription).GetDefaultSubscriptionAsync();
             tags = (await subscriptionResource.GetResourceGroupAsync(context.PermanentResourceGroupName)).Value.Data.Tags;
         }
-        catch (Azure.RequestFailedException ex)
+        catch (global::Azure.RequestFailedException ex)
         {
             Console.WriteLine($"::warning::{context.PermanentResourceGroupName} could not be read ({ex.Status} {ex.ErrorCode}); the desktop's GitHub Deploy Resource Group row makes it and grants this identity its roles");
         }
