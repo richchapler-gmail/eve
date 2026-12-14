@@ -12,7 +12,9 @@ if (args is ["names"])
 if (args is ["health"])
     return await DeployAll.CheckHealthAsync();
 if (args is ["copy-data", string fromPrefix])
-    return await CopyData.RunAsync(fromPrefix);
+    return await CopyData.RunAsync(fromPrefix, null);
+if (args is ["copy-data", string deltaPrefix, string since])
+    return await CopyData.RunAsync(deltaPrefix, DateTime.Parse(since, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal));
 
 return args switch
 {
@@ -73,6 +75,6 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy all <folder or none>");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");
-    Console.Error.WriteLine("eve-deploy copy-data <prefix to copy from>");
+    Console.Error.WriteLine("eve-deploy copy-data <prefix to copy from> [rows taken in after, UTC]");
     return 2;
 }
