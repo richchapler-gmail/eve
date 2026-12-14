@@ -71,9 +71,26 @@ public static class DataFactoryIdentity
             await Task.Delay(DirectoryRetryDelay, cancellationToken);
         }
 
+        // A caller that may not read the directory, as GitHub's identity may not, asks ARM for the identity's client id instead.
+        if (applicationId is null && await SystemAssignedClientIdAsync(http, factoryId, cancellationToken) is { } clientId)
+        {
+            applicationId = clientId;
+            directory = $"{directory}; ARM names its client id {clientId}";
+        }
+
         return applicationId is null
             ? new Read(State.Unreadable, principalId, null, $"{where} -> 200, principalId {principalId}; {directory}")
             : new Read(State.Held, principalId, applicationId, $"{where} -> 200, principalId {principalId}, {directory}");
+    }
+
+    // A resource's system-assigned identity's client id, its application id, as ARM reports it without the directory; null when ARM does not answer.
+    public static async Task<string?> SystemAssignedClientIdAsync(System.Net.Http.HttpClient http, string resourceId, CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync($"{DeployArm.BaseUri}{resourceId}/providers/Microsoft.ManagedIdentity/identities/default?api-version=2023-01-31", cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            return null;
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return document.RootElement.TryGetProperty("properties", out var properties) && properties.TryGetProperty("clientId", out var clientId) ? clientId.GetString() : null;
     }
 
     // The object id of the system-assigned identity on a factory body, or null when it has none.

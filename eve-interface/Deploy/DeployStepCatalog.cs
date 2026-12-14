@@ -21,6 +21,9 @@ public sealed record DeployStepServices(
     public Func<string?> RunningBuild { get; init; } = () => null;
     public Func<IReadOnlyList<WhatsNewRelease>> WhatsNew { get; init; } = () => [];
 
+    // Who the gateway lists as its first administrator when that is not who is signed in, as on a GitHub run; null means the signed-in person.
+    public Func<string?>? Administrator { get; init; }
+
     // The signed-in principal's application id, set only when it is a service principal, as GitHub's identity is; a person has none.
     public Func<string?> SignedInApplicationId { get; init; } = () => null;
 }
@@ -54,14 +57,15 @@ public static class DeployStepCatalog
             [DeployDataExplorerSchema.StepId] = () => new DeployDataExplorerSchema(credential),
             ["azure-event-hub"] = () => new DeployAzureEventHub(credential),
             [DeployGitHubDeployIdentity.StepId] = () => new DeployGitHubDeployIdentity(credential),
-            [DeployGitHubDeployResourceGroup.StepId] = () => new DeployGitHubDeployResourceGroup(credential),
+            [DeployGitHubDeployResourceGroup.StepId] = () => new DeployGitHubDeployResourceGroup(credential, services.SignedInObjectId),
 
             // The instance GitHub deploys gets what only a person may make; nothing of its is saved as the caller's own.
             ["github-deploy-application-registration"] = () => new DeployAzureApplicationRegistration(credential, _ => { }),
             ["github-deploy-eve-users"] = () => new DeployEveUsers(credential, services.SignedInObjectId),
             [DeployGitHubDeployAnthropicKeys.StepId] = () => new DeployGitHubDeployAnthropicKeys(credential),
+            ["github-deploy-key-vault"] = () => new DeployKeyVault(credential, () => services.Context().ForGitHubDeploy().KeyVaultName),
             [DeployAzureApiManagement.StepId] = () => new DeployAzureApiManagement(credential),
-            [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(credential, services.SignedInObjectId, services.RunningBuild, services.WhatsNew),
+            [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(credential, services.Administrator ?? services.SignedInObjectId, services.RunningBuild, services.WhatsNew),
             ["microsoft-foundry"] = () => new DeployMicrosoftFoundry(credential, services.SaveFoundryConnection),
             ["microsoft-foundry-project"] = () => new DeployMicrosoftFoundryProject(credential),
             ["azure-call-handler-storage"] = () => new DeployAzureCallHandlerStorage(credential, services.DeclaredStorageAccountName, services.SaveDeclaredStorageAccountName),

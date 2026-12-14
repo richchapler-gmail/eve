@@ -16,7 +16,7 @@ Deploy All without the desktop. GitHub runs it to deploy the instance named by a
 
 ## What stays with the desktop
 
-A row marked `needsPerson` in `deploy-manifest.json` writes the directory, a secret's value or the owner's computer, which no workflow identity may do, so the desktop's Deploy All runs it as the owner and a headless run counts it done. For the instance GitHub deploys, the rows under GitHub Deploy Identity do it: its application registration and Eve Users group, its empty resource group tagged with their ids and the API Management publisher, and the identity's three roles on that group alone.
+A row marked `needsPerson` in `deploy-manifest.json` writes the directory, a secret's value or the owner's computer, which no workflow identity may do, so the desktop's Deploy All runs it as the owner and a headless run counts it done. For the instance GitHub deploys, the rows under GitHub Deploy Identity do it: its application registration and Eve Users group, its empty resource group tagged with their ids and the API Management publisher, its vault with the policy exemption only the owner may write, and the identity's two roles on that group alone.
 
 ## One-time setup
 

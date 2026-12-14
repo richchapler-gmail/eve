@@ -22,6 +22,7 @@ public static class DeployStepManifest
         DeployGitHubDeployAnthropicKeys.StepId,
         // The desktop's own rows' work for the instance GitHub deploys, declared under that work's id.
         "github-deploy-application-registration",
+        "github-deploy-key-vault",
         "github-deploy-eve-users"
     };
 

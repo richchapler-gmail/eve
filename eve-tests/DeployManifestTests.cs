@@ -85,7 +85,7 @@ public sealed class DeployManifestTests
         var context = Context() with { PermanentPrefix = "maas", GitHubDeployPrefix = "eve" };
         var grants = DeployAccess.Declared("role-assignment-github-deploy-resource-group", context);
 
-        Assert.Equal(new[] { "Contributor", "Resource Policy Contributor", "Role Based Access Control Administrator" }, grants.Select(grant => grant.Role).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(new[] { "Contributor", "Role Based Access Control Administrator" }, grants.Select(grant => grant.Role).Order(StringComparer.Ordinal).ToArray());
         Assert.All(grants, grant => Assert.Equal($"/subscriptions/{DeployContexts.SubscriptionId}/resourceGroups/eve", grant.Scope));
         Assert.DoesNotContain(DeployManifest.Resources(context).SelectMany(resource => resource.Grants),
             grant => grant.Principal == "github-deploy-identity" && grant.Scope.TrimEnd('/') == $"/subscriptions/{DeployContexts.SubscriptionId}");
