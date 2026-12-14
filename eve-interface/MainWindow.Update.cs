@@ -68,7 +68,7 @@ public sealed partial class MainWindow
         string? deploySource = await Task.Run(() => DeploySource.Fingerprint());
         var work = PendingWork.Decide(_lastOffer?.Build, _lastOffer?.Branch, runningText,
             testSource, LocalSetting.Read(TestedSourceSetting), LocalSetting.Read(TestedPassedSetting) == bool.TrueString,
-            deploySource, LocalSetting.Read(DeployedSourceSetting));
+            deploySource, LocalSetting.Read(DeployedSourceSetting), LocalSetting.Read(AttemptedSourceSetting));
         if ((updateOnly || _testRunCancellation is not null || _isDeployRunning) && work.Kind != PendingKind.Update)
             work = PendingWork.None;
         if (work != _pendingWork && work.Kind != PendingKind.None)
@@ -102,7 +102,7 @@ public sealed partial class MainWindow
     // is pending; a run in progress holds either until the run ends.
     private void CountDownToUpdate(PendingWork work)
     {
-        bool counting = (work.Kind == PendingKind.Update && _updatePutOff != work.Message) || work.Kind == PendingKind.Deploy;
+        bool counting = work.Counts && !(work.Kind == PendingKind.Update && _updatePutOff == work.Message);
         if (!counting)
         {
             _autoUpdateTimer?.Stop();

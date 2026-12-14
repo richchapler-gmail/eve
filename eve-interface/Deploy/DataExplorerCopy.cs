@@ -95,9 +95,31 @@ public static class DataExplorerCopy
         => $".set-or-replace {Name(table)} with (tags='[\"ingest-by:{tag}\"]') <| {Name(table)} | extend CopyRowKey = hash_sha256(tostring(pack_all())) "
             + "| summarize take_any(*) by CopyRowKey | project-away CopyRowKey";
 
+    // Every policy turned on, or null when none is off: the schema declares every update policy on, so the copy ends with them on whatever it found,
+    // and a copy that was stopped part-way, as by closing the app, is repaired by the next. eve-documentation/DECISIONS.md#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
+    public static string? Enabled(string? policy)
+    {
+        if (string.IsNullOrWhiteSpace(policy) || JsonNode.Parse(policy) is not JsonArray policies || policies.Count == 0)
+            return null;
+        bool anyOff = false;
+        foreach (var item in policies.OfType<JsonObject>())
+        {
+            anyOff |= item["IsEnabled"]?.GetValue<bool>() == false;
+            item["IsEnabled"] = true;
+        }
+        return anyOff ? policies.ToJsonString() : null;
+    }
+
+    // The tables whose update policies are off, read from the whole database at once.
+    public static async Task<IReadOnlyList<string>> TablesWithPoliciesOffAsync(DataExplorerClient target, CancellationToken cancellationToken)
+        => KustoTable.Read(await target.ShowAsync(".show table * policy update", cancellationToken))
+            .Where(row => Enabled(row.Raw("Policy")) is not null)
+            .Select(row => row.Text("EntityName")!.Split('.').Last().Trim('[', ']', '\'', '"', ' '))
+            .ToArray();
+
     public static string AlterPolicy(string table, string policy) => $".alter table {Name(table)} policy update ```{policy}```";
 
-    // The copy, table by table, with every update policy off for its length and put back as it was whatever happens.
+    // The copy, table by table, with every update policy off for its length and every one on again whatever happens.
     public static async Task<IReadOnlyList<Outcome>> RunAsync(DataExplorerClient target, string sourceUri, string sourceDatabase, string tag, DateTime? since, Action<string> say,
         CancellationToken cancellationToken)
     {
@@ -105,17 +127,17 @@ public static class DataExplorerCopy
             .Select(row => row.Text("TableName")!).Where(name => !string.IsNullOrEmpty(name)).OrderBy(name => name, StringComparer.Ordinal).ToArray();
         say($"{tables.Length} tables in the receiving database");
 
-        var restore = new Dictionary<string, string>(StringComparer.Ordinal);
+        int turnedOff = 0;
         foreach (string table in tables)
         {
             string? policy = KustoTable.Read(await target.ShowAsync($".show table {Name(table)} policy update", cancellationToken)).FirstOrDefault().Raw("Policy");
             if (Disabled(policy) is { } off)
             {
                 await target.ShowAsync(AlterPolicy(table, off), cancellationToken);
-                restore[table] = policy!;
+                turnedOff++;
             }
         }
-        say($"Update policies off on {restore.Count} tables while the copy runs");
+        say($"Update policies off on {turnedOff} tables while the copy runs");
 
         var outcomes = new List<Outcome>();
         try
@@ -139,9 +161,17 @@ public static class DataExplorerCopy
         }
         finally
         {
-            foreach (var (table, policy) in restore)
-                await target.ShowAsync(AlterPolicy(table, policy), CancellationToken.None);
-            say($"Update policies put back on {restore.Count} tables");
+            int turnedOn = 0;
+            foreach (string table in tables)
+            {
+                string? policy = KustoTable.Read(await target.ShowAsync($".show table {Name(table)} policy update", CancellationToken.None)).FirstOrDefault().Raw("Policy");
+                if (Enabled(policy) is { } on)
+                {
+                    await target.ShowAsync(AlterPolicy(table, on), CancellationToken.None);
+                    turnedOn++;
+                }
+            }
+            say($"Update policies on again on {turnedOn} tables");
         }
         return outcomes;
     }

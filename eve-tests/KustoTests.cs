@@ -568,4 +568,12 @@ public sealed class DataExplorerCopyTests
     [InlineData("[{\"Source\":\"A\",\"IsEnabled\":true}]", "[{\"Source\":\"A\",\"IsEnabled\":false}]")] // a policy on is turned off, the rest kept
     public void OnlyAPolicyThatIsOnIsTurnedOff(string? policy, string? expected)
         => Assert.Equal(expected, maas.Deploy.DataExplorerCopy.Disabled(policy));
+
+    // The copy ends with every policy on, whatever it found, so one stopped part-way is repaired by the next.
+    [Theory]
+    [InlineData(null, null)]                                                         // a table with no policy is left alone
+    [InlineData("[{\"Source\":\"A\",\"IsEnabled\":true}]", null)]                  // a policy already on needs no change
+    [InlineData("[{\"Source\":\"A\",\"IsEnabled\":false}]", "[{\"Source\":\"A\",\"IsEnabled\":true}]")] // a policy left off is turned on
+    public void EveryPolicyLeftOffIsTurnedOn(string? policy, string? expected)
+        => Assert.Equal(expected, maas.Deploy.DataExplorerCopy.Enabled(policy));
 }

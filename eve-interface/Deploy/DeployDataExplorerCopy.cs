@@ -42,6 +42,11 @@ public sealed class DeployDataExplorerCopy : IDeployStep
             if (context.CopyFrom is not { DataExplorerUri: { } _, Database: { } database } source)
                 return DeployStepPresence.Exists("appsettings.json names no instance to copy from");
 
+            // A copy stopped part-way leaves update policies off, which only another run of the copy puts right.
+            var off = await DataExplorerCopy.TablesWithPoliciesOffAsync(Target(context, DeployProbe.SilentLog), cancellationToken);
+            if (off.Count > 0)
+                return DeployStepPresence.Differs($"update policies are off on {string.Join(", ", off)}, as a stopped copy leaves them");
+
             string tag = DataExplorerCopy.Tag(source.Prefix);
             string query = $"{ProbeTable} | where extent_tags() has {KustoText.Quote($"ingest-by:{tag}")} | count";
             long copied = long.Parse(KustoTable.Read(await Target(context, DeployProbe.SilentLog).QueryAsync(query, cancellationToken)).First().Raw("Count"));

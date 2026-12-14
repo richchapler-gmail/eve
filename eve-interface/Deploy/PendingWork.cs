@@ -15,6 +15,12 @@ public sealed record PendingWork(PendingKind Kind, string Title, string Message,
     public const string UpdateNow = "Update Now";
     public static readonly TimeSpan UpdateWait = TimeSpan.FromMinutes(1);
 
+    // A deploy of this build already ran on its own and did not finish, so it waits on a press: running it again on a timer failed the same rows
+    // every minute and a half and wrote nothing new.
+    public const string DeployFailedTitle = "DEPLOY INCOMPLETE:";
+
+    public bool Counts => Kind == PendingKind.Update || (Kind == PendingKind.Deploy && Title != DeployFailedTitle);
+
     // A deploy Azure has not taken runs on its own after the same minute, Deploy Now starting it at once.
     public static TimeSpan Wait(PendingKind kind) => UpdateWait;
 
@@ -33,7 +39,7 @@ public sealed record PendingWork(PendingKind Kind, string Title, string Message,
     public static PendingWork Decide(
         string? offeredBuild, string? offeredBranch, string running,
         string? testSource, string? testedSource, bool testedPassed,
-        string? deploySource, string? deployedSource)
+        string? deploySource, string? deployedSource, string? attemptedSource = null)
     {
         if (DesktopPackage.IsNewer(offeredBuild, running))
             return new(PendingKind.Update, "UPDATES AVAILABLE:", $"Build {offeredBuild}", UpdateLater);
@@ -42,7 +48,9 @@ public sealed record PendingWork(PendingKind Kind, string Title, string Message,
         if (testSource is not null && !testedPassed)
             return new(PendingKind.Test, "TEST PENDING:", $"Build {running}, whose tests failed", "Test and Deploy");
         if (DeploySource.IsDue(deploySource, deployedSource))
-            return new(PendingKind.Deploy, "DEPLOY PENDING:", $"Build {running}", "Deploy Now");
+            return string.Equals(deploySource, attemptedSource, StringComparison.Ordinal)
+                ? new(PendingKind.Deploy, DeployFailedTitle, $"Build {running}: rows failed, see Deploy", "Deploy Now")
+                : new(PendingKind.Deploy, "DEPLOY PENDING:", $"Build {running}", "Deploy Now");
         return None;
     }
 }

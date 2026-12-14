@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-14 · Build 1.2026.1214.1041 · The copy ends with every policy on; a failed deploy waits on a press and says what ran
+
+Three fixes from the deploys into everg. The owner restarted the app while the first copy ran, so its update policies stayed off and twelve tables, Chunks, Logs, Nodes and Edges among them, read as having none; the copy now ends by turning every policy on, whatever it found, and Data Explorer Copy reads Differs while any is off, so the next deploy repairs it. A deploy that ran on a build and did not finish no longer reruns every minute and a half, failing the same rows: the bar says DEPLOY INCOMPLETE and waits for Deploy Now. And the line after a run says what it did, its result, in place of "Reconnected to deployment... untouched values retain their previous configuration". BACKLOG gains a pass over every log row. Tests up 6.
+Substrate: Azure unchanged; Data Explorer, twelve tables' update policies on again once the copy runs; code up about 50 lines; tests up 6.
+
 ### 2026-12-14 · Build 1.2026.1214.1036 · Foundry is evef
 
 A follow-up to 1.2026.1214.1015, which named Foundry eveif on the reading that aif's a said Azure. The owner: "foundry should be evef or eveaf... you removed the a when it wasn't azure"; aif's a stood for AI, so the account takes Microsoft Foundry's current name, evef, free in public DNS. eveif and eveaif are left to delete. Tests unchanged.
