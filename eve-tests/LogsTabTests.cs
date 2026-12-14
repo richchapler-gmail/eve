@@ -61,7 +61,7 @@ public sealed class LogsTabTests
     [Fact]
     public void AFailedSendToAStoppedClusterSaysLogsAreHeldWhileItStarts()
     {
-        var stopped = new System.Net.Http.HttpRequestException("No such host is known. (evedataexplorer.westus3.kusto.windows.net:443)");
+        var stopped = new System.Net.Http.HttpRequestException("No such host is known. (evedec.westus3.kusto.windows.net:443)");
         var health = LogSinkHealth.Of(true, null, null, stopped, DateTimeOffset.UnixEpoch);
 
         Assert.Equal(LogSinkHealth.WaitingForDataExplorerLine, LogSinkHealth.FooterLine("Azure Data Explorer", stopped, health));
@@ -326,14 +326,14 @@ public sealed class LogsTabTests
     public void TheShortReasonNamesTheStatusTheTableAndTheDatabase()
     {
         var failure = new LogQueryException(
-            "evedatabase",
+            "evededb",
             "AppLogs",
             400,
             "BadRequest",
             "General_BadRequest: Request is invalid and cannot be executed.",
             "AppLogs | project Timestamp");
 
-        Assert.Equal("400 BadRequest reading table 'AppLogs' in database 'evedatabase'", failure.ShortReason);
+        Assert.Equal("400 BadRequest reading table 'AppLogs' in database 'evededb'", failure.ShortReason);
         Assert.Equal(failure.ShortReason, LogQueryFailure.Reason(failure));
     }
 
@@ -341,9 +341,9 @@ public sealed class LogsTabTests
     [Fact]
     public void TheFullMessageStillCarriesTheDatabaseTheTableAndTheQuery()
     {
-        var failure = new LogQueryException("evedatabase", "AppLogs", 400, "BadRequest", "General_BadRequest.", "AppLogs | take 1");
+        var failure = new LogQueryException("evededb", "AppLogs", 400, "BadRequest", "General_BadRequest.", "AppLogs | take 1");
 
-        Assert.Contains("Database 'evedatabase'", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Database 'evededb'", failure.Message, StringComparison.Ordinal);
         Assert.Contains("table 'AppLogs'", failure.Message, StringComparison.Ordinal);
         Assert.Contains("Query: AppLogs | take 1", failure.Message, StringComparison.Ordinal);
     }
@@ -352,13 +352,13 @@ public sealed class LogsTabTests
     [Fact]
     public void TheBannerSaysItFailedAndWhyAndWhatIsBeingShownInstead()
     {
-        var failure = new LogQueryException("evedatabase", "AppLogs", 400, "BadRequest", "General_BadRequest.", "AppLogs | take 1");
+        var failure = new LogQueryException("evededb", "AppLogs", 400, "BadRequest", "General_BadRequest.", "AppLogs | take 1");
 
         string banner = LogQueryFailure.Banner(failure, "8f21c0");
 
         Assert.Contains("FAILED", banner, StringComparison.Ordinal);
         Assert.Contains("AppLogs", banner, StringComparison.Ordinal);
-        Assert.Contains("evedatabase", banner, StringComparison.Ordinal);
+        Assert.Contains("evededb", banner, StringComparison.Ordinal);
         Assert.Contains("8f21c0", banner, StringComparison.Ordinal);
         Assert.Contains("local buffer", banner, StringComparison.OrdinalIgnoreCase);
     }
@@ -557,7 +557,7 @@ public sealed class LogsTabTests
     [Fact]
     public void TheFailedDisplayResultCarriesTheBannerText()
     {
-        string reason = "Azure Data Explorer cluster evedataexplorer is stopped, so the read cannot reach it";
+        string reason = "Azure Data Explorer cluster evedec is stopped, so the read cannot reach it";
 
         var result = new LogDisplayResult(
             LogQueryFailure.Banner(reason, "8f21c0"),

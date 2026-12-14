@@ -94,7 +94,7 @@ public sealed class DeployColumnLayout : INotifyPropertyChanged
         private set => Set(ref _dependentsWidth, value);
     }
 
-    // Name and Parents | Children read as one line, "evevault (1 | 6)", across both columns and the gap between.
+    // Name and Parents | Children read as one line, "evekv (1 | 6)", across both columns and the gap between.
     public double NameAndDependentsWidth => NameAndDependents(NameWidth, DependentsWidth);
 
     public static double NameAndDependents(double nameWidth, double dependentsWidth) => nameWidth + ColumnSpacing + dependentsWidth;

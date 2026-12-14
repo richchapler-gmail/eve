@@ -18,7 +18,7 @@ namespace maas.Tests;
 // No network: the real EnrichClient runs against a scripted endpoint.
 public class EnrichClientTests
 {
-    private const string InvokeUri = "https://evefunctionapp.azurewebsites.net/api/functions/enrich_prompt/invoke";
+    private const string InvokeUri = "https://evefunc.azurewebsites.net/api/functions/enrich_prompt/invoke";
 
     private const string Prompt = "I moved from Springfield";
 
@@ -85,15 +85,15 @@ public class EnrichClientTests
     public void The_function_is_addressed_by_name_on_the_function_app_route()
     {
         Assert.Equal("enrich_prompt", EnrichClient.FunctionName);
-        Assert.Equal(InvokeUri, EnrichClient.BuildFunctionAppInvokeUri("evefunctionapp.azurewebsites.net"));
+        Assert.Equal(InvokeUri, EnrichClient.BuildFunctionAppInvokeUri("evefunc.azurewebsites.net"));
     }
 
     // enrich_prompt's children are routed by their own names, beside it on the same app.
     [Fact]
     public void Enrichs_children_are_routed_by_their_own_names()
         => Assert.Equal(
-            "https://evefunctionapp.azurewebsites.net/api/functions/fnEnrich_Diagnose/invoke",
-            EnrichClient.BuildFunctionAppInvokeUri("evefunctionapp.azurewebsites.net", EnrichClient.DiagnoseFunctionName));
+            "https://evefunc.azurewebsites.net/api/functions/fnEnrich_Diagnose/invoke",
+            EnrichClient.BuildFunctionAppInvokeUri("evefunc.azurewebsites.net", EnrichClient.DiagnoseFunctionName));
 
     // Only Analyze's two time insertion rows cross the invoke boundary from these, because they are what packing uses.
     [Fact]
@@ -644,11 +644,11 @@ public class EnrichClientTests
 
     // ---- Prepare: one function both channels call, polled by one client ----
 
-    private const string PrepareUri = "https://evefunctionapp.azurewebsites.net/api/prepare/functions/prepare_conversation/invoke";
+    private const string PrepareUri = "https://evefunc.azurewebsites.net/api/prepare/functions/prepare_conversation/invoke";
 
     private static string PrepareEnvelope(string blockingState) => Envelope(new PrepareReport(
         "Starting",
-        [new PrepareStepReport(PrepareClusterDecision.StepName, PrepareStepReport.Blocking, blockingState, 40, "evedataexplorer is Starting")],
+        [new PrepareStepReport(PrepareClusterDecision.StepName, PrepareStepReport.Blocking, blockingState, 40, "evedec is Starting")],
         50).ToJson());
 
     // The client polls the one Prepare route until every blocking step is ready, saying each status, then says it is running.

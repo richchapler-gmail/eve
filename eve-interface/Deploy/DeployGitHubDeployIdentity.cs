@@ -43,7 +43,7 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
 
     public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(60);
 
-    public static string IdentityName(DeployContext context) => $"{context.PermanentPrefix}githubdeploy";
+    public static string IdentityName(DeployContext context) => $"{context.PermanentPrefix}{AzureResourceCodes.ManagedIdentity}";
 
     public static string IdentityResourceId(DeployContext context) => DeployManifest.ArmIdFor(StepId, context);
 

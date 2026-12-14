@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-14 · Build 1.2026.1214.720 · ⚠️ Azure resources named eve and Microsoft's abbreviation, in everg
+
+The owner, of evememory: "evememory is not ok", then "change the naming standard and abbreviate... so everg for resource group". Every Azure resource is now the prefix eve and Microsoft's Cloud Adoption Framework code for its type, held once in AzureResourceCodes: everg, eveapim, evekv, evedec and evededb, eveevhns, evefunc, eveasp, evevnet, evepep, eveadf, eveaif with project eveproj, evest, and GitHub's identity eveid; each global name was free in public DNS. The registration and users group follow the prefix, eveappregistration and eveusers, so sign-in is unchanged. appsettings.json points the desktop and GitHub at everg; CLAUDE.md's naming standard names Azure resources as its one other exception; the evememory resources are left for the owner to delete. Tests unchanged in number.
+Substrate: Azure, a new group everg with the whole instance once deployed, eve's evememory resources left to delete; Data Explorer, a new empty database until the copy; code unchanged in size; tests unchanged.
+
 ### 2026-12-14 · Build 1.2026.1214.704 · The copy into eve, made repeatable: every table checked, the run told
 
 A follow-up to 1.2026.1213.2030's copy, used twice in a day and needed again for the move to everg. Each table is now checked against what the source gave it, and one left short fails the run; the run's table of tables, source, before and after, goes to the workflow's summary page and its lines to the receiving instance's Logs; the workflow takes the instance to copy into, and eve-deploy's README gives the move to a new instance in five steps. BACKLOG gains backup and restore, of which this is v0. Tests up 6.

@@ -143,10 +143,10 @@ public class ConnectionAndProbeGuardTests
 
     public static TheoryData<Exception, bool, string> StoppedClusterCases => new()
     {
-        { new HttpRequestException("No such host is known. (evedataexplorer.westus3.kusto.windows.net:443)", new SocketException((int)SocketError.HostNotFound)), true, "host not found against a Kusto host" },
-        { new HttpRequestException(HttpRequestError.NameResolutionError, "Name or service not known (evedataexplorer.westus3.kusto.windows.net:443)"), true, "name resolution as .NET classifies it, against a Kusto host" },
-        { new HttpRequestException("No such host is known. (evefunctionapp.azurewebsites.net:443)", new SocketException((int)SocketError.HostNotFound)), false, "host not found against a host that is not Kusto" },
-        { new HttpRequestException("An existing connection was forcibly closed (evedataexplorer.westus3.kusto.windows.net:443)", new SocketException((int)SocketError.ConnectionReset)), false, "another socket error against the Kusto host" },
+        { new HttpRequestException("No such host is known. (evedec.westus3.kusto.windows.net:443)", new SocketException((int)SocketError.HostNotFound)), true, "host not found against a Kusto host" },
+        { new HttpRequestException(HttpRequestError.NameResolutionError, "Name or service not known (evedec.westus3.kusto.windows.net:443)"), true, "name resolution as .NET classifies it, against a Kusto host" },
+        { new HttpRequestException("No such host is known. (evefunc.azurewebsites.net:443)", new SocketException((int)SocketError.HostNotFound)), false, "host not found against a host that is not Kusto" },
+        { new HttpRequestException("An existing connection was forcibly closed (evedec.westus3.kusto.windows.net:443)", new SocketException((int)SocketError.ConnectionReset)), false, "another socket error against the Kusto host" },
         { new HttpRequestException("Response status code does not indicate success: 403 (Forbidden)."), false, "an unrelated HttpRequestException" },
         { new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.", new TimeoutException("timed out")), false, "a timeout" },
     };
@@ -163,7 +163,7 @@ public class ConnectionAndProbeGuardTests
         => Assert.Equal(
             DataExplorerStoppedFailure.Sentence,
             LogQueryFailure.Reason(new HttpRequestException(
-                "No such host is known. (evedataexplorer.westus3.kusto.windows.net:443)",
+                "No such host is known. (evedec.westus3.kusto.windows.net:443)",
                 new SocketException((int)SocketError.HostNotFound))));
 
     // A wrapper that copies its inner message is one cause, not two.
@@ -441,9 +441,9 @@ public class ProbeAbsenceVersusRefusalTests
             """{"error":{"code":"AuthorizationFailed","message":"The client does not have authorization to perform action."}}""");
 
         var presence = await DeployProbe.GuardAsync(async () =>
-            await sites.ExistsAsync("evefunctionapp")
-                ? DeployStepPresence.Exists("evefunctionapp")
-                : DeployStepPresence.Missing("evefunctionapp"));
+            await sites.ExistsAsync("evefunc")
+                ? DeployStepPresence.Exists("evefunc")
+                : DeployStepPresence.Missing("evefunc"));
 
         Assert.Equal(DeployStepPresenceState.Denied, presence.State);
     }
@@ -458,9 +458,9 @@ public class ProbeAbsenceVersusRefusalTests
             """{"error":{"code":"AuthorizationFailed","message":"The client does not have authorization to perform action."}}""");
 
         var read = await DeployProbe.ReadAsync(
-            () => sites.GetAsync("evefunctionapp"),
-            "GET eve/sites/evefunctionapp",
-            "evefunctionapp",
+            () => sites.GetAsync("evefunc"),
+            "GET eve/sites/evefunc",
+            "evefunc",
             "deploy this step to create it");
 
         Assert.False(read.Found);
@@ -479,9 +479,9 @@ public class ProbeAbsenceVersusRefusalTests
         var sites = SitesAnsweringWith(404, "{}");
 
         var read = await DeployProbe.ReadAsync(
-            () => sites.GetAsync("evefunctionapp"),
-            "GET eve/sites/evefunctionapp",
-            "evefunctionapp",
+            () => sites.GetAsync("evefunc"),
+            "GET eve/sites/evefunc",
+            "evefunc",
             "deploy this step to create it");
 
         Assert.False(read.Found);

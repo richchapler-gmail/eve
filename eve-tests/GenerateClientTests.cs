@@ -11,7 +11,7 @@ namespace maas.Tests;
 // A 200 is not a success, a refused call is a typed value, nothing retries (eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries), and a failed call still writes a ledger row.
 public sealed class GenerateClientTests
 {
-    private const string InvokeUri = "https://evefunctionapp.azurewebsites.net/api/functions/fnGenerate/invoke";
+    private const string InvokeUri = "https://evefunc.azurewebsites.net/api/functions/fnGenerate/invoke";
 
     // An answer comes back with every token count, cache reads and writes included, so its cost can be priced.
     [Fact]
@@ -325,12 +325,12 @@ public sealed class GenerateClientTests
 
     // Every client composes its route the same way: an fn function by its own name, the others by their item segment.
     [Theory]
-    [InlineData("generate", "https://evefunctionapp.azurewebsites.net/api/functions/fnGenerate/invoke")] // the model call, by its fn name
-    [InlineData("enrich", "https://evefunctionapp.azurewebsites.net/api/functions/enrich_prompt/invoke")] // recall before every arm, by its MCP name
-    [InlineData("transcribe", "https://evefunctionapp.azurewebsites.net/api/functions/send_event/invoke")] // the record half of Deliver, by its MCP name
+    [InlineData("generate", "https://evefunc.azurewebsites.net/api/functions/fnGenerate/invoke")] // the model call, by its fn name
+    [InlineData("enrich", "https://evefunc.azurewebsites.net/api/functions/enrich_prompt/invoke")] // recall before every arm, by its MCP name
+    [InlineData("transcribe", "https://evefunc.azurewebsites.net/api/functions/send_event/invoke")] // the record half of Deliver, by its MCP name
     public void EachClientComposesItsOwnItemOnTheFunctionApp(string client, string expected)
     {
-        const string host = "evefunctionapp.azurewebsites.net";
+        const string host = "evefunc.azurewebsites.net";
 
         string composed = client switch
         {
@@ -344,17 +344,17 @@ public sealed class GenerateClientTests
 
     // The host may arrive bare, as ARM reports it, or as a person pastes it; the route is the same either way.
     [Theory]
-    [InlineData("evefunctionapp.azurewebsites.net")] // as defaultHostName reports it
-    [InlineData("https://evefunctionapp.azurewebsites.net/")] // pasted with the scheme and a trailing slash
-    [InlineData("  http://evefunctionapp.azurewebsites.net  ")] // the wrong scheme and stray spaces, still upgraded to https
+    [InlineData("evefunc.azurewebsites.net")] // as defaultHostName reports it
+    [InlineData("https://evefunc.azurewebsites.net/")] // pasted with the scheme and a trailing slash
+    [InlineData("  http://evefunc.azurewebsites.net  ")] // the wrong scheme and stray spaces, still upgraded to https
     public void AHostInAnyFormComposesTheSameRoute(string host)
         => Assert.Equal(InvokeUri, FunctionAppRoutes.FunctionUri(host, GenerateClient.FunctionName));
 
     // A recorded host wins over the composed one, the name alone composes App Service's default host, and neither is no host at all.
     [Theory]
-    [InlineData("evefunctionapp-a1b2.westus3-01.azurewebsites.net", "evefunctionapp", "evefunctionapp-a1b2.westus3-01.azurewebsites.net")] // the site reported its own host
-    [InlineData(null, "EveFunctionApp", "evefunctionapp.azurewebsites.net")] // only the name was recorded, composed in lower case
-    [InlineData("   ", "evefunctionapp", "evefunctionapp.azurewebsites.net")] // a blank recorded host is no host
+    [InlineData("evefunc-a1b2.westus3-01.azurewebsites.net", "evefunc", "evefunc-a1b2.westus3-01.azurewebsites.net")] // the site reported its own host
+    [InlineData(null, "EveFunc", "evefunc.azurewebsites.net")] // only the name was recorded, composed in lower case
+    [InlineData("   ", "evefunc", "evefunc.azurewebsites.net")] // a blank recorded host is no host
     [InlineData(null, null, null)] // nothing recorded, so nothing to call
     public void TheRecordedHostWinsAndTheNameIsTheFallback(string? recordedHost, string? functionAppName, string? expected)
         => Assert.Equal(expected, FunctionAppRoutes.ResolveHost(recordedHost, functionAppName));
@@ -411,7 +411,7 @@ public sealed class GenerateClientTests
     [Fact]
     public void PrepareIsReachedBesideProcess()
         => Assert.Equal(
-            "https://evefunctionapp.azurewebsites.net/api/prepare/functions/prepare_conversation/invoke",
+            "https://evefunc.azurewebsites.net/api/prepare/functions/prepare_conversation/invoke",
             PrepareClient.InvokeUriBeside(InvokeUri));
 
     // The function has no default model, so neither does the client. A silent default is a bill

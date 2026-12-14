@@ -79,10 +79,10 @@ public sealed class KustoDatabasePrincipalsTests
     [Theory]
     [InlineData("Table Nodes Admin", true, false)] // .show table Nodes principals
     [InlineData("Materialized View mvNodes Admin", false, true)] // .show materialized-view mvNodes principals
-    [InlineData("Materialized View evedatabase.mvNodes Admin", false, true)] // the view named with its database, a form the docs do not rule out
+    [InlineData("Materialized View evededb.mvNodes Admin", false, true)] // the view named with its database, a form the docs do not rule out
     [InlineData("Materialized View Admin", false, true)] // the view left unnamed, since the show is already scoped to it
     [InlineData("Materialized View mvOther Admin", false, false)] // another view's admins are not this view's
-    [InlineData("Database evedatabase Admin", false, false)] // a database admin row in the view's answer does not confirm the view grant
+    [InlineData("Database evededb Admin", false, false)] // a database admin row in the view's answer does not confirm the view grant
     public void ATableAdminAndAViewAdminAreReadOnlyUnderTheirOwnPrefix(string reportedRole, bool onTable, bool onView)
     {
         string response = $$"""

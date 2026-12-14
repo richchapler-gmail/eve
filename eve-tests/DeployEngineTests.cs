@@ -583,7 +583,7 @@ public sealed class DeployStateTests
         try
         {
             string path = Path.Combine(directory, DeployState.FileName);
-            Assert.True(DeployState.Write(path, "20260101010101", [], new JsonObject { ["callHandlerName"] = "evefunctionapp" }, out string failure), failure);
+            Assert.True(DeployState.Write(path, "20260101010101", [], new JsonObject { ["callHandlerName"] = "evefunc" }, out string failure), failure);
 
             var root = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
 
@@ -1092,7 +1092,7 @@ public sealed class DeployProvenanceTests
         string response = """{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"ResourceTypeName"},{"ColumnName":"StorageRoot"}],"Rows":[["SecuredReadyForAggregationQueue","https://q.queue.core.windows.net/x?sig=a"],["TempStorage","https://t.blob.core.windows.net/temp?sv=1&sig=b"]]}]}""";
         var roots = BulkIngestCommands.TempStorageRoots(KustoTable.Read(response));
 
-        Assert.Equal("https://ingest-evedataexplorer.westus3.kusto.windows.net", BulkIngestCommands.IngestionEndpoint("https://evedataexplorer.westus3.kusto.windows.net"));
+        Assert.Equal("https://ingest-evedec.westus3.kusto.windows.net", BulkIngestCommands.IngestionEndpoint("https://evedec.westus3.kusto.windows.net"));
         Assert.Equal(["https://t.blob.core.windows.net/temp?sv=1&sig=b"], roots);
         Assert.Equal("https://t.blob.core.windows.net/temp/file.json?sv=1&sig=b", BulkIngestCommands.BlobAddress(roots[0], "file.json"));
     }
@@ -1365,7 +1365,7 @@ public sealed class DeployNamingAndCascadeTests
         var renamed = DeployContexts.Create() with { PermanentPrefix = "atlas" };
 
         Assert.Equal("atlas", renamed.PermanentResourceGroupName);
-        Assert.Equal("atlasfunctionapp", renamed.CallHandlerName);
+        Assert.Equal("atlasfunc", renamed.CallHandlerName);
     }
 
     // The instance GitHub deploys composes every name from its own prefix and storage, so a row run for it can touch nothing of the desktop's.
@@ -1376,13 +1376,13 @@ public sealed class DeployNamingAndCascadeTests
         var instance = desktop.ForGitHubDeploy();
 
         Assert.Equal("eve", desktop.GitHubDeployResourceGroupName);
-        Assert.Equal(("eve", "eve", "evevault", "evefunctionapp", "eveappregistration", "evestorage"),
+        Assert.Equal(("eve", "eve", "evekv", "evefunc", "eveappregistration", "evestorage"),
             (instance.PermanentPrefix, instance.PermanentResourceGroupName, instance.KeyVaultName, instance.CallHandlerName, instance.ApplicationRegistrationName, instance.CallHandlerStorageName));
         Assert.Equal("maas", desktop.PermanentResourceGroupName);
 
-        // A declared group keeps its name, and so do the directory's, while the names Azure holds globally take another prefix, as when the prefix's names belong to a stranger.
-        var renamed = (desktop with { GitHubDeployPrefix = "evememory", GitHubDeployDeclaredResourceGroupName = "eve" }).ForGitHubDeploy();
-        Assert.Equal(("eve", "evememoryvault", "evememoryfunctionapp", "eveappregistration", "eveusers"),
+        // A declared group keeps its name while every resource and the directory's names follow the prefix, so a new group never needs a new sign-in.
+        var renamed = (desktop with { GitHubDeployDeclaredResourceGroupName = "everg" }).ForGitHubDeploy();
+        Assert.Equal(("everg", "evekv", "evefunc", "eveappregistration", "eveusers"),
             (renamed.PermanentResourceGroupName, renamed.KeyVaultName, renamed.CallHandlerName, renamed.ApplicationRegistrationName, DeployEveUsers.Name(renamed)));
     }
 
@@ -1438,7 +1438,7 @@ public sealed class DeployNamingAndCascadeTests
         var shortPrefix = DeployContexts.Create() with { PermanentPrefix = "e" };
 
         Assert.Equal("e", shortPrefix.PermanentResourceGroupName);
-        Assert.Equal("edatafactory", shortPrefix.DataFactoryName);
+        Assert.Equal("eadf", shortPrefix.DataFactoryName);
     }
 }
 

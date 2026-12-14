@@ -39,7 +39,7 @@ public sealed class DeployAzureEventHub : IDeployStep
 
     public string? ExpectedName(DeployContext context) => NamespaceName(context);
 
-    public static string NamespaceName(DeployContext context) => $"{context.PermanentPrefix}eventhub";
+    public static string NamespaceName(DeployContext context) => $"{context.PermanentPrefix}{AzureResourceCodes.EventHubsNamespace}";
 
     public static string FullyQualifiedNamespace(DeployContext context) => $"{NamespaceName(context)}.servicebus.windows.net";
 

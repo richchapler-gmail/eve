@@ -56,9 +56,9 @@ public sealed record DeployContext(
     public DeployContext ForGitHubDeploy()
         => this with { PermanentPrefix = GitHubDeployPrefix, DeclaredStorageAccountName = GitHubDeployStorageAccountName, DeclaredResourceGroupName = GitHubDeployResourceGroupName };
 
-    // Permanent: the Entra registration eve authenticates as, named for the instance's group, since directory names are not global and keep the instance's own name.
-    // Matches {permanentGroup}{appRegistrationPrefix} in deploy-manifest.json so the two cannot drift.
-    public string ApplicationRegistrationName => $"{PermanentResourceGroupName}{AppRegistrationPrefix}";
+    // Permanent: the Entra registration eve authenticates as, named for the instance's prefix, since directory names are not global and are not Azure resources.
+    // Matches {permanentPrefix}{appRegistrationPrefix} in deploy-manifest.json so the two cannot drift.
+    public string ApplicationRegistrationName => $"{PermanentPrefix}{AppRegistrationPrefix}";
 
     // Permanent: the account the app and the models hang off, so the host, the model quota and the grants stay stable across deploys.
     // The project and the model deployments live on the account, so they follow it.
@@ -66,20 +66,19 @@ public sealed record DeployContext(
 
     // Permanent, all five, and named for their type rather than their consumer, so no caller's route to the functions ever has to be repointed.
     // The storage account is named for what it is because it is shared: Functions keeps its own containers and anything added later brings its own.
-    public string CallHandlerName => $"{PermanentPrefix}functionapp";
+    public string CallHandlerName => $"{PermanentPrefix}{AzureResourceCodes.FunctionApp}";
 
-    public string CallHandlerPlanName => $"{PermanentPrefix}appserviceplan";
+    public string CallHandlerPlanName => $"{PermanentPrefix}{AzureResourceCodes.AppServicePlan}";
 
     // The private network the Function App reaches storage through, because tenant policy forces the storage account's publicNetworkAccess to Disabled.
-    public string CallHandlerVnetName => $"{PermanentPrefix}virtualnetwork";
+    public string CallHandlerVnetName => $"{PermanentPrefix}{AzureResourceCodes.VirtualNetwork}";
 
     // One endpoint, for blob, because the app runs without reaching queues or tables; so it needs no sub-resource suffix.
-    public string CallHandlerPrivateEndpointName => $"{PermanentPrefix}privateendpoint";
+    public string CallHandlerPrivateEndpointName => $"{PermanentPrefix}{AzureResourceCodes.PrivateEndpoint}";
 
-    // Named evevault rather than evekeyvault, against the type-name convention, because that name is taken by another tenant.
     // eve-documentation/DECISIONS.md#decision-secrets-are-referenced-never-copied
     public string KeyVaultName
-        => AzureResourceNaming.Compose(AzureResourceKind.KeyVault, PermanentPrefix, "vault");
+        => AzureResourceNaming.Compose(AzureResourceKind.KeyVault, PermanentPrefix, AzureResourceCodes.KeyVault);
 
     // The data-plane address, the name lowercased into a DNS label with one trailing slash because the Key Vault SDK is particular about it.
     // Derived, never declared, so the desktop and the functions cannot read different vaults.
@@ -88,7 +87,7 @@ public sealed record DeployContext(
     // The factory the pipelines run in, permanent so its identity, and every grant and allow-list entry made to it, survive a deploy.
     // Globally unique like a vault; composed from the prefix like every other name, so a taken name is changed by changing the prefix.
     public string DataFactoryName
-        => AzureResourceNaming.Compose(AzureResourceKind.DataFactory, PermanentPrefix, "datafactory");
+        => AzureResourceNaming.Compose(AzureResourceKind.DataFactory, PermanentPrefix, AzureResourceCodes.DataFactory);
 
     // The storage account the call handler uses, as declared by a person.
     // Empty rather than composed when nothing is declared, because a composed name can belong to a stranger; absent is better than a guess.

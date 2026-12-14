@@ -438,7 +438,7 @@ public sealed class CostLedgerTests
 
     // ----------------------------------------------------------------------------------------
 
-    private static LogQueryException KustoSaysTheTableIsNotThere(string table, string database = "evedatabase")
+    private static LogQueryException KustoSaysTheTableIsNotThere(string table, string database = "evededb")
         => new(
             database,
             table,
@@ -465,12 +465,12 @@ public sealed class CostLedgerTests
         // Same table, but the service did not say the name could not be resolved. A syntax error and
         // a missing table share a status code and a reason phrase; only the body tells them apart.
         Assert.False(LogQueryFailure.ReadsAsMissingTable(
-            new LogQueryException("evedatabase", "Costs", 400, "Bad Request", "Syntax error: expected end of statement.", "Costs | tak 10"),
+            new LogQueryException("evededb", "Costs", 400, "Bad Request", "Syntax error: expected end of statement.", "Costs | tak 10"),
             "Costs"));
 
         // Permissions. The table may well exist and be full.
         Assert.False(LogQueryFailure.ReadsAsMissingTable(
-            new LogQueryException("evedatabase", "Costs", 403, "Forbidden", "Principal is not authorized.", "Costs | take 10"),
+            new LogQueryException("evededb", "Costs", 403, "Forbidden", "Principal is not authorized.", "Costs | take 10"),
             "Costs"));
 
         // Anything untyped - a socket timeout, a DNS failure, an expired credential.
@@ -536,14 +536,14 @@ public sealed class CostLedgerTests
     private const string Subscription = "/subscriptions/s/resourceGroups/eve/providers";
 
     private const string DesktopSpeechId = "/subscriptions/s/resourcegroups/eve/providers/microsoft.cognitiveservices/accounts/evedesktopspeech";
-    private const string VaultId = "/subscriptions/s/resourcegroups/eve/providers/microsoft.keyvault/vaults/evevault";
+    private const string VaultId = "/subscriptions/s/resourcegroups/eve/providers/microsoft.keyvault/vaults/evekv";
     private const string UndeclaredId = "/subscriptions/s/resourcegroups/eve/providers/microsoft.compute/virtualmachines/evevm";
 
     private static readonly CostManifestResource DesktopSpeech =
         new("desktop-speech", "evedesktopspeech", Subscription + "/Microsoft.CognitiveServices/accounts/evedesktopspeech", CostTieOff.Desktop);
 
     private static readonly CostManifestResource Vault =
-        new("azure-key-vault", "evevault", Subscription + "/Microsoft.KeyVault/vaults/evevault", CostTieOff.Shared);
+        new("azure-key-vault", "evekv", Subscription + "/Microsoft.KeyVault/vaults/evekv", CostTieOff.Shared);
 
     private static readonly IReadOnlyList<CostManifestResource> TiedManifest = [DesktopSpeech, Vault];
 
@@ -731,9 +731,9 @@ public sealed class CostLedgerTests
 
     // A cost's resource matches the manifest resource it is or sits under, so a child's cost rolls up to its parent.
     [Theory]
-    [InlineData("/subscriptions/s/resourcegroups/eve/providers/microsoft.keyvault/vaults/evevault", "azure-key-vault")] // the resource itself, lower-cased by the API
-    [InlineData("/subscriptions/s/resourcegroups/eve/providers/microsoft.keyvault/vaults/evevault/providers/microsoft.eventgrid/extensiontopics/default", "azure-key-vault")] // a child path rolls up to its parent
-    [InlineData("/subscriptions/s/resourcegroups/eve/providers/microsoft.keyvault/vaults/evevault2", null)] // a sibling sharing a prefix is not a child
+    [InlineData("/subscriptions/s/resourcegroups/eve/providers/microsoft.keyvault/vaults/evekv", "azure-key-vault")] // the resource itself, lower-cased by the API
+    [InlineData("/subscriptions/s/resourcegroups/eve/providers/microsoft.keyvault/vaults/evekv/providers/microsoft.eventgrid/extensiontopics/default", "azure-key-vault")] // a child path rolls up to its parent
+    [InlineData("/subscriptions/s/resourcegroups/eve/providers/microsoft.keyvault/vaults/evekv2", null)] // a sibling sharing a prefix is not a child
     [InlineData("/subscriptions/s/resourcegroups/eve/providers/microsoft.cognitiveservices/accounts/eveembeddingspike", null)] // a resource the manifest never declared
     [InlineData("", null)] // a charge with no resource id
     public void A_cost_resource_id_matches_the_manifest_resource_it_is_or_sits_under(string resourceId, string? expected)
@@ -1091,9 +1091,9 @@ public sealed class CostLedgerTests
         };
         var azure = new[]
         {
-            new AzureCostRow(captured, new DateOnly(2026, 10, 23), "/sub/rg/evedataexplorer", "Compute", 8m, "USD"),
-            new AzureCostRow(captured, new DateOnly(2026, 10, 24), "/sub/rg/evedataexplorer", "Compute", 10m, "USD"),
-            new AzureCostRow(captured, new DateOnly(2026, 10, 24), "/sub/rg/evedataexplorer", "Storage", 0.5m, "USD"),
+            new AzureCostRow(captured, new DateOnly(2026, 10, 23), "/sub/rg/evedec", "Compute", 8m, "USD"),
+            new AzureCostRow(captured, new DateOnly(2026, 10, 24), "/sub/rg/evedec", "Compute", 10m, "USD"),
+            new AzureCostRow(captured, new DateOnly(2026, 10, 24), "/sub/rg/evedec", "Storage", 0.5m, "USD"),
         };
         var call = new CostLedger(CostRateTable.Empty).Price(new CostEntry(new DateTimeOffset(2026, 10, 24, 15, 0, 0, TimeSpan.Zero), "submit", "windows", "claude-sonnet-5-5", 400, 0, 0, 90));
 
@@ -1105,7 +1105,7 @@ public sealed class CostLedgerTests
         Assert.Equal(("2026-10-24", "1 call"), (day.Name, day.Detail));
 
         var resource = Assert.Single(tree[1].Children);
-        Assert.Equal(("evedataexplorer", 18.5m), (resource.Name, resource.Amount));
+        Assert.Equal(("evedec", 18.5m), (resource.Name, resource.Amount));
         Assert.Equal(new[] { "2026-10-24", "2026-10-23" }, resource.Children.Select(child => child.Name));
         Assert.Equal(new[] { "Compute", "Storage" }, resource.Children[0].Children.Select(meter => meter.Name));
 

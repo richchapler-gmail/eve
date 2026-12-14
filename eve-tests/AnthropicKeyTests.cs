@@ -37,13 +37,13 @@ public sealed class AnthropicKeyTests
 
         return $$"""
         {
-          "id": "/subscriptions/s/resourceGroups/eve/providers/Microsoft.KeyVault/vaults/evevault/secrets/eve-anthropic-key",
+          "id": "/subscriptions/s/resourceGroups/eve/providers/Microsoft.KeyVault/vaults/evekv/secrets/eve-anthropic-key",
           "name": "eve-anthropic-key",
           "location": "westus3",
           "type": "Microsoft.KeyVault/vaults/secrets",
           "properties": {
             "attributes": { {{string.Join(", ", attributes)}} },
-            "secretUri": "https://evevault.vault.azure.net/secrets/eve-anthropic-key"
+            "secretUri": "https://evekv.vault.azure.net/secrets/eve-anthropic-key"
           }
         }
         """;
@@ -198,7 +198,7 @@ public sealed class AnthropicKeyTests
         Assert.Contains("API keys", instruction, StringComparison.OrdinalIgnoreCase);
 
         Assert.Contains("portal.azure.com", instruction, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("evevault", instruction, StringComparison.Ordinal);
+        Assert.Contains("evekv", instruction, StringComparison.Ordinal);
         Assert.Contains("Secrets", instruction, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(DeployAnthropicKey.SecretNameFor(Context().PermanentPrefix), instruction, StringComparison.Ordinal);
     }
@@ -214,7 +214,7 @@ public sealed class AnthropicKeyTests
 
         Assert.Equal(("Microsoft.KeyVault/vaults/secrets", "eve-anthropic-admin-key"), (resource.Type, resource.Name));
         Assert.Equal(DeployAnthropicAdminKey.SecretNameFor(context.PermanentPrefix), resource.Name);
-        Assert.Equal($"https://evevault.vault.azure.net/secrets/{resource.Name}?api-version=7.4", DeployDataFactoryCostsPipeline.AdminKeySecretUrl(context));
+        Assert.Equal($"https://evekv.vault.azure.net/secrets/{resource.Name}?api-version=7.4", DeployDataFactoryCostsPipeline.AdminKeySecretUrl(context));
     }
 
     // The admin key's attributes are judged as the API key's are: expired first, then disabled, and a key near expiry still works.

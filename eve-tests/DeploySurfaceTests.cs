@@ -281,11 +281,11 @@ public class DeploySurfaceTests
 
     // A table grant names the table and a database grant the database, each with .add so grants accumulate.
     [Theory]
-    [InlineData("self", ".add database ['evedatabase'] viewers ('aadapp=id;tenant') 'note'")] // the database
+    [InlineData("self", ".add database ['evededb'] viewers ('aadapp=id;tenant') 'note'")] // the database
     [InlineData("table:Logs", ".add table ['Logs'] viewers ('aadapp=id;tenant') 'note'")] // one table
     [InlineData("materialized-view:mvNodes", ".add materialized-view ['mvNodes'] viewers ('aadapp=id;tenant') 'note'")] // one materialized view, whose admins .clear materialized-view data needs
     public void AKustoGrantAddsOnItsDatabaseOrTable(string scope, string command)
-        => Assert.Equal(command, RoleAssignmentPlanes.KustoCommand(new AccessGrant("viewers", scope, "r") { Mechanism = GrantMechanisms.Kusto }, "evedatabase", "aadapp=id;tenant", "note"));
+        => Assert.Equal(command, RoleAssignmentPlanes.KustoCommand(new AccessGrant("viewers", scope, "r") { Mechanism = GrantMechanisms.Kusto }, "evededb", "aadapp=id;tenant", "note"));
 
     // A person is named to Kusto as a user and a managed identity as an application, by every id Kusto documents.
     [Fact]
@@ -455,10 +455,10 @@ public class DeploySurfaceTests
     {
         var context = DeployContexts.Create();
 
-        Assert.Equal("evefunctionapp", context.CallHandlerName);
-        Assert.Equal("eveappserviceplan", context.CallHandlerPlanName);
-        Assert.Equal("evevirtualnetwork", context.CallHandlerVnetName);
-        Assert.Equal("eveprivateendpoint", context.CallHandlerPrivateEndpointName);
+        Assert.Equal("evefunc", context.CallHandlerName);
+        Assert.Equal("eveasp", context.CallHandlerPlanName);
+        Assert.Equal("evevnet", context.CallHandlerVnetName);
+        Assert.Equal("evepep", context.CallHandlerPrivateEndpointName);
 
         foreach (string name in new[]
         {
@@ -472,8 +472,8 @@ public class DeploySurfaceTests
         }
 
         var renamed = context with { PermanentPrefix = "atlas" };
-        Assert.Equal("atlasfunctionapp", renamed.CallHandlerName);
-        Assert.Equal("atlasappserviceplan", renamed.CallHandlerPlanName);
+        Assert.Equal("atlasfunc", renamed.CallHandlerName);
+        Assert.Equal("atlasasp", renamed.CallHandlerPlanName);
     }
 
     // The storage account name is unique across Azure, so it is adopted, not composed: eve-documentation/DECISIONS.md#decision-the-storage-account-is-created-under-the-declared-name.

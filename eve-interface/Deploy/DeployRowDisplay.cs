@@ -27,7 +27,7 @@ public static class DeployRowDisplay
         string comment = ConfirmedComment(LeadingVerdict.Replace(status, string.Empty));
 
         // A name after "on", "to" and the like is what the sentence is about, as in a role row's "Data Factory on Event Hub", so it stays;
-        // so does a name inside an address, "https://eveapimanagement.azure-api.net", which without it reads "https://.azure-api.net".
+        // so does a name inside an address, "https://eveapim.azure-api.net", which without it reads "https://.azure-api.net".
         if (!string.IsNullOrWhiteSpace(name))
             comment = Regex.Replace(comment, @"(?<!\b(?i:on|in|of|to|for|from|at|by|with)\s+)(?<![\w\-./])" + Regex.Escape(name) + @"(?![\w\-]|\.\w)", string.Empty, RegexOptions.CultureInvariant);
 

@@ -35,7 +35,7 @@ public sealed class DeployTreeFilterTests
         var table = new Row("Data Explorer Table", "Transcripts", comments: "confirmed 01:48:20");
         var database = new Row("Data Explorer Database", "eve-database").With(table);
         var cluster = new Row("Data Explorer Cluster", "evecluster", dependents: "Data Explorer Database").With(database);
-        var functionApp = new Row("Function App", "evefunctionapp", comments: "last deploy");
+        var functionApp = new Row("Function App", "evefunc", comments: "last deploy");
         var group = new Row("Resource Group", "eve").With(cluster, functionApp);
 
         return [group];
@@ -70,7 +70,7 @@ public sealed class DeployTreeFilterTests
         var kept = DeployRowFilter.Apply(Tree(), "");
 
         Assert.Equal(
-            ["eve", "evecluster", "eve-database", "Transcripts", "evefunctionapp"],
+            ["eve", "evecluster", "eve-database", "Transcripts", "evefunc"],
             kept.Select(row => row.Name));
     }
 

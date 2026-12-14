@@ -201,9 +201,9 @@ public sealed class EvaluationTools
     private static string Stamp(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
 
     // The trial pipeline beside the cluster, by the one prefix every permanent resource is named from, so the function app needs no setting
-    // of its own to find it: {prefix}dataexplorer's factory is {prefix}datafactory and its pipeline {prefix}pipeline_trial.
+    // of its own to find it: {prefix}dec's factory is {prefix}adf and its pipeline {prefix}pipeline_trial.
     public const string DataFactoryApiVersion = "2018-06-01";
-    private const string ClusterSuffix = "dataexplorer";
+    private const string ClusterSuffix = "dec";
 
     public static (string FactoryId, string PipelineName)? TrialPipeline(string? clusterId)
     {
@@ -215,7 +215,7 @@ public sealed class EvaluationTools
         if (!name.EndsWith(ClusterSuffix, StringComparison.OrdinalIgnoreCase) || name.Length == ClusterSuffix.Length)
             return null;
         string prefix = name[..^ClusterSuffix.Length];
-        return ($"{clusterId[..at]}/providers/Microsoft.DataFactory/factories/{prefix}datafactory", $"{prefix}pipeline_trial");
+        return ($"{clusterId[..at]}/providers/Microsoft.DataFactory/factories/{prefix}adf", $"{prefix}pipeline_trial");
     }
 
     // createRun on the trial pipeline as the function app's own identity, which Role Assignment Call Handler Data Factory grants; the reason

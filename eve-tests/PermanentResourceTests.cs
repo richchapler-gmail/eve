@@ -287,7 +287,7 @@ public sealed class PermanentResourceTests
     [InlineData(true, false, "a registration already exposing eve MCP's address")]
     public void EveMcpsAddressIsExposedBesideTheApiUri(bool exposed, bool patched, string equivalenceClass)
     {
-        const string mcp = "https://eveapimanagement.azure-api.net/eve-mcp/mcp";
+        const string mcp = "https://eveapim.azure-api.net/eve-mcp/mcp";
         string json = exposed
             ? Exposed().Replace("[\"api://" + RegistrationClientId + "\"]", "[\"api://" + RegistrationClientId + "\",\"" + mcp + "\"]", StringComparison.Ordinal)
             : Exposed();

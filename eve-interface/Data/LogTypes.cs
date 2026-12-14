@@ -71,7 +71,7 @@ public static class LogTypes
     // so a run that fails can be read in Logs.
     public const string Trial = "trial";
 
-    // Any function in evefunctionapp that failed or refused its caller, written at the HTTP edge every invoke passes through.
+    // Any function in evefunc that failed or refused its caller, written at the HTTP edge every invoke passes through.
     public const string Function = "function";
 
     // Never written; kept declared because LogVocabulary maps stored rows carrying it to Windows on read.

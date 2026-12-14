@@ -4,11 +4,11 @@ using maas.Functions;
 
 namespace maas.Tests;
 
-// The Transcribe function in evefunctionapp, proved without a hub, a cluster or an identity.
+// The Transcribe function in evefunc, proved without a hub, a cluster or an identity.
 // embed_text is answered by a scripted Foundry route, Data Explorer by a scripted one, and the send is a recording delegate.
 public sealed class TranscribeFunctionTests
 {
-    private const string KustoUri = "https://evedataexplorer.westus3.kusto.windows.net";
+    private const string KustoUri = "https://evedec.westus3.kusto.windows.net";
 
     private static readonly double[] Vector = [0.25, -0.5, 0.125];
 
@@ -292,7 +292,7 @@ public sealed class TranscribeFunctionTests
         var sent = Assert.Single(host.Kusto.Sent);
         Assert.Equal(KustoUri + "/v2/rest/query", sent.Url);
         Assert.Equal("Bearer token-for-https://api.kusto.windows.net/.default", sent.Headers["Authorization"]);
-        Assert.Equal("""{"db":"evedatabase","csl":"print Ready = 1"}""", sent.Body);
+        Assert.Equal("""{"db":"evededb","csl":"print Ready = 1"}""", sent.Body);
     }
 
     // ---- send_event: the one record of a turn ----
@@ -782,9 +782,9 @@ public sealed class TranscribeFunctionTests
 
         var describe = Assert.Single(host.Hub.Sent);
         Assert.Equal("GET", describe.Method);
-        Assert.Equal("https://eveeventhub.servicebus.windows.net/records?api-version=2014-01", describe.Url);
+        Assert.Equal("https://eveevhns.servicebus.windows.net/records?api-version=2014-01", describe.Url);
         Assert.Equal("Bearer token-for-https://eventhubs.azure.net/.default", describe.Headers["Authorization"]);
-        Assert.Equal("eveeventhub.servicebus.windows.net", report["eventHubNamespace"]!.GetValue<string>());
+        Assert.Equal("eveevhns.servicebus.windows.net", report["eventHubNamespace"]!.GetValue<string>());
         Assert.Equal("records", report["eventHubName"]!.GetValue<string>());
         Assert.True(report["authorized"]!.GetValue<bool>());
         Assert.Equal(200, report["endpointStatus"]!.GetValue<int>());
@@ -1055,13 +1055,13 @@ public sealed class TranscribeFunctionTests
         // The response is the one Vector; anything else, an MCP turn's prompt, its own.
         foundry ??= new ScriptedFoundry(text => text == "Harold." ? Vector : [0.5, 0.5, 0.5]);
 
-        var settings = new FunctionSettings(KustoUri, "evedatabase", "https://evevault.vault.azure.net/", "eve-anthropic-key",
-            "eveeventhub.servicebus.windows.net", "records", "Functions.Invoke");
+        var settings = new FunctionSettings(KustoUri, "evededb", "https://evekv.vault.azure.net/", "eve-anthropic-key",
+            "eveevhns.servicebus.windows.net", "records", "Functions.Invoke");
 
         TranscribeHost? host = null;
 
         var entryPoints = new TranscribeEntryPoints(
-            new NonRetryingKustoClient(new HttpClient(kusto), credential, KustoUri, "evedatabase"),
+            new NonRetryingKustoClient(new HttpClient(kusto), credential, KustoUri, "evededb"),
             credential,
             new HttpClient(hub),
             settings,

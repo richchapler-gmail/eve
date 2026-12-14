@@ -42,9 +42,9 @@ public sealed class DeployAzureDataExplorer : IDeployStep
 
     public string? ExpectedName(DeployContext context) => ClusterName(context);
 
-    public static string ClusterName(DeployContext context) => $"{context.PermanentPrefix}dataexplorer";
+    public static string ClusterName(DeployContext context) => $"{context.PermanentPrefix}{AzureResourceCodes.DataExplorerCluster}";
 
-    public static string DatabaseName(DeployContext context) => $"{context.PermanentPrefix}database";
+    public static string DatabaseName(DeployContext context) => $"{context.PermanentPrefix}{AzureResourceCodes.DataExplorerDatabase}";
 
     // Reading this many settings across ARM and the database takes longer than the default probe allows.
     public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(120);
