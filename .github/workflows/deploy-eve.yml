@@ -1,0 +1,81 @@
+# Deploy All without the desktop: eve-deploy runs the manifest's rows against the instance GitHub deploys, eve, on every merge to main and on demand.
+# eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
+name: deploy eve
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'eve-documentation/**'
+      - '**/*.md'
+  workflow_dispatch:
+    inputs:
+      prefix:
+        description: The instance's prefix, which is also its resource group's name; empty takes the variable EVE_DEPLOY_PREFIX, then appsettings.json's gitHubDeploy
+        default: ''
+      only:
+        description: Row ids to deploy alone, by commas; empty deploys every row
+        default: ''
+
+# id-token lets the job sign in to Azure through the federated credential, so no password is stored here.
+permissions:
+  id-token: write
+  contents: read
+
+# One run at a time, and none cancelled midway, since a row stopped halfway through a create leaves Azure to finish it unwatched.
+concurrency:
+  group: deploy-eve
+  cancel-in-progress: false
+
+jobs:
+  deploy-eve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      # Secrets rather than variables, though none is a password, because this repository is public and a variable shows in the run's log.
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      HAS_IDENTITY: ${{ secrets.AZURE_CLIENT_ID != '' }}
+      EVE_DEPLOY_PREFIX: ${{ inputs.prefix || vars.EVE_DEPLOY_PREFIX }}
+      EVE_DEPLOY_ONLY: ${{ inputs.only }}
+      TZ: America/Chicago
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      # Nothing is deployed, and the run passes, until the owner has made the identity and set its three secrets.
+      - name: say whether the identity is set
+        run: echo "Identity set, $HAS_IDENTITY"
+      - uses: actions/checkout@v5
+        if: env.HAS_IDENTITY == 'true'
+        with:
+          # What's New reads the last releases from git's history, as the desktop's build does.
+          fetch-depth: 200
+      - uses: actions/setup-dotnet@v5
+        if: env.HAS_IDENTITY == 'true'
+        with:
+          dotnet-version: 8.0.x
+      - name: build eve-deploy
+        if: env.HAS_IDENTITY == 'true'
+        run: dotnet build eve-deploy/eve-deploy.csproj -c Release -nologo -v quiet
+      - uses: azure/login@v2
+        if: env.HAS_IDENTITY == 'true'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: check the names
+        if: env.HAS_IDENTITY == 'true'
+        run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- names
+      - name: deploy every row
+        if: env.HAS_IDENTITY == 'true'
+        run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- all "$RUNNER_TEMP/deploy"
+      - name: write the summary
+        if: always() && env.HAS_IDENTITY == 'true'
+        run: cat "$RUNNER_TEMP/deploy/eve-deploy-run.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - name: keep the run's rows
+        if: always() && env.HAS_IDENTITY == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: eve-deploy-run
+          path: ${{ runner.temp }}/deploy/
+          if-no-files-found: ignore

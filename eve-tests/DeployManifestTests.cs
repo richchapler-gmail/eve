@@ -28,8 +28,8 @@ public sealed class DeployManifestTests
                 type.Namespace != typeof(DeployManifestTests).Namespace &&
                 // One type per named row, whose id needs the name it was built with; their prefixes are manifestless by rule.
                 type.Name is not ("DeployMicrosoftFoundryModel" or "DeployDataExplorerTable" or "DeployDataExplorerFunction" or "DeployRoleAssignment") &&
-                // A wrapper whose id is the row it is built for, around a step that is declared in its own right.
-                type.Name != "DeployInstanceStep")
+                // Wrappers whose id is the row they are built for, around a step that is declared in its own right.
+                type.Name is not ("DeployInstanceStep" or "ManifestDeployStep"))
             .Select(type => (string)type.GetProperty(nameof(IDeployStep.Id))!
                 .GetValue(RuntimeHelpers.GetUninitializedObject(type))!)
             .Distinct(StringComparer.Ordinal)
@@ -89,6 +89,29 @@ public sealed class DeployManifestTests
         Assert.All(grants, grant => Assert.Equal($"/subscriptions/{DeployContexts.SubscriptionId}/resourceGroups/eve", grant.Scope));
         Assert.DoesNotContain(DeployManifest.Resources(context).SelectMany(resource => resource.Grants),
             grant => grant.Principal == "github-deploy-identity" && grant.Scope.TrimEnd('/') == $"/subscriptions/{DeployContexts.SubscriptionId}");
+    }
+
+    // The desktop and eve-deploy build their rows from the one catalog, so every manifest row has a step that answers to its id.
+    [Fact]
+    public void TheCatalogBuildsAStepForEveryManifestRow()
+    {
+        var catalog = DeployStepCatalog.Build(new DeployStepServices(_ => null!, () => null, Context, () => []));
+
+        Assert.Equal(DeployManifest.Steps().Select(step => step.Id), catalog.Select(entry => entry.Declared.Id));
+        Assert.All(catalog.Where(entry => entry.Declared.Generate is null), entry => Assert.Equal(entry.Declared.Id, Assert.Single(entry.Steps).Id));
+    }
+
+    // A headless run holds no directory permission, so a row that writes the directory, a secret's value or this computer is left to a person.
+    [Fact]
+    public void EveryRowThatWritesTheDirectoryIsLeftToAPerson()
+    {
+        var context = Context();
+        var directoryRows = DeployManifest.Steps()
+            .Where(step => step.RoleAssignment is not null && DeployAccess.Declared(step.Id, context).Any(grant => grant.Mechanism == GrantMechanisms.AppRole))
+            .Select(step => step.Id)
+            .Concat(["azure-application-registration", DeployEveUsers.StepId, DeployDesktopPackage.StepId]);
+
+        Assert.All(directoryRows, id => Assert.True(DeployManifest.Step(id).NeedsPerson, $"{id} writes what only a person may write"));
     }
 
     // ---- the model catalog -------------------------------------------------------------------------

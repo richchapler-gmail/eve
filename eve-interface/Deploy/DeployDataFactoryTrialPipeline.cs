@@ -109,7 +109,7 @@ public sealed class DeployDataFactoryTrialPipeline : IDeployStep
 
             string host = await DeployDataFactoryPipelines.ResolveFunctionAppHostAsync(http, context, log, cancellationToken);
 
-            string clientId = await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, context.ApplicationRegistrationName, cancellationToken)
+            string clientId = (context.ApplicationClientId ?? await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, context.ApplicationRegistrationName, cancellationToken))
                 ?? throw new InvalidOperationException(
                     $"No application registration named {context.ApplicationRegistrationName} was found, so the trial's functions have no token audience Easy Auth would accept. Deploy the Azure Application Registration step.");
 

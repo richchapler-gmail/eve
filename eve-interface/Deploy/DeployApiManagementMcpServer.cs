@@ -315,7 +315,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             if (serverPolicy.Status != HttpStatusCode.OK || !PolicyRequiresSignIn(serverPolicy.Body))
                 return DeployStepPresence.Differs($"{McpServerName(context)} admits callers without a sign-in").Showing([.. evidence]);
 
-            string? usersGroupId = await DeployEveUsers.ResolveGroupIdAsync(credential, context, cancellationToken);
+            string? usersGroupId = (context.EveUsersGroupId ?? await DeployEveUsers.ResolveGroupIdAsync(credential, context, cancellationToken));
             if (!PolicyRequiresGroup(serverPolicy.Body, usersGroupId))
                 return DeployStepPresence.Differs($"{McpServerName(context)} admits any signed-in person, not only members of {DeployEveUsers.Name(context)}").Showing([.. evidence]);
 
@@ -372,11 +372,11 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
             string host = await DeployDataFactoryPipelines.ResolveFunctionAppHostAsync(http, context, log, cancellationToken);
-            string clientId = await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, context.ApplicationRegistrationName, cancellationToken)
+            string clientId = (context.ApplicationClientId ?? await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, context.ApplicationRegistrationName, cancellationToken))
                 ?? throw new InvalidOperationException(
                     $"No application registration named {context.ApplicationRegistrationName} was found, so the gateway has no audience to ask for a token to. Deploy the Azure Application Registration step.");
             string audience = ApplicationApiExposure.IdentifierUri(clientId);
-            string usersGroupId = await DeployEveUsers.ResolveGroupIdAsync(credential, context, cancellationToken)
+            string usersGroupId = (context.EveUsersGroupId ?? await DeployEveUsers.ResolveGroupIdAsync(credential, context, cancellationToken))
                 ?? throw new InvalidOperationException(
                     $"No security group named {DeployEveUsers.Name(context)} was found, so Eve MCP has no one it may admit. Deploy the Eve Users step.");
 

@@ -44,7 +44,10 @@ public sealed record DeployManifestStep(
     DeployManifestRoleAssignment? RoleAssignment,
 
     // "gitHubDeploy" for a row the desktop runs against the instance GitHub deploys rather than its own; null for its own.
-    string? Instance = null)
+    string? Instance = null,
+
+    // A row only a person can run, because it writes the directory, a secret's value or this computer; eve-deploy leaves it to the desktop.
+    bool NeedsPerson = false)
 {
     public const string GitHubDeployInstance = "gitHubDeploy";
 
@@ -145,7 +148,8 @@ public static class DeployManifest
             Optional(element, "placement"),
             Optional(element, "generate"),
             role,
-            Optional(element, "instance"));
+            Optional(element, "instance"),
+            element.TryGetProperty("needsPerson", out var needsPerson) && needsPerson.ValueKind == JsonValueKind.True);
     }
 
     private static global::maas.Data.ModelCatalog? _catalog;

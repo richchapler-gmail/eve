@@ -94,7 +94,7 @@ public sealed class DeployAzureCallHandler : IDeployStep
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(1), cancellationToken);
 
             var authentication = await ReadAuthenticationAsync(http, site.Value!.Id.ToString(), cancellationToken);
-            string? clientId = await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, context.ApplicationRegistrationName, cancellationToken);
+            string? clientId = (context.ApplicationClientId ?? await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, context.ApplicationRegistrationName, cancellationToken));
 
             var settings = DeployManifest.SettingsFor(Id, context);
             var observed = Observe(site.Value!.Data, settings, authentication.Body);
@@ -606,7 +606,7 @@ public sealed class DeployAzureCallHandler : IDeployStep
 
         try
         {
-            clientId = await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, context.ApplicationRegistrationName, cancellationToken);
+            clientId = (context.ApplicationClientId ?? await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, context.ApplicationRegistrationName, cancellationToken));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

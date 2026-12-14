@@ -1,20 +1,23 @@
 # eve-deploy
 
-The steps of Deploy All that GitHub runs instead of the desktop, so a merge to main reaches Azure with no desktop open. They move one at a time, each proven before the next: `eve-documentation/DECISIONS.md#decision-deploy-all-moves-to-github-one-step-at-a-time`.
+Deploy All without the desktop. GitHub runs it to deploy the instance named by appsettings.json's `gitHubDeploy`, eve, into a resource group of its own, while the desktop's instance, maas, runs untouched: `eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops`.
 
-- `Program.cs` - one command per step that has moved; each writes what its workflow puts to Azure, from the same eve-interface code Deploy All runs, linked through `eve-linked-source.props`
-- `.github/workflows/deploy-web-interface.yml` - the web interface's page, put to the gateway on every merge to main that changes it
+- `Program.cs` - the commands
+- `DeployAll.cs` - the manifest's rows in its order, built by `DeployStepCatalog` and ordered by `DeployScheduler`, the same classes the desktop's Deploy page runs, linked through `eve-linked-source.props`
+- `CheckNames.cs` - each globally unique name asked of public DNS before a run
+- `.github/workflows/deploy-eve.yml` - `names`, then `all`, on every merge to main and on demand
+- `.github/workflows/deploy-web-interface.yml` - the web interface's page, put to the desktop instance's gateway on every merge to main that changes it
 
-## Steps that have moved
+## Commands
 
-- **Web interface page**: `eve-deploy web-interface <folder>`, put to the gateway by the workflow deploy web interface; its role is API Management Service Contributor on `{prefix}apimanagement`
+- **all**: `eve-deploy all <folder or none>` runs every row a workflow may run, writes `eve-deploy-run.json` and `eve-deploy-run.md` to the folder, and sends its lines to the instance's own Logs through its records hub; `EVE_DEPLOY_PREFIX` names another instance and `EVE_DEPLOY_ONLY` narrows the run to some row ids, the others taken as done
+- **names**: `eve-deploy names` fails when a name the instance would take answers in DNS and is not the instance's own
+- **web-interface**: `eve-deploy web-interface <folder>` writes the page's policy and its resource id for the workflow to put
+
+## What stays with the desktop
+
+A row marked `needsPerson` in `deploy-manifest.json` writes the directory, a secret's value or the owner's computer, which no workflow identity may do, so the desktop's Deploy All runs it as the owner and a headless run counts it done. For the instance GitHub deploys, the rows under GitHub Deploy Identity do it: its application registration and Eve Users group, its empty resource group tagged with their ids and the API Management publisher, and the identity's three roles on that group alone.
 
 ## One-time setup
 
-Deploy All makes the identity GitHub signs in as, the row GitHub Deploy Identity: a managed identity, `{prefix}githubdeploy`, that trusts only the main branch of the GitHub repository this clone came from, and the row Role Assignment GitHub Deploy API Management gives it its one role. What the app cannot do, because it cannot reach GitHub, the owner does once, and again only if the identity is remade. Until then the workflow runs and deploys nothing.
-
-1. **Copy the client id**: After Deploy All, from the GitHub Deploy Identity row's Client ID, or its success line in the deploy log
-2. **Give GitHub its ids**: In this repository on GitHub, Settings, Secrets and variables, Actions, New repository secret, three times: `AZURE_CLIENT_ID`, the client id just copied; `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`, from `appsettings.local.json`. They are secrets, though none is a password, because the repository is public and a variable shows in a run's log
-3. **Run it once**: Actions, deploy web interface, Run workflow on main, then open the web page and check its header shows the newest build
-
-When a later step moves to GitHub and needs another role, its round declares the grant in `deploy-manifest.json` beside the others, and Deploy All gives it.
+The secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` are set once, as the GitHub Deploy Identity row's description says: the client id from that row, the others from `appsettings.local.json`. They are secrets, though none is a password, because the repository is public and a variable shows in a run's log.
