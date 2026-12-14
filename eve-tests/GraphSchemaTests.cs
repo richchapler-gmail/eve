@@ -1029,6 +1029,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.False(DeployApiManagementMcpServer.PolicyShowsPlainOutput(rest.Replace(DeployApiManagementMcpServer.PlainOutputPolicy, string.Empty, StringComparison.Ordinal)));
     }
 
+    // A tool called with one argument reaches the function app as that value alone, so the MCP server's policy carries the arguments in the forwarded
+    // header and the REST API's policy puts them back as the body; the token check reads only the part before the marker.
+    [Fact]
+    public void ALoneToolArgumentReachesTheFunctionAppAsAnObject()
+    {
+        var context = DeployContexts.Create();
+        var server = System.Xml.Linq.XDocument.Parse(DeployApiManagementMcpServer.McpServerPolicy(context, UsersGroupId));
+        var rest = System.Xml.Linq.XDocument.Parse(DeployApiManagementMcpServer.RestApiPolicy(context, "00000000-0000-0000-0000-000000000001", UsersGroupId));
+
+        var forwarded = server.Descendants("set-header").Single(header => (string?)header.Attribute("name") == DeployApiManagementMcpServer.ForwardedTokenHeader);
+        Assert.Equal(DeployApiManagementMcpServer.ForwardedHeaderExpression.ReplaceLineEndings("\n"), forwarded.Element("value")!.Value.ReplaceLineEndings("\n"));
+        var restore = rest.Descendants("inbound").Single().Descendants("choose").Single();
+        Assert.Contains(DeployApiManagementMcpServer.ArgumentsMarker, (string?)restore.Element("when")!.Attribute("condition"), StringComparison.Ordinal);
+        Assert.Contains(DeployApiManagementMcpServer.ForwardedPart(1), restore.Descendants("set-body").Single().Value, StringComparison.Ordinal);
+        Assert.Contains(DeployApiManagementMcpServer.ForwardedPart(0), (string?)rest.Descendants("validate-jwt").Single().Attribute("token-value"), StringComparison.Ordinal);
+    }
+
     // The admins list starts as whoever first deploys the gateway, or as no one, since a named value cannot be empty.
     [Theory]
     [InlineData(" 4c2b6e1a ", "4c2b6e1a")] // the signed-in person, trimmed

@@ -79,6 +79,36 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
 
     // The token the MCP server's policy checked rides to Eve Functions' policy in this header, the one header APIM is reported to carry from an MCP server to its REST API; Eve Functions checks it again and removes it.
     public const string ForwardedTokenHeader = "Ocp-Apim-Subscription-Key";
+
+    // A tool call with one argument rides in the same header, after this marker, since the gateway sends that argument's bare value as the body.
+    // eve-documentation/DECISIONS.md#platform-a-lone-tool-argument-reaches-the-api-as-its-bare-value
+    public const string ArgumentsMarker = " eve-arguments:";
+
+    public static readonly string ForwardedHeaderExpression = $$"""
+        @{
+            string forwarded = context.Request.Headers.GetValueOrDefault("Authorization", "");
+            try
+            {
+                JObject call = context.Request.Body.As<JObject>(preserveContent: true);
+                JObject arguments = call["params"]["arguments"] as JObject;
+                if (arguments != null && arguments.Count == 1)
+                {
+                    forwarded = forwarded + "{{ArgumentsMarker}}" + Convert.ToBase64String(Encoding.UTF8.GetBytes(arguments.ToString(Newtonsoft.Json.Formatting.None)));
+                }
+            }
+            catch (Exception) { }
+            return forwarded;
+        }
+        """;
+
+    // The forwarded header split at the marker: the token before it, the one argument's object after it.
+    public static string ForwardedPart(int part)
+        => $"context.Request.Headers.GetValueOrDefault(\"{ForwardedTokenHeader}\", \"\").Split(new[] {{ \"{ArgumentsMarker}\" }}, StringSplitOptions.None)[{part}]";
+
+    public static readonly string ArgumentsBodyPolicy =
+        $"<choose><when condition=\"@(context.Request.Headers.GetValueOrDefault(&quot;{ForwardedTokenHeader}&quot;, &quot;&quot;).Contains(&quot;{ArgumentsMarker}&quot;))\"><set-body>"
+        + System.Security.SecurityElement.Escape($"@(Encoding.UTF8.GetString(Convert.FromBase64String({ForwardedPart(1)})))")
+        + "</set-body></when></choose>";
     public const string TokenVariable = "eveToken";
 
     // Where Claude learns which sign-in Eve MCP asks for (RFC 9728), answered by the gateway itself.
@@ -151,7 +181,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Checks the token the MCP server forwarded, names its person to the function app and calls as the gateway; a call with no valid token, such as one straight to /functions, is refused here.
     public static string RestApiPolicy(DeployContext context, string clientId, string usersGroupId)
         => "<policies><inbound><base />"
-            + EveOAuth.TokenCheck(context, usersGroupId, $"token-value='@(context.Request.Headers.GetValueOrDefault(\"{ForwardedTokenHeader}\", \"\").Replace(\"Bearer \", \"\"))'", TokenVariable)
+            + EveOAuth.TokenCheck(context, usersGroupId, $"token-value='@({ForwardedPart(0)}.Replace(\"Bearer \", \"\"))'", TokenVariable)
+            + ArgumentsBodyPolicy
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserHeader}\" exists-action=\"override\"><value>@(((Jwt)context.Variables[\"{TokenVariable}\"]).Claims.GetValueOrDefault(\"oid\", \"\"))</value></set-header>"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserNameHeader}\" exists-action=\"override\"><value>@(System.Uri.EscapeDataString(((Jwt)context.Variables[\"{TokenVariable}\"]).Claims.GetValueOrDefault(\"name\", \"\")))</value></set-header>"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.AdminHeader}\" exists-action=\"override\"><value>{EveOAuth.AdminExpression(context, TokenVariable)}</value></set-header>"
@@ -190,7 +221,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         => "<policies><inbound><base />"
             + EveOAuth.TokenCheck(context, usersGroupId, "header-name=\"Authorization\"", TokenVariable)
             + EveOAuth.BlockedCheck(context, TokenVariable)
-            + $"<set-header name=\"{ForwardedTokenHeader}\" exists-action=\"override\"><value>@(context.Request.Headers.GetValueOrDefault(\"Authorization\", \"\"))</value></set-header>"
+            + $"<set-header name=\"{ForwardedTokenHeader}\" exists-action=\"override\"><value>{System.Security.SecurityElement.Escape(ForwardedHeaderExpression)}</value></set-header>"
             + "</inbound><backend><base /></backend><outbound><base /></outbound>"
             + "<on-error><base /><choose><when condition='@(context.Response.StatusCode == 401)'><return-response><set-status code=\"401\" reason=\"Unauthorized\" />"
             + $"<set-header name=\"WWW-Authenticate\" exists-action=\"override\"><value>Bearer error=\"invalid_token\", resource_metadata=\"{ProtectedResourceUrl(context)}\"</value></set-header>"

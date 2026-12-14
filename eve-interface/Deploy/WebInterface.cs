@@ -79,7 +79,7 @@ public static class WebInterface
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MaaS</title>
+<title>eve</title>
 <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAHHUlEQVR42r1XfUxT6xl/zuk5LdTyjeItTmGdTKEGQsEqCFaBTB0RbMJcED9RM/TecRE1u0Eyk1Yl6eDq4tzNbRSMASpVQIOBuetkUWG6G7F0QZiWGOP4EGVUrLTno8/+mC+rRLgm4n7JSU/Pefs8v/f3/t7nfQowC6AoavI+ICCAgv8nKIoCiUQCcrkcmpubv3r69OnfiouLEwAAaJr+9AQYhgEAAJPJlI2I6PV6RURErVarAACQSCSfdvYAAJGRkRKtVqu4cuVKGSLi+Pj4kEqlYj9EBeZjktM0DQzDwPXr15vGxsYGdu3a9WubzdY5ODg47HA4eIlEAqIoflrpT548uQnfwuPxjK9duzbE9/2sS84wzGTwjIyMUEREjuNcPM9PvHz58nFcXJyMpunZMyBN0+81UkBAAOVwONq9Xq/o8XjGERE3bdqknDXjvS/xwoULGYPBkBEeHk4T6d1utxMRsbq6uhAAgGXZ2S0sKpWKraqqytmxY8dPzGbzths3bvwuLS0tiEiPiPjo0aPvpvrDN4ZvXN9r2jUGAEhKSppTU1Oze3x8fAgR0Wg0Zu7du3epRqOR9/b2tnq9XpHjOJcgCJ6UlJQAg8GQkZ+fHyWVSt8hQrwwHaH3orq6upA4WxAEj9vtdjY0NJQAAFit1lJf6ffv37+sqKgojozv6elpOXDggCY8PJz2XU4CPz8/kMlk4Et0kkloaChVUFAQnZKSEjAyMtLndrudpLJVVFSsz8nJme+bvLW11ZCYmCjneX6C7ARCZHBw0HbixImfLV68mCX+efDgQcOTJ0/uOByOdofD0b579+6fvrOnyUwOHjyYnJ2dHUECmUym7GXLlvmNjo72C4Lg4Xl+wul0PouNjZXZbDarKIo88YMoijwhiIjocrlGqqqqctLT04NwCqxWa+k7B0p3d/dlQRA8iIj5+flRubm5n0VERNAAADdv3vzad/abN29eaDQaM/ED4HA42nU6XbAoirwgCB6O41yiKPLnz5/fy5BymZaWFhwXF7eR5/k3EolEGhUVpTx+/HgHAEB5eXmaTqf70uPxvJLJZIG1tbX7+vv7X1oslj8DAFy7du3o2bNnza9evXIDAISFhc1ZsWJFYl5eXllkZKRmbGzsX2+9wCCil9zTbx8Ay7JgMpl+T9M0w7Ks3O12j1mt1r9TFAXJyclzysvL23ief8OyrHx4ePgfxcXF38hkMrqtrc3odrtdlZWVZw4dOvSFWq3O4nl+wm63f9fc3HxZpVJdWbBgQTJN0xJqWssDgEwmgyNHjqyqrq4uFEWRb2pq+g2pdj09PS2CIHgmJib+jYio1+uVU39/7NixrJmWwGazWXU6XTA5rskyX7hw4VcMAEBCQoKCoiiqsbGxpb6+fr7T6fQAAFRWVhYsXbr052/Lq9RsNm9rbGwcYBgGkpKSFJmZmQnLly/X1dfXX9izZ88Ss9ncKwiCm6IoGhG9FEXREolE+oOVz2AwZBC2RqMxEwAgLy9vASLi0NCQvba2dn9hYWGMVCqFffv2qe12e9PUWSYnJ8+x2WxWshPIpyiK/P379+tmVMDPz89fEAQ3AMC8efM+CwoKompqarqOHj2qu3r16r3o6OiQDRs2ZDmdzjcZGRnr1Wp1Lsdxr/8bzyv4+/uHRkREKBwOx/dqtTpXFEWOvGNZVh4SEvIjRARE9E65EAAAzGbzNsJqzZo1IfX19V+YzeZtWq1WMTAw0EVm2dDQUEKOYF90dXVZsrKywkgMX9y9e/fczp07F/vWAaKQxWIpBgCAtra2Y4iIt27d+kNqamogImJqampgb29vKykmJPjq1auDHz9+/JeHDx9eO3PmzC/1er1SLpdDenp60KVLlw52d3df7uvr+1NLS8tvCwoKokkZjomJkb548eKfPM9PeDyecY7jXGVlZamTLr548eKXMTEx0o6Ojm+9Xq+4bt268Obm5q8Ia47jXB0dHd/GxsbKFi1axGg0GvlMR/n7uqe5c+fSKpWKValUbFRUFENR1P8Gx8fH+9+7d6+GSHTnzp1vAgMDqaKiorgtW7ZELVmyRBocHExVVFSsv3379h85jnOVlJQkkr5wav9AvpPtP20ZIAQ6OzvNiIivX78eRkQ8fPiwduPGjfNPnTqlP3fu3K729vZTYWFhlMViKSaqPH/+/KFCoaCmJpguGWlk32nZKIoCvV6v1Gq1itOnT/+CGAcAIDY2VuZrqK1bt/4YAICM6+zsNMtksukbjA+F3W5v6u/v/+uqVasCS0tLk+Lj4/1JQL1eryQETCZTNnm+cuXKgJCQEGpGeT8ESqVSMjIy0oeI+OzZs+9Jo+C7pnV1dZ+Pjo72azQauW/XNCvYvn27ChGxrq7uc6VSKWEYZjIxkVYqlQI5lgl8DfZRKCkpSZzsTH5AzllJONPene7PxEebbAb8B5D2t+6f8fZmAAAAAElFTkSuQmCC">
 <style>
   /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
@@ -90,17 +90,14 @@ public static class WebInterface
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
   header { height: var(--header); box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line); }
   header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 19px; line-height: 1; }
-  /* One tight line, as Azure's portal: the name and its tagline at the left, the build under them; at the right the Settings cog, then who is signed in over
-     whose memory the turn uses, the name pressed for Sign Out. */
-  header .tagline { font-family: "Segoe Script", "Segoe UI", cursive; font-size: 11px; color: var(--ink-quiet); }
+  /* One tight line, as Azure's portal: the name at the left, the build under it; at the right who is signed in over whose memory the turn uses,
+     the name pressed for Sign Out. */
   main { height: calc(100% - var(--header)); box-sizing: border-box; padding: 14px 16px; }
   .corner { display: flex; align-items: center; gap: 14px; font-size: 11px; color: var(--ink-quiet); }
   .corner .who { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
   .corner button.person { font-size: 12px; color: #fff; }
   .corner #acting { font-size: 10px; color: var(--ink-quiet); }
   .corner #acting:hover { color: #fff; }
-  .corner button.cog { font-size: 16px; color: #fff; padding: 4px; border-radius: 4px; }
-  .corner button.cog:hover, .corner button.cog.current { background: rgba(255, 255, 255, .12); }
   .popover.menu { width: auto; padding: 8px 14px; }
   .popover.menu button.link { color: var(--panel-ink); font-size: 13px; }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
@@ -331,6 +328,7 @@ public static class WebInterface
   .log-detail-head span { flex: 1; font-size: 14px; font-weight: 600; color: #111827; user-select: text; white-space: pre-wrap; }
   .log-detail-facts { font-size: 12px; color: #6b7280; user-select: text; }
   .log-detail-text { font-size: 12px; font-family: Consolas, monospace; color: #111827; white-space: pre-wrap; user-select: text; }
+  .deploy-runs { font-size: 12px; display: flex; flex-direction: column; gap: 2px; } .deploy-runs .dim { color: var(--panel-quiet); }
   .data-table .level-ERROR { color: #b42318; font-weight: 600; } .data-table .level-WARN { color: #8a5a00; }
   /* Benchmarks as the desktop drew them: a blue box per benchmark of darker set cards, each with its badge off its corner; Questions' blue cards in
      three columns, a contested one edged white; Question Sets' table beside its mix and the chosen set's questions. */
@@ -417,6 +415,11 @@ public static class WebInterface
   .nav-item.in-group > .grip { left: 2px; top: 6px; opacity: .45; } .nav-item.in-group > a { padding-left: 12px; }
   .nav-child { position: relative; } .nav-child .grip { left: 2px; top: 4px; opacity: .45; } .nav-child:hover .grip { opacity: 1; color: #fff; } .nav-child.dragging { opacity: .5; }
   nav a.child { padding: 3px 10px 3px 12px; font-size: 12px; }
+  /* A group or a page with tabs is collapsed until opened, and only one is open at a time, so the side bar stays one short list. */
+  nav .toggle { display: inline-block; width: 10px; margin-right: 4px; font-size: 9px; color: #a9bdd3; cursor: pointer; user-select: none; }
+  nav .group { cursor: pointer; }
+  /* Settings sits at the foot of the side bar, as an app's settings do, rather than beside who is signed in. */
+  nav a.settings-link .mdl { margin-right: 6px; }
   nav [contenteditable="true"] { outline: 1px dashed rgba(255, 255, 255, .35); border-radius: 3px; }
   /* Configure as the desktop drew it: Packing's blue box of six callouts, and Instructions' add box over a card per instruction. */
   .lead { font-size: 12px; color: #000; opacity: .75; }
@@ -495,7 +498,7 @@ public static class WebInterface
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
-<header><div class="left"><div class="brand"><div class="name"><h1>MaaS</h1><div class="tagline">memory-as-a-service</div></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><button class="link cog" id="settingsCog" title="Settings"><span class="mdl">&#xE713;</span></button><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
+<header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="actingMenu" class="popover menu" hidden><button class="link" id="actingMe"></button><br><button class="link" id="actingEve">Eve</button></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
@@ -643,6 +646,13 @@ public static class WebInterface
       <div class="table-footer"><span class="status" id="logsStatus"></span><label class="switch"><input type="checkbox" id="logsAuto" checked>Auto Refresh</label><button id="logsNewer" class="quiet">‹ Newer</button><button id="logsOlder" class="quiet">Older ›</button></div>
       <div class="log-detail"><div class="log-detail-head"><span id="logDetailHeading">Press a row to read it whole here.</span><button class="std small" id="logDetailCopy" disabled title="Copy everything shown here"><span class="mdl">&#xE8C8;</span></button><button class="std small" id="logDetailClose" disabled title="Clear the detail"><span class="mdl">&#xE711;</span></button></div>
         <div class="log-detail-facts" id="logDetailFacts"></div><div class="log-detail-text" id="logDetailText"></div></div>
+      <div class="updated" data-updated></div>
+    </section>
+    <section id="page-deploy" class="page" hidden>
+      <div class="toolbar"><button id="deployRefresh" class="quiet"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="deploy-runs" id="deployRuns"></div>
+      <div class="panel fill" id="deployTable"></div>
+      <div class="table-footer"><span class="status" id="deployStatus"></span></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-cost" class="page" hidden>
@@ -1133,8 +1143,9 @@ const PAGES = [
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "todo"; loadQueue(); },
     children: [["todo", "To Do"], ["pending", "Pending"], ["done", "Done"]] },
   { group: "Manage", name: "Cost", id: "cost", load: loadCost },
-  { group: "Header", name: "Settings", id: "settings", load: loadConfigure },
+  { group: "Footer", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Logs", id: "logs", load: loadLogs },
+  { group: "Manage", name: "Deploy", id: "deploy", load: loadDeploy },
   { group: "Prepare", name: "Metadata", id: "metadata", load: loadMetadata },
   { group: "Test", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Test", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks }
@@ -2002,7 +2013,7 @@ async function loadChunks() {
     dataTable($("chunksTable"), [
       { field: "Tier", width: 90, flex: 0, headerComponent: headerFilter({ title: "Tier", choices: ["All", "Bronze", "Silver", "Gold"], value: () => chunksTier, apply: value => { chunksTier = value === "All" ? "" : value; chunksPage = 0; loadChunks(); } }),
         cellRenderer: cell => `<span class="tier-pill tier-${escapeText(cell.value)}">${escapeText(cell.value)}</span>` },
-      { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, MaaS, or both for a turn's summary", tooltipField: "Who" },
+      { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a turn's summary", tooltipField: "Who" },
       { field: "Kind", width: 90, flex: 0, cellClass: "dim" },
       { field: "Chunk", flex: 1, tooltipField: "Chunk", headerComponent: headerFilter({ title: "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } }) },
       { field: "Folded", width: 60, flex: 0, headerTooltip: "How many Bronze chunks this one stands for; a Bronze chunk is one", valueFormatter: cell => Number(cell.value || 0).toLocaleString() },
@@ -2114,6 +2125,39 @@ async function loadLogs(quiet) {
   // The newest page reads itself again every 20 seconds while Logs is open, since the table writes on its own clock.
   clearTimeout(logsTimer);
   logsTimer = setTimeout(() => { if ($("logsAuto").checked && !logsCursors.length && !$("page-logs").hidden) loadLogs(true); }, 20000);
+}
+
+// Deploy as it stands, read from Logs alone, so whoever ran it, GitHub, eve-service or the desktop, it is watched in one place: the newest run of each
+// deployer today, then each step's latest outcome today, failures first.
+const DEPLOY_STEP = /^Deploy step (\S+) (.*)$/;
+const deployOutcome = row => row.level === "ERROR" || /^failed/.test(DEPLOY_STEP.exec(row.message)[2]) ? "Failed" : /^not run/.test(DEPLOY_STEP.exec(row.message)[2]) ? "Unchanged" : "Done";
+let deployTimer = null;
+
+async function loadDeploy(quiet) {
+  if (!quiet) $("deployStatus").textContent = "Reading get_logs";
+  const read = search => callTool("get_logs", { range: "Today", types: "deploy", search: search, offsetMinutes: -new Date().getTimezoneOffset() });
+  try {
+    const [steps, github, desktop] = await Promise.all([read("Deploy step"), read("rows done"), read("Deploy All finished")]);
+    const latest = new Map();
+    (steps.rows || []).filter(row => DEPLOY_STEP.test(row.message)).forEach(row => { const step = DEPLOY_STEP.exec(row.message)[1]; if (!latest.has(step)) latest.set(step, row); });
+    const rows = [...latest.entries()].map(([step, row]) => ({ step: step, outcome: deployOutcome(row), when: row.to, source: row.source, message: DEPLOY_STEP.exec(row.message)[2], level: row.level }))
+      .sort((one, other) => (one.outcome === "Failed" ? 0 : 1) - (other.outcome === "Failed" ? 0 : 1) || other.when.localeCompare(one.when));
+    const run = (name, answer) => { const row = (answer.rows || [])[0]; return `<div><b>${name}</b> <span class="dim">${row ? escapeText(logWhen(row)) : ""}</span> ${row ? escapeText(row.message) : "No run today"}</div>`; };
+    $("deployRuns").innerHTML = run("GitHub", github) + run("Desktop", desktop);
+    dataTable($("deployTable"), [
+      { field: "step", headerName: "Step", flex: 2 },
+      { field: "outcome", headerName: "Outcome", width: 100, flex: 0, cellClassRules: { "level-ERROR": params => params.value === "Failed" } },
+      { field: "when", headerName: "Time", width: 160, flex: 0, cellClass: "dim", valueGetter: params => logClock(params.data.when) },
+      { field: "source", headerName: "From", width: 120, flex: 0, cellClass: "dim" },
+      { field: "message", headerName: "Message", flex: 4, tooltipField: "message" }
+    ], rows, { pagination: false });
+    const failed = rows.filter(row => row.outcome === "Failed").length;
+    $("deployStatus").textContent = [`Steps ${rows.length}`, failed ? `${failed} failed` : "", `Last updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}`].filter(Boolean).join(" | ");
+    markUpdated($("deployStatus"));
+  } catch (error) { $("deployStatus").textContent = "get_logs failed: " + error.message; }
+  // A deploy writes as it goes, so the page reads itself again every 30 seconds while it is open.
+  clearTimeout(deployTimer);
+  deployTimer = setTimeout(() => { if (!$("page-deploy").hidden) loadDeploy(true); }, 30000);
 }
 
 async function copyLogs(errorsOnly) {
@@ -2462,7 +2506,7 @@ function dragQueueSplitter(event) {
 function navArrangement() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("maas.nav") || "null"); } catch (error) { saved = null; }
-  const visible = PAGES.filter(page => page.group !== "Header");
+  const visible = PAGES.filter(page => page.group !== "Footer");
   const arrangement = saved && Array.isArray(saved.sections) ? saved : { sections: [{ name: "", items: visible.filter(page => page.group === "").map(page => page.id) }]
     .concat(GROUPS.map(group => ({ name: group, items: visible.filter(page => page.group === group).map(page => page.id) }))), names: {} };
   const placed = new Set(arrangement.sections.flatMap(section => section.items));
@@ -2480,8 +2524,16 @@ function saveNavArrangement(arrangement) { try { localStorage.setItem("maas.nav"
 const navName = (arrangement, id) => arrangement.names[id] || PAGES.find(page => page.id === id).name;
 const navPlace = () => { const [id, child] = location.hash.slice(1).split("/"); return { id: id, child: child || "" }; };
 
+// Which group or page with tabs is open: the one holding the page shown, until another is pressed open or this one pressed shut.
+let navOpen = "";
+const navKeyOf = (arrangement, id) => {
+  const page = PAGES.find(each => each.id === id);
+  if (page && page.children) return "page:" + id;
+  const index = arrangement.sections.findIndex(section => section.name && section.items.includes(id));
+  return index < 0 ? "" : "group:" + arrangement.sections[index].name;
+};
+
 function drawNav(current) {
-  $("settingsCog").classList.toggle("current", current.id === "settings");
   const arrangement = navArrangement();
   const place = navPlace();
   const childOrder = page => {
@@ -2495,14 +2547,17 @@ function drawNav(current) {
   }).join("");
   const item = (id, top) => {
     const page = PAGES.find(each => each.id === id);
-    return `<div class="nav-item${top ? "" : " in-group"}" data-page="${id}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><a href="#${id}" draggable="false" data-name="${id}" class="${top ? "top" : ""}${id === current.id && !page.children ? " current" : ""}">${escapeText(navName(arrangement, id))}</a>${children(page)}</div>`;
+    const open = navOpen === "page:" + id;
+    const toggle = page.children ? `<span class="toggle" data-open="page:${id}">${open ? "▾" : "▸"}</span>` : "";
+    return `<div class="nav-item${top ? "" : " in-group"}" data-page="${id}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><a href="#${id}" draggable="false" data-name="${id}" class="${top ? "top" : ""}${id === current.id && !page.children ? " current" : ""}">${toggle}${escapeText(navName(arrangement, id))}</a>${page.children && open ? children(page) : ""}</div>`;
   };
   $("nav").innerHTML = `<a href="#dashboard" class="top pinned${current.id === "dashboard" ? " current" : ""}">${escapeText(navName(arrangement, "dashboard"))}</a>`
     + arrangement.sections.map((section, index) =>
-      (section.name ? `<div class="group" data-section="${index}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><span class="group-name" title="Double-press to rename">${escapeText(section.name)}</span></div>` : "")
-      + `<div class="nav-section" data-section="${index}">${section.items.map(id => item(id, section.name === "")).join("")}</div>`).join("")
+      (section.name ? `<div class="group" data-section="${index}" data-open="group:${escapeText(section.name)}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><span class="toggle">${navOpen === "group:" + section.name ? "▾" : "▸"}</span><span class="group-name" title="Double-press to rename">${escapeText(section.name)}</span></div>` : "")
+      + `<div class="nav-section" data-section="${index}"${section.name && navOpen !== "group:" + section.name ? " hidden" : ""}>${section.items.map(id => item(id, section.name === "")).join("")}</div>`).join("")
     + `<div class="nav-tools"><button class="link" id="navAddGroup">+ Group</button><button class="link" id="navReset">Reset</button></div>`
-    + `<img class="nav-mark" src="${EVE_MARK_WHITE}" alt="Eve"><div id="navUpdated">${escapeText((document.querySelector(".page:not([hidden]) [data-updated]") || {}).textContent || "")}</div>`;
+    + `<img class="nav-mark" src="${EVE_MARK_WHITE}" alt="Eve"><div id="navUpdated">${escapeText((document.querySelector(".page:not([hidden]) [data-updated]") || {}).textContent || "")}</div>`
+    + `<a href="#settings" class="settings-link${current.id === "settings" ? " current" : ""}"><span class="mdl">&#xE713;</span>Settings</a>`;
   const collect = () => {
     const next = { sections: [], names: arrangement.names, children: {} };
     $("nav").querySelectorAll(".nav-item").forEach(element => {
@@ -2528,6 +2583,9 @@ function drawNav(current) {
     rename(link, name => { const next = collect(); if (name) next.names[id] = name; saveNavArrangement(next); drawNav(current); });
   });
   $("nav").querySelectorAll(".group-name").forEach(name => name.ondblclick = () => rename(name, () => { saveNavArrangement(collect()); drawNav(current); }));
+  const toggle = key => { navOpen = navOpen === key ? "" : key; drawNav(current); };
+  $("nav").querySelectorAll(".group").forEach(head => head.onclick = event => { if (!event.target.matches(".grip, [contenteditable='true']")) toggle(head.dataset.open); });
+  $("nav").querySelectorAll(".nav-item .toggle").forEach(mark => mark.onclick = event => { event.preventDefault(); event.stopPropagation(); toggle(mark.dataset.open); });
   let dragged = null;
   $("nav").querySelectorAll(".group").forEach(head => {
     const grip = head.querySelector(".grip");
@@ -2562,6 +2620,7 @@ function openPage() {
   const place = navPlace();
   const current = PAGES.find(page => page.id === place.id) || PAGES[0];
   PAGES.forEach(page => $("page-" + page.id).hidden = page !== current);
+  navOpen = navKeyOf(navArrangement(), current.id);
   drawNav(current);
   if (current.open) current.open(place.child); else current.load();
 }
@@ -2592,7 +2651,7 @@ $("signOut").onclick = signOut;
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
 $("logsRefresh").onclick = () => loadLogs();
-$("settingsCog").onclick = () => { location.hash = "#settings"; };
+$("deployRefresh").onclick = () => loadDeploy();
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 $("logsCopy").onclick = () => copyLogs(false);
 $("logsCopyErrors").onclick = () => copyLogs(true);

@@ -378,7 +378,7 @@ public sealed partial class MainWindow
         if (!_startRowLogged)
         {
             _startRowLogged = true;
-            _log.Info("MaaS started; logs are sent by identity", LogTypes.Start);
+            _log.Info("eve started; logs are sent by identity", LogTypes.Start);
         }
     }
 

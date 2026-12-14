@@ -22,7 +22,7 @@ public sealed class ConfigureSettingsStore
     // How many rows Deploy All runs at once; read when a run starts, so a change takes effect on the next run.
     public const string DeployParallelStepsKey = "configure:deployParallelSteps";
 
-    // The name the console's header shows; blank is MaaS, so a cleared box never leaves the header empty.
+    // The name the console's header shows; blank is eve, so a cleared box never leaves the header empty.
     public const string AssistantNameKey = "configure:assistantName";
     public const string DefaultAssistantName = maas.Data.AssistantNames.Default;
     public const int MostAssistantNameCharacters = maas.Data.AssistantNames.MostCharacters;

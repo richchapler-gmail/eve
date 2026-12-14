@@ -394,7 +394,7 @@ public class EnrichClientTests
         var kept = Assert.Single(enrichment.PackedTurns);
         Assert.Equal(("0.812", "You said: My dog's name is Rex."), (kept.Score, kept.FirstLine));
         Assert.Contains("Why: its meaning is 0.812 similar", kept.Body);
-        Assert.Equal("MaaS said: A one-year-old bloodhound.", enrichment.CutTurns[0].FirstLine);
+        Assert.Equal("eve said: A one-year-old bloodhound.", enrichment.CutTurns[0].FirstLine);
     }
 
     // With no vector sent back the prompt's embedding is null, never an empty vector taken for a real one.

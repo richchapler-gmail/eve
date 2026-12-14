@@ -16,7 +16,7 @@ public sealed record LongMemEvalLocalFile(string Revision, long Bytes, int Quest
 public static class LongMemEvalLocalFiles
 {
     // In the temp folder, because Windows redirects a packaged app's AppData\Local writes into the package where nobody finds them, and temp it does not;
-    // named for what it holds, every source MaaS downloads: the benchmarks' sets, the lexicons and GeoNames, each under its own name.
+    // named for what it holds, every source eve downloads: the benchmarks' sets, the lexicons and GeoNames, each under its own name.
     public static string DefaultFolder => Path.Combine(Path.GetTempPath(), "maas-downloads");
 
     // The default before it was named for everything it holds; moved once to the new name, so nothing already downloaded is fetched again.
