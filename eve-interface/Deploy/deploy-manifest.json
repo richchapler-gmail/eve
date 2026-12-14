@@ -37,6 +37,7 @@
     "{foundryProjectName}": "DeployContext.FoundryProjectName",
     "{location}": "DeployContext.Location",
     "{subscriptionId}": "DeployContext.SubscriptionId",
+    "{gitHubDeployGroup}": "DeployContext.GitHubDeployResourceGroupName, the group of the instance GitHub deploys",
     "{permanentGroup}": "DeployContext.PermanentResourceGroupName",
     "{signedInUser}": "the interactively signed-in user, as a UPN",
     "{storageAccountName}": "the storage account a person created and declared, because its name is unique across all of Azure and cannot be composed",
@@ -65,6 +66,8 @@
     "Cost Management Reader": { "id": "72fafb9e-0641-4937-9268-a91bfd8191a3", "resolveByName": false },
     "Contributor": { "id": "b24988ac-6180-42a0-ab88-20f7382dd24c", "resolveByName": false },
     "Data Factory Contributor": { "id": "673868aa-7521-48a0-acc6-0f60742d39f5", "resolveByName": false },
+    "Role Based Access Control Administrator": { "id": "f58310d9-a9f6-439a-9e8d-f62e7b41a168", "resolveByName": false },
+    "Resource Policy Contributor": { "id": "36243c78-bf99-498c-9df9-86d9f8d28608", "resolveByName": false },
     "API Management Service Contributor": { "id": "312a565d-c81f-4fd8-895a-4e21e48d571c", "resolveByName": false }
   },
 
@@ -111,6 +114,10 @@
     {"id": "api-management-mcp-server", "title": "API Management MCP Server", "parent": "azure-api-management", "resourceType": "MCP Server", "description": "Deploys Eve Functions, the function app's enrich_prompt and send_event as REST operations the gateway calls as its own identity, naming the channel claude, and Eve MCP, an MCP server named MaaS offering each as a tool of the same name, from Bicep, one file per API, policy, schema, tool and operation. No subscription key.", "alsoRequires": ["Call Handler Code", "Azure Application Registration", "Eve Users"]},
     {"id": "github-deploy-identity", "title": "GitHub Deploy Identity", "parent": "azure-permanent-resource-group", "resourceType": "Managed Identity (GitHub)", "description": "Creates the managed identity GitHub signs in as to run the steps that have moved off the desktop, from Bicep, trusting only this clone's GitHub repository's main branch through a federated credential, so no password is stored. Its client id goes into the GitHub secret AZURE_CLIENT_ID, which only a person can set."},
     {"id": "role-assignment-github-deploy-api-management", "title": "Role Assignment GitHub Deploy API Management", "parent": "github-deploy-identity", "resourceType": "Role Assignment (GitHub Deploy)", "description": "Grants the GitHub deploy identity the roles this manifest declares on API Management under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure API Management"], "roleAssignment": {"grantee": "github-deploy-identity", "resource": "API Management"}},
+    {"id": "github-deploy-application-registration", "title": "GitHub Deploy Application Registration", "parent": "github-deploy-identity", "instance": "gitHubDeploy", "resourceType": "App Registration (GitHub Deploy)", "description": "The Azure Application Registration row's work for the instance GitHub deploys, run here as you, since GitHub's identity may not write the directory: the registration its function app accepts tokens for, exposing the same API and Claude's connector redirects, with its own gateway's callback."},
+    {"id": "github-deploy-eve-users", "title": "GitHub Deploy Eve Users", "parent": "github-deploy-identity", "instance": "gitHubDeploy", "resourceType": "Security Group (GitHub Deploy)", "description": "The Eve Users row's work for the instance GitHub deploys, run here as you: the security group its gateway admits, holding the people eveUsers declares and you."},
+    {"id": "github-deploy-resource-group", "title": "GitHub Deploy Resource Group", "parent": "github-deploy-identity", "resourceType": "Resource Group (GitHub Deploy)", "description": "Creates the empty resource group GitHub deploys its instance into, named from gitHubDeploy's prefix in appsettings.json, and tags it with that instance's application client id and Eve Users group id, which GitHub's run reads in place of the directory it may not read.", "alsoRequires": ["GitHub Deploy Application Registration", "GitHub Deploy Eve Users"]},
+    {"id": "role-assignment-github-deploy-resource-group", "title": "Role Assignment GitHub Deploy Resource Group", "parent": "github-deploy-resource-group", "resourceType": "Role Assignment (GitHub Deploy)", "description": "Grants the GitHub deploy identity the roles this manifest declares on Resource Group under this row's id, on the GitHub deploy's group alone, granting only what is missing, and confirms each one.", "roleAssignment": {"grantee": "github-deploy-identity", "resource": "Resource Group"}},
     {"id": "azure-event-hub", "title": "Azure Event Hub", "parent": "azure-permanent-resource-group", "resourceType": "Event Hubs Namespace", "description": "Creates the Event Hubs namespace, the records hub every channel sends transcript and log records to, Azure Data Explorer's dataexplorer consumer group, the lexicon-jobs hub the lexicon tools send their steps to and the benchmark-jobs hub the benchmark tools send theirs to, each resource from its own Bicep file, with key authentication disabled. Who may send and receive is granted by the Role Assignment rows."},
     {"id": "role-assignment-you-event-hub", "title": "Role Assignment You Event Hub", "parent": "azure-event-hub", "resourceType": "Role Assignment (You)", "description": "Grants you, the signed-in person, the roles this manifest declares on Event Hub under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Event Hub"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Event Hub"}},
     {"id": "microsoft-foundry", "title": "Microsoft Foundry", "parent": "azure-permanent-resource-group", "resourceType": "Foundry Account (Eve)", "description": "Creates or reuses the permanent Foundry account that hosts the project and the model deployments."},
@@ -506,6 +513,24 @@
         { "path": "location", "kind": "immutable", "expected": "{location}", "azureDefault": null, "reason": "an identity cannot change region in place, and it sits beside the resources it deploys" }
       ],
       "grants": []
+    },
+    {
+      "id": "github-deploy-resource-group",
+      "name": "{gitHubDeployGroup}",
+      "type": "Microsoft.Resources/resourceGroups",
+      "apiVersion": "2021-04-01",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "The group GitHub deploys its instance into, made empty by the desktop as the person, so the GitHub identity holds roles on this group and nowhere above it.",
+        "Scoped by the group's own id, as the permanent group's grant is, because ArmIdFor composes a provider path and a resource group's id has none."
+      ],
+      "settings": [],
+      "grants": [
+        { "principal": "github-deploy-identity", "principalForm": "object-id", "role": "Contributor", "scope": "/subscriptions/{subscriptionId}/resourceGroups/{gitHubDeployGroup}", "grantedBy": "role-assignment-github-deploy-resource-group", "reason": "GitHub's run creates and updates every resource of its instance in this group, and without this each create is refused 403" },
+        { "principal": "github-deploy-identity", "principalForm": "object-id", "role": "Role Based Access Control Administrator", "scope": "/subscriptions/{subscriptionId}/resourceGroups/{gitHubDeployGroup}", "grantedBy": "role-assignment-github-deploy-resource-group", "reason": "GitHub's run grants its instance's identities their roles on each other, which Contributor cannot write, and without this every Role Assignment row of that run fails; held on this group alone" },
+        { "principal": "github-deploy-identity", "principalForm": "object-id", "role": "Resource Policy Contributor", "scope": "/subscriptions/{subscriptionId}/resourceGroups/{gitHubDeployGroup}", "grantedBy": "role-assignment-github-deploy-resource-group", "reason": "the Key Vault row writes the group's policy exemption before it creates the vault, which Contributor cannot write, and without it the tenant's policy closes the vault the function app reads its key from" }
+      ]
     },
     {
       "id": "azure-data-explorer",
