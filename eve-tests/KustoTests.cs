@@ -524,6 +524,15 @@ public sealed class DataExplorerCopyTests
         Assert.Contains("ingestIfNotExists='[\"copied-from-maas\"]'", command, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ADeduplicatedTableStillReadsAsCopied()
+    {
+        // Rewritten without the tag, the next run would find no copied extent and append the source a second time.
+        string command = maas.Deploy.DataExplorerCopy.DeduplicateCommand("Heuristics", maas.Deploy.DataExplorerCopy.Tag("maas"));
+
+        Assert.StartsWith(".set-or-replace ['Heuristics'] with (tags='[\"ingest-by:copied-from-maas\"]')", command, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(null, null)]                                                         // a table with no policy is left alone
     [InlineData("[]", null)]                                                         // an empty policy array is left alone
