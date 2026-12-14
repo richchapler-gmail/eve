@@ -179,6 +179,13 @@ public sealed class DeployAnthropicKey : IDeployStep
 
             using var response = await http.GetAsync(SecretUri(context), cancellationToken);
 
+            if (response.StatusCode == HttpStatusCode.NotFound && context.CopyFrom is { KeyVault: { } fromVault } from
+                && await KeyVaultSecretCopy.CopyAsync(_credentialFactory(context.TenantId), fromVault, SecretNameFor(from.Prefix), context.KeyVaultName, SecretName, cancellationToken))
+            {
+                log.Detail($"Copied {SecretNameFor(from.Prefix)} from {fromVault} into {context.KeyVaultName} as {SecretName}.");
+                return await RunAsync(context with { CopyFrom = null }, log, cancellationToken);
+            }
+
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
                 // NOT a skip. A skip says the step decided not to act; this says the thing it needs

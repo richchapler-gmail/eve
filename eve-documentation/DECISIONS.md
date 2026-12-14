@@ -4631,6 +4631,7 @@ A new instance starts with the past of the one it replaces: eve-deploy's copy-da
 - **The receiving schema decides**: each table is projected onto the new instance's columns, cast to its types, an absent column empty and a retired one left behind, since the new schema is the one the code reads
 - **Safe to run again**: each append is tagged copied-from-<prefix> and refused when an extent with that tag exists, so a second run adds nothing; a later copy of rows written to the old instance after the first needs a tag of its own and a filter, which is the cutover's work
 - **What breaks if undone**: without the viewer grant the copy is refused 403; without the tag a rerun doubles every table; with policies left on, every routed table holds its rows twice
+- **Run by the person where GitHub cannot reach**: when the new instance has a new GitHub identity, which holds nothing on the old one, the desktop does it as the owner, who can read the old and write the new: appsettings.json's copyFrom names the old instance by its names as they are, the row Data Explorer Copy runs the same copy, and the Anthropic Key rows copy a missing key from its vault; the workflow stays for a cutover's later rows
 
 ## decision-azure-resources-are-named-prefix-and-microsofts-abbreviation
 

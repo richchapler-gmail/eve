@@ -90,6 +90,7 @@ public static class DeployContextBuilder
             GitHubDeployPrefix = GitHubDeployText(declared, "permanentPrefix") ?? "eve",
             GitHubDeployStorageAccountName = GitHubDeployText(declared, "storageAccountName"),
             GitHubDeployDeclaredResourceGroupName = GitHubDeployText(declared, "resourceGroup"),
+            CopyFrom = CopyFromSettings(declared),
 
             ModelRates = configure.ModelRatesFor(catalog.Models),
 
@@ -100,6 +101,12 @@ public static class DeployContextBuilder
     // One value of appsettings.json's gitHubDeploy, the instance GitHub deploys; null when the file names none.
     public static string? GitHubDeployText(System.Text.Json.Nodes.JsonObject declared, string key)
         => declared["gitHubDeploy"] is System.Text.Json.Nodes.JsonObject target ? DeclaredSettings.Text(target, key) : null;
+
+    // appsettings.json's copyFrom, the instance this one replaces; null when it names no prefix.
+    public static CopySource? CopyFromSettings(System.Text.Json.Nodes.JsonObject declared)
+        => declared["copyFrom"] is System.Text.Json.Nodes.JsonObject from && DeclaredSettings.Text(from, "permanentPrefix") is { } prefix
+            ? new CopySource(prefix, DeclaredSettings.Text(from, "keyVault"), DeclaredSettings.Text(from, "dataExplorerUri"), DeclaredSettings.Text(from, "database"))
+            : null;
 
     private static string Or(string? declared, string fallback)
         => string.IsNullOrWhiteSpace(declared) ? fallback : declared.Trim();

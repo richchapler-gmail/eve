@@ -16,6 +16,8 @@ public static class DeployStepManifest
         // A child of the database with no setting of its own: its check is its tag, the script's hash.
         DeployDataExplorerSchema.StepId,
         DeployModelRates.StepId,
+        // Rows copied from another instance, whose tables and their policies the schema declares.
+        DeployDataExplorerCopy.StepId,
         // Built on this machine, not deployed to Azure, so there is no Azure setting to declare.
         DeployDesktopPackage.StepId,
         // Copies the desktop vault's secrets, whose settings the vault's own rows declare.
