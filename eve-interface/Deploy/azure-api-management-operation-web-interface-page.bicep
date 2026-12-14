@@ -16,12 +16,10 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource operationPolicy 'Microsoft.ApiManagement/service/apis/operations/policies@2024-05-01' = {
-  name: '${serviceName}/${webInterfaceApiName}/${namePrefix}-web-interface-page/policy'
+  parent: operation
+  name: 'policy'
   properties: {
     format: 'rawxml'
     value: webInterfacePagePolicy
   }
-  dependsOn: [
-    operation
-  ]
 }

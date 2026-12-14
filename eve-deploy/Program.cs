@@ -9,6 +9,8 @@ if (args is ["all", string runFolder])
     return await DeployAll.RunAsync(runFolder == "none" ? null : runFolder);
 if (args is ["names"])
     return await DeployAll.CheckNamesAsync();
+if (args is ["health"])
+    return await DeployAll.CheckHealthAsync();
 
 return args switch
 {
@@ -68,5 +70,6 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy web-interface <folder>");
     Console.Error.WriteLine("eve-deploy all <folder or none>");
     Console.Error.WriteLine("eve-deploy names");
+    Console.Error.WriteLine("eve-deploy health");
     return 2;
 }
