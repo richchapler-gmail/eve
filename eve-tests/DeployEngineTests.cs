@@ -1294,6 +1294,14 @@ public sealed class DesktopUpdateTests
     public void TheBarSaysTheFirstThingLeft(string? offered, string testSource, string tested, bool passed, string deploySource, string deployed, PendingKind kind, string equivalenceClass)
         => Assert.True(PendingWork.Decide(offered, "202612041700", "1.2026.1204.1635", testSource, tested, passed, deploySource, deployed).Kind == kind, equivalenceClass);
 
+    // A deploy that already ran on this build and did not finish waits on a press, so a failing row is not deployed again every minute and a half.
+    [Theory]
+    [InlineData(null, true, "a deploy not yet tried on this build counts down")]
+    [InlineData("old", true, "a deploy tried on an earlier build counts down")]
+    [InlineData("pub", false, "a deploy that ran on this build and failed waits on a press")]
+    public void AFailedDeployWaitsOnAPress(string? attempted, bool counts, string equivalenceClass)
+        => Assert.True(PendingWork.Decide(null, "main", "1.2026.1204.1635", "src", "src", true, "pub", "old", attempted).Counts == counts, equivalenceClass);
+
     // A waiting build says when it installs, minutes with no leading zero, and that it waits when a run is in progress.
     [Theory]
     [InlineData(161, false, "Build 1.2026.1206.1731: updating in 2:41")] // counting down

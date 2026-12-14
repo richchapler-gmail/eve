@@ -822,7 +822,7 @@ public sealed partial class MainWindow
             if (_runtimeReconnectPending)
             {
                 ReconnectRuntime();
-                AppendDeployLine($"Reconnected to deployment {DeployTimestamp}; untouched values retain their previous configuration.", DeployLineLevel.Step);
+                AppendDeployLine($"Deploy {DeployTimestamp}: {(completionStatus is { Length: > 0 } ? completionStatus : "ended")}", DeployLineLevel.Step);
             }
             SetDeployStatus(completionStatus);
         }
@@ -855,6 +855,9 @@ public sealed partial class MainWindow
 
     // The fingerprint of what Deploy All publishes as of the last run that deployed every row whole.
     private const string DeployedSourceSetting = "Deploy.DeployedSource";
+
+    // The source a whole deploy last ran on, finished or not, so a run that failed waits on a press rather than repeating on the timer.
+    private const string AttemptedSourceSetting = "Deploy.AttemptedSource";
 
     // A build that passed its tests deploys itself when what Deploy All publishes changed, every row, watched on Log; one that cannot start says why.
     private async Task DeployIfChangedAsync()
@@ -936,6 +939,8 @@ public sealed partial class MainWindow
             try
             {
                 CompleteDeploy(outcome, timestamp, cancellation.IsCancellationRequested);
+                if (source is not null)
+                    LocalSetting.Write(AttemptedSourceSetting, source);
                 if (source is not null && outcome.IsComplete && !cancellation.IsCancellationRequested)
                 {
                     LocalSetting.Write(DeployedSourceSetting, source);
