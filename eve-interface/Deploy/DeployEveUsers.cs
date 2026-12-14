@@ -30,7 +30,8 @@ public sealed class DeployEveUsers : IDeployStep
 
     public string? ExpectedName(DeployContext context) => Name(context);
 
-    public static string Name(DeployContext context) => $"{context.PermanentPrefix}users";
+    // Named for the instance's group, as the registration is.
+    public static string Name(DeployContext context) => $"{context.PermanentResourceGroupName}users";
 
     // One person in the tenant, as Graph lists a group's members or finds a user.
     public sealed record Person(string Id, string? Mail, string? UserPrincipalName, IReadOnlyList<string> OtherMails)

@@ -17,8 +17,15 @@ public static class DeployStepManifest
         DeployDataExplorerSchema.StepId,
         DeployModelRates.StepId,
         // Built on this machine, not deployed to Azure, so there is no Azure setting to declare.
-        DeployDesktopPackage.StepId
+        DeployDesktopPackage.StepId,
+        // Copies the desktop vault's secrets, whose settings the vault's own rows declare.
+        DeployGitHubDeployAnthropicKeys.StepId,
+        // The desktop's own rows' work for the instance GitHub deploys, declared under that work's id.
+        "github-deploy-application-registration",
+        "github-deploy-eve-users"
     };
+
+    private const string GitHubDeployRoleAssignmentStepPrefix = "github-deploy-role-assignment-";
 
     private const string FoundryModelStepPrefix = "microsoft-foundry-model-";
 
@@ -39,6 +46,7 @@ public static class DeployStepManifest
            stepId.StartsWith(FoundryModelStepPrefix, StringComparison.Ordinal) ||
            // A role assignment row's grants are declared on the resources they are made on, under its own id as grantedBy.
            stepId.StartsWith(RoleAssignmentStepPrefix, StringComparison.Ordinal) ||
+           stepId.StartsWith(GitHubDeployRoleAssignmentStepPrefix, StringComparison.Ordinal) ||
            // A table or function row is declared by its own commands, which its check reads back.
            stepId.StartsWith(DeployDataExplorerTable.StepIdPrefix, StringComparison.Ordinal) ||
            stepId.StartsWith(DeployDataExplorerFunction.StepIdPrefix, StringComparison.Ordinal);

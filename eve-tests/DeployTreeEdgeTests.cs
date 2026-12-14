@@ -223,9 +223,11 @@ public sealed class DeployTreeEdgeTests
     {
         var roles = DeployManifest.Steps().Where(step => step.RoleAssignment is not null).ToArray();
 
+        // A row for the instance GitHub deploys is the desktop's row of the same work, named for that instance.
         Assert.NotEmpty(roles);
         Assert.All(roles, step => Assert.Equal(
             step.Id,
+            (step.Instance is null ? "" : "github-deploy-") +
             new DeployRoleAssignment(_ => null!, RoleAssignmentGrantee.ForKey(step.RoleAssignment!.Grantee, () => null), step.RoleAssignment.Resource).Id));
     }
 

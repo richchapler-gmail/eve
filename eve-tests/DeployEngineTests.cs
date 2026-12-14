@@ -1379,6 +1379,11 @@ public sealed class DeployNamingAndCascadeTests
         Assert.Equal(("eve", "eve", "evevault", "evefunctionapp", "eveappregistration", "evestorage"),
             (instance.PermanentPrefix, instance.PermanentResourceGroupName, instance.KeyVaultName, instance.CallHandlerName, instance.ApplicationRegistrationName, instance.CallHandlerStorageName));
         Assert.Equal("maas", desktop.PermanentResourceGroupName);
+
+        // A declared group keeps its name, and so do the directory's, while the names Azure holds globally take another prefix, as when the prefix's names belong to a stranger.
+        var renamed = (desktop with { GitHubDeployPrefix = "evememory", GitHubDeployDeclaredResourceGroupName = "eve" }).ForGitHubDeploy();
+        Assert.Equal(("eve", "evememoryvault", "evememoryfunctionapp", "eveappregistration", "eveusers"),
+            (renamed.PermanentResourceGroupName, renamed.KeyVaultName, renamed.CallHandlerName, renamed.ApplicationRegistrationName, DeployEveUsers.Name(renamed)));
     }
 
     // A row for the instance GitHub deploys answers under its own id and hands its work that instance's context, probe and run alike.

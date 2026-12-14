@@ -9,6 +9,21 @@ public sealed class AnthropicKeyTests
 {
     private static DeployContext Context() => DeployContexts.Create();
 
+    // The instance GitHub deploys gets the desktop's keys under its own names, and a key the desktop lacks is not asked of it.
+    [Theory]
+    [InlineData(null, null, true)] // the desktop holds none, so there is nothing to copy
+    [InlineData("k", null, false)] // the instance holds none yet
+    [InlineData("k", "k", true)] // copied
+    [InlineData("k2", "k", false)] // the desktop's key was replaced since
+    public void TheGitHubDeployInstanceHoldsTheDesktopsKeys(string? source, string? target, bool matches)
+    {
+        static System.Text.Json.Nodes.JsonObject? Secret(string? value) => value is null ? null : new() { ["value"] = value };
+
+        Assert.Equal(matches, DeployGitHubDeployAnthropicKeys.Matches(Secret(source), Secret(target)));
+        var first = DeployGitHubDeployAnthropicKeys.Keys(Context() with { PermanentPrefix = "maas", GitHubDeployPrefix = "eve" })[0];
+        Assert.Equal(("maas-anthropic-key", "eve-anthropic-key"), (first.From, first.To));
+    }
+
     // An ARM secret body in the shape the control plane sends; it has no value field and no route would add one.
     private static string ArmBody(bool? enabled = true, long? exp = null)
     {
