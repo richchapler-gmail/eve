@@ -102,7 +102,7 @@ public static class DataExplorerCopy
                 try
                 {
                     var outcome = await CopyTableAsync(target, sourceUri, sourceDatabase, table, tag, say, cancellationToken);
-                    if (await HoldsRowsOfItsOwnAsync(target, table, tag, cancellationToken))
+                    if (outcome.State is "Copied" or "Already copied" && await HoldsRepeatsAsync(target, Source(sourceUri, sourceDatabase, table), table, cancellationToken))
                         outcome = outcome with { After = await DeduplicateAsync(target, table, tag, say, cancellationToken) };
                     outcomes.Add(outcome);
                 }
@@ -165,13 +165,15 @@ public static class DataExplorerCopy
         }
     }
 
-    // Whether the table has extents both from the copy and from elsewhere, the one case two instances' rows can repeat each other.
-    private static async Task<bool> HoldsRowsOfItsOwnAsync(DataExplorerClient target, string table, string tag, CancellationToken cancellationToken)
+    // Whether the table holds more rows than the source gave it and some of them repeat, the mark of rows both instances held; asked of the rows
+    // and not of the extents, since Data Explorer merges a copied extent with its neighbours and the tag then covers both.
+    private static async Task<bool> HoldsRepeatsAsync(DataExplorerClient target, string source, string table, CancellationToken cancellationToken)
     {
-        var extents = KustoTable.Read(await target.ShowAsync($".show table {Name(table)} extents | project Tags", cancellationToken))
-            .Select(row => row.Text("Tags") ?? string.Empty).ToArray();
-        return extents.Any(tags => tags.Contains($"ingest-by:{tag}", StringComparison.Ordinal))
-            && extents.Any(tags => !tags.Contains($"ingest-by:{tag}", StringComparison.Ordinal));
+        long rows = await CountAsync(target, Name(table), cancellationToken);
+        if (rows <= await CountAsync(target, source, cancellationToken))
+            return false;
+        long distinct = await CountAsync(target, $"{Name(table)} | summarize by CopyRowKey = hash_sha256(tostring(pack_all()))", cancellationToken);
+        return distinct < rows;
     }
 
     private static async Task<long> DeduplicateAsync(DataExplorerClient target, string table, string tag, Action<string> say, CancellationToken cancellationToken)
