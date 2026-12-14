@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-14 · Build 1.2026.1214.1732 · The bar offers a press only when the owner is needed, and says how long an update has run
+
+The owner asked whether he should still press Update, since builds arrive on their own: "it should be greyed out so i don't get in your way... the only time an Update button should show is when you are blocked and need me to actually press it... otherwise, tell me what you are doing on the back end with a timer". While a newer build or a deploy counts down to running on its own, the bar is now blue with no button and says when it starts. While the update runs it reads UPDATING, the build and elapsed time. The yellow bar with a button is left for what waits on him: tests not yet passed on this build, a deploy whose rows failed, or a build he put off by closing the bar. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code up about 20 lines; tests unchanged.
+
 ### 2026-12-14 · Build 1.2026.1214.1720 · The single hand is back, and small icons are the e
 
 This follows 1.2026.1214.1433, which put the two-hand circle everywhere, and 1.2026.1214.1659, which made the taskbar icon white. The owner: "the circle hands are just too much", "the single hand was better, just not for the toolbar icon", and for the little icon "just do the first e in the font we use in the interface". The single drawing hand that was eve's mark before 1433 is back in the web side bar and on the package's tiles, splash screen and store logo. Every small icon is now the e of eve in Segoe Script, drawn on the owner's machine so it is the font the header uses, and filling its square: the window and taskbar icon at every size of eve.ico and the taskbar's unplated icon in white, and the browser tab in eve blue. Tests unchanged.
