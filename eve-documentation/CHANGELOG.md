@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-14 · Build 1.2026.1214.1659 · The taskbar and window icon is white
+
+A follow-up to 1.2026.1214.1433, which set the window and taskbar icon in eve blue, a color that is hard to see on a dark taskbar. That icon, every size of eve.ico and the taskbar's unplated icon, is now white, like the tiles; the browser tab and the store logo stay blue, since they sit on light backgrounds. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; tests unchanged.
+
 ### 2026-12-14 · Build 1.2026.1214.1446 · GitHub deploys eve nightly as well as on merge
 
 deploy-eve now runs at 3:17 Central every night, beside every merge to main and a press of Run workflow, so a setting changed by hand in Azure goes back to what the manifest says without waiting for the next merge. It signs in the same way, since a scheduled run on main carries the same subject as a push. Tests unchanged.
