@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.2129 · The copy into eve keeps one of each row both instances held
+
+A follow-up to 1.2026.1213.2030, whose copy filled eve with all 35 of maas's non-empty tables but left the tables eve's deploy had already seeded holding those rows twice: Heuristics, HeuristicEntries, Instructions, Rates and ContestedQuestions. A table that holds both copied extents and extents of its own, and feeds no update policy, is now rewritten with one of each identical row, under the copy's tag, so a later run still reads it as copied. Tests up 1.
+Substrate: Azure unchanged; Data Explorer, five seeded tables back to one row each when the copy runs again; code up about 25 lines; tests up 1.
+
 ### 2026-12-13 · Build 1.2026.1213.2116 · The overnight move to eve, where it stands
 
 The last round of the night's move to eve, a report and BACKLOG's next steps; no code changes. After 1.2026.1213.2049 the deploy-eve run made all 90 rows of eve with every probe Exists and its health check answered: the MCP server's sign-in discovery and the web page 200, the function app 401 to a caller with no token, Data Explorer 39 of 39 tables. The Bicep role assignment path has not yet made a grant that was missing, since every grant on maas and eve already held; the first missing grant will be its first live test. A correction to 1.2026.1213.2048's entry: with 1.2026.1213.2030's six cases beside it, the suite went from 3,171 to 3,182, which CI ran and passed. BACKLOG's eve item becomes the cutover: connect Claude to eve, copy maas's tables in, move the GitHub identity out of maas, point the desktop at eve, then retire the legacy pieces on the owner's word. Tests unchanged at 3,182.

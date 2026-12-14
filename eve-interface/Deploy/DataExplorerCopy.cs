@@ -65,6 +65,12 @@ public static class DataExplorerCopy
         return anyOn ? policies.ToJsonString() : null;
     }
 
+    // A table that held rows of its own before the copy, a deploy's seed rows above all, keeps one of each row the two instances both held;
+    // rewritten under the copy's tag, so a later run sees it copied and leaves it.
+    public static string DeduplicateCommand(string table, string tag)
+        => $".set-or-replace {Name(table)} with (tags='[\"ingest-by:{tag}\"]') <| {Name(table)} | extend CopyRowKey = hash_sha256(tostring(pack_all())) "
+            + "| summarize take_any(*) by CopyRowKey | project-away CopyRowKey";
+
     public static string AlterPolicy(string table, string policy) => $".alter table {Name(table)} policy update ```{policy}```";
 
     // The copy, table by table, with every update policy off for its length and put back as it was whatever happens.
@@ -95,7 +101,10 @@ public static class DataExplorerCopy
             {
                 try
                 {
-                    outcomes.Add(await CopyTableAsync(target, sourceUri, sourceDatabase, table, tag, say, cancellationToken));
+                    var outcome = await CopyTableAsync(target, sourceUri, sourceDatabase, table, tag, say, cancellationToken);
+                    if (!restore.ContainsKey(table) && await HoldsRowsOfItsOwnAsync(target, table, tag, cancellationToken))
+                        outcome = outcome with { After = await DeduplicateAsync(target, table, tag, say, cancellationToken) };
+                    outcomes.Add(outcome);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -154,6 +163,24 @@ public static class DataExplorerCopy
             say($"{table}: {before:N0} rows before, {after:N0} after");
             return new Outcome(table, after > before ? "Copied" : "Already copied", before, after);
         }
+    }
+
+    // Whether the table has extents both from the copy and from elsewhere, the one case two instances' rows can repeat each other.
+    private static async Task<bool> HoldsRowsOfItsOwnAsync(DataExplorerClient target, string table, string tag, CancellationToken cancellationToken)
+    {
+        var extents = KustoTable.Read(await target.ShowAsync($".show table {Name(table)} extents | project Tags", cancellationToken))
+            .Select(row => row.Text("Tags") ?? string.Empty).ToArray();
+        return extents.Any(tags => tags.Contains($"ingest-by:{tag}", StringComparison.Ordinal))
+            && extents.Any(tags => !tags.Contains($"ingest-by:{tag}", StringComparison.Ordinal));
+    }
+
+    private static async Task<long> DeduplicateAsync(DataExplorerClient target, string table, string tag, Action<string> say, CancellationToken cancellationToken)
+    {
+        long before = await CountAsync(target, Name(table), cancellationToken);
+        await target.ShowAsync(DeduplicateCommand(table, tag), cancellationToken);
+        long after = await CountAsync(target, Name(table), cancellationToken);
+        say($"{table}: {before - after:N0} repeated rows removed, {after:N0} kept");
+        return after;
     }
 
     private static async Task<IReadOnlyList<Column>> SchemaAsync(DataExplorerClient client, string table, CancellationToken cancellationToken)
