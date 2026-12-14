@@ -25,11 +25,16 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
     public const string PublisherNameTag = "maas-publisher-name";
     public const string PublisherEmailTag = "maas-publisher-email";
 
-    private readonly Func<string, TokenCredential> _credentialFactory;
+    // The person who made the group, so the instance's gateway lists them, not GitHub's identity, as its first administrator.
+    public const string AdministratorTag = "maas-administrator-object-id";
 
-    public DeployGitHubDeployResourceGroup(Func<string, TokenCredential> credentialFactory)
+    private readonly Func<string, TokenCredential> _credentialFactory;
+    private readonly Func<string?> _signedInObjectId;
+
+    public DeployGitHubDeployResourceGroup(Func<string, TokenCredential> credentialFactory, Func<string?> signedInObjectId)
     {
         _credentialFactory = credentialFactory;
+        _signedInObjectId = signedInObjectId;
     }
 
     public string Id => StepId;
@@ -37,7 +42,7 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
     public string? ExpectedName(DeployContext context) => context.GitHubDeployResourceGroupName;
 
     // The tags, from the directory as the person sees it and the publisher declared here; null for what is not known yet.
-    private static async Task<IReadOnlyDictionary<string, string?>> WantedTagsAsync(TokenCredential credential, DeployContext context, CancellationToken cancellationToken)
+    private async Task<IReadOnlyDictionary<string, string?>> WantedTagsAsync(TokenCredential credential, DeployContext context, CancellationToken cancellationToken)
     {
         var instance = context.ForGitHubDeploy();
         return new Dictionary<string, string?>
@@ -45,7 +50,8 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
             [ApplicationClientIdTag] = await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, instance.ApplicationRegistrationName, cancellationToken),
             [EveUsersGroupIdTag] = await DeployEveUsers.ResolveGroupIdAsync(credential, instance, cancellationToken),
             [PublisherNameTag] = context.PublisherName,
-            [PublisherEmailTag] = context.PublisherEmail
+            [PublisherEmailTag] = context.PublisherEmail,
+            [AdministratorTag] = _signedInObjectId()
         };
     }
 

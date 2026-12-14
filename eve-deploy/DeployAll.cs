@@ -27,7 +27,7 @@ public static class DeployAll
         var credential = Credential(tenant);
 
         string objectId = await SignedInObjectIdAsync(credential);
-        var context = await ContextAsync(credential, tenant, subscription);
+        var (context, administrator) = await ContextAsync(credential, tenant, subscription);
         var only = (Environment.GetEnvironmentVariable("EVE_DEPLOY_ONLY") ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
 
@@ -37,7 +37,8 @@ public static class DeployAll
         var services = new DeployStepServices(_ => credential, () => objectId, () => context, () => FoundryModels())
         {
             DeclaredStorageAccountName = () => context.DeclaredStorageAccountName,
-            SignedInApplicationId = () => clientId
+            SignedInApplicationId = () => clientId,
+            Administrator = () => administrator
         };
         var catalog = DeployStepCatalog.Build(services);
         var steps = DeployStepCatalog.Steps(catalog);
@@ -131,7 +132,7 @@ public static class DeployAll
     public static async Task<int> CheckNamesAsync()
     {
         var credential = Credential(Required("AZURE_TENANT_ID"));
-        var context = await ContextAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
+        var (context, _) = await ContextAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
         var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
@@ -174,7 +175,7 @@ public static class DeployAll
     private static readonly HttpClient GitHubTokens = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     // The instance's context: its prefix and storage from the workflow or appsettings.json's gitHubDeploy, and the directory ids from its group's tags.
-    private static async Task<DeployContext> ContextAsync(TokenCredential credential, string tenant, string subscription)
+    private static async Task<(DeployContext Context, string? Administrator)> ContextAsync(TokenCredential credential, string tenant, string subscription)
     {
         var naming = DeployNaming.ReadFromAppSettings(out _);
         var desktop = DeployContextBuilder.Compose(tenant, subscription, GenerateTimestamp.Generate(), naming, signedInUser: null,
@@ -203,13 +204,13 @@ public static class DeployAll
         if (Tag(DeployGitHubDeployResourceGroup.PublisherEmailTag) is { } email)
             Console.WriteLine($"::add-mask::{email}");
 
-        return context with
+        return (context with
         {
             ApplicationClientId = Tag(DeployGitHubDeployResourceGroup.ApplicationClientIdTag),
             EveUsersGroupId = Tag(DeployGitHubDeployResourceGroup.EveUsersGroupIdTag),
             PublisherName = Tag(DeployGitHubDeployResourceGroup.PublisherNameTag) ?? context.PublisherName,
             PublisherEmail = Tag(DeployGitHubDeployResourceGroup.PublisherEmailTag) ?? context.PublisherEmail
-        };
+        }, Tag(DeployGitHubDeployResourceGroup.AdministratorTag));
     }
 
     // The object id of whoever the workflow signed in as, read from the token's oid claim, since a service principal has no Graph read of itself.
