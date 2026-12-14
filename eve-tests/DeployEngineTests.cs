@@ -1365,7 +1365,7 @@ public sealed class DeployNamingAndCascadeTests
         var renamed = DeployContexts.Create() with { PermanentPrefix = "atlas" };
 
         Assert.Equal("atlas", renamed.PermanentResourceGroupName);
-        Assert.Equal("atlasfunctionapp", renamed.CallHandlerName);
+        Assert.Equal("atlasfunc", renamed.CallHandlerName);
     }
 
     // The instance GitHub deploys composes every name from its own prefix and storage, so a row run for it can touch nothing of the desktop's.
@@ -1438,7 +1438,7 @@ public sealed class DeployNamingAndCascadeTests
         var shortPrefix = DeployContexts.Create() with { PermanentPrefix = "e" };
 
         Assert.Equal("e", shortPrefix.PermanentResourceGroupName);
-        Assert.Equal("edatafactory", shortPrefix.DataFactoryName);
+        Assert.Equal("eadf", shortPrefix.DataFactoryName);
     }
 }
 

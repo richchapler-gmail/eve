@@ -472,7 +472,7 @@ public class DeploySurfaceTests
         }
 
         var renamed = context with { PermanentPrefix = "atlas" };
-        Assert.Equal("atlasfunctionapp", renamed.CallHandlerName);
+        Assert.Equal("atlasfunc", renamed.CallHandlerName);
         Assert.Equal("atlasappserviceplan", renamed.CallHandlerPlanName);
     }
 

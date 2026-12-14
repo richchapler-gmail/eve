@@ -353,7 +353,7 @@ public sealed class GenerateClientTests
     // A recorded host wins over the composed one, the name alone composes App Service's default host, and neither is no host at all.
     [Theory]
     [InlineData("evefunc-a1b2.westus3-01.azurewebsites.net", "evefunc", "evefunc-a1b2.westus3-01.azurewebsites.net")] // the site reported its own host
-    [InlineData(null, "EveFunctionApp", "evefunc.azurewebsites.net")] // only the name was recorded, composed in lower case
+    [InlineData(null, "EveFunc", "evefunc.azurewebsites.net")] // only the name was recorded, composed in lower case
     [InlineData("   ", "evefunc", "evefunc.azurewebsites.net")] // a blank recorded host is no host
     [InlineData(null, null, null)] // nothing recorded, so nothing to call
     public void TheRecordedHostWinsAndTheNameIsTheFallback(string? recordedHost, string? functionAppName, string? expected)
