@@ -121,6 +121,9 @@ public sealed partial class MainWindow
             _autoUpdateTimer.Interval = TimeSpan.FromSeconds(1);
             _autoUpdateTimer.Tick += AutoUpdateTick;
         }
+        // Nothing waits on the owner while the bar counts down, so it is blue and offers nothing to press; closing it still puts the build off.
+        SetPendingBarInProgress(true);
+        PendingWorkButton.Visibility = PendingWorkNowButton.Visibility = Visibility.Collapsed;
         _autoUpdateTimer.Start();
         AutoUpdateTick(null, null);
     }
@@ -369,12 +372,29 @@ public sealed partial class MainWindow
         }
     }
 
-    // While the update itself runs the bar turns blue, says UPDATING and the build, and offers nothing to press.
+    private DateTimeOffset? _updatingSince;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _updatingTimer;
+
+    // While the update itself runs the bar turns blue, says UPDATING, the build and how long it has run, and offers nothing to press.
     private void ShowUpdatingBar(string? build)
     {
         var work = PendingWork.Updating(build);
+        _updatingSince ??= DateTimeOffset.Now;
+        if (_updatingTimer is null)
+        {
+            _updatingTimer = DispatcherQueue.CreateTimer();
+            _updatingTimer.Interval = TimeSpan.FromSeconds(1);
+            _updatingTimer.Tick += (_, _) =>
+            {
+                if (Volatile.Read(ref _updating) != 0) { ShowUpdatingBar(_lastOffer?.Build); return; }
+                _updatingTimer?.Stop();
+                _updatingSince = null;
+            };
+        }
+        _updatingTimer.Start();
+        TimeSpan elapsed = DateTimeOffset.Now - _updatingSince.Value;
         PendingWorkTitle.Text = work.Title;
-        PendingWorkMessage.Text = work.Message;
+        PendingWorkMessage.Text = $"{work.Message}: elapsed {(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}s";
         ToolTipService.SetToolTip(PendingWorkMessage, null);
         PendingWorkButton.Visibility = PendingWorkNowButton.Visibility = Visibility.Collapsed;
         SetPendingBarInProgress(true);
