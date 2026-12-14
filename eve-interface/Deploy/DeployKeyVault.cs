@@ -225,8 +225,8 @@ public sealed class DeployKeyVault : IDeployStep
         // One template for both paths, because a vault PUT is a full replace and two bodies could disagree about what a correct vault is.
         try
         {
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(VaultTemplate), TemplateParameters(context, settings));
-            await ArmTemplateDeployment.DeployAsync(http, context, $"{context.KeyVaultName}-vault", body, TimeSpan.FromMinutes(10), log, cancellationToken);
+            var deployment = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(VaultTemplate), TemplateParameters(context, settings));
+            await ArmTemplateDeployment.DeployAsync(http, context, $"{context.KeyVaultName}-vault", deployment, TimeSpan.FromMinutes(10), log, cancellationToken);
         }
         catch (Exception ex) when (ex is InvalidOperationException or TimeoutException)
         {
