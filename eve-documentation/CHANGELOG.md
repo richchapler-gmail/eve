@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-14 · Build 1.2026.1214.704 · The copy into eve, made repeatable: every table checked, the run told
+
+A follow-up to 1.2026.1213.2030's copy, used twice in a day and needed again for the move to everg. Each table is now checked against what the source gave it, and one left short fails the run; the run's table of tables, source, before and after, goes to the workflow's summary page and its lines to the receiving instance's Logs; the workflow takes the instance to copy into, and eve-deploy's README gives the move to a new instance in five steps. BACKLOG gains backup and restore, of which this is v0. Tests up 6.
+Substrate: Azure unchanged; Data Explorer unchanged until the copy runs; code up about 40 lines; tests up 6.
+
 ### 2026-12-14 · Build 1.2026.1214.637 · Eve Gateway is renamed eve-service, registered as Eve
 
 A follow-up to 1.2026.1214.443's skeleton. Gateway already means API Management in Eve, the front door every chat signs in through, so the device's service takes the owner's name for it: the project is eve-service and the Windows service registers as Eve, on whatever device it lives on. GatewayJob becomes ServiceJob, the tests, BACKLOG item and diagram box follow. Tests unchanged at 2 in the area.

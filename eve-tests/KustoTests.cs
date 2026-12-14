@@ -533,6 +533,16 @@ public sealed class DataExplorerCopyTests
         Assert.StartsWith(".set-or-replace ['Heuristics'] with (tags='[\"ingest-by:copied-from-maas\"]')", command, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Copied", false, 0, 100, 100, "Copied")]          // a whole copy that took every row
+    [InlineData("Copied", false, 0, 90, 100, "Short")]            // a whole copy that came up short
+    [InlineData("Already copied", false, 100, 100, 100, "Already copied")] // a rerun over a whole copy
+    [InlineData("Copied", true, 50, 60, 10, "Copied")]            // a cutover that added every later row
+    [InlineData("Copied", true, 50, 55, 10, "Short")]             // a cutover that added too few
+    [InlineData("Failed", false, -1, -1, 0, "Failed")]            // a failure stays a failure
+    public void EveryTableIsCheckedAgainstWhatTheSourceGaveIt(string state, bool cutover, long before, long after, long source, string expected)
+        => Assert.Equal(expected, maas.Deploy.DataExplorerCopy.Verified(new("T", state, before, after, source), cutover).State);
+
     [Fact]
     public void ACutoverCopyTakesOnlyLaterRowsUnderATagOfItsOwn()
     {
