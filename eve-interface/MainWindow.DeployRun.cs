@@ -873,6 +873,15 @@ public sealed partial class MainWindow
             return;
         }
 
+        // GitHub deploys main on every merge, so a desktop deploying the same instance at the same minute races it, and Azure refuses one of the two.
+        var instance = BuildDeployContext();
+        if (string.Equals(instance.PermanentPrefix, instance.GitHubDeployPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            LocalSetting.Write(DeployedSourceSetting, source ?? string.Empty);
+            _log.Info($"Deploy: GitHub deploys {instance.PermanentPrefix} on merge, so this desktop leaves it; press Deploy for the rows only you can run.", LogTypes.Deploy);
+            return;
+        }
+
         ShowLogsOf(LogTypes.Deploy);
         LoadDeployAuthFields();
         RefreshDeploy();
@@ -943,7 +952,7 @@ public sealed partial class MainWindow
                     LocalSetting.Write(AttemptedSourceSetting, source);
                 if (source is not null && outcome.IsComplete && !cancellation.IsCancellationRequested)
                 {
-                    LocalSetting.Write(DeployedSourceSetting, source);
+                    LocalSetting.Write(DeployedSourceSetting, source ?? string.Empty);
                     _log.Info($"Deploy: Azure now runs source {source}.", LogTypes.Deploy);
                 }
             }
