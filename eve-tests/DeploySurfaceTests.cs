@@ -473,7 +473,7 @@ public class DeploySurfaceTests
 
         var renamed = context with { PermanentPrefix = "atlas" };
         Assert.Equal("atlasfunc", renamed.CallHandlerName);
-        Assert.Equal("atlasappserviceplan", renamed.CallHandlerPlanName);
+        Assert.Equal("atlasasp", renamed.CallHandlerPlanName);
     }
 
     // The storage account name is unique across Azure, so it is adopted, not composed: eve-documentation/DECISIONS.md#decision-the-storage-account-is-created-under-the-declared-name.
