@@ -229,6 +229,34 @@ public sealed class DeployTreeEdgeTests
             new DeployRoleAssignment(_ => null!, RoleAssignmentGrantee.ForKey(step.RoleAssignment!.Grantee, () => null), step.RoleAssignment.Resource).Id));
     }
 
+    // The desktop and eve-deploy share one order: a row starts only after what it depends on finishes, and one whose dependency failed is reported, not run.
+    [Fact]
+    public async Task TheSchedulerRunsARowAfterItsDependencyAndReportsOneItBlocks()
+    {
+        var dependencies = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            ["group"] = [],
+            ["vault"] = ["group"],
+            ["secret"] = ["vault"]
+        };
+        var events = new List<string>();
+        var failed = new HashSet<string>(StringComparer.Ordinal);
+
+        await DeployScheduler.RunAsync(
+            new[] { "secret", "vault", "group" },
+            dependencies,
+            parallelSteps: 3,
+            new DeployScheduler.Hooks<string, bool>(
+                id => id,
+                id => dependencies[id].FirstOrDefault(failed.Contains) is { } dependency ? $"{dependency} failed" : null,
+                id => { events.Add("run " + id); return Task.FromResult(id != "vault"); },
+                (id, reason) => events.Add($"{id}: {reason}"),
+                (id, succeeded) => { if (!succeeded) failed.Add(id); }),
+            default);
+
+        Assert.Equal(new[] { "run group", "run vault", "secret: Not attempted: vault failed" }, events.ToArray());
+    }
+
     private const string FactoryDataExplorer = "role-assignment-data-factory-data-explorer";
     private const string FactoryCallHandler = "role-assignment-data-factory-call-handler";
 

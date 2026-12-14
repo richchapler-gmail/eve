@@ -65,9 +65,10 @@ public sealed class RoleAssignmentGrantee
         => _read(credential, context, waitForDirectory, cancellationToken);
 
     // The grantee the manifest names by key; the person needs the reader for their object id.
-    public static RoleAssignmentGrantee ForKey(string key, Func<string?> signedInObjectId) => key switch
+    // A signed-in service principal, GitHub's identity on a headless run, names its application id, so its grants are made as one.
+    public static RoleAssignmentGrantee ForKey(string key, Func<string?> signedInObjectId, Func<string?>? signedInApplicationId = null) => key switch
     {
-        "signed-in-user" => SignedInUser(signedInObjectId),
+        "signed-in-user" => SignedInUser(signedInObjectId, signedInApplicationId),
         "call-handler-identity" => CallHandler,
         "data-factory-identity" => DataFactory,
         "data-explorer-identity" => DataExplorer,
@@ -76,14 +77,17 @@ public sealed class RoleAssignmentGrantee
         _ => throw new InvalidOperationException($"deploy-manifest.json names a role assignment grantee '{key}' that no code reads a principal for.")
     };
 
-    public static RoleAssignmentGrantee SignedInUser(Func<string?> objectIdReader)
+    public static RoleAssignmentGrantee SignedInUser(Func<string?> objectIdReader, Func<string?>? applicationIdReader = null)
         => new("signed-in-user", "You", (_, _, _, _) =>
         {
             string? objectId = objectIdReader();
+            string? applicationId = applicationIdReader?.Invoke();
 
             return Task.FromResult(string.IsNullOrWhiteSpace(objectId)
                 ? new RoleAssignmentGranteeRead(null, true, "no object id has been captured for the signed-in person; sign in, then check again")
-                : new RoleAssignmentGranteeRead(new RoleAssignmentPrincipal(objectId!, null, RoleAssignmentPrincipal.User), false, $"the signed-in person, object id {objectId}"));
+                : string.IsNullOrWhiteSpace(applicationId)
+                    ? new RoleAssignmentGranteeRead(new RoleAssignmentPrincipal(objectId!, null, RoleAssignmentPrincipal.User), false, $"the signed-in person, object id {objectId}")
+                    : new RoleAssignmentGranteeRead(new RoleAssignmentPrincipal(objectId!, applicationId, RoleAssignmentPrincipal.ServicePrincipal), false, $"the signed-in service principal, object id {objectId}"));
         });
 
     public static RoleAssignmentGrantee CallHandler { get; } = new("call-handler-identity", "Call Handler", async (credential, context, _, cancellationToken) =>

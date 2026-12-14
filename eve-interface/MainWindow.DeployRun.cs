@@ -464,88 +464,52 @@ public sealed partial class MainWindow
 
         // Rows start as soon as every row they depend on has finished, up to a few at once; the declared edges are the whole of the order.
         // eve-documentation/DECISIONS.md#decision-the-deploy-tree-is-the-execution-plan
-        var pending = selected.ToList();
-        var running = new Dictionary<Task<DeployStepRunOutcome>, DeployStepRow>();
-        int parallelSteps = ConfigureSettings.DeployParallelSteps;
-        var finishedRows = new List<DeployStepRow>();
-
-        foreach (DeployStepRow row in pending)
+        foreach (DeployStepRow row in selected)
             row.MarkPending(string.Empty);
 
-        while (pending.Count > 0 || running.Count > 0)
+        void NotAttempted(DeployStepRow row, string reason)
         {
-            if (cancellationToken.IsCancellationRequested && pending.Count > 0)
-            {
-                AppendDeployLine($"Deploy cancelled; {string.Join(", ", pending.Select(row => row.Title))} not attempted.", DeployLineLevel.Error);
-                foreach (DeployStepRow row in pending)
+            row.MarkNotAttempted(reason);
+            row.IsEnabled = false;
+            notAttempted.Add(new DeployStepOutcome(row.Step.Id, row.Title, row.Status));
+            _deployRunTally.Set(row.Step.Id, DeployRunRowPhase.NotAttempted);
+            AppendDeployLine($"{row.Title}: {row.Status}", DeployLineLevel.Error);
+            SaveDeployRowResult(row, "deploy", false);
+        }
+
+        var finishedRows = new List<DeployStepRow>();
+
+        await DeployScheduler.RunAsync(
+            selected,
+            dependencies,
+            ConfigureSettings.DeployParallelSteps,
+            new DeployScheduler.Hooks<DeployStepRow, DeployStepRunOutcome>(
+                row => row.Step.Id,
+                row => DeploySelection.BlockingReason(row.Step.Id, dependencies, selectedIds, succeededIds, failedIds, titles, PendingDeploySteps()),
+                row =>
                 {
-                    // Off Pending, so a cancelled run leaves no row claiming it is about to start.
-                    row.MarkNotAttempted("Action cancelled; not attempted.");
-                    notAttempted.Add(new DeployStepOutcome(row.Step.Id, row.Title, row.Status));
-                    _deployRunTally.Set(row.Step.Id, DeployRunRowPhase.NotAttempted);
-                    SaveDeployRowResult(row, "deploy", false);
-                }
-                pending.Clear();
-                ShowDeployProgress();
-            }
-
-            bool released;
-            do
+                    _deployRunTally.Set(row.Step.Id, DeployRunRowPhase.Running);
+                    return RunDeployStepAsync(row, context, cancellationToken);
+                },
+                NotAttempted,
+                RecordDeployStepOutcome)
             {
-                released = false;
-                var unfinishedIds = pending.Concat(running.Values).Select(row => row.Step.Id).ToHashSet(StringComparer.Ordinal);
-
-                foreach (DeployStepRow row in pending.ToArray())
+                Cancelled = rows =>
                 {
-                    if (running.Count >= parallelSteps)
-                        break;
-                    if (DeploySelection.WaitsOnUnfinished(row.Step.Id, dependencies, unfinishedIds))
-                        continue;
-
-                    pending.Remove(row);
-
-                    string? blocker = DeploySelection.BlockingReason(row.Step.Id, dependencies, selectedIds, succeededIds, failedIds, titles, PendingDeploySteps());
-                    if (blocker != null)
+                    AppendDeployLine($"Deploy cancelled; {string.Join(", ", rows.Select(row => row.Title))} not attempted.", DeployLineLevel.Error);
+                    foreach (DeployStepRow row in rows)
                     {
-                        unfinishedIds.Remove(row.Step.Id);
-                        released = true;
-                        row.MarkNotAttempted($"Not attempted: {blocker}");
-                        row.IsEnabled = false;
+                        // Off Pending, so a cancelled run leaves no row claiming it is about to start.
+                        row.MarkNotAttempted("Action cancelled; not attempted.");
                         notAttempted.Add(new DeployStepOutcome(row.Step.Id, row.Title, row.Status));
                         _deployRunTally.Set(row.Step.Id, DeployRunRowPhase.NotAttempted);
-                        AppendDeployLine($"{row.Title}: {row.Status}", DeployLineLevel.Error);
                         SaveDeployRowResult(row, "deploy", false);
-                        continue;
                     }
-
-                    _deployRunTally.Set(row.Step.Id, DeployRunRowPhase.Running);
-                    running[RunDeployStepAsync(row, context, cancellationToken)] = row;
-                }
-            }
-            while (released && pending.Count > 0);
-
-            ShowDeployProgress();
-
-            if (running.Count == 0)
-            {
-                // Only rows that wait on each other are left, which declared edges should never allow; they are reported rather than waited on forever.
-                foreach (DeployStepRow row in pending)
-                {
-                    row.MarkNotAttempted("Not attempted: its dependencies wait on each other");
-                    notAttempted.Add(new DeployStepOutcome(row.Step.Id, row.Title, row.Status));
-                    _deployRunTally.Set(row.Step.Id, DeployRunRowPhase.NotAttempted);
-                    AppendDeployLine($"{row.Title}: {row.Status}", DeployLineLevel.Error);
-                    SaveDeployRowResult(row, "deploy", false);
-                }
-                break;
-            }
-
-            _runningDeploySteps = running.Count;
-            var finished = await Task.WhenAny(running.Keys);
-            DeployStepRow finishedRow = running[finished];
-            running.Remove(finished);
-            RecordDeployStepOutcome(finishedRow, await finished);
-        }
+                },
+                Progress = ShowDeployProgress,
+                Running = count => _runningDeploySteps = count
+            },
+            cancellationToken);
 
         _runningDeploySteps = 0;
         UntickConfirmedRows();

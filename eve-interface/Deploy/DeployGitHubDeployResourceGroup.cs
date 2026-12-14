@@ -12,7 +12,8 @@ using Azure.ResourceManager.Resources;
 namespace maas.Deploy;
 
 // The empty resource group GitHub deploys its instance into, made by the person because the GitHub identity holds no role above it, and tagged with
-// the directory ids that instance reads, since the identity holds no directory permission either.
+// the directory ids that instance reads, since the identity holds no directory permission either, and the publisher API Management requires,
+// which lives in the untracked settings file GitHub never sees.
 // eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
 public sealed class DeployGitHubDeployResourceGroup : IDeployStep
 {
@@ -21,6 +22,8 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
     // The tags GitHub's run reads instead of asking the directory.
     public const string ApplicationClientIdTag = "maas-application-registration-client-id";
     public const string EveUsersGroupIdTag = "maas-eve-users-group-id";
+    public const string PublisherNameTag = "maas-publisher-name";
+    public const string PublisherEmailTag = "maas-publisher-email";
 
     private readonly Func<string, TokenCredential> _credentialFactory;
 
@@ -33,14 +36,16 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
 
     public string? ExpectedName(DeployContext context) => context.GitHubDeployResourceGroupName;
 
-    // The tags, from the directory as the person sees it; null for an id the directory does not hold yet.
-    private static async Task<IReadOnlyDictionary<string, string?>> DirectoryTagsAsync(TokenCredential credential, DeployContext context, CancellationToken cancellationToken)
+    // The tags, from the directory as the person sees it and the publisher declared here; null for what is not known yet.
+    private static async Task<IReadOnlyDictionary<string, string?>> WantedTagsAsync(TokenCredential credential, DeployContext context, CancellationToken cancellationToken)
     {
         var instance = context.ForGitHubDeploy();
         return new Dictionary<string, string?>
         {
             [ApplicationClientIdTag] = await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, instance.ApplicationRegistrationName, cancellationToken),
-            [EveUsersGroupIdTag] = await DeployEveUsers.ResolveGroupIdAsync(credential, instance, cancellationToken)
+            [EveUsersGroupIdTag] = await DeployEveUsers.ResolveGroupIdAsync(credential, instance, cancellationToken),
+            [PublisherNameTag] = context.PublisherName,
+            [PublisherEmailTag] = context.PublisherEmail
         };
     }
 
@@ -57,11 +62,11 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
                 return DeployStepPresence.Missing(name);
 
             var group = await subscription.GetResourceGroupAsync(name, cancellationToken);
-            var wanted = await DirectoryTagsAsync(credential, context, cancellationToken);
+            var wanted = await WantedTagsAsync(credential, context, cancellationToken);
             string[] differing = Differing(group.Value.Data.Tags, wanted);
 
             return differing.Length == 0
-                ? DeployStepPresence.Exists(name).Showing(wanted.Select(tag => $"{tag.Key}: {tag.Value}").ToArray())
+                ? DeployStepPresence.Exists(name).Showing(wanted.Keys.Select(key => $"{key} carried").ToArray())
                 : DeployStepPresence.Differs($"{name} does not carry {string.Join(", ", differing)}");
         });
 
@@ -88,11 +93,11 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
                 : (await groups.CreateOrUpdateAsync(WaitUntil.Completed, name, new ResourceGroupData(new AzureLocation(context.Location)), cancellationToken)).Value;
             log.Step($"{(existed ? "Reusing" : "Created")} resource group {name} for the instance GitHub deploys");
 
-            var wanted = await DirectoryTagsAsync(credential, context, cancellationToken);
+            var wanted = await WantedTagsAsync(credential, context, cancellationToken);
             string[] missing = wanted.Where(tag => tag.Value is null).Select(tag => tag.Key).ToArray();
             if (missing.Length > 0)
             {
-                string reason = $"The directory holds no {string.Join(" or ", missing)} for {context.GitHubDeployPrefix} yet; deploy GitHub Deploy Application Registration and GitHub Deploy Eve Users first.";
+                string reason = $"No {string.Join(" or ", missing)} is known for {context.GitHubDeployPrefix} yet; deploy GitHub Deploy Application Registration and GitHub Deploy Eve Users first, and declare apiManagementPublisherName and apiManagementPublisherEmail.";
                 log.Error(reason);
                 return DeployStepResult.Failed(reason);
             }
@@ -101,7 +106,7 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
             foreach (var tag in wanted.Where(tag => !group.Data.Tags.TryGetValue(tag.Key, out string? value) || value != tag.Value))
             {
                 group = (await group.AddTagAsync(tag.Key, tag.Value!, cancellationToken)).Value;
-                log.Detail($"Tagged {name} {tag.Key}: {tag.Value}");
+                log.Detail($"Tagged {name} {tag.Key}");
             }
 
             log.Success($"Resource group {name} is ready for GitHub's deploy");

@@ -1,9 +1,15 @@
 using System.Text.Json;
 using maas;
 using maas.Deploy;
+using maas.DeployFromGitHub;
 
-// One command per step that has moved to GitHub; each writes what the workflow puts to Azure, so the workflow holds the sign-in and this holds
-// the same code the desktop's Deploy All runs. eve-documentation/DECISIONS.md#decision-deploy-all-moves-to-github-one-step-at-a-time
+// all runs Deploy All headless against the instance GitHub deploys; web-interface writes the page's policy for the workflow to put to the gateway.
+// Both run the same code the desktop's Deploy All runs. eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
+if (args is ["all", string runFolder])
+    return await DeployAll.RunAsync(runFolder == "none" ? null : runFolder);
+if (args is ["names"])
+    return await DeployAll.CheckNamesAsync();
+
 return args switch
 {
     ["web-interface", string folder] => WriteWebInterfacePage(folder),
@@ -60,5 +66,7 @@ static string GitLog(string root)
 static int Usage()
 {
     Console.Error.WriteLine("eve-deploy web-interface <folder>");
+    Console.Error.WriteLine("eve-deploy all <folder or none>");
+    Console.Error.WriteLine("eve-deploy names");
     return 2;
 }

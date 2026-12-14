@@ -681,12 +681,6 @@ public sealed partial class MainWindow
     private static string GenerateDeployTimestamp()
         => GenerateTimestamp.Generate();
 
-    // The permanent names for step display properties that must print a name without a DeployContext, composed from the prefix the deploy uses.
-    private string GetPermanentResourceGroupName() => BuildDeployContext().PermanentResourceGroupName;
-
-    private string GetKeyVaultName() => BuildDeployContext().KeyVaultName;
-    private string GetPermanentPrefix() => BuildDeployContext().PermanentPrefix;
-
     // Composed by DeployContextBuilder, which also decides what an omitted prefix means, so a step run
     // from the command line targets the deployment this tab would target.
     private DeployContext BuildDeployContext()

@@ -1,0 +1,264 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Azure.Core;
+using Azure.Identity;
+using Azure.ResourceManager;
+using maas;
+using maas.Data;
+using maas.Deploy;
+using maas.Diagnostics;
+using maas.Providers;
+
+namespace maas.DeployFromGitHub;
+
+// Deploy All without the desktop: the manifest's rows in its order, built by DeployStepCatalog and ordered by DeployScheduler as the Deploy page does,
+// against the instance GitHub deploys, signed in as the workflow's identity. Rows only a person can run are left to the desktop and counted done.
+// eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
+public static class DeployAll
+{
+    private sealed record Outcome(string Id, string Title, string State, string Summary, TimeSpan Elapsed);
+
+    public static async Task<int> RunAsync(string? folder)
+    {
+        string tenant = Required("AZURE_TENANT_ID");
+        string subscription = Required("AZURE_SUBSCRIPTION_ID");
+        string? clientId = Environment.GetEnvironmentVariable("AZURE_CLIENT_ID");
+        var credential = new AzureCliCredential(new AzureCliCredentialOptions { TenantId = tenant, ProcessTimeout = TimeSpan.FromMinutes(2) });
+
+        string objectId = await SignedInObjectIdAsync(credential);
+        var context = await ContextAsync(credential, tenant, subscription);
+        var only = (Environment.GetEnvironmentVariable("EVE_DEPLOY_ONLY") ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
+
+        // Only the prefix reaches the log: the run's log is public, and the ids in the context are not.
+        Console.WriteLine($"Deploying the instance {context.PermanentPrefix} into resource group {context.PermanentResourceGroupName}, {context.Location}, as the workflow's identity");
+
+        var services = new DeployStepServices(_ => credential, () => objectId, () => context, () => FoundryModels())
+        {
+            DeclaredStorageAccountName = () => context.DeclaredStorageAccountName,
+            SignedInApplicationId = () => clientId
+        };
+        var catalog = DeployStepCatalog.Build(services);
+        var steps = DeployStepCatalog.Steps(catalog);
+        var declared = catalog.ToDictionary(entry => entry.Declared.Id, entry => entry.Declared, StringComparer.Ordinal);
+        var parentOf = catalog.SelectMany(entry => entry.Steps.Select(step => (step.Id, entry.Declared))).ToDictionary(pair => pair.Id, pair => pair.Declared, StringComparer.Ordinal);
+
+        var dependencies = DeploySelection.Dependencies(catalog.SelectMany(entry => entry.Steps.Select(step => new DeployDependencyRow(
+            step.Id, step.Title, entry.Declared.Parent, step.AlsoRequires, step.RequiredBy))));
+        var titles = steps.ToDictionary(step => step.Id, step => step.Title, StringComparer.Ordinal);
+
+        bool ForPerson(IDeployStep step) => parentOf[step.Id].NeedsPerson || parentOf[step.Id].Instance is not null;
+        var selected = steps.Where(step => !ForPerson(step) && (only.Count == 0 || only.Contains(step.Id) || only.Contains(parentOf[step.Id].Id))).ToArray();
+        var selectedIds = selected.Select(step => step.Id).ToHashSet(StringComparer.Ordinal);
+
+        // A row left to the person, or outside a narrowed run, is taken as done; a row that needs it and finds it missing says so itself.
+        var succeededIds = steps.Select(step => step.Id).Where(id => !selectedIds.Contains(id)).ToHashSet(StringComparer.Ordinal);
+        var failedIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var step in steps.Where(ForPerson))
+            Console.WriteLine($"Left to the desktop: {step.Title}");
+
+        var outcomes = new List<Outcome>();
+        var log = new List<LogEntry>();
+        var gate = new object();
+
+        void Record(IDeployStep step, string state, string summary, TimeSpan elapsed, bool failed)
+        {
+            lock (gate)
+            {
+                outcomes.Add(new Outcome(step.Id, step.Title, state, summary, elapsed));
+                if (failed) failedIds.Add(step.Id); else succeededIds.Add(step.Id);
+                log.Add(Entry(failed ? LogLevels.Error : LogLevels.Info, $"Deploy step {step.Id} {state.ToLowerInvariant()} in {elapsed.TotalSeconds:0.0}s: {summary}"));
+            }
+            Console.WriteLine(failed ? $"::error title={step.Title}::{OneLine(summary)}" : $"{state}: {step.Title}: {OneLine(summary)}");
+        }
+
+        async Task<bool> RunOneAsync(IDeployStep step)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var sink = new ConsoleStepLog(step.Title, log, gate);
+            try
+            {
+                var result = await step.RunAsync(context, sink, CancellationToken.None);
+                if (!result.Succeeded)
+                {
+                    Record(step, "Failed", result.Summary, clock.Elapsed, failed: true);
+                    return false;
+                }
+
+                // Asked again once it ran, as the Deploy page confirms a row, so a write Azure has not taken reads as one.
+                var presence = await DeployProbe.GuardAsync(() => step.CheckAsync(context, CancellationToken.None));
+                string state = result.WasSkipped ? (result.AlreadyMatched ? "Matched" : "Skipped") : "Deployed";
+                Record(step, state, $"{result.Summary}; probe {presence.State}: {presence.Detail}", clock.Elapsed, failed: false);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Record(step, "Failed", ex.Message, clock.Elapsed, failed: true);
+                return false;
+            }
+        }
+
+        await DeployScheduler.RunAsync(
+            selected,
+            dependencies,
+            DeployConcurrency.DefaultSteps,
+            new DeployScheduler.Hooks<IDeployStep, bool>(
+                step => step.Id,
+                step => DeploySelection.BlockingReason(step.Id, dependencies, selectedIds, succeededIds, failedIds, titles),
+                RunOneAsync,
+                (step, reason) => Record(step, "Not attempted", reason, TimeSpan.Zero, failed: true),
+                (_, _) => { }),
+            CancellationToken.None);
+
+        int failedCount = outcomes.Count(outcome => outcome.State is "Failed" or "Not attempted");
+        string verdict = $"Deploy of {context.PermanentPrefix}: {outcomes.Count - failedCount} of {selected.Length} rows done, {failedCount} not";
+        Console.WriteLine(verdict);
+        log.Add(Entry(failedCount == 0 ? LogLevels.Info : LogLevels.Error, verdict));
+
+        if (folder is not null)
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "eve-deploy-run.json"), JsonSerializer.Serialize(outcomes, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(Path.Combine(folder, "eve-deploy-run.md"), Summary(outcomes, verdict));
+        }
+
+        await SendToLogsAsync(credential, context, log);
+        return failedCount == 0 ? 0 : 1;
+    }
+
+    // The instance's globally unique names, each asked of DNS, before anything is made under one a stranger holds.
+    public static async Task<int> CheckNamesAsync()
+    {
+        var credential = new AzureCliCredential(new AzureCliCredentialOptions { TenantId = Required("AZURE_TENANT_ID"), ProcessTimeout = TimeSpan.FromMinutes(2) });
+        var context = await ContextAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
+        var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var subscriptionResource = await new ArmClient(credential, context.SubscriptionId).GetDefaultSubscriptionAsync();
+            var group = (await subscriptionResource.GetResourceGroupAsync(context.PermanentResourceGroupName)).Value;
+            await foreach (var resource in group.GetGenericResourcesAsync())
+                owned.Add(resource.Data.Name);
+        }
+        catch (global::Azure.RequestFailedException ex)
+        {
+            Console.WriteLine($"{context.PermanentResourceGroupName} holds nothing this identity can read yet ({ex.Status})");
+        }
+
+        var names = CheckNames.For(context).ToDictionary(name => name.Resource, name => name.Value);
+        return await CheckNames.RunAsync(context, resource => Task.FromResult(owned.Contains(names[resource])));
+    }
+
+    // The instance's context: its prefix and storage from the workflow or appsettings.json's gitHubDeploy, and the directory ids from its group's tags.
+    private static async Task<DeployContext> ContextAsync(TokenCredential credential, string tenant, string subscription)
+    {
+        var naming = DeployNaming.ReadFromAppSettings(out _);
+        var desktop = DeployContextBuilder.Compose(tenant, subscription, GenerateTimestamp.Generate(), naming, signedInUser: null,
+            storageAccountName: null, new ConfigureSettingsStore(_ => null, (_, _) => { }));
+
+        string prefix = Environment.GetEnvironmentVariable("EVE_DEPLOY_PREFIX") is { Length: > 0 } named ? named.Trim() : desktop.GitHubDeployPrefix;
+        string? storage = Environment.GetEnvironmentVariable("EVE_DEPLOY_STORAGE") is { Length: > 0 } stored ? stored.Trim() : desktop.GitHubDeployStorageAccountName;
+        var context = (desktop with { GitHubDeployPrefix = prefix, GitHubDeployStorageAccountName = storage }).ForGitHubDeploy();
+
+        IDictionary<string, string> tags = new Dictionary<string, string>();
+        try
+        {
+            var subscriptionResource = await new ArmClient(credential, subscription).GetDefaultSubscriptionAsync();
+            tags = (await subscriptionResource.GetResourceGroupAsync(context.PermanentResourceGroupName)).Value.Data.Tags;
+        }
+        catch (global::Azure.RequestFailedException ex)
+        {
+            Console.WriteLine($"::warning::{context.PermanentResourceGroupName} could not be read ({ex.Status} {ex.ErrorCode}); the desktop's GitHub Deploy Resource Group row makes it and grants this identity its roles");
+        }
+        string? Tag(string name) => tags.TryGetValue(name, out string? value) && value.Length > 0 ? value : null;
+        if (Tag(DeployGitHubDeployResourceGroup.ApplicationClientIdTag) is null || Tag(DeployGitHubDeployResourceGroup.EveUsersGroupIdTag) is null)
+            Console.WriteLine($"::warning::{context.PermanentResourceGroupName} carries no directory ids yet; the desktop's GitHub Deploy Resource Group row writes them");
+
+        // The publisher's address is a person's, so the public log masks it before any step can print it.
+        if (Tag(DeployGitHubDeployResourceGroup.PublisherEmailTag) is { } email)
+            Console.WriteLine($"::add-mask::{email}");
+
+        return context with
+        {
+            ApplicationClientId = Tag(DeployGitHubDeployResourceGroup.ApplicationClientIdTag),
+            EveUsersGroupId = Tag(DeployGitHubDeployResourceGroup.EveUsersGroupIdTag),
+            PublisherName = Tag(DeployGitHubDeployResourceGroup.PublisherNameTag) ?? context.PublisherName,
+            PublisherEmail = Tag(DeployGitHubDeployResourceGroup.PublisherEmailTag) ?? context.PublisherEmail
+        };
+    }
+
+    // The object id of whoever the workflow signed in as, read from the token's oid claim, since a service principal has no Graph read of itself.
+    private static async Task<string> SignedInObjectIdAsync(TokenCredential credential)
+    {
+        var token = await credential.GetTokenAsync(new TokenRequestContext(["https://management.azure.com/.default"]), CancellationToken.None);
+        string payload = token.Token.Split('.')[1].Replace('-', '+').Replace('_', '/');
+        payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
+        using var claims = JsonDocument.Parse(Convert.FromBase64String(payload));
+        return claims.RootElement.GetProperty("oid").GetString() ?? throw new InvalidOperationException("The workflow's token carries no oid.");
+    }
+
+    // appsettings.json's foundryModelDeployments, read as the desktop reads them.
+    private static IReadOnlyList<FoundryModelSpec> FoundryModels()
+    {
+        string? path = DeployNaming.Locate("appsettings.json");
+        if (path is null || JsonNode.Parse(File.ReadAllText(path))?["foundryModelDeployments"] is not JsonArray models)
+            return [];
+        return models.OfType<JsonObject>()
+            .Where(model => model["name"] is not null && model["modelFormat"] is not null && model["modelName"] is not null)
+            .Select(model => new FoundryModelSpec(
+                model["name"]!.GetValue<string>().Trim(),
+                model["modelFormat"]!.GetValue<string>().Trim(),
+                model["modelName"]!.GetValue<string>().Trim(),
+                model["modelVersion"]?.GetValue<string>().Trim(),
+                model["skuName"]?.GetValue<string>() is { Length: > 0 } sku ? sku.Trim() : "GlobalStandard",
+                model["capacity"]?.GetValue<int>() ?? 100))
+            .ToArray();
+    }
+
+    // Onto the instance's own records hub, so its Logs page reads the run as the desktop's Logs read a Deploy All; a run before the hub exists says so and goes on.
+    private static async Task SendToLogsAsync(TokenCredential credential, DeployContext context, IReadOnlyList<LogEntry> entries)
+    {
+        try
+        {
+            await using var writer = new SendEvent(credential, DeployAzureEventHub.FullyQualifiedNamespace(context), SendEvent.RecordsHubName);
+            await new EventHubAppLogSink(writer).WriteAsync(entries.Where(entry => LogLevels.IsWritten(entry.Level, entry.Type)).ToArray(), CancellationToken.None);
+            Console.WriteLine($"Sent {entries.Count} lines to {DeployAzureEventHub.NamespaceName(context)}'s Logs");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"::warning::The run's lines did not reach Logs: {OneLine(ex.Message)}");
+        }
+    }
+
+    private static LogEntry Entry(string level, string message)
+        => new(DateTimeOffset.UtcNow, Guid.NewGuid().ToString("n"), level, message, LogTypes.Deploy, Source: "github");
+
+    private static string Summary(IReadOnlyList<Outcome> outcomes, string verdict)
+    {
+        var text = new StringBuilder($"### {verdict}\n\n| Row | State | Took | Summary |\n|---|---|---|---|\n");
+        foreach (var outcome in outcomes)
+            text.Append($"| {outcome.Title} | {outcome.State} | {outcome.Elapsed.TotalSeconds:0}s | {OneLine(outcome.Summary).Replace("|", "/")} |\n");
+        return text.ToString();
+    }
+
+    private static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
+
+    private static string Required(string name)
+        => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : throw new InvalidOperationException($"{name} is not set.");
+
+    // A step's narration on the run's log, each line under its row's title, and kept for Logs.
+    private sealed class ConsoleStepLog(string title, List<LogEntry> log, object gate) : IDeployStepLog
+    {
+        public void Step(string message) => Write(LogLevels.Info, message);
+        public void Detail(string message) => Write(LogLevels.Info, message);
+        public void Success(string message) => Write(LogLevels.Info, message);
+        public void Error(string message) => Write(LogLevels.Error, message);
+
+        private void Write(string level, string message)
+        {
+            Console.WriteLine($"{title}: {OneLine(message)}");
+            lock (gate)
+                log.Add(Entry(level, $"{title}: {message}"));
+        }
+    }
+}

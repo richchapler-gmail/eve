@@ -96,8 +96,10 @@ public static class RunTests
         return File.Exists(assets) ? File.GetLastWriteTimeUtc(assets) : null;
     }
 
+    // Every .props at the root counts, since eve-linked-source.props carries eve-tests' packages and a package added there went unrestored.
     private static IEnumerable<DateTime> RestoreInputsWritten(string root, string project)
-        => new[] { Path.Combine(root, project), Path.Combine(root, "Directory.Build.props"), Path.Combine(root, "Directory.Packages.props"), Path.Combine(root, "nuget.config"), Path.Combine(root, "NuGet.Config") }
+        => new[] { Path.Combine(root, project), Path.Combine(root, "nuget.config"), Path.Combine(root, "NuGet.Config") }
+            .Concat(Directory.Exists(root) ? Directory.GetFiles(root, "*.props") : Array.Empty<string>())
             .Where(File.Exists)
             .Select(File.GetLastWriteTimeUtc);
 

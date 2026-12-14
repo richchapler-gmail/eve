@@ -243,87 +243,23 @@ public sealed partial class MainWindow
             row.Selection.PropertyChanged -= DeploySelection_PropertyChanged;
         _deploySteps.Clear();
 
-        // Every row, its place, title and edges come from deploy-manifest.json; the code here only says which class does each row's work.
-        // eve-documentation/DECISIONS.md#decision-the-deploy-manifest-declares-every-row
-        var work = new Dictionary<string, Func<IDeployStep>>(StringComparer.Ordinal)
+        // Every row, its place, title and edges come from deploy-manifest.json, and which class does each row's work from DeployStepCatalog,
+        // which eve-deploy builds the same way. eve-documentation/DECISIONS.md#decision-the-deploy-manifest-declares-every-row
+        var catalog = DeployStepCatalog.Build(new DeployStepServices(GetDeployCredential, GetSignedInObjectId, BuildDeployContext, ReadFoundryModelSpecs)
         {
-            ["azure-application-registration"] = () => new DeployAzureApplicationRegistration(GetDeployCredential, SaveApplicationRegistration),
-            [DeployEveUsers.StepId] = () => new DeployEveUsers(GetDeployCredential, GetSignedInObjectId),
-            ["azure-permanent-resource-group"] = () => new DeployPermanentResourceGroup(GetDeployCredential, GetPermanentResourceGroupName),
-            ["azure-key-vault"] = () => new DeployKeyVault(GetDeployCredential, GetKeyVaultName),
-            ["azure-anthropic-key"] = () => new DeployAnthropicKey(GetDeployCredential, GetKeyVaultName, GetPermanentPrefix),
-            ["azure-anthropic-admin-key"] = () => new DeployAnthropicAdminKey(GetDeployCredential, GetKeyVaultName, GetPermanentPrefix),
-            ["azure-data-explorer"] = () => new DeployAzureDataExplorer(GetDeployCredential),
-            ["data-explorer-event-hub-connection"] = () => new DeployDataExplorerEventHubConnection(GetDeployCredential),
-            [DeployDataExplorerExport.StepId] = () => new DeployDataExplorerExport(GetDeployCredential),
-            [DeployModelRates.StepId] = () => new DeployModelRates(GetDeployCredential),
-            ["azure-data-factory"] = () => new DeployAzureDataFactory(GetDeployCredential),
-            ["data-factory-costs-pipeline"] = () => new DeployDataFactoryCostsPipeline(GetDeployCredential),
-            ["data-factory-fold-pipeline"] = () => new DeployDataFactoryFoldPipeline(GetDeployCredential),
-            [DeployDataFactoryTrialPipeline.StepId] = () => new DeployDataFactoryTrialPipeline(GetDeployCredential),
-            [DeployDataExplorerSchema.StepId] = () => new DeployDataExplorerSchema(GetDeployCredential),
-            ["azure-event-hub"] = () => new DeployAzureEventHub(GetDeployCredential),
-            [DeployGitHubDeployIdentity.StepId] = () => new DeployGitHubDeployIdentity(GetDeployCredential),
-            [DeployGitHubDeployResourceGroup.StepId] = () => new DeployGitHubDeployResourceGroup(GetDeployCredential),
-
-            // The instance GitHub deploys gets what only a person may make; nothing of its is saved as this desktop's own.
-            ["github-deploy-application-registration"] = () => new DeployAzureApplicationRegistration(GetDeployCredential, _ => { }),
-            ["github-deploy-eve-users"] = () => new DeployEveUsers(GetDeployCredential, GetSignedInObjectId),
-            [DeployAzureApiManagement.StepId] = () => new DeployAzureApiManagement(GetDeployCredential),
-            [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(GetDeployCredential, GetSignedInObjectId, RunningBuild, () => _whatsNew),
-            ["microsoft-foundry"] = () => new DeployMicrosoftFoundry(GetDeployCredential, SaveFoundryConnection),
-            ["microsoft-foundry-project"] = () => new DeployMicrosoftFoundryProject(GetDeployCredential),
-            ["azure-call-handler-storage"] = () => new DeployAzureCallHandlerStorage(GetDeployCredential, GetDeclaredStorageAccountName, SaveDeclaredStorageAccountName),
-            ["azure-call-handler"] = () => new DeployAzureCallHandler(GetDeployCredential, SaveCallHandlerConnection),
-            ["azure-call-handler-code"] = () => new DeployAzureCallHandlerCode(GetDeployCredential),
-            [DeployDesktopPackage.StepId] = () => new DeployDesktopPackage()
-        };
-
-        // Rows built from data rather than declared one by one: each table, each shared function, each configured model.
-        var generated = new Dictionary<string, Func<IReadOnlyList<DeployStepRow>>>(StringComparer.Ordinal)
-        {
-            ["data-explorer-tables"] = () => DataExplorerTables.Tables().Select(table => new DeployStepRow(new DeployDataExplorerTable(GetDeployCredential, table.Name))).ToArray(),
-            ["data-explorer-functions"] = () => DataExplorerTables.FunctionNames().Select(name => new DeployStepRow(new DeployDataExplorerFunction(GetDeployCredential, name))).ToArray(),
-            ["foundry-models"] = () => ReadFoundryModelSpecs().Select(spec => new DeployStepRow(new DeployMicrosoftFoundryModel(GetDeployCredential, spec))).ToArray()
-        };
-
-        var declared = DeployManifest.Steps();
-        var generatedRows = declared
-            .Where(step => step.Generate is not null)
-            .ToDictionary(step => step.Id, step => generated.TryGetValue(step.Generate!, out var build)
-                ? build()
-                : throw new InvalidOperationException($"deploy-manifest.json asks to generate '{step.Generate}' and no code builds it."), StringComparer.Ordinal);
-
-        var rowsById = new Dictionary<string, IReadOnlyList<DeployStepRow>>(StringComparer.Ordinal);
-
-        foreach (var step in declared)
-        {
-            if (step.Generate is not null)
-            {
-                rowsById[step.Id] = generatedRows[step.Id];
-                continue;
-            }
-
-            // A row that the generated rows wait on names them by their ids here, because their titles come from data.
-            var row = step.RequiredByGenerated.Count == 0
-                ? step
-                : step with
-                {
-                    RequiredBy = [.. step.RequiredBy, .. step.RequiredByGenerated.SelectMany(id => generatedRows[id]).Select(generatedRow => generatedRow.Title)]
-                };
-
-            IDeployStep inner = step.RoleAssignment is { } assignment
-                ? new DeployRoleAssignment(GetDeployCredential, RoleAssignmentGrantee.ForKey(assignment.Grantee, GetSignedInObjectId), assignment.Resource)
-                : work.TryGetValue(step.Id, out var build)
-                    ? build()
-                    : throw new InvalidOperationException($"deploy-manifest.json declares the row '{step.Id}' and no code does its work.");
-
-            // A row for the instance GitHub deploys does its work against that instance, under its own id.
-            if (step.Instance == DeployManifestStep.GitHubDeployInstance)
-                inner = DeployInstanceStep.ForGitHubDeploy(step.Id, inner);
-
-            rowsById[step.Id] = [new DeployStepRow(new ManifestDeployStep(inner, row))];
-        }
+            SaveApplicationRegistration = SaveApplicationRegistration,
+            SaveFoundryConnection = SaveFoundryConnection,
+            SaveCallHandlerConnection = SaveCallHandlerConnection,
+            SaveDeclaredStorageAccountName = SaveDeclaredStorageAccountName,
+            DeclaredStorageAccountName = GetDeclaredStorageAccountName,
+            RunningBuild = RunningBuild,
+            WhatsNew = () => _whatsNew
+        });
+        var declared = catalog.Select(entry => entry.Declared).ToArray();
+        var rowsById = catalog.ToDictionary(
+            entry => entry.Declared.Id,
+            entry => (IReadOnlyList<DeployStepRow>)entry.Steps.Select(step => new DeployStepRow(step)).ToArray(),
+            StringComparer.Ordinal);
 
         // Children are attached in manifest order; a row's depth follows its parent's whenever the parent moves.
         foreach (var step in declared.Where(step => step.Parent is not null))

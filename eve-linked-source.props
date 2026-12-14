@@ -23,6 +23,12 @@
       rather than asserted about as source text, and driving it means compiling the step.
     -->
     <PackageReference Include="Azure.ResourceManager.AppService" Version="1.5.0" />
+
+    <!-- The rest of the step classes' SDKs, at the desktop's versions, so eve-deploy builds every row the Deploy page builds. -->
+    <PackageReference Include="Azure.ResourceManager.CognitiveServices" Version="1.5.2" />
+    <PackageReference Include="Azure.ResourceManager.Network" Version="1.11.0" />
+    <PackageReference Include="Azure.ResourceManager.PrivateDns" Version="1.2.0" />
+    <PackageReference Include="Azure.ResourceManager.Storage" Version="1.7.0" />
   </ItemGroup>
 
   <!--
@@ -511,6 +517,17 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployIdentity.cs" Link="Deploy\DeployGitHubDeployIdentity.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployResourceGroup.cs" Link="Deploy\DeployGitHubDeployResourceGroup.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployInstanceStep.cs" Link="Deploy\DeployInstanceStep.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureCallHandler.cs" Link="Deploy\DeployAzureCallHandler.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureCallHandlerStorage.cs" Link="Deploy\DeployAzureCallHandlerStorage.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployCallHandlerNetwork.cs" Link="Deploy\DeployCallHandlerNetwork.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployMicrosoftFoundry.cs" Link="Deploy\DeployMicrosoftFoundry.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployMicrosoftFoundryModel.cs" Link="Deploy\DeployMicrosoftFoundryModel.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployMicrosoftFoundryProject.cs" Link="Deploy\DeployMicrosoftFoundryProject.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployPermanentResourceGroup.cs" Link="Deploy\DeployPermanentResourceGroup.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\GenerateTimestamp.cs" Link="Deploy\GenerateTimestamp.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\ManifestDeployStep.cs" Link="Deploy\ManifestDeployStep.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployScheduler.cs" Link="Deploy\DeployScheduler.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployStepCatalog.cs" Link="Deploy\DeployStepCatalog.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureApiManagement.cs" Link="Deploy\DeployAzureApiManagement.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployApiManagementMcpServer.cs" Link="Deploy\DeployApiManagementMcpServer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\EveOAuth.cs" Link="Deploy\EveOAuth.cs" />

@@ -42,6 +42,11 @@ public sealed record DeployContext(
     public string GitHubDeployResourceGroupName
         => AzureResourceNaming.Compose(AzureResourceKind.ResourceGroup, GitHubDeployPrefix);
 
+    // The registration's client id and the Eve Users group's id when the caller knows them without the directory, as GitHub's run does from its group's tags;
+    // null means each step asks the directory as the person it signs in as.
+    public string? ApplicationClientId { get; init; }
+    public string? EveUsersGroupId { get; init; }
+
     // This context aimed at the GitHub deploy's instance: every name composes from its prefix, and its storage is the one declared for it.
     public DeployContext ForGitHubDeploy()
         => this with { PermanentPrefix = GitHubDeployPrefix, DeclaredStorageAccountName = GitHubDeployStorageAccountName };
