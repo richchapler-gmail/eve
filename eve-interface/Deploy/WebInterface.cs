@@ -80,7 +80,7 @@ public static class WebInterface
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>eve</title>
-<link rel="icon" type="image/png" href="data:image/png;base64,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">
+<link rel="icon" type="image/png" href="data:image/png;base64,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">
 <style>
   /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
      so a new page or chart takes this look without styling of its own. */
@@ -415,9 +415,14 @@ public static class WebInterface
   .nav-item.in-group > .grip { left: 2px; top: 6px; opacity: .45; } .nav-item.in-group > a { padding-left: 12px; }
   .nav-child { position: relative; } .nav-child .grip { left: 2px; top: 4px; opacity: .45; } .nav-child:hover .grip { opacity: 1; color: #fff; } .nav-child.dragging { opacity: .5; }
   nav a.child { padding: 3px 10px 3px 12px; font-size: 12px; }
-  /* A group or a page with tabs is collapsed until opened, and only one is open at a time, so the side bar stays one short list. */
-  nav .toggle { display: inline-block; width: 10px; margin-right: 4px; font-size: 9px; color: #a9bdd3; cursor: pointer; user-select: none; }
-  nav .group { cursor: pointer; }
+  /* A group or a page with tabs is a box, as the desktop draws them: its name pressed expands or collapses it, its chevron at the right says which,
+     its grip at the left moves it; collapsed until opened, and only one open at a time, so the side bar stays one short list. */
+  nav .nav-box { position: relative; border: 1px solid rgba(255, 255, 255, .22); border-radius: 6px; margin: 6px 0; padding: 2px 6px 4px; }
+  nav .nav-box.open { border-color: rgba(255, 255, 255, .45); }
+  nav .nav-box > .grip, nav .nav-box > .group > .grip { position: absolute; left: 2px; top: 9px; font-size: 9px; color: #a9bdd3; opacity: 0; cursor: move; user-select: none; }
+  nav .nav-box:hover > .grip, nav .nav-box:hover > .group > .grip { opacity: .8; }
+  nav .nav-box .group, nav .nav-box > a.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0; padding: 5px 4px 5px 10px; cursor: pointer; }
+  nav .chevron { font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: 10px; color: #a9bdd3; }
   /* Settings sits at the foot of the side bar, as an app's settings do, rather than beside who is signed in. */
   nav a.settings-link .mdl { margin-right: 6px; }
   nav [contenteditable="true"] { outline: 1px dashed rgba(255, 255, 255, .35); border-radius: 3px; }
@@ -2548,13 +2553,14 @@ function drawNav(current) {
   const item = (id, top) => {
     const page = PAGES.find(each => each.id === id);
     const open = navOpen === "page:" + id;
-    const toggle = page.children ? `<span class="toggle" data-open="page:${id}">${open ? "▾" : "▸"}</span>` : "";
-    return `<div class="nav-item${top ? "" : " in-group"}" data-page="${id}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><a href="#${id}" draggable="false" data-name="${id}" class="${top ? "top" : ""}${id === current.id && !page.children ? " current" : ""}">${toggle}${escapeText(navName(arrangement, id))}</a>${page.children && open ? children(page) : ""}</div>`;
+    const chevron = page.children ? `<span class="chevron">${open ? "&#xE70E;" : "&#xE70D;"}</span>` : "";
+    return `<div class="nav-item${top ? "" : " in-group"}${page.children ? " nav-box" + (open ? " open" : "") : ""}" data-page="${id}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><a href="#${id}" draggable="false" data-name="${id}" data-open="page:${id}" class="${top ? "top" : ""}${id === current.id && !page.children ? " current" : ""}"><span>${escapeText(navName(arrangement, id))}</span>${chevron}</a>${page.children && open ? children(page) : ""}</div>`;
   };
   $("nav").innerHTML = `<a href="#dashboard" class="top pinned${current.id === "dashboard" ? " current" : ""}">${escapeText(navName(arrangement, "dashboard"))}</a>`
     + arrangement.sections.map((section, index) =>
-      (section.name ? `<div class="group" data-section="${index}" data-open="group:${escapeText(section.name)}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><span class="toggle">${navOpen === "group:" + section.name ? "▾" : "▸"}</span><span class="group-name" title="Double-press to rename">${escapeText(section.name)}</span></div>` : "")
-      + `<div class="nav-section" data-section="${index}"${section.name && navOpen !== "group:" + section.name ? " hidden" : ""}>${section.items.map(id => item(id, section.name === "")).join("")}</div>`).join("")
+      (section.name ? `<div class="nav-box${navOpen === "group:" + section.name ? " open" : ""}" data-box="${index}"><div class="group" data-section="${index}" data-open="group:${escapeText(section.name)}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><span class="group-name" title="Double-press to rename">${escapeText(section.name)}</span><span class="chevron">${navOpen === "group:" + section.name ? "&#xE70E;" : "&#xE70D;"}</span></div>` : "")
+      + `<div class="nav-section" data-section="${index}"${section.name && navOpen !== "group:" + section.name ? " hidden" : ""}>${section.items.map(id => item(id, section.name === "")).join("")}</div>`
+      + (section.name ? `</div>` : "")).join("")
     + `<div class="nav-tools"><button class="link" id="navAddGroup">+ Group</button><button class="link" id="navReset">Reset</button></div>`
     + `<img class="nav-mark" src="${EVE_MARK_WHITE}" alt="Eve"><div id="navUpdated">${escapeText((document.querySelector(".page:not([hidden]) [data-updated]") || {}).textContent || "")}</div>`
     + `<a href="#settings" class="settings-link${current.id === "settings" ? " current" : ""}"><span class="mdl">&#xE713;</span>Settings</a>`;
@@ -2585,18 +2591,18 @@ function drawNav(current) {
   $("nav").querySelectorAll(".group-name").forEach(name => name.ondblclick = () => rename(name, () => { saveNavArrangement(collect()); drawNav(current); }));
   const toggle = key => { navOpen = navOpen === key ? "" : key; drawNav(current); };
   $("nav").querySelectorAll(".group").forEach(head => head.onclick = event => { if (!event.target.matches(".grip, [contenteditable='true']")) toggle(head.dataset.open); });
-  $("nav").querySelectorAll(".nav-item .toggle").forEach(mark => mark.onclick = event => { event.preventDefault(); event.stopPropagation(); toggle(mark.dataset.open); });
+  // A page with tabs pressed opens as it is shown; pressed again while open, it collapses and the page stays.
+  $("nav").querySelectorAll(".nav-box > a[data-open]").forEach(link => link.onclick = event => { if (navOpen === link.dataset.open) { event.preventDefault(); toggle(link.dataset.open); } });
   let dragged = null;
   $("nav").querySelectorAll(".group").forEach(head => {
     const grip = head.querySelector(".grip");
-    grip.ondragstart = event => { dragged = head; head.classList.add("dragging"); event.dataTransfer.setDragImage(head, 0, 0); };
-    grip.ondragend = () => { head.classList.remove("dragging"); dragged = null; saveNavArrangement(collect()); drawNav(current); };
-    head.ondragover = event => {
-      if (!dragged || dragged === head || !dragged.classList.contains("group")) return;
+    const box = head.parentNode;
+    grip.ondragstart = event => { event.stopPropagation(); dragged = box; box.classList.add("dragging"); event.dataTransfer.setDragImage(box, 0, 0); };
+    grip.ondragend = () => { box.classList.remove("dragging"); dragged = null; saveNavArrangement(collect()); drawNav(current); };
+    box.ondragover = event => {
+      if (!dragged || dragged === box || !dragged.dataset.box) return;
       event.preventDefault();
-      const body = $("nav").querySelector(`.nav-section[data-section="${dragged.dataset.section}"]`);
-      head.parentNode.insertBefore(dragged, head);
-      head.parentNode.insertBefore(body, head);
+      box.parentNode.insertBefore(dragged, box);
     };
   });
   $("nav").querySelectorAll(".nav-child").forEach(element => {
