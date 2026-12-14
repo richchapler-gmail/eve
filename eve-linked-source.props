@@ -385,6 +385,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\TranscriptsVectorEncoding.cs" Link="Deploy\TranscriptsVectorEncoding.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerClient.cs" Link="Deploy\DataExplorerClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerCopy.cs" Link="Deploy\DataExplorerCopy.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerCopy.cs" Link="Deploy\DeployDataExplorerCopy.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\KeyVaultSecretCopy.cs" Link="Deploy\KeyVaultSecretCopy.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureDataExplorer.cs" Link="Deploy\DeployAzureDataExplorer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployResourceProvider.cs" Link="Deploy\DeployResourceProvider.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployArm.cs" Link="Deploy\DeployArm.cs" />

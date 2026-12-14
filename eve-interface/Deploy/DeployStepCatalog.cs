@@ -47,6 +47,7 @@ public static class DeployStepCatalog
             ["azure-anthropic-key"] = () => new DeployAnthropicKey(credential, () => services.Context().KeyVaultName, () => services.Context().PermanentPrefix),
             ["azure-anthropic-admin-key"] = () => new DeployAnthropicAdminKey(credential, () => services.Context().KeyVaultName, () => services.Context().PermanentPrefix),
             ["azure-data-explorer"] = () => new DeployAzureDataExplorer(credential),
+            [DeployDataExplorerCopy.StepId] = () => new DeployDataExplorerCopy(credential),
             ["data-explorer-event-hub-connection"] = () => new DeployDataExplorerEventHubConnection(credential),
             [DeployDataExplorerExport.StepId] = () => new DeployDataExplorerExport(credential),
             [DeployModelRates.StepId] = () => new DeployModelRates(credential),

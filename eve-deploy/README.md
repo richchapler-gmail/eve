@@ -26,7 +26,7 @@ The secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` are
 ## Moving to a new instance
 
 1. Deploy the new instance: its gitHubDeploy names in appsettings.json, a merge to main, and the desktop's Deploy All for its person rows
-2. Grant the new GitHub identity read on the old Data Explorer, the desktop row Role Assignment GitHub Deploy Data Explorer run against the old instance
-3. Run the copy into eve workflow with from set to the old prefix; it is safe to run again, since each table's copy is tagged and refused a second time
+2. Name the old instance in appsettings.json's copyFrom, its prefix, vault, Data Explorer address and database; the desktop's Deploy All then copies its Anthropic keys and, in the row Data Explorer Copy, every table, as the owner
+3. Or, where GitHub's identity can read the old Data Explorer, run the copy into eve workflow with from set to the old prefix; either is safe to run again, since each table's copy is tagged and refused a second time
 4. Switch the desktop and the connector to the new instance, then run the workflow again with since set to the time of step 3, for the rows the old one took in meanwhile
 5. Delete the old resource group once the new one answers a turn and a deploy without it

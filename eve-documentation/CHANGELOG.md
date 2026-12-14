@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-14 · Build 1.2026.1214.751 · ⚠️ The desktop fills everg from maas: keys and every table, as the owner
+
+A follow-up to 1.2026.1214.720, which moved every name to everg: GitHub's new identity there, eveid, holds nothing on maas, so the copy runs where both can be reached, the owner's desktop. appsettings.json's copyFrom names maas by its names as they are, maasvault and maasdataexplorer; a new row, Data Explorer Copy, runs the copy into eve as the owner, and the Anthropic Key rows copy a missing key from maasvault. Each is safe to run again. Tests up 4.
+Substrate: Azure unchanged; Data Explorer, everg filled with maas's rows once Deploy All runs; code up about 160 lines in two files; tests up 4.
+
 ### 2026-12-14 · Build 1.2026.1214.720 · ⚠️ Azure resources named eve and Microsoft's abbreviation, in everg
 
 The owner, of evememory: "evememory is not ok", then "change the naming standard and abbreviate... so everg for resource group". Every Azure resource is now the prefix eve and Microsoft's Cloud Adoption Framework code for its type, held once in AzureResourceCodes: everg, eveapim, evekv, evedec and evededb, eveevhns, evefunc, eveasp, evevnet, evepep, eveadf, eveaif with project eveproj, evest, and GitHub's identity eveid; each global name was free in public DNS. The registration and users group follow the prefix, eveappregistration and eveusers, so sign-in is unchanged. appsettings.json points the desktop and GitHub at everg; CLAUDE.md's naming standard names Azure resources as its one other exception; the evememory resources are left for the owner to delete. Tests unchanged in number.

@@ -233,4 +233,24 @@ public sealed class AnthropicKeyTests
         Assert.Equal((faulted, soon), (verdict.Fault is not null, verdict.ExpiresSoon));
     }
 
+    // A key copied from the instance being replaced keeps its expiry, so the new vault's own row reads the copy as the old one read the original.
+    [Fact]
+    public void ACopiedKeyKeepsItsValueContentTypeAndExpiry()
+    {
+        var source = System.Text.Json.Nodes.JsonNode.Parse("""{ "value": "k", "contentType": "text/plain", "attributes": { "exp": 1800000000, "enabled": true }, "id": "x" }""")!.AsObject();
+
+        Assert.Equal("""{"value":"k","contentType":"text/plain","attributes":{"exp":1800000000}}""", KeyVaultSecretCopy.Body(source).ToJsonString());
+    }
+
+    // The instance a new one replaces is read from appsettings.json's copyFrom by its names as they are, since an older instance follows an older rule.
+    [Theory]
+    [InlineData("""{ "copyFrom": { "permanentPrefix": "maas", "keyVault": "maasvault", "database": "maasdatabase" } }""", "maas", "maasvault")] // a named instance
+    [InlineData("""{ "copyFrom": { "keyVault": "maasvault" } }""", null, null)]                                                                  // no prefix names nothing
+    [InlineData("""{ }""", null, null)]                                                                                                          // no copyFrom at all
+    public void TheInstanceToCopyFromIsReadAsDeclared(string settings, string? prefix, string? vault)
+    {
+        var from = DeployContextBuilder.CopyFromSettings(System.Text.Json.Nodes.JsonNode.Parse(settings)!.AsObject());
+
+        Assert.Equal((prefix, vault), (from?.Prefix, from?.KeyVault));
+    }
 }

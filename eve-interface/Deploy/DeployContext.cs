@@ -44,6 +44,10 @@ public sealed record DeployContext(
 
     public string? GitHubDeployDeclaredResourceGroupName { get; init; }
 
+    // The instance this one replaces, as appsettings.json's copyFrom names it, whose keys and tables the person's rows copy in; null when there is none.
+    // Its names are declared, not composed, since an older instance can be named by an older rule. eve-documentation/DECISIONS.md#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
+    public CopySource? CopyFrom { get; init; }
+
     public string GitHubDeployResourceGroupName
         => GitHubDeployDeclaredResourceGroupName ?? AzureResourceNaming.Compose(AzureResourceKind.ResourceGroup, GitHubDeployPrefix);
 
@@ -123,3 +127,6 @@ public sealed record DeployContext(
             throw new InvalidOperationException("Location is required. Set azureRegion in appsettings.json.");
     }
 }
+
+// An older instance named by its prefix, which names its secrets, and its vault and Data Explorer as they are.
+public sealed record CopySource(string Prefix, string? KeyVault, string? DataExplorerUri, string? Database);
