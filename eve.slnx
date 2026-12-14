@@ -20,6 +20,9 @@
   <Project Path="eve-deploy/eve-deploy.csproj">
     <Build Solution="Debug|*" Project="false" />
   </Project>
+  <Project Path="eve-gateway/eve-gateway.csproj">
+    <Build Solution="Debug|*" Project="false" />
+  </Project>
   <!-- A project only so Solution Explorer shows the folder as it is on disk; it holds no code and the solution never builds it. -->
   <Project Path="eve-documentation/eve-documentation.csproj">
     <Build Solution="*|*" Project="false" />
