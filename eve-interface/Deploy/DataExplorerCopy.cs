@@ -15,7 +15,26 @@ public static class DataExplorerCopy
 {
     public sealed record Column(string Name, string Type);
 
-    public sealed record Outcome(string Table, string State, long Before, long After);
+    // SourceRows is what the source offered the copy, every row or a cutover's later ones, so a table that came up short is told from one that took it all.
+    public sealed record Outcome(string Table, string State, long Before, long After, long SourceRows = 0);
+
+    // A whole copy that left a table holding fewer rows than the source gave it is short, whatever the append reported; a cutover's copy is judged by
+    // what it added, since the table held rows before it.
+    public static Outcome Verified(Outcome outcome, bool cutover) => outcome.State switch
+    {
+        "Copied" or "Already copied" when !cutover && outcome.After < outcome.SourceRows => outcome with { State = "Short" },
+        "Copied" when cutover && outcome.After - outcome.Before < outcome.SourceRows => outcome with { State = "Short" },
+        _ => outcome
+    };
+
+    // The run as one table a person reads at a glance, for the workflow's summary page.
+    public static string Summary(string heading, IReadOnlyList<Outcome> outcomes)
+    {
+        var text = new System.Text.StringBuilder($"### {heading}\n\n| Table | State | Source | Before | After |\n|---|---|---:|---:|---:|\n");
+        foreach (var outcome in outcomes)
+            text.Append($"| {outcome.Table} | {outcome.State} | {outcome.SourceRows:N0} | {outcome.Before:N0} | {outcome.After:N0} |\n");
+        return text.ToString();
+    }
 
     // The extent tag a copy writes and checks, so a second run of the same copy adds nothing, whatever else the table holds.
     public static string Tag(string fromPrefix, DateTime? since = null)
@@ -109,7 +128,7 @@ public static class DataExplorerCopy
                     var outcome = await CopyTableAsync(target, sourceUri, sourceDatabase, table, tag, since, say, cancellationToken);
                     if (outcome.State is "Copied" or "Already copied" && await HoldsRepeatsAsync(target, Source(sourceUri, sourceDatabase, table), table, cancellationToken))
                         outcome = outcome with { After = await DeduplicateAsync(target, table, tag, say, cancellationToken) };
-                    outcomes.Add(outcome);
+                    outcomes.Add(Verified(outcome, since is not null));
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -148,7 +167,7 @@ public static class DataExplorerCopy
         if (rows == 0)
         {
             say($"{table}: the source is empty");
-            return new Outcome(table, "Source empty", before, before);
+            return new Outcome(table, "Source empty", before, before, 0);
         }
 
         string query = $"{Rows(source, since)} | project {Projection(await SchemaAsync(target, Name(table), cancellationToken), sourceColumns)}";
@@ -166,7 +185,7 @@ public static class DataExplorerCopy
             if (status != "Completed")
                 throw new InvalidOperationException($"{table}: the copy ended {status}: {state.Text("Status")}");
             say($"{table}: {before:N0} rows before, {after:N0} after");
-            return new Outcome(table, after > before ? "Copied" : "Already copied", before, after);
+            return new Outcome(table, after > before ? "Copied" : "Already copied", before, after, rows);
         }
     }
 

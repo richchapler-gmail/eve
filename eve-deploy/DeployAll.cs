@@ -250,7 +250,7 @@ public static class DeployAll
     }
 
     // Onto the instance's own records hub, so its Logs page reads the run as the desktop's Logs read a Deploy All; a run before the hub exists says so and goes on.
-    private static async Task SendToLogsAsync(TokenCredential credential, DeployContext context, IReadOnlyList<LogEntry> entries)
+    internal static async Task SendToLogsAsync(TokenCredential credential, DeployContext context, IReadOnlyList<LogEntry> entries)
     {
         try
         {
@@ -264,7 +264,7 @@ public static class DeployAll
         }
     }
 
-    private static LogEntry Entry(string level, string message)
+    internal static LogEntry Entry(string level, string message)
         => new(DateTimeOffset.UtcNow, Guid.NewGuid().ToString("n"), level, message, LogTypes.Deploy, Source: "github");
 
     private static string Summary(IReadOnlyList<Outcome> outcomes, string verdict)

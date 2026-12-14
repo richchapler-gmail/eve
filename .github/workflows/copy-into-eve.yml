@@ -11,6 +11,9 @@ on:
       since:
         description: Only rows the source took in after this time, UTC, as at a cutover; empty for every row
         default: ''
+      to:
+        description: The prefix of the instance to copy into; empty for the one GitHub deploys
+        default: ''
 
 permissions:
   id-token: write
@@ -29,7 +32,7 @@ jobs:
       AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-      EVE_DEPLOY_PREFIX: ${{ vars.EVE_DEPLOY_PREFIX }}
+      EVE_DEPLOY_PREFIX: ${{ inputs.to || vars.EVE_DEPLOY_PREFIX }}
       COPY_FROM: ${{ inputs.from }}
       COPY_SINCE: ${{ inputs.since }}
       TZ: America/Chicago
