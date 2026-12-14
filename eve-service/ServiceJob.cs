@@ -1,7 +1,7 @@
-namespace maas.Gateway;
+namespace maas.Service;
 
-// One thing only this machine can do, such as reading a folder; the gateway runs each in turn and reports what each did.
-public interface IGatewayJob
+// One thing only the device can do, such as reading a folder; the service runs each in turn and reports what each did.
+public interface IServiceJob
 {
     string Name { get; }
 
@@ -13,7 +13,7 @@ public sealed record JobResult(string Name, bool Succeeded, string Detail);
 // A pass over every job, apart from hosting so it is tested on its own: a job that fails is reported and the rest still run.
 public static class RunPass
 {
-    public static async Task<IReadOnlyList<JobResult>> RunAsync(IEnumerable<IGatewayJob> jobs, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<JobResult>> RunAsync(IEnumerable<IServiceJob> jobs, CancellationToken cancellationToken)
     {
         var results = new List<JobResult>();
         foreach (var job in jobs)

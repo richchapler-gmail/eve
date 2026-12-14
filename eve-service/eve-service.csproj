@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
-  <!-- Eve Gateway: the desktop's successor, a Windows service that connects out to Eve and runs only the jobs that need this machine. -->
+  <!-- Eve's service on a device, the desktop's successor: it connects out to Eve and runs only the jobs that need the device it is on. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <RootNamespace>maas.Gateway</RootNamespace>
+    <RootNamespace>maas.Service</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>

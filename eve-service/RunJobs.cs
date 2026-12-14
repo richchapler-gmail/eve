@@ -1,10 +1,10 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace maas.Gateway;
+namespace maas.Service;
 
 // The service's loop: a pass over every job, then a wait; no job is registered yet, so a pass does nothing until the first one moves here.
-public sealed class RunJobs(IEnumerable<IGatewayJob> jobs, ILogger<RunJobs> logger) : BackgroundService
+public sealed class RunJobs(IEnumerable<IServiceJob> jobs, ILogger<RunJobs> logger) : BackgroundService
 {
     public static readonly TimeSpan PassInterval = TimeSpan.FromMinutes(5);
 

@@ -41,9 +41,9 @@
   <!-- The eve-interface and eve-functions files linked here are listed once, in eve-linked-source.props, which eve-deploy imports too. -->
   <Import Project="..\eve-linked-source.props" />
 
-  <!-- Only the gateway's pass, which needs no hosting package; the service around it is built by test.ps1 and not run here. -->
+  <!-- Only the service's pass, which needs no hosting package; the service around it is built by test.ps1 and not run here. -->
   <ItemGroup>
-    <Compile Include="..\eve-gateway\GatewayJob.cs" Link="Gateway\GatewayJob.cs" />
+    <Compile Include="..\eve-service\ServiceJob.cs" Link="Service\ServiceJob.cs" />
   </ItemGroup>
 
   <ItemGroup>
