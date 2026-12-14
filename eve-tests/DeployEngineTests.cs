@@ -1464,7 +1464,7 @@ public sealed class DeployNamingAndCascadeTests
         var shortPrefix = DeployContexts.Create() with { PermanentPrefix = "e" };
 
         Assert.Equal("e", shortPrefix.PermanentResourceGroupName);
-        Assert.Equal("eadf", shortPrefix.DataFactoryName);
+        Assert.Equal("edf", shortPrefix.DataFactoryName);
     }
 }
 

@@ -611,7 +611,7 @@
     },
     {
       "id": "azure-data-factory",
-      "name": "{permanentPrefix}adf",
+      "name": "{permanentPrefix}df",
       "type": "Microsoft.DataFactory/factories",
       "apiVersion": "2018-06-01",
       "lifetime": "permanent",

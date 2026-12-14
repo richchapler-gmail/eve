@@ -3870,7 +3870,7 @@ public class QuestionSetTests
     // The function app finds the trial pipeline beside its cluster by the one prefix every permanent resource is named from, and names nothing
     // when the cluster is not one of eve's.
     [Theory]
-    [InlineData("/subscriptions/s/resourceGroups/g/providers/Microsoft.Kusto/clusters/exampledec", "/subscriptions/s/resourceGroups/g/providers/Microsoft.DataFactory/factories/exampleadf", "examplepipeline_trial")] // eve's cluster
+    [InlineData("/subscriptions/s/resourceGroups/g/providers/Microsoft.Kusto/clusters/exampledec", "/subscriptions/s/resourceGroups/g/providers/Microsoft.DataFactory/factories/exampledf", "examplepipeline_trial")] // eve's cluster
     [InlineData("/subscriptions/s/resourceGroups/g/providers/Microsoft.Kusto/clusters/othercluster", null, null)] // a cluster not named by the prefix
     [InlineData(null, null, null)] // no cluster setting
     public void The_trial_pipeline_is_found_beside_the_cluster(string? clusterId, string? factoryId, string? pipelineName)
