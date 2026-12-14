@@ -103,8 +103,8 @@ public sealed class PurgeMemoryTests
     // The purge route is built beside the route it is given, so the desktop reaches the same function app it already calls.
     [Fact]
     public void SharedPurgeTranscriptsIsRoutedBesideTheOtherFunctions()
-        => Assert.Equal("https://evefunctionapp.azurewebsites.net/api/shared/functions/purge-transcripts/invoke",
-            maas.Providers.SharedPurgeClient.Beside("https://evefunctionapp.azurewebsites.net/api/prepare/functions/prepare_conversation/invoke", _ => Task.FromResult("token")).UriFor(maas.Providers.FunctionAppRoutes.PurgeTranscriptsFunction));
+        => Assert.Equal("https://evefunc.azurewebsites.net/api/shared/functions/purge-transcripts/invoke",
+            maas.Providers.SharedPurgeClient.Beside("https://evefunc.azurewebsites.net/api/prepare/functions/prepare_conversation/invoke", _ => Task.FromResult("token")).UriFor(maas.Providers.FunctionAppRoutes.PurgeTranscriptsFunction));
 
     // Every kind the Purge page offers has a shared function, so the desktop never empties a table itself.
     [Fact]

@@ -80,7 +80,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         string stepId = DeployDataFactoryTrialPipeline.StepId;
         string content = DataFactoryPipelinePublication.BuildTrialContent(
-            DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunctionapp.azurewebsites.net", "client-id"));
+            DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
 
         var names = DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name).ToArray();
 
@@ -117,7 +117,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         {
             CostsContent(),
             DataFactoryPipelinePublication.BuildTrialContent(
-                DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunctionapp.azurewebsites.net", "client-id")),
+                DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")),
         })
         {
             var present = DataFactoryPipelinePublication.ActivitiesIn(content)
@@ -607,8 +607,8 @@ public sealed class TrialPipelineTests
         var properties = call.GetProperty("typeProperties");
 
         Assert.Equal(("WebActivity", "POST", 0), (call.GetProperty("type").GetString()!, properties.GetProperty("method").GetString()!, call.GetProperty("policy").GetProperty("retry").GetInt32()));
-        Assert.Equal("https://evefunctionapp.azurewebsites.net/api/evaluate/functions/run-step/invoke", properties.GetProperty("url").GetString());
-        Assert.Equal("https://evefunctionapp.azurewebsites.net/api/evaluate/functions/start-trial/invoke",
+        Assert.Equal("https://evefunc.azurewebsites.net/api/evaluate/functions/run-step/invoke", properties.GetProperty("url").GetString());
+        Assert.Equal("https://evefunc.azurewebsites.net/api/evaluate/functions/start-trial/invoke",
             TrialActivity(document, DataFactoryPipelinePublication.StartTrialActivity).GetProperty("typeProperties").GetProperty("url").GetString());
         Assert.Equal("@{variables('trialId')}", properties.GetProperty("body").GetProperty("trialId").GetString());
         Assert.Equal(("MSI", "api://client-id"), (properties.GetProperty("authentication").GetProperty("type").GetString()!, properties.GetProperty("authentication").GetProperty("resource").GetString()!));
@@ -653,7 +653,7 @@ public sealed class TrialPipelineTests
 
     private static string TrialContent()
         => DataFactoryPipelinePublication.BuildTrialContent(
-            DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunctionapp.azurewebsites.net", "client-id"));
+            DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
 
     // The built definition matches the manifest, so a fresh deploy confirms rather than reporting Differs.
     [Fact]
@@ -797,7 +797,7 @@ public sealed class ProvingRunGuardTests
         yield return ("evepipeline_costs", DataFactoryPipelinePublication.BuildCostsContent(DeployDataFactoryCostsPipeline.Settings(DeployContexts.Create())));
         yield return ("evepipeline_fold", DataFactoryPipelinePublication.BuildFoldContent(DeployDataFactoryFoldPipeline.Settings(DeployContexts.Create())));
         yield return ("evepipeline_trial", DataFactoryPipelinePublication.BuildTrialContent(
-            DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunctionapp.azurewebsites.net", "client-id")));
+            DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
     }
 
     private static IEnumerable<string> Strings(JsonElement element)

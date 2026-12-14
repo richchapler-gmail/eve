@@ -30,7 +30,7 @@ public sealed class DeployAzureApiManagement : IDeployStep
 
     public string? ExpectedName(DeployContext context) => ServiceName(context);
 
-    public static string ServiceName(DeployContext context) => $"{context.PermanentPrefix}apimanagement";
+    public static string ServiceName(DeployContext context) => $"{context.PermanentPrefix}{AzureResourceCodes.ApiManagement}";
 
     public static string GatewayUrl(DeployContext context) => $"https://{ServiceName(context)}.azure-api.net";
 

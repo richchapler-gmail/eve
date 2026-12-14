@@ -167,7 +167,7 @@ public sealed class AiRouteTests
     private static System.Collections.Generic.IReadOnlyList<AiRouteLine> Describe(string? desktopModel)
         => AiRoutes.Describe(
             "evefunction_process",
-            "https://evefunctionapp.azurewebsites.net/api/functions/fnGenerate/invoke",
+            "https://evefunc.azurewebsites.net/api/functions/fnGenerate/invoke",
             "deployed function",
             desktopModel,
             desktopModel == null ? "no model chosen" : $"Submit dropdown, {AnsweringModels.SourceOf(desktopModel, Baseline)}");

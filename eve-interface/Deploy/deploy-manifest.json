@@ -145,7 +145,7 @@
   "resources": [
     {
       "id": "azure-eve-users",
-      "name": "{permanentGroup}users",
+      "name": "{permanentPrefix}users",
       "type": "Microsoft.Graph/groups",
       "lifetime": "permanent",
       "costTieOff": "shared",
@@ -159,7 +159,7 @@
     },
     {
       "id": "azure-application-registration",
-      "name": "{permanentGroup}{appRegistrationPrefix}",
+      "name": "{permanentPrefix}{appRegistrationPrefix}",
       "type": "Microsoft.Graph/applications",
       "lifetime": "permanent",
       "costTieOff": "shared",
@@ -231,7 +231,7 @@
 
     {
       "id": "azure-key-vault",
-      "name": "{permanentPrefix}vault",
+      "name": "{permanentPrefix}kv",
       "type": "Microsoft.KeyVault/vaults",
       "apiVersion": "2023-07-01",
       "lifetime": "permanent",
@@ -247,11 +247,8 @@
         "rather than named cannot be checked against anything: an expected value could only ever be a",
         "copy of whatever the last run happened to find.",
         "",
-        "THE NAME DEVIATES FROM THE CONVENTION AND THE DEVIATION IS DELIBERATE. Every other permanent",
-        "resource here is the prefix plus its type spelled out, which would make this evekeyvault. It",
-        "is evevault because a person chose that name explicitly, and because evekeyvault is already",
-        "taken in another tenant \u2014 the old vault's ARM template says so in its own parameter",
-        "description, which is why that name was salted in the first place. See DeployContext.KeyVaultName.",
+        "THE NAME IS THE PREFIX AND MICROSOFT'S ABBREVIATION, evekv, as every Azure resource here is;",
+        "see DECISIONS.md#decision-azure-resources-are-named-prefix-and-microsofts-abbreviation and DeployContext.KeyVaultName.",
         "",
         "properties.tenantId IS NOT CHECKED, and that is a limit worth stating rather than hiding. It",
         "is sent in the create body as subscription().tenantId, but there is no {tenantId} token and",
@@ -396,7 +393,7 @@
         "ArmIdFor CANNOT COMPOSE THIS ONE, and a reader reaching for it should know that rather than",
         "discover it. The resolver joins type and name as /providers/{type}/{name}, which is correct",
         "for every top-level resource here and wrong for a CHILD: the real id interleaves the parent",
-        "name, /vaults/evevault/secrets/eve-anthropic-key. Nothing references this entry that way and",
+        "name, /vaults/evekv/secrets/eve-anthropic-key. Nothing references this entry that way and",
         "a test asserts nothing starts.",
         "",
         "THE EXPIRY IS NOT DECLARED HERE BECAUSE IT IS NOT A CONSTANT. A date that was correct when",
@@ -445,7 +442,7 @@
 
     {
       "id": "azure-event-hub",
-      "name": "{permanentPrefix}eventhub",
+      "name": "{permanentPrefix}evhns",
       "type": "Microsoft.EventHub/namespaces",
       "apiVersion": "2024-01-01",
       "lifetime": "permanent",
@@ -468,14 +465,14 @@
     },
     {
       "id": "azure-api-management",
-      "name": "{permanentPrefix}apimanagement",
+      "name": "{permanentPrefix}apim",
       "type": "Microsoft.ApiManagement/service",
       "apiVersion": "2024-05-01",
       "lifetime": "permanent",
       "costTieOff": "shared",
       "$comment": [
         "The gateway that puts an MCP face on Eve's functions, created by the ARM template in azure-api-management.json; its API and MCP server are api-management-mcp-server's.",
-        "Permanent because its address, {permanentPrefix}apimanagement.azure-api.net, is what an MCP client is pointed at, and a timestamped one would move it on every deploy."
+        "Permanent because its address, {permanentPrefix}apim.azure-api.net, is what an MCP client is pointed at, and a timestamped one would move it on every deploy."
       ],
       "settings": [
         { "path": "sku.name", "kind": "required", "expected": "Developer", "azureDefault": null, "reason": "the cheapest tier that carries API Management's MCP server features; Consumption does not carry them" },
@@ -491,7 +488,7 @@
     },
     {
       "id": "api-management-mcp-server",
-      "name": "{permanentPrefix}apimanagement/{permanentPrefix}-mcp",
+      "name": "{permanentPrefix}apim/{permanentPrefix}-mcp",
       "type": "Microsoft.ApiManagement/service/apis",
       "apiVersion": "2025-09-01-preview",
       "lifetime": "permanent",
@@ -499,14 +496,14 @@
       "$comment": [
         "Eve MCP, an MCP server whose tools are operations of Eve Functions, the function app's routes as a REST API in the gateway, from azure-api-management-mcp-server.json.",
         "Eve Functions carries an authentication-managed-identity policy for the application registration's audience, so the function app sees the gateway's own token, which Role Assignment API Management Call Handler gives Functions.Invoke.",
-        "MCP servers need management API version 2025-09-01-preview or later. Endpoint: https://{permanentPrefix}apimanagement.azure-api.net/{permanentPrefix}-mcp/mcp."
+        "MCP servers need management API version 2025-09-01-preview or later. Endpoint: https://{permanentPrefix}apim.azure-api.net/{permanentPrefix}-mcp/mcp."
       ],
       "settings": [],
       "grants": []
     },
     {
       "id": "github-deploy-identity",
-      "name": "{permanentPrefix}githubdeploy",
+      "name": "{permanentPrefix}id",
       "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
       "apiVersion": "2023-01-31",
       "lifetime": "permanent",
@@ -539,7 +536,7 @@
     },
     {
       "id": "azure-data-explorer",
-      "name": "{permanentPrefix}dataexplorer",
+      "name": "{permanentPrefix}dec",
       "type": "Microsoft.Kusto/clusters",
       "apiVersion": "2023-08-15",
       "lifetime": "permanent",
@@ -613,7 +610,7 @@
     },
     {
       "id": "azure-data-factory",
-      "name": "{permanentPrefix}datafactory",
+      "name": "{permanentPrefix}adf",
       "type": "Microsoft.DataFactory/factories",
       "apiVersion": "2018-06-01",
       "lifetime": "permanent",
@@ -892,7 +889,7 @@
 
     {
       "id": "azure-call-handler",
-      "name": "{permanentPrefix}functionapp",
+      "name": "{permanentPrefix}func",
       "type": "Microsoft.Web/sites",
       "lifetime": "permanent",
       "costTieOff": "shared",
@@ -981,7 +978,7 @@
 
     {
       "id": "azure-call-handler-plan",
-      "name": "{permanentPrefix}appserviceplan",
+      "name": "{permanentPrefix}asp",
       "type": "Microsoft.Web/serverfarms",
       "lifetime": "permanent",
       "costTieOff": "shared",
@@ -1093,7 +1090,7 @@
 
     {
       "id": "azure-call-handler-network",
-      "name": "{permanentPrefix}virtualnetwork",
+      "name": "{permanentPrefix}vnet",
       "type": "Microsoft.Network/virtualNetworks",
       "lifetime": "permanent",
       "costTieOff": "shared",
@@ -1120,7 +1117,7 @@
 
     {
       "id": "azure-call-handler-private-endpoint",
-      "name": "{permanentPrefix}privateendpoint",
+      "name": "{permanentPrefix}pep",
       "type": "Microsoft.Network/privateEndpoints",
       "lifetime": "permanent",
       "costTieOff": "shared",
@@ -1232,16 +1229,16 @@
       "type": "Microsoft.Network/privateDnsZones",
       "lifetime": "permanent",
       "costTieOff": "shared",
-      "$comment": "Created by DeployCallHandlerNetwork with the private endpoint, and linked to {permanentPrefix}virtualnetwork by a virtual network link of the same name, so the function app resolves its storage account to the endpoint's private address. A zone with no link is a zone nothing queries.",
+      "$comment": "Created by DeployCallHandlerNetwork with the private endpoint, and linked to {permanentPrefix}vnet by a virtual network link of the same name, so the function app resolves its storage account to the endpoint's private address. A zone with no link is a zone nothing queries.",
       "grants": []
     }
   ],
   "resourcesOthersCreate": {
     "$comment": ["WHAT APPEARS IN THE RESOURCE GROUP THAT THIS DEPLOY DOES NOT CREATE.", "", "Each one is made by Azure or by tenant policy because of a resource above. The deploy neither", "writes nor checks them. They are listed so that everything in the group is accounted for, and", "because deleting one by hand breaks the resource it serves. Names that Azure generates are", "shown with <guid> where Azure fills in a value."],
     "items": [
-      {"name": "{permanentPrefix}privateendpoint.nic.<guid>", "type": "Microsoft.Network/networkInterfaces", "createdBy": "Azure, with azure-call-handler-private-endpoint", "reason": "every private endpoint gets its own network interface, which holds the private address the DNS zone points the storage account's name at"},
-      {"name": "{permanentPrefix}virtualnetwork-app-nsg-{location}", "type": "Microsoft.Network/networkSecurityGroups", "createdBy": "tenant policy, on the app subnet of azure-call-handler-network (observed 2026-10-18; the assigning policy is not yet named)", "reason": "the subnet the function app integrates through; the deploy creates the subnet with no security group, so a group here was attached by something else"},
-      {"name": "{permanentPrefix}virtualnetwork-endpoints-nsg-{location}", "type": "Microsoft.Network/networkSecurityGroups", "createdBy": "tenant policy, on the endpoints subnet of azure-call-handler-network (observed 2026-10-18; the assigning policy is not yet named)", "reason": "the subnet the storage private endpoint sits in, attached the same way as the app subnet's group"},
+      {"name": "{permanentPrefix}pep.nic.<guid>", "type": "Microsoft.Network/networkInterfaces", "createdBy": "Azure, with azure-call-handler-private-endpoint", "reason": "every private endpoint gets its own network interface, which holds the private address the DNS zone points the storage account's name at"},
+      {"name": "{permanentPrefix}vnet-app-nsg-{location}", "type": "Microsoft.Network/networkSecurityGroups", "createdBy": "tenant policy, on the app subnet of azure-call-handler-network (observed 2026-10-18; the assigning policy is not yet named)", "reason": "the subnet the function app integrates through; the deploy creates the subnet with no security group, so a group here was attached by something else"},
+      {"name": "{permanentPrefix}vnet-endpoints-nsg-{location}", "type": "Microsoft.Network/networkSecurityGroups", "createdBy": "tenant policy, on the endpoints subnet of azure-call-handler-network (observed 2026-10-18; the assigning policy is not yet named)", "reason": "the subnet the storage private endpoint sits in, attached the same way as the app subnet's group"},
       {"name": "{storageAccountName}-<guid>", "type": "Microsoft.EventGrid/systemTopics", "createdBy": "Azure, on azure-call-handler-storage (observed 2026-10-18; most likely Microsoft Defender for Storage, not yet confirmed)", "reason": "Event Grid allows one system topic per source, so this topic, not one of ours, is the only one the storage account can have"}
     ]
   }

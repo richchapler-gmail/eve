@@ -26,6 +26,24 @@ public sealed record AzureNamingRule(
     bool LowercaseOnly,
     string Source);
 
+// Each Azure resource is named for its instance's prefix and Microsoft's abbreviation for its type, the Cloud Adoption Framework's list, so the names
+// Azure holds globally stay short and are free. eve-documentation/DECISIONS.md#decision-azure-resources-are-named-prefix-and-microsofts-abbreviation
+public static class AzureResourceCodes
+{
+    public const string ApiManagement = "apim";
+    public const string FunctionApp = "func";
+    public const string AppServicePlan = "asp";
+    public const string VirtualNetwork = "vnet";
+    public const string PrivateEndpoint = "pep";
+    public const string KeyVault = "kv";
+    public const string DataFactory = "adf";
+    public const string DataExplorerCluster = "dec";
+    public const string DataExplorerDatabase = "dedb";
+    public const string EventHubsNamespace = "evhns";
+    public const string ManagedIdentity = "id";
+    public const string ResourceGroup = "rg";
+}
+
 public static class AzureResourceNaming
 {
     // From Azure's resource-name rules, declared here so a constraint is not rediscovered at create time.

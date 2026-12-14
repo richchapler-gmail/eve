@@ -508,8 +508,8 @@ public sealed class DeployTreeEdgeTests
         Assert.Contains("client-id-value", refused, StringComparison.Ordinal);
         Assert.Contains("REFUSED", refused, StringComparison.Ordinal);
         Assert.Equal(
-            "evedatafactory",
-            DeployRowDisplay.Name("azure-data-factory", hasHeldValue: true, value: "evedatafactory", resourceName: null));
+            "eveadf",
+            DeployRowDisplay.Name("azure-data-factory", hasHeldValue: true, value: "eveadf", resourceName: null));
 
         string existingComment = DeployRowDisplay.Comments(
             DeployStepState.Confirmed,
@@ -521,21 +521,21 @@ public sealed class DeployTreeEdgeTests
 
     // The badge already says Confirmed and the Name column already carries the name, so a confirmed comment keeps only what adds to them.
     [Theory]
-    [InlineData("Found evevault", "evevault", "")] // the comment is only the name, so there is no comment
-    [InlineData("Confirmed", "evevault", "")] // the comment is only the verdict
-    [InlineData("Found evevault (nothing declared to check it against)", "evevault", "nothing declared to check it against")] // the name inside a longer comment
-    [InlineData("Found evevaultbackup", "evevault", "evevaultbackup")] // a longer name that starts with this one is not this one
-    [InlineData("Found evevault", "", "evevault")] // a row with no name keeps what the probe said
+    [InlineData("Found evekv", "evekv", "")] // the comment is only the name, so there is no comment
+    [InlineData("Confirmed", "evekv", "")] // the comment is only the verdict
+    [InlineData("Found evekv (nothing declared to check it against)", "evekv", "nothing declared to check it against")] // the name inside a longer comment
+    [InlineData("Found evevaultbackup", "evekv", "evevaultbackup")] // a longer name that starts with this one is not this one
+    [InlineData("Found evekv", "", "evekv")] // a row with no name keeps what the probe said
     [InlineData("Call Handler on Event Hub, 1 grant", "Event Hub", "Call Handler on Event Hub, 1 grant")] // a role row's name is what its grants are on, so it stays
-    [InlineData("https://eveapimanagement.azure-api.net", "eveapimanagement", "https://eveapimanagement.azure-api.net")] // the name as a host's first label stays
-    [InlineData("eveeventhub.servicebus.windows.net/records", "eveeventhub", "eveeventhub.servicebus.windows.net/records")] // the name followed by its domain stays
+    [InlineData("https://eveapim.azure-api.net", "eveapim", "https://eveapim.azure-api.net")] // the name as a host's first label stays
+    [InlineData("eveevhns.servicebus.windows.net/records", "eveevhns", "eveevhns.servicebus.windows.net/records")] // the name followed by its domain stays
     public void AConfirmedCommentDoesNotRepeatTheName(string status, string name, string expected)
         => Assert.Equal(expected, DeployRowDisplay.Comments(DeployStepState.Confirmed, status, name));
 
     // A confirmed row's comment is emptied by the rule above, and an empty cell must carry no tooltip, which WinUI draws as an empty white box.
     [Theory]
-    [InlineData("Found evevault", "evevault", null)] // the comment emptied to nothing: no tooltip
-    [InlineData("Found evevault (warm)", "evevault", "warm")] // a comment left over: it is the tooltip
+    [InlineData("Found evekv", "evekv", null)] // the comment emptied to nothing: no tooltip
+    [InlineData("Found evekv (warm)", "evekv", "warm")] // a comment left over: it is the tooltip
     public void AnEmptiedCommentCarriesNoTooltip(string status, string name, string? expected)
         => Assert.Equal(expected, DeployRowDisplay.Tooltip(DeployRowDisplay.Comments(DeployStepState.Confirmed, status, name)));
 
@@ -584,10 +584,10 @@ public sealed class DeployTreeEdgeTests
 
         Assert.Equal(["factory", "function"], dependentIds);
         Assert.Equal(
-            ["evedatafactory", "Function"],
+            ["eveadf", "Function"],
             new[]
             {
-                DeployDependencyNames.DisplayName("evedatafactory", "Data Factory"),
+                DeployDependencyNames.DisplayName("eveadf", "Data Factory"),
                 DeployDependencyNames.DisplayName(null, "Function")
             });
     }

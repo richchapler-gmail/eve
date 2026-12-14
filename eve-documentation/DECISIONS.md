@@ -56,6 +56,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-deploy-all-moves-to-github-one-step-at-a-time](#decision-deploy-all-moves-to-github-one-step-at-a-time)
 - [decision-github-deploys-a-second-instance-beside-the-desktops](#decision-github-deploys-a-second-instance-beside-the-desktops)
 - [decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces](#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces)
+- [decision-azure-resources-are-named-prefix-and-microsofts-abbreviation](#decision-azure-resources-are-named-prefix-and-microsofts-abbreviation)
 - [decision-read-logs-reads-what-the-logs-page-reads](#decision-read-logs-reads-what-the-logs-page-reads)
 - [decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub](#decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub)
 - [decision-the-response-judge-grades-each-benchmark-answer-once](#decision-the-response-judge-grades-each-benchmark-answer-once)
@@ -4630,3 +4631,11 @@ A new instance starts with the past of the one it replaces: eve-deploy's copy-da
 - **The receiving schema decides**: each table is projected onto the new instance's columns, cast to its types, an absent column empty and a retired one left behind, since the new schema is the one the code reads
 - **Safe to run again**: each append is tagged copied-from-<prefix> and refused when an extent with that tag exists, so a second run adds nothing; a later copy of rows written to the old instance after the first needs a tag of its own and a filter, which is the cutover's work
 - **What breaks if undone**: without the viewer grant the copy is refused 403; without the tag a rerun doubles every table; with policies left on, every routed table holds its rows twice
+
+## decision-azure-resources-are-named-prefix-and-microsofts-abbreviation
+
+Every Azure resource is named for its instance's prefix, eve, and Microsoft's abbreviation for its type from the Cloud Adoption Framework's list, held once in AzureResourceCodes: everg, eveapim, evekv, evedec and evededb, eveevhns, evefunc, eveasp, evevnet, evepep, eveadf, eveaif and its project eveproj, evest, and GitHub's identity eveid.
+- **Why abbreviations here and nowhere else**: these names are global across every Azure customer, and the full words were taken, evevault, eveapimanagement, evefunctionapp, eveeventhub and evefoundry among them, which forced the longer evememory; the owner chose the short codes over a longer prefix, and CLAUDE.md's naming standard names this as its one exception for Azure resources
+- **Always the current code**: Foundry is aif, its current code, not ais, the older one for Azure AI services
+- **Not Azure resources**: the Entra registration and the users group keep full words, eveappregistration and eveusers, named for the prefix rather than the group, so a new group never needs a new sign-in
+- **What breaks if undone**: the function app finds the trial pipeline by turning {prefix}dec into {prefix}adf, so a cluster or factory named another way leaves evaluations without their pipeline

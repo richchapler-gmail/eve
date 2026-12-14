@@ -1,11 +1,11 @@
 param(
 	[Parameter(Mandatory = $true)][string]$Csl,
-	[string]$Database = "evedatabase"
+	[string]$Database = "evededb"
 )
 
 $ErrorActionPreference = "Stop"
 
-$queryUri = "https://evedataexplorer.westus3.kusto.windows.net"
+$queryUri = "https://evedec.westus3.kusto.windows.net"
 $token = az account get-access-token --resource $queryUri --query accessToken -o tsv
 
 $headers = @{ Authorization = "Bearer $token"; "Content-Type" = "application/json" }

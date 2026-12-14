@@ -8,11 +8,11 @@ using maas.Providers;
 
 namespace maas.Tests;
 
-// The Enrich function in evefunctionapp, executed with no network: Data Explorer is a script that answers by what each query contains.
+// The Enrich function in evefunc, executed with no network: Data Explorer is a script that answers by what each query contains.
 // Covers recall by noun and by meaning, packing, the embedding, the hosting and the logs outcome.
 public sealed class EnrichFunctionTests
 {
-    private const string KustoUri = "https://evedataexplorer.westus3.kusto.windows.net";
+    private const string KustoUri = "https://evedec.westus3.kusto.windows.net";
     private const string Prompt = "Rex brought a dead frog into the house tonight";
     private static readonly double[] Vector = [0.125, -0.25, 0.5];
     private const string User = "user-1";
@@ -1478,7 +1478,7 @@ public sealed class EnrichFunctionTests
         {
             Assert.Equal(KustoUri + "/v2/rest/query", request.Url);
             Assert.Equal("Bearer token-for-https://api.kusto.windows.net/.default", request.Headers["Authorization"]);
-            Assert.Equal("evedatabase", JsonNode.Parse(request.Body)!["db"]!.GetValue<string>());
+            Assert.Equal("evededb", JsonNode.Parse(request.Body)!["db"]!.GetValue<string>());
         });
         // The prompt and its noun are embedded by Foundry directly, as the same identity, not through Data Explorer.
         Assert.All(host.Foundry.Sent, request => Assert.Equal("Bearer token-for-" + EmbedText.Scope, request.Headers["Authorization"]));
@@ -1486,7 +1486,7 @@ public sealed class EnrichFunctionTests
         // The turn read through Data Explorer is a close turn not picked, scored by its noun.
         Assert.Equal("past-1", result["similarCandidates"]![0]!["turnId"]!.GetValue<string>());
         Assert.Equal("frog", result["similarCandidates"]![0]!["noun"]!.GetValue<string>());
-        Assert.Equal("""{"channel":"windows","turnId":"turn-9","queryUri":"https://evedataexplorer.westus3.kusto.windows.net"}""",
+        Assert.Equal("""{"channel":"windows","turnId":"turn-9","queryUri":"https://evedec.westus3.kusto.windows.net"}""",
             result["_meta"]!.ToJsonString());
     }
 
@@ -1695,7 +1695,7 @@ public sealed class EnrichFunctionTests
             kusto.Reply(csl => csl == "print Ready = 1", 200, RoutedKustoScript.Frames(["Ready"], [[1]]));
         }
 
-        var client = new NonRetryingKustoClient(new HttpClient(kusto), credential ?? new ScopeEchoCredential(), KustoUri, "evedatabase");
+        var client = new NonRetryingKustoClient(new HttpClient(kusto), credential ?? new ScopeEchoCredential(), KustoUri, "evededb");
         var embed = foundry.Embed(credential ?? new ScopeEchoCredential());
         return new EnrichHost(new EnrichEntryPoints(client, embed, (_, _) => Task.CompletedTask, () => new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc), () => "log-1"), kusto, foundry);
     }

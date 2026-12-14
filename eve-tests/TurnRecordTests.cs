@@ -158,7 +158,7 @@ public sealed class TurnRecordTests
     }
 
     private const string InvokeUri =
-        "https://evefunctionapp.azurewebsites.net/api/functions/send_event/invoke";
+        "https://evefunc.azurewebsites.net/api/functions/send_event/invoke";
 
     private const string Accepted = """{"status":"Succeeded","output":{"ok":true,"turnId":"t","bytes":10}}""";
 
@@ -371,7 +371,7 @@ public sealed class TurnRecordTests
             ? null
             : new PrepareReport("Stopped",
                 [new PrepareStepReport(PrepareClusterDecision.StepName, PrepareStepReport.Blocking, blockingState, 40,
-                    "evedataexplorer was Stopped; Azure has been asked to start it")], 50);
+                    "evedec was Stopped; Azure has been asked to start it")], 50);
 
         string status = report is null ? PrepareStatusText.AskingLine : PrepareStatusText.StatusOf(report);
         DateTimeOffset? answeredAt = report is null ? null : new DateTimeOffset(2026, 10, 19, 19, 32, 5, TimeSpan.Zero);
@@ -481,7 +481,7 @@ public sealed class TurnRecordTests
 
     // The footer line says nothing waits and carries Prepare's own sentence.
     [Theory]
-    [InlineData("The function app is not allowed to read evedataexplorer yet.", "Prepare failed, but Azure Data Explorer answers, so nothing waits on it. The function app is not allowed to read evedataexplorer yet.", "a refused read with its sentence")]
+    [InlineData("The function app is not allowed to read evedec yet.", "Prepare failed, but Azure Data Explorer answers, so nothing waits on it. The function app is not allowed to read evedec yet.", "a refused read with its sentence")]
     [InlineData("", "Prepare failed, but Azure Data Explorer answers, so nothing waits on it.", "a failure with no sentence")]
     public void TheQuietPrepareLineCarriesPreparesSentence(string failure, string expected, string equivalenceClass)
     {

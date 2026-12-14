@@ -20,11 +20,11 @@ using maas.Purge;
 
 namespace maas.Tests;
 
-// fnGenerate in evefunctionapp, and the hosting pieces every model function shares, executed with no network.
+// fnGenerate in evefunc, and the hosting pieces every model function shares, executed with no network.
 // Anthropic, Data Explorer, Key Vault and the identity are fakes injected through the transport and the credential.
 public sealed class GenerateFunctionTests
 {
-    private const string KustoUri = "https://evedataexplorer.westus3.kusto.windows.net";
+    private const string KustoUri = "https://evedec.westus3.kusto.windows.net";
 
     // ---- the prompt: context is taken, never assembled ----
 
@@ -781,7 +781,7 @@ public sealed class GenerateFunctionTests
 
     private static PrepareEntryPoints Prepare(string clusterState, List<string> calls, bool warmingFails = false, bool startFails = false)
         => new(
-            "evedataexplorer",
+            "evedec",
             _ =>
             {
                 calls.Add("read");
@@ -888,7 +888,7 @@ public sealed class GenerateFunctionTests
     [InlineData("", false, "failed", "a state ARM did not report")]
     public void The_cluster_decision_follows_the_state_ARM_reports(string armState, bool requestStart, string state, string equivalenceClass)
     {
-        var decision = PrepareClusterDecision.For("evedataexplorer", armState);
+        var decision = PrepareClusterDecision.For("evedec", armState);
 
         Assert.True((requestStart, state) == (decision.RequestStart, decision.State), equivalenceClass);
     }
@@ -904,31 +904,31 @@ public sealed class GenerateFunctionTests
     [Fact]
     public void The_cluster_name_is_the_last_segment_of_its_id()
         => Assert.Equal(
-            "evedataexplorer",
-            PrepareEntryPoints.ClusterNameOf("/subscriptions/s/resourceGroups/g/providers/Microsoft.Kusto/clusters/evedataexplorer"));
+            "evedec",
+            PrepareEntryPoints.ClusterNameOf("/subscriptions/s/resourceGroups/g/providers/Microsoft.Kusto/clusters/evedec"));
 
     // What the popup says when the cluster's state cannot be read: a sentence a person can act on, never ARM's raw answer.
     [Theory]
-    [InlineData(403, "The function app is not allowed to read evedataexplorer yet. Run Deploy All; the Role Assignment for the Function App on Data Explorer grants it.", "the function app holds no role on the cluster")]
-    [InlineData(404, "evedataexplorer was not found. Run Deploy All; the Azure Data Explorer row creates it.", "the cluster does not exist")]
-    [InlineData(500, "evedataexplorer could not be read; Azure answered 500. The function app's log has the details.", "any other refusal names its status")]
-    [InlineData(null, "evedataexplorer could not be read. The function app's log has the details.", "no answer came back, as when no token could be had")]
+    [InlineData(403, "The function app is not allowed to read evedec yet. Run Deploy All; the Role Assignment for the Function App on Data Explorer grants it.", "the function app holds no role on the cluster")]
+    [InlineData(404, "evedec was not found. Run Deploy All; the Azure Data Explorer row creates it.", "the cluster does not exist")]
+    [InlineData(500, "evedec could not be read; Azure answered 500. The function app's log has the details.", "any other refusal names its status")]
+    [InlineData(null, "evedec could not be read. The function app's log has the details.", "no answer came back, as when no token could be had")]
     public void A_cluster_that_cannot_be_read_is_said_plainly(int? armStatus, string expected, string equivalenceClass)
-        => Assert.True(expected == PrepareClusterDecision.ReadFailed("evedataexplorer", armStatus), equivalenceClass);
+        => Assert.True(expected == PrepareClusterDecision.ReadFailed("evedec", armStatus), equivalenceClass);
 
     // The refusal reaches the sentence by its status, and ARM's own words stay in the evidence the function logs.
     [Fact]
     public async Task A_refused_read_reports_the_sentence_and_keeps_ARMs_answer_as_evidence()
     {
         var prepare = new PrepareEntryPoints(
-            "evedataexplorer",
-            _ => Task.FromException<string>(new HttpRequestException("ARM answered 403 Forbidden to GET clusters/evedataexplorer", null, HttpStatusCode.Forbidden)),
+            "evedec",
+            _ => Task.FromException<string>(new HttpRequestException("ARM answered 403 Forbidden to GET clusters/evedec", null, HttpStatusCode.Forbidden)),
             _ => Task.CompletedTask,
             new List<(string Name, Func<CancellationToken, Task> Work)>());
 
         var step = Assert.Single(Read(await prepare.PrepareConversationAsync(CancellationToken.None)).Steps);
 
-        Assert.Equal(PrepareClusterDecision.ReadFailed("evedataexplorer", 403), step.Detail);
+        Assert.Equal(PrepareClusterDecision.ReadFailed("evedec", 403), step.Detail);
         Assert.Contains("ARM answered 403 Forbidden", step.Evidence);
         Assert.DoesNotContain("ARM answered", step.Detail);
     }
@@ -1195,15 +1195,15 @@ public sealed class GenerateFunctionTests
     {
         var values = new Dictionary<string, string?>
         {
-            [FunctionSettings.KustoQueryUriSetting] = " https://evedataexplorer.westus3.kusto.windows.net/ ",
-            [FunctionSettings.KustoDatabaseSetting] = "evedatabase",
+            [FunctionSettings.KustoQueryUriSetting] = " https://evedec.westus3.kusto.windows.net/ ",
+            [FunctionSettings.KustoDatabaseSetting] = "evededb",
             [FunctionSettings.KeyVaultUriSetting] = "",
         };
 
         var settings = FunctionSettings.Read(name => values.TryGetValue(name, out var value) ? value : null);
 
         Assert.Equal(KustoUri, settings.KustoQueryUri);
-        Assert.Equal("evedatabase", settings.KustoDatabase);
+        Assert.Equal("evededb", settings.KustoDatabase);
         Assert.Null(settings.KeyVaultUri);
         Assert.Null(settings.EventHubName);
     }
@@ -1221,7 +1221,7 @@ public sealed class GenerateFunctionTests
     public async Task The_kusto_client_sends_a_refused_query_exactly_once()
     {
         var script = new FunctionHttpScript().Reply(503, "Service Unavailable");
-        var kusto = new NonRetryingKustoClient(new HttpClient(script), new ScopeEchoCredential(), KustoUri, "evedatabase");
+        var kusto = new NonRetryingKustoClient(new HttpClient(script), new ScopeEchoCredential(), KustoUri, "evededb");
 
         var reply = await kusto.QueryV1Async("Heuristics", TimeSpan.FromSeconds(5), CancellationToken.None);
 
@@ -1374,13 +1374,13 @@ public sealed class GenerateFunctionTests
             return vaultFailure is null ? Task.FromResult(key) : Task.FromException<string>(vaultFailure);
         });
 
-        var settings = new FunctionSettings(KustoUri, "evedatabase", "https://evevault.vault.azure.net/", "eve-anthropic-key",
-            "eveeventhub.servicebus.windows.net", "records", "Functions.Invoke");
+        var settings = new FunctionSettings(KustoUri, "evededb", "https://evekv.vault.azure.net/", "eve-anthropic-key",
+            "eveevhns.servicebus.windows.net", "records", "Functions.Invoke");
 
         var entryPoints = new GenerateEntryPoints(
             keys,
             new HttpClient(anthropic),
-            new NonRetryingKustoClient(new HttpClient(kusto), credential ?? new ScopeEchoCredential(), KustoUri, "evedatabase"),
+            new NonRetryingKustoClient(new HttpClient(kusto), credential ?? new ScopeEchoCredential(), KustoUri, "evededb"),
             settings,
             (batch, _) =>
             {
@@ -2197,7 +2197,7 @@ public sealed class RunTurnTests
 // See eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries.
 public sealed class GenerateRoundTests
 {
-    private const string InvokeUri = "https://evefunctionapp.azurewebsites.net/api/functions/fnGenerate/invoke";
+    private const string InvokeUri = "https://evefunc.azurewebsites.net/api/functions/fnGenerate/invoke";
 
     private static GenerateClient Client()
         => new(InvokeUri, _ => Task.FromResult("token"), new RefusingHandler());
@@ -2333,7 +2333,7 @@ public sealed class GenerateRoundTests
         public void Error(string message) => Lines.Add(message);
     }
 
-    private const string GrantScopeValue = "/subscriptions/s/resourceGroups/eve/providers/Microsoft.KeyVault/vaults/evevault";
+    private const string GrantScopeValue = "/subscriptions/s/resourceGroups/eve/providers/Microsoft.KeyVault/vaults/evekv";
 
     // Declared in deploy-manifest.json with resolveByName false, so resolving it costs no call
     // and the only requests the fixture sees are the ones this test is about.

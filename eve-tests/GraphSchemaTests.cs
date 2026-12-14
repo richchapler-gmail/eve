@@ -112,7 +112,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("someone-else", "AllDatabasesAdmin", false)] // another principal's admin role is not this one's
     public void AClusterRoleIsHeldOnlyByThatPrincipalInThatRole(string principalId, string role, bool held)
     {
-        string live = """{"value":[{"name":"evedataexplorer/signedinuser","properties":{"principalType":"User","principalId":"user-object-id","role":"AllDatabasesAdmin"}},{"properties":{"principalType":"App","principalId":"app-client-id","role":"AllDatabasesViewer"}}]}""";
+        string live = """{"value":[{"name":"evedec/signedinuser","properties":{"principalType":"User","principalId":"user-object-id","role":"AllDatabasesAdmin"}},{"properties":{"principalType":"App","principalId":"app-client-id","role":"AllDatabasesViewer"}}]}""";
 
         Assert.Equal(held, RoleAssignmentPlanes.ClusterHolds(live, principalId, role));
     }
@@ -858,7 +858,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var supplied = row switch
         {
             "gateway" => DeployAzureApiManagement.TemplateParameters(context),
-            "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunctionapp.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa"),
+            "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunc.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa"),
             "github" => DeployGitHubDeployIdentity.TemplateParameters(context, "repo:owner@1/repository@2:ref:refs/heads/main"),
             "foundry" => DeployMicrosoftFoundry.TemplateParameters(context),
             "project" => DeployMicrosoftFoundryProject.TemplateParameters(context),
@@ -1206,11 +1206,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void TheDataExplorerDeploymentIsReadForItsStateAndQueryUri()
     {
         var (state, uri, _) = DeployAzureDataExplorer.ReadDeployment(
-            """{"properties":{"provisioningState":"Succeeded","outputs":{"queryUri":{"type":"String","value":"https://evedataexplorer.westus3.kusto.windows.net"}}}}""");
+            """{"properties":{"provisioningState":"Succeeded","outputs":{"queryUri":{"type":"String","value":"https://evedec.westus3.kusto.windows.net"}}}}""");
         var (failed, _, error) = DeployAzureDataExplorer.ReadDeployment("""{"properties":{"provisioningState":"Failed","error":{"code":"SkuNotAvailable"}}}""");
         var (clusterState, clusterUri) = DeployAzureDataExplorer.ReadCluster("""{"properties":{"state":"Running","uri":"https://x.kusto.windows.net"}}""");
 
-        Assert.Equal(("Succeeded", "https://evedataexplorer.westus3.kusto.windows.net"), (state, uri));
+        Assert.Equal(("Succeeded", "https://evedec.westus3.kusto.windows.net"), (state, uri));
         Assert.Equal("Failed", failed);
         Assert.Contains("SkuNotAvailable", error);
         Assert.Equal(("Running", "https://x.kusto.windows.net"), (clusterState, clusterUri));
