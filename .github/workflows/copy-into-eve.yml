@@ -8,6 +8,9 @@ on:
       from:
         description: The prefix of the instance to copy from
         default: maas
+      since:
+        description: Only rows the source took in after this time, UTC, as at a cutover; empty for every row
+        default: ''
 
 permissions:
   id-token: write
@@ -28,6 +31,7 @@ jobs:
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       EVE_DEPLOY_PREFIX: ${{ vars.EVE_DEPLOY_PREFIX }}
       COPY_FROM: ${{ inputs.from }}
+      COPY_SINCE: ${{ inputs.since }}
       TZ: America/Chicago
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
     steps:
@@ -43,4 +47,4 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: copy every table
-        run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- copy-data "$COPY_FROM"
+        run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- copy-data "$COPY_FROM" $COPY_SINCE

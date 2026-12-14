@@ -533,6 +533,17 @@ public sealed class DataExplorerCopyTests
         Assert.StartsWith(".set-or-replace ['Heuristics'] with (tags='[\"ingest-by:copied-from-maas\"]')", command, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ACutoverCopyTakesOnlyLaterRowsUnderATagOfItsOwn()
+    {
+        // Under the first copy's tag a cutover's rows would be refused as already copied; without the filter every row would come again.
+        var since = new DateTime(2026, 12, 14, 4, 50, 0, DateTimeKind.Utc);
+
+        Assert.Equal("copied-from-maas-since-202612140450", maas.Deploy.DataExplorerCopy.Tag("maas", since));
+        Assert.Equal("source | where ingestion_time() > datetime(2026-12-14T04:50:00Z)", maas.Deploy.DataExplorerCopy.Rows("source", since));
+        Assert.Equal("source", maas.Deploy.DataExplorerCopy.Rows("source", null));
+    }
+
     [Theory]
     [InlineData(null, null)]                                                         // a table with no policy is left alone
     [InlineData("[]", null)]                                                         // an empty policy array is left alone

@@ -7,7 +7,7 @@ namespace maas.DeployFromGitHub;
 // eve-documentation/DECISIONS.md#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
 public static class CopyData
 {
-    public static async Task<int> RunAsync(string fromPrefix)
+    public static async Task<int> RunAsync(string fromPrefix, DateTime? since)
     {
         string tenant = DeployAll.Required("AZURE_TENANT_ID");
         var credential = DeployAll.Credential(tenant);
@@ -19,10 +19,11 @@ public static class CopyData
             return 2;
         }
 
-        Console.WriteLine($"Copying {DeployAzureDataExplorer.DatabaseName(source)} into {DeployAzureDataExplorer.DatabaseName(context)}");
+        Console.WriteLine($"Copying {DeployAzureDataExplorer.DatabaseName(source)} into {DeployAzureDataExplorer.DatabaseName(context)}"
+            + (since is null ? string.Empty : $", rows taken in after {since.Value.ToUniversalTime():yyyy-MM-dd HH:mm} UTC"));
         var target = new DataExplorerClient(DataExplorerCopy.QueryUri(context), DeployAzureDataExplorer.DatabaseName(context), credential, DeployProbe.SilentLog);
         var outcomes = await DataExplorerCopy.RunAsync(target, DataExplorerCopy.QueryUri(source), DeployAzureDataExplorer.DatabaseName(source),
-            DataExplorerCopy.Tag(fromPrefix), message => Console.WriteLine(message), CancellationToken.None);
+            DataExplorerCopy.Tag(fromPrefix, since), since, message => Console.WriteLine(message), CancellationToken.None);
 
         int failed = outcomes.Count(outcome => outcome.State == "Failed");
         foreach (var outcome in outcomes.Where(outcome => outcome.State == "Failed"))

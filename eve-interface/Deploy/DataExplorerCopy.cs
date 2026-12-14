@@ -18,7 +18,12 @@ public static class DataExplorerCopy
     public sealed record Outcome(string Table, string State, long Before, long After);
 
     // The extent tag a copy writes and checks, so a second run of the same copy adds nothing, whatever else the table holds.
-    public static string Tag(string fromPrefix) => $"copied-from-{fromPrefix}";
+    public static string Tag(string fromPrefix, DateTime? since = null)
+        => since is null ? $"copied-from-{fromPrefix}" : $"copied-from-{fromPrefix}-since-{since.Value.ToUniversalTime():yyyyMMddHHmm}";
+
+    // The rows a copy takes: every row, or at a cutover only those the source took in after the first copy, by when each was ingested.
+    public static string Rows(string source, DateTime? since)
+        => since is null ? source : $"{source} | where ingestion_time() > datetime({since.Value.ToUniversalTime():yyyy-MM-ddTHH:mm:ssZ})";
 
     public static string QueryUri(DeployContext context) => $"https://{DeployAzureDataExplorer.ClusterName(context)}.{context.Location}.kusto.windows.net";
 
@@ -74,7 +79,7 @@ public static class DataExplorerCopy
     public static string AlterPolicy(string table, string policy) => $".alter table {Name(table)} policy update ```{policy}```";
 
     // The copy, table by table, with every update policy off for its length and put back as it was whatever happens.
-    public static async Task<IReadOnlyList<Outcome>> RunAsync(DataExplorerClient target, string sourceUri, string sourceDatabase, string tag, Action<string> say,
+    public static async Task<IReadOnlyList<Outcome>> RunAsync(DataExplorerClient target, string sourceUri, string sourceDatabase, string tag, DateTime? since, Action<string> say,
         CancellationToken cancellationToken)
     {
         var tables = KustoTable.Read(await target.ShowAsync(".show tables | project TableName", cancellationToken))
@@ -101,7 +106,7 @@ public static class DataExplorerCopy
             {
                 try
                 {
-                    var outcome = await CopyTableAsync(target, sourceUri, sourceDatabase, table, tag, say, cancellationToken);
+                    var outcome = await CopyTableAsync(target, sourceUri, sourceDatabase, table, tag, since, say, cancellationToken);
                     if (outcome.State is "Copied" or "Already copied" && await HoldsRepeatsAsync(target, Source(sourceUri, sourceDatabase, table), table, cancellationToken))
                         outcome = outcome with { After = await DeduplicateAsync(target, table, tag, say, cancellationToken) };
                     outcomes.Add(outcome);
@@ -122,7 +127,7 @@ public static class DataExplorerCopy
         return outcomes;
     }
 
-    private static async Task<Outcome> CopyTableAsync(DataExplorerClient target, string sourceUri, string sourceDatabase, string table, string tag, Action<string> say,
+    private static async Task<Outcome> CopyTableAsync(DataExplorerClient target, string sourceUri, string sourceDatabase, string table, string tag, DateTime? since, Action<string> say,
         CancellationToken cancellationToken)
     {
         string source = Source(sourceUri, sourceDatabase, table);
@@ -139,14 +144,14 @@ public static class DataExplorerCopy
             return new Outcome(table, "Not in source", before, before);
         }
 
-        long rows = await CountAsync(target, source, cancellationToken);
+        long rows = await CountAsync(target, Rows(source, since), cancellationToken);
         if (rows == 0)
         {
             say($"{table}: the source is empty");
             return new Outcome(table, "Source empty", before, before);
         }
 
-        string query = $"{source} | project {Projection(await SchemaAsync(target, Name(table), cancellationToken), sourceColumns)}";
+        string query = $"{Rows(source, since)} | project {Projection(await SchemaAsync(target, Name(table), cancellationToken), sourceColumns)}";
         string operation = KustoTable.Read(await target.ShowAsync(AppendCommand(table, tag, query), cancellationToken)).FirstOrDefault().Raw("OperationId");
         say($"{table}: copying {rows:N0} rows");
 
