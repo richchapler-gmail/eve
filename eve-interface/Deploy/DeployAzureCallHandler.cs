@@ -358,6 +358,9 @@ public sealed class DeployAzureCallHandler : IDeployStep
             Kind = "functionapp,linux",
             AppServicePlanId = plan.Id,
 
+            // Declared in the manifest; set here too, since a new app left on http until the next run's reconcile answered eve's first run in plaintext.
+            IsHttpsOnly = true,
+
             // System-assigned, so the app reaches its storage, the vault, the hub and the database without a stored secret.
             // The hub and the storage account already refuse keys, so a key-based path would be inconsistent.
             Identity = new ManagedServiceIdentity(global::Azure.ResourceManager.Models.ManagedServiceIdentityType.SystemAssigned),

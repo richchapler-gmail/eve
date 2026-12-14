@@ -128,6 +128,14 @@ public static class DeployAll
         return failedCount == 0 ? 0 : 1;
     }
 
+    // The instance asked from outside once a run has finished.
+    public static async Task<int> CheckHealthAsync()
+    {
+        var credential = Credential(Required("AZURE_TENANT_ID"));
+        var (context, _) = await ContextAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
+        return await CheckHealth.RunAsync(credential, context);
+    }
+
     // The instance's globally unique names, each asked of DNS, before anything is made under one a stranger holds.
     public static async Task<int> CheckNamesAsync()
     {

@@ -69,6 +69,9 @@ jobs:
       - name: deploy every row
         if: env.HAS_IDENTITY == 'true'
         run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- all "$RUNNER_TEMP/deploy"
+      - name: check its health
+        if: always() && env.HAS_IDENTITY == 'true'
+        run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- health
       - name: write the summary
         if: always() && env.HAS_IDENTITY == 'true'
         run: cat "$RUNNER_TEMP/deploy/eve-deploy-run.md" >> "$GITHUB_STEP_SUMMARY" || true
