@@ -1,11 +1,11 @@
-using maas.Gateway;
+using maas.Service;
 
 namespace maas.Tests;
 
-// Eve Gateway's pass over its jobs: what one failing job does to the others decides whether a broken folder read stops every other local job.
-public sealed class GatewayTests
+// The service's pass over its jobs: what one failing job does to the others decides whether a broken folder read stops every other local job.
+public sealed class ServiceTests
 {
-    private sealed class Job(string name, Exception? failure = null) : IGatewayJob
+    private sealed class Job(string name, Exception? failure = null) : IServiceJob
     {
         public string Name => name;
 
