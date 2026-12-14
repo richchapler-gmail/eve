@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using maas.Data;
+
+
+namespace maas.Deploy;
+
+// Every table one instance's Data Explorer database holds, copied into the same table of another's by a cross-cluster query run on the receiving
+// cluster, so an instance starts with the past of the one it replaces. eve-documentation/DECISIONS.md#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
+public static class DataExplorerCopy
+{
+    public sealed record Column(string Name, string Type);
+
+    public sealed record Outcome(string Table, string State, long Before, long After);
+
+    // The extent tag a copy writes and checks, so a second run of the same copy adds nothing, whatever else the table holds.
+    public static string Tag(string fromPrefix) => $"copied-from-{fromPrefix}";
+
+    public static string QueryUri(DeployContext context) => $"https://{DeployAzureDataExplorer.ClusterName(context)}.{context.Location}.kusto.windows.net";
+
+    public static string Source(string queryUri, string database, string table)
+        => $"cluster({KustoText.Quote(queryUri)}).database({KustoText.Quote(database)}).{Name(table)}";
+
+    public static string Name(string name) => $"['{name.Replace("'", "\\'")}']";
+
+    // The receiving table's columns in its own order: each one the source has, cast to the receiving type, and an empty value for one it lacks;
+    // a column only the source has is left behind, since the receiving schema is the one the code reads.
+    public static string Projection(IReadOnlyList<Column> target, IReadOnlyList<Column> source)
+    {
+        var sourceTypes = source.ToDictionary(column => column.Name, column => column.Type, StringComparer.Ordinal);
+        return string.Join(", ", target.Select(column => sourceTypes.TryGetValue(column.Name, out string? type)
+            ? $"{Name(column.Name)} = {(type == column.Type ? Name(column.Name) : Cast(column.Type, Name(column.Name)))}"
+            : $"{Name(column.Name)} = {Empty(column.Type)}"));
+    }
+
+    private static string Cast(string type, string value) => type switch
+    {
+        "string" => $"tostring({value})",
+        "dynamic" => $"todynamic({value})",
+        _ => $"to{type}({value})"
+    };
+
+    private static string Empty(string type) => type == "string" ? "\"\"" : $"{type}(null)";
+
+    // The append, tagged and guarded by the same tag, so the copy is safe to run again and never doubles a table.
+    public static string AppendCommand(string table, string tag, string query)
+        => $".set-or-append async {Name(table)} with (tags='[\"ingest-by:{tag}\"]', ingestIfNotExists='[\"{tag}\"]') <| {query}";
+
+    // An update policy array with every policy turned off, or null when none is on, so a copied source table does not route its rows a second
+    // time into tables the copy fills itself.
+    public static string? Disabled(string? policy)
+    {
+        if (string.IsNullOrWhiteSpace(policy) || JsonNode.Parse(policy) is not JsonArray policies || policies.Count == 0)
+            return null;
+        bool anyOn = false;
+        foreach (var item in policies.OfType<JsonObject>())
+        {
+            anyOn |= item["IsEnabled"]?.GetValue<bool>() != false;
+            item["IsEnabled"] = false;
+        }
+        return anyOn ? policies.ToJsonString() : null;
+    }
+
+    public static string AlterPolicy(string table, string policy) => $".alter table {Name(table)} policy update ```{policy}```";
+
+    // The copy, table by table, with every update policy off for its length and put back as it was whatever happens.
+    public static async Task<IReadOnlyList<Outcome>> RunAsync(DataExplorerClient target, string sourceUri, string sourceDatabase, string tag, Action<string> say,
+        CancellationToken cancellationToken)
+    {
+        var tables = KustoTable.Read(await target.ShowAsync(".show tables | project TableName", cancellationToken))
+            .Select(row => row.Text("TableName")!).Where(name => !string.IsNullOrEmpty(name)).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+        say($"{tables.Length} tables in the receiving database");
+
+        var restore = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string table in tables)
+        {
+            string? policy = KustoTable.Read(await target.ShowAsync($".show table {Name(table)} policy update", cancellationToken)).FirstOrDefault().Raw("Policy");
+            if (Disabled(policy) is { } off)
+            {
+                await target.ShowAsync(AlterPolicy(table, off), cancellationToken);
+                restore[table] = policy!;
+            }
+        }
+        say($"Update policies off on {restore.Count} tables while the copy runs");
+
+        var outcomes = new List<Outcome>();
+        try
+        {
+            // A table that fails is reported and the rest still copy, since each is its own append and one refusal says nothing of the others.
+            foreach (string table in tables)
+            {
+                try
+                {
+                    outcomes.Add(await CopyTableAsync(target, sourceUri, sourceDatabase, table, tag, say, cancellationToken));
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    say($"{table}: failed: {exception.Message}");
+                    outcomes.Add(new Outcome(table, "Failed", -1, -1));
+                }
+            }
+        }
+        finally
+        {
+            foreach (var (table, policy) in restore)
+                await target.ShowAsync(AlterPolicy(table, policy), CancellationToken.None);
+            say($"Update policies put back on {restore.Count} tables");
+        }
+        return outcomes;
+    }
+
+    private static async Task<Outcome> CopyTableAsync(DataExplorerClient target, string sourceUri, string sourceDatabase, string table, string tag, Action<string> say,
+        CancellationToken cancellationToken)
+    {
+        string source = Source(sourceUri, sourceDatabase, table);
+        long before = await CountAsync(target, Name(table), cancellationToken);
+
+        IReadOnlyList<Column> sourceColumns;
+        try
+        {
+            sourceColumns = await SchemaAsync(target, source, cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            say($"{table}: not in the source, nothing to copy");
+            return new Outcome(table, "Not in source", before, before);
+        }
+
+        long rows = await CountAsync(target, source, cancellationToken);
+        if (rows == 0)
+        {
+            say($"{table}: the source is empty");
+            return new Outcome(table, "Source empty", before, before);
+        }
+
+        string query = $"{source} | project {Projection(await SchemaAsync(target, Name(table), cancellationToken), sourceColumns)}";
+        string operation = KustoTable.Read(await target.ShowAsync(AppendCommand(table, tag, query), cancellationToken)).FirstOrDefault().Raw("OperationId");
+        say($"{table}: copying {rows:N0} rows");
+
+        while (true)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
+            var state = KustoTable.Read(await target.ShowAsync($".show operations {operation}", cancellationToken)).FirstOrDefault();
+            string? status = state.Text("State");
+            if (status is "InProgress" or "Scheduled" or null)
+                continue;
+            long after = await CountAsync(target, Name(table), cancellationToken);
+            if (status != "Completed")
+                throw new InvalidOperationException($"{table}: the copy ended {status}: {state.Text("Status")}");
+            say($"{table}: {before:N0} rows before, {after:N0} after");
+            return new Outcome(table, after > before ? "Copied" : "Already copied", before, after);
+        }
+    }
+
+    private static async Task<IReadOnlyList<Column>> SchemaAsync(DataExplorerClient client, string table, CancellationToken cancellationToken)
+        => KustoTable.Read(await client.QueryAsync($"{table} | getschema | project ColumnName, ColumnType", cancellationToken))
+            .Select(row => new Column(row.Text("ColumnName")!, row.Text("ColumnType")!)).ToArray();
+
+    private static async Task<long> CountAsync(DataExplorerClient client, string table, CancellationToken cancellationToken)
+        => long.Parse(KustoTable.Read(await client.QueryAsync($"{table} | count", cancellationToken)).First().Raw("Count"));
+}
