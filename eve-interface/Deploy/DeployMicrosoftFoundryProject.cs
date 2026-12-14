@@ -96,7 +96,7 @@ public sealed class DeployMicrosoftFoundryProject : IDeployStep
             if (account.Value.Data.Properties?.AllowProjectManagement != true)
                 throw new InvalidOperationException($"Account {accountName} was created without allowProjectManagement, which is immutable, so it cannot host Foundry projects.");
 
-            var project = await EnsureProjectAsync(account.Value, projectName, context, log, cancellationToken);
+            var project = await EnsureProjectAsync(credential, account.Value, projectName, context, log, cancellationToken);
 
             return DeployStepResult.Ok(
                 projectName,
@@ -122,6 +122,7 @@ public sealed class DeployMicrosoftFoundryProject : IDeployStep
     // On a freshly created account the project create races the account's managed identity, so the
     // first attempts can fail transiently. Retry before giving up.
     private static async Task<CognitiveServicesProjectResource> EnsureProjectAsync(
+        TokenCredential credential,
         CognitiveServicesAccountResource account,
         string projectName,
         DeployContext context,
@@ -139,36 +140,35 @@ public sealed class DeployMicrosoftFoundryProject : IDeployStep
             return existing.Value;
         }
 
-        var data = new CognitiveServicesProjectData(new AzureLocation(context.Location))
-        {
-            Identity = new ManagedServiceIdentity(ManagedServiceIdentityType.SystemAssigned),
-            Properties = new CognitiveServicesProjectProperties
-            {
-                DisplayName = projectName,
-                Description = "Eve Microsoft Foundry project."
-            }
-        };
+        // Created from its Bicep file, as the account's managed identity allows; a reused project is left as it is.
+        using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
+        var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(ProjectTemplate), TemplateParameters(context));
 
         for (int attempt = 1; ; attempt++)
         {
             try
             {
-                var operation = await projects.CreateOrUpdateAsync(WaitUntil.Completed, projectName, data, cancellationToken);
+                await ArmTemplateDeployment.DeployAsync(http, context, $"{context.FoundryAccountName}-project", body, TimeSpan.FromMinutes(10), log, cancellationToken);
+                var created = await projects.GetAsync(projectName, cancellationToken: cancellationToken);
                 log.Success($"Foundry project ready: {projectName}");
-                log.Detail(operation.Value.Id.ToString());
-                return operation.Value;
+                log.Detail(created.Value.Id.ToString());
+                return created.Value;
             }
-            catch (RequestFailedException ex) when (DeployMicrosoftFoundryModel.IsAccountBusy(ex) && attempt < DeployMicrosoftFoundryModel.AccountBusyAttempts)
+            catch (InvalidOperationException ex) when (attempt < RetryCount)
             {
-                // A model row deploying beside this one holds the account; it waits as long as a model row would.
-                log.Detail($"The Foundry account is busy with another change; trying the project again in {DeployMicrosoftFoundryModel.AccountBusyWait.TotalSeconds:0}s.");
-                await Task.Delay(DeployMicrosoftFoundryModel.AccountBusyWait, cancellationToken);
-            }
-            catch (RequestFailedException ex) when (attempt < RetryCount)
-            {
-                log.Detail($"Project create attempt {attempt} failed ({ex.Status} {ex.ErrorCode}); the account identity may not be ready yet. Retrying in {RetryDelay.TotalSeconds:0}s.");
+                // The account's identity, or a model row deploying beside this one, can hold the account for a while after it is made.
+                log.Detail($"Project create attempt {attempt} failed ({ex.Message.Split('\n')[0]}); the account may be busy or its identity not ready yet. Retrying in {RetryDelay.TotalSeconds:0}s.");
                 await Task.Delay(RetryDelay, cancellationToken);
             }
         }
     }
+
+    public const string ProjectTemplate = "eve.Deploy.microsoft-foundry-project.json";
+
+    public static Dictionary<string, string> TemplateParameters(DeployContext context) => new()
+    {
+        ["accountName"] = context.FoundryAccountName,
+        ["projectName"] = context.FoundryProjectName,
+        ["location"] = context.Location
+    };
 }

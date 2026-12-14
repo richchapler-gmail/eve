@@ -157,12 +157,21 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
             catch (RequestFailedException ex) when (ex.Status == 404)
             {
                 // Created under the declared name only; a name another subscription holds is said plainly, so a person picks the next one.
-                var availability = await subscription.CheckStorageAccountNameAvailabilityAsync(
-                    new StorageAccountNameAvailabilityContent(declared!), cancellationToken);
-                if (availability.Value.IsNameAvailable != true)
+                // Asking needs a subscription-wide read, which a deploy scoped to its group lacks; the create then says plainly if the name is taken.
+                StorageAccountNameAvailabilityResult? availability = null;
+                try
+                {
+                    availability = (await subscription.CheckStorageAccountNameAvailabilityAsync(new StorageAccountNameAvailabilityContent(declared!), cancellationToken)).Value;
+                }
+                catch (RequestFailedException refused) when (refused.Status == 403)
+                {
+                    log.Detail($"Whether {declared} is free could not be asked ({refused.ErrorCode}); creating it will say.");
+                }
+
+                if (availability is { IsNameAvailable: false })
                 {
                     string taken =
-                        $"The storage account name {declared} cannot be used: {availability.Value.Message ?? availability.Value.Reason?.ToString() ?? "it is not available"}. " +
+                        $"The storage account name {declared} cannot be used: {availability.Message ?? availability.Reason?.ToString() ?? "it is not available"}. " +
                         $"Storage names are unique across all of Azure, so set storageAccountName in {DeclaredSettings.FileName} to another, " +
                         "3 to 24 lowercase letters and digits, and run this step again.";
                     log.Error(taken);
@@ -170,14 +179,10 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
                 }
 
                 log.Step($"Creating storage account {declared} in {context.PermanentResourceGroupName}");
-                var content = new StorageAccountCreateOrUpdateContent(new StorageSku(StorageSkuName.StandardLrs), StorageKind.StorageV2, new AzureLocation(context.Location))
-                {
-                    EnableHttpsTrafficOnly = true,
-                    MinimumTlsVersion = StorageMinimumTlsVersion.Tls1_2,
-                    AllowBlobPublicAccess = false,
-                };
-                var created = await accounts.CreateOrUpdateAsync(WaitUntil.Completed, declared!, content, cancellationToken);
-                account = created.Value;
+                using var http = await DeployArmCredential.CreateClientAsync(_credentialFactory(context.TenantId), TimeSpan.FromMinutes(2), cancellationToken);
+                var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(AccountTemplate), TemplateParameters(context, declared!));
+                await ArmTemplateDeployment.DeployAsync(http, context, $"{declared}-account", body, TimeSpan.FromMinutes(10), log, cancellationToken);
+                account = (await accounts.GetAsync(declared, cancellationToken: cancellationToken)).Value;
                 log.Detail($"Created {declared}, Standard LRS general-purpose v2 in {context.Location}");
             }
 
@@ -219,6 +224,14 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
             return DeployStepResult.Failed(ex.Message);
         }
     }
+
+    public const string AccountTemplate = "eve.Deploy.azure-storage-account.json";
+
+    public static Dictionary<string, string> TemplateParameters(DeployContext context, string name) => new()
+    {
+        ["storageAccountName"] = name,
+        ["location"] = context.Location
+    };
 
     // A single account is adopted and named in the log; several are listed and the step stops, because picking the first would be a silent choice.
     private static async Task<string?> AdoptAsync(

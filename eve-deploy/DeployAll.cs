@@ -24,7 +24,7 @@ public static class DeployAll
         string tenant = Required("AZURE_TENANT_ID");
         string subscription = Required("AZURE_SUBSCRIPTION_ID");
         string? clientId = Environment.GetEnvironmentVariable("AZURE_CLIENT_ID");
-        var credential = new AzureCliCredential(new AzureCliCredentialOptions { TenantId = tenant, ProcessTimeout = TimeSpan.FromMinutes(2) });
+        var credential = Credential(tenant);
 
         string objectId = await SignedInObjectIdAsync(credential);
         var context = await ContextAsync(credential, tenant, subscription);
@@ -130,7 +130,7 @@ public static class DeployAll
     // The instance's globally unique names, each asked of DNS, before anything is made under one a stranger holds.
     public static async Task<int> CheckNamesAsync()
     {
-        var credential = new AzureCliCredential(new AzureCliCredentialOptions { TenantId = Required("AZURE_TENANT_ID"), ProcessTimeout = TimeSpan.FromMinutes(2) });
+        var credential = Credential(Required("AZURE_TENANT_ID"));
         var context = await ContextAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
         var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
@@ -148,6 +148,30 @@ public static class DeployAll
         var names = CheckNames.For(context).ToDictionary(name => name.Resource, name => name.Value);
         return await CheckNames.RunAsync(context, resource => Task.FromResult(owned.Contains(names[resource])));
     }
+
+    // In a workflow, a fresh GitHub token for every Entra sign-in, since the one azure/login was handed expires in minutes and a run takes an hour;
+    // elsewhere, whoever the Azure CLI is signed in as.
+    private static TokenCredential Credential(string tenant)
+    {
+        string? requestUrl = Environment.GetEnvironmentVariable("ACTIONS_ID_TOKEN_REQUEST_URL");
+        string? requestToken = Environment.GetEnvironmentVariable("ACTIONS_ID_TOKEN_REQUEST_TOKEN");
+        string? clientId = Environment.GetEnvironmentVariable("AZURE_CLIENT_ID");
+
+        if (string.IsNullOrEmpty(requestUrl) || string.IsNullOrEmpty(requestToken) || string.IsNullOrEmpty(clientId))
+            return new AzureCliCredential(new AzureCliCredentialOptions { TenantId = tenant, ProcessTimeout = TimeSpan.FromMinutes(2) });
+
+        return new ClientAssertionCredential(tenant, clientId, async cancellationToken =>
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{requestUrl}&audience=api://AzureADTokenExchange");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", requestToken);
+            using var response = await GitHubTokens.SendAsync(request, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            return document.RootElement.GetProperty("value").GetString() ?? throw new InvalidOperationException("GitHub returned no token.");
+        });
+    }
+
+    private static readonly HttpClient GitHubTokens = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     // The instance's context: its prefix and storage from the workflow or appsettings.json's gitHubDeploy, and the directory ids from its group's tags.
     private static async Task<DeployContext> ContextAsync(TokenCredential credential, string tenant, string subscription)

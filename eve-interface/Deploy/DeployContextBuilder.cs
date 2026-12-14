@@ -84,6 +84,9 @@ public static class DeployContextBuilder
             PublisherName = DeclaredSettings.Text(declared, "apiManagementPublisherName") ?? "eve",
             PublisherEmail = DeclaredSettings.Text(declared, "apiManagementPublisherEmail") ?? signedInUser,
 
+            // Declared when the group is not named for the prefix, so the desktop can be pointed at an instance like the one GitHub deploys.
+            DeclaredResourceGroupName = DeclaredSettings.Text(declared, "resourceGroup"),
+
             GitHubDeployPrefix = GitHubDeployText(declared, "permanentPrefix") ?? "eve",
             GitHubDeployStorageAccountName = GitHubDeployText(declared, "storageAccountName"),
             GitHubDeployDeclaredResourceGroupName = GitHubDeployText(declared, "resourceGroup"),

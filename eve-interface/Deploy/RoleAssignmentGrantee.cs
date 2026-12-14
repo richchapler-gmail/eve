@@ -102,7 +102,7 @@ public sealed class RoleAssignmentGrantee
             var site = await resourceGroup.Value.GetWebSites().GetAsync(context.CallHandlerName, cancellationToken);
             string? principalId = site.Value.Data.Identity?.PrincipalId?.ToString();
 
-            return await WithApplicationIdAsync(credential, principalId, where, 1, cancellationToken);
+            return await WithApplicationIdAsync(credential, principalId, where, 1, cancellationToken, site.Value.Id.ToString());
         }
         catch (RequestFailedException ex) when (ex.Status == 404)
         {
@@ -192,7 +192,8 @@ public sealed class RoleAssignmentGrantee
         string? principalId,
         string detail,
         int attempts,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? resourceId = null)
     {
         if (string.IsNullOrWhiteSpace(principalId))
             return new RoleAssignmentGranteeRead(null, false, $"{detail}; no system-assigned identity");
@@ -209,6 +210,13 @@ public sealed class RoleAssignmentGrantee
             {
                 detail = $"{detail}; the directory did not name its application id ({ex.Message.Split('\n')[0].Trim()})";
             }
+        }
+
+        // A caller that may not read the directory asks ARM for the identity's client id instead.
+        if (applicationId is null && resourceId is not null)
+        {
+            using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromSeconds(30), cancellationToken);
+            applicationId = await DataFactoryIdentity.SystemAssignedClientIdAsync(http, resourceId, cancellationToken);
         }
 
         return new RoleAssignmentGranteeRead(new RoleAssignmentPrincipal(principalId, applicationId, RoleAssignmentPrincipal.ServicePrincipal), false, $"{detail}, principalId {principalId}");

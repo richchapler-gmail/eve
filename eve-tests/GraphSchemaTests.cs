@@ -848,6 +848,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("eve.Deploy.azure-api-management.json", "gateway", "the API Management template, whose publisher fields Azure requires")]
     [InlineData("eve.Deploy.azure-api-management-mcp-server.json", "mcp", "the MCP server template, which needs the function app's host, its three policies and the gateway sign-in's five")]
     [InlineData("eve.Deploy.github-deploy-identity.json", "github", "a template compiled from Bicep at build, the GitHub deploy identity")]
+    [InlineData("eve.Deploy.microsoft-foundry.json", "foundry", "the Foundry account, created from Bicep and converged in place")]
+    [InlineData("eve.Deploy.microsoft-foundry-project.json", "project", "the Foundry project, created from Bicep on the account")]
+    [InlineData("eve.Deploy.azure-storage-account.json", "storage", "the storage account, created from Bicep under its declared name")]
     public void EveryTemplateParameterIsSupplied(string template, string row, string equivalenceClass)
     {
         var context = DeployContexts.Create();
@@ -856,6 +859,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             "gateway" => DeployAzureApiManagement.TemplateParameters(context),
             "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunctionapp.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa"),
             "github" => DeployGitHubDeployIdentity.TemplateParameters(context, "repo:owner@1/repository@2:ref:refs/heads/main"),
+            "foundry" => DeployMicrosoftFoundry.TemplateParameters(context),
+            "project" => DeployMicrosoftFoundryProject.TemplateParameters(context),
+            "storage" => DeployAzureCallHandlerStorage.TemplateParameters(context, "examplestorage"),
             _ => DeployDataExplorerEventHubConnection.TemplateParameters(context)
         };
         using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(template));
@@ -865,6 +871,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             .ToHashSet();
 
         Assert.True(declared.SetEquals(supplied.Keys), equivalenceClass);
+    }
+
+    // The vault's template takes every setting from the manifest, so the probe and the create read one declared value each.
+    [Fact]
+    public void TheKeyVaultTemplateTakesTheManifestsSettings()
+    {
+        var context = DeployContexts.Create();
+        var supplied = DeployKeyVault.TemplateParameters(context, DeployManifest.SettingsFor("azure-key-vault", context));
+        using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(DeployKeyVault.VaultTemplate));
+
+        Assert.True(document.RootElement.GetProperty("parameters").EnumerateObject().Select(parameter => parameter.Name).ToHashSet().SetEquals(supplied.Keys));
+        Assert.Equal((7, true, "Enabled"), (supplied["softDeleteRetentionInDays"]!.GetValue<int>(), supplied["enableRbacAuthorization"]!.GetValue<bool>(), supplied["publicNetworkAccess"]!.GetValue<string>()));
     }
 
     // A row that deploys one Bicep file per resource sends each exactly the parameters its template declares, under a deployment name of its

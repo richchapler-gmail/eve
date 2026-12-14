@@ -17,9 +17,6 @@ namespace maas.Deploy;
 // Permanent: its name carries no timestamp, and the project and model deployments follow it.
 public sealed class DeployMicrosoftFoundry : IDeployStep
 {
-    private const string AccountKind = "AIServices";
-    private const string AccountSkuName = "S0";
-
     private readonly Func<string, TokenCredential> _credentialFactory;
     private readonly DeployCapture<FoundryConnection> _onConnection;
 
@@ -115,7 +112,7 @@ public sealed class DeployMicrosoftFoundry : IDeployStep
             var resourceGroup = await subscription.GetResourceGroupAsync(context.PermanentResourceGroupName, cancellationToken);
 
             var accounts = resourceGroup.Value.GetCognitiveServicesAccounts();
-            var (account, failure) = await EnsureAccountAsync(accounts, accountName, context, log, cancellationToken);
+            var (account, failure) = await EnsureAccountAsync(credential, accounts, accountName, context, log, cancellationToken);
 
             if (failure != null)
                 return DeployStepResult.Failed(failure);
@@ -156,6 +153,7 @@ public sealed class DeployMicrosoftFoundry : IDeployStep
     // Reused and reconciled in place, never recreated: eve-documentation/DECISIONS.md#decision-permanent-resources-are-reported-never-replaced.
     // Returns the reason rather than only logging it, so a step that cannot produce a usable account fails rather than reporting success.
     private static async Task<(CognitiveServicesAccountResource? Account, string? Failure)> EnsureAccountAsync(
+        TokenCredential credential,
         CognitiveServicesAccountCollection accounts,
         string accountName,
         DeployContext context,
@@ -182,25 +180,24 @@ public sealed class DeployMicrosoftFoundry : IDeployStep
 
         log.Step($"Creating Foundry account {accountName}");
 
-        var data = new CognitiveServicesAccountData(new AzureLocation(context.Location))
-        {
-            Kind = AccountKind,
-            Sku = new CognitiveServicesSku(AccountSkuName),
-            Identity = new ManagedServiceIdentity(ManagedServiceIdentityType.SystemAssigned),
-            Properties = new CognitiveServicesAccountProperties
-            {
-                CustomSubDomainName = accountName,
-                AllowProjectManagement = true,
-                DisableLocalAuth = true,
-                PublicNetworkAccess = ServiceAccountPublicNetworkAccess.Enabled
-            }
-        };
+        // Created from its Bicep file; reused accounts are converged in place below, never redeployed.
+        using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
+        var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(AccountTemplate), TemplateParameters(context));
+        await ArmTemplateDeployment.DeployAsync(http, context, $"{accountName}-account", body, TimeSpan.FromMinutes(15), log, cancellationToken);
 
-        var operation = await accounts.CreateOrUpdateAsync(WaitUntil.Completed, accountName, data, cancellationToken);
+        var created = await accounts.GetAsync(accountName, cancellationToken: cancellationToken);
         log.Success($"Foundry account ready: {accountName}");
-        log.Detail(operation.Value.Id.ToString());
-        return (operation.Value, null);
+        log.Detail(created.Value.Id.ToString());
+        return (created.Value, null);
     }
+
+    public const string AccountTemplate = "eve.Deploy.microsoft-foundry.json";
+
+    public static Dictionary<string, string> TemplateParameters(DeployContext context) => new()
+    {
+        ["accountName"] = context.FoundryAccountName,
+        ["location"] = context.Location
+    };
 
     // The one declared setting written back is disableLocalAuth, a mutable deliberate move off the default.
     // publicNetworkAccess is a guard, so a difference is reported and left alone rather than overriding whoever turned it off.

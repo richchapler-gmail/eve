@@ -222,48 +222,39 @@ public sealed class DeployKeyVault : IDeployStep
             return false;
         }
 
-        // One create body for both paths, because a vault PUT is a full replace.
-        // Branching would give the two paths two chances to disagree about what a correct vault is.
-        string payload = JsonSerializer.Serialize(new
+        // One template for both paths, because a vault PUT is a full replace and two bodies could disagree about what a correct vault is.
+        try
         {
-            location = context.Location,
-            properties = new
-            {
-                tenantId = context.TenantId,
-                sku = new { family = "A", name = Declared(settings, "properties.sku.name") },
-                enableRbacAuthorization = Declared(settings, "properties.enableRbacAuthorization") == "true",
-                enableSoftDelete = Declared(settings, "properties.enableSoftDelete") == "true",
-                softDeleteRetentionInDays = int.Parse(Declared(settings, "properties.softDeleteRetentionInDays")),
-                publicNetworkAccess = Declared(settings, "properties.publicNetworkAccess"),
-                networkAcls = new
-                {
-                    defaultAction = Declared(settings, "properties.networkAcls.defaultAction"),
-                    bypass = "AzureServices"
-                }
-            }
-        });
-
-        using var request = new HttpRequestMessage(HttpMethod.Put, VaultUri(context))
+            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(VaultTemplate), TemplateParameters(context, settings));
+            await ArmTemplateDeployment.DeployAsync(http, context, $"{context.KeyVaultName}-vault", body, TimeSpan.FromMinutes(10), log, cancellationToken);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException)
         {
-            Content = new StringContent(payload, Encoding.UTF8, "application/json")
-        };
-
-        using var response = await http.SendAsync(request, cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
-        {
-            string failure = await response.Content.ReadAsStringAsync(cancellationToken);
-
             log.Error(
-                $"{context.KeyVaultName} was not written ({(int)response.StatusCode} {response.ReasonPhrase}): {DeployArm.Trim(failure)}. " +
+                $"{context.KeyVaultName} was not written: {ex.Message}. " +
                 "A vault name is unique across every tenant, so a conflict here may mean the name is taken by somebody else's subscription rather than by anything in this one.");
-
             return false;
         }
 
         log.Success($"Key Vault ready: {context.KeyVaultName}");
         return true;
     }
+
+    public const string VaultTemplate = "eve.Deploy.azure-key-vault.json";
+
+    // The template's parameters, each the manifest's declared value, so the probe and the create cannot hold two literals that drift.
+    public static System.Collections.Generic.Dictionary<string, System.Text.Json.Nodes.JsonNode?> TemplateParameters(DeployContext context, IReadOnlyList<PermanentSetting> settings) => new()
+    {
+        ["vaultName"] = context.KeyVaultName,
+        ["location"] = context.Location,
+        ["tenantId"] = context.TenantId,
+        ["skuName"] = Declared(settings, "properties.sku.name"),
+        ["enableRbacAuthorization"] = Declared(settings, "properties.enableRbacAuthorization") == "true",
+        ["enableSoftDelete"] = Declared(settings, "properties.enableSoftDelete") == "true",
+        ["softDeleteRetentionInDays"] = int.Parse(Declared(settings, "properties.softDeleteRetentionInDays")),
+        ["publicNetworkAccess"] = Declared(settings, "properties.publicNetworkAccess"),
+        ["networkDefaultAction"] = Declared(settings, "properties.networkAcls.defaultAction")
+    };
 
     // The two settings a tenant policy rewrites on a vault made before the exemption held; eve-documentation/DECISIONS.md#platform-a-vault-made-before-its-exemption-is-closed-by-policy.
     internal static readonly IReadOnlySet<string> ReopenedUnderExemption = new HashSet<string>(StringComparer.Ordinal)

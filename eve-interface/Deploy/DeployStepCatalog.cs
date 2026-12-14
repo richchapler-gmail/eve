@@ -60,6 +60,7 @@ public static class DeployStepCatalog
             ["github-deploy-application-registration"] = () => new DeployAzureApplicationRegistration(credential, _ => { }),
             ["github-deploy-eve-users"] = () => new DeployEveUsers(credential, services.SignedInObjectId),
             [DeployGitHubDeployAnthropicKeys.StepId] = () => new DeployGitHubDeployAnthropicKeys(credential),
+            ["github-deploy-key-vault"] = () => new DeployKeyVault(credential, () => services.Context().ForGitHubDeploy().KeyVaultName),
             [DeployAzureApiManagement.StepId] = () => new DeployAzureApiManagement(credential),
             [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(credential, services.SignedInObjectId, services.RunningBuild, services.WhatsNew),
             ["microsoft-foundry"] = () => new DeployMicrosoftFoundry(credential, services.SaveFoundryConnection),
