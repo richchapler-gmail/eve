@@ -782,9 +782,13 @@ async function rpc(method, params, id) {
   if (text.trim().startsWith("{")) answer = JSON.parse(text);
   else text.split("\n").filter(line => line.startsWith("data:")).forEach(line => { const data = JSON.parse(line.slice(5)); if (data.id === id) answer = data; });
   if (!answer) throw new Error("Eve MCP gave no answer to " + method + ".");
+  if (!answer.jsonrpc && answer.message) throw new Error("Eve MCP refused " + method + ": " + answer.message);
   if (answer.error) throw new Error(answer.error.message || JSON.stringify(answer.error));
   return answer.result;
 }
+
+// The gateway answers "Invalid JSON payload" to a request id past 32 bits, such as Date.now(), so ids count up from 2.
+let nextRequestId = 2;
 
 // A tool call through the session, begun again once when the gateway answers with no result, as it does for a session it has let go.
 async function callRaw(name, args) {
@@ -793,7 +797,7 @@ async function callRaw(name, args) {
       await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "maas-web-interface", version: "0" } }, 1);
       await rpc("notifications/initialized", {}, null);
     }
-    const result = await rpc("tools/call", { name: name, arguments: args }, Date.now());
+    const result = await rpc("tools/call", { name: name, arguments: args }, nextRequestId++);
     if (result) return result;
     session = null;
   }
