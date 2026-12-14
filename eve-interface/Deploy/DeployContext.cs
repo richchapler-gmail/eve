@@ -56,9 +56,9 @@ public sealed record DeployContext(
     public DeployContext ForGitHubDeploy()
         => this with { PermanentPrefix = GitHubDeployPrefix, DeclaredStorageAccountName = GitHubDeployStorageAccountName, DeclaredResourceGroupName = GitHubDeployResourceGroupName };
 
-    // Permanent: the Entra registration eve authenticates as, named without a timestamp so the principal, its grants and its secret do not change every deploy.
-    // Composed from PermanentPrefix, matching {permanentPrefix}{appRegistrationPrefix} in deploy-manifest.json so the two cannot drift.
-    public string ApplicationRegistrationName => $"{PermanentPrefix}{AppRegistrationPrefix}";
+    // Permanent: the Entra registration eve authenticates as, named for the instance's group, since directory names are not global and keep the instance's own name.
+    // Matches {permanentGroup}{appRegistrationPrefix} in deploy-manifest.json so the two cannot drift.
+    public string ApplicationRegistrationName => $"{PermanentResourceGroupName}{AppRegistrationPrefix}";
 
     // Permanent: the account the app and the models hang off, so the host, the model quota and the grants stay stable across deploys.
     // The project and the model deployments live on the account, so they follow it.

@@ -144,7 +144,7 @@
   "resources": [
     {
       "id": "azure-eve-users",
-      "name": "{permanentPrefix}users",
+      "name": "{permanentGroup}users",
       "type": "Microsoft.Graph/groups",
       "lifetime": "permanent",
       "costTieOff": "shared",
@@ -158,7 +158,7 @@
     },
     {
       "id": "azure-application-registration",
-      "name": "{permanentPrefix}{appRegistrationPrefix}",
+      "name": "{permanentGroup}{appRegistrationPrefix}",
       "type": "Microsoft.Graph/applications",
       "lifetime": "permanent",
       "costTieOff": "shared",
