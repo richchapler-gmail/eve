@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-13 · Build 1.2026.1213.2151 · The copy's dedupe reaches the tables the records hub routes into
+
+A follow-up to 1.2026.1213.2129, whose dedupe skipped every table with an update policy, which is every table the records hub routes into, Heuristics, HeuristicEntries, Instructions, Rates and ContestedQuestions among them, so its second run removed repeats only from EventHubRecords. The rewrite runs while the copy holds every policy off, so it routes nothing and needs no exception; the exception is gone. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer, the five seeded tables back to one row each when the copy runs again; code unchanged in size; tests unchanged.
+
 ### 2026-12-13 · Build 1.2026.1213.2129 · The copy into eve keeps one of each row both instances held
 
 A follow-up to 1.2026.1213.2030, whose copy filled eve with all 35 of maas's non-empty tables but left the tables eve's deploy had already seeded holding those rows twice: Heuristics, HeuristicEntries, Instructions, Rates and ContestedQuestions. A table that holds both copied extents and extents of its own, and feeds no update policy, is now rewritten with one of each identical row, under the copy's tag, so a later run still reads it as copied. Tests up 1.

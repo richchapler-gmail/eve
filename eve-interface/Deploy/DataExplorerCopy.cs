@@ -66,7 +66,7 @@ public static class DataExplorerCopy
     }
 
     // A table that held rows of its own before the copy, a deploy's seed rows above all, keeps one of each row the two instances both held;
-    // rewritten under the copy's tag, so a later run sees it copied and leaves it.
+    // rewritten under the copy's tag, so a later run sees it copied, and while the update policies are off, so the rewrite routes nothing.
     public static string DeduplicateCommand(string table, string tag)
         => $".set-or-replace {Name(table)} with (tags='[\"ingest-by:{tag}\"]') <| {Name(table)} | extend CopyRowKey = hash_sha256(tostring(pack_all())) "
             + "| summarize take_any(*) by CopyRowKey | project-away CopyRowKey";
@@ -102,7 +102,7 @@ public static class DataExplorerCopy
                 try
                 {
                     var outcome = await CopyTableAsync(target, sourceUri, sourceDatabase, table, tag, say, cancellationToken);
-                    if (!restore.ContainsKey(table) && await HoldsRowsOfItsOwnAsync(target, table, tag, cancellationToken))
+                    if (await HoldsRowsOfItsOwnAsync(target, table, tag, cancellationToken))
                         outcome = outcome with { After = await DeduplicateAsync(target, table, tag, say, cancellationToken) };
                     outcomes.Add(outcome);
                 }
