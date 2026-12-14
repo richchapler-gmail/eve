@@ -1368,6 +1368,56 @@ public sealed class DeployNamingAndCascadeTests
         Assert.Equal("atlasfunctionapp", renamed.CallHandlerName);
     }
 
+    // The instance GitHub deploys composes every name from its own prefix and storage, so a row run for it can touch nothing of the desktop's.
+    [Fact]
+    public void TheGitHubDeployInstanceComposesEveryNameFromItsOwnPrefix()
+    {
+        var desktop = DeployContexts.Create() with { PermanentPrefix = "maas", DeclaredStorageAccountName = "maasstorage", GitHubDeployPrefix = "eve", GitHubDeployStorageAccountName = "evestorage" };
+        var instance = desktop.ForGitHubDeploy();
+
+        Assert.Equal("eve", desktop.GitHubDeployResourceGroupName);
+        Assert.Equal(("eve", "eve", "evevault", "evefunctionapp", "eveappregistration", "evestorage"),
+            (instance.PermanentPrefix, instance.PermanentResourceGroupName, instance.KeyVaultName, instance.CallHandlerName, instance.ApplicationRegistrationName, instance.CallHandlerStorageName));
+        Assert.Equal("maas", desktop.PermanentResourceGroupName);
+    }
+
+    // A row for the instance GitHub deploys answers under its own id and hands its work that instance's context, probe and run alike.
+    [Fact]
+    public async Task AnInstanceRowRunsItsWorkAgainstTheGitHubDeployInstance()
+    {
+        var work = new ContextRecordingStep();
+        var row = DeployInstanceStep.ForGitHubDeploy("github-deploy-eve-users", work);
+        var desktop = DeployContexts.Create() with { PermanentPrefix = "maas", GitHubDeployPrefix = "eve" };
+
+        await row.CheckAsync(desktop, default);
+        await row.RunAsync(desktop, new CapturingLog(), default);
+
+        Assert.Equal("github-deploy-eve-users", row.Id);
+        Assert.Equal(new[] { "eve", "eve" }, work.Prefixes.ToArray());
+        Assert.Equal("eveusers", row.ExpectedName(desktop));
+        Assert.Null(row.DeployResultKey);
+    }
+
+    private sealed class ContextRecordingStep : IDeployStep
+    {
+        public List<string> Prefixes { get; } = [];
+        public string Id => "recording";
+        public string? DeployResultKey => "recorded";
+        public string? ExpectedName(DeployContext context) => $"{context.PermanentPrefix}users";
+
+        public Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+        {
+            Prefixes.Add(context.PermanentPrefix);
+            return Task.FromResult(DeployStepResult.Ok("ran", new Dictionary<string, string>()));
+        }
+
+        public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
+        {
+            Prefixes.Add(context.PermanentPrefix);
+            return Task.FromResult(DeployStepPresence.Exists("checked"));
+        }
+    }
+
     // A name too short for its type is a configuration error; asserted against Compose directly, since the appended suffix makes even a one-character prefix legal.
     [Fact]
     public void ANameTooShortForItsTypeIsRejectedHereRatherThanByAzure()

@@ -41,8 +41,13 @@ public sealed record DeployManifestStep(
     IReadOnlyList<string> RequiredByGenerated,
     string? Placement,
     string? Generate,
-    DeployManifestRoleAssignment? RoleAssignment)
+    DeployManifestRoleAssignment? RoleAssignment,
+
+    // "gitHubDeploy" for a row the desktop runs against the instance GitHub deploys rather than its own; null for its own.
+    string? Instance = null)
 {
+    public const string GitHubDeployInstance = "gitHubDeploy";
+
     public static string? Join(IReadOnlyList<string> titles) => titles.Count == 0 ? null : string.Join(", ", titles);
 }
 
@@ -139,7 +144,8 @@ public static class DeployManifest
             List(element, "requiredByGenerated"),
             Optional(element, "placement"),
             Optional(element, "generate"),
-            role);
+            role,
+            Optional(element, "instance"));
     }
 
     private static global::maas.Data.ModelCatalog? _catalog;
@@ -348,6 +354,7 @@ public static class DeployManifest
             .Replace("{foundryProjectName}", context.FoundryProjectName, StringComparison.Ordinal)
             .Replace("{location}", context.Location, StringComparison.Ordinal)
             .Replace("{subscriptionId}", context.SubscriptionId, StringComparison.Ordinal)
+            .Replace("{gitHubDeployGroup}", context.GitHubDeployResourceGroupName, StringComparison.Ordinal)
 
             // The Configure tab's values, so the check compares the running resource against what a person chose;
             // each has a default on the context, so none resolves to an empty expectation.

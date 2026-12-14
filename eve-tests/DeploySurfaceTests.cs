@@ -211,6 +211,22 @@ public class DeploySurfaceTests
         => Assert.Equal("repo:owner@456/repo@123:ref:refs/heads/main",
             DeployGitHubDeployIdentity.SubjectFromRepositoryJson("owner/repo", """{"id":123,"name":"repo","owner":{"login":"owner","id":456}}"""));
 
+    // GitHub's run reads the directory ids off its group's tags, so a tag missing, stale, or for an id the directory lacks keeps the row from confirming.
+    [Theory]
+    [InlineData("app", "group", "app", "group", "")] // both carried
+    [InlineData("app", null, "app", "group", "maas-eve-users-group-id")] // the group tag missing
+    [InlineData("old", "group", "app", "group", "maas-application-registration-client-id")] // a stale client id
+    [InlineData("app", "group", null, "group", "maas-application-registration-client-id")] // the directory holds no registration yet
+    public void TheGitHubDeployGroupCarriesTheDirectoryIds(string? appTag, string? groupTag, string? app, string? group, string differing)
+    {
+        var tags = new Dictionary<string, string>();
+        if (appTag is not null) tags[DeployGitHubDeployResourceGroup.ApplicationClientIdTag] = appTag;
+        if (groupTag is not null) tags[DeployGitHubDeployResourceGroup.EveUsersGroupIdTag] = groupTag;
+        var wanted = new Dictionary<string, string?> { [DeployGitHubDeployResourceGroup.ApplicationClientIdTag] = app, [DeployGitHubDeployResourceGroup.EveUsersGroupIdTag] = group };
+
+        Assert.Equal(differing, string.Join(",", DeployGitHubDeployResourceGroup.Differing(tags, wanted)));
+    }
+
     // A role a grant names but the roles list does not declare fails its row at deploy time, as the GitHub deploy identity's first grant did.
     [Fact]
     public void EveryRoleAGrantNamesIsDeclared()

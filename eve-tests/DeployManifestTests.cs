@@ -27,7 +27,9 @@ public sealed class DeployManifestTests
                 // Stand-in steps the tests declare compile into this assembly too, and are no step of Eve's.
                 type.Namespace != typeof(DeployManifestTests).Namespace &&
                 // One type per named row, whose id needs the name it was built with; their prefixes are manifestless by rule.
-                type.Name is not ("DeployMicrosoftFoundryModel" or "DeployDataExplorerTable" or "DeployDataExplorerFunction" or "DeployRoleAssignment"))
+                type.Name is not ("DeployMicrosoftFoundryModel" or "DeployDataExplorerTable" or "DeployDataExplorerFunction" or "DeployRoleAssignment") &&
+                // A wrapper whose id is the row it is built for, around a step that is declared in its own right.
+                type.Name != "DeployInstanceStep")
             .Select(type => (string)type.GetProperty(nameof(IDeployStep.Id))!
                 .GetValue(RuntimeHelpers.GetUninitializedObject(type))!)
             .Distinct(StringComparer.Ordinal)
@@ -74,6 +76,19 @@ public sealed class DeployManifestTests
 
         Assert.Contains(expectedFragment, armId, StringComparison.Ordinal);
         Assert.DoesNotContain("{", armId, StringComparison.Ordinal);
+    }
+
+    // The GitHub identity holds its deploy's roles on that deploy's group and nowhere above it, so no grant to it reaches the subscription.
+    [Fact]
+    public void TheGitHubDeployIdentityHoldsItsRolesOnItsOwnGroupAlone()
+    {
+        var context = Context() with { PermanentPrefix = "maas", GitHubDeployPrefix = "eve" };
+        var grants = DeployAccess.Declared("role-assignment-github-deploy-resource-group", context);
+
+        Assert.Equal(new[] { "Contributor", "Resource Policy Contributor", "Role Based Access Control Administrator" }, grants.Select(grant => grant.Role).Order(StringComparer.Ordinal).ToArray());
+        Assert.All(grants, grant => Assert.Equal($"/subscriptions/{DeployContexts.SubscriptionId}/resourceGroups/eve", grant.Scope));
+        Assert.DoesNotContain(DeployManifest.Resources(context).SelectMany(resource => resource.Grants),
+            grant => grant.Principal == "github-deploy-identity" && grant.Scope.TrimEnd('/') == $"/subscriptions/{DeployContexts.SubscriptionId}");
     }
 
     // ---- the model catalog -------------------------------------------------------------------------

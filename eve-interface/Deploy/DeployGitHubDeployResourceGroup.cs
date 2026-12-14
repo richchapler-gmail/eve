@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Azure;
+using Azure.Core;
+using Azure.ResourceManager;
+using Azure.ResourceManager.Resources;
+
+
+namespace maas.Deploy;
+
+// The empty resource group GitHub deploys its instance into, made by the person because the GitHub identity holds no role above it, and tagged with
+// the directory ids that instance reads, since the identity holds no directory permission either.
+// eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
+public sealed class DeployGitHubDeployResourceGroup : IDeployStep
+{
+    public const string StepId = "github-deploy-resource-group";
+
+    // The tags GitHub's run reads instead of asking the directory.
+    public const string ApplicationClientIdTag = "maas-application-registration-client-id";
+    public const string EveUsersGroupIdTag = "maas-eve-users-group-id";
+
+    private readonly Func<string, TokenCredential> _credentialFactory;
+
+    public DeployGitHubDeployResourceGroup(Func<string, TokenCredential> credentialFactory)
+    {
+        _credentialFactory = credentialFactory;
+    }
+
+    public string Id => StepId;
+
+    public string? ExpectedName(DeployContext context) => context.GitHubDeployResourceGroupName;
+
+    // The tags, from the directory as the person sees it; null for an id the directory does not hold yet.
+    private static async Task<IReadOnlyDictionary<string, string?>> DirectoryTagsAsync(TokenCredential credential, DeployContext context, CancellationToken cancellationToken)
+    {
+        var instance = context.ForGitHubDeploy();
+        return new Dictionary<string, string?>
+        {
+            [ApplicationClientIdTag] = await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, instance.ApplicationRegistrationName, cancellationToken),
+            [EveUsersGroupIdTag] = await DeployEveUsers.ResolveGroupIdAsync(credential, instance, cancellationToken)
+        };
+    }
+
+    public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
+        => DeployProbe.GuardAsync(async () =>
+        {
+            context.Validate();
+
+            var credential = _credentialFactory(context.TenantId);
+            var subscription = await new ArmClient(credential, context.SubscriptionId).GetDefaultSubscriptionAsync(cancellationToken);
+            string name = context.GitHubDeployResourceGroupName;
+
+            if (!await subscription.GetResourceGroups().ExistsAsync(name, cancellationToken))
+                return DeployStepPresence.Missing(name);
+
+            var group = await subscription.GetResourceGroupAsync(name, cancellationToken);
+            var wanted = await DirectoryTagsAsync(credential, context, cancellationToken);
+            string[] differing = Differing(group.Value.Data.Tags, wanted);
+
+            return differing.Length == 0
+                ? DeployStepPresence.Exists(name).Showing(wanted.Select(tag => $"{tag.Key}: {tag.Value}").ToArray())
+                : DeployStepPresence.Differs($"{name} does not carry {string.Join(", ", differing)}");
+        });
+
+    // The tag names whose value is missing or not the directory's; an id the directory does not hold yet is reported too, since GitHub cannot deploy without it.
+    public static string[] Differing(IDictionary<string, string> tags, IReadOnlyDictionary<string, string?> wanted)
+        => wanted.Where(tag => tag.Value is null || !tags.TryGetValue(tag.Key, out string? value) || value != tag.Value)
+            .Select(tag => tag.Key)
+            .ToArray();
+
+    public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        context.Validate();
+        string name = context.GitHubDeployResourceGroupName;
+
+        try
+        {
+            var credential = _credentialFactory(context.TenantId);
+            var subscription = await new ArmClient(credential, context.SubscriptionId).GetDefaultSubscriptionAsync(cancellationToken);
+            var groups = subscription.GetResourceGroups();
+            bool existed = await groups.ExistsAsync(name, cancellationToken);
+
+            ResourceGroupResource group = existed
+                ? (await groups.GetAsync(name, cancellationToken)).Value
+                : (await groups.CreateOrUpdateAsync(WaitUntil.Completed, name, new ResourceGroupData(new AzureLocation(context.Location)), cancellationToken)).Value;
+            log.Step($"{(existed ? "Reusing" : "Created")} resource group {name} for the instance GitHub deploys");
+
+            var wanted = await DirectoryTagsAsync(credential, context, cancellationToken);
+            string[] missing = wanted.Where(tag => tag.Value is null).Select(tag => tag.Key).ToArray();
+            if (missing.Length > 0)
+            {
+                string reason = $"The directory holds no {string.Join(" or ", missing)} for {context.GitHubDeployPrefix} yet; deploy GitHub Deploy Application Registration and GitHub Deploy Eve Users first.";
+                log.Error(reason);
+                return DeployStepResult.Failed(reason);
+            }
+
+            // Merged one at a time, so a tag a tenant policy put on the group stays.
+            foreach (var tag in wanted.Where(tag => !group.Data.Tags.TryGetValue(tag.Key, out string? value) || value != tag.Value))
+            {
+                group = (await group.AddTagAsync(tag.Key, tag.Value!, cancellationToken)).Value;
+                log.Detail($"Tagged {name} {tag.Key}: {tag.Value}");
+            }
+
+            log.Success($"Resource group {name} is ready for GitHub's deploy");
+            return DeployStepResult.Ok(name, new Dictionary<string, string>
+            {
+                ["Name"] = name,
+                ["Region"] = group.Data.Location.ToString(),
+                ["Application Client ID"] = wanted[ApplicationClientIdTag]!,
+                ["Eve Users Group ID"] = wanted[EveUsersGroupIdTag]!
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            log.Error($"Resource group {name} was cancelled.");
+            return DeployStepResult.Failed("Cancelled");
+        }
+        catch (Exception ex)
+        {
+            log.Error($"Resource group {name} failed: {ex.Message}");
+            return DeployStepResult.Failed(ex.Message);
+        }
+    }
+}

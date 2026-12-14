@@ -32,6 +32,20 @@ public sealed record DeployContext(
     public string PermanentResourceGroupName
         => AzureResourceNaming.Compose(AzureResourceKind.ResourceGroup, PermanentPrefix);
 
+    // The prefix of the second instance GitHub deploys, read from appsettings.json's gitHubDeploy, so the desktop can make what that deploy cannot make itself.
+    // eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
+    public string GitHubDeployPrefix { get; init; } = "eve";
+
+    // The storage account name declared for that instance, since a storage name is unique across Azure and cannot be composed.
+    public string? GitHubDeployStorageAccountName { get; init; }
+
+    public string GitHubDeployResourceGroupName
+        => AzureResourceNaming.Compose(AzureResourceKind.ResourceGroup, GitHubDeployPrefix);
+
+    // This context aimed at the GitHub deploy's instance: every name composes from its prefix, and its storage is the one declared for it.
+    public DeployContext ForGitHubDeploy()
+        => this with { PermanentPrefix = GitHubDeployPrefix, DeclaredStorageAccountName = GitHubDeployStorageAccountName };
+
     // Permanent: the Entra registration eve authenticates as, named without a timestamp so the principal, its grants and its secret do not change every deploy.
     // Composed from PermanentPrefix, matching {permanentPrefix}{appRegistrationPrefix} in deploy-manifest.json so the two cannot drift.
     public string ApplicationRegistrationName => $"{PermanentPrefix}{AppRegistrationPrefix}";

@@ -264,6 +264,11 @@ public sealed partial class MainWindow
             [DeployDataExplorerSchema.StepId] = () => new DeployDataExplorerSchema(GetDeployCredential),
             ["azure-event-hub"] = () => new DeployAzureEventHub(GetDeployCredential),
             [DeployGitHubDeployIdentity.StepId] = () => new DeployGitHubDeployIdentity(GetDeployCredential),
+            [DeployGitHubDeployResourceGroup.StepId] = () => new DeployGitHubDeployResourceGroup(GetDeployCredential),
+
+            // The instance GitHub deploys gets what only a person may make; nothing of its is saved as this desktop's own.
+            ["github-deploy-application-registration"] = () => new DeployAzureApplicationRegistration(GetDeployCredential, _ => { }),
+            ["github-deploy-eve-users"] = () => new DeployEveUsers(GetDeployCredential, GetSignedInObjectId),
             [DeployAzureApiManagement.StepId] = () => new DeployAzureApiManagement(GetDeployCredential),
             [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(GetDeployCredential, GetSignedInObjectId, RunningBuild, () => _whatsNew),
             ["microsoft-foundry"] = () => new DeployMicrosoftFoundry(GetDeployCredential, SaveFoundryConnection),
@@ -312,6 +317,10 @@ public sealed partial class MainWindow
                 : work.TryGetValue(step.Id, out var build)
                     ? build()
                     : throw new InvalidOperationException($"deploy-manifest.json declares the row '{step.Id}' and no code does its work.");
+
+            // A row for the instance GitHub deploys does its work against that instance, under its own id.
+            if (step.Instance == DeployManifestStep.GitHubDeployInstance)
+                inner = DeployInstanceStep.ForGitHubDeploy(step.Id, inner);
 
             rowsById[step.Id] = [new DeployStepRow(new ManifestDeployStep(inner, row))];
         }

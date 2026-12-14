@@ -84,11 +84,18 @@ public static class DeployContextBuilder
             PublisherName = DeclaredSettings.Text(declared, "apiManagementPublisherName") ?? "eve",
             PublisherEmail = DeclaredSettings.Text(declared, "apiManagementPublisherEmail") ?? signedInUser,
 
+            GitHubDeployPrefix = GitHubDeployText(declared, "permanentPrefix") ?? "eve",
+            GitHubDeployStorageAccountName = GitHubDeployText(declared, "storageAccountName"),
+
             ModelRates = configure.ModelRatesFor(catalog.Models),
 
             BaselineModel = catalog.DefaultModel
         };
     }
+
+    // One value of appsettings.json's gitHubDeploy, the instance GitHub deploys; null when the file names none.
+    public static string? GitHubDeployText(System.Text.Json.Nodes.JsonObject declared, string key)
+        => declared["gitHubDeploy"] is System.Text.Json.Nodes.JsonObject target ? DeclaredSettings.Text(target, key) : null;
 
     private static string Or(string? declared, string fallback)
         => string.IsNullOrWhiteSpace(declared) ? fallback : declared.Trim();

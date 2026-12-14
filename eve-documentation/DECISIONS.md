@@ -54,6 +54,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-build-deploys-itself-when-what-it-publishes-changed](#decision-a-build-deploys-itself-when-what-it-publishes-changed)
 - [decision-every-push-is-built-and-tested-on-github](#decision-every-push-is-built-and-tested-on-github)
 - [decision-deploy-all-moves-to-github-one-step-at-a-time](#decision-deploy-all-moves-to-github-one-step-at-a-time)
+- [decision-github-deploys-a-second-instance-beside-the-desktops](#decision-github-deploys-a-second-instance-beside-the-desktops)
 - [decision-read-logs-reads-what-the-logs-page-reads](#decision-read-logs-reads-what-the-logs-page-reads)
 - [decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub](#decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub)
 - [decision-the-response-judge-grades-each-benchmark-answer-once](#decision-the-response-judge-grades-each-benchmark-answer-once)
@@ -4595,6 +4596,12 @@ Deploy All runs only while the owner's desktop app is open, so deployment moves 
 - **What breaks if undone**: a merge reaches Azure only when the owner opens the desktop and Deploy All runs
 - **The repository is public**: the subscription, tenant and client ids are kept as secrets, though none is a password, because a variable shows in the run's log
 - **Both deploy the page until the desktop step retires**: Deploy All's gateway template still carries the page's policy, so whichever runs last wins, and both write the same page from the same source
+
+## decision-github-deploys-a-second-instance-beside-the-desktops
+
+GitHub deploys a whole instance of Eve, named by appsettings.json's gitHubDeploy prefix, eve, into a resource group of its own, while the desktop's instance, maas, runs untouched until the new one is proven; naming the new one after the old made no sense. The GitHub identity holds Contributor, Role Based Access Control Administrator and Resource Policy Contributor on that group and no role above it, granted by the desktop's row Role Assignment GitHub Deploy Resource Group, so a mistake in a run cannot reach the desktop's instance or the subscription. What only a person may do stays a desktop row, run as the owner against the GitHub instance's names through DeployInstanceStep with the same code that does it for the desktop's own: the application registration, the Eve Users group, and the empty group itself, which carries the registration's client id and the group's id as tags because the identity may not read the directory.
+- **What breaks if undone**: granting at subscription scope lets a run touch maas; letting GitHub create the group or the registration needs a directory or subscription role no workflow should hold
+- **Rows run before the instance exists fail until it does**: a desktop row for a resource GitHub has not made yet reports that, and passes on the next Deploy All after GitHub's run
 
 ## decision-infrastructure-is-bicep-one-file-per-resource
 
