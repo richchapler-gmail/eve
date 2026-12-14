@@ -30,7 +30,7 @@ public sealed record DeployContext(
 
     // The only resource group, permanent so that a resource in it keeps its id across deployments.
     public string PermanentResourceGroupName
-        => AzureResourceNaming.Compose(AzureResourceKind.ResourceGroup, PermanentPrefix);
+        => DeclaredResourceGroupName ?? AzureResourceNaming.Compose(AzureResourceKind.ResourceGroup, PermanentPrefix);
 
     // The prefix of the second instance GitHub deploys, read from appsettings.json's gitHubDeploy, so the desktop can make what that deploy cannot make itself.
     // eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
@@ -39,17 +39,22 @@ public sealed record DeployContext(
     // The storage account name declared for that instance, since a storage name is unique across Azure and cannot be composed.
     public string? GitHubDeployStorageAccountName { get; init; }
 
+    // The group's name when it is not the prefix, as for the GitHub deploy's instance, whose group is eve while names that are global take another prefix.
+    public string? DeclaredResourceGroupName { get; init; }
+
+    public string? GitHubDeployDeclaredResourceGroupName { get; init; }
+
     public string GitHubDeployResourceGroupName
-        => AzureResourceNaming.Compose(AzureResourceKind.ResourceGroup, GitHubDeployPrefix);
+        => GitHubDeployDeclaredResourceGroupName ?? AzureResourceNaming.Compose(AzureResourceKind.ResourceGroup, GitHubDeployPrefix);
 
     // The registration's client id and the Eve Users group's id when the caller knows them without the directory, as GitHub's run does from its group's tags;
     // null means each step asks the directory as the person it signs in as.
     public string? ApplicationClientId { get; init; }
     public string? EveUsersGroupId { get; init; }
 
-    // This context aimed at the GitHub deploy's instance: every name composes from its prefix, and its storage is the one declared for it.
+    // This context aimed at the GitHub deploy's instance: every name composes from its prefix, and its group and storage are the ones declared for it.
     public DeployContext ForGitHubDeploy()
-        => this with { PermanentPrefix = GitHubDeployPrefix, DeclaredStorageAccountName = GitHubDeployStorageAccountName };
+        => this with { PermanentPrefix = GitHubDeployPrefix, DeclaredStorageAccountName = GitHubDeployStorageAccountName, DeclaredResourceGroupName = GitHubDeployResourceGroupName };
 
     // Permanent: the Entra registration eve authenticates as, named without a timestamp so the principal, its grants and its secret do not change every deploy.
     // Composed from PermanentPrefix, matching {permanentPrefix}{appRegistrationPrefix} in deploy-manifest.json so the two cannot drift.

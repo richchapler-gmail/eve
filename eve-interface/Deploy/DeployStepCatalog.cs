@@ -59,6 +59,7 @@ public static class DeployStepCatalog
             // The instance GitHub deploys gets what only a person may make; nothing of its is saved as the caller's own.
             ["github-deploy-application-registration"] = () => new DeployAzureApplicationRegistration(credential, _ => { }),
             ["github-deploy-eve-users"] = () => new DeployEveUsers(credential, services.SignedInObjectId),
+            [DeployGitHubDeployAnthropicKeys.StepId] = () => new DeployGitHubDeployAnthropicKeys(credential),
             [DeployAzureApiManagement.StepId] = () => new DeployAzureApiManagement(credential),
             [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(credential, services.SignedInObjectId, services.RunningBuild, services.WhatsNew),
             ["microsoft-foundry"] = () => new DeployMicrosoftFoundry(credential, services.SaveFoundryConnection),

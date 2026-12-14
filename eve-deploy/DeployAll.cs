@@ -158,7 +158,8 @@ public static class DeployAll
 
         string prefix = Environment.GetEnvironmentVariable("EVE_DEPLOY_PREFIX") is { Length: > 0 } named ? named.Trim() : desktop.GitHubDeployPrefix;
         string? storage = Environment.GetEnvironmentVariable("EVE_DEPLOY_STORAGE") is { Length: > 0 } stored ? stored.Trim() : desktop.GitHubDeployStorageAccountName;
-        var context = (desktop with { GitHubDeployPrefix = prefix, GitHubDeployStorageAccountName = storage }).ForGitHubDeploy();
+        string? group = Environment.GetEnvironmentVariable("EVE_DEPLOY_RESOURCE_GROUP") is { Length: > 0 } groupNamed ? groupNamed.Trim() : desktop.GitHubDeployDeclaredResourceGroupName;
+        var context = (desktop with { GitHubDeployPrefix = prefix, GitHubDeployStorageAccountName = storage, GitHubDeployDeclaredResourceGroupName = group }).ForGitHubDeploy();
 
         IDictionary<string, string> tags = new Dictionary<string, string>();
         try

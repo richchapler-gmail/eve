@@ -86,6 +86,7 @@ public static class DeployContextBuilder
 
             GitHubDeployPrefix = GitHubDeployText(declared, "permanentPrefix") ?? "eve",
             GitHubDeployStorageAccountName = GitHubDeployText(declared, "storageAccountName"),
+            GitHubDeployDeclaredResourceGroupName = GitHubDeployText(declared, "resourceGroup"),
 
             ModelRates = configure.ModelRatesFor(catalog.Models),
 
