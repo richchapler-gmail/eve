@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-14 · Build 1.2026.1214.1446 · GitHub deploys eve nightly as well as on merge
+
+deploy-eve now runs at 3:17 Central every night, beside every merge to main and a press of Run workflow, so a setting changed by hand in Azure goes back to what the manifest says without waiting for the next merge. It signs in the same way, since a scheduled run on main carries the same subject as a push. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code up 3 lines of workflow; tests unchanged.
+
 ### 2026-12-14 · Build 1.2026.1214.1433 · The two drawing hands become eve's mark
 
 The mark is two robot hands, each holding a pen and drawing the other, set in a circle. eve builds herself, each version working on the next. A generated set came at four sizes, each redrawn for its size; the pointed crescents on either side were cut from all four, and at the smallest sizes the circle reads like a refresh arrow, which still tells the story. It replaces the single drawing hand everywhere: white in the web side bar and on the package's tiles and splash screen, eve blue (#1F5FB0) in the browser tab, the window and taskbar icon, the store logo and the taskbar's unplated icon. Each size is drawn from the set's nearest size rather than scaled from the largest. Tests unchanged.

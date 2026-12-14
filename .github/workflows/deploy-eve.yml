@@ -1,4 +1,4 @@
-# Deploy All without the desktop: eve-deploy runs the manifest's rows against the instance GitHub deploys, eve, on every merge to main and on demand.
+# Deploy All without the desktop: eve-deploy runs the manifest's rows against the instance GitHub deploys, eve, on every merge to main, nightly and on demand.
 # eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
 name: deploy eve
 
@@ -8,6 +8,9 @@ on:
     paths-ignore:
       - 'eve-documentation/**'
       - '**/*.md'
+  # Nightly, so a setting changed by hand in Azure is put back to what the manifest says without waiting for a merge.
+  schedule:
+    - cron: '17 9 * * *'
   workflow_dispatch:
     inputs:
       prefix:
