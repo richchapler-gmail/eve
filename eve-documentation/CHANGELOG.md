@@ -2,10 +2,10 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-14 · Build 1.2026.1214.1011 · The Data Factory is evedf
+### 2026-12-14 · Build 1.2026.1214.1015 · The Data Factory is evedf and Foundry eveif: no a for Azure
 
-A follow-up to 1.2026.1214.720's names: Azure refused eveadf as already in use, the one global name DNS could not check ahead. The owner: "we should never be using the azure prefix so why not evedf"; the factory's code is df, Microsoft's adf without the a for Azure, and the function app finds the trial pipeline in {prefix}df. Tests unchanged in number.
-Substrate: Azure, the factory evedf once deployed in place of the refused eveadf; Data Explorer unchanged; code unchanged; tests unchanged.
+A follow-up to 1.2026.1214.720's names: Azure refused eveadf as already in use, the one global name DNS could not check ahead. The owner: "we should never be using the azure prefix so why not evedf"; the factory's code is df, Microsoft's adf without the a for Azure, and the function app finds the trial pipeline in {prefix}df; then "if we have used the 'a' prefix for azure elsewhere we should fix it", so Foundry is eveif, from aif, while apim and asp keep an a that stands for API and App. Tests unchanged in number.
+Substrate: Azure, the factory evedf in place of the refused eveadf and the Foundry account eveif in place of eveaif, which is left to delete; Data Explorer unchanged; code unchanged; tests unchanged.
 
 ### 2026-12-14 · Build 1.2026.1214.905 · The copy tries a throttled table again; the local file stops repeating the tracked one
 
