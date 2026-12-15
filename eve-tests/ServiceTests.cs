@@ -18,6 +18,7 @@ public sealed class ServiceTests
         }
     }
 
+    // One job failing is reported and does not stop the jobs after it in the pass.
     [Fact]
     public async Task AJobThatFailsIsReportedAndTheRestStillRun()
     {
@@ -30,6 +31,7 @@ public sealed class ServiceTests
         Assert.Equal([new JobResult("Read Folder", false, "folder gone"), new JobResult("Read Inbox", true, "")], results);
     }
 
+    // The service stopping ends the pass rather than being reported as a job's failure.
     [Fact]
     public async Task AStoppedServiceStopsThePass()
     {

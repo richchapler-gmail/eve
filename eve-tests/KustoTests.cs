@@ -505,6 +505,7 @@ public sealed class DataExplorerCopyTests
 {
     private static readonly maas.Deploy.DataExplorerCopy.Column[] Target = [new("Id", "string"), new("At", "datetime"), new("Count", "long")];
 
+    // The receiver's columns decide the copy's shape, so a source column it lacks is dropped and one it holds but the source lacks is null.
     [Fact]
     public void TheReceivingSchemaDecidesTheColumnsAndTheirOrder()
     {
@@ -514,6 +515,7 @@ public sealed class DataExplorerCopyTests
         Assert.Equal("['Id'] = ['Id'], ['At'] = datetime(null), ['Count'] = tolong(['Count'])", maas.Deploy.DataExplorerCopy.Projection(Target, source));
     }
 
+    // A copy run twice would double a table, so each is tagged and refused the second time.
     [Fact]
     public void ASecondRunOfTheSameCopyAddsNothing()
     {
@@ -524,6 +526,7 @@ public sealed class DataExplorerCopyTests
         Assert.Contains("ingestIfNotExists='[\"copied-from-maas\"]'", command, StringComparison.Ordinal);
     }
 
+    // A table rewritten to drop duplicates keeps the copy's tag, or the next run copies it again.
     [Fact]
     public void ADeduplicatedTableStillReadsAsCopied()
     {
@@ -533,6 +536,7 @@ public sealed class DataExplorerCopyTests
         Assert.StartsWith(".set-or-replace ['Heuristics'] with (tags='[\"ingest-by:copied-from-maas\"]')", command, StringComparison.Ordinal);
     }
 
+    // A table the copy said it took is checked against the source's count, so a short copy is not reported as done.
     [Theory]
     [InlineData("Copied", false, 0, 100, 100, "Copied")]          // a whole copy that took every row
     [InlineData("Copied", false, 0, 90, 100, "Short")]            // a whole copy that came up short
@@ -543,6 +547,7 @@ public sealed class DataExplorerCopyTests
     public void EveryTableIsCheckedAgainstWhatTheSourceGaveIt(string state, bool cutover, long before, long after, long source, string expected)
         => Assert.Equal(expected, maas.Deploy.DataExplorerCopy.Verified(new("T", state, before, after, source), cutover).State);
 
+    // Only throttling is worth waiting out; any other refusal is reported at once.
     [Theory]
     [InlineData("AssistantNames: the copy ended Throttled: The control command was aborted", true)] // the operation's own state
     [InlineData("Request is throttled", true)]                                                     // the service's refusal
@@ -550,6 +555,7 @@ public sealed class DataExplorerCopyTests
     public void OnlyAThrottledTableIsTriedAgain(string message, bool throttled)
         => Assert.Equal(throttled, maas.Deploy.DataExplorerCopy.IsThrottled(new InvalidOperationException(message)));
 
+    // A cutover copies only the rows taken in after the first copy, under a tag of its own, so it neither repeats nor is refused.
     [Fact]
     public void ACutoverCopyTakesOnlyLaterRowsUnderATagOfItsOwn()
     {
@@ -561,6 +567,7 @@ public sealed class DataExplorerCopyTests
         Assert.Equal("source", maas.Deploy.DataExplorerCopy.Rows("source", null));
     }
 
+    // The receiver's update policies are turned off during a copy, or a copied source table would route its rows a second time.
     [Theory]
     [InlineData(null, null)]                                                         // a table with no policy is left alone
     [InlineData("[]", null)]                                                         // an empty policy array is left alone

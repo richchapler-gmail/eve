@@ -31,15 +31,16 @@ jobs:
       - name: test.ps1
         shell: pwsh
         run: ./test.ps1 --logger "trx;LogFileName=eve-tests.trx" --results-directory TestResults
-      # On main, the verdict, each failure and the governance audits go to Logs as Type test, read on the web's Logs page, as the desktop's Run wrote them.
+      # On main, the verdict, each failure and the governance audits go to Logs as Type test, read on the web's Logs page. A run a newer push cancelled
+      # writes nothing, since its missing results are no verdict.
       - uses: azure/login@v2
-        if: always() && github.ref == 'refs/heads/main'
+        if: (success() || failure()) && github.ref == 'refs/heads/main'
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: write the run to Logs
-        if: always() && github.ref == 'refs/heads/main'
+        if: (success() || failure()) && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
@@ -49,7 +50,7 @@ jobs:
         run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- test-report TestResults
       - name: keep the results
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: eve-tests
           path: TestResults/*.trx

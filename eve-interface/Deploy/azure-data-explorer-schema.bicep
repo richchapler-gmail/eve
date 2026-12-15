@@ -4,6 +4,8 @@ metadata description = 'Eve\'s database schema as one script; every command in i
 param clusterName string
 param databaseName string
 param scriptName string
+// Secure, as the property expects, which also keeps the whole schema out of the deployment's history.
+@secure()
 param scriptContent string
 param forceUpdateTag string
 
