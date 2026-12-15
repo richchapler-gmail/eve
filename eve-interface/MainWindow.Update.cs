@@ -82,7 +82,7 @@ public sealed partial class MainWindow
             return work.Kind;
         }
         SetPendingBarInProgress(false);
-        PendingWorkButton.Visibility = Visibility.Visible;
+        PendingWorkButton.Visibility = work.Kind != PendingKind.None ? Visibility.Visible : Visibility.Collapsed;
         PendingWorkTitle.Text = work.Title;
         // An update says what it brings, each round's title from the offered CHANGELOG, so pressing it is not a guess.
         string said = work.Kind == PendingKind.Update && _offerTitles.Count > 0 ? $"{work.Message}: {string.Join(" | ", _offerTitles)}" : work.Message;
