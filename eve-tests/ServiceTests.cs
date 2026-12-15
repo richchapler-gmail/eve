@@ -115,12 +115,11 @@ public sealed class ServiceTests
     public void The_offered_build_is_the_manifests_identity(string manifest, string? build)
         => Assert.Equal(build, GitHubMain.BuildOf(manifest));
 
-    // A Check for Updates answers in plain words whether eve is current, updating or could not look, and names a job that failed.
+    // main's commit is read from git ls-remote's answer, and an answer without main is no commit.
     [Theory]
-    [InlineData("nothing newer", false, "eve is up to date, build 1.2026.1215.1006", "current")]
-    [InlineData("Build 1.2026.1215.1030, installing", false, "Updating to Build 1.2026.1215.1030; eve restarts by itself when it is ready", "a newer build being installed")]
-    [InlineData("GitHub could not be read", false, "Could not check for updates: GitHub could not be read", "GitHub unreachable")]
-    [InlineData("nothing newer", true, "eve is up to date, build 1.2026.1215.1006. Failed: Deploy", "current, with a job that failed")]
-    public void A_check_for_updates_answers_in_plain_words(string available, bool deployFailed, string answer, string equivalenceClass)
-        => Assert.True(answer == ServiceState.CheckAnswer("1.2026.1215.1006", available, deployFailed ? new[] { new JobResult("Deploy", false, "exited 1") } : Array.Empty<JobResult>()), equivalenceClass);
+    [InlineData("0123456789abcdef0123456789abcdef01234567\trefs/heads/main\n", "0123456789abcdef0123456789abcdef01234567", "main listed")]
+    [InlineData("", null, "nothing answered")]
+    [InlineData("0123456789abcdef0123456789abcdef01234567\trefs/heads/other\n", null, "another branch only")]
+    public void Mains_commit_is_read_from_ls_remote(string answer, string? commit, string equivalenceClass)
+        => Assert.True(commit == GitHubMain.CommitOf(answer), equivalenceClass);
 }

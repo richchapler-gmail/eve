@@ -204,9 +204,14 @@ public sealed partial class MainWindow
         PendingWorkBar.Visibility = Visibility.Collapsed;
     }
 
-    // The same look the timer makes, now; the bar offers what it finds, and the status bar says when there is nothing newer.
-    private async void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e)
+    private async void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e) => await CheckForUpdatesAsync();
+
+    // The same look the timer makes, now, shown as it runs: the icon turns, the status bar says it is looking, then the bar offers what it finds
+    // or the status bar says eve is current. Opening eve, from the tray's Check for Updates or anywhere else, runs it too.
+    public async Task CheckForUpdatesAsync()
     {
+        if (!CheckForUpdatesButton.IsEnabled)
+            return;
         if (!IsInstalledPackage())
         {
             ReportFooterResult("Check for Updates: Visual Studio's copy updates by Run");

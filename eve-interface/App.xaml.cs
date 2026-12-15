@@ -40,10 +40,26 @@ namespace maas
         }
 
         /// <summary>Invoked when the application is launched.</summary>
+        // One window: opening eve again, as the tray's Open Desktop App and Check for Updates do, brings the open one forward and checks for updates
+        // there. The redirect waits on a worker thread, since waiting on this one can hang the start.
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
-            _window = new MainWindow();
-            _window.Activate();
+            var main = Microsoft.Windows.AppLifecycle.AppInstance.FindOrRegisterForKey("eve");
+            if (!main.IsCurrent)
+            {
+                var activation = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
+                System.Threading.Tasks.Task.Run(() => main.RedirectActivationToAsync(activation).AsTask()).Wait();
+                System.Diagnostics.Process.GetCurrentProcess().Kill();
+                return;
+            }
+            var window = new MainWindow();
+            _window = window;
+            main.Activated += (_, _) => window.DispatcherQueue.TryEnqueue(async () =>
+            {
+                window.Activate();
+                await window.CheckForUpdatesAsync();
+            });
+            window.Activate();
         }
     }
 }
