@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.109 · The owner's rows deploy when GitHub's do
+
+A follow-up to 1.2026.1214.2044, whose Deploy Person Rows ran once a day. The owner asked for "parity with current": eve-service now runs the rows only he can run when GitHub's deploy runs, on main's first new commit since its last run and nightly, reading main's newest commit from GitHub on each pass. The device names the repository it follows, beside eve-deploy, the tenant and the subscription. Tests 3,210 to 3,212.
+Substrate: Azure unchanged; Data Explorer unchanged; code up about 20 lines; tests up 2.
+
 ### 2026-12-14 · Build 1.2026.1214.2044 · The rows only the owner can run, run without the desktop
 
 eve-deploy gains `person`, which runs only the rows GitHub's identity cannot: the app registration, the users group, GitHub's identity and its grants, and the keys. It signs in as whoever the Azure CLI is signed in as, and writes its rows to Logs as GitHub's run does. GitHub's `all` and the person's `person` each count the other's rows done. eve-service gains its first job, Deploy Person Rows, which runs `eve-deploy person` once a day when the device's configuration names eve-deploy, the tenant and the subscription. With it, nothing in Deploy All needs the desktop. The service is installed nowhere yet: it runs as the owner's Windows account, signed in to the Azure CLI. Tests 3,207 to 3,210.

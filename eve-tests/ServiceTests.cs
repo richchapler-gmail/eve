@@ -39,14 +39,16 @@ public sealed class ServiceTests
         await Assert.ThrowsAsync<OperationCanceledException>(() => RunPass.RunAsync([job], CancellationToken.None));
     }
 
-    // The person's rows run once a day, so a pass every five minutes does not sign the owner in and run them every time.
+    // The person's rows deploy when GitHub's do, on a new commit to main and nightly, so they never lag the rows GitHub deploys.
     [Theory]
-    [InlineData(null, true)]   // never run on this device
-    [InlineData(23.9, false)]  // ran less than a day ago
-    [InlineData(24.0, true)]   // a day has passed
-    public void ThePersonsRowsRunOnceADay(double? hoursAgo, bool due)
+    [InlineData(null, "a1", null, true)]     // never run on this device
+    [InlineData("a1", "a1", 23.9, false)]    // same commit, ran within the day
+    [InlineData("a1", "b2", 0.1, true)]      // a new commit on main
+    [InlineData("a1", null, 1.0, false)]     // GitHub unread, ran within the day
+    [InlineData("a1", "a1", 24.0, true)]     // a day has passed, the nightly run
+    public void ThePersonsRowsDeployWhenGitHubDoes(string? lastCommit, string? mainCommit, double? hoursAgo, bool due)
     {
         var now = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
-        Assert.Equal(due, DeployPersonRows.IsDue(hoursAgo is null ? null : now.AddHours(-hoursAgo.Value), now));
+        Assert.Equal(due, DeployPersonRows.IsDue(lastCommit, mainCommit, hoursAgo is null ? null : now.AddHours(-hoursAgo.Value), now));
     }
 }
