@@ -64,19 +64,16 @@ public sealed partial class MainWindow
         string runningText = $"{running.Major}.{running.Minor}.{running.Build}.{running.Revision}";
         if (look && _lastOffer?.Branch is { Length: > 0 } offeredBranch)
             _offerTitles = maas.Data.ChangelogTitles.Since(await DesktopPackage.ReadOfferedChangelogAsync(root, offeredBranch, CancellationToken.None), runningText);
-        string? testSource = await Task.Run(RunTests.TestedSourceFingerprint);
-        // Deploying is GitHub's and eve-service's, so the desktop offers an update and its tests and never a deploy.
+        // Testing and deploying are GitHub's and eve-service's, so the desktop offers only a newer build of itself.
         var work = PendingWork.Decide(_lastOffer?.Build, _lastOffer?.Branch, runningText,
-            testSource, LocalSetting.Read(TestedSourceSetting), LocalSetting.Read(TestedPassedSetting) == bool.TrueString,
+            testSource: null, testedSource: null, testedPassed: true,
             deploySource: null, deployedSource: null);
-        if ((updateOnly || _testRunCancellation is not null) && work.Kind != PendingKind.Update)
+        if (updateOnly && work.Kind != PendingKind.Update)
             work = PendingWork.None;
         if (work != _pendingWork && work.Kind != PendingKind.None)
             _log.Info($"Update: {work.Title.ToLowerInvariant()} {work.Message}" + (work.Kind == PendingKind.Update ? $", from {_lastOffer?.Branch}; build {runningText} is running." : "."), maas.Data.LogTypes.Update);
         _pendingWork = work;
-        InstalledBuildText.Text = runningText;
         string? offered = work.Kind == PendingKind.Update && _lastOffer?.Build is { Length: > 0 } build ? build : null;
-        AvailableBuildText.Text = offered is null ? runningText : $"{offered}, from {_lastOffer!.Branch}";
         if (Volatile.Read(ref _updating) != 0)
         {
             ShowUpdatingBar(_lastOffer?.Build);
@@ -144,10 +141,9 @@ public sealed partial class MainWindow
             ShowUpdatingBar(_lastOffer?.Build);
             return;
         }
-        bool busy = _testRunCancellation is not null;
         TimeSpan left = _autoUpdateDue - DateTimeOffset.Now;
-        PendingWorkMessage.Text = PendingWork.Countdown(_autoUpdateBuild, left, busy, _autoKind);
-        if (busy || left > TimeSpan.Zero)
+        PendingWorkMessage.Text = PendingWork.Countdown(_autoUpdateBuild, left, busy: false, _autoKind);
+        if (left > TimeSpan.Zero)
             return;
         _autoUpdateTimer?.Stop();
         _autoUpdateBuild = null;
@@ -156,7 +152,7 @@ public sealed partial class MainWindow
         catch (Exception ex) { _log.Error("Update: the update that waited a minute could not finish: " + ex.Message, maas.Data.LogTypes.Update); }
     }
 
-    // One press does what is left: a newer build installs and, opened again, tests; tests that have not passed run.
+    // One press does what is left: a newer build installs.
     private async void PendingWorkButton_Click(object sender, RoutedEventArgs e)
     {
         // Update Later puts this build off and leaves the bar offering it; pressed again, as Update Now, it installs.
@@ -175,9 +171,6 @@ public sealed partial class MainWindow
                 case PendingKind.Update:
                     await RunUpdateAsync();
                     return;
-                case PendingKind.Test:
-                    await RunTestsAsync();
-                    break;
             }
         }
         catch (Exception ex) { _log.Error("Update: what the bar offered could not finish: " + ex.Message, maas.Data.LogTypes.Update); }
@@ -263,18 +256,15 @@ public sealed partial class MainWindow
         }
     }
 
-    // Update opens Logs on its own lines and updates; a copy already current then tests what changed, so Update is the one press.
+    // Update installs a newer build, which closes this copy; a copy already current says so and redraws the bar.
     private async Task RunUpdateAsync()
     {
         try
         {
             if (await UpdateFromRepositoryAsync(sayWhenCurrent: true))
-            {
-                await TestIfChangedAsync();
                 await ShowPendingWorkAsync(look: false);
-            }
         }
-        catch (Exception ex) { _log.Error("Update: the tests after it could not start: " + ex.Message, maas.Data.LogTypes.Update); }
+        catch (Exception ex) { _log.Error("Update: it could not finish: " + ex.Message, maas.Data.LogTypes.Update); }
     }
 
     // Update follows the newest push, the open branch's included, since a branch is tried on this machine before it merges.
@@ -406,12 +396,10 @@ public sealed partial class MainWindow
         _log.Error(line.StartsWith("Update", StringComparison.Ordinal) ? line : "Update: " + line, maas.Data.LogTypes.Update);
     }
 
-    // Installing closes eve, so it waits for a test run to finish rather than cutting one off.
+    // Installing closes eve, so the status bar says so first.
     private async Task InstallWhenIdleAsync(string root, string build)
     {
         int waiting = BeginFooterActivity($"Build {build} is ready; it installs when nothing is running");
-        while (_testRunCancellation is not null)
-            await Task.Delay(TimeSpan.FromSeconds(5));
         UpdateFooterActivity(waiting, $"Installing build {build}; eve closes and opens again");
         _log.Info($"Update: installing build {build}; eve closes and opens again.", maas.Data.LogTypes.Update);
 
