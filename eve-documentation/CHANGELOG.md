@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.953 · eve-service's deploy job opens no terminal, and one copy runs
+
+Follows build 1.2026.1215.833, where the service learned to restart itself after an update. Looking for the missing tray icon showed the service is running: its person-rows job had just started eve-deploy, which opened a terminal window on the owner's screen and closed it. eve-deploy is a console program, and the service starts it from a windowless WinExe, so Windows gave it a console of its own. The job now starts it with no window. The icon was under the taskbar's hidden icons, where Windows puts a new one; shown, two appeared, since a copy started by hand ran beside the one the task started. A named mutex now lets only the first copy run. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code up 5 lines.
+
 ### 2026-12-15 · Build 1.2026.1215.911 · The desktop says less, and Deploy becomes a view of Logs
 
 The desktop's header shows eve with the build under it, as the web's does, and the signed-in name with Sign Out alone. Acting As is gone, since the desktop reads no one's memory now. The Web Interface section is one line, and the Tests section is gone, since GitHub runs the suite. The Version section lines up Installed Build and Available Build, puts Check for Updates on the Available line, and drops the Latest or Main choice: Update follows the newest push, and its button names the build it installs. On the web, the Deploy page becomes the Deploy view of Logs. A row of keys pressed like a cassette recorder's, All, Deploy, Tests, Updates and Errors, narrows the page, and the side bar's items are a size smaller than their groups. BACKLOG gains the real-time chart and the desktop's own test run, which now duplicates GitHub's. Tests unchanged.
