@@ -64,6 +64,26 @@ public sealed class PurgeMemoryTests
         Assert.Equal($"shared-purge-{kind}", kind == "transcripts" ? SharedPurgeEntryPoints.PurgeTranscriptsFunctionName : SharedPurgeEntryPoints.PurgeGraphFunctionName);
     }
 
+    // purge_data empties the one kind it is given, by name in any case, and refuses a kind it does not know without sending anything.
+    [Theory]
+    [InlineData("Graph", "Graph")] // a kind by its name, another case
+    [InlineData("logs", "Logs")] // a kind as a tool argument spells it
+    [InlineData("memories", null)] // no such kind
+    public async Task PurgeDataEmptiesTheKindItIsGiven(string kind, string? group)
+    {
+        var sent = new List<string>();
+        var entryPoints = new SharedPurgeEntryPoints((command, _) => { sent.Add(command); return Task.CompletedTask; });
+        var body = new System.Text.Json.Nodes.JsonObject { ["kind"] = kind, ["everyone"] = true };
+        if (group is null)
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => entryPoints.PurgeDataAsync(body, CancellationToken.None));
+            Assert.Empty(sent);
+            return;
+        }
+        await entryPoints.PurgeDataAsync(body, CancellationToken.None);
+        Assert.Equal(maas.Purge.PurgeRecordedData.Commands([maas.Purge.PurgeRecordedData.GroupNamed(group)!]).Select(command => command.Command), sent);
+    }
+
     // The desktop reads the invoke envelope: what each command emptied, each failure, and a failed or unreadable answer as one failure.
     [Theory]
     [InlineData("""{"status":"Succeeded","output":{"sent":[{"description":"Transcripts","command":".clear"}],"failures":[]},"errors":[]}""", 1, null)] // a clean purge
