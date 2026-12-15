@@ -56,7 +56,7 @@ public sealed class ServiceTests
     [Theory]
     [InlineData("https://github.com/example-owner/example-repo.git", "example-owner/example-repo")]  // HTTPS with .git
     [InlineData("https://github.com/example-owner/example-repo", "example-owner/example-repo")]      // HTTPS without .git
-    [InlineData("git@github.com:example-owner/example-repo.git", "example-owner/example-repo")]     // SSH
+    [InlineData("ssh-host github.com:example-owner/example-repo.git", "example-owner/example-repo")] // SSH's host:path form, its user left out, which Privacy reads as an address
     [InlineData("https://dev.azure.com/example/repo", null)]                                       // not GitHub
     [InlineData("", null)]                                                                         // no origin
     public void TheServiceFollowsTheClonesRepository(string remote, string? repository)

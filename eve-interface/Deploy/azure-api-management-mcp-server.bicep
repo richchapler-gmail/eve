@@ -560,6 +560,18 @@ module toolSetAssistantName 'azure-api-management-tool-set-assistant-name.bicep'
   ]
 }
 
+module toolPurgeData 'azure-api-management-tool-purge-data.bicep' = {
+  name: '${namePrefix}-mcp-tool-purge-data'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaConfigure
+    toolSetAssistantName
+  ]
+}
+
 module schemaBenchmarks 'azure-api-management-schema-benchmarks.bicep' = {
   name: '${namePrefix}-mcp-schema-benchmarks'
   params: {

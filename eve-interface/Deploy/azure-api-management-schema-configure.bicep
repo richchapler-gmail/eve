@@ -33,6 +33,34 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          PurgeDataRequest: {
+            type: 'object'
+            required: [
+              'kind'
+            ]
+            properties: {
+              kind: {
+                type: 'string'
+                description: 'What to empty: transcripts, graph, logs or costs.'
+              }
+              userId: {
+                type: 'string'
+                description: 'Empty only this person\'s rows; left out with nothing else named, the asking person\'s own.'
+              }
+              exceptUserId: {
+                type: 'string'
+                description: 'Empty everyone\'s rows but this person\'s.'
+              }
+              userIdStartsWith: {
+                type: 'string'
+                description: 'Empty the rows of every person whose id begins with this, such as tr- for every trial user.'
+              }
+              everyone: {
+                type: 'boolean'
+                description: 'True to empty everyone\'s rows.'
+              }
+            }
+          }
           GetAssistantNameRequest: {
             type: 'object'
             properties: {}

@@ -567,7 +567,14 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-settings" class="page" hidden>
-      <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="instructions">Instructions</button></div>
+      <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="instructions">Instructions</button><button data-tab="purge">Purge</button></div>
+      <div class="page-part fill scroll" id="configurePurge" hidden>
+        <div class="lead">Empties recorded rows through purge_data, one kind at a time. The tables, functions and what a deploy seeds all stay. This cannot be undone.</div>
+        <div class="blue-box"><div class="box-head"><span class="title">Purge</span><button class="std accent" id="purgeRun"><span class="mdl">&#xE74D;</span>Purge</button></div>
+          <div class="white-box"><div id="purgeKinds"></div>
+            <label class="dropdown"><span>Whose</span><select id="purgeWhose" class="filter"><option value="me">Mine</option><option value="others">Everyone's but mine</option><option value="trials">Every trial user's</option><option value="everyone">Everyone's</option></select></label>
+            <div class="body-line" id="purgeStatus"></div></div></div>
+      </div>
       <div class="page-part fill scroll" id="configurePacking">
         <div class="lead">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next turn once saved.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Packing</span><button class="std accent" id="packingSave"><span class="mdl">&#xE74E;</span>Save</button></div>
@@ -1452,10 +1459,46 @@ function openConfigureTab(tab) {
   $("configureTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
   $("configurePacking").hidden = tab !== "packing";
   $("configureInstructions").hidden = tab !== "instructions";
+  $("configurePurge").hidden = tab !== "purge";
   loadConfigure();
 }
 
-function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : loadInstructions(); }
+// Purge: the kinds ticked, emptied for whom Whose names, one purge_data call each; for one person Transcripts goes last, since their other rows are
+// found through them, and for everyone first. Costs are everyone's, so they are offered only for everyone. The first press arms it, the second runs it.
+const PURGE_KINDS = [["transcripts", "Transcripts", "every past turn: what was said and what it ran on"], ["graph", "Graph", "the nouns, links and places taken from past turns"],
+  ["logs", "Logs", "the record of what went wrong"], ["costs", "Costs", "what each turn cost, everyone's only"]];
+let purgeArmed = false;
+
+function drawPurge() {
+  const everyone = $("purgeWhose").value === "everyone";
+  $("purgeKinds").innerHTML = PURGE_KINDS.map(([kind, name, about]) => `<label class="check"><input type="checkbox" data-purge="${kind}"${kind === "costs" && !everyone ? " disabled" : ""}>${name}<span class="dim"> · ${about}</span></label>`).join("<br>");
+  $("purgeKinds").querySelectorAll("input").forEach(box => box.onchange = disarmPurge);
+  disarmPurge();
+}
+
+function disarmPurge() { purgeArmed = false; $("purgeRun").innerHTML = `<span class="mdl">&#xE74D;</span>Purge`; }
+
+async function runPurge() {
+  const kinds = [...$("purgeKinds").querySelectorAll("input:checked")].map(box => box.dataset.purge);
+  if (!kinds.length) { $("purgeStatus").textContent = "Tick what to empty"; return; }
+  const whose = $("purgeWhose").value;
+  if (!purgeArmed) { purgeArmed = true; $("purgeRun").innerHTML = `<span class="mdl">&#xE74D;</span>Press again to purge`; $("purgeStatus").textContent = `Purge ${kinds.join(", ")} for ${$("purgeWhose").selectedOptions[0].text}: this cannot be undone`; return; }
+  disarmPurge();
+  const scope = whose === "everyone" ? { everyone: true } : whose === "trials" ? { userIdStartsWith: "tr-" } : whose === "others" ? { exceptUserId: (await callTool("get_queue_items", {})).you || "" } : {};
+  if (whose === "others" && !scope.exceptUserId) { $("purgeStatus").textContent = "Purge: your id could not be read, nothing emptied"; return; }
+  const order = whose === "everyone" ? PURGE_KINDS.map(([kind]) => kind) : ["graph", "logs", "costs", "transcripts"];
+  const said = [];
+  for (const kind of order.filter(kind => kinds.includes(kind))) {
+    $("purgeStatus").textContent = `Purging ${kind}`;
+    try {
+      const answer = await callTool("purge_data", Object.assign({ kind: kind }, scope));
+      said.push(`${kind}: ${(answer.failures || []).length ? (answer.failures || []).join(", ") : (answer.sent || []).length + " emptied"}`);
+    } catch (error) { said.push(`${kind}: ${error.message}`); }
+  }
+  $("purgeStatus").textContent = said.join(" | ");
+}
+
+function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "purge" ? drawPurge() : loadInstructions(); }
 
 const savedStamp = iso => stamp(iso);
 let instructionsShown = [], instructionEditing = null;
@@ -2821,6 +2864,8 @@ $("evaluationTabs").querySelectorAll("button").forEach(button => button.onclick 
 $("evaluationsRefresh").onclick = loadEvaluations;
 $("benchmarkTabs").querySelectorAll("button").forEach(button => button.onclick = () => openBenchmarkTab(button.dataset.tab));
 $("evaluationsNew").onclick = () => newEvaluation();
+$("purgeRun").onclick = runPurge;
+$("purgeWhose").onchange = drawPurge;
 $("benchmarksRefresh").onclick = () => { benchmarkList = []; loadBenchmarks(); };
 document.querySelectorAll("#benchmarkSets [data-step]").forEach(button => button.onclick = () => runBenchmarkStep(button.dataset.step));
 $("questionsRefresh").onclick = () => loadQuestions();

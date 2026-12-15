@@ -73,6 +73,18 @@ public sealed class SharedPurgeEntryPoints
     private static string? TextOf(JsonObject? body, string field)
         => body?[field] is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
 
+    // purge_data: the kind named in the body, transcripts, graph, logs or costs, emptied for whom the body names; a kind it does not know is refused.
+    public Task<JsonObject> PurgeDataAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        string? kind = TextOf(body, "kind");
+        var group = maas.Purge.PurgeRecordedData.GroupNamed(kind)
+            ?? throw new System.ArgumentException($"kind names what to empty: {string.Join(", ", maas.Purge.PurgeRecordedData.Groups.Select(each => each.Label.ToLowerInvariant()))}. \"{kind}\" is none of them, so nothing was purged.");
+        return group == maas.Purge.PurgeRecordedData.Transcripts ? PurgeTranscriptsAsync(body, cancellationToken)
+            : group == maas.Purge.PurgeRecordedData.Graph ? PurgeGraphAsync(body, cancellationToken)
+            : group == maas.Purge.PurgeRecordedData.Logs ? PurgeLogsAsync(body, cancellationToken)
+            : PurgeCostsAsync(body, cancellationToken);
+    }
+
     public async Task<JsonObject> PurgeTranscriptsAsync(JsonObject body, CancellationToken cancellationToken)
         => Shape(await _transcripts.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false));
 
