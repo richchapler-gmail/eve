@@ -68,6 +68,30 @@ public sealed class ConfigureTools
         return answer;
     }
 
+    // MCP tools: get_assistant_name and set_assistant_name, the asking person's own, since the gateway names the person and the body cannot.
+    public async Task<JsonNode?> GetAssistantNameAsync(JsonObject body, CancellationToken cancellationToken)
+        => new JsonObject { ["name"] = await AssistantNameAsync(AskingUser(body), cancellationToken).ConfigureAwait(false) };
+
+    public async Task<JsonNode?> SetAssistantNameAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        string user = AskingUser(body);
+        var (name, refusal) = AssistantNames.Checked(body["name"] is JsonValue given && given.TryGetValue(out string? text) ? text : null);
+        if (refusal is null)
+            await _command(AssistantNames.AppendCommand(user, name, AssistantNames.SavedOnWeb, _now()), cancellationToken).ConfigureAwait(false);
+        return new JsonObject
+        {
+            ["name"] = await AssistantNameAsync(user, cancellationToken).ConfigureAwait(false),
+            ["saved"] = refusal is null,
+            ["message"] = refusal ?? "Saved",
+        };
+    }
+
+    private static string AskingUser(JsonObject body)
+        => body[NameAskingUser.UserIdField] is JsonValue user && user.TryGetValue(out string? who) ? who ?? string.Empty : string.Empty;
+
+    private async Task<string> AssistantNameAsync(string user, CancellationToken cancellationToken)
+        => AssistantNames.Chosen((await _query(AssistantNames.LatestQuery(user), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Name") ?? string.Empty));
+
     private async Task<IReadOnlyList<IReadOnlyList<KustoRow>>> LiveAsync(CancellationToken cancellationToken)
         => await Task.WhenAll(ConfigureAnswer.SettingQueries.Select(query => _query(query, cancellationToken))).ConfigureAwait(false);
 }

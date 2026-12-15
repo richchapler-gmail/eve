@@ -12,6 +12,20 @@ public static class AssistantNames
     public const string Default = "eve";
     public const int MostCharacters = 24;
 
+    // MCP tools: the name the asking person's assistant goes by, read and chosen, each person's own and nobody else's.
+    public const string GetFunctionName = "get_assistant_name";
+    public const string SetFunctionName = "set_assistant_name";
+    public const string SavedOnWeb = "the web interface";
+
+    // The name to save, blank being eve again, or why it cannot be saved.
+    public static (string Name, string? Refusal) Checked(string? raw)
+    {
+        string name = (raw ?? string.Empty).Trim();
+        return name.Length > MostCharacters
+            ? (name, $"A name is at most {MostCharacters} characters; {name.Length} was not saved.")
+            : (name, null);
+    }
+
     public static string LatestQuery(string userId)
         => $"{EveTables.AssistantNames} | where UserId == {KustoText.Quote(userId ?? string.Empty)} | top 1 by SavedAt desc | project Name";
 

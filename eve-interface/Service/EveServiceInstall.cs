@@ -13,15 +13,34 @@ namespace maas.Service;
 
 // eve-service on this device, put in place by the desktop as an update is: published from the clone with eve-deploy beside it, started at the
 // owner's sign-in as his own account, since its job signs in through his Azure CLI, and published again whenever the running build moves.
+// eve-documentation/DECISIONS.md#platform-a-packaged-app-cannot-install-into-appdata-or-register-an-any-user-logon-task
 public static partial class EveServiceInstall
 {
     public const string TaskName = "eve";
 
-    public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "eve");
+    // Beside the clone, as maas-packages is, since what the packaged desktop writes under AppData only it can see.
+    public static string Folder(string root)
+        => Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(root)) ?? root, "eve-installed");
 
-    public static string ServiceExecutable => Path.Combine(Folder, "service", "eve-service.exe");
+    public static string ServiceExecutable(string root) => Path.Combine(Folder(root), "service", "eve-service.exe");
 
-    public static string DeployExecutable => Path.Combine(Folder, "deploy", "eve-deploy.exe");
+    public static string DeployExecutable(string root) => Path.Combine(Folder(root), "deploy", "eve-deploy.exe");
+
+    // The task as Task Scheduler's XML: started at this account's own sign-in, as it at the lowest rights, never stopped for time or battery.
+    // A logon trigger naming no account is any user's and needs an administrator; naming this one does not.
+    public static string TaskXml(string account, string executable)
+    {
+        string Escape(string text) => System.Security.SecurityElement.Escape(text) ?? string.Empty;
+        return $"""
+            <?xml version="1.0" encoding="UTF-16"?>
+            <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+              <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{Escape(account)}</UserId></LogonTrigger></Triggers>
+              <Principals><Principal id="Author"><UserId>{Escape(account)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+              <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Enabled>true</Enabled></Settings>
+              <Actions Context="Author"><Exec><Command>{Escape(executable)}</Command><WorkingDirectory>{Escape(Path.GetDirectoryName(executable) ?? string.Empty)}</WorkingDirectory></Exec></Actions>
+            </Task>
+            """;
+    }
 
     // owner/name from the clone's origin, HTTPS or SSH, so the service follows the repository the desktop updates from.
     public static string? RepositoryFromRemote(string? remote)
@@ -55,37 +74,40 @@ public static partial class EveServiceInstall
         if (repository is null)
             throw new InvalidOperationException("the clone's origin is not a GitHub repository");
 
-        string staging = Path.Combine(Folder, "staging");
+        string folder = Folder(root);
+        string staging = Path.Combine(folder, "staging");
         if (Directory.Exists(staging))
             Directory.Delete(staging, recursive: true);
-        foreach (var (project, folder) in new[] { ("eve-service", "service"), ("eve-deploy", "deploy") })
+        foreach (var (project, part) in new[] { ("eve-service", "service"), ("eve-deploy", "deploy") })
         {
-            var published = await RunAsync("dotnet", root, ["publish", Path.Combine(root, project, project + ".csproj"), "-c", "Release", "-o", Path.Combine(staging, folder)], cancellationToken);
+            var published = await RunAsync("dotnet", root, ["publish", Path.Combine(root, project, project + ".csproj"), "-c", "Release", "-o", Path.Combine(staging, part)], cancellationToken);
             if (published.ExitCode != 0)
                 throw new InvalidOperationException($"dotnet publish {project} exited {published.ExitCode}");
         }
-        await File.WriteAllTextAsync(Path.Combine(staging, "service", "appsettings.json"), Settings(DeployExecutable, tenantId, subscriptionId, repository), cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(staging, "service", "appsettings.json"), Settings(DeployExecutable(root), tenantId, subscriptionId, repository), cancellationToken);
 
         await RunAsync("schtasks", root, ["/End", "/TN", TaskName], cancellationToken);
         foreach (var running in Process.GetProcessesByName("eve-service"))
         {
             try { running.Kill(entireProcessTree: true); running.WaitForExit(10_000); } catch (InvalidOperationException) { } finally { running.Dispose(); }
         }
-        foreach (string folder in new[] { "service", "deploy" })
+        foreach (string part in new[] { "service", "deploy" })
         {
-            string target = Path.Combine(Folder, folder);
+            string target = Path.Combine(folder, part);
             if (Directory.Exists(target))
                 Directory.Delete(target, recursive: true);
-            Directory.Move(Path.Combine(staging, folder), target);
+            Directory.Move(Path.Combine(staging, part), target);
         }
 
-        var created = await RunAsync("schtasks", root, ["/Create", "/F", "/TN", TaskName, "/SC", "ONLOGON", "/RL", "LIMITED", "/TR", $"\"{ServiceExecutable}\""], cancellationToken);
+        string taskFile = Path.Combine(folder, "eve-task.xml");
+        await File.WriteAllTextAsync(taskFile, TaskXml($"{Environment.UserDomainName}\\{Environment.UserName}", ServiceExecutable(root)), System.Text.Encoding.Unicode, cancellationToken);
+        var created = await RunAsync("schtasks", root, ["/Create", "/F", "/TN", TaskName, "/XML", taskFile], cancellationToken);
         if (created.ExitCode != 0)
             throw new InvalidOperationException($"schtasks could not register {TaskName}: {created.Output.Trim()}");
         var started = await RunAsync("schtasks", root, ["/Run", "/TN", TaskName], cancellationToken);
         if (started.ExitCode != 0)
             throw new InvalidOperationException($"schtasks could not start {TaskName}: {started.Output.Trim()}");
-        return $"eve-service installed in {Folder}, started at sign-in as this account, following {repository}";
+        return $"eve-service installed in {folder}, started at sign-in as this account, following {repository}";
     }
 
     private static async Task<(int ExitCode, string Output)> RunAsync(string program, string root, IReadOnlyList<string> arguments, CancellationToken cancellationToken)

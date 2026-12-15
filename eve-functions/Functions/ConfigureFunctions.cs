@@ -8,7 +8,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // get_instructions', set_instruction's, get_enrich_settings' and set_enrich_settings' HTTP entry points, on the routes Eve MCP's tools call;
-// an admin's alone, as the desktop's Configure is.
+// an admin's alone, as the desktop's Configure is; and get_assistant_name's and set_assistant_name's, anyone's for their own name.
 public sealed class ConfigureFunctions
 {
     private readonly ConfigureTools _configure;
@@ -45,4 +45,16 @@ public sealed class ConfigureFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ConfigureAnswer.SetEnrichSettingsFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ConfigureAnswer.SetEnrichSettingsFunctionName, _configure.SetEnrichSettingsAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(AssistantNames.GetFunctionName)]
+    public Task<IActionResult> GetAssistantNameAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + AssistantNames.GetFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, AssistantNames.GetFunctionName, _configure.GetAssistantNameAsync, context.CancellationToken);
+
+    [Function(AssistantNames.SetFunctionName)]
+    public Task<IActionResult> SetAssistantNameAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + AssistantNames.SetFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, AssistantNames.SetFunctionName, _configure.SetAssistantNameAsync, context.CancellationToken);
 }

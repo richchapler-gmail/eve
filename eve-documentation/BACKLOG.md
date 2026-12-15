@@ -3,6 +3,7 @@
 Work not yet started, most important first. The sections run in priority order, and so do the items inside each one. The GitHub project board is out of the agent's reach, so this file is the list. An item leaves it in the round that does it, and that round's changelog entry says so.
 
 ## Next, in order
+- **eve in the system tray while the service runs (2026-12-15)**: "when the service is running eve should show in the taskbar system tray"; eve-service, a WinExe started at sign-in, shows the eve icon in the notification area while it runs, its menu naming the last job each ran and when
 - **The dog question recalls the wrong turns (2026-12-14)**: on eveapim, enrich_prompt for "what are the dogs' names?" returned rename and Beatles turns and no dog; the owner's check "the dog question answers with memory" fails, so recall on the copied memory is read through before the next evaluation
 - **get_cost answers 1.6 MB (2026-12-14)**: its tree lists every call of the month, 5,458 nodes, so the Cost page and the dashboard are slow; the calls under a day come from their own read when the day is expanded
 - **Deploy Now on the web (2026-12-14)**: "do the deploy tab so we can prove that the web app has everything we will need and we don't need it in the desktop app"; the web's Deploy page reads Logs, and pressing to deploy needs a tool that starts deploy-eve, which needs a GitHub token kept in the key vault

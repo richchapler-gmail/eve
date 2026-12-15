@@ -72,4 +72,19 @@ public sealed class ServiceTests
         Assert.Equal("subscription", (string?)eve["SubscriptionId"]);
         Assert.Equal("example-owner/example-repo", (string?)eve["Repository"]);
     }
+
+    // The task starts at this account's own sign-in, the one logon trigger a standard user may register, and runs from beside the clone, outside
+    // the AppData the packaged desktop's writes are hidden in.
+    [Fact]
+    public void TheTaskStartsAtThisAccountsSignInFromBesideTheClone()
+    {
+        string executable = EveServiceInstall.ServiceExecutable(@"C:\repos\eve");
+        var task = System.Xml.Linq.XDocument.Parse(EveServiceInstall.TaskXml(@"DOMAIN\person", executable));
+        System.Xml.Linq.XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+
+        Assert.Equal(@"C:\repos\eve-installed\service\eve-service.exe", executable);
+        Assert.Equal(@"DOMAIN\person", (string?)task.Descendants(ns + "LogonTrigger").Single().Element(ns + "UserId"));
+        Assert.Equal("LeastPrivilege", (string?)task.Descendants(ns + "RunLevel").Single());
+        Assert.Equal(executable, (string?)task.Descendants(ns + "Command").Single());
+    }
 }

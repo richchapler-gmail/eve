@@ -33,6 +33,19 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          GetAssistantNameRequest: {
+            type: 'object'
+            properties: {}
+          }
+          SetAssistantNameRequest: {
+            type: 'object'
+            properties: {
+              name: {
+                type: 'string'
+                description: 'The name the assistant answers to, at most 24 characters; blank makes it eve again.'
+              }
+            }
+          }
           GetEnrichSettingsRequest: {
             type: 'object'
             properties: {}
