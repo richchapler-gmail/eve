@@ -744,15 +744,6 @@ public class DeploySurfaceTests
     public void ALineThatIsNotACaseReadsAsNothing(string? line)
         => Assert.Null(ReadTestResults.ReadConsoleLine(line));
 
-    // The run's line always carries the time so far, so it moves before the first test reports; then it counts.
-    [Theory]
-    [InlineData("Building eve-tests", 0, 2342, 7, "Building eve-tests: elapsed 0:07s")] // building: the stage and the time
-    [InlineData("Testing", 1204, 2342, 83, "Testing 1,204 of about 2,342: elapsed 1:23s")] // testing against the last run's total
-    [InlineData("Testing", 12, 0, 3, "Testing 12 so far: elapsed 0:03s")] // no total remembered yet
-    [InlineData("Testing", 3041, 1228, 157, "Testing 3,041 so far: elapsed 2:37s")] // a full run after a run of a few classes, past the guess
-    public void TheRunsLineAlwaysMoves(string stage, int done, int expected, int seconds, string line)
-        => Assert.Equal(line, TestProgress.Line(stage, done, expected, TimeSpan.FromSeconds(seconds)));
-
     // A wait's time comes off its first line to stand by the spinner, the words staying on the left.
     [Theory]
     [InlineData("Testing 12 so far: elapsed 0:03s\nTrialTests.AFinishedRun", "Testing 12 so far\nTrialTests.AFinishedRun", "0:03")] // the time on the first line, the latest test under it
@@ -760,19 +751,6 @@ public class DeploySurfaceTests
     [InlineData("Starting the function app…", "Starting the function app…", "")] // no time to take
     public void APopupsTimeStandsByItsSpinner(string text, string words, string time)
         => Assert.Equal((words, time), maas.Controls.StatusPopupLines.SplitTime(text));
-
-    // A build skips NuGet's online check only when the packages on disk are newer than everything that names them.
-    [Theory]
-    [InlineData(null, new[] { 1 }, true)]       // never restored, so it must
-    [InlineData(5, new[] { 1, 2 }, false)]      // restored after every input changed, so it skips
-    [InlineData(5, new[] { 1, 9 }, true)]       // a project file changed since, so it restores
-    [InlineData(5, new int[0], false)]          // nothing names packages but what was restored
-    public void A_build_asks_nuget_online_only_when_packages_may_have_changed(int? assetsHour, int[] inputHours, bool restores)
-    {
-        var start = new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc);
-        DateTime? assets = assetsHour is { } hour ? start.AddHours(hour) : null;
-        Assert.Equal(restores, RunTests.NeedsRestore(assets, inputHours.Select(input => start.AddHours(input))));
-    }
 
     // Run tests the classes a change reaches: a changed source file reaches every test file naming its type, a changed test file reaches itself, and
     // anything it cannot follow runs the whole suite.

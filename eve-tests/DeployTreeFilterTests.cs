@@ -7,18 +7,6 @@ namespace maas.Tests;
 // The badges and check boxes the pages share, executed here rather than asserted against source text.
 public sealed class DeployTreeFilterTests
 {
-    // Only a verdict that asks a person to look ranks as trouble in a collapsed row; confirmed rows, and rows still being asked, do not.
-    [Theory]
-    [InlineData(maas.Controls.BadgeState.NotProven, true)] // waiting on a hand step or evidence
-    [InlineData(maas.Controls.BadgeState.Error, true)] // a bad verdict
-    [InlineData(maas.Controls.BadgeState.FailedToConfirm, true)] // asked and no verdict
-    [InlineData(maas.Controls.BadgeState.Divergent, true)] // found and different
-    [InlineData(maas.Controls.BadgeState.ConfigurationPending, true)] // waiting on a Configure value
-    [InlineData(maas.Controls.BadgeState.Confirmed, false)] // confirmed
-    [InlineData(maas.Controls.BadgeState.Confirming, false)] // a probe in flight: work, not trouble
-    [InlineData(maas.Controls.BadgeState.Unconfirmed, false)] // not yet asked
-    public void OnlyAVerdictThatAsksForALookRanksAsTrouble(maas.Controls.BadgeState badge, bool trouble)
-        => Assert.Equal(trouble, maas.Controls.BadgeRollup.NeedsAttention(badge));
 
     // The app's one check box draws its mark from IsChecked alone.
     [Theory]

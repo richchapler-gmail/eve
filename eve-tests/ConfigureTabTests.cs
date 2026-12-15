@@ -501,15 +501,6 @@ public sealed class ConfigureTabTests
         Assert.Equal("Last saved: similarity threshold 2026-11-21 19:57 by Alex · turns before each not saved, its default in force", line);
     }
 
-    // A share shows as a percent on Configure, since the owner reads them that
-    // way.
-    [Theory]
-    [InlineData(0.3, "30%")] // a share on a step of five
-    [InlineData(0.01, "1%")] // a value saved before the steps, shown as it is rather than rounded to a step
-    [InlineData(1.0, "100%")] // the top of the range
-    public void Configures_shares_read_as_percents(double share, string expected)
-        => Assert.Equal(expected, SettingPercent.Text(share));
-
     // Turns Before saves only a count the walk back can reach.
     [Theory]
     [InlineData("2", "offsets", null)] // a count inside the range saves

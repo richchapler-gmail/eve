@@ -964,36 +964,6 @@ public sealed class CostLedgerTests
         Assert.Contains($"| take {CostQuery.WindowRowCeiling}", query);
     }
 
-    // The Cost line under Deliver is the model's cost only, and an unpriced model is said, never written as $0.
-    [Theory]
-    [InlineData(0.0118, "model $0.0118", "a priced model")]
-    [InlineData(null, "model unpriced", "an unpriced model")]
-    public void The_cost_line_is_the_models_cost_or_says_it_is_unpriced(double? model, string expected, string equivalenceClass)
-        => Assert.True(expected == TurnCostLine.Compose((decimal?)model), equivalenceClass);
-
-    // The token reduction follows the cost once its user's history is read, and a turn with no history says nothing more.
-    [Theory]
-    [InlineData(0.0084, 312, 9840, "model $0.0084 · 312 of 9,840 tokens packed, 3% of full context", "a user with history")]
-    [InlineData(null, 312, 9840, "model unpriced · 312 of 9,840 tokens packed, 3% of full context", "an unpriced model with history")]
-    [InlineData(0.0084, 312, 0, "model $0.0084", "a user's first turn, no history")]
-    public void The_cost_line_says_its_token_reduction_after_the_cost(double? model, int packed, int history, string expected, string equivalenceClass)
-        => Assert.True(expected == TurnCostLine.Compose((decimal?)model, TokenReduction.QuestionLine(packed, history)), equivalenceClass);
-
-    // The saving is the tokens packing did not send, priced at the input rate alone, with the calculation shown; nothing is said without a rate
-    // or a saving.
-    [Theory]
-    [InlineData(694, 4039, 3.0, "saved 3,345 input tokens × $3.00 per million = $0.0100", "a turn that packed less than its history")]
-    [InlineData(694, 4039, null, "", "a model Rates does not price")]
-    [InlineData(5000, 4039, 3.0, "", "a packed prompt as large as its history saves nothing")]
-    public void A_turns_saving_is_its_unsent_tokens_at_the_input_rate(int packed, int history, double? rate, string expected, string equivalenceClass)
-        => Assert.True(expected == TokenReduction.SavedLine(packed, history, (decimal?)rate), equivalenceClass);
-
-    // A run's saving sums each question's, a question that packed more than its history counting none and one with no history left out.
-    [Fact]
-    public void A_runs_saving_sums_its_questions()
-        => Assert.Equal("saved 5,000 input tokens × $3.00 per million = $0.0150",
-            TokenReduction.RunSavedLine([(true, 1000, 6000), (false, 900, 800), (null, 50, 0)], 3.0m));
-
     // ---- Model Rates: what the deploy row appends -------------------------------------------------
 
     private static readonly DateTimeOffset Declared = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

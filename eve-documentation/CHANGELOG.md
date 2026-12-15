@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1337 · Housekeeping 21: desktop code only tests reached goes, with those tests
+
+Follows Housekeeping 20, which deleted the desktop code that nothing reached. This round takes the 21 files that only tests still reached: LogRow, LogRowView, LogPage, LogDisplayResult, ReportsTable, TokenReduction, TurnCostLine, TrialUserNames, SummaryBackfill, RunTests, AiRoutes, ActingUser, EvaluationDeletion, LexiconCounts, MarkdownBold, MarkdownInlineSegments, RowPaging, SettingPercent, TabOpenWork, BadgeRollup and TrialBadges. They go with their links in eve-linked-source.props and the 121 cases that only reached them, among them the classes AiRouteTests, DeployToolbarTests and LogsTabDetailTests. KustoReservedWords stays, since a test uses it to check the product's KQL. The deploy and import tooling nothing calls waits for the owner's word in BACKLOG. Tests: 3,112 cases before, 2,991 after, by GitHub's run.
+Substrate: Azure unchanged; Data Explorer unchanged; code down 1,651 lines, 2.1%; tests down 1,045 lines.
+
 ### 2026-12-15 · Build 1.2026.1215.1326 · Housekeeping 20: the desktop's dead controls go
 
 The first of several housekeeping rounds after the day's moves to GitHub, the tray and the web. A reachability walk from the function app's functions, the desktop's window and the service found 66 files nothing in the product calls. This round deletes the 34 that no test reaches either: the desktop's charts, frames, badges, footers, converters and Markdown helpers, 2,482 lines. LiveCharts2 goes with BarChart, its last user. CLAUDE.md's standard components now name the web's, since every page is there. The 22 that tests alone keep, and the dead deploy and import tooling that waits for the owner's word, are in BACKLOG for the next rounds. Tests unchanged, since no test reached what went.

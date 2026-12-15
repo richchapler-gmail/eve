@@ -1793,42 +1793,6 @@ public sealed class TrialTests
         Assert.Equal(BenchmarkTypes.InformationExtraction, BenchmarkTypes.Of(BenchmarkTypes.For("PerLTQA"), "dialogue", false));
     }
 
-    // Deleting an evaluation deletes its runs: steps and judgments by trial first, then trials, runs and reports by evaluation, every id named.
-    [Fact]
-    public void ADeletedEvaluationsRunsAreDeletedTrialRowsFirst()
-    {
-        var commands = EvaluationDeletion.Commands(["tc-1"], ["tr-a", "tr-b"]);
-
-        Assert.Equal(new[] { "TrialSteps", "Judgments", "Trials", "Runs", "Reports" }, commands.Select(command => command.Command.Split(' ')[2]));
-        Assert.Equal(".delete table TrialSteps records <| TrialSteps | where TrialId in (\"tr-a\", \"tr-b\")", commands[0].Command);
-        Assert.Equal(".delete table Runs records <| Runs | where EvaluationId in (\"tc-1\")", commands[3].Command);
-        Assert.Contains("where isnotnull(Evaluation.deletedAt)", EvaluationDeletion.DeletedIdsQuery, StringComparison.Ordinal);
-    }
-
-    // Deleting one run takes its trials' steps, judgments and rows, then its run row and reports, and nothing of the evaluation's other runs.
-    [Fact]
-    public void ADeletedRunTakesItsTrialsThenItsRunAndReports()
-    {
-        var commands = EvaluationDeletion.RunCommands("run-1", ["tr-a", "tr-b", "tr-a"]);
-
-        Assert.Equal(new[] { "TrialSteps", "Judgments", "Trials", "Runs", "Reports" }, commands.Select(command => command.Command.Split(' ')[2]));
-        Assert.Equal(".delete table Trials records <| Trials | where TrialId in (\"tr-a\", \"tr-b\")", commands[2].Command);
-        Assert.Equal(".delete table Runs records <| Runs | where RunId == \"run-1\"", commands[3].Command);
-        Assert.Throws<ArgumentException>(() => EvaluationDeletion.RunCommands(" ", ["tr-a"]));
-    }
-
-    // Trial users of deleted evaluations takes every trial a trial user names that no kept evaluation holds, once each, and nothing a kept evaluation holds.
-    [Fact]
-    public void PurgeUsersTakesOnlyTrialsNoKeptEvaluationHolds()
-    {
-        var userTrials = new[] { "tr-aaaaaaaaaaaa-1", "tr-aaaaaaaaaaaa-2", "tr-bbbbbbbbbbbb-1", "tr-cccccccccccc-1" }.Select(maas.Purge.TrialUserNames.TrialIdOf);
-
-        Assert.Equal(new[] { "tr-aaaaaaaaaaaa", "tr-cccccccccccc" }, EvaluationDeletion.UnkeptTrialIds(userTrials, ["tr-bbbbbbbbbbbb"]));
-        Assert.Contains("isnull(Evaluation.deletedAt)", EvaluationDeletion.KeptTrialIdsQuery, StringComparison.Ordinal);
-        Assert.Equal("Trial users of deleted evaluations: 2 users, 7 turns",
-            maas.Purge.TrialUserNames.UnkeptTrialUsersLabel([new maas.Purge.PurgeUser("tr-aaaaaaaaaaaa-1", "", 3), new maas.Purge.PurgeUser("tr-cccccccccccc-1", "", 4)]));
-    }
-
     // Every benchmark a set names has a short reference for its box on Benchmarks.
     [Fact]
     public void EveryBenchmarkHasAShortReferenceForItsBox()
@@ -2057,16 +2021,6 @@ public sealed class TrialTests
             RunTrial("tr-v", "run-1", MemoryParameter.None, ephemeral, 1, 4),
             RunTrial("tr-p", "run-1", MemoryParameter.Persistent, persistent, 5, 9)
         ]));
-
-    // A run's badge comes from its trials by the rule every badge uses, so History and Run agree.
-    [Theory]
-    [InlineData(TrialStatuses.Queued, new[] { TrialStatuses.Queued }, 1, "QUEUED")] // the first memory queued and the next not written yet: the run waits
-    [InlineData(TrialStatuses.Running, new[] { TrialStatuses.Succeeded }, 1, "RUNNING")] // one memory done and the next not yet started: under way, not succeeded
-    [InlineData(TrialStatuses.Running, new[] { TrialStatuses.Failed, TrialStatuses.Running }, 0, "FAILED")] // trouble shows ahead of work in flight, as on Deploy
-    [InlineData(TrialStatuses.Succeeded, new[] { TrialStatuses.Succeeded, TrialStatuses.Succeeded }, 0, "SUCCEEDED")] // every memory done
-    [InlineData(TrialStatuses.Succeeded, new[] { TrialStatuses.Succeeded }, 1, "SUCCEEDED")] // a finished run that played one memory is not waiting on the other
-    public void ARunsBadgeIsReadFromItsTrialsByTheSharedRule(string runStatus, string[] trials, int notYetStarted, string word)
-        => Assert.Equal(word, maas.Controls.TrialBadges.Word(maas.Controls.TrialBadges.Run(runStatus, trials, notYetStarted)));
 
     // A pass counts the benchmark's yes over the answers it judged, as the studies do; an answer not yet judged is not counted either way.
     [Fact]
@@ -2439,17 +2393,6 @@ public sealed class TrialTests
         Assert.StartsWith("# Challenge · LongMemEvalOracle-MegaSmokeTest-2026111120 · run-1\n\n**Recall packs the wrong turns**\n\nQ004 lost Disney+.\n", text.Replace("\r", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Contains("Read by claude-sonnet-5-5 from Q004, Q028", text, StringComparison.Ordinal);
         Assert.Contains("✗ In the answer: no Disney+", text, StringComparison.Ordinal);
-    }
-
-    // A challenge is kept in Reports under its own Level, so the run reports the dissertation draws on are never mistaken for it.
-    [Fact]
-    public void AChallengeIsKeptUnderItsOwnLevel()
-    {
-        var records = ReportsTable.Records("report-1", ChallengeAssessment.Level, "tc-1", "run-1", BuildReport.FormVersion, DateTimeOffset.UnixEpoch, "Alex", "1.2026.1111.1843", "{}");
-
-        var record = Assert.Single(records);
-        Assert.Equal(("report-1", "challenge", "tc-1", "run-1", 1, 1), (record.ReportId, record.Level, record.EvaluationId, record.RunId, record.Part, record.Parts));
-        Assert.False(ReportsTable.Holds([new ReportRow("report-1", ChallengeAssessment.Level, "tc-1", "run-1", BuildReport.FormVersion, DateTimeOffset.UnixEpoch, "Alex", "b", 1)], "run-1"));
     }
 
     // An answer the marked turns never say, as $300 saved from $500 and $200, is worked out at answer time, so the graph link is unchecked, not broken.
@@ -3202,14 +3145,6 @@ public sealed class TrialTests
     public void AModelIdReadsAsItsName(string id, string name)
         => Assert.Equal(name, AccuracyRanking.ModelName(id));
 
-    // A parent's badge names each state beneath it with its count when they differ, and the one word they share when they do not.
-    [Theory]
-    [InlineData(TrialStatuses.Running, new[] { TrialStatuses.Succeeded, TrialStatuses.Running }, 0, "RUNNING: 1 · SUCCEEDED: 1")] // mixed: busiest first, each counted
-    [InlineData(TrialStatuses.Running, new[] { TrialStatuses.Succeeded }, 1, "QUEUED: 1 · SUCCEEDED: 1")] // a memory not yet written counts as queued
-    [InlineData(TrialStatuses.Succeeded, new[] { TrialStatuses.Succeeded, TrialStatuses.Succeeded }, 0, "SUCCEEDED")] // all alike: one word, no count
-    public void AParentsBadgeCountsEachStateBeneathIt(string runStatus, string[] trials, int notYetStarted, string text)
-        => Assert.Equal(text, maas.Controls.TrialBadges.RunText(runStatus, trials, notYetStarted));
-
     // A finished run lasts from its first start to its last end, and one still going lasts until now.
     [Fact]
     public void AFinishedRunLastsFromItsFirstStartToItsLastEndAndAnUnfinishedOneUntilNow()
@@ -3382,29 +3317,6 @@ public sealed class TrialTests
     [InlineData("Ephemeral", "Ephemeral")] // not a question's label, shown as it is
     public void AQuestionsLabelReadsAsItsHeading(string label, string heading)
         => Assert.Equal(heading, BuildReport.QuestionHeading(label));
-
-    // A report's JSON is cut into parts no longer than PartLength, so no part meets the Event Hub's 1 MB event, and an empty one is still one part.
-    [Theory]
-    [InlineData(0, 1)] // empty: one empty part
-    [InlineData(ReportsTable.PartLength, 1)] // exactly one part long
-    [InlineData(ReportsTable.PartLength + 1, 2)] // one character over: a second part
-    public void AReportIsStoredInPartsNoLongerThanTheLimit(int length, int parts)
-    {
-        var cut = ReportsTable.Parts(new string('x', length));
-
-        Assert.Equal(parts, cut.Count);
-        Assert.All(cut, part => Assert.True(part.Length <= ReportsTable.PartLength));
-        Assert.Equal(length, cut.Sum(part => part.Length));
-    }
-
-    // A finished run is recorded once: a whole run report in this form holds it; a report with a part missing, or the evaluation's, does not.
-    [Theory]
-    [InlineData(BuildReport.RunLevel, "run-1", BuildReport.FormVersion, 2, true)] // the run's own report, whole
-    [InlineData(BuildReport.RunLevel, "run-1", BuildReport.FormVersion, -1, false)] // a part missing
-    [InlineData(BuildReport.RunLevel, "run-1", BuildReport.FormVersion - 1, 1, false)] // an earlier form
-    [InlineData(BuildReport.EvaluationLevel, "", BuildReport.FormVersion, 1, false)] // the evaluation's report names no run
-    public void AFinishedRunIsRecordedOnce(string level, string runId, int formVersion, int parts, bool holds)
-        => Assert.Equal(holds, ReportsTable.Holds([new ReportRow("report-1", level, "tc-1", runId, formVersion, Start, "Alex", "1", parts)], "run-1"));
 
     // A run's duration is written as hours, minutes and seconds.
     [Theory]
@@ -3814,51 +3726,6 @@ public class QuestionSetTests
         var read = PartialCredit.From(System.Text.Json.Nodes.JsonNode.Parse(partial));
         Assert.Equal(line, read?.Line ?? string.Empty);
         Assert.Equal(line, PartialCredit.From(read?.ToJson())?.Line ?? string.Empty);
-    }
-
-    // The run's cost chart: Eve's packed tokens against full context's over the questions with a history, each priced at the input rate.
-    [Theory]
-    [InlineData("3.00", "Vendor Threaded 1500 $0.0045|eve 150 $0.0005")] // priced at $3 a million input tokens
-    [InlineData("", "Vendor Threaded 1500 unpriced|eve 150 unpriced")] // no rate, so tokens alone
-    public void ARunsCostChartSetsEveAgainstFullContext(string rate, string expected)
-    {
-        decimal? perMillion = rate.Length > 0 ? decimal.Parse(rate, System.Globalization.CultureInfo.InvariantCulture) : null;
-
-        var bars = TokenReduction.RunCostBars([(true, 50, 1000), (false, 100, 500), (null, 10, 0)], perMillion);
-
-        Assert.Equal(expected, string.Join("|", bars.Select(bar => $"{bar.Label} {bar.Tokens} {(bar.Dollars is decimal dollars ? "$" + dollars.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture) : "unpriced")}")));
-    }
-
-    // The chart's hover says the reduction over every compared question, and a run with no history to compare with has no chart at all.
-    [Fact]
-    public void ARunSaysItsTokenReductionOnTheChart()
-    {
-        Assert.Equal("Token reduction 90%: 150 tokens packed against 1,500 in the vendor thread", TokenReduction.ReductionLine([(true, 50, 1000), (false, 100, 500), (null, 10, 0)]));
-        Assert.Empty(TokenReduction.RunCostBars([(true, 50, 0)], 3m));
-        Assert.Equal("312 of 9,840 tokens packed, 3% of full context", TokenReduction.QuestionLine(312, 9840));
-        Assert.Equal("312 of 9,840 tokens packed, 3% of the vendor thread", TokenReduction.QuestionLine(312, 9840, "the vendor thread"));
-    }
-
-    // Under Eve's bar its tokens say what share of the vendor thread's they are; under the vendor thread's, the tokens alone.
-    [Fact]
-    public void EvesBarSaysItsShareOfTheVendorThread()
-        => Assert.Equal(["1,500 tokens, threaded", "150 tokens (10.0%)"], TokenReduction.RunCostBars([(true, 50, 1000), (false, 100, 500)], null).Select(bar => bar.TokensText));
-
-    // The vendor's bar is named for the model that answered, as eve's is named for her, and Vendor Threaded when the model is not known.
-    [Theory]
-    [InlineData("Claude Sonnet 5.5", "Claude Sonnet 5.5")] // the answering model, named
-    [InlineData("", TokenReduction.VendorThreaded)] // no model known
-    public void TheVendorsBarIsNamedForItsModel(string vendor, string expected)
-        => Assert.Equal(expected, TokenReduction.RunCostBars([(true, 50, 1000)], null, vendor)[0].Label);
-
-    // The packed prompt and the history are counted by one rule, whitespace words times 1.33, so the two are alike.
-    [Fact]
-    public void BothSidesAreEstimatedByTheSameRule()
-    {
-        Assert.Equal(5, TokenReduction.Words("What European countries has Maria"));
-        Assert.Equal(6, TokenReduction.Estimate("What European countries has Maria"));
-        Assert.Contains("| where Who in (\"tr-1-q1\")", TokenReduction.HistoryQuery(["tr-1-q1"], ["turn-9"]), StringComparison.Ordinal);
-        Assert.Contains("| where TranscriptId !in (\"turn-9\")", TokenReduction.HistoryQuery(["tr-1-q1"], ["turn-9"]), StringComparison.Ordinal);
     }
 
     // ---- eve's evaluation tools over MCP ----------------------------------------------------------------
