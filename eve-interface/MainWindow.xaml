@@ -24,17 +24,16 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <!-- Three equal rows shared by both sides, so nothing is placed by hand and nothing drifts: the assistant's name across the first two beside the
-                 name and who the next turn is for, the third beside the build. -->
+            <!-- Two rows shared by both sides, so nothing is placed by hand: eve across both, beside the name and the build under it. -->
             <Grid.RowDefinitions>
                 <RowDefinition Height="24" />
                 <RowDefinition Height="24" />
-                <RowDefinition Height="24" />
+                <RowDefinition Height="0" />
                 <RowDefinition Height="10" />
                 <RowDefinition Height="1" />
             </Grid.RowDefinitions>
-            <!-- eve at the left, its ink's top level with the signed-in name's, and the build under it as the web's header has it; at the right the name
-                 and the web app. -->
+            <!-- eve at the left, its ink's top level with the signed-in name's; at the right the name with the build under it. The web app opens from
+                 the tray. -->
             <StackPanel Grid.RowSpan="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Margin="0,6,0,0">
                 <TextBlock
                     x:Name="HeaderTitleTextBlock"
@@ -70,11 +69,8 @@
                         </MenuFlyout>
                     </Button.Flyout>
             </Button>
-            <HyperlinkButton x:Name="WebInterfaceLink" Grid.Row="1" Grid.Column="2" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Center" Click="WebInterfaceLink_Click" AutomationProperties.Name="Open Web App">
-                <TextBlock Text="Open Web App" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" TextDecorations="Underline" />
-            </HyperlinkButton>
             <!-- Check for Updates sits on the build line, since what it looks for is a newer build than the one named beside it; the icon turns while it looks. -->
-            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Center">
+            <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <TextBlock x:Name="BuildTextBlock" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
                 <Button x:Name="CheckForUpdatesButton" Click="CheckForUpdatesButton_Click" Background="Transparent" BorderThickness="0" Padding="4,2" MinWidth="0" MinHeight="0"
                         ToolTipService.ToolTip="Check for Updates: look now for a newer pushed build" AutomationProperties.Name="Check for Updates">

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1239 · The desktop's header is eve, the name and the build
+
+Follows build 1.2026.1215.1227. Open Web App leaves the desktop's header, since the tray's menu opens the web app, and the build with its Check for Updates moves under the signed-in name. The header loses the row that held them. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code down 12 lines.
+
 ### 2026-12-15 · Build 1.2026.1215.1227 · The desktop's build sits under eve, and What's New looks and pages as the web's does
 
 Follows build 1.2026.1215.1158. The build and its Check for Updates move from under Open Web App to under eve, as the web's header has them. eve's lettering is drawn to its ink, so its top lines up with the top of the signed-in name. What's New was drawn in the desktop's own sizes; its cards now take the web's .release measures, colours, radius and "- " before each of several changes. Pressed, a card copies its release, as the web's does. On both, a card's date now sits at the right of its build's row, on the row's bottom, the build is back to 12 semibold, and five releases show at a time with Newer and Older under them. On the web, the build under eve and acting as under the name share one bottom line. Tests unchanged.

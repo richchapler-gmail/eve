@@ -171,19 +171,6 @@ public sealed partial class MainWindow
         }
     }
 
-    // The web interface the gateway serves, its address built when pressed, since the deploy settings are not yet read when the header is drawn.
-    private async void WebInterfaceLink_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            await Launcher.LaunchUriAsync(new Uri(WebInterface.Url(BuildDeployContext())));
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or UriFormatException)
-        {
-            ToolTipService.SetToolTip(WebInterfaceLink, $"Web Interface: {exception.Message}");
-        }
-    }
-
     private string? GetDeclaredStorageAccountName()
     {
         string? name = _authService.LocalConfig?.StorageAccountName;
