@@ -24,7 +24,8 @@ public sealed class DeployPersonRows(string deployExecutable, string tenantId, s
         if (!IsDue(_lastCommit, mainCommit, _lastSucceeded, now()))
             return;
 
-        var start = new ProcessStartInfo(deployExecutable, ["person", "none"]) { RedirectStandardOutput = true, RedirectStandardError = true };
+        // No window: eve-deploy is a console program, and started from the tray's WinExe without this it opens a terminal on the owner's screen.
+        var start = new ProcessStartInfo(deployExecutable, ["person", "none"]) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         start.Environment["AZURE_TENANT_ID"] = tenantId;
         start.Environment["AZURE_SUBSCRIPTION_ID"] = subscriptionId;
         using var process = Process.Start(start) ?? throw new InvalidOperationException($"{deployExecutable} could not be started.");
