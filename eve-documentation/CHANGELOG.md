@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1704 · Runs grouped under their evaluation, as the desktop drew them
+
+The owner asked that runs be grouped by evaluation, keeping the desktop's look for runs and evaluations. The web's Evaluations page had them as two flat tables on two tabs. Now it draws each evaluation as the Benchmarks page draws a benchmark: a blue box per evaluation, ten to a page, with Edit and Run in its heading. The box holds a card per run, its status badge off the card's corner: green for succeeded, red for failed, blue while it plays. Pressed, a card opens to read_run's account of the run, the scores, questions, answers and verdicts. read_run with no run named now lists the newest 50 runs, up from 5, so every recent run finds its box. A Run refreshes the page three seconds after it starts. Tests: 2,720, unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code up about 20 lines in the page.
+
 ### 2026-12-15 · Build 1.2026.1215.1652 · Housekeeping 29: the dead deploy and import tooling goes
 
 Follows Housekeeping 28, which held this deletion for the owner's word. Given it, the ten files nothing in the product called are deleted, 436 lines. Five were left by the desktop's Deploy All: DeployProvenance, DeployResultWrite, DeployStepManifest, RunCancellation and TableSchemaFingerprint. Four were the desktop's own loaders: BenchmarkSource, ImportGeoNames, IngestInBulk and UploadForIngestion. The last was SharedPurgeClient. They go with their links in eve-linked-source.props, CancellationLifetimeTests and the cases in five other files that tested only them. No deploy step and no function is touched. The deploy members only tests reach, DeploySelection among them, are still in BACKLOG for the owner's word. Tests: 2,761 cases before, 2,720 after, by GitHub's run.
