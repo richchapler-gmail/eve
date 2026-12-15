@@ -74,7 +74,6 @@ public sealed partial class MainWindow
                 _log.Info($"Foundry token expires: {DisplayClock.Format(foundryToken.ExpiresOn, "yyyy-MM-dd HH:mm:ss")}");
             }
 
-            ShowActingUser();
             _ = ShowSignedInPersonAsync();
 
             SeedDeployHeaderFromLastResult();
@@ -151,8 +150,6 @@ public sealed partial class MainWindow
             return;
 
         _startedWorkThatWaitsForSignIn = true;
-        // Read now, so Acting As lists everyone with a memory the first time it opens.
-        _ = FillOutputsUsersAsync();
 
         // A newer build is offered on the bar and installs only when pressed (MainWindow.Update.cs); a build with none newer tests and deploys what
         // changed, so a deploy never starts in a copy about to be replaced, and what is still left is offered: eve-documentation/DECISIONS.md#decision-test-runs-the-suite-test-ps1-runs

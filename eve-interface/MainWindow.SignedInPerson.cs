@@ -15,35 +15,16 @@ public sealed partial class MainWindow
 {
     private static readonly HttpClient SignedInPersonHttp = new();
 
-    // The user lists' people by the names Entra holds; a list that cannot reach Graph keeps its object ids rather than failing.
-    private async Task<System.Collections.Generic.IReadOnlyList<maas.Purge.PurgeUser>> NamePeopleAsync(System.Collections.Generic.IReadOnlyList<maas.Purge.PurgeUser> users)
-    {
-        if (_authService.Credential is not { } credential)
-            return users;
-        try
-        {
-            var names = await ReadSignedInPerson.NamesAsync(credential, SignedInPersonHttp,
-                System.Linq.Enumerable.Select(System.Linq.Enumerable.Where(users, user => !maas.Purge.TrialUserNames.IsTrialUser(user.UserId)), user => user.UserId));
-            return maas.Purge.PurgeUser.Named(users, names);
-        }
-        catch (Exception exception) when (exception is HttpRequestException or global::Azure.Identity.AuthenticationFailedException or global::Azure.Identity.CredentialUnavailableException or InvalidOperationException or System.Text.Json.JsonException)
-        {
-            _log.Warn("The user lists could not read names from Entra: " + exception.Message);
-            return users;
-        }
-    }
-
     // Signed out, the name is a Sign In button rather than a label, since nothing reaches the Event Hub until someone signs in.
     private void ShowSignInState()
     {
         bool signedIn = _authService.Credential is not null;
-        ActingUserButton.Flyout = signedIn ? ActingUserMenu : null;
+        SignedInButton.Flyout = signedIn ? SignedInMenu : null;
         if (signedIn)
             return;
 
         SignedInNameTextBlock.Text = "Sign In";
-        HeaderActingAsTextBlock.Text = "nothing is captured until you sign in";
-        ToolTipService.SetToolTip(ActingUserButton, "Sign in to Azure");
+        ToolTipService.SetToolTip(SignedInButton, "Sign in to Azure");
         SignedInPersonPicture.Visibility = Visibility.Collapsed;
     }
 
@@ -59,7 +40,7 @@ public sealed partial class MainWindow
         ShowSignInState();
     }
 
-    private void ActingUserButton_Click(object sender, RoutedEventArgs e)
+    private void SignedInButton_Click(object sender, RoutedEventArgs e)
     {
         if (_authService.Credential is null)
             StartAzureAuthentication();
