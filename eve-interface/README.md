@@ -5,7 +5,7 @@
 ## The side bar
 
 The groups are mostly verbs and their pages nouns. One group is expanded at a time.
-- **System**: one yellow bar under the header for what is left, UPDATES AVAILABLE (a newer push, looked for on opening and every ten minutes, installed after three minutes unless Update Later is pressed), TEST PENDING or DEPLOY PENDING, whose one press does it and everything after it: Update Now pulls the newest push of what Follow names, Latest or Main, builds it and installs it, reading the branch again before it installs, and the build opened again tests and deploys what changed, each opening Log on its own lines; Deploy (every Azure resource as one row, deployed and confirmed from here); Configure, one page with Models, Channels, Transcripts (the similarity threshold and the assistant's weight as percents, the most transcripts packed and the turns before each) and Instructions (the instructions in force, added, edited and deleted) as tabs across its top; Log, what every group did, a pressed line shown whole in the pane below it, with Copy, Copy Errors, Cancel for the tests and Follow for Update on its bar
+- **System**: one bar under the header for what is left: blue while a newer push counts down to installing itself or installs, with its countdown or elapsed time and nothing to press, and yellow with a button only when something waits on the owner, TEST PENDING or a build he put off; the build opened again tests what changed and installs eve-service, each on Log's own lines. Deploying is GitHub's and eve-service's, never the desktop's: `eve-documentation/DECISIONS.md#decision-github-and-eve-service-deploy-and-the-desktop-does-not`. Configure, one page with Models, Channels, Transcripts (the similarity threshold and the assistant's weight as percents, the most transcripts packed and the turns before each) and Instructions (the instructions in force, added, edited and deleted) as tabs across its top; Log, what every group did, a pressed line shown whole in the pane below it, with Copy, Copy Errors, Cancel for the tests and Follow for Update on its bar
 - **Data**: Metadata (Sources, the word lists and place lists fnParse reads, each imported here; Words, every word they hold with its parts; Locations; Exclusions, words never made nodes), Transcript (recorded turns, newest first and one to a page, each with its summaries, its chunks and two time charts, Real time and Async), Graph (the Ant Trails nodes and edges, in 3D), Chunks (every chunk by its tier, Bronze and Silver, with who it reads, its kind, how many it folds and its turns, a Tier filter and Fold chunks, which starts a run of the hourly fold pipeline), Cache (what EntityVectors holds, the newest 50 and a check_cache Test box), Benchmarks (each published benchmark as a card that downloads and loads it), Questions (every loaded question, with its contest), Question Sets (fixed sets dealt from them) and Governance (Purge's Content, one shared-purge function per ticked kind, with Users beneath it, each choice narrowing the other; Backfill beside it sends the chosen people's turns back through embed_turn to be summarized under the current rules)
 - **Evaluate**: the evaluation chosen in the selector at the page's upper right, with `<New evaluation>` as its first choice; History (its runs), Run (a run's trials, passes and answers), Conversation (a question's whole thread with each turn's recall score) and the evaluation editor
 
@@ -62,10 +62,10 @@ Pass the platform: `eve.slnx` lists `ARM64` first, so a bare build leaves the `x
 ### Installed, without Visual Studio
 
 Run `tools\publish-package.ps1` from the clone once, in PowerShell. It makes and trusts the signing certificate, builds a signed `maas.msix` into `maas-packages` beside the clone (`C:\Users\you\source\repos\maas-packages`), writes `maas.appinstaller` next to it, and installs eve, which then opens from Start.
-- **After that, it keeps itself current**: Each time eve opens, and when System, Update is pressed, it runs the script with `-Pull`, which fast-forwards the clone's checked-out branch and builds a new `maas.msix` if the push changed the build number in `Package.appxmanifest`, then installs it and opens again; Deploy All's Desktop Package row builds the same package when it is out of date. A clean clone moves on its own to the newest open branch when its own branch has merged or been carried forward onto that one, and to main when none is open
-- **The certificate**: Self-signed, named for the manifest's publisher, `CN=adoe`, and trusted once with one permission prompt. Deploy All never makes or trusts one, because it runs inside the packaged app, where either would land in the app's private copy of the store; with none it says to run the script by hand
+- **After that, it keeps itself current**: Each time eve opens, and every ten minutes, it runs the script with `-Pull`, which fast-forwards the clone's checked-out branch and builds a new `maas.msix` if the push changed the build number in `Package.appxmanifest`, then installs it and opens again. A clean clone moves on its own to the newest open branch when its own branch has merged or been carried forward onto that one, and to main when none is open
+- **The certificate**: Self-signed, named for the manifest's publisher, `CN=adoe`, and trusted once with one permission prompt. The packaged app never makes or trusts one, since either would land in its private copy of the store; with none it says to run the script by hand
 - **Beside the clone, not in AppData**: A packaged app's writes to AppData land in its own private copy, which App Installer never reads, so the package lives where both can see it
-- **It still needs the clone**: `appsettings.json`, the deploy record, Deploy All's publishing of eve-functions and System's Test all come from the clone the package was built from, whose path the build stamps in; moving or deleting the clone breaks them. A package built on one machine finds no clone on another
+- **It still needs the clone**: `appsettings.json`, the deploy record, eve-service's install and System's Test all come from the clone the package was built from, whose path the build stamps in; moving or deleting the clone breaks them. A package built on one machine finds no clone on another
 - **One copy at a time**: Visual Studio's Run registers the same app unsigned and replaces the installed one; double-click `maas.appinstaller` to put the installed one back. Either swap clears eve's local settings, such as the window's size and place
 - **The Windows App Runtime**: eve depends on Windows App SDK 1.8, which Visual Studio has already installed on a development machine; a machine without it needs the runtime first
 
@@ -100,7 +100,7 @@ Every call is made as you, through one interactive Entra sign-in cached on disk;
 
 ## Azure resources Eve deploys
 
-Every resource is created or reconciled by a step in `Deploy/`, one row on Deploy, and lives in the resource group `eve` in West US 3. Names are permanent, composed from `permanentPrefix`; a deploy reuses what it finds and reconciles its declared settings, and never recreates a resource. The rows, their order, parents and declared settings are in `Deploy/deploy-manifest.json`.
+Every resource is created or reconciled by a step in `Deploy/`, run by `eve-deploy` in GitHub or, for the rows only a person can run, by eve-service on the owner's device, and lives in the resource group `everg` in West US 3. Names are permanent, composed from `permanentPrefix`; a deploy reuses what it finds and reconciles its declared settings, and never recreates a resource. The rows, their order, parents and declared settings are in `Deploy/deploy-manifest.json`.
 
 | Resource | Step |
 | --- | --- |
@@ -125,24 +125,7 @@ Every resource is created or reconciled by a step in `Deploy/`, one row on Deplo
 
 ### Deploy
 
-A depth-first walk of the tree is what Deploy All runs, and Deploy on a row runs that row and everything beneath it. Dependencies that cross branches are stated on the row rather than drawn by nesting. A step never announces its own verdict: it hands off to a probe that asks Azure, and the badge reports what Azure said.
-
-| Badge | Means |
-| --- | --- |
-| `UNCONFIRMED` | Nothing established yet |
-| `CONFIRMING` | Asking Azure now |
-| `RUNNING` | Deploying now |
-| `PENDING` | Waiting for its turn in this deploy |
-| `CONFIGURATION PENDING` | Waiting on a value set on Configure; the row's comment names it |
-| `CONFIRMED` | Read live and found, and every declared setting matched |
-| `NOT PROVEN` | What can be read matches, and something still has to happen before it can be confirmed |
-| `DIVERGENT` | Found, and different from what the repository declares; Deploy on the row publishes the difference |
-| `FAILED TO CONFIRM` | Azure was asked and could not answer |
-| `ERROR` | Azure answered and the answer is bad: absent, or built by a step that failed |
-
-`MANUAL` rides beside a row's state when a person does that step's work.
-
-A collapsed row speaks for the rows it hides, so it reads, for example, `RUNNING · 2 below` while work beneath it runs. Expand opens every row, with a choice to show repeated rows; Collapse closes them.
+A depth-first walk of the manifest's tree is what `eve-deploy` runs. Dependencies that cross branches are stated on the row rather than drawn by nesting. A step never announces its own verdict: it hands off to a probe that asks Azure, and Logs records what Azure said. The web interface's Manage, Deploy shows the newest GitHub and person runs and each step's latest outcome, failures first.
 
 ## Data Explorer tables
 
@@ -158,7 +141,7 @@ A collapsed row speaks for the rows it hides, so it reads, for example, `RUNNING
 - **Footer**: `MainWindow.Footer.cs` and `Data/FooterStatus.cs`, the one bar and line every page's progress, result and failure is said on, coloured by its state
 - **Page bar**: `Controls/PageBar.cs` with `Data/PageBarLayout.cs`, the one bar over a page, buttons at the left and filters at the right, and `Controls/FilterField.cs`, the filter with its funnel
 - **Graph**: `MainWindow.Graph.cs`, `Data/GraphSnapshot.cs` and `Assets/Graph`, a vendored 3D force graph served to WebView2 from a virtual host; a snapshot is Ready, Empty, NotConfigured or Failed, and anything but Ready is drawn natively
-- **Deploy**: `Deploy/IDeployStep.cs`, `Deploy/DeployProbe.cs`, `Deploy/DeployStepRow.cs`, `Deploy/DeployTreeEntry.cs`, `Deploy/DeployTreeCollapse.cs`, `Deploy/DeployColumnLayout.cs`, `Deploy/DeployState.cs`, `Deploy/DeployResultFile.cs`, `Azure/ConfigurationInspector.cs` (which source a value came from)
+- **Deploy**: `Deploy/IDeployStep.cs`, `Deploy/DeployProbe.cs`, `Deploy/DeployStepCatalog.cs`, `Deploy/DeployScheduler.cs` and `Deploy/DeployState.cs`, run by `eve-deploy`; `MainWindow.DeployValues.cs` and `MainWindow.DeployRecord.cs`, what the desktop reads of a deployment to find eve's resources; `Service/EveServiceInstall.cs`, which installs eve-service
 - **Evaluation**: `MainWindow.EvaluationAuthor.cs` (the Evaluate pages), `MainWindow.Testing.cs` (the evaluation editor), `MainWindow.Trials.cs` (queuing a run), `Data/PlayedSteps.cs` (a benchmark question's steps), `Data/TrialLines.cs`, `Data/TrialMemory.cs`, `Data/BenchmarkAccuracy.cs`, `Data/ResponseJudge.cs`, `Data/ResultsReport.cs` and `Data/ReportsTable.cs` with `MainWindow.Reports.cs` (a run's and an evaluation's results report), `Data/ChallengeAssessment.cs` and `Data/EvidenceChain.cs` (a finished run's challenge and each answer's chain of evidence)
 - **Logging**: `Diagnostics/AppLog.cs`, whose lines reach the `Logs` table through the Event Hub
 

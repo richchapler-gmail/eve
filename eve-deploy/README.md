@@ -3,7 +3,7 @@
 Deploy All without the desktop. GitHub runs it to deploy the instance named by appsettings.json's `gitHubDeploy`, eve, into a resource group of its own, while the desktop's instance, maas, runs untouched: `eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops`.
 
 - `Program.cs` - the commands
-- `DeployAll.cs` - the manifest's rows in its order, built by `DeployStepCatalog` and ordered by `DeployScheduler`, the same classes the desktop's Deploy page runs, linked through `eve-linked-source.props`
+- `DeployAll.cs` - the manifest's rows in its order, built by `DeployStepCatalog` and ordered by `DeployScheduler`, the same classes eve-deploy's `person` runs on the owner's device, linked through `eve-linked-source.props`
 - `CheckNames.cs` - each globally unique name asked of public DNS before a run
 - `.github/workflows/deploy-eve.yml` - `names`, then `all`, on every merge to main and on demand
 - `.github/workflows/deploy-web-interface.yml` - the web interface's page, put to the desktop instance's gateway on every merge to main that changes it

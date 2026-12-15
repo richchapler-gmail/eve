@@ -51,7 +51,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-the-app-has-one-status-popup](#decision-the-app-has-one-status-popup)
 - [decision-the-gateway-signs-claude-in-with-its-own-token](#decision-the-gateway-signs-claude-in-with-its-own-token)
 - [decision-test-runs-the-suite-test-ps1-runs](#decision-test-runs-the-suite-test-ps1-runs)
-- [decision-a-build-deploys-itself-when-what-it-publishes-changed](#decision-a-build-deploys-itself-when-what-it-publishes-changed)
+- [decision-github-and-eve-service-deploy-and-the-desktop-does-not](#decision-github-and-eve-service-deploy-and-the-desktop-does-not)
 - [decision-every-push-is-built-and-tested-on-github](#decision-every-push-is-built-and-tested-on-github)
 - [decision-deploy-all-moves-to-github-one-step-at-a-time](#decision-deploy-all-moves-to-github-one-step-at-a-time)
 - [decision-github-deploys-a-second-instance-beside-the-desktops](#decision-github-deploys-a-second-instance-beside-the-desktops)
@@ -1033,7 +1033,7 @@ the same in-place SKU change in the other direction.
 
 `deploy-manifest.json` is the one inventory of what Eve deploys: every Deploy row with its id, title, parent, resource type, description and edges, every resource's checked settings, and every grant. The Deploy tab is built from it.
 
-`DeployStepCatalog.Build` walks the manifest's `steps` in order and asks only one question of the code: which class does this row's work; the Deploy page and `eve-deploy all` both build their rows from it. A row marked `instance` runs its class against the instance GitHub deploys through `DeployInstanceStep`, and one marked `needsPerson` is left by a headless run to the desktop. `ManifestDeployStep` wraps that class and answers the title, resource type, description, AlsoRequires and RequiredBy from the manifest, so a step class holds no copy of them. A `generate` entry stands for rows built from data (each table, each function, each model), whose metadata is their own; a `roleAssignment` entry is run by `DeployRoleAssignment`. A row the manifest declares with no class behind it, a class answering to a different id, or a generator nobody builds stops the tab from loading rather than drawing a partial tree.
+`DeployStepCatalog.Build` walks the manifest's `steps` in order and asks only one question of the code: which class does this row's work; `eve-deploy all` and `eve-deploy person` both build their rows from it. A row marked `instance` runs its class against the instance GitHub deploys through `DeployInstanceStep`, and one marked `needsPerson` is left by a headless run to the desktop. `ManifestDeployStep` wraps that class and answers the title, resource type, description, AlsoRequires and RequiredBy from the manifest, so a step class holds no copy of them. A `generate` entry stands for rows built from data (each table, each function, each model), whose metadata is their own; a `roleAssignment` entry is run by `DeployRoleAssignment`. A row the manifest declares with no class behind it, a class answering to a different id, or a generator nobody builds stops the tab from loading rather than drawing a partial tree.
 
 Putting a title or an edge back into a class makes two declarations of the same row, and the one the tab shows would not be the one anybody reads.
 
@@ -2395,7 +2395,7 @@ The status line and the spinner in the list are the row itself.
 
 ---
 
-`DeployScheduler` holds that order, so the Deploy page and `eve-deploy all` start rows by the same rule; each caller supplies what a row does when it runs, is blocked or finishes.
+`DeployScheduler` holds that order, so `eve-deploy all` and `eve-deploy person` start rows by the same rule; each caller supplies what a row does when it runs, is blocked or finishes.
 
 ## decision-the-transcript-row-is-sent-once-with-the-interpretation
 
@@ -3422,15 +3422,12 @@ What breaks if undone: a reader with its own copy of the query drifts from the o
 
 ---
 
-## decision-a-build-deploys-itself-when-what-it-publishes-changed
+## decision-github-and-eve-service-deploy-and-the-desktop-does-not
 
-Update is the one press: it pulls, builds and installs; a copy already current then runs the tests when what they test changed, and, on a pass, Deploy All with every row when what Deploy All publishes changed since the last deploy that ran every row whole. At start an administrator's eve does the same, after Update, never beside it.
-- **What is fingerprinted**: eve-functions with every file it links, and eve-interface/Deploy, which holds every template, schema, pipeline and the steps that publish them (DeploySource); the desktop's own pages are installed by Update, not deployed
-- **When it is recorded**: after a Deploy All of every row completes uncancelled, pressed or automatic, in the Windows user's setting Deploy.DeployedSource; a partial deploy records nothing, so the next start deploys whole
-- **Never on a failure**: no deploy follows a failed or cancelled test run, and a start whose tests were skipped as unchanged deploys only if their last run passed
-- **Never in a copy about to close**: Update runs first and a newer build found stops the chain, since its install closes eve and the newer build deploys from its own code
-- **Only an administrator's machine**: the chain runs only where the person signed in is an administrator, as Update and the tests already do; with the second PC that machine is the second PC
-- **What breaks if undone**: the owner decides by hand when a pull request needs Deploy All, which he asked to stop doing; and a deploy started beside Update can be cut off by the install
+Deploy All runs in two places and nowhere else: GitHub's deploy-eve runs every row its identity can run, on each merge to main and nightly, and eve-service on the owner's device runs `eve-deploy person`, the rows only a person can run, signed in through his Azure CLI, on main's next commit and nightly. Both write their rows to Logs, and the web interface's Manage, Deploy reads them there. The desktop has no Deploy page and never deploys; it updates itself, runs the tests when their source changed, and installs eve-service on the first start of each build.
+- **Why two**: GitHub's identity cannot make itself, its grants, the app registration or the users group, so those rows run as the owner; everything else runs without him
+- **Why not the desktop**: the desktop deploying the same instance as GitHub at the same minute raced it, and Azure refused one of the two (DeploymentActive), and its Data Explorer Copy turned update policies off while GitHub's run checked them
+- **What breaks if undone**: two deployers race again, and a change only the owner's rows hold waits for someone to open the desktop and press Deploy
 ## decision-read-logs-reads-what-the-logs-page-reads
 
 read_logs is Eve MCP's tool and the function app's function of one name, reading Logs with LogQuery.Build, the query the Logs page runs, so what it returns is what the page shows. The desktop's Logs page still reads Data Explorer as the person; moving it onto read_logs moves a query across the boundary and is the owner's to decide.
@@ -4606,7 +4603,7 @@ Deploy All runs only while the owner's desktop app is open, so deployment moves 
 GitHub deploys a whole instance of Eve, named by appsettings.json's gitHubDeploy prefix, eve, into a resource group of its own, while the desktop's instance, maas, runs untouched until the new one is proven; naming the new one after the old made no sense. The GitHub identity holds Contributor and Role Based Access Control Administrator on that group and no role above it, granted by the desktop's row Role Assignment GitHub Deploy Resource Group, so a mistake in a run cannot reach the desktop's instance or the subscription. What only a person may do stays a desktop row, run as the owner against the GitHub instance's names through DeployInstanceStep with the same code that does it for the desktop's own: the application registration, the Eve Users group, the vault with the policy exemption written before it, since that exemption is linked to the management group the tenant's policy is assigned at, and the empty group itself, which carries the registration's client id and the group's id as tags because the identity may not read the directory.
 - **What breaks if undone**: granting at subscription scope lets a run touch maas; letting GitHub create the group or the registration needs a directory or subscription role no workflow should hold
 - **Rows run before the instance exists fail until it does**: a desktop row for a resource GitHub has not made yet reports that, and passes on the next Deploy All after GitHub's run
-- **One catalog, one order, two callers**: DeployStepCatalog says which class does each row's work and DeployScheduler runs rows by the declared edges; the desktop's Deploy page and eve-deploy's `all` both call them, so a row added once is deployed by both, and a row marked needsPerson is left by a headless run to the desktop
+- **One catalog, one order, two callers**: DeployStepCatalog says which class does each row's work and DeployScheduler runs rows by the declared edges; eve-deploy's `all` and `person` both call them, so a row added once is deployed by whichever of GitHub and the owner can run it, and a row marked needsPerson is left by a headless run to the desktop
 - **The group is eve; the names Azure holds globally are evememory**: the first names check found evevault, eveapimanagement, evefunctionapp, eveeventhub and evefoundry answering in public DNS for another subscription, so gitHubDeploy declares the group eve and the prefix evememory, and every name composes from the prefix while the group keeps its own; the directory's names, not global, follow the group, eveappregistration and eveusers
 - **The run reports where the desktop reads**: eve-deploy sends its lines to the instance's own records hub as deploy rows, so that instance's Logs page shows a GitHub run beside a desktop one; the public run log masks the publisher's address and shows the subscription only as the masked secret
 - **Since 1.2026.1214.615 they are one instance**: the desktop's appsettings.json names the same group and prefix as gitHubDeploy, eve and evememory, so the desktop deploys and reads the instance GitHub deploys, its person rows make GitHub's identity, evememorygithubdeploy, in eve itself, and maas is left for the owner to delete; a later instance would be a new gitHubDeploy beside it, as eve was beside maas

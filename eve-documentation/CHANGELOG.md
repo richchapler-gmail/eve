@@ -1,6 +1,11 @@
-﻿# Changelog
+﻿﻿# Changelog
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
+
+### 2026-12-15 · Build 1.2026.1215.148 · The desktop's Deploy page and its run engine are gone
+
+The owner: "remove the deploy stuff that isn't needed on the desktop app". GitHub's deploy-eve and eve-service now deploy everything, so the desktop has no Deploy tab, no rows, no run engine and no auto-deploy. Its bar no longer offers DEPLOY PENDING, and a passing test run deploys nothing. What it still reads of a deployment, the tenant, the subscription, the deploy record and the resources its pages connect to, stays in MainWindow.DeployValues.cs and MainWindow.DeployRecord.cs. Removed: MainWindow.Deploy.cs, MainWindow.DeployRun.cs, MainWindow.DeploySettings.cs, MainWindow.DeployManifest.cs, DeployLine.cs, Deploy/DeployStepRow.cs, DeployTreeEntry.cs, DeployRow.cs, DeploySettingPair.cs, DeployResultFile.cs, the Deploy tab and panel and their templates in MainWindow.xaml, AppTab.Deploy and TabOpenWork.OpenDeployAsync. The deploy steps stay, run by eve-deploy. DECISIONS' decision-a-build-deploys-itself-when-what-it-publishes-changed becomes decision-github-and-eve-service-deploy-and-the-desktop-does-not. The README, eve-interface's README and eve-deploy's README now say where deploying happens. BACKLOG's Deploy tab item leaves, overtaken. Tests 3,218 to 3,217, the Deploy tab's open-order test and a row naming AppTab.Deploy gone.
+Substrate: Azure unchanged; Data Explorer unchanged; code down 4,224 lines (4,290 removed, 66 added) in eve-interface's C# and XAML; tests down 1.
 
 ### 2026-12-15 · Build 1.2026.1215.122 · The desktop installs eve-service as it updates
 

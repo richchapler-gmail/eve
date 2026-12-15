@@ -456,7 +456,6 @@
             <!-- The Configure page's tabs, opened from the header's cog, over each of its pages and no other. -->
             <Border x:Name="ConfigureTabsBar" Grid.Row="0" Visibility="Collapsed" Background="White" RequestedTheme="Light" Padding="12,8,12,6" BorderBrush="#D8E0E8" BorderThickness="0,0,0,1">
                 <StackPanel Orientation="Horizontal" Spacing="4">
-                    </Button>
                     <Button x:Name="ConfigureModelsTabButton" Tag="models" Padding="0" Background="Transparent" BorderThickness="0" Click="ConfigureGroupTab_Click">
                         <Grid>
                             <Border x:Name="ConfigureModelsTabHighlight" Background="Transparent" CornerRadius="4" />
