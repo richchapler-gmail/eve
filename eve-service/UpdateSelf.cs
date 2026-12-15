@@ -56,7 +56,8 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
     public static bool IsBehind(string installedCommit, string mainCommit)
         => !string.Equals(installedCommit.Trim(), mainCommit.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    // Waits for this process to end, swaps the published folders in, records what is installed and starts the task again.
+    // Waits for this process to end, swaps the published folders in, records what is installed and starts the new copy itself.
+    // See eve-documentation/DECISIONS.md#platform-a-scheduled-task-ignores-a-run-asked-for-by-its-own-child
     public static string SwapScript(string folder, int processId, string commit, string build) => $"""
         @echo off
         :wait
@@ -68,7 +69,7 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
         move "{folder}\staging\deploy" "{folder}\deploy" >nul
         >"{folder}\{CommitFile}" echo {commit}
         >"{folder}\{BuildFile}" echo {build}
-        schtasks /Run /TN {TaskName} >nul
+        start "" /D "{folder}\service" "{folder}\service\eve-service.exe"
         """;
 
     private static string ReadOr(string path, string fallback)

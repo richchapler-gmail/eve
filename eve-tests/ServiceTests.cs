@@ -97,13 +97,13 @@ public sealed class ServiceTests
     public void The_service_updates_only_when_main_moves(string installed, string main, bool behind, string equivalenceClass)
         => Assert.True(behind == UpdateSelf.IsBehind(installed, main), equivalenceClass);
 
-    // The swap waits for the old copy to end, puts the new folders in, records what is installed, and only then starts the task again.
+    // The swap waits for the old copy to end, puts the new folders in, records what is installed, and only then starts the new copy itself.
     [Fact]
     public void The_swap_records_the_build_before_it_starts_the_service_again()
     {
         var lines = UpdateSelf.SwapScript(@"C:\repos\eve-installed", 42, "def456", "1.2026.1215.800").Split('\n').Select(line => line.Trim()).ToList();
         int waits = lines.FindIndex(line => line.Contains("PID eq 42")), moves = lines.FindIndex(line => line.StartsWith("move \"C:\\repos\\eve-installed\\staging\\service\""));
-        int records = lines.FindIndex(line => line.EndsWith("echo def456")), starts = lines.FindIndex(line => line.StartsWith("schtasks /Run"));
+        int records = lines.FindIndex(line => line.EndsWith("echo def456")), starts = lines.FindIndex(line => line.StartsWith("start \"\" /D") && line.EndsWith("service\\eve-service.exe\""));
         Assert.True(waits >= 0 && waits < moves && moves < records && records < starts);
     }
 
