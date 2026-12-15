@@ -130,7 +130,7 @@
                 </Button>
             </Grid>
         </Border>
-        <Border Grid.Row="2" Grid.ColumnSpan="2" Margin="12" Padding="24" CornerRadius="8" Background="White">
+        <Border Grid.Row="2" Grid.ColumnSpan="2" Margin="12" Padding="24" CornerRadius="8" Background="White" RequestedTheme="Light">
             <StackPanel Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
                 <TextBlock Text="eve lives on the web interface" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
                 <TextBlock TextWrapping="Wrap" Foreground="Black"
