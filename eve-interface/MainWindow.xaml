@@ -33,8 +33,8 @@
                 <RowDefinition Height="10" />
                 <RowDefinition Height="1" />
             </Grid.RowDefinitions>
-            <!-- eve at the left; at the right the signed-in name, the web app and the build, one under another. -->
-            <StackPanel Grid.RowSpan="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <!-- eve at the left, level with the signed-in name; at the right the name, the web app and the build, one under another. -->
+            <StackPanel Grid.RowSpan="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Margin="0,-6,0,0">
                 <TextBlock
                     x:Name="HeaderTitleTextBlock"
                     Text="eve"
@@ -71,7 +71,18 @@
             <HyperlinkButton x:Name="WebInterfaceLink" Grid.Row="1" Grid.Column="2" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Center" Click="WebInterfaceLink_Click" AutomationProperties.Name="Open Web App">
                 <TextBlock Text="Open Web App" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" TextDecorations="Underline" />
             </HyperlinkButton>
-            <TextBlock x:Name="BuildTextBlock" Grid.Row="2" Grid.Column="2" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            <!-- Check for Updates sits on the build line, since what it looks for is a newer build than the one named beside it; the icon turns while it looks. -->
+            <StackPanel Grid.Row="2" Grid.Column="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="CheckForUpdatesButton" Click="CheckForUpdatesButton_Click" Background="Transparent" BorderThickness="0" Padding="4,2" MinWidth="0" MinHeight="0"
+                        ToolTipService.ToolTip="Check for Updates: look now for a newer pushed build" AutomationProperties.Name="Check for Updates">
+                    <FontIcon x:Name="CheckForUpdatesIcon" Glyph="&#xE895;" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" RenderTransformOrigin="0.5,0.5">
+                        <FontIcon.RenderTransform>
+                            <RotateTransform x:Name="CheckForUpdatesSpin" />
+                        </FontIcon.RenderTransform>
+                    </FontIcon>
+                </Button>
+                <TextBlock x:Name="BuildTextBlock" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
+            </StackPanel>
             <!-- Only a real photo: initials beside the name repeat it. -->
             <PersonPicture x:Name="SignedInPersonPicture" Grid.Column="3" Grid.RowSpan="3" Width="36" Height="36" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Signed In" Visibility="Collapsed" />
             <!-- The header holds Eve alone, the name and the build; every page's controls are on its own bar. -->
@@ -96,65 +107,28 @@
                 <FontIcon x:Name="PendingWorkIcon" Glyph="&#xE7BA;" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource PendingBarIconBrush}" VerticalAlignment="Center" />
                 <TextBlock x:Name="PendingWorkTitle" Grid.Column="1" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
                 <TextBlock x:Name="PendingWorkMessage" Grid.Column="2" FontSize="{StaticResource BodyFontSize}" Foreground="Black" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <Button Grid.Column="3" Style="{StaticResource StandardButtonStyle}" Height="22" Padding="6,0" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                <!-- The bar's one press, and Update Now beside Update Later while a build counts down. -->
+                <Button x:Name="PendingWorkButton" Grid.Column="3" Height="22" Padding="8,0" Style="{StaticResource StandardAccentButtonStyle}" VerticalAlignment="Center" Visibility="Collapsed" Click="PendingWorkButton_Click" />
+                <Button x:Name="PendingWorkNowButton" Grid.Column="4" Height="22" Padding="8,0" Content="Update Now" AutomationProperties.Name="Update Now" Visibility="Collapsed" Style="{StaticResource StandardButtonStyle}" VerticalAlignment="Center" Click="PendingWorkNowButton_Click" />
+                <Button Grid.Column="5" Style="{StaticResource StandardButtonStyle}" Height="22" Padding="6,0" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
                         Click="PendingWorkClose_Click" ToolTipService.ToolTip="Hide until there is something new" AutomationProperties.Name="Close">
                     <FontIcon Glyph="&#xE711;" FontSize="{StaticResource HintFontSize}" />
                 </Button>
             </Grid>
         </Border>
-        <!-- Two halves: the version and its update at the left, What's New at the right in a frame of its own that scrolls. -->
-        <Grid Grid.Row="2" Grid.ColumnSpan="2" Margin="12" ColumnSpacing="10" RequestedTheme="Light">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Border Padding="16,12" CornerRadius="8" Background="White" VerticalAlignment="Top">
-                <StackPanel Spacing="8">
-                    <TextBlock Text="Version" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
-                    <Grid ColumnSpacing="12" RowSpacing="4">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="Installed Build:" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
-                        <TextBlock x:Name="InstalledBuildText" Grid.Column="1" Foreground="Black" Text="not packaged" VerticalAlignment="Center" />
-                        <TextBlock Grid.Row="1" Text="Available Build:" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
-                        <TextBlock x:Name="AvailableBuildText" Grid.Row="1" Grid.Column="1" Foreground="Black" Text="not looked yet" VerticalAlignment="Center" TextWrapping="Wrap" />
-                        <!-- Check for Updates sits on the Available line, since what it looks for is what that line names; the icon turns while it looks. -->
-                        <Button x:Name="CheckForUpdatesButton" Grid.Row="1" Grid.Column="2" Click="CheckForUpdatesButton_Click" Style="{StaticResource StandardButtonStyle}" Padding="6,2"
-                                ToolTipService.ToolTip="Check for Updates: look now for a newer pushed build" AutomationProperties.Name="Check for Updates">
-                            <FontIcon x:Name="CheckForUpdatesIcon" Glyph="&#xE895;" FontSize="{StaticResource HintFontSize}" RenderTransformOrigin="0.5,0.5">
-                                <FontIcon.RenderTransform>
-                                    <RotateTransform x:Name="CheckForUpdatesSpin" />
-                                </FontIcon.RenderTransform>
-                            </FontIcon>
-                        </Button>
-                    </Grid>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="PendingWorkButton" Style="{StaticResource StandardAccentButtonStyle}" Visibility="Collapsed" Click="PendingWorkButton_Click" />
-                        <!-- Beside Update Later while a build counts down, so it can be installed at once rather than waited for. -->
-                        <Button x:Name="PendingWorkNowButton" Content="Update Now" AutomationProperties.Name="Update Now" Visibility="Collapsed" Style="{StaticResource StandardButtonStyle}" Click="PendingWorkNowButton_Click" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-            <Border Grid.Column="1" Padding="12,10" CornerRadius="8" Background="White">
-                <Grid RowSpacing="6">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="What's New" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="WhatsNewPanel" Spacing="4" />
-                    </ScrollViewer>
-                </Grid>
-            </Border>
-        </Grid>
+        <!-- What's New fills the window in a frame of its own that scrolls; the build and its update are in the header and the bar. -->
+        <Border Grid.Row="2" Grid.ColumnSpan="2" Margin="12" Padding="12,10" CornerRadius="8" Background="White" RequestedTheme="Light">
+            <Grid RowSpacing="6">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="What's New" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="WhatsNewPanel" Spacing="4" />
+                </ScrollViewer>
+            </Grid>
+        </Border>
         <Border Grid.Row="3" Grid.ColumnSpan="2" Padding="12">
             <controls:StatusBar x:Name="AppStatusBar" />
         </Border>
