@@ -65,8 +65,6 @@ public static class LogQuery
     public static string StatusLine(string sourceLabel, DateTimeOffset readAt)
         => $"{sourceLabel}, read {DisplayClock.Clock(readAt)}";
 
-    public static string UpdatedLine(DateTimeOffset readAt) => $"Last updated {DisplayClock.Clock(readAt)}";
-
     public static string FooterLine(string sourceLabel, DateTimeOffset readAt)
         => $"{StatusLine(sourceLabel, readAt)}.";
 

@@ -143,8 +143,4 @@ public static class EveTables
 
     // The Event Hub's landing table, named here as well as on DataExplorerTables so the function app's purge can name it without the deploy code.
     public const string EventHubRecords = "EventHubRecords";
-
-    // Every table the desktop reads, in the order the App panel prints them; Transcripts and Logs are passed in because they can be overridden.
-    public static IReadOnlyList<string> DesktopReads(string transcripts, string logs) =>
-        [transcripts, Costs, Rates, logs];
 }

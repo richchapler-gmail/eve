@@ -19,8 +19,6 @@ public sealed partial class PageBar : Panel
 
     public static bool GetAtRight(UIElement element) => (bool)element.GetValue(AtRightProperty);
 
-    public static void SetAtRight(UIElement element, bool value) => element.SetValue(AtRightProperty, value);
-
     private static void OnAtRightChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is FrameworkElement { Parent: PageBar bar })

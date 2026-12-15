@@ -4,26 +4,12 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-
 namespace maas.Test;
 
 // What each test says it proves: the comment written above it, which the repository's rules ask of every test, keyed "Class.Method" for the Test page's detail pane.
 // Read from eve-tests' source as a run starts, so a comment edited since the last build is the one shown.
 public static partial class ReadTestDescriptions
 {
-    public static IReadOnlyDictionary<string, TestMetadata> FromFolder(string testsFolder)
-    {
-        var found = new Dictionary<string, TestMetadata>(StringComparer.Ordinal);
-        foreach (string file in Directory.EnumerateFiles(testsFolder, "*.cs", SearchOption.AllDirectories))
-        {
-            string relative = Path.GetRelativePath(testsFolder, file);
-            if (relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(part => part is "bin" or "obj"))
-                continue;
-            foreach (var (key, metadata) in MetadataFromSource(File.ReadAllText(file), relative))
-                found.TryAdd(key, metadata);
-        }
-        return found;
-    }
 
     // What each test's comment says it proves, for the tests that have one.
     public static IReadOnlyDictionary<string, string> FromSource(string source)

@@ -13,30 +13,6 @@ public static class StandardButtons
     public static Button Small(string glyph, string word, string name)
         => Build(glyph, word, name, "SmallButtonStyle", StyleSizes.Hint);
 
-    // The word first and its arrow after, for a button that goes on to the next page, such as Run > and Conversation >.
-    public static Button Onward(string word, string name)
-    {
-        var button = Styled("StandardButtonStyle", name);
-        button.Content = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            Children = { new TextBlock { Text = word, VerticalAlignment = VerticalAlignment.Center }, new FontIcon { Glyph = "\uE76C", FontSize = StyleSizes.Body } }
-        };
-        return button;
-    }
-
-    // A button with a narrow arrow beside it that opens its choices, as Re-Run's and Delete's on Evaluation: two standard buttons rather than a
-    // SplitButton, whose own style measured apart from the bar's buttons and threw the bar's layout off.
-    public static StackPanel WithChoices(Button main, string arrowName, MenuFlyout choices)
-    {
-        var arrow = Create("\uE70D", string.Empty, arrowName);
-        arrow.Flyout = choices;
-        arrow.IsEnabled = main.IsEnabled;
-        main.IsEnabledChanged += (_, _) => arrow.IsEnabled = main.IsEnabled;
-        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { main, arrow } };
-    }
-
     private static Button Build(string glyph, string word, string name, string style, double iconSize)
     {
         var button = Styled(style, name);

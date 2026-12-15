@@ -84,10 +84,6 @@ public sealed class KustoStore
         return body;
     }
 
-    // Whether the database holds the table, asked before a read so a table the first import has not made yet reads as not loaded rather than a 400.
-    public async Task<bool> TableExistsAsync(string table, CancellationToken cancellationToken)
-        => KustoTable.Read(await ShowAsync($".show tables | where TableName == {KustoText.Quote(table)} | project TableName", cancellationToken)).Count > 0;
-
     private async Task DiagnoseAsync(string command, string payload, string clientRequestId, CancellationToken cancellationToken)
     {
         string subject = (KustoCommandDiagnosis.TableOf(command) is { } table ? "write to " + table : "command") + " " + clientRequestId;

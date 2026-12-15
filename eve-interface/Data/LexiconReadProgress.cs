@@ -43,7 +43,6 @@ public sealed class LexiconReadProgress : Stream
     public override long Position { get => _inner.Position; set => _inner.Position = value; }
     public override void Flush() { }
     public override long Seek(long offset, SeekOrigin origin) => _inner.Seek(offset, origin);
-    public override void SetLength(long value) => throw new NotSupportedException();
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
     protected override void Dispose(bool disposing)

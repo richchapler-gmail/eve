@@ -26,9 +26,6 @@ public sealed class ScoreLine : ContentControl
         Content = captionsAsTooltips ? Inline(figures, size, valueColor, captionColor) : Table(figures, size, valueColor, captionColor);
     }
 
-    // The small line under a figure or a heading, the same size for both.
-    public static double CaptionSize(double size) => Math.Max(10, Math.Round(size * 0.6));
-
     private static StackPanel Inline(IReadOnlyList<ScoreFigure> figures, double size, Color valueColor, Color captionColor)
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };

@@ -358,9 +358,6 @@ public static class LexiconSources
     public const string Wiktionary = "Wiktionary";
     public const string Brown = "Brown";
 
-    // The treebank's and WordNet's lists ship in the build; Wiktionary's is too large and Brown's license is noncommercial, so each is on this
-    // machine only after a Download.
-    public static bool IsBuiltIn(string key) => key is not (Wiktionary or Brown);
     public const string WiktionaryName = "English Wiktionary, by Wiktextract";
     public const string WiktionaryLicense = "CC BY-SA 4.0 and GFDL, as Wiktionary's text";
     public const string WiktionaryReference = "Ylonen, 2022, LREC · files from kaikki.org";
@@ -381,15 +378,6 @@ public static class LexiconSources
         new(Wiktionary, WiktionaryName, WiktionaryReference, $"Universal Dependencies UPOS · {WiktionaryLicense} · https://kaikki.org/dictionary/rawdata.html", wiktionary?.Words ?? [], EveTables.LexiconWiktionary),
         new(Brown, BrownName, BrownReference, $"Universal Dependencies UPOS · {BrownLicense} · https://github.com/nltk/nltk_data", brown?.Words ?? [], EveTables.LexiconBrown)
     ];
-
-    // What a purge takes and what fnParse does without it, said before it runs; the treebank is the list fnParse leans on, so its warning is plain.
-    public static string PurgeWarning(string key) => key switch
-    {
-        WordNet => "WordNet's words go from Azure Data Explorer. fnParse gives each word only the parts the other three hold until eve loads WordNet again over MCP.",
-        Brown => "Brown's words go from Azure Data Explorer. fnParse gives each word only the parts the other three hold until eve loads Brown again over MCP.",
-        Wiktionary => "Wiktionary's words go from Azure Data Explorer. fnParse gives each word only the parts the other three hold until eve loads Wiktionary again over MCP; its files stay in eve's storage, so it is not fetched again unless its source changed.",
-        _ => "The treebank's words go from Azure Data Explorer. Until eve loads it again over MCP, fnParse gives each word only the parts WordNet, Wiktionary and Brown hold, so a word loses any part only the treebank gives it, and turns graphed meanwhile can lose verbs."
-    };
 
     public static IReadOnlyList<string> PurgeCommands(LexiconSource source) => [$".clear table {source.Table} data"];
 

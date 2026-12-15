@@ -22,24 +22,6 @@ public static class LongMemEvalLocalFiles
     // The default before it was named for everything it holds; moved once to the new name, so nothing already downloaded is fetched again.
     public static string FormerDefaultFolder => Path.Combine(Path.GetTempPath(), "LongMemEval");
 
-    public static string DefaultFolderMovingTheFormer()
-    {
-        string folder = DefaultFolder;
-        try
-        {
-            if (!Directory.Exists(folder) && Directory.Exists(FormerDefaultFolder))
-                Directory.Move(FormerDefaultFolder, folder);
-        }
-        catch (IOException)
-        {
-            // A file held open keeps the former folder where it is; the new one starts empty and Download fills it.
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-        return folder;
-    }
-
     public static string FilePath(string folder, LongMemEvalFlavor flavor) => Path.Combine(folder, flavor.FileName);
 
     // Beside the file rather than inside it, so the benchmark's own file stays byte for byte as it was served.

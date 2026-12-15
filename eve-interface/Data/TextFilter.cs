@@ -46,14 +46,4 @@ public sealed record TextFilter(TextOperator Operator, string Value)
             _ => held.Contains(Value, StringComparison.OrdinalIgnoreCase),
         };
     }
-
-    // A row of several texts passes when one of them matches; "does not contain" passes only when none holds the value, so it hides every row that does.
-    public bool MatchesAny(IEnumerable<string?> texts)
-    {
-        if (IsEmpty)
-            return true;
-        return Operator == TextOperator.DoesNotContain
-            ? texts.All(Matches)
-            : texts.Any(Matches);
-    }
 }

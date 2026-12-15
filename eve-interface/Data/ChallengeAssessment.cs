@@ -141,27 +141,6 @@ public static class ChallengeAssessment
             : (string.Empty, text);
     }
 
-    // A kept Fix's labelled lines, Problem and Fix; Also is left off, and an older unlabelled reply is its own Fix. Worst Response's box and the
-    // Responses page both read them.
-    public static (string? Problem, string? Fix) ProblemAndFix(string? fix)
-    {
-        string? problem = null, repair = null;
-        var plain = new List<string>();
-        foreach (string reason in (fix ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var labelled = Regex.Match(reason, @"^(?<label>Problem|Fix|Also)\s*:\s*(?<text>.*)$");
-            if (!labelled.Success)
-                plain.Add(reason);
-            else if (labelled.Groups["label"].Value == "Problem")
-                problem = labelled.Groups["text"].Value;
-            else if (labelled.Groups["label"].Value == "Fix")
-                repair = labelled.Groups["text"].Value;
-        }
-        if (problem is null && repair is null && plain.Count > 0)
-            repair = string.Join(" ", plain);
-        return (problem, repair);
-    }
-
     // The judge's explanation in everyday words; empty for a challenge kept before it was asked for, until it is asked again.
     public static string Plain(string? reply)
     {

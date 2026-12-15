@@ -65,7 +65,6 @@ public sealed record LongMemEvalQuestion(
     public int SessionCount => SessionIds.Count;
 }
 
-
 // LongMemEval as Eve stores it: the files its page downloads, the rows an import adds to Questions and Conversations, and the reads its page makes.
 // eve-documentation/DECISIONS.md#decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions
 public static class LongMemEvalPublication
@@ -296,13 +295,6 @@ public static class LongMemEvalPublication
         => (includeContested ? string.Empty : $"let contested = {ContestedQuestionsTable.ContestedIdsQuery()};\n") +
            $"{EveTables.Questions} | where Flavor == {KustoText.Quote(flavor)}{ReadyFilter(flavor, readyOnly)}{TypeFilter(questionType)}{(includeContested ? string.Empty : " | where QuestionId !in (contested)")} " +
            $"| extend Draw = rand() | top {count.ToString(System.Globalization.CultureInfo.InvariantCulture)} by Draw asc | project-away Draw | order by QuestionId asc " + QuestionProjection;
-
-    // Every question's id, type and abstention flag, all the question sets need to deal them.
-    public static string QuestionKeysQuery(string flavor)
-        => $"{EveTables.Questions} | where Flavor == {KustoText.Quote(flavor)} | distinct QuestionId, QuestionType, IsAbstention";
-
-    public static IReadOnlyList<LongMemEvalQuestionKey> ReadQuestionKeys(IReadOnlyList<KustoRow> rows)
-        => rows.Select(row => new LongMemEvalQuestionKey(row.Text("QuestionId") ?? string.Empty, row.Text("QuestionType") ?? string.Empty, row.Flag("IsAbstention"))).ToArray();
 
     // The questions an evaluation names, read back by id from the set it chose them from.
     public static string QuestionsByIdQuery(string flavor, IEnumerable<string> questionIds, bool readyOnly = false)

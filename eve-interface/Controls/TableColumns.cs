@@ -12,10 +12,6 @@ public static class TableColumns
     public static readonly DependencyProperty WidthsProperty = DependencyProperty.RegisterAttached(
         "Widths", typeof(string), typeof(TableColumns), new PropertyMetadata(string.Empty, (target, e) => Apply(target as Grid, e.NewValue as string)));
 
-    public static string GetWidths(DependencyObject target) => (string)target.GetValue(WidthsProperty);
-
-    public static void SetWidths(DependencyObject target, string value) => target.SetValue(WidthsProperty, value);
-
     // The line between two columns, the table row's own white smoke, so headings and rows share one grid.
     private const string ColumnLineTag = "TableColumns.Line";
 

@@ -53,9 +53,6 @@ public static class CostQuery
     public static string ResolveTableName(Func<string, string?>? readEnvironment = null)
         => Resolve(TableOverrideVariable, EveTables.Costs, readEnvironment);
 
-    public static string ResolveRatesTableName(Func<string, string?>? readEnvironment = null)
-        => Resolve(RatesTableOverrideVariable, EveTables.Rates, readEnvironment);
-
     private static string Resolve(string variable, string fallback, Func<string, string?>? readEnvironment)
     {
         string? overridden = (readEnvironment ?? Environment.GetEnvironmentVariable)(variable);
