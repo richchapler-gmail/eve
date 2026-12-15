@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-15 · Build 1.2026.1215.1748 · Benchmarks read before any import, and Evaluations drawn as the desktop drew them
+### 2026-12-15 · Build 1.2026.1215.1759 · Benchmarks read before any import, and Evaluations drawn as the desktop drew them
 
 Benchmarks failed on the web with "Cannot read properties of null" because this database has no Questions table until the first import makes it, so list_benchmarks, get_questions and create_evaluation's random draw failed on the missing table. Every read of Questions now goes through LongMemEvalPublication.QuestionsRead, a fuzzy union with an empty leg, so a page read before an import says none are loaded. Evaluations open collapsed, Edit and Run are the ✎ and ▶ icons, a run's state badge sits on its title line rather than hanging off the card, and choosing a run reads read_run into the right panel, which said "Choose a row" and did nothing. Tests: 2,720 before the run.
 Substrate: Azure unchanged; Data Explorer unchanged; code about even.
