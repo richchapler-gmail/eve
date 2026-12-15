@@ -611,12 +611,6 @@ public class DeploySurfaceTests
     public void APlaceholderOrStandInIsNoFinding(string line)
         => Assert.Empty(GovernanceAudit.Scan("file.cs", line, GovernanceAudit.PrivateValues(new System.Text.Json.Nodes.JsonObject { ["tenantId"] = "00000000-0000-0000-0000-000000000000" })));
 
-    // The Chunks page's footer names every tier, one with none as 0, so the medallion's shape is read whole.
-    [Fact]
-    public void TheChunksFooterNamesEveryTier()
-        => Assert.Equal("Bronze 1,087 | Silver 640 | Gold 0",
-            maas.Data.ChunkTiers.CountsLine(new Dictionary<string, long> { ["Bronze"] = 1087, ["Silver"] = 640 }));
-
     // A Silver chunk goes with any turn behind it, and a purge of everyone but some keeps only the Silver chunks wholly theirs.
     [Fact]
     public void ASilverChunkIsPurgedWithAnyTurnBehindIt()

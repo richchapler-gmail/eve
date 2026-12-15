@@ -72,29 +72,4 @@ public static class LogQueryFailure
 
     public static string Banner(string reason, string sessionId)
         => $"Data Explorer logs FAILED: {reason}. Showing the local buffer for session {sessionId} instead.";
-
-    // A table that does not exist yet is not a failure; the match is narrow, only the named table and only the phrases Kusto uses when it cannot resolve a name.
-    public static bool ReadsAsMissingTable(Exception exception, string tableName)
-    {
-        if (string.IsNullOrWhiteSpace(tableName)) return false;
-        if (exception is not LogQueryException typed) return false;
-
-        // Names the table it was asked for. Anything else is a different problem wearing the same
-        // status code.
-        if (!typed.Table.Equals(tableName, StringComparison.OrdinalIgnoreCase)) return false;
-
-        string body = typed.ServiceBody ?? string.Empty;
-
-        // The service has to have said the name could not be resolved, AND have said it about this
-        // table. A resolve failure on a COLUMN carries the same phrasing and is a real defect.
-        bool saysUnresolved =
-            body.Contains("Failed to resolve table or column expression", StringComparison.OrdinalIgnoreCase)
-            || body.Contains("could not be resolved", StringComparison.OrdinalIgnoreCase)
-            || body.Contains("EntityNotFound", StringComparison.OrdinalIgnoreCase)
-            || body.Contains("Table not found", StringComparison.OrdinalIgnoreCase);
-
-        if (!saysUnresolved) return false;
-
-        return body.Contains(tableName, StringComparison.OrdinalIgnoreCase);
-    }
 }

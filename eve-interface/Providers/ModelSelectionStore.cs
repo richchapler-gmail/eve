@@ -29,14 +29,6 @@ public sealed class ModelSelectionStore
 
     public string? ReadCallModel(string call) => Trimmed(_read(CallModelKey(call)));
 
-    // WHAT A TURN SENDS FOR A CALL: the exact id the seat's family resolves to as the turn is sent, never empty,
-    // so the configuration row can say what it ran on. eve-documentation/DECISIONS.md#decision-the-model-catalog-declares-the-choices-and-their-prices
-    public static string ModelForTurn(ModelCatalog catalog, string? seat)
-    {
-        ArgumentNullException.ThrowIfNull(catalog);
-        return catalog.ModelFor(seat);
-    }
-
     // The seat stores a family, or an id outside the catalog that a person chose before seats named families.
     public void SaveCallModel(string call, string seat)
     {

@@ -24,21 +24,6 @@ public static class LongMemEvalLocalFiles
 
     public static string FilePath(string folder, LongMemEvalFlavor flavor) => Path.Combine(folder, flavor.FileName);
 
-    // Beside the file rather than inside it, so the benchmark's own file stays byte for byte as it was served.
-    // Every file a set's download leaves in the folder: its file and record, and its companion's where it has one.
-    public static IReadOnlyList<string> SetFiles(string folder, LongMemEvalFlavor flavor)
-    {
-        string path = FilePath(folder, flavor);
-        var files = new List<string> { path, RecordPath(path) };
-        if (flavor.CompanionFileName is { } companion)
-        {
-            string companionPath = Path.Combine(folder, companion);
-            files.Add(companionPath);
-            files.Add(RecordPath(companionPath));
-        }
-        return files;
-    }
-
     public static string RecordPath(string filePath) => Path.ChangeExtension(filePath, ".download.json");
 
     // Counts the elements of the file's top-level array without holding the file, so an M file of gigabytes is counted in a buffer's worth of memory.

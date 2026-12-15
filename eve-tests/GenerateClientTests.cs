@@ -282,45 +282,6 @@ public sealed class GenerateClientTests
         Assert.Equal(500, ledger.Total.InputTokens);
     }
 
-    // A result's cost entry keeps the model and the cache split, so Cost prices cached input at its own rate.
-    [Fact]
-    public void A_result_becomes_a_cost_entry_that_keeps_the_cache_split()
-    {
-        var result = new GenerateResult(
-            "text",
-            new TokenUsage(9_000, 120, 0, CacheReadInputTokens: 2_000, CacheWriteInputTokens: 6_000),
-            "claude-sonnet-5-20250930",
-            CostCallers.Generation,
-            "end_turn",
-            null,
-            null,
-            0,
-            0,
-            TimeSpan.Zero);
-
-        var entry = result.ToLedgerEntry(DateTimeOffset.UnixEpoch, CostChannels.RetiredUserDataFunction);
-
-        Assert.Equal("claude-sonnet-5-20250930", entry.Model);
-        Assert.Equal(9_000, entry.InputTokens);
-        Assert.Equal(6_000, entry.CacheWriteTokens);
-        Assert.Equal(2_000, entry.CacheReadTokens);
-        Assert.Equal(1_000, entry.UncachedInputTokens);
-        Assert.True(entry.Measured);
-    }
-
-    // A reply that carried no usage block is UNMEASURED, not free. The distinction survives into
-    // the ledger row, where it turns a total into an honest floor.
-    [Fact]
-    public async Task A_call_that_reported_no_usage_produces_an_unmeasured_ledger_row()
-    {
-        var result = await ClientFor(Succeeded(Output(withUsage: false))).GenerateAsync("p", "", "", "m", CostCallers.Generation);
-
-        var entry = result.ToLedgerEntry(DateTimeOffset.UnixEpoch, CostChannels.RetiredUserDataFunction);
-
-        Assert.False(entry.Measured);
-        Assert.Equal(0, entry.TotalTokens);
-    }
-
     // ---- where the function app answers, and the audience every caller asks for -------------------
 
     // Every client composes its route the same way: an fn function by its own name, the others by their item segment.

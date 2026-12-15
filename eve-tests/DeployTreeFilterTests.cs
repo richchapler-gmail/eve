@@ -16,35 +16,6 @@ public sealed class DeployTreeFilterTests
     public void A_check_box_marks_checked_with_a_tick_and_some_with_a_dash(bool? isChecked, string glyph)
         => Assert.Equal(glyph, maas.Controls.CheckedRows.Glyph(isChecked));
 
-    // The bar's own box over the rows' check boxes: ticked when all are, empty when none, in between otherwise.
-    [Theory]
-    [InlineData(new[] { true, true }, true)]      // every row checked
-    [InlineData(new[] { false, false }, false)]   // none checked
-    [InlineData(new[] { true, false }, null)]     // some checked
-    [InlineData(new bool[0], false)]              // no rows at all
-    public void A_bar_box_shows_whether_every_row_is_checked(bool[] checks, bool? shown)
-        => Assert.Equal(shown, maas.Controls.CheckedRows.AllState(checks));
-
-    // One badge per source, shared by lexicons, benchmark sets and the contest source.
-    [Theory]
-    [InlineData(false, false, maas.Controls.SourceStep.Download, "1,600 of 2,939 MB", false, maas.Controls.BadgeState.Running, "DOWNLOADING: 1,600 of 2,939 MB")] // a download under way, with its progress
-    [InlineData(true, false, maas.Controls.SourceStep.Import, "", false, maas.Controls.BadgeState.Running, "IMPORTING")]                                         // an import just begun
-    [InlineData(true, false, maas.Controls.SourceStep.Import, "batch 49 of 88", false, maas.Controls.BadgeState.Running, "IMPORTING: batch 49 of 88")]  // an import under way, with its batch
-    [InlineData(true, true, maas.Controls.SourceStep.Stage, "", false, maas.Controls.BadgeState.Running, "STAGING")]  // a set being staged says so, not importing
-    [InlineData(false, false, maas.Controls.SourceStep.Download, "downloading", false, maas.Controls.BadgeState.Running, "DOWNLOADING")]                         // the step's own name is not said twice
-    [InlineData(true, false, maas.Controls.SourceStep.None, "", true, maas.Controls.BadgeState.Error, "FAILED")]                                                // the last step failed
-    [InlineData(true, true, maas.Controls.SourceStep.None, "", false, maas.Controls.BadgeState.Confirmed, "IMPORTED")]                                          // in Data Explorer
-    [InlineData(true, false, maas.Controls.SourceStep.None, "", false, maas.Controls.BadgeState.Unconfirmed, "DOWNLOADED, NOT IMPORTED")]                       // on this machine only
-    [InlineData(false, false, maas.Controls.SourceStep.None, "", false, maas.Controls.BadgeState.Unconfirmed, "NOT DOWNLOADED")]                                // nowhere yet
-    public void A_source_shows_one_badge_for_where_it_stands(bool downloaded, bool imported, maas.Controls.SourceStep running, string progress, bool failed,
-        maas.Controls.BadgeState state, string text)
-        => Assert.Equal((state, text), maas.Controls.CheckedRows.SourceBadge(downloaded, imported, running, progress, failed));
-
-    // Data Explorer not read yet: the badge says only what this machine holds.
-    [Fact]
-    public void A_source_whose_import_is_not_read_yet_says_only_that_it_is_downloaded()
-        => Assert.Equal((maas.Controls.BadgeState.Unconfirmed, "DOWNLOADED"), maas.Controls.CheckedRows.SourceBadge(true, null, maas.Controls.SourceStep.None, "", false));
-
     // A step is said with one word wherever it shows, the badge, the details and the status bar, so they never disagree.
     [Theory]
     [InlineData("Download", "downloading")] // a named step

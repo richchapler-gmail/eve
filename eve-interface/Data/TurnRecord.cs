@@ -107,27 +107,6 @@ public sealed record TurnRecord
 
     public long ThreadTurns { get; init; }
 
-    // A recorded turn sent again under its own ids and person, a millisecond after it was first recorded, so embed_turn makes the summaries and
-    // vectors it never had and recall, which keeps a turn's latest row, reads the new one; delivery and timings stay with the first row.
-    public static TurnRecord SentAgain(DateTimeOffset recordedAt, string conversationId, string exchangeId, string turnId, string channel, string userId,
-        string userDisplayName, string prompt, string packedPrompt, string response, string model, string appVersion)
-        => new()
-        {
-            Timestamp = recordedAt.AddMilliseconds(1).ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture),
-            ConversationId = conversationId,
-            ExchangeId = exchangeId,
-            TurnId = turnId,
-            Channel = channel,
-            TranscribedBy = SentAgainBy,
-            UserId = userId,
-            UserDisplayName = userDisplayName,
-            AppVersion = appVersion,
-            Prompt = prompt,
-            PackedPrompt = packedPrompt,
-            Response = response,
-            Model = model,
-        };
-
     public const string SentAgainBy = "eve-interface Summarize";
 
     // Serialized with the property names declared, not a naming policy, because the function reads them

@@ -5,7 +5,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using maas.Data;
 
-
 namespace maas.Purge;
 
 // Empties what a person ticks, one box per kind of record, and leaves what a deploy seeds, so nothing goes that was not chosen and no redeploy is needed.
@@ -194,20 +193,6 @@ public static class PurgeRecordedData
             .Where(item => item.Predicate is not null)
             .Select(item => $"({item.Table} | where {item.Predicate} | summarize Records = count() | extend TableName = '{item.Table}')");
         return $"let turns = {turnsQuery} | project Id; union " + string.Join(", ", counts);
-    }
-
-    // The turns a choice of users names, and whether its rows are every turn's but those; null turns for everyone.
-    public static (string? TurnsQuery, bool Except) TurnsFor(PurgeWhose whose)
-        => whose.IsEveryone ? (null, false)
-            : whose.StartsWith ? (UsersStartingWithTurnsQuery(whose.UserId!), false)
-            : (UserTurnsQuery(whose.UserId!), whose.Except);
-
-    // Each group's rows, the sum of its tables'; a group no count names, such as Costs for one user, is left out rather than shown as none.
-    public static IReadOnlyDictionary<PurgeGroup, long> GroupCounts(IEnumerable<(string Table, long Records)> tableCounts, bool everyone)
-    {
-        var byTable = tableCounts.GroupBy(count => count.Table).ToDictionary(group => group.Key, group => group.Sum(count => count.Records));
-        return Groups.Where(group => everyone || group.ByUser)
-            .ToDictionary(group => group, group => group.Tables.Sum(table => byTable.GetValueOrDefault(table)));
     }
 
     // Transcripts goes last, so a purge stopped part way still finds the user's turns when it is run again.

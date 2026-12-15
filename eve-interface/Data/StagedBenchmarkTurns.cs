@@ -51,10 +51,6 @@ public static class StagedBenchmarkTurns
     public static string QuestionCountQuery(string flavorId)
         => $"{EveTables.Questions} | where Flavor == {KustoText.Quote(flavorId)} | count";
 
-    // Every set's staged turns but this one's, for Purge on Benchmarks; a trial never runs it, since the staged turns are the master copy.
-    public static string RemoveCommand(string flavorId)
-        => $".set-or-replace async {EveTables.StagedBenchmarkTurns} <|\n{EveTables.StagedBenchmarkTurns} | where Flavor != {KustoText.Quote(flavorId)}";
-
     // One question's staged exchanges in the order they were said, all copy_benchmark_questions needs to send them.
     public static string ExchangesQuery(string flavorId, string questionId)
         => $"{EveTables.StagedBenchmarkTurns} | where Flavor == {KustoText.Quote(flavorId)} and QuestionId == {KustoText.Quote(questionId)} " +

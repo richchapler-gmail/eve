@@ -22,19 +22,6 @@ public static class BenchmarkAccuracy
     // every pass's answers together would read one question asked three times as three questions.
     public static PassAccuracy OverPasses(IEnumerable<IEnumerable<RunAnswer>> passes) => OverPasses(passes, answer => answer.BenchmarkPassed);
 
-    // Partial Credit as accuracy is read: each pass's mean credit over the answers that have one, then the mean over the passes.
-    public static PassAccuracy PartialOverPasses(IEnumerable<IEnumerable<RunAnswer>> passes)
-    {
-        var counted = (passes ?? []).Select(pass => (pass ?? []).Where(answer => answer.Partial is not null).Select(answer => answer.Partial!.Credit).ToArray()).Where(credits => credits.Length > 0).ToArray();
-        if (counted.Length == 0)
-            return new PassAccuracy(null, 0, 0);
-        var percents = counted.Select(credits => 100m * credits.Average()).ToArray();
-        return new PassAccuracy(Math.Round(percents.Average(), 1, MidpointRounding.AwayFromZero), counted.Max(credits => credits.Length), counted.Length)
-        {
-            StandardDeviation = StandardDeviation.Rounded(StandardDeviation.OfSample(percents.Select(percent => (double)percent)))
-        };
-    }
-
     public static PassAccuracy OverPasses(IEnumerable<IEnumerable<RunAnswer>> passes, Func<RunAnswer, bool?> verdict)
     {
         var counted = (passes ?? []).Select(pass => Count(pass ?? [], verdict)).Where(count => count.Judged > 0).ToArray();
@@ -419,25 +406,6 @@ public static class RunWorking
                 answer.Composite,
                 answer.Composite is { } composite ? ResponseJudge.ScoreText(composite) : ResponseJudge.Unscored) { Question = questionOf?.Invoke(answer) ?? string.Empty }))
             .ToArray();
-
-    // Each answer's question label, "Q001", found by the answer itself, since an answer row does not carry its question's number.
-    public static Func<RunAnswer, string> QuestionLabels(IEnumerable<RunQuestion> questions)
-    {
-        var labels = new Dictionary<RunAnswer, string>(ReferenceEqualityComparer.Instance);
-        foreach (var question in questions ?? [])
-            foreach (var answer in question.Answers)
-                labels[answer] = BuildReport.QuestionLabel(question.Number);
-        return answer => labels.TryGetValue(answer, out string? label) ? label : string.Empty;
-    }
-
-    // A group's means on one line: "Score 4.6 · 15 of 144 yes · Points 5.57 / 12 · Accuracy 0.33 · Depth 0.31 · Groundedness 2.91 · Concision 2.02".
-    public static string MeanLine(WorkingMean mean)
-    {
-        ArgumentNullException.ThrowIfNull(mean);
-        var parts = new List<string> { $"Score {mean.Score}", mean.Verdict, $"Points {mean.Points}" };
-        parts.AddRange(ResponseJudge.Criteria.Select((criterion, index) => $"{ResponseJudge.ShownName(criterion)} {mean.Criteria[index]}"));
-        return string.Join(" · ", parts);
-    }
 
     // One memory's rows taken together; a criterion or points no answer was judged on reads pending.
     public static WorkingMean Mean(string memory, IReadOnlyList<WorkingRow> rows)

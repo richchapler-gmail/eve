@@ -137,10 +137,6 @@ public static class RunTable
         return whole.TotalHours >= 1 ? $"{(int)whole.TotalHours}:{whole.Minutes:00}:{whole.Seconds:00}" : $"{(int)whole.TotalMinutes}:{whole.Seconds:00}";
     }
 
-    // A timed badge, "RUNNING: 8:23".
-    public static string TimedBadgeText(string word, TimeSpan elapsed)
-        => elapsed > TimeSpan.Zero ? $"{word}: {ClockDuration(elapsed)}" : word;
-
     private static RunSummary Summarize(string runId, IEnumerable<TrialRow> group, DateTimeOffset now)
     {
         var order = TrialRequests.MemoryParameters.Select(EvaluationWords.MemoryType).ToList();
@@ -160,18 +156,6 @@ public static class RunTable
         int questions = PlayedSteps.QuestionCount(evaluation);
 
         return new RunSummary(runId, name, trials[0].EvaluationId, trials[0].StartedBy, startedAt, endedAt, (endedAt ?? now) - startedAt, status, questions, trials);
-    }
-
-    // How long a run has played: from its first step, not from when it was queued, to its end or now. A run that has not taken a step reads its
-    // queued time.
-    public static TimeSpan PlayingElapsed(RunSummary run, IEnumerable<TrialStepRow>? steps, DateTimeOffset now)
-    {
-        ArgumentNullException.ThrowIfNull(run);
-        // Only this run's trials count, since the steps read for an evaluation hold every run's.
-        var trialIds = run.Trials.Select(trial => trial.TrialId).ToHashSet(StringComparer.Ordinal);
-        var started = (steps ?? []).Where(step => step.StartedAt != default && trialIds.Contains(step.TrialId)).Select(step => step.StartedAt).DefaultIfEmpty(run.StartedAt).Min();
-        var ended = run.EndedAt ?? now;
-        return ended > started ? ended - started : TimeSpan.Zero;
     }
 
     // Every step of a playing run's trials, oldest first, for the run's StepsBox, which shows the newest on top.
@@ -357,9 +341,6 @@ public sealed record TurnScore(string Score, bool Packed, bool TurnBefore)
     // The score the recall list packed it by, as recall kept it; null for a turn before or one recorded before the list.
     public double? ListScore { get; init; }
 
-    // A benchmark turn is recorded a second after the one before it in its session: LongMemEvalExchange.Time.
-    public static DateTimeOffset TimeOf(DateTimeOffset sessionAt, int exchangeNumber) => sessionAt.AddSeconds(exchangeNumber - 1);
-
     // Every turn recall scored, by the time it was recorded at: the closest by meaning with their similarity, then what was packed and why.
     public static IReadOnlyDictionary<DateTimeOffset, TurnScore> Read(string? recallJson)
     {
@@ -490,9 +471,6 @@ public static class TrialScore
     private static string AverageCaption(IReadOnlyCollection<RunAnswer> answers)
         => answers.Count(answer => answer.Composite is not null) > 1 ? "average" : string.Empty;
 
-    public static string LineText(IReadOnlyList<ScoreFigure> figures)
-        => string.Join("  |  ", figures.Select(figure => figure.Text));
-
     private static string Mean(IReadOnlyCollection<RunAnswer> answers)
         => answers.Where(answer => answer.Composite is not null).Select(answer => answer.Composite!.Value).ToArray() is { Length: > 0 } scored
             ? ResponseJudge.ScoreText(scored.Average())
@@ -511,40 +489,12 @@ public static class TrialScore
 public static class RunReview
 {
 
-    // The words to highlight: those picked, or every word found while none is.
-    public static IReadOnlyCollection<string> MarkedWords(IReadOnlyCollection<string> found, IReadOnlyCollection<string> picked)
-        => picked.Count > 0 ? picked : found;
-
-    // Where each found word stands in a text as a whole word, any case, start and length, for highlighting; none when nothing was found.
-    public static IReadOnlyList<(int Start, int Length)> FoundWords(string text, IReadOnlyCollection<string>? words)
-    {
-        if (words is not { Count: > 0 } || string.IsNullOrEmpty(text))
-            return [];
-        string pattern = @"\b(" + string.Join("|", words.OrderByDescending(word => word.Length).Select(System.Text.RegularExpressions.Regex.Escape)) + @")\b";
-        return System.Text.RegularExpressions.Regex.Matches(text, pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase)
-            .Select(match => (match.Index, match.Length)).ToArray();
-    }
-
     public const string Matched = "matched";
     public const string Missed = "missed";
     public const string NotJudged = "not judged";
 
     // How long a page waits between reads of runs still playing.
     public static readonly TimeSpan ReadAgainAfter = TimeSpan.FromSeconds(8);
-
-    // Runs are read the first time they are drawn, and again while any trial or run is still playing; finished runs are read once.
-    public static bool ReadAgain(bool known, bool anyTrialUnfinished, IEnumerable<string> runStatuses, TimeSpan sinceRead)
-        => !known || ((anyTrialUnfinished || (runStatuses ?? []).Any(status => !TrialStatuses.IsFinished(status))) && sinceRead > ReadAgainAfter);
-
-    // The one run checked on Evaluation, the one Cancel acts on: the run chosen while it is still listed, else the newest; null with no runs.
-    public static string? CheckedRunId(IReadOnlyList<string> runIdsNewestFirst, string? chosen)
-        => runIdsNewestFirst is not { Count: > 0 } ids ? null : chosen is not null && ids.Contains(chosen, StringComparer.Ordinal) ? chosen : ids[0];
-
-    // Said when a read of the runs fails, so a run whose status could not be read again is not taken for one still queued or running.
-    public static string UnreadLine(string evaluation, DateTimeOffset? lastRead, string reason)
-        => lastRead is { } at
-            ? $"The runs of {evaluation} have not been read since {DisplayClock.Clock(at)}, so their status may be out of date: {reason}"
-            : $"The runs of {evaluation} could not be read: {reason}";
 
     // The benchmark's own yes or no, in words; an answer the judge has not reached yet is not judged.
     public static string Outcome(bool? benchmarkPassed) => benchmarkPassed switch
@@ -597,29 +547,6 @@ public static class RunReview
     public static string Verdict(string memory, bool? benchmarkPassed, int? composite, string judgment)
         => composite is null && !string.IsNullOrEmpty(judgment) ? $"{memory} · {Outcome(benchmarkPassed)} · {judgment}" : $"{memory} · {Outcome(benchmarkPassed)}";
 
-    // A question on Run as plain text to share: the question and what was expected, then each answer in full with its verdict, the judge's
-    // reasons, its tokens and its packed prompt.
-    public static string CopyText(RunQuestion question, Func<RunAnswer, string> tokens)
-    {
-        var text = new StringBuilder()
-            .Append("Question ").Append(question.Number.ToString(CultureInfo.InvariantCulture)).Append(": ").AppendLine(question.Prompt.Trim())
-            .Append("Expected: ").AppendLine(question.ExpectedAnswer.Trim());
-        foreach (var answer in question.Answers)
-        {
-            text.AppendLine()
-                .Append("Response (").Append(answer.MemoryLabel).Append("): ").AppendLine(MarkdownPlainText.Strip(answer.Response).Trim())
-                .AppendLine(Verdict(answer.MemoryLabel, answer.BenchmarkPassed, answer.Composite, answer.Judgment))
-                .AppendLine(Judges(answer));
-            if (answer.Judgment.Length > 0)
-                text.Append("Judgment: ").AppendLine($"{answer.Judgment}\n{answer.JudgmentDetail}".TrimEnd());
-            if (tokens(answer) is { Length: > 0 } line)
-                text.Append("Tokens: ").AppendLine(line);
-            if (answer.PackedPrompt.Trim().Length > 0)
-                text.AppendLine("Packed prompt:").AppendLine(string.Join("\n", PackedLines(answer.PackedPrompt)));
-        }
-        return text.ToString().TrimEnd();
-    }
-
     // A succeeded run's heading at the right, for one memory: "Persistent · Benchmark Score: 0% · Partial Credit: 50% · Rubric Score: 4.2/10 · 8th of
     // 8", the place among the aggregated bars.
     public static string Headline(string memory, IReadOnlyList<RunAnswer> answers, IReadOnlyList<RankedResult> ranked)
@@ -653,12 +580,6 @@ public static class RunReview
         return partial.Length == 0 ? binary : $"{binary} · Partial Credit: {new PartialCredit(partial.Average(), [], []).Percent}";
     }
 
-    // The right of a run's heading: its models, then its status, "Models: Sonnet 5.5 answers · Sonnet 5.5 judges | Status: Succeeded". the accuracy
-    // line dropped as adding nothing. Only the newest run, and any still playing, starts expanded; a heading pressed flips its run from where it
-    // started.
-    public static bool Expanded(bool newest, string? status, bool pressed)
-        => (newest || !TrialStatuses.IsFinished(status)) != pressed;
-
     // A packed prompt as lines to read: each part Enrich joins with " | " on a line of its own, its Markdown bold marks dropped, so each packed
     // turn reads as "2023-10-06 20:57, you said: …" and "Eve said: …"
     public static IReadOnlyList<string> PackedLines(string? packedPrompt)
@@ -666,10 +587,6 @@ public static class RunReview
 
     // The same lines with their bold marks kept, for a box that draws the Markdown.
     public static string PackedMarkdown(string? packedPrompt) => string.Join("\n", PackedParts(packedPrompt));
-
-    // Only the parts above the recalled turns, for a box that draws the turns as a table of their own.
-    public static string PackedHeadMarkdown(string? packedPrompt)
-        => string.Join("\n", PackedParts(packedPrompt).Take(PackedParts(packedPrompt).Count() - PackedTable.Rows(packedPrompt).Count));
 
     // A v8 prompt is already a line per part, its turns a table drawn as one line a row; an older one is split at its " | " joins.
     private static IEnumerable<string> PackedParts(string? packedPrompt)
@@ -684,12 +601,6 @@ public static class RunReview
         return table ? heads.Concat(PackedTable.Rows(text).Select(PackedTable.AsLine)) : heads;
     }
 
-    public static string ModelsAndStatus(string models, string status)
-    {
-        string said = string.IsNullOrEmpty(status) ? string.Empty : "Status: " + char.ToUpperInvariant(status[0]) + status[1..];
-        return string.Join(" | ", new[] { models, said }.Where(part => !string.IsNullOrEmpty(part)));
-    }
-
     // "Models: Sonnet 5.5 answers · Haiku 5.5 judges", for the right of a run's heading; empty for a run whose trials name no model.
     public static string Models(string answers, string judge)
     {
@@ -701,10 +612,4 @@ public static class RunReview
             parts.Add(Short(judge) + " judges");
         return parts.Count == 0 ? string.Empty : "Models: " + string.Join(" · ", parts);
     }
-
-    // A run's questions with any missed answer first, then the not judged, then those all matched, each in its own order, so the misses lead.
-    public static IReadOnlyList<RunQuestion> MissesFirst(IEnumerable<RunQuestion> questions)
-        => (questions ?? []).OrderBy(question => question.Answers.Any(answer => answer.BenchmarkPassed == false) ? 0
-                : question.Answers.Any(answer => answer.BenchmarkPassed is null) ? 1 : 2)
-            .ThenBy(question => question.Number).ToArray();
 }

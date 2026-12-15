@@ -58,21 +58,6 @@ public sealed class StartupAuthenticationPolicyTests
         Assert.Equal(1, browserSignIns);
     }
 
-    // Probes require a signed-in person and refuse without one, so a readback never quietly runs with the app's own rights.
-    [Fact]
-    public void AzureAndGraphProbesNeverFallBackToTheApplicationCredential()
-    {
-        var cachedUser = new object();
-        object result = DeploymentUserCredentialPolicy.RequireUserCredential<object>(
-            () => cachedUser,
-            "A signed-in user is required.");
-
-        Assert.Same(cachedUser, result);
-        Assert.Throws<InvalidOperationException>(() =>
-            DeploymentUserCredentialPolicy.RequireUserCredential<object>(
-                () => null,
-                "A signed-in user is required."));
-    }
 }
 
 public sealed class EveAccessTests

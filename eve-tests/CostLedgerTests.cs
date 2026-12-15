@@ -447,61 +447,6 @@ public sealed class CostLedgerTests
             $"Semantic error: Failed to resolve table or column expression named '{table}'.",
             $"{table} | take 10");
 
-    // A costs table not yet deployed reads as no calls, not as a failure.
-    [Fact]
-    public void A_costs_table_that_does_not_exist_reads_as_no_calls()
-    {
-        Assert.True(LogQueryFailure.ReadsAsMissingTable(KustoSaysTheTableIsNotThere("Costs"), "Costs"));
-    }
-
-    // Narrowness is the point: every assertion is a failure that must keep reading as a failure, since zero spend is what a person reading the Costs tab is watching for.
-    [Fact]
-    public void A_real_failure_does_not_get_downgraded_to_no_calls()
-    {
-        // A resolve failure on a DIFFERENT table. The query named something else and that something
-        // else is missing, which is a defect in the query rather than an undeployed schema.
-        Assert.False(LogQueryFailure.ReadsAsMissingTable(KustoSaysTheTableIsNotThere("Rates"), "Costs"));
-
-        // Same table, but the service did not say the name could not be resolved. A syntax error and
-        // a missing table share a status code and a reason phrase; only the body tells them apart.
-        Assert.False(LogQueryFailure.ReadsAsMissingTable(
-            new LogQueryException("evededb", "Costs", 400, "Bad Request", "Syntax error: expected end of statement.", "Costs | tak 10"),
-            "Costs"));
-
-        // Permissions. The table may well exist and be full.
-        Assert.False(LogQueryFailure.ReadsAsMissingTable(
-            new LogQueryException("evededb", "Costs", 403, "Forbidden", "Principal is not authorized.", "Costs | take 10"),
-            "Costs"));
-
-        // Anything untyped - a socket timeout, a DNS failure, an expired credential.
-        Assert.False(LogQueryFailure.ReadsAsMissingTable(new HttpRequestException("No such host is known."), "Costs"));
-        Assert.False(LogQueryFailure.ReadsAsMissingTable(new TimeoutException(), "Costs"));
-    }
-
-    // Each page sits under the side bar parent the owner named, so a moved page is a changed
-    // test.
-    [Theory]
-    [InlineData(AppTab.LongMemEval, "Evaluations")] // the benchmarks under Test, beside the evaluations made from them
-    [InlineData(AppTab.History, "Evaluations")] // every run, the latest on top
-    [InlineData(AppTab.ConfigureModels, null)] // Configure's pages, opened from the header's cog and in no side bar group
-    [InlineData(AppTab.Words, "Prepare")] // what parse_nouns reads, under Metadata, which Prepare holds
-    [InlineData(AppTab.Transcripts, "Prepare")] // what a turn left behind, beside Metadata and Cache
-    [InlineData(AppTab.Logs, "Manage")] // what has happened, under Manage
-    // One tab for each group, since every tab of a group is the same case.
-    public void Each_tab_sits_under_the_side_bar_parent_named_for_its_group(AppTab tab, string? group)
-        => Assert.Equal(group, AppTabDisplay.NavGroupOf(tab));
-
-    // A page a level beneath its entry, each kind together: Configure's tabs under the header's cog, Metadata and Operational under Prepare.
-    [Theory]
-    [InlineData(AppTab.Instructions, "Configure")] // a tab on the Configure page, beside the models, channels and settings
-    [InlineData(AppTab.Words, "Metadata")] // what parse_nouns reads, beside the locations
-    [InlineData(AppTab.Transcripts, "Operational")] // what a turn leaves behind, beside the graph built from it
-    [InlineData(AppTab.Chunks, "Operational")] // the medallion, beside the turns its chunks came from
-    [InlineData(AppTab.Cache, "Operational")] // the vectors each turn's words were embedded to, written as turns run
-    [InlineData(AppTab.History, null)] // a group with no level beneath it
-    public void A_page_sits_in_its_kind(AppTab tab, string? subgroup)
-        => Assert.Equal(subgroup, AppTabDisplay.NavSubgroupOf(tab));
-
     // ---- the analysis behind the Daily, Per turn, By resource, Savings and Spend sections ----------------
 
     private static readonly DateOnly October18 = new(2026, 10, 18);
@@ -922,24 +867,6 @@ public sealed class CostLedgerTests
         Assert.StartsWith("let costDays = AnthropicCosts | where UsageDate >= datetime(2026-10-18T00:00:00.0000000Z);", query);
         Assert.Contains("join kind=inner (costDays | summarize CapturedAt = max(CapturedAt) by UsageDate) on UsageDate, CapturedAt", query);
     }
-
-    // The cluster's hourly rate is read from its last whole day's latest capture, the cluster's rows only, since a day still running is not yet billed whole.
-    [Fact]
-    public void The_cluster_rate_is_its_last_whole_day_over_twenty_four_hours()
-    {
-        string query = CostQuery.BuildClusterHourly(EveTables.AzureCosts, October18);
-
-        Assert.Contains("join kind=inner (costDays | summarize CapturedAt = max(CapturedAt) by UsageDate) on UsageDate, CapturedAt", query);
-        Assert.Contains("ResourceId has '/providers/microsoft.kusto/clusters/' and UsageDate < startofday(now())", query);
-        Assert.EndsWith("| project HourlyCost = Cost / 24.0, Currency", query);
-    }
-
-    // A benchmark step says what its cluster hours cost at that rate, and says plainly when there is no rate yet rather than showing $0.
-    [Theory]
-    [InlineData(90, "0.40", "Cost: about $0.60 of Data Explorer time it bills busy or idle, no model calls")]            // priced: an hour and a half at $0.40
-    [InlineData(90, null, "Cost: no model calls, Data Explorer time priced once the costs pipeline has captured a whole day")] // no capture yet, as on a new subscription
-    public void A_benchmark_step_says_what_its_cluster_time_cost(int minutes, string? hourly, string expected)
-        => Assert.Equal(expected, CostQuery.ClusterTimeLine(TimeSpan.FromMinutes(minutes), hourly is null ? null : decimal.Parse(hourly, CultureInfo.InvariantCulture)));
 
     // One turn per exchange, as the Transcripts tab groups them, so a row that never got a TurnId is still counted.
     [Fact]

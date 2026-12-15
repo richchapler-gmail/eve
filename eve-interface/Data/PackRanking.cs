@@ -33,8 +33,6 @@ public sealed record PackRanking(IReadOnlyList<TermScore> Terms, int Hits, int W
     // What RankTurns ranked the turn by, null from an fnPack that ranked by Coverage.
     public double? WordSum { get; init; }
 
-    public bool IsHit(TermScore term) => term.Similarity >= Bar;
-
     // How RankTurns ranked one turn it returned, wherever a turn is drawn; none from an fnPack that sent no words.
     public static PackRanking? Of(maas.Providers.PackedTurn turn, double bar)
         => turn.Terms.Count > 0
@@ -59,24 +57,6 @@ public sealed record PackRanking(IReadOnlyList<TermScore> Terms, int Hits, int W
     // "european 1.000 × 1.0417", the score and the weight it is multiplied by; the score alone from an older fnPack.
     public static string TermText(TermScore term)
         => term.Weight is double weight ? $"{term.Word} {Score(term.Similarity)} × {weight.ToString("0.0000", CultureInfo.InvariantCulture)}" : $"{term.Word} {Score(term.Similarity)}";
-
-    // The pill's hover: each piece of its sum on a line of its own, said in a few words.
-    public static string PillExplanation(TermScore term)
-    {
-        var lines = new List<string>
-        {
-            $"'{term.Word}': the word in the prompt",
-            $"→ '{MatchedOf(term)}': what it met in {LaneOf(term)}",
-            $"{Score(term.Similarity)}: how close their meanings are, 1 being the same",
-        };
-        if (term.Weight is double weight)
-        {
-            string share = term.Share is double found ? $"1 over the {found.ToString("0.##", CultureInfo.InvariantCulture)}% of turns it is found in" : "rarer words weigh more";
-            lines.Add($"× {weight.ToString("0.0000", CultureInfo.InvariantCulture)}: its weight, {share}");
-            lines.Add($"= {Weighted(term)}: what it adds to the score");
-        }
-        return string.Join("\n", lines);
-    }
 
     public static string LaneOf(TermScore term) => term.Lane.Length > 0 ? term.Lane : "Transcript";
 

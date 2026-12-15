@@ -317,32 +317,4 @@ extend p = tolower(cn)
 
         return [.. All.Where(wanted.Contains)];
     }
-
-    // Every name a rendered query reads that nothing ahead of it defines; empty is the only right answer.
-    // The parameters and the sentence count as defined because the renderer substitutes them as literals.
-    public static IReadOnlyList<string> Unresolved(IReadOnlyList<AnalyzeStep> steps, string emission)
-    {
-        var defined = new HashSet<string>(StringComparer.Ordinal) { Root };
-        var missing = new List<string>();
-
-        foreach (string parameter in Parameters)
-            defined.Add(parameter);
-
-        foreach (var step in steps)
-        {
-            foreach (string name in NeedsOf(step).Where(name => !defined.Contains(name)))
-                missing.Add(name);
-
-            foreach (string name in step.Defines)
-                defined.Add(name);
-        }
-
-        string bare = WithoutLiterals(emission);
-
-        missing.AddRange(All
-            .SelectMany(step => step.Defines)
-            .Where(name => !defined.Contains(name) && Mentions(bare, name)));
-
-        return [.. missing.Distinct(StringComparer.Ordinal)];
-    }
 }

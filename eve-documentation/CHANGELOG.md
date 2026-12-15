@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1607 · Housekeeping 26: members only tests reached, with their tests
+
+Follows Housekeeping 25, which deleted the members nothing called. This round takes the 101 that only tests still called, outside Deploy/, and the tests that reached nothing else. They include RunTable's desktop expansion and copy, TrialRequests' run controls, TrialMemory's layout, ConfigureSettingsStore's Save methods, EvidenceChain.Follow, LexiconTagging's sentence reads, RecallOverrides' reads, AppTab's side bar groups and TokenLedger.ToBreakdown. KustoReservedWords.ReservedNamesBound stays as a test's checker of the product's KQL. GraphKeywordFilter.ReachableFrom stays too, since 17 cases use it and the web's graph search may want it back. Those in Deploy/ wait for the owner's word with the dead deploy tooling. Tests: 2,991 cases before; the count after is GitHub's, in the pull request.
+Substrate: Azure unchanged; Data Explorer unchanged; code down 1,123 lines, 1.5%; tests down 1,708 lines, 6.0%.
+
 ### 2026-12-15 · Build 1.2026.1215.1545 · Housekeeping 25: members nothing calls
 
 Follows Housekeeping 20 and 21, which deleted whole files nothing reached. This round reads one level down, at the members of the files that stay. 39 methods and records in eve-interface are named once, where they are declared, and nothing calls them, not even a test. They are deleted: ReadSignedInPerson.NamesAsync, left by Acting As; StandardButtons.Onward and WithChoices, from the desktop's pages; TranscriptStore.QueryTurnPageAsync and TranscriptItem; TestLineage's package-audit cache, from the desktop's test run; and 32 more. LexiconReadProgress.SetLength looked unused too, but it overrides Stream's, so it stays. Six function app methods counted alone too. They are functions the runtime finds by their attribute, so they stay. Members that only tests reach, about 120, are named in the report for the next round. Tests: 2,991, unchanged.

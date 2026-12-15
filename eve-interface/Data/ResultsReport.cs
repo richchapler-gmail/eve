@@ -202,56 +202,6 @@ public static class BuildReport
     // "Q001", the same width for every question of the largest set.
     public static string QuestionLabel(int number) => "Q" + number.ToString("000", CultureInfo.InvariantCulture);
 
-    // "Question 2" for "Q002", the way a question's box is headed on screen; a label of any other shape is shown as it is.
-    public static string QuestionHeading(string label)
-        => label is ['Q', .. var digits] && int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int number)
-            ? "Question " + number.ToString(CultureInfo.InvariantCulture)
-            : label;
-
-    public static ResultsReport ForRun(Evaluation evaluation, ReportRunSource run, string reportId, DateTimeOffset writtenAt, string writtenBy, string eveBuild)
-    {
-        ArgumentNullException.ThrowIfNull(evaluation);
-        ArgumentNullException.ThrowIfNull(run);
-        var played = PlayedOf(evaluation, run);
-        var passes = PassesOf(played, run, 0);
-        return new ResultsReport
-        {
-            Level = RunLevel,
-            ReportId = reportId,
-            WrittenAt = writtenAt,
-            WrittenBy = writtenBy,
-            EveBuild = eveBuild,
-            Evaluation = EvaluationOf(played, run.Run.Trials),
-            Analysis = Analyze(played, passes, run.Questions, ModelOf(run.Run.Trials), run.Record?.Note ?? string.Empty),
-            Runs = [RunOf(played, run)],
-            Questions = QuestionsOf(run),
-            Played = Snapshot(played)
-        };
-    }
-
-    // Every run taken together, each run's passes counted as passes of their own, as the evaluation's own score line takes them.
-    public static ResultsReport ForEvaluation(Evaluation evaluation, IReadOnlyList<ReportRunSource> runs, string reportId, DateTimeOffset writtenAt, string writtenBy, string eveBuild)
-    {
-        ArgumentNullException.ThrowIfNull(evaluation);
-        var ordered = (runs ?? []).OrderBy(run => run.Run.StartedAt).ToArray();
-        var passes = new List<(string Memory, int Pass, IReadOnlyList<RunAnswer> Answers)>();
-        foreach (var run in ordered)
-            passes.AddRange(PassesOf(evaluation, run, passes.Select(pass => pass.Pass).DefaultIfEmpty(0).Max()));
-        var trials = ordered.SelectMany(run => run.Run.Trials).ToArray();
-        return new ResultsReport
-        {
-            Level = EvaluationLevel,
-            ReportId = reportId,
-            WrittenAt = writtenAt,
-            WrittenBy = writtenBy,
-            EveBuild = eveBuild,
-            Evaluation = EvaluationOf(evaluation, trials),
-            Analysis = Analyze(evaluation, passes, ordered.SelectMany(run => run.Questions).ToArray(), ModelOf(trials), string.Empty),
-            Runs = ordered.Select(run => RunOf(PlayedOf(evaluation, run), run)).ToArray(),
-            Played = Snapshot(evaluation)
-        };
-    }
-
     // The evaluation the run played, from its first trial's snapshot; the current version when no snapshot can be read.
     private static Evaluation PlayedOf(Evaluation evaluation, ReportRunSource run)
         => run.Run.Trials.Select(trial => trial.TryReadEvaluation()).FirstOrDefault(snapshot => snapshot is not null) ?? evaluation;

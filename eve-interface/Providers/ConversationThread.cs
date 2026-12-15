@@ -23,13 +23,6 @@ namespace maas.Providers
             => string.Equals(mode?.Trim(), Threaded, StringComparison.OrdinalIgnoreCase);
 
         public static string Normalize(string? mode) => IsThreaded(mode) ? Threaded : Unthreaded;
-
-        // What a turn sends with its prompt: the whole thread when threaded, nothing when not.
-        public static IReadOnlyList<ConversationTurn> EarlierTurnsFor(string? mode, ConversationThread thread)
-        {
-            ArgumentNullException.ThrowIfNull(thread);
-            return IsThreaded(mode) ? thread.Turns : Array.Empty<ConversationTurn>();
-        }
     }
 
     // One conversation, owned by whoever is having it.
@@ -52,10 +45,6 @@ namespace maas.Providers
             LastTurnAt = at ?? LastTurnAt;
             _turns.Add(new ConversationTurn(prompt, response));
         }
-
-        // True once the gap since the last turn has reached the idle limit; an empty thread has nothing to end.
-        public bool HasIdledOut(DateTimeOffset now, TimeSpan idleLimit)
-            => _turns.Count > 0 && LastTurnAt is { } last && idleLimit > TimeSpan.Zero && now - last >= idleLimit;
 
         public void Clear()
         {

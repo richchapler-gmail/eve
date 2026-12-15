@@ -34,8 +34,4 @@ public static class ChunkTiers
     }
 
     public static string CountQuery => $"{Union}\n| summarize Chunks = count() by Tier";
-
-    // "Bronze 1,087 | Silver 640 | Gold 0", every tier named even when it has none.
-    public static string CountsLine(IReadOnlyDictionary<string, long> counts)
-        => string.Join(FooterStatus.Separator, new[] { Bronze, Silver, Gold }.Select(tier => $"{tier} {(counts.TryGetValue(tier, out long count) ? count : 0).ToString("N0", CultureInfo.InvariantCulture)}"));
 }

@@ -70,19 +70,6 @@ public sealed class AnsweringModelTests
     public void ARememberedExactIdMapsToItsFamily(string? stored, string? family)
         => Assert.Equal(family, TwoSonnets().FamilyOf(stored));
 
-    // The default family is whatever the catalog marks, not a model compiled in.
-    [Theory]
-    [InlineData("Sonnet", "claude-sonnet-5-5")] // the family the manifest marks today
-    [InlineData("Opus", "claude-opus-5-5")] // another family marked default moves every unset seat with it
-    [InlineData("haiku", "claude-haiku-5-5")] // the mark is read whatever its case
-    public void TheDefaultFamilyComesFromTheCatalog(string defaultFamily, string baseline)
-    {
-        var catalog = TwoSonnets(defaultFamily);
-
-        Assert.Equal(baseline, catalog.DefaultModel);
-        Assert.Equal(baseline, ModelSelectionStore.ModelForTurn(catalog, null));
-    }
-
     // A default with no model would leave every unset seat running on nothing.
     [Fact]
     public void ADefaultFamilyTheCatalogDoesNotHoldIsRefused()
@@ -122,17 +109,6 @@ public sealed class AnsweringModelTests
     public void TheBaselineAndAnOverrideAreNamedInTheSameTwoWordsTheRowUses(string? modelId, string source)
         => Assert.Equal(source, AnsweringModels.SourceOf(modelId, "claude-sonnet-5-5"));
 
-    // A remembered seat no family covers is reported by id so the tab can show it as such; a family or an id of one is not.
-    [Theory]
-    [InlineData("gpt-42", "gpt-42")] // an unknown id stays outside the catalog
-    [InlineData(" gpt-42 ", "gpt-42")] // the same, as stored with stray space
-    [InlineData("claude-sonnet-5", null)] // removed from the catalog, but Sonnet covers it, so the seat moves to Sonnet (latest)
-    [InlineData("CLAUDE-OPUS-5-5", null)] // a catalog id in another case
-    [InlineData("Haiku", null)] // a family
-    [InlineData(null, null)] // nothing remembered, so the seat starts on the default family
-    public void AnUnknownIdIsOutsideTheCatalog(string? stored, string? reported)
-        => Assert.Equal(reported, ModelChoices.StoredOutsideCatalog(DeployManifest.Catalog(), stored));
-
 }
 
 // ONE BASELINE, A MODEL PER ACTIVE CALL, AND THE CONFIGURATION ON RECORD.
@@ -149,12 +125,6 @@ public sealed class PerStageModelTests
         Assert.Equal(2, keys.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(["selectedModelId:submit", "selectedModelId:judge"], keys);
     }
-
-    // A family chosen on Configure sends that family's newest model, so a new release is picked up without choosing again.
-    [Theory]
-    [InlineData("  Opus  ", "claude-opus-5-5")] // a family, as the seat now stores it
-    public void ACallWithAChoiceSendsItsFamilysNewestModel(string chosen, string sent)
-        => Assert.Equal(sent, ModelSelectionStore.ModelForTurn(maas.Deploy.DeployManifest.Catalog(), chosen));
 
     // Choosing the judge's model changes only the judge, so one call's choice never leaks into another's.
     [Fact]

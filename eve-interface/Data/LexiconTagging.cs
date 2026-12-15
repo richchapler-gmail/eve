@@ -40,18 +40,6 @@ public static class LexiconTagging
     private static IReadOnlyList<string> Tags(KustoRow row)
         => row.Strings("Tags") is { Count: > 0 } tags ? tags : row.Text("Tag") is { Length: > 0 } tag ? [tag] : [];
 
-    // A run of adjacent nouns as fnFindCompounds returns it, as one line.
-    public static IReadOnlyList<string> ReadCompounds(IReadOnlyList<KustoRow> rows)
-        => (rows ?? []).OrderBy(row => row.Int("Position")).Select(row => row.Text("Compound") ?? string.Empty).Where(text => text.Length > 0).ToArray();
-
-    // A verb with the nouns either side as fnFindTriples returns it, as "source → verb → target".
-    public static IReadOnlyList<string> ReadTriples(IReadOnlyList<KustoRow> rows)
-        => (rows ?? []).OrderBy(row => row.Int("Position"))
-            .Select(row => $"{row.Text("Source")} → {row.Text("Verb")} → {row.Text("Target")}").ToArray();
-
-    public static string FoundLine(string noun, IReadOnlyList<string> found)
-        => found.Count == 0 ? $"No {noun}." : string.Join(" · ", found);
-
     // Every word in the order said, so a word the graph leaves out is shown with why rather than missing.
     public static IReadOnlyList<LexiconWordRow> Rows(IReadOnlyList<ParsedWord> words)
     {
@@ -225,15 +213,6 @@ public static class LexiconWords
         return $"\n| where {string.Join(" or ", columns.Select(column => $"array_length(set_intersect(split({column}, \",\"), {set})) > 0"))}";
     }
 
-    // Each word of a sentence as written, in the order said, looked up lowercased in all four; the tokens are fnParse's, one to a position.
-    public static string SentenceQuery(string text)
-        => $"let text = {KustoText.Quote(text ?? string.Empty)};\n" +
-           $"let entries = {Sources}\n{ByEntry};\n" +
-           "print Words = extract_all(@\"([A-Za-z]+(?:n['’]t)?)\", text) | mv-expand with_itemindex=Position Entry = Words\n" +
-           "| project Position = toint(Position), Entry = tostring(Entry), Lowered = tolower(tostring(Entry))\n" +
-           "| join kind=leftouter (entries | project Lowered = Entry, Treebank, WordNet, Wiktionary, Brown) on Lowered\n" +
-           "| project Position, Entry, Treebank, WordNet, Wiktionary, Brown | order by Position asc";
-
     public const string GetFunctionName = "get_words";
 
     private const string CachedADay = "set query_results_cache_max_age = time(1d);\n";
@@ -326,14 +305,6 @@ public static class LexiconWords
         };
     }
 
-    // A sentence's words with fnParse's parts, role and reason beside each lexicon's own; both lists are in the order said, a word to a position.
-    public static IReadOnlyList<WordSources> ReadSentence(IReadOnlyList<KustoRow> rows, IReadOnlyList<ParsedWord> parsed, IReadOnlyList<LexiconWordRow> graphed)
-        => (rows ?? []).Select((row, index) =>
-        {
-            var word = Row(row, index < parsed.Count ? string.Join(",", parsed[index].Tags) : string.Empty);
-            return index < graphed.Count ? word with { Role = graphed[index].Role, Why = graphed[index].Why, Used = graphed[index].Used } : word;
-        }).ToArray();
-
     // "1–50 of 1,234 words holding "to"", with Previous and Next for the rest.
     public static string Line(int page, int shown, int total, string? search)
     {
@@ -378,8 +349,6 @@ public static class LexiconSources
         new(Wiktionary, WiktionaryName, WiktionaryReference, $"Universal Dependencies UPOS · {WiktionaryLicense} · https://kaikki.org/dictionary/rawdata.html", wiktionary?.Words ?? [], EveTables.LexiconWiktionary),
         new(Brown, BrownName, BrownReference, $"Universal Dependencies UPOS · {BrownLicense} · https://github.com/nltk/nltk_data", brown?.Words ?? [], EveTables.LexiconBrown)
     ];
-
-    public static IReadOnlyList<string> PurgeCommands(LexiconSource source) => [$".clear table {source.Table} data"];
 
     // The name a table's Source column shows, short enough for one cell; several sources are joined with " · ". A lexicon's plain name on
     // the screen, in words and without its version.

@@ -13,14 +13,6 @@ public sealed record LongMemEvalFlavor(string Id, string Name, string FileName, 
     // "LongMemEval Oracle", or "LoCoMo" where the set is the whole benchmark.
     public string Title => Name == Benchmark ? Name : $"{Benchmark} {Name}";
 
-    // The status bar's line for work on the set, "Importing MemoryAgentBench, 'Conflict Resolution'", or "Importing LoCoMo" where the set is the
-    // whole benchmark.
-    public string ActivityLine(string action)
-    {
-        string doing = action switch { "Download" => "Downloading", "Import" => "Importing", "Stage" => "Staging", "Purge" => "Purging", _ => action };
-        return Name == Benchmark ? $"{doing} {Benchmark}" : $"{doing} {Benchmark}, '{Name}'";
-    }
-
     // How many questions the set's publication says it holds, for the card before anything is downloaded; LoCoMo's counts its answered ones,
     // the adversarial left out as the rewrite leaves them.
     public int PublishedQuestions { get; init; }

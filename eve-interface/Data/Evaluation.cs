@@ -169,14 +169,6 @@ public static class EvaluationWords
     public const string EphemeralShortName = "Ephemeral";
     public const string PersistentShortName = "Persistent";
 
-    // A trial's name under Compare's Memory Architecture heading, which carries the words both full names add; any other name is left as it is.
-    public static string CardName(string name) => name switch
-    {
-        EphemeralName => "Ephemeral",
-        PersistentName => "Persistent",
-        _ => name
-    };
-
     // Transcript recall is part of PMA, not a fourth trial, so a trial stored as transcript is named as PMA's.
     public static string MemoryName(MemoryParameter memoryType) => memoryType switch
     {
@@ -195,10 +187,6 @@ public static class EvaluationWords
     // A stored word back to the trial it names, or null for a word no trial has.
     public static MemoryParameter? MemoryTypeFromWord(string? word)
         => Enum.GetValues<MemoryParameter>().Cast<MemoryParameter?>().FirstOrDefault(memoryType => MemoryType(memoryType!.Value) == word);
-
-    // The trials in the order a Run plays them, by their full names, for status lines and tooltips that have the room.
-    public static string MemoryOrder(IEnumerable<MemoryParameter> arms)
-        => string.Join(", then ", arms.Select(MemoryName));
 
     public static string StepKind(EvaluationStepKind kind) => kind switch
     {

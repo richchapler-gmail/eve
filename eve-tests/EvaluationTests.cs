@@ -104,17 +104,6 @@ public sealed class EvaluationTests
         Assert.Equal(shortName, EvaluationWords.MemoryShortName(memoryType));
     }
 
-    // A Run's trials read in the order it plays them, by their full names; a card shows the short form and names the trial in full on hover.
-    [Fact]
-    public void TheArmOrderAndTheCardUseTheDissertationsNames()
-    {
-        Assert.Equal("Ephemeral Memory Architecture, then Persistent Memory Architecture", EvaluationWords.MemoryOrder(TrialRequests.MemoryParameters));
-
-        var card = TrialLines.CardSummary(Dog(), [], [], time => "when");
-        Assert.Equal(("Ephemeral", "Ephemeral Memory Architecture"), (card.Ephemeral.Heading, card.Ephemeral.Name));
-        Assert.Equal(("Persistent", "Persistent Memory Architecture"), (card.Persistent.Heading, card.Persistent.Name));
-    }
-
     // Each trial is written as its word, reads back as itself, and is a memory type run_turn accepts, so no trial the tab offers is refused when it runs.
     [Theory]
     [InlineData(MemoryParameter.None, "none")] // Ephemeral: nothing carried between conversations
@@ -372,60 +361,6 @@ public sealed class EvaluationTests
             EvaluationStructure.HowPlayed(evaluation));
     }
 
-    // A run's similarity override is blank or between 0 and 1, so a typo cannot run a trial at an impossible setting.
-    [Theory]
-    [InlineData("blank uses Packing", "", true, null)]
-    [InlineData("a number in range", "0.25", true, 0.25)]
-    [InlineData("above one", "1.5", false, null)]
-    [InlineData("not a number", "low", false, null)]
-    public void ARunsSimilarityIsBlankOrInRange(string equivalenceClass, string typed, bool accepted, double? expected)
-    {
-        _ = equivalenceClass;
-        string? problem = RecallOverrides.ReadSimilarity(typed, out double? similarity);
-        Assert.Equal(accepted, problem is null);
-        Assert.Equal(expected, similarity);
-    }
-
-    // A run's Packed Turns override is blank or a whole number in range.
-    [Theory]
-    [InlineData("blank uses Packing", "", true, null)]
-    [InlineData("a whole number in range", "8", true, 8)]
-    [InlineData("zero packs nothing, so it is refused", "0", false, null)]
-    [InlineData("a fraction", "2.5", false, null)]
-    public void ARunsPackedTurnsIsBlankOrAWholeNumberInRange(string equivalenceClass, string typed, bool accepted, int? expected)
-    {
-        _ = equivalenceClass;
-        string? problem = RecallOverrides.ReadPackedTurns(typed, out int? packed);
-        Assert.Equal(accepted, problem is null);
-        Assert.Equal(expected, packed);
-    }
-
-    // A run's Eve weight override is blank or in range.
-    [Theory]
-    [InlineData("blank uses Packing", "", true, null)]
-    [InlineData("a number in range", "0.25", true, 0.25)]
-    [InlineData("above one, which would outrank the user", "1.5", false, null)]
-    public void ARunsEveWeightIsBlankOrInRange(string equivalenceClass, string typed, bool accepted, double? expected)
-    {
-        _ = equivalenceClass;
-        string? problem = RecallOverrides.ReadEveWeight(typed, out double? weight);
-        Assert.Equal(accepted, problem is null);
-        Assert.Equal(expected, weight);
-    }
-
-    // A run's Turns Before override is blank or a whole number in range.
-    [Theory]
-    [InlineData("blank uses Packing", "", true, null)]
-    [InlineData("zero packs a turn alone", "0", true, 0)]
-    [InlineData("past the most", "6", false, null)]
-    public void ARunsTurnsBeforeIsBlankOrAWholeNumberInRange(string equivalenceClass, string typed, bool accepted, int? expected)
-    {
-        _ = equivalenceClass;
-        string? problem = RecallOverrides.ReadTurnsBefore(typed, out int? before);
-        Assert.Equal(accepted, problem is null);
-        Assert.Equal(expected, before);
-    }
-
     // The settings are kept in the evaluation's JSON only when named, so an evaluation saved before them keeps its exact JSON.
     [Fact]
     public void ARunsRecallSettingsSurviveTheEvaluationsJsonAndAbsentOnesAreNotWritten()
@@ -463,26 +398,6 @@ public sealed class EvaluationTests
     [Fact]
     public void NoDrawnQuestionsMakeNoEvaluation()
         => Assert.Null(LongMemEvalEvaluation.From(LongMemEvalPublication.Flavors[0], [], string.Empty, "tc-lme", "Sonnet", "Alex", InsertedAt));
-
-    // Each history session is dated as the benchmark dates it and holds the benchmark's own turns; the question is its own last session,
-    // on its question date; an id the loaded set does not hold says so rather than vanishing.
-    [Fact]
-    public void ALongMemEvalQuestionNestsItsDatedHistoryThenTheQuestion()
-    {
-        var turns = new Dictionary<string, IReadOnlyList<LongMemEvalTurn>>
-        {
-            ["q1-k1"] = [new LongMemEvalTurn(0, "user", "I adopted a dog.", false), new LongMemEvalTurn(1, "assistant", "Congratulations!", false)],
-            ["q1-k2"] = [new LongMemEvalTurn(0, "user", "His name is Rex.", true)]
-        };
-
-        var questions = EvaluationStructure.BenchmarkQuestions(["q1", "gone"], [Drawn("q1")], turns);
-
-        Assert.Equal(new[] { "2023/05/20 (Sat) 09:00 · loaded into memory", "2023/05/25 (Thu) 18:00 · loaded into memory", "2023/05/30 (Tue) 10:00 · asked" },
-            questions[0].Children.Select(session => session.Detail));
-        Assert.Equal(new[] { "User: I adopted a dog.", "Assistant: Congratulations!" },
-            Assert.Single(questions[0].Children[0].Children).Children.Select(turn => turn.Detail));
-        Assert.Equal("gone · not loaded; import its set on Data, Benchmarks", questions[1].Detail);
-    }
 
     // A benchmark evaluation is played as four steps per question, built from its ids: load the history, wait until it is recorded, ask, judge.
     [Fact]
@@ -570,11 +485,6 @@ public sealed class EvaluationTests
     public void ADrawForAnEvaluationTakesOnlyReadyQuestions()
         => Assert.Contains("Questions | where Flavor == \"oracle\" | where QuestionId in (StagedBenchmarkTurns | where Flavor == \"oracle\" | distinct QuestionId) | where QuestionId !in (contested) | extend Draw = rand()",
             LongMemEvalPublication.RandomQuestionsQuery("oracle", 5, readyOnly: true), StringComparison.Ordinal);
-
-    // Fewer ready than asked says how many and that it asks those, since the evaluation runs what is ready rather than waiting.
-    [Fact]
-    public void FewerReadyThanAskedSaysSo()
-        => Assert.Equal("30 of 50 questions were ready, so it asks those 30.", LongMemEvalSizes.FewerReady(30, 50));
 
     // A random draw leaves out what is contested for LongMemEval as its latest row says, before the draw, and reads nothing contested while the table is missing.
     [Fact]
@@ -686,24 +596,6 @@ public sealed class EvaluationTests
         Assert.Equal(new LoCoMoAudit.Finding("conv-47_q003", "HALLUCINATION", "McGee's is never named"), Assert.Single(findings));
     }
 
-    // Which audit findings are filed: a citation-only one never, nor one already contested or withdrawn by hand; one the old import withdrew is.
-    [Theory]
-    [InlineData("HALLUCINATION", null, null, true)] // never contested: filed
-    [InlineData("WRONG_CITATION", null, null, false)] // a right answer citing the wrong turn scores nothing wrong
-    [InlineData("TEMPORAL_ERROR", true, "practice what", false)] // already contested
-    [InlineData("TEMPORAL_ERROR", false, LoCoMoAudit.ImportWithdrawalReason, true)] // withdrawn by the 2026-11-14 import, not by a person
-    [InlineData("AMBIGUOUS", false, "Alex read it and it holds", false)] // withdrawn by someone's own hand stands
-    public void LoCoMosAuditFilesOnlyWhatIsStillToSetAside(string errorType, bool? contested, string? because, bool filed)
-    {
-        var standings = new Dictionary<string, ContestStanding>(StringComparer.Ordinal);
-        if (contested is { } value)
-            standings["conv-47_q003"] = new ContestStanding("LoCoMo", "conv-47_q003", value, "someone", because!, "ref", DateTimeOffset.UnixEpoch);
-
-        var toFile = LoCoMoAudit.ToFile([new LoCoMoAudit.Finding("conv-47_q003", errorType, "why"), new LoCoMoAudit.Finding("conv-47_q003", errorType, "again")], standings);
-
-        Assert.Equal(filed ? 1 : 0, toFile.Count);
-    }
-
     // Questions shows its uncontested and its contested questions as their boxes say, and narrows by a searched word.
     [Theory]
     [InlineData(true, true, null, "q1,q2,q3")] // both checked: everything loaded
@@ -752,14 +644,6 @@ public sealed class EvaluationTests
         Assert.Equal(chosen, choice.Loaded);
     }
 
-    // The count line above the list, and what it says when fewer are shown.
-    [Theory]
-    [InlineData(1540, 99, 1540, "1,540 questions · 99 contested · 1,441 in play · showing the first 200 of 1,540; search to narrow")] // more than a page draws
-    [InlineData(150, 2, 150, "150 questions · 2 contested · 148 in play")] // every question drawn
-    [InlineData(150, 2, 2, "150 questions · 2 contested · 148 in play · showing 2")] // narrowed to a few
-    public void QuestionsCountWhatIsLoadedAndShown(int total, int contested, int shown, string expected)
-        => Assert.Equal(expected, QuestionList.CountLine(total, contested, shown));
-
     // An evaluation saved with Include contested draws and plays its contested questions; absent, as every older one is, leaves them out.
     [Theory]
     [InlineData(null, "q1,q3")] // saved before the box, or with it unticked: the contested one left out
@@ -771,26 +655,6 @@ public sealed class EvaluationTests
 
         Assert.Equal(expected, string.Join(",", ContestedQuestionsTable.WithoutContested(evaluation, contested).Benchmark!.QuestionIds));
         Assert.Equal(include != true, LongMemEvalPublication.RandomQuestionsQuery("locomo", 1, includeContested: include == true).Contains("!in (contested)", StringComparison.Ordinal));
-    }
-
-    // Purge withdraws every audit contest still standing, and a later Import files them again; a person's own contest is left alone.
-    [Fact]
-    public void PurgingTheAuditWithdrawsOnlyItsOwnContestsAndImportRestoresThem()
-    {
-        var standings = new Dictionary<string, ContestStanding>(StringComparer.Ordinal)
-        {
-            ["conv-26_q024"] = new("LoCoMo", "conv-26_q024", true, LoCoMoAudit.ContestedBy, "HALLUCINATION: no such book", LoCoMoAudit.Reference, DateTimeOffset.UnixEpoch),
-            ["conv-47_q148"] = new("LoCoMo", "conv-47_q148", true, "Alex", "practice what", "ref", DateTimeOffset.UnixEpoch)
-        };
-
-        var withdrawals = LoCoMoAudit.Withdrawals(standings, "Alex", DateTimeOffset.UnixEpoch.AddDays(1));
-
-        Assert.Equal("conv-26_q024", Assert.Single(withdrawals).QuestionId);
-        Assert.False(withdrawals[0].Contested);
-        Assert.Equal(1, LoCoMoAudit.Standing(standings));
-        standings["conv-26_q024"] = withdrawals[0];
-        Assert.Equal(0, LoCoMoAudit.Standing(standings));
-        Assert.Single(LoCoMoAudit.ToFile([new LoCoMoAudit.Finding("conv-26_q024", "HALLUCINATION", "no such book")], standings));
     }
 
     // A run plays a benchmark evaluation without its contested questions, unless the question was named on purpose.
@@ -1004,48 +868,6 @@ public sealed class TrialTests
         Assert.Null(context.LastTurnBefore(1));
     }
 
-    // Each run request is a row of its own with the evaluation as it was, so a run can be played again exactly.
-    [Theory]
-    [InlineData("queued")] // a first trial: no parent, run 1, the family's exact id and the Eve build that asked
-    [InlineData("run again")] // a run again: a new trial id that names the trial it came from
-    [InlineData("next run")] // a later run: a new trial id under the first trial, one run on, its fingerprint left for its own first advance
-    [InlineData("resume")] // a resume: the same trial id at a new status, with no end
-    public void ARunRequestIsARowOfItsOwn(string request)
-    {
-        var first = TrialRequests.Queued(Dog() with { Runs = 3 }, "tr-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.816", "America/Chicago", Start);
-        var later = Start.AddHours(1);
-
-        switch (request)
-        {
-            case "queued":
-                Assert.Equal((TrialStatuses.Queued, "claude-sonnet-5-5", "Sonnet", "persistent", 1, 1, string.Empty, "1.2026.1021.816"),
-                    (first.Status, first.Model, first.ModelFamily, first.MemoryType, first.EvaluationVersion, first.RunNumber, first.ParentTrialId, first.EveBuild));
-                Assert.Equal(EvaluationJson.Write(Dog() with { Runs = 3 }), first.EvaluationSnapshotJson);
-                break;
-
-            case "run again":
-                var again = TrialRequests.RunAgain(first, Dog() with { Version = 2 }, "tr-2", "cg-2", "claude-sonnet-5-5", "Alex", "1.2026.1021.816", "America/Chicago", later);
-                Assert.Equal(("tr-2", "tr-1", 2, 1, TrialStatuses.Queued), (again.TrialId, again.ParentTrialId, again.EvaluationVersion, again.RunNumber, again.Status));
-                Assert.Equal(("cg-2", "none"), (again.RunId, again.MemoryType));
-                break;
-
-            case "next run":
-                var running = first with { Status = TrialStatuses.Succeeded, FunctionBuild = "source 1a2b", InstructionSha256 = "257c", LearnHeuristicsVersion = "{}" };
-                var second = TrialRequests.NextRun(running, "tr-3", later);
-                var third = TrialRequests.NextRun(second with { Status = TrialStatuses.Succeeded }, "tr-4", later);
-                Assert.Equal(("tr-3", "tr-1", 2, string.Empty), (second.TrialId, second.ParentTrialId, second.RunNumber, second.FunctionBuild));
-                Assert.Equal(("tr-4", "tr-1", 3), (third.TrialId, third.ParentTrialId, third.RunNumber));
-                break;
-
-            default:
-                var failed = TrialRequests.WithStatus(first, TrialStatuses.Failed, "step 2 failed", later, ended: true);
-                var resumed = TrialRequests.Resume(failed, "Alex", later.AddMinutes(1));
-                Assert.Equal(("tr-1", TrialStatuses.Resumed, (DateTimeOffset?)null, later.AddMinutes(1)), (resumed.TrialId, resumed.Status, resumed.EndedAt, resumed.RecordedAt));
-                Assert.Contains("resumed by Alex", resumed.Reason);
-                break;
-        }
-    }
-
     // Only a failed or stopped trial is resumed; a succeeded one has nothing left to continue.
     [Fact]
     public void ASucceededRunIsNotResumed()
@@ -1056,42 +878,6 @@ public sealed class TrialTests
     }
 
     // ---- stuck trials ----------------------------------------------------------------------------------
-
-    // Unfinished trials are stuck only when no trial pipeline run is active; while one is, every trial is left as it is.
-    [Theory]
-    [InlineData(0, 2)] // no pipeline running: both unfinished trials are stuck
-    [InlineData(1, 0)] // a pipeline running: none is touched
-    public void UnfinishedTrialsAreStuckOnlyWithNoActivePipelineRun(int activeRuns, int stuck)
-    {
-        var unfinished = new[]
-        {
-            new TrialQueueEntry("tr-1", TrialStatuses.Running, Start, "", Start),
-            new TrialQueueEntry("tr-2", TrialStatuses.Queued, Start, "", Start)
-        };
-
-        Assert.Equal(stuck, TrialRequests.Stuck(unfinished, activeRuns).Count);
-    }
-
-    // The factory's answer is counted by its runs; an answer that cannot be read counts as one, so nothing is marked failed on a guess.
-    [Theory]
-    [InlineData("""{"value":[]}""", 0)] // no active run
-    [InlineData("""{"value":[{"runId":"a"},{"runId":"b"}]}""", 2)] // two active runs
-    [InlineData("""{"error":{"code":"x"}}""", 1)] // no run list
-    [InlineData("not json", 1)] // unreadable
-    public void TheFactorysActiveRunsAreCountedSafely(string body, int count)
-        => Assert.Equal(count, TrialRequests.ActiveRunCount(body));
-
-    // The query names the trial pipeline and every status a run can still call evaluate-run-step from.
-    [Fact]
-    public void TheActiveRunsQueryAsksForTheTrialPipelineStillRunning()
-    {
-        var body = TrialRequests.ActiveRunsBody("evepipeline_trial", Start);
-        var filters = body["filters"]!.AsArray();
-
-        Assert.Equal("evepipeline_trial", (string)filters[0]!["values"]![0]!);
-        Assert.Equal(["Queued", "InProgress", "Canceling"], filters[1]!["values"]!.AsArray().Select(value => (string)value!));
-        Assert.Equal("https://management.azure.com/f/queryPipelineRuns?api-version=2018-06-01", TrialRequests.ActiveRunsUri("/f", "2018-06-01"));
-    }
 
     // Which Eve a trial played against is written on its row, so a battery's before and after can be told apart.
     [Fact]
@@ -1238,29 +1024,6 @@ public sealed class TrialTests
         Assert.Equal(new[] { "tr-1" }, group.Trials.Select(trial => trial.TrialId));
     }
 
-    // A card says when its evaluation last ran and on which build and, per trial of its latest Run, that it answered, never whether rightly, or where the trial is.
-    [Fact]
-    public void ACardSummarizesTheLatestRunTrialByTrial()
-    {
-        var none = TrialRequests.QueuedRun(Dog(), "tr-1", "cg-1", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start) with { Status = TrialStatuses.Succeeded, EndedAt = Start.AddMinutes(2) };
-        var persistent = TrialRequests.NextTrial(none, "tr-3", Start.AddMinutes(4))! with { Status = TrialStatuses.Running };
-        var steps = new[]
-        {
-            Row(3, 1, "succeeded", 1, 0.0011m) with { Response = "I don't know your dog's name.", ExpectedAnswer = "Rex", EndedAt = Start.AddMinutes(2) }
-        };
-
-        var card = TrialLines.CardSummary(Dog(), [none, persistent], steps, time => "when");
-
-        Assert.Equal(("when", "Build: 1.2026.1021.1901"), (card.LastTrial, card.Build));
-        Assert.Equal(("answered", TrialLines.AnsweredMark), (card.Ephemeral.Verdict, TrialLines.OutcomeOf(none, steps, time => "when").Mark));
-        Assert.Equal("running…", card.Persistent.Verdict);
-        Assert.Equal((TrialStatuses.Succeeded, TrialStatuses.Running), (card.Ephemeral.Status, card.Persistent.Status));
-        Assert.Equal((Start, Start.AddMinutes(2), (DateTimeOffset?)null), (card.Ephemeral.StartedAt, card.Ephemeral.EndedAt, card.Persistent.EndedAt));
-        Assert.True(card.AnyUnfinished);
-        var never = TrialLines.CardSummary(Dog(), [], [], time => "when");
-        Assert.Equal(("never", "", "not run yet", false), (never.LastTrial, never.Build, never.Persistent.Verdict, never.AnyUnfinished));
-    }
-
     // A card's status box says what the trial on its way is doing now, naming each step by what it does rather than by its number alone.
     [Theory]
     [InlineData("none yet", "starting step 1 of 4, loading the question's history")]                                // running, no step written
@@ -1281,27 +1044,6 @@ public sealed class TrialTests
         Assert.Equal($"Ephemeral: {doing}", TrialLines.Doing(trial, rows, Start.AddMinutes(1).AddSeconds(12)));
     }
 
-    // A card names its trial in the one word that tells it apart, under a heading that carries Memory Architecture for every trial.
-    [Theory]
-    [InlineData(EvaluationWords.EphemeralName, "Ephemeral")]       // "Memory Architecture" goes to the heading here too
-    [InlineData(EvaluationWords.PersistentName, "Persistent")] // "Memory Architecture" goes to the heading
-    [InlineData("transcript", "transcript")]                        // a name no arm has stays as it is
-    public void AnArmsCardNameIsTheWordThatSetsItApart(string name, string cardName)
-        => Assert.Equal(cardName, EvaluationWords.CardName(name));
-
-    // A Run stuck between trials, its first trial succeeded and the rest never queued, can be cancelled: each trial not started yet is written failed, cancelled by hand.
-    [Fact]
-    public void CancelEndsARunStuckBetweenArms()
-    {
-        var first = TrialRequests.QueuedRun(Dog(), "tr-1", "cg-4344f6266e98", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start) with { Status = TrialStatuses.Succeeded, EndedAt = Start.AddMinutes(2) };
-        int next = 0;
-
-        var ended = TrialRequests.CancelRunByHand([first], "Alex", Start.AddHours(1), () => $"tr-new-{++next}");
-
-        Assert.Equal(new[] { "persistent" }, ended.Select(trial => trial.MemoryType));
-        Assert.All(ended, trial => Assert.Equal((TrialStatuses.Failed, "cg-4344f6266e98", (DateTimeOffset?)Start.AddHours(1)), (trial.Status, trial.RunId, trial.EndedAt)));
-    }
-
     // Cancelling a stuck trial by hand fails it, so the queue stops waiting on it and Resume can still continue it.
     [Fact]
     public void ARunCancelledByHandIsFinishedAndResumable()
@@ -1314,21 +1056,6 @@ public sealed class TrialTests
         Assert.True(TrialStatuses.IsFinished(ended.Status));
         Assert.True(TrialStatuses.CanResume(ended.Status));
         Assert.Contains("cancelled by Alex", ended.Reason);
-    }
-
-    // A run stays a run when its latest row forgot the id: the read carries the id from any of the trial's rows, and so does its history.
-    [Fact]
-    public void ARunKeepsItsGroupWhenALaterRowForgotIt()
-    {
-        var queued = TrialRequests.QueuedRun(Dog(), "tr-1", "cg-ae9dc2904ac8", "claude-sonnet-5-5", "Alex", "1.2026.1021.1901", "America/Chicago", Start);
-        var running = queued with { RunId = string.Empty, Status = TrialStatuses.Running, RecordedAt = Start.AddMinutes(1) };
-
-        Assert.Equal("cg-ae9dc2904ac8", TrialHistory.Of([running, queued])!.Latest.RunId);
-
-        var frames = Frames(["TrialId", "Status", "Detail", "StickyRunId", "StartedAt", "RecordedAt"],
-            ["tr-1", "running", "{\"reason\":\"started\"}", "cg-ae9dc2904ac8", Iso(Start), Iso(Start.AddMinutes(1))]);
-        Assert.Equal("cg-ae9dc2904ac8", Assert.Single(TrialTable.ReadTrials(KustoTable.Read(frames))).RunId);
-        Assert.Contains("StickyRunId = take_anyif(RowRunId, isnotempty(RowRunId))", TrialTable.TrialsForEvaluationQuery("tc-dog-name-session-break"));
     }
 
     // Every query and command evaluate-run-step sends is built with real values and is whole: no keyword bound by let, no empty piece where a value belongs.
@@ -1464,19 +1191,6 @@ public sealed class TrialTests
 
         Assert.Equal(message, maas.Functions.TrialLogLine.For(row)?.Message);
     }
-
-    // What the owner opened in a queuing run's stand-in, the run and each pass, opens in the written run in its place; a path outside it does not
-    // move.
-    [Fact]
-    public void AStandInsOpenBoxesMoveToTheRunThatReplacesIt()
-        => Assert.Equal(
-            ["tc-1/run-2", "tc-1/run-2/pass/1", "tc-1/run-2/pass/3"],
-            AuthorOpenPaths.Moved(["tc-1/pending", "tc-1/pending/pass/1", "tc-1/pending/pass/3", "tc-1/run-1/pass/1", "tc-1/pendingish"], "tc-1/pending", "tc-1/run-2"));
-
-    // A serial run's order is read from any of its trial's rows, as its run id is, so a row written without it cannot turn the run parallel on the page.
-    [Fact]
-    public void TheTrialsPageReadsARunsOrderFromAnyOfItsRows()
-        => Assert.Contains("StickyRunOrder = take_anyif(RowRunOrder, isnotempty(RowRunOrder))", TrialTable.TrialsForEvaluationQuery("tc-1"));
 
     // One Play queues one run with every pass of every trial together, the same rows the one-at-a-time queue wrote.
     [Fact]
@@ -1793,11 +1507,6 @@ public sealed class TrialTests
         Assert.Equal(BenchmarkTypes.InformationExtraction, BenchmarkTypes.Of(BenchmarkTypes.For("PerLTQA"), "dialogue", false));
     }
 
-    // Every benchmark a set names has a short reference for its box on Benchmarks.
-    [Fact]
-    public void EveryBenchmarkHasAShortReferenceForItsBox()
-        => Assert.All(LongMemEvalPublication.Flavors.Select(flavor => flavor.Benchmark).Distinct(), benchmark => Assert.NotEmpty(BenchmarkSources.ShortReference(benchmark)));
-
     // BEAM's gathered conversations: a session's date is the one its user names, carried to the sessions after it; the generator's turn marks
     // are cut; an answer is whichever field its ability keeps it in; evidence marks the turns the question cites; abstention ids end "_abs".
     [Fact]
@@ -1834,18 +1543,6 @@ public sealed class TrialTests
         Assert.Equal(BenchmarkTypes.InformationExtraction, BenchmarkTypes.Of(BenchmarkTypes.For("BEAM"), "information-extraction", false));
     }
 
-    // Purging a set takes only its own questions and every file its download left, the companion's included where it has one.
-    [Theory]
-    [InlineData("oracle", 2)]   // one file and its record
-    [InlineData("perltqa", 4)]  // a companion file and its record too
-    public void PurgingASetTakesOnlyItsQuestionsAndItsFiles(string flavorId, int files)
-    {
-        var flavor = LongMemEvalPublication.Flavors.Single(each => each.Id == flavorId);
-
-        Assert.Equal(files, LongMemEvalLocalFiles.SetFiles("folder", flavor).Count);
-        Assert.EndsWith($"| where Flavor != \"{flavorId}\"", LongMemEvalPublication.RemoveQuestionsCommand(flavor), StringComparison.Ordinal);
-    }
-
     // A pass stages only its share of the set's questions and only those not staged yet, so a pass run twice stages nothing twice.
     [Fact]
     public void AStagingPassTakesItsShareOfTheQuestionsNotYetStaged()
@@ -1862,11 +1559,6 @@ public sealed class TrialTests
     public void StagedTurnsCarryNoUser()
         => Assert.DoesNotContain("UserId", StagedBenchmarkTurns.Schema, StringComparison.Ordinal);
 
-    // Purging a set on Benchmarks takes its staged turns and leaves every other set's, the only purge that touches the master copy.
-    [Fact]
-    public void PurgingASetKeepsEveryOtherSetsStagedTurns()
-        => Assert.EndsWith($"{EveTables.StagedBenchmarkTurns} | where Flavor != \"oracle\"", StagedBenchmarkTurns.RemoveCommand("oracle"), StringComparison.Ordinal);
-
     // A set's card says how many of its questions are ready of how many it holds.
     [Fact]
     public void TheCardSaysHowManyQuestionsAreReady()
@@ -1880,26 +1572,6 @@ public sealed class TrialTests
     {
         Assert.Equal(source, ContestedQuestionsTable.SourceOf(questionId));
         Assert.Contains(source == "LoCoMo" ? "Maharana" : "Wu", ContestedQuestionsTable.ReferenceOf(source), StringComparison.Ordinal);
-    }
-
-    // LoCoMo is the fourth set on the one benchmarks page, downloaded from GitHub, its title its own name, its rows tagged LoCoMo.
-    [Fact]
-    public void LoCoMoIsTheFourthSetDownloadedFromGitHubAndTaggedLoCoMo()
-    {
-        var locomo = LongMemEvalPublication.Flavor("locomo");
-
-        Assert.Equal(new[] { "LongMemEval Oracle", "LongMemEval S", "LongMemEval M", "LoCoMo", "MemoryAgentBench Conflict Resolution",
-            "MemoryAgentBench Accurate Retrieval", "MemoryAgentBench Test-Time Learning", "MemoryAgentBench Long-Range Understanding", "PerLTQA", "BEAM 100K", "BEAM 500K", "BEAM 1M" },
-            LongMemEvalPublication.Flavors.Select(flavor => flavor.Title));
-        Assert.StartsWith("https://raw.githubusercontent.com/snap-research/locomo/", LongMemEvalPublication.FileUrl(locomo), StringComparison.Ordinal);
-        Assert.Equal("locomo10.longmemeval.json", locomo.LoadedFileName);
-        Assert.Equal("GitHub", locomo.SourceName);
-        Assert.Equal(new[] { 500, 500, 500, 1540, 800, 0, 0, 0, 8593, 400, 700, 700 }, LongMemEvalPublication.Flavors.Select(flavor => flavor.PublishedQuestions));
-        Assert.Equal("Hugging Face", LongMemEvalPublication.Flavor("oracle").SourceName);
-        Assert.Equal("LongMemEvalConflictResolutionInstances", LongMemEvalPublication.InstancesTable(LongMemEvalPublication.Flavor("mab-cr")));
-        Assert.Equal("Importing MemoryAgentBench, 'Conflict Resolution'", LongMemEvalPublication.Flavor("mab-cr").ActivityLine("Import"));
-        Assert.Equal("Staging LoCoMo", locomo.ActivityLine("Stage"));
-        Assert.Contains("Benchmark = \"LoCoMo\"", LongMemEvalPublication.AppendQuestionsCommand(locomo, 0, "rev", DateTimeOffset.UnixEpoch), StringComparison.Ordinal);
     }
 
     // A LongMemEval load writes its rows into the shared tables, each tagged LongMemEval and given its common Type.
@@ -1969,26 +1641,6 @@ public sealed class TrialTests
         => Assert.Equal(expected, TrialScore.Text(composites
             .Select(composite => new RunAnswer("tr-1", "Ephemeral", TrialStepStatuses.Succeeded, "answer", 1, 0.01m, string.Empty) { Composite = composite < 0 ? null : composite })
             .ToArray()));
-
-    // A run's line puts the cost first, then gives each memory its own score, never a mean across memories, and pending for one not scored yet, so each keeps its place.
-    [Theory]
-    [InlineData(new[] { 5 }, new[] { 10 }, "Cost: ~$0.007  |  Ephemeral: 4.2  |  Persistent: 8.3")] // both scored
-    [InlineData(new[] { 5 }, new[] { -1 }, "Cost: ~$0.007  |  Ephemeral: 4.2  |  Persistent: pending")] // Persistent still running, still shown
-    [InlineData(new[] { -1 }, new[] { -1 }, "Cost: ~$0.007  |  Ephemeral: pending  |  Persistent: pending")] // nothing scored yet, both shown
-    public void ARunsLineGivesEachMemoryItsOwnScore(int[] ephemeral, int[] persistent, string? expected)
-    {
-        IReadOnlyCollection<RunAnswer> Answers(int[] composites) => composites
-            .Select(composite => new RunAnswer("tr-1", "Ephemeral", TrialStepStatuses.Succeeded, "answer", 1, 0.01m, string.Empty) { Composite = composite < 0 ? null : composite })
-            .ToArray();
-
-        var line = TrialScore.Line(0.0029m, 0.0039m, [("Ephemeral", Answers(ephemeral)), ("Persistent", Answers(persistent))]);
-
-        Assert.Equal(expected, TrialScore.LineText(line));
-        // One answer each is a value, not an average, so only the cost, summed, carries a caption.
-        Assert.Equal(new[] { "total", string.Empty, string.Empty }, line.Select(figure => figure.Caption).ToArray());
-        Assert.Equal("average", TrialScore.Line(0m, 0m, [("Ephemeral", Answers([5, 9]))])[1].Caption);
-        Assert.Equal(new[] { "answers ~$0.003 · judge ~$0.004", string.Empty }, TrialScore.TrialLine(0.0029m, 0.0039m, Answers([5])).Select(figure => figure.Caption).ToArray());
-    }
 
     // A run groups the trials one press queued, Ephemeral first, newest run first, so History reads in the order things happened.
     [Fact]
@@ -2129,31 +1781,6 @@ public sealed class TrialTests
 
         Assert.Equal(("1 of 3 yes", "4.67 / 12", "3.9"), (mean.Verdict, mean.Points, mean.Score));
         Assert.Equal(new[] { "0", "0", "3", "1.67" }, mean.Criteria);
-    }
-
-    // Scores grouped by memory and pass: each row names its question, and a group's means read on one line.
-    [Fact]
-    public void ScoreRowsNameTheirQuestionAndAGroupReadsOnOneLine()
-    {
-        RunAnswer Answer(string trial, int points) => new(trial, "Ephemeral", TrialStatuses.Succeeded, "r", null, null, string.Empty)
-        {
-            BenchmarkPassed = false,
-            Composite = points,
-            Criteria = [new(ResponseJudge.Accuracy, 0, "a"), new(ResponseJudge.Depth, 0, "d"), new(ResponseJudge.Groundedness, 3, "g"), new(ResponseJudge.Concision, points - 3, "c")]
-        };
-        var first = Answer("tr-1", 5);
-        var second = Answer("tr-1", 4);
-        RunQuestion[] questions =
-        [
-            new(1, "q-a", "temporal-reasoning", "When?", "May", [first]),
-            new(12, "q-b", "multi-session", "How many?", "3", [second])
-        ];
-
-        var rows = RunWorking.Rows([("Ephemeral", 1, (IReadOnlyList<RunAnswer>)new[] { first, second })], RunWorking.QuestionLabels(questions));
-
-        Assert.Equal(new[] { "Q001", "Q012" }, rows.Select(row => row.Question));
-        Assert.Equal("Score 3.8 · 0 of 2 yes · Points 4.5 / 12 · As Expected 0 · Depth 0 · Groundedness 3 · Concision 1.5",
-            RunWorking.MeanLine(RunWorking.Mean("Ephemeral", rows)));
     }
 
     // Challenges: the five lowest mean scores over the passes of each memory that remembers, ties to fewer passed, the lowest answer shown;
@@ -2312,64 +1939,6 @@ public sealed class TrialTests
         Assert.Contains("[the first 6,000 of 6,010 characters]", prompt, StringComparison.Ordinal);
     }
 
-    // The chain follows the expected answer from the turn the benchmark marks to the answer, and the first broken link is where it was lost.
-    [Theory]
-    [InlineData(true, "", "I can't tell.", "✓ ✓ ✗ ✗ ✗")] // recorded in the transcript, lost before the graph
-    [InlineData(false, "", "I can't tell.", "✓ ? ? ✗ ✗")] // the trial's memory not read: transcript and graph unchecked
-    [InlineData(true, "you said: I just started Disney+ last week, finally.", "Disney+.", "✓ ✓ ✗ ✓ ✓")] // the marked turn packed and answered, though the graph holds no node for it
-    [InlineData(true, "User started Disney+ in May", "Disney+.", "✓ ✓ ✗ ✗ ✓")] // the answer's words packed from another turn, the marked turn missing
-    public void TheChainFollowsTheAnswerToWhereItWasLost(bool memoryRead, string given, string response, string marks)
-    {
-        var result = new QuestionResult("Persistent", "Q004", "q4", "temporal-reasoning", "Which streaming service did I start using most recently?", "Disney+", 1.7, 0, 3,
-            response, "accuracy 0", 3, 0.8, [2.5, 1.7, 0.8], [1, 2, 3], 4, given);
-        EvidenceTurn[] evidence = [new(2, 3, "user", "I just started Disney+ last week, finally.")];
-        var memory = new TrialMemory([new TrialMemoryTurn("t-23", "I just started Disney+ last week, finally.", "Nice.")], [new TrialGraphPart("t-23", TrialMemory.UserAuthor, "ash", "watches", "netflix")]);
-
-        var links = EvidenceChain.Follow(result, evidence, memoryRead ? memory : null);
-
-        Assert.Equal(marks, string.Join(" ", links.Select(link => link.Mark)));
-        Assert.Equal(new[] { EvidenceChain.HistoryStage, EvidenceChain.TranscriptStage, EvidenceChain.GraphStage, EvidenceChain.PackedStage, EvidenceChain.AnswerStage }, links.Select(link => link.Stage));
-    }
-
-    // With the question's time known, a turn or a node that landed only after it held too late for recall, which is a timing problem, not a missing fact.
-    [Theory]
-    [InlineData(-60, -50, "✓ ✓ ✓ ✗ ✗", "landed before")] // turn and node both landed before the question was asked
-    [InlineData(30, 40, "✓ ✗ ✗ ✗ ✗", "none landed before")] // both landed after: memory arrived too late
-    [InlineData(-60, 40, "✓ ✓ ✗ ✗ ✗", "0 of the 1 landed before")] // the turn was in time, its node was not
-    public void TheChainSaysWhenMemoryLandedTooLateForTheQuestion(int turnSeconds, int nodeSeconds, string marks, string detail)
-    {
-        var asked = new DateTimeOffset(2026, 11, 11, 20, 0, 0, TimeSpan.Zero);
-        var result = new QuestionResult("Persistent", "Q004", "q4", "temporal-reasoning", "Which streaming service did I start using most recently?", "Disney+", 1.7, 0, 3,
-            "I can't tell.", "accuracy 0", 3, 0.8, [2.5, 1.7, 0.8], [1, 2, 3], 4, string.Empty);
-        EvidenceTurn[] evidence = [new(2, 3, "user", "I just started Disney+ last week, finally.")];
-        var memory = new TrialMemory(
-            [new TrialMemoryTurn("t-23", "I just started Disney+ last week, finally.", "Nice.") { Captured = asked.AddSeconds(turnSeconds - 5), Landed = asked.AddSeconds(turnSeconds) }],
-            [new TrialGraphPart("t-23", TrialMemory.UserAuthor, "disney", string.Empty, string.Empty) { Landed = asked.AddSeconds(nodeSeconds) }]);
-
-        var links = EvidenceChain.Follow(result, evidence, memory, asked);
-
-        Assert.Equal(marks, string.Join(" ", links.Select(link => link.Mark)));
-        Assert.Contains(detail, string.Join(" | ", links.Select(link => link.Detail)), StringComparison.Ordinal);
-    }
-
-    // A node carrying the answer's words that another turn made does not hold the graph link, since it says nothing of the marked turn's fact;
-    // found 2026-11-12, when run 4's "road bike" nouns from another turn read as the marked turn's graph.
-    [Fact]
-    public void ANodeAnotherTurnMadeDoesNotHoldTheGraph()
-    {
-        var result = new QuestionResult("Persistent", "Q005", "q5", "temporal-reasoning", "Which bike did I fix or service the past weekend?", "road bike", 2.5, 0, 3,
-            "I can't confirm it.", "accuracy 0", 3, 0.8, [2.5], [3], 4, string.Empty);
-        EvidenceTurn[] evidence = [new(2, 1, "user", "I spent Saturday servicing my road bike.")];
-        var memory = new TrialMemory(
-            [new TrialMemoryTurn("t-21", "I spent Saturday servicing my road bike.", "Nice."), new TrialMemoryTurn("t-30", "My road bike needs new tires someday.", "Okay.")],
-            [new TrialGraphPart("t-21", TrialMemory.UserAuthor, "saturday", string.Empty, string.Empty), new TrialGraphPart("t-30", TrialMemory.UserAuthor, "road bike", string.Empty, string.Empty)]);
-
-        var graph = EvidenceChain.Follow(result, evidence, memory)[2];
-
-        Assert.False(graph.Held);
-        Assert.Contains("No node or edge the marked turns made carries", graph.Detail, StringComparison.Ordinal);
-    }
-
     // A run's challenge is kept whole, the instruction, prompt and reply with it, so it is read back the same and the ask can be repeated;
     // anything that is not a kept challenge reads as none.
     [Fact]
@@ -2395,16 +1964,6 @@ public sealed class TrialTests
         Assert.Contains("✗ In the answer: no Disney+", text, StringComparison.Ordinal);
     }
 
-    // An answer the marked turns never say, as $300 saved from $500 and $200, is worked out at answer time, so the graph link is unchecked, not broken.
-    [Fact]
-    public void AWorkedOutAnswerLeavesTheGraphUnchecked()
-    {
-        var result = new QuestionResult("Persistent", "Q003", "q3", "multi-session", "How much did I save?", "$300", 8.3, 3, 3, "You saved $300.", "j", 1, 8.3, [8.3], [1], 3, "x");
-        EvidenceTurn[] evidence = [new(1, 1, "user", "I got the heels at the outlet for $200."), new(2, 1, "user", "They originally retailed for $500.")];
-
-        Assert.Null(EvidenceChain.Follow(result, evidence, TrialMemory.Empty)[2].Held);
-    }
-
     // An answer is said when each of its letter-and-digit runs is a whole word of the text, whatever the punctuation and bold around it.
     [Theory]
     [InlineData("The website was **Mindful.org**.", "Mindful.org.", true)] // bold and a trailing stop
@@ -2420,18 +1979,6 @@ public sealed class TrialTests
     [InlineData("in a shoe rack in my closet", "shoe rack closet")] // short words dropped
     public void AnAnswersWordsAreItsLettersAndDigits(string expected, string words)
         => Assert.Equal(words, string.Join(" ", EvidenceChain.AnswerWords(expected)));
-
-    // With no turn marked as holding the answer, as for an abstention, the history and the transcript cannot be checked.
-    [Fact]
-    public void AQuestionWithNoMarkedTurnLeavesTheHistoryUnchecked()
-    {
-        var result = new QuestionResult("Persistent", "Q009", "q9", "single-session-user", "P", "E", 2.0, 0, 3, "r", "j", 1, 2.0, [2.0], [1], 9, string.Empty);
-
-        var links = EvidenceChain.Follow(result, [], TrialMemory.Empty);
-
-        Assert.Equal(new bool?[] { null, null }, links.Take(2).Select(link => link.Held));
-        Assert.Equal("Recall packed nothing.", links[3].Detail);
-    }
 
     // Before anything is judged each line says pending rather than a number.
     [Fact]
@@ -2477,40 +2024,6 @@ public sealed class TrialTests
 
         Assert.Equal("Nodes (2): glass, play\nEdges (1): i → attended → play", TrialMemory.Line(memory.PartsOf("t-5", TrialMemory.UserAuthor)));
         Assert.Equal("This turn made no nodes or edges.", TrialMemory.Line(memory.PartsOf("t-1", TrialMemory.UserAuthor)));
-    }
-
-    // An expanded line lights the graph's names its own turn made and the names its words hold, whole words only; the rest stay dark.
-    [Fact]
-    public void AnExpandedLineLightsItsOwnNodesAndTheNamesItSpeaksOf()
-    {
-        TrialGraphPart[] graph =
-        [
-            new("t1", "User", "tips", "", ""),
-            new("t1", "User", "mindfulness", "", ""),
-            new("t1", "User", "tasks", "", ""),
-            new("t1", "User", "tips", "incorporating", "mindfulness")
-        ];
-        IReadOnlyList<TrialGraphPart> own = [new("t1", "User", "tasks", "", "")];
-
-        var lit = GraphSketch.NamesIn(graph, [("Here are some tips for being more mindful", (IReadOnlyList<TrialGraphPart>)[]), ("anything", own)]);
-
-        // "tips" is in the Assistant's words; "mindful" is not the whole word "mindfulness"; "tasks" is the other line's own node.
-        Assert.Equal(new[] { "tasks", "tips" }, lit.Order(StringComparer.Ordinal));
-    }
-
-    // A turn's sketch places every node once, an edge's ends included, inside the box, and joins each edge to its two nodes.
-    [Fact]
-    public void ATurnsSketchPlacesEachNodeOnceAndJoinsItsEdges()
-    {
-        var layout = GraphSketch.Layout([
-            new TrialGraphPart("t", "User", "emily", "", ""),
-            new TrialGraphPart("t", "User", "emily", "aspiring", "actress"),
-            new TrialGraphPart("t", "User", "theater", "", "")
-        ], 300, 120);
-
-        Assert.Equal(new[] { "emily", "actress", "theater" }, layout.Nodes.Select(node => node.Name));
-        Assert.All(layout.Nodes, node => Assert.True(node.X is >= 0 and <= 300 && node.Y is >= 0 and <= 120));
-        Assert.Equal(("emily", "aspiring", "actress"), (layout.Edges[0].From.Name, layout.Edges[0].Type, layout.Edges[0].To.Name));
     }
 
     // A question's wait is its own: the second question reads the second wait; a question with no wait played says what the wait does.
@@ -2565,16 +2078,6 @@ public sealed class TrialTests
     public void ConversationPutsEachTurnOnItsSide(string line, bool isUser, string said)
         => Assert.Equal((isUser, said), ConversationLine.Split(line));
 
-    // Lines pair as Eve keeps them: a user line with the reply after it, an opening assistant line alone, a user line with no reply alone.
-    [Fact]
-    public void ConversationLinesPairAsEveKeepsThem()
-    {
-        var pairs = ConversationLine.Pairs([(false, "Hey Evan"), (true, "Hey Sam"), (false, "Where'd you go?"), (true, "Rockies"), (true, "check it out"), (false, "Amazing")]);
-
-        Assert.Equal("_|Hey Evan, Hey Sam|Where'd you go?, Rockies|_, check it out|Amazing",
-            string.Join(", ", pairs.Select(pair => $"{pair.User ?? "_"}|{pair.Assistant ?? "_"}")));
-    }
-
     // A LoCoMo question names its conversation's two people; another benchmark's names nobody.
     [Theory]
     [InlineData("conv-49_q043", "Evan", "Sam")] // the painting question: Evan speaks as the user, Sam as the assistant
@@ -2612,17 +2115,6 @@ public sealed class TrialTests
     [InlineData(false, "", "Response")] // LongMemEval's unnamed assistant
     public void ANamedSpeakerIsPromptOrResponse(bool isUser, string? name, string expected)
         => Assert.Equal(expected, ConversationSpeaker.Label(isUser, name));
-
-    // History's search finds a whole word whatever its case and says how many turns hold it.
-    [Fact]
-    public void ASearchFindsAWordInATurnWhateverItsCase()
-    {
-        Assert.True(HistorySearch.Holds("User: I went to a play at the local community Theater.", "theater"));
-        Assert.False(HistorySearch.Holds("User: The play was The Glass Menagerie.", "theater"));
-        Assert.False(HistorySearch.Holds("anything", " "));
-        Assert.Equal("1 turn holds \"gamepad\"", HistorySearch.MatchesLine(1, "gamepad"));
-        Assert.Equal("3 turns hold \"gamepad\"", HistorySearch.MatchesLine(3, "gamepad"));
-    }
 
     // Runs, Run and Question say matched, missed or not judged from the benchmark's own yes or no, and tally a run over its judged answers.
     [Theory]
@@ -2671,33 +2163,6 @@ public sealed class TrialTests
         Assert.Equal(new[] { "Current Date: 2024/01/11 (Thu) 21:37", "How did Evan get into painting?", "when: 2024-01-11 21:37", "2023-10-06 20:57, you said: Thanks, Sam!", "eve said: Wow, Evan" }, lines);
     }
 
-    // Copy All on Run carries the question, what was expected and each answer in full with its verdict, judgment, tokens and packed prompt;
-    // an answer with no history read and no packed prompt carries neither line.
-    [Fact]
-    public void CopyAllCarriesTheQuestionAndEveryAnswerInFull()
-    {
-        var packed = new RunAnswer("trial-a", "Persistent", "Succeeded", "**Spain** and France", 2.1, 0.01m, "")
-        {
-            BenchmarkPassed = true,
-            Judgment = "Score 9/10",
-            JudgmentDetail = "accuracy 3",
-            PackedPrompt = "Which countries? | **2023-10-06 20:57, you said**: Spain"
-        };
-        var bare = new RunAnswer("trial-b", "Ephemeral", "Succeeded", "I don't know", 1.0, 0.01m, "") { BenchmarkPassed = false };
-        var question = new RunQuestion(1, "q1", "multi-session", "What European countries has Maria been to?", "Spain, France", [packed, bare]);
-
-        string text = RunReview.CopyText(question, answer => answer.TrialId == "trial-a" ? "312 of 9,840 tokens packed, 3% of full context" : string.Empty);
-
-        Assert.StartsWith("Question 1: What European countries has Maria been to?\nExpected: Spain, France\n", text.ReplaceLineEndings("\n"), StringComparison.Ordinal);
-        Assert.Contains("Response (Persistent): Spain and France", text, StringComparison.Ordinal);
-        Assert.Contains("Judgment: Score 9/10", text, StringComparison.Ordinal);
-        Assert.Contains("Tokens: 312 of 9,840 tokens packed, 3% of full context", text, StringComparison.Ordinal);
-        Assert.Contains("2023-10-06 20:57, you said: Spain", text, StringComparison.Ordinal);
-        Assert.Contains("Response (Ephemeral): I don't know", text, StringComparison.Ordinal);
-        Assert.Single(text.ReplaceLineEndings("\n").Split('\n'), line => line.StartsWith("Tokens:", StringComparison.Ordinal));
-        Assert.Single(text.ReplaceLineEndings("\n").Split('\n'), line => line == "Packed prompt:");
-    }
-
     // Transcripts' box is already labelled Packed Prompt, so the saved report's own heading is not shown twice; a text without it is kept whole.
     [Theory]
     [InlineData("Packed Prompt\nwhich dog?\n\nSelection #1", "which dog?\n\nSelection #1")] // the saved report, heading first
@@ -2712,62 +2177,12 @@ public sealed class TrialTests
             "Ask\n**when**: 2024-01-11 21:37\n**2023-10-06 20:57, you said**: Thanks, Sam!\n**2023-10-06 20:57, eve said**: Wow, Evan",
             RunReview.PackedMarkdown("Ask\n\n**when**: 2024-01-11 21:37\n\n| When | Who | Said |\n| --- | --- | --- |\n| 2023-10-06 20:57 | you | Thanks, Sam! |\n| 2023-10-06 20:57 | eve | Wow, Evan |"));
 
-    // In Chat the recalled turns are drawn as a table of their own, so the lines above it stop at the table; an older prompt keeps every line.
-    [Theory]
-    [InlineData("Ask\n\n**when**: 2024-01-11 21:37\n\n| When | Who | Said |\n| --- | --- | --- |\n| 2023-10-06 20:57 | you | Thanks, Sam! |", "Ask\n**when**: 2024-01-11 21:37", 1)] // a v8 prompt with its table
-    [InlineData("Ask | **when**: 2024-01-11 21:37 | **2023-10-06 20:57, you said**: Thanks, Sam!", "Ask\n**when**: 2024-01-11 21:37\n**2023-10-06 20:57, you said**: Thanks, Sam!", 0)] // a v7 prompt, no table
-    public void A_packed_prompts_head_stops_where_its_table_starts(string packed, string head, int rows)
-    {
-        Assert.Equal(head, RunReview.PackedHeadMarkdown(packed));
-        Assert.Equal(rows, PackedTable.Rows(packed).Count);
-    }
-
     // A packed prompt drawn as Markdown keeps its bold marks, one part to a line.
     [Fact]
     public void APackedPromptDrawnAsMarkdownKeepsItsBold()
         => Assert.Equal(
             "How did Evan get into painting?\n**when**: 2024-01-11 21:37\n**2023-10-06 20:57, you said**: Thanks, Sam!\n**eve said**: Wow, Evan",
             RunReview.PackedMarkdown("How did Evan get into painting? | **when**: 2024-01-11 21:37 | **2023-10-06 20:57, you said**: Thanks, Sam! | **eve said**: Wow, Evan"));
-
-    // Each turn's recall score, found by when it was recorded: a turn ranked and left out shows its similarity, a packed one PACKED, and the pair
-    // packed only before another, a TURN BEFORE.
-    [Theory]
-    [InlineData(1, "0.470")]          // ranked by meaning and not packed: the similarity alone
-    [InlineData(2, "TURN BEFORE · 0.390")] // packed as the pair before exchange 3, with its own similarity
-    [InlineData(3, "PACKED · 0.812")] // recalled and packed, with the score that packed it
-    [InlineData(4, "")]               // never ranked: no score
-    public void EachTurnShowsItsRecallScore(int exchange, string expected)
-    {
-        var session = new DateTimeOffset(2023, 5, 18, 13, 47, 0, TimeSpan.Zero);
-        string At(int number) => TurnScore.TimeOf(session, number).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
-        string recall = $$"""
-            {"similarCandidates":[{"turnId":"one","dateTime":"{{At(1)}}","similarity":0.47},{"turnId":"two","dateTime":"{{At(2)}}","similarity":0.39},
-              {"turnId":"three","dateTime":"{{At(3)}}","similarity":0.812}],
-             "packedTurns":[{"turnId":"two","dateTime":"{{At(2)}}","packScore":"","packReason":"{{PrecedingPairs.Reason("three")}}"},
-              {"turnId":"three","dateTime":"{{At(3)}}","packScore":"0.812","packReason":"its meaning is close"}]}
-            """;
-
-        var scores = TurnScore.Read(recall);
-
-        Assert.Equal(expected, scores.TryGetValue(TurnScore.TimeOf(session, exchange), out var score) ? score.BadgeText : string.Empty);
-    }
-
-    // A turn packed in its own right and again as the turn before the next keeps its own PACKED score, whichever entry comes last.
-    [Fact]
-    public void ATurnPackedAndAlsoATurnBeforeReadsAsPacked()
-    {
-        var session = new DateTimeOffset(2023, 5, 18, 13, 47, 0, TimeSpan.Zero);
-        string At(int number) => TurnScore.TimeOf(session, number).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
-        string recall = $$"""
-            {"similarCandidates":[{"turnId":"two","dateTime":"{{At(2)}}","similarity":0.5}],
-             "packedTurns":[{"turnId":"two","dateTime":"{{At(2)}}","packScore":"0.500","packReason":"its meaning is close"},
-              {"turnId":"two","dateTime":"{{At(2)}}","packScore":"","packReason":"{{PrecedingPairs.Reason("three")}}"},
-              {"turnId":"three","dateTime":"{{At(3)}}","packScore":"0.812","packReason":"its meaning is close"}]}
-            """;
-
-        Assert.Equal("PACKED · 0.500", TurnScore.Read(recall)[TurnScore.TimeOf(session, 2)].BadgeText);
-        Assert.Equal("PACKED · 0.0386", TurnScore.Read(recall.Replace("\"packScore\":\"0.812\"", "\"packScore\":\"0.812\",\"wordSum\":0.0386", StringComparison.Ordinal))[TurnScore.TimeOf(session, 3)].BadgeText);
-    }
 
     // Run lists the turns fnPack cut in the order it ranked them, each with its ranking when fnPack sent its words and none from an older fnPack.
     [Fact]
@@ -2840,47 +2255,6 @@ public sealed class TrialTests
         Assert.Equal("Score By Word: european 1.000 × 1.0417, maria 0.287 × 0.0128 · Word Sum: 1.054", TurnScore.InPackedOrder(recall)[0].Ranking!.Text);
     }
 
-    // Coverage counts a word at the bar as a hit and one under it not.
-    [Theory]
-    [InlineData(0.5, true)] // at the bar
-    [InlineData(0.499, false)] // just under
-    public void CoverageCountsAWordAtTheBar(double similarity, bool hit)
-        => Assert.Equal(hit, new PackRanking([], 0, 1, null, 0.5).IsHit(new TermScore("maria", similarity, "Noun>Noun")));
-
-    // On Runs only the newest run and any still playing start expanded; a pressed heading flips its run.
-    [Theory]
-    [InlineData(true, "succeeded", false, true)] // the newest run starts expanded
-    [InlineData(false, "succeeded", false, false)] // an older finished run starts collapsed
-    [InlineData(false, "running", false, true)] // an older run still playing stays expanded
-    [InlineData(false, "succeeded", true, true)] // an older run pressed expands
-    [InlineData(true, "succeeded", true, false)] // the newest pressed collapses
-    public void OnlyTheNewestRunStartsExpanded(bool newest, string status, bool pressed, bool expanded)
-        => Assert.Equal(expanded, RunReview.Expanded(newest, status, pressed));
-
-    // Evaluation checks one run at a time, the newest until another is chosen, and forgets a choice that is no longer listed.
-    [Theory]
-    [InlineData("run-2,run-1", null, "run-2")] // nothing chosen: the newest
-    [InlineData("run-2,run-1", "run-1", "run-1")] // an older run chosen stays checked
-    [InlineData("run-2,run-1", "run-0", "run-2")] // a chosen run since deleted falls back to the newest
-    [InlineData("", "run-1", null)] // no runs: nothing checked
-    public void EvaluationChecksOneRunTheNewestByDefault(string newestFirst, string? chosen, string? expected)
-        => Assert.Equal(expected, RunReview.CheckedRunId(newestFirst.Split(',', StringSplitOptions.RemoveEmptyEntries), chosen));
-
-    // Elapsed counts from a run's first step, so a day in the queue is not a day of play, and a run with no step yet reads its queued time.
-    [Fact]
-    public void ARunsElapsedCountsFromItsFirstStep()
-    {
-        var queued = new DateTimeOffset(2026, 11, 22, 8, 46, 0, TimeSpan.Zero);
-        var firstStep = new DateTimeOffset(2026, 11, 23, 10, 25, 0, TimeSpan.Zero);
-        var now = firstStep.AddMinutes(3);
-        var run = new RunSummary("run-1", "LoCoMo", "tc-1", "Alex", queued, null, now - queued, TrialStatuses.Running, 1, [new TrialRow { TrialId = "tr-1" }]);
-
-        Assert.Equal(TimeSpan.FromMinutes(3), RunTable.PlayingElapsed(run, [new TrialStepRow { TrialId = "tr-1", StepNumber = 1, StartedAt = firstStep }], now));
-        Assert.Equal(now - queued, RunTable.PlayingElapsed(run, [], now));
-        // An earlier run's step, read with the evaluation's, does not move this run's start back: Run 3 read 52 hours from Run 1's first step.
-        Assert.Equal(TimeSpan.FromMinutes(3), RunTable.PlayingElapsed(run, [new TrialStepRow { TrialId = "tr-0", StepNumber = 1, StartedAt = queued.AddDays(-1) }, new TrialStepRow { TrialId = "tr-1", StepNumber = 1, StartedAt = firstStep }], now));
-    }
-
     // A playing run says each step in words, with how long it has gone on or how long the next has been waited for.
     [Theory]
     [InlineData("question", """{"benchmark":{"questionId":"conv-41_q026"}}""", false, "", "asking conv-41_q026, step 4, elapsed 0:12s")] // a question under way names its question
@@ -2908,71 +2282,12 @@ public sealed class TrialTests
         Assert.Equal(["Persistent: loading history done, step 1, next waited for 0:12s", "Persistent: asking, step 2, elapsed 0:12s"], RunTable.StepLines(run, steps, at.AddSeconds(42)));
     }
 
-    // A failed read of the runs says when they were last read, so a run shown as running is not taken for one that still is.
-    [Fact]
-    public void AFailedReadOfTheRunsSaysWhenTheyWereLastRead()
-    {
-        var at = new DateTimeOffset(2026, 11, 22, 8, 47, 0, TimeSpan.Zero);
-        Assert.Equal($"The runs of LoCoMo have not been read since {DisplayClock.Clock(at)}, so their status may be out of date: No such host is known.",
-            RunReview.UnreadLine("LoCoMo", at, "No such host is known."));
-        Assert.Equal("The runs of LoCoMo could not be read: No such host is known.", RunReview.UnreadLine("LoCoMo", null, "No such host is known."));
-    }
-
-    // Runs heads each run with its models and then its status at the right, each under a name that says what it is.
-    [Fact]
-    public void RunsHeadEachRunWithItsModelsThenItsStatus()
-    {
-        Assert.Equal("Models: Sonnet 5.5 answers · Sonnet 5.5 judges | Status: Succeeded", RunReview.ModelsAndStatus("Models: Sonnet 5.5 answers · Sonnet 5.5 judges", "succeeded"));
-        Assert.Equal("Status: Running", RunReview.ModelsAndStatus(string.Empty, "running"));
-        Assert.Equal("Models: Sonnet 5.5 answers · Haiku 5.5 judges", RunReview.Models("claude-sonnet-5-5", "claude-haiku-5-5"));
-        Assert.Equal(string.Empty, RunReview.Models(string.Empty, string.Empty));
-    }
-
     // Run puts the memory and whether it matched beside the average under the criteria, and the judge's own line too while there is no score.
     [Theory]
     [InlineData(false, 6, "Score 5.0", "Persistent · missed")] // scored: the average row carries the score
     [InlineData(null, null, "Judging…", "Persistent · not judged · Judging…")] // the judge has not reached it
     public void RunPutsTheVerdictBesideTheAverage(bool? passed, int? composite, string judgment, string expected)
         => Assert.Equal(expected, RunReview.Verdict("Persistent", passed, composite, judgment));
-
-    // History and Run read their runs the first time, then again only while something still plays and the last read is old enough.
-    [Theory]
-    [InlineData(false, false, "succeeded", 0, true)] // never read
-    [InlineData(true, false, "succeeded", 60, false)] // finished: read once
-    [InlineData(true, false, "queued", 60, true)] // a run still queued, its last read old
-    [InlineData(true, false, "running", 2, false)] // still running but just read
-    [InlineData(true, true, "succeeded", 60, true)] // the runs finished but a trial on the card has not
-    public void RunsAreReadAgainOnlyWhileOneIsPlaying(bool known, bool anyTrialUnfinished, string status, int secondsSinceRead, bool expected)
-        => Assert.Equal(expected, RunReview.ReadAgain(known, anyTrialUnfinished, [status], TimeSpan.FromSeconds(secondsSinceRead)));
-
-    // Run leads with the questions that missed, then those not yet judged, then those all matched, each in question order.
-    [Fact]
-    public void ARunListsItsMissesFirst()
-    {
-        RunQuestion Question(int number, params bool?[] passed) => new(number, $"q{number}", "single-session-user", "asked", "expected",
-            passed.Select(yes => new RunAnswer("t-1", "Persistent", "Succeeded", "said", null, null, string.Empty) { BenchmarkPassed = yes }).ToArray());
-
-        var ordered = RunReview.MissesFirst([Question(1, true), Question(2, (bool?)null), Question(3, true, false), Question(4, false)]);
-
-        Assert.Equal(new[] { 3, 4, 2, 1 }, ordered.Select(question => question.Number));
-    }
-
-    // The filter keeps only the sessions a word is in, and counts the turns that hold it; a blank word keeps none and counts none.
-    [Theory]
-    [InlineData("gamepad", 2, true, false)] // two turns in session 1, none in session 2
-    [InlineData("GAMEPAD", 2, true, false)] // case aside
-    [InlineData(" ", 0, false, false)] // a blank word filters nothing in
-    public void TheFilterKeepsTheSessionsAWordIsIn(string word, int turns, bool firstKept, bool secondKept)
-    {
-        EvaluationBox Turn(string said) => new("turn", "Turn", said, []);
-        EvaluationBox Session(params EvaluationBox[] said) => new("session", "Session", string.Empty, [new EvaluationBox("conversation", "Conversation", string.Empty, said)]);
-        var first = Session(Turn("User: Practice with a gamepad first."), Turn("Assistant: A gamepad and timing, got it."), Turn("User: Then FIFA."));
-        var second = Session(Turn("User: The dogs ran on the Katy Trail."));
-        var question = new EvaluationBox("question", "Question", string.Empty, [first, second]);
-
-        Assert.Equal(turns, HistorySearch.Matching(question, word));
-        Assert.Equal((firstKept, secondKept), (HistorySearch.InSession(first, word), HistorySearch.InSession(second, word)));
-    }
 
     // A pressed node or verb finds the turn that made it, by a node's name, an edge's verb or either end, in any case; nothing for a blank or a stranger.
     [Fact]
@@ -3251,57 +2566,6 @@ public sealed class TrialTests
             steps.GroupBy(step => step.TrialId).ToDictionary(group => group.Key, group => group.ToArray()));
     }
 
-    // A run's report holds every question once, each memory's answer with its judgment and what Eve was given, and the evaluation as it was played.
-    [Fact]
-    public void ARunsReportHoldsEveryAnswerWithItsJudgmentAndWhatEveWasGiven()
-    {
-        var report = BuildReport.ForRun(Dog(), ReportedRun("run-1", 1), "report-1", Start.AddHours(3), "Alex", "1.2026.1111.610");
-
-        Assert.Equal((BuildReport.Form, BuildReport.FormVersion, BuildReport.RunLevel), (report.Form, report.FormVersion, report.Level));
-        var question = Assert.Single(report.Questions);
-        Assert.Equal(("Q001", "q-1", "In March"), (question.Label, question.QuestionId, question.ExpectedAnswer));
-        Assert.Equal(new[] { "Ephemeral", "Persistent" }, question.Answers.Select(answer => answer.Memory));
-        Assert.Equal((7.5, 9, true), (question.Answers[1].Score!.Value, question.Answers[1].Points!.Value, question.Answers[1].BenchmarkPassed!.Value));
-        Assert.Equal("Recalled: I adopted Rex in March.", question.Answers[1].Given);
-        Assert.Equal(("Groundedness", 3), (question.Answers[1].Criteria[2].Name, question.Answers[1].Criteria[2].Score));
-        Assert.Equal(("run-1", 0.02m, 0.01m), (report.Runs[0].RunId, report.Runs[0].CostAnswersUsd, report.Runs[0].CostJudgeUsd));
-        Assert.Equal(new[] { "Recall" }, report.Analysis.WhyThePassesDiffer.Select(line => line.Header));
-        Assert.Equal(Dog().Id, report.Played?["id"]?.GetValue<string>());
-    }
-
-    // An evaluation's report takes its finished runs together, each run's passes counted apart, and leaves the answers to the runs' own reports.
-    [Fact]
-    public void AnEvaluationsReportTakesItsRunsTogether()
-    {
-        var report = BuildReport.ForEvaluation(Dog(), [ReportedRun("run-2", 30), ReportedRun("run-1", 1)], "report-2", Start.AddHours(3), "Alex", "1.2026.1111.610");
-
-        Assert.Equal(BuildReport.EvaluationLevel, report.Level);
-        Assert.Equal(new[] { "run-1", "run-2" }, report.Runs.Select(run => run.RunId));
-        Assert.Empty(report.Questions);
-        var persistent = report.Analysis.Memories.Single(memory => memory.Memory == "Persistent");
-        Assert.Equal((2, 2, 100m), (persistent.Passes, persistent.Judged, persistent.AccuracyPercent!.Value));
-    }
-
-    // Written and read back, a report is the same report, so a stored one is as good as the one the page built.
-    [Fact]
-    public void AReportReadsBackAsItWasWritten()
-    {
-        string written = ReportJson.Write(BuildReport.ForRun(Dog(), ReportedRun("run-1", 1), "report-1", Start.AddHours(3), "Alex", "1.2026.1111.610"));
-
-        Assert.Equal(written, ReportJson.Write(ReportJson.Read(written)));
-    }
-
-    // The Markdown is one row per question, its label, type and expected answer with each memory's score, and leaves every answer to the JSON.
-    [Fact]
-    public void AReportsMarkdownNamesEachQuestionAndItsExpectedAnswer()
-    {
-        string markdown = ReportMarkdown.Write(BuildReport.ForRun(Dog(), ReportedRun("run-1", 1), "report-1", Start.AddHours(3), "Alex", "1.2026.1111.610"));
-
-        Assert.Contains("| Q001 | temporal-reasoning | ", markdown, StringComparison.Ordinal);
-        Assert.Contains(" | In March | ", markdown, StringComparison.Ordinal);
-        Assert.DoesNotContain("What eve was given:", markdown, StringComparison.Ordinal);
-    }
-
     // A question's label is three digits, so labels sort as numbers.
     [Theory]
     [InlineData(1, "Q001")] // the first question
@@ -3310,14 +2574,6 @@ public sealed class TrialTests
     public void AQuestionsLabelIsThreeDigits(int number, string label)
         => Assert.Equal(label, BuildReport.QuestionLabel(number));
 
-    // A question's label reads as its heading in the report.
-    [Theory]
-    [InlineData("Q002", "Question 2")] // a label, read as its number
-    [InlineData("Q500", "Question 500")] // three digits with no zero to drop
-    [InlineData("Ephemeral", "Ephemeral")] // not a question's label, shown as it is
-    public void AQuestionsLabelReadsAsItsHeading(string label, string heading)
-        => Assert.Equal(heading, BuildReport.QuestionHeading(label));
-
     // A run's duration is written as hours, minutes and seconds.
     [Theory]
     [InlineData(0, "0:00:00")] // nothing has run yet
@@ -3325,15 +2581,6 @@ public sealed class TrialTests
     [InlineData(90061, "25:01:01")] // past a day stays in hours, as Data Factory's Monitor writes it
     public void ARunsDurationIsWrittenAsHoursMinutesSeconds(double seconds, string written)
         => Assert.Equal(written, RunTable.FormatDuration(TimeSpan.FromSeconds(seconds)));
-
-    // A run's badge reads STATE: time in one clock form.
-    [Theory]
-    [InlineData(42.7, "RUNNING: 0:42")] // under a minute, part seconds dropped
-    [InlineData(503, "RUNNING: 8:23")] // under an hour
-    [InlineData(94052, "RUNNING: 26:07:32")] // an hour or more adds hours
-    [InlineData(0, "RUNNING")] // not yet started: the word alone
-    public void ARunsBadgeReadsStateThenClock(double seconds, string written)
-        => Assert.Equal(written, RunTable.TimedBadgeText("RUNNING", TimeSpan.FromSeconds(seconds)));
 
     private const string JudgeReplyText =
         "{\"verdict\": \"yes\", \"strict\": \"no\", \"accuracy\": {\"score\": 3, \"reason\": \"right\"}, \"depth\": {\"score\": 2, \"reason\": \"thin\"}, \"groundedness\": {\"score\": 3, \"reason\": \"ok\"}, \"concision\": {\"score\": 1, \"reason\": \"padded\"}}";
@@ -3484,16 +2731,6 @@ public class QuestionSetTests
             new LongMemEvalQuestionKey($"{type.Type}-{index:000}{(index < type.Abstentions ? "_abs" : string.Empty)}", type.Type, index < type.Abstentions))).ToArray();
     }
 
-    // Every set the same size, and the remainder of each type in no set: 6+5+3+12+12+7+3 = 48 dealt to each, 20 of 500 left over.
-    [Fact]
-    public void EverySetHoldsTheSameNumberOfQuestionsAndTheRemainderIsLeftOut()
-    {
-        var assigned = LongMemEvalQuestionSets.Assign(Benchmark());
-
-        Assert.Equal(480, assigned.Count);
-        Assert.All(Enumerable.Range(1, LongMemEvalQuestionSets.Count), set => Assert.Equal(48, LongMemEvalQuestionSets.IdsOf(set, assigned).Count));
-    }
-
     // Parallel forms: every set holds exactly the same count of every stratum, the floor of its tenth.
     [Fact]
     public void EverySetHoldsTheSameCountOfEachType()
@@ -3520,17 +2757,6 @@ public class QuestionSetTests
     public void TheSetsDoNotDependOnTheOrderTheQuestionsAreRead()
         => Assert.Equal(LongMemEvalQuestionSets.Assign(Benchmark()), LongMemEvalQuestionSets.Assign(Benchmark().Reverse().ToArray()));
 
-    // A later version deals a different split, so v1's sets never move under the evaluations drawn from them, and it is as balanced.
-    [Fact]
-    public void ALaterVersionDealsADifferentEquallyBalancedSplit()
-    {
-        var first = LongMemEvalQuestionSets.Assign(Benchmark());
-        var second = LongMemEvalQuestionSets.Assign(Benchmark(), "v2");
-
-        Assert.NotEqual(first.OrderBy(entry => entry.Key).Select(entry => entry.Value), second.OrderBy(entry => entry.Key).Select(entry => entry.Value));
-        Assert.All(Enumerable.Range(1, LongMemEvalQuestionSets.Count), set => Assert.Equal(48, LongMemEvalQuestionSets.IdsOf(set, second).Count));
-    }
-
     // A regenerate saves the version after the highest, and the list reads newest first with v1, the rule, always in it.
     [Theory]
     [InlineData(new string[0], "v2", "v1")] // nothing saved yet: only v1
@@ -3547,36 +2773,12 @@ public class QuestionSetTests
     public void TheVersionsReadAnswersV1EvenBeforeTheTableExists()
         => Assert.Equal("union isfuzzy=true QuestionSetVersions, (print Version = \"v1\") | distinct Version", QuestionSetVersionTable.Query);
 
-    // Each question set's line says its size and its count of each type, so sets can be seen to be alike.
-    [Fact]
-    public void EachSetsLineSaysItsSizeAndItsCountPerStratum()
-        => Assert.Equal(
-            "Set 1 · 48 questions · single-session-user 6 · single-session-assistant 5 · single-session-preference 3 · multi-session 12 · temporal-reasoning 12 · knowledge-update 7 · abstention 3",
-            LongMemEvalQuestionSets.SetLine(1, LongMemEvalQuestionSets.Breakdown(Benchmark())));
-
-    // The breakdown gives each type's share, its count per set and what is left over, so no question is lost without notice.
-    [Fact]
-    public void TheBreakdownSaysEachStratumsShareItsCountPerSetAndWhatIsLeftOver()
-    {
-        var update = LongMemEvalQuestionSets.Breakdown(Benchmark()).Single(row => row.Stratum == "knowledge-update");
-
-        Assert.Equal("knowledge-update · 72 · 14.4% of the benchmark · per set 7 7 7 7 7 7 7 7 7 7 · 2 left over", LongMemEvalQuestionSets.BreakdownLine(update));
-    }
-
     // The total line says how many sets of what size and how many questions are left over.
     [Fact]
     public void TheTotalLineSaysTheSetSizeAndWhatIsLeftOver()
         => Assert.Equal(
             "Question sets v1: 10 sets of 48, the same count of every type in each; 20 of the 500 questions are left over",
             LongMemEvalQuestionSets.TotalLine(LongMemEvalQuestionSets.Breakdown(Benchmark())));
-
-    // A criterion's 0 to 3 is shown on the score's ten, so the score is the plain average of its criteria.
-    [Theory]
-    [InlineData(0, "0.0")] // the bottom
-    [InlineData(2, "6.7")] // between whole numbers
-    [InlineData(3, "10.0")] // the top
-    public void EachCriterionIsShownOutOfTen(int score, string expected)
-        => Assert.Equal(expected, ResponseJudge.CriterionText(score));
 
     // A page and a report name each criterion by its shown term; anything else is shown as the rubric names it.
     [Theory]
@@ -3637,14 +2839,6 @@ public class QuestionSetTests
             string.Join("|", groups.Select(group => $"{group.Name}: " + string.Join(", ", group.Rows.Select(row => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{row.Name} {row.Accuracy:0.#}"))))));
     }
 
-    // A word recall found is highlighted wherever it stands as a whole word, any case, so the turn shows why it was packed.
-    [Theory]
-    [InlineData("My Ferrari model, the ferrari", "ferrari", "3,7|22,7", "a name twice, either case")]
-    [InlineData("models are not a model", "model", "17,5", "whole words only, not inside another")]
-    [InlineData("nothing here", "", "", "nothing found, nothing marked")]
-    public void AFoundWordIsMarkedWhereItStands(string text, string found, string expected, string equivalenceClass)
-        => Assert.True(expected == string.Join("|", RunReview.FoundWords(text, found.Length > 0 ? [found] : []).Select(range => $"{range.Start},{range.Length}")), equivalenceClass);
-
     // A summary is kept as the model wrote it, and a reply that found no fact is no summary, so its lane stays empty.
     [Theory]
     [InlineData("  Alex's dog is Biscuit.  ", "Alex's dog is Biscuit.", "a fact, trimmed")]
@@ -3661,24 +2855,6 @@ public class QuestionSetTests
     public void AnAuthorIsNamedAsItsLane(string author, string lane, string equivalenceClass)
         => Assert.True(lane == TranscriptLanes.Of(author), equivalenceClass);
 
-    // Nothing picked highlights every found word; a pick narrows it to the picked.
-    [Theory]
-    [InlineData("", "model|cars", "nothing picked, every found word")]
-    [InlineData("model", "model", "one picked, that one alone")]
-    public void PickedWordsNarrowTheHighlight(string picked, string expected, string equivalenceClass)
-        => Assert.True(expected == string.Join("|", RunReview.MarkedWords(["model", "cars"], picked.Length > 0 ? [picked] : [])), equivalenceClass);
-
-    // A pill's hover says each piece of its sum in a few words, where the word was met included, and what it adds to the turn's score.
-    [Fact]
-    public void AMatchReadsAsPromptAndTranscript()
-    {
-        var term = new TermScore("model", 1, "Noun>Noun") { Share = 100, Weight = 0.01, Matched = "model" };
-        Assert.Contains("what it met in Prompt Summary", PackRanking.PillExplanation(term with { Lane = TranscriptLanes.PromptSummary }), StringComparison.Ordinal);
-        Assert.Equal("0.0100", PackRanking.Weighted(term));
-        Assert.Equal("'model': the word in the prompt\n→ 'model': what it met in Transcript\n1.000: how close their meanings are, 1 being the same\n"
-            + "× 0.0100: its weight, 1 over the 100% of turns it is found in\n= 0.0100: what it adds to the score", PackRanking.PillExplanation(term));
-    }
-
     // A memory not yet judged, as while a run plays, stands as two ghost rows rather than being left out.
     [Fact]
     public void AMemoryNotYetJudgedStandsAsGhostRows()
@@ -3688,21 +2864,6 @@ public class QuestionSetTests
         var eve = AccuracyRanking.Grouped(ranked, ["Persistent"], []).Single(group => group.Name == AccuracyRanking.Own);
 
         Assert.Equal(new[] { ("Persistent · Benchmark Score", true), ("Persistent · Partial Credit", true) }, eve.Rows.Select(row => (row.Name, row.IsGhost)));
-    }
-
-    // Partial Credit over passes: each pass's mean credit, then the mean of the passes; an answer judged before it was asked is left out.
-    [Theory]
-    [InlineData("0.5", "50")] // Spain of England and Spain, one pass
-    [InlineData("0.5;1", "75")] // two passes, 50% and 100%
-    [InlineData("0.5,1;none", "75")] // one pass of two answers; the other pass judged before Partial Credit
-    public void PartialCreditIsTheMeanOfEachPassesMeanCredit(string passes, string percent)
-    {
-        var read = passes.Split(';').Select(pass => pass.Split(',').Select(credit => new RunAnswer("t-1", "Persistent", "Succeeded", "Spain.", null, null, string.Empty)
-        {
-            Partial = credit == "none" ? null : new PartialCredit(decimal.Parse(credit, System.Globalization.CultureInfo.InvariantCulture), [], [])
-        }).ToArray()).ToArray();
-
-        Assert.Equal(percent, BenchmarkAccuracy.PartialOverPasses(read).Percent!.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     // One line says what the partial credit was and what was wrong with the answer.

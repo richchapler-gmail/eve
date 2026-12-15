@@ -76,9 +76,6 @@ public static class LongMemEvalQuestionSets
         return assigned;
     }
 
-    public static IReadOnlyList<string> IdsOf(int set, IReadOnlyDictionary<string, int> assigned)
-        => assigned.Where(entry => entry.Value == set).Select(entry => entry.Key).OrderBy(id => id, StringComparer.Ordinal).ToArray();
-
     public static IReadOnlyList<LongMemEvalStratumBreakdown> Breakdown(IReadOnlyList<LongMemEvalQuestionKey> questions, string version = Version)
     {
         var assigned = Assign(questions, version);
@@ -93,10 +90,6 @@ public static class LongMemEvalQuestionSets
         }).ToArray();
     }
 
-    // "multi-session · 121 · 24.2% of the benchmark · per set 12 12 12 12 12 12 12 12 12 12 · 1 left over"
-    public static string BreakdownLine(LongMemEvalStratumBreakdown row)
-        => $"{row.Stratum} · {row.Benchmark.ToString(CultureInfo.InvariantCulture)} · {(row.Share * 100).ToString("0.0", CultureInfo.InvariantCulture)}% of the benchmark · per set {string.Join(" ", row.PerSet.Select(count => count.ToString(CultureInfo.InvariantCulture)))} · {row.LeftOut.ToString(CultureInfo.InvariantCulture)} left over";
-
     // "Question sets v1: 10 sets of 48, the same count of every type in each; 20 of the 500 questions are left over"
     public static string TotalLine(IReadOnlyList<LongMemEvalStratumBreakdown> rows, string version = Version)
     {
@@ -105,11 +98,6 @@ public static class LongMemEvalQuestionSets
         return $"Question sets {version}: {Count.ToString(CultureInfo.InvariantCulture)} sets of {perSet.ToString(CultureInfo.InvariantCulture)}, the same count of every type in each; "
             + $"{leftOut.ToString(CultureInfo.InvariantCulture)} of the {rows.Sum(row => row.Benchmark).ToString(CultureInfo.InvariantCulture)} questions are left over";
     }
-
-    // "Set 3 · 48 questions · single-session-user 6 · single-session-assistant 6 · … · abstention 3"
-    public static string SetLine(int set, IReadOnlyList<LongMemEvalStratumBreakdown> rows)
-        => $"Set {set.ToString(CultureInfo.InvariantCulture)} · {rows.Sum(row => row.PerSet[set - 1]).ToString(CultureInfo.InvariantCulture)} questions · "
-            + string.Join(" · ", rows.Select(row => $"{row.Stratum} {row.PerSet[set - 1].ToString(CultureInfo.InvariantCulture)}"));
 
     // v1 hashes the id alone, as it always has; any later version mixes its name in, so it deals a different, equally balanced split.
     private static string Shuffle(string version, string questionId)

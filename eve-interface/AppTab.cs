@@ -41,22 +41,4 @@ public static class AppTabDisplay
     public const string MetadataSubgroup = "Metadata";
     // What a turn leaves behind, the record and the graph built from it, apart from Metadata's reference data.
     public const string OperationalSubgroup = "Operational";
-
-    // The level beneath its group a tab sits in, or null for a tab directly under its group; a level is one side bar entry and its pages are tabs across the canvas.
-    public static string? NavSubgroupOf(AppTab tab) => tab switch
-    {
-        AppTab.ConfigureModels or AppTab.ConfigureChannels or AppTab.EnrichSettings or AppTab.Instructions => ConfigureSubgroup,
-        AppTab.Words or AppTab.Exclusions or AppTab.Locations => MetadataSubgroup,
-        AppTab.Transcripts or AppTab.Chunks or AppTab.Cache => OperationalSubgroup,
-        _ => null
-    };
-
-    // The side bar in the order the work happens: System, holding Log, then Data, and Test, holding the benchmarks; Configure's pages are in no group, opened from the header's cog.
-    public static string? NavGroupOf(AppTab tab) => tab switch
-    {
-        AppTab.History or AppTab.Run or AppTab.Conversation or AppTab.Evaluations or AppTab.LongMemEval or AppTab.Questions or AppTab.QuestionSets => EvaluationsGroup,
-        AppTab.Transcripts or AppTab.Chunks or AppTab.Cache or AppTab.PurgeData or AppTab.Words or AppTab.Exclusions or AppTab.Locations => PrepareGroup,
-        AppTab.Logs => ManageGroup,
-        _ => null
-    };
 }

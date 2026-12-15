@@ -317,7 +317,4 @@ public static class AuthorOpenPaths
 {
     public static bool IsUnder(string path, string root)
         => path == root || path.StartsWith(root + "/", StringComparison.Ordinal);
-
-    public static IReadOnlyList<string> Moved(IEnumerable<string> open, string from, string to)
-        => (open ?? []).Where(path => IsUnder(path, from)).Select(path => to + path[from.Length..]).ToArray();
 }

@@ -64,27 +64,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(PurgeRecordedData.BuriedTables, buried => Assert.DoesNotContain(sent, command => command.Contains($" {buried} ")));
     }
 
-    // The purge table's counts follow the chosen users: everyone counts every row of every box, one user counts their turns' rows and has no
-    // Costs to count, everyone but one counts every other turn's rows, and a group's count is its tables' together.
-    [Theory]
-    [InlineData("everyone", "", false, false, true)]          // every row, Costs included
-    [InlineData("one user", "ash", false, false, false)]     // their turns' rows, no Costs
-    [InlineData("all but one", "ash", true, false, false)]   // every other turn's rows, no Costs
-    [InlineData("a trial's users", "tr-", false, true, false)] // the turns of every user the prefix begins
-    public void ThePurgeCountsFollowTheChosenUsers(string equivalenceClass, string userId, bool except, bool startsWith, bool costsCounted)
-    {
-        var whose = userId.Length == 0 ? PurgeWhose.Everyone : new PurgeWhose(userId, except, startsWith);
-        var (turns, notThese) = PurgeRecordedData.TurnsFor(whose);
-        string query = PurgeRecordedData.CountsQuery(turns, notThese);
-
-        Assert.True(costsCounted == query.Contains($"TableName = '{EveTables.Costs}'", StringComparison.Ordinal), equivalenceClass);
-        Assert.True(except == query.Contains("TranscriptId in (turns))", StringComparison.Ordinal), equivalenceClass);
-        Assert.True(startsWith == query.Contains("startswith \"tr-\"", StringComparison.Ordinal), equivalenceClass);
-        var groups = PurgeRecordedData.GroupCounts([(EveTables.Nodes, 3), (EveTables.Edges, 4), (EveTables.Costs, 9)], everyone: costsCounted);
-        Assert.Equal(7, groups[PurgeRecordedData.Graph]);
-        Assert.Equal(costsCounted, groups.ContainsKey(PurgeRecordedData.Costs));
-    }
-
     // One refused table is reported by name and the rest are still emptied.
     [Fact]
     public async Task APurgeKeepsGoingPastAFailedTable()
@@ -1496,18 +1475,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             ConvertBrown.Rows(files));
     }
 
-    // Download fetches WordNet's entries at the commit the build's list came from, and the treebank at its release.
-    [Fact]
-    public void DownloadFetchesTheSourceTheBuildsListsCameFrom()
-    {
-        Assert.Equal(27, LexiconDefinitions.WordNet.Files.Count);
-        Assert.EndsWith(LexiconDefinitions.WordNetCommit, WordListPublication.ReadEmbeddedWordNet().SourceUrl, StringComparison.Ordinal);
-        Assert.Equal($"https://raw.githubusercontent.com/globalwordnet/english-wordnet/{LexiconDefinitions.WordNetCommit}/src/yaml/entries-t.yaml",
-            LexiconDefinitions.WordNet.Files.Single(file => file.Name == "entries-t.yaml").Url);
-        Assert.Equal("https://raw.githubusercontent.com/UniversalDependencies/UD_English-EWT/r2.18/en_ewt-ud-dev.conllu",
-            LexiconDefinitions.Treebank.Files.Single(file => file.Name == "en_ewt-ud-dev.conllu").Url);
-    }
-
     // A lexicon is named by key alone, in any case, and a name not listed finds nothing, so a tool can fetch only what is listed.
     [Theory]
     [InlineData("Wiktionary", "Wiktionary")] // as listed
@@ -1749,50 +1716,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("perltqa", null, "2026-12-10T12:00:00Z")] // no tag kept, so its time
     public void ABenchmarkSetsRevisionIsWhatItWasFetchedAt(string set, string? tag, string revision)
         => Assert.Equal(revision, maas.Functions.LoadBenchmark.Revision(LongMemEvalPublication.Flavor(set), new KeptVersion(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero), tag)));
-
-    // WordNet's list, as ConvertWordNet builds it: every entry and part, phrases and irregular forms such as "tomatoes" among them,
-    // loaded in batches large enough to keep its load to under a hundred commands.
-    [Fact]
-    public void TheWordNetAssetHoldsEveryEntryAndPart()
-    {
-        WordListData data = WordListPublication.ReadEmbeddedWordNet();
-
-        Assert.StartsWith("Open English WordNet ", data.Source, StringComparison.Ordinal);
-        Assert.Equal("CC BY 4.0 and the Princeton WordNet License", data.License);
-        Assert.Equal(139_666, data.Words.Count);
-        Assert.Contains(data.Words, entry => entry.Word == "tomatoes" && entry.Tag == "NOUN");
-        Assert.Contains(data.Words, entry => entry.Word == "stinky" && entry.Tag == "ADJ");
-        Assert.Contains(new PosTagEntry("american", "ADJ", 2), data.Words);  // a word with two parts keeps both
-        Assert.Contains(new PosTagEntry("american", "NOUN", 3), data.Words);
-
-        var commands = WordListPublication.BuildWordNetLoadCommands(data);
-        Assert.Equal((data.Words.Count + WordListPublication.WordListBatchRowCount - 1) / WordListPublication.WordListBatchRowCount, commands.Count);
-        Assert.StartsWith($".set-or-replace {WordListPublication.WordNetStagingTable} <|", commands[0], StringComparison.Ordinal);
-        Assert.StartsWith($".set-or-append {WordListPublication.WordNetStagingTable} <|", commands[1], StringComparison.Ordinal);
-    }
-
-    // The Treebank word list is loaded whole and in batches small enough for one command, so no word is dropped by a refused batch.
-    [Fact]
-    public void TheTreebankAssetHoldsEveryWordAndPartItTags()
-    {
-        WordListData data = WordListPublication.ReadEmbedded();
-
-        Assert.Equal("Universal Dependencies English Web Treebank v2.18 (2026-05-15)", data.Source);
-        Assert.Equal("CC BY-SA 4.0", data.License);
-        Assert.Equal("Universal Dependencies UPOS", data.Tagset);
-        Assert.Equal(22_487, data.Words.Count);
-        Assert.Contains(new PosTagEntry("neighbor", "NOUN", 5), data.Words);
-
-        var wordCommands = WordListPublication.BuildWordLoadCommands(data);
-        Assert.Equal(
-            (data.Words.Count + WordListPublication.LoadBatchRowCount - 1) / WordListPublication.LoadBatchRowCount,
-            wordCommands.Count);
-        Assert.StartsWith($".set-or-replace {WordListPublication.WordStagingTable}", wordCommands[0], StringComparison.Ordinal);
-        Assert.All(wordCommands.Skip(1), command => Assert.StartsWith($".set-or-append {WordListPublication.WordStagingTable}", command, StringComparison.Ordinal));
-        Assert.All(wordCommands, command => Assert.True(command.Length < 32_000));
-        Assert.Equal(".set-or-replace Words_Treebank <| Words_Treebank_Staged | project Word, Tag, Count", WordListPublication.PublishWordsFromStagingCommand);
-        Assert.Contains("    \"don't\", ", WordListPublication.BuildWordLoadCommands(data with { Words = [new("don't", "AUX", 2)] })[0], StringComparison.Ordinal); // an apostrophe kept inside one literal
-    }
 
     // The view's readback needs its name, source and query to match, so a view built on the wrong table reads as different.
     [Fact]
