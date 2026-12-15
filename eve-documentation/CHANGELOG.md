@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1147 · The tray's e is bold white on a blue circle
+
+The eve icon was a thin white e that faded among the other tray icons. It is now a thicker white e on a blue circle, the web's accent blue, at every size in eve.ico, so the tray icon and the executables' icon pop. The packaged app's own taskbar tiles are unchanged. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged.
+
 ### 2026-12-15 · Build 1.2026.1215.1116 · Check for Updates opens the desktop app, and the service reads main by git
 
 Follows build 1.2026.1215.1031, which answered Check for Updates in a notification. The owner asked for the interface, so the tray's Check for Updates now opens the desktop app, and the service looks for its own update beside it. The desktop is one window: opening it again brings the open one forward. Every opening runs the same visible look as its Check for Updates button, the icon turning and the status bar saying what it found. Its own test run on opening is gone, since GitHub tests. The notifications and their wording go. The owner's "update failed" was most likely GitHub's limit of sixty unsigned API calls an hour: two jobs read main's commit every five minutes, there were two copies running, and every Check for Updates read it again. The service now reads main's commit with git ls-remote, which has no such limit. Tests: ServiceTests loses the 4 notification rows and gains 3 for reading ls-remote.
