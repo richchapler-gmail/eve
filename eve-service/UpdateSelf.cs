@@ -24,10 +24,10 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
         string? mainBuild = await GitHubMain.BuildAsync(repository, main, cancellationToken);
         if (!IsBehind(ReadOr(Path.Combine(installFolder, CommitFile), string.Empty), main))
         {
-            ServiceState.SetBuilds(installed, "nothing newer");
+            ServiceState.SetBuilds(installed, ServiceState.NothingNewer);
             return;
         }
-        ServiceState.SetBuilds(installed, $"Build {mainBuild ?? main[..7]}, installing");
+        ServiceState.SetBuilds(installed, $"Build {mainBuild ?? main[..7]}{ServiceState.Installing}");
 
         string source = Path.Combine(installFolder, "source");
         if (!Directory.Exists(Path.Combine(source, ".git")))
@@ -40,7 +40,7 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
         if (Directory.Exists(staging))
             Directory.Delete(staging, recursive: true);
         foreach (var (project, part) in new[] { ("eve-service", "service"), ("eve-deploy", "deploy") })
-            await RunAsync("dotnet", source, ["publish", Path.Combine(source, project, project + ".csproj"), "-c", "Release", "-o", Path.Combine(staging, part)], cancellationToken);
+            await RunAsync("dotnet", source, ["publish", Path.Combine(source, project, project + ".csproj"), "-c", "Release", "-o", Path.Combine(staging, part), "--disable-build-servers"], cancellationToken);
         string settings = Path.Combine(installFolder, "service", "appsettings.json");
         if (File.Exists(settings))
             File.Copy(settings, Path.Combine(staging, "service", "appsettings.json"), overwrite: true);
