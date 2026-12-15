@@ -151,20 +151,15 @@ public sealed partial class MainWindow
 
         _startedWorkThatWaitsForSignIn = true;
 
-        // A newer build is offered on the bar and installs only when pressed (MainWindow.Update.cs); a build with none newer tests and deploys what
-        // changed, so a deploy never starts in a copy about to be replaced, and what is still left is offered: eve-documentation/DECISIONS.md#decision-test-runs-the-suite-test-ps1-runs
+        // Opening looks for a newer build as Check for Updates does, shown as it runs; GitHub tests and deploys, so nothing else starts here.
         _ = DispatcherQueue.TryEnqueue(async () =>
         {
             try
             {
                 StartLookingForUpdates();
-                if (await ShowPendingWorkAsync(look: true, updateOnly: true) != PendingKind.Update)
-                {
-                    await TestIfChangedAsync();
-                    await ShowPendingWorkAsync(look: false);
-                }
+                await CheckForUpdatesAsync();
             }
-            catch (Exception ex) { _log.Error("Test: the tests could not start on their own: " + ex.Message, LogTypes.Test); }
+            catch (Exception ex) { _log.Error("Update: the look for a newer build could not start: " + ex.Message, LogTypes.Update); }
         });
     }
 
