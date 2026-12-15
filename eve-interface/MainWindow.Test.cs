@@ -36,10 +36,6 @@ public sealed partial class MainWindow
             await RunTestsAsync();
     }
 
-    private void CancelTestsButton_Click(object sender, RoutedEventArgs e) => _testRunCancellation?.Cancel();
-
-    private async void RunTestsButton_Click(object sender, RoutedEventArgs e) => await RunTestsAsync();
-
     // A run after Update and a start-up run report alike: the footer while it runs, Logs for what it found; true only for a run that passed.
     private async Task<bool> RunTestsAsync()
     {
@@ -48,7 +44,6 @@ public sealed partial class MainWindow
         bool passed = false;
 
         _testRunCancellation = new CancellationTokenSource();
-        CancelTestsButton.IsEnabled = true;
         int running = BeginFooterActivity("Starting the tests…");
         _testCasesArriving.Clear();
         _testCasesFinished = 0;
@@ -130,7 +125,6 @@ public sealed partial class MainWindow
             SetFooterProgress(null);
             _testRunCancellation.Dispose();
             _testRunCancellation = null;
-            CancelTestsButton.IsEnabled = false;
         }
         return passed;
     }

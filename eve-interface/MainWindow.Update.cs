@@ -74,8 +74,9 @@ public sealed partial class MainWindow
         if (work != _pendingWork && work.Kind != PendingKind.None)
             _log.Info($"Update: {work.Title.ToLowerInvariant()} {work.Message}" + (work.Kind == PendingKind.Update ? $", from {_lastOffer?.Branch}; build {runningText} is running." : "."), maas.Data.LogTypes.Update);
         _pendingWork = work;
-        InstalledBuildText.Text = "Installed: Build " + runningText;
-        AvailableBuildText.Text = work.Kind == PendingKind.Update && _lastOffer?.Build is { Length: > 0 } offered ? $"Available: Build {offered}, from {_lastOffer.Branch}" : "Available: nothing newer";
+        InstalledBuildText.Text = runningText;
+        string? offered = work.Kind == PendingKind.Update && _lastOffer?.Build is { Length: > 0 } build ? build : null;
+        AvailableBuildText.Text = offered is null ? runningText : $"{offered}, from {_lastOffer!.Branch}";
         if (Volatile.Read(ref _updating) != 0)
         {
             ShowUpdatingBar(_lastOffer?.Build);
@@ -89,7 +90,8 @@ public sealed partial class MainWindow
         PendingWorkMessage.Text = said;
         ToolTipService.SetToolTip(PendingWorkMessage, work.Kind == PendingKind.Update && _offerTitles.Count > 0 ? string.Join("\n", _offerTitles) : work.Message);
         string action = work.Kind == PendingKind.Update && _updatePutOff == work.Message ? PendingWork.UpdateNow : work.Action;
-        PendingWorkButton.Content = action;
+        // The button says which build it installs, so the Available line and the press agree.
+        PendingWorkButton.Content = offered is not null && action != PendingWork.UpdateLater ? $"{action} to {offered}" : action;
         AutomationProperties.SetName(PendingWorkButton, action);
         PendingWorkNowButton.Visibility = action == PendingWork.UpdateLater ? Visibility.Visible : Visibility.Collapsed;
         PendingWorkBar.Visibility = work.Kind != PendingKind.None ? Visibility.Visible : Visibility.Collapsed;
@@ -270,20 +272,8 @@ public sealed partial class MainWindow
         catch (Exception ex) { _log.Error("Update: the tests after it could not start: " + ex.Message, maas.Data.LogTypes.Update); }
     }
 
-    // What Update follows is the person's choice, kept for this Windows user, so neither eve nor a round decides between a branch and main.
-    private const string UpdateTrackSetting = "UpdateTrack";
-
-    private static UpdateTrack ChosenUpdateTrack()
-        => Enum.TryParse(LocalSetting.Read(UpdateTrackSetting), out UpdateTrack track) ? track : UpdateTrack.Latest;
-
-    private void UpdateTrackComboBox_Loaded(object sender, RoutedEventArgs e)
-        => UpdateTrackComboBox.SelectedIndex = ChosenUpdateTrack() == UpdateTrack.Main ? 1 : 0;
-
-    private void UpdateTrackComboBox_SelectionChanged(object sender, Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs e)
-    {
-        if (UpdateTrackComboBox.SelectedItem is Microsoft.UI.Xaml.Controls.ComboBoxItem { Tag: string tag } && Enum.TryParse(tag, out UpdateTrack track) && track != ChosenUpdateTrack())
-            LocalSetting.Write(UpdateTrackSetting, track.ToString());
-    }
+    // Update follows the newest push, the open branch's included, since a branch is tried on this machine before it merges.
+    private static UpdateTrack ChosenUpdateTrack() => UpdateTrack.Latest;
 
     // False when a newer build was found, which installs and closes this copy, or another update is running, so nothing should start in it after.
     private async Task<bool> UpdateFromRepositoryAsync(bool sayWhenCurrent)

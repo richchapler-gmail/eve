@@ -115,7 +115,7 @@ public static class WebInterface
   nav a.top { font-size: 13px; font-weight: 600; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; padding: 4px 0; margin: 4px 0; border-radius: 0; }
   nav a.top:hover { background: transparent; color: var(--ink); }
   nav a.top.current { background: transparent; color: var(--ink); font-weight: 600; }
-  nav a { display: block; color: var(--ink); text-decoration: none; padding: 5px 10px; border-radius: 6px; font-size: 12px; }
+  nav a { display: block; color: var(--ink); text-decoration: none; padding: 5px 10px; border-radius: 6px; font-size: 11px; }
   nav a:hover { background: var(--raised); }
   nav a.current { background: #23446e; }
   /* A page fills the window below the header and never scrolls past it; a part that can grow, a table, scrolls inside its own panel. */
@@ -180,7 +180,7 @@ public static class WebInterface
   /* A filter sits at the page bar's right, after its buttons and status, as on the desktop. */
   .toolbar select.filter { margin-left: 6px; }
   .page-part { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-  .page-part[hidden] { display: none; }
+  .page-part[hidden], #page-logs [hidden] { display: none; }
   /* Operational's tabs as the desktop drew them: the transcript's turn in its blue box, the drawn graph on its dark ground, and each table's
      footer with its pager at the right. */
   .toolbar .at-right { margin-left: auto; width: 320px; }
@@ -329,6 +329,10 @@ public static class WebInterface
   .log-detail-head span { flex: 1; font-size: 14px; font-weight: 600; color: #111827; user-select: text; white-space: pre-wrap; }
   .log-detail-facts { font-size: 12px; color: #6b7280; user-select: text; }
   .log-detail-text { font-size: 12px; font-family: Consolas, monospace; color: #111827; white-space: pre-wrap; user-select: text; }
+  /* Logs' views press like a cassette recorder's keys: one down at a time, pressing another lets it up. */
+  .toolbar .cassette { display: inline-flex; } .toolbar .cassette button { border-radius: 0; margin: 0; } .toolbar .cassette button + button { border-left: 0; }
+  .toolbar .cassette button:first-child { border-radius: 4px 0 0 4px; } .toolbar .cassette button:last-child { border-radius: 0 4px 4px 0; }
+  .toolbar .cassette button.down { background: #2f6fb3; color: #fff; border-color: #2f6fb3; }
   .deploy-runs { font-size: 12px; display: flex; flex-direction: column; gap: 2px; } .deploy-runs .dim { color: var(--panel-quiet); }
   .data-table .level-ERROR { color: #b42318; font-weight: 600; } .data-table .level-WARN { color: #8a5a00; }
   /* Benchmarks as the desktop drew them: a blue box per benchmark of darker set cards, each with its badge off its corner; Questions' blue cards in
@@ -420,7 +424,7 @@ public static class WebInterface
   nav .group { position: relative; } nav .group > .grip { position: absolute; left: -12px; top: 3px; font-size: 9px; color: #a9bdd3; opacity: .6; cursor: move; user-select: none; } nav .group:hover > .grip { opacity: 1; color: #fff; } nav .group.dragging { opacity: .5; }
   .nav-item.in-group > .grip { left: 2px; top: 6px; opacity: .45; } .nav-item.in-group > a { padding-left: 12px; }
   .nav-child { position: relative; } .nav-child .grip { left: 2px; top: 4px; opacity: .45; } .nav-child:hover .grip { opacity: 1; color: #fff; } .nav-child.dragging { opacity: .5; }
-  nav a.child { padding: 3px 10px 3px 12px; font-size: 12px; }
+  nav a.child { padding: 3px 10px 3px 12px; font-size: 11px; }
   /* A group or a page with tabs is a box, as the desktop draws them: its name pressed expands or collapses it, its chevron at the right says which,
      its grip at the left moves it; collapsed until opened, and only one open at a time, so the side bar stays one short list. */
   nav .nav-box { position: relative; border: 1px solid rgba(255, 255, 255, .22); border-radius: 6px; margin: 6px 0; padding: 2px 6px 4px; }
@@ -658,21 +662,18 @@ public static class WebInterface
     </section>
     <section id="page-logs" class="page" hidden>
       <div class="toolbar">
+        <span class="cassette" id="logsViews"><button data-view="all" class="down">All</button><button data-view="deploy">Deploy</button><button data-view="test">Tests</button><button data-view="update">Updates</button><button data-view="errors">Errors</button></span>
         <button id="logsCopy" class="quiet"><span class="mdl">&#xE8C8;</span> Copy</button>
         <button id="logsCopyErrors" class="quiet" title="Copy every error in the range, with the Type and search on screen"><span class="mdl">&#xE8C8;</span> Copy Errors</button>
         <button id="logsRefresh" class="quiet"><span class="mdl">&#xE72C;</span> Refresh</button>
       </div>
-      <div class="panel fill" id="logsTable"></div>
-      <div class="table-footer"><span class="status" id="logsStatus"></span><label class="switch"><input type="checkbox" id="logsAuto" checked>Auto Refresh</label><button id="logsNewer" class="quiet">‹ Newer</button><button id="logsOlder" class="quiet">Older ›</button></div>
-      <div class="log-detail"><div class="log-detail-head"><span id="logDetailHeading">Press a row to read it whole here.</span><button class="std small" id="logDetailCopy" disabled title="Copy everything shown here"><span class="mdl">&#xE8C8;</span></button><button class="std small" id="logDetailClose" disabled title="Clear the detail"><span class="mdl">&#xE711;</span></button></div>
+      <div class="deploy-runs" id="deployRuns" data-view-only="deploy" hidden></div>
+      <div class="panel fill" id="deployTable" data-view-only="deploy" hidden></div>
+      <div class="table-footer" data-view-only="deploy" hidden><span class="status" id="deployStatus"></span></div>
+      <div class="panel fill" id="logsTable" data-view-not="deploy"></div>
+      <div class="table-footer" data-view-not="deploy"><span class="status" id="logsStatus"></span><label class="switch"><input type="checkbox" id="logsAuto" checked>Auto Refresh</label><button id="logsNewer" class="quiet">‹ Newer</button><button id="logsOlder" class="quiet">Older ›</button></div>
+      <div class="log-detail" data-view-not="deploy"><div class="log-detail-head"><span id="logDetailHeading">Press a row to read it whole here.</span><button class="std small" id="logDetailCopy" disabled title="Copy everything shown here"><span class="mdl">&#xE8C8;</span></button><button class="std small" id="logDetailClose" disabled title="Clear the detail"><span class="mdl">&#xE711;</span></button></div>
         <div class="log-detail-facts" id="logDetailFacts"></div><div class="log-detail-text" id="logDetailText"></div></div>
-      <div class="updated" data-updated></div>
-    </section>
-    <section id="page-deploy" class="page" hidden>
-      <div class="toolbar"><button id="deployRefresh" class="quiet"><span class="mdl">&#xE72C;</span> Refresh</button></div>
-      <div class="deploy-runs" id="deployRuns"></div>
-      <div class="panel fill" id="deployTable"></div>
-      <div class="table-footer"><span class="status" id="deployStatus"></span></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-cost" class="page" hidden>
@@ -1176,8 +1177,7 @@ const PAGES = [
     children: [["todo", "To Do"], ["pending", "Pending"], ["done", "Done"]] },
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Cost", id: "cost", load: loadCost },
-  { group: "Manage", name: "Logs", id: "logs", load: loadLogs },
-  { group: "Manage", name: "Deploy", id: "deploy", load: loadDeploy },
+  { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Evaluate", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks },
   { group: "Evaluate", name: "Metadata", id: "metadata", load: loadMetadata }
@@ -2194,8 +2194,23 @@ async function loadLogs(quiet) {
   } catch (error) { $("logsStatus").textContent = "get_logs failed: " + error.message; }
   // The newest page reads itself again every 20 seconds while Logs is open, since the table writes on its own clock.
   clearTimeout(logsTimer);
-  logsTimer = setTimeout(() => { if ($("logsAuto").checked && !logsCursors.length && !$("page-logs").hidden) loadLogs(true); }, 20000);
+  logsTimer = setTimeout(() => { if ($("logsAuto").checked && !logsCursors.length && !$("page-logs").hidden && logsView !== "deploy") loadLogs(true); }, 20000);
 }
+
+// Each view is Logs narrowed to what the owner looks at, Deploy the steps' latest outcomes; a heading's filter still narrows further.
+let logsView = "all";
+function setLogsView(view) {
+  logsView = view;
+  document.querySelectorAll("#logsViews button").forEach(button => button.classList.toggle("down", button.dataset.view === view));
+  document.querySelectorAll("#page-logs [data-view-only]").forEach(element => element.hidden = element.dataset.viewOnly !== view);
+  document.querySelectorAll("#page-logs [data-view-not]").forEach(element => element.hidden = element.dataset.viewNot === view);
+  if (view === "deploy") { loadDeploy(); return; }
+  logsTypes = ["test", "update"].includes(view) ? [view] : [];
+  logsLevels = view === "errors" ? ["ERROR"] : [];
+  logsCursors = [];
+  loadLogs();
+}
+const refreshLogs = () => logsView === "deploy" ? loadDeploy() : loadLogs();
 
 // Deploy as it stands, read from Logs alone, so whoever ran it, GitHub, eve-service or the desktop, it is watched in one place: the newest run of each
 // deployer today, then each step's latest outcome today, failures first.
@@ -2227,7 +2242,7 @@ async function loadDeploy(quiet) {
   } catch (error) { $("deployStatus").textContent = "get_logs failed: " + error.message; }
   // A deploy writes as it goes, so the page reads itself again every 30 seconds while it is open.
   clearTimeout(deployTimer);
-  deployTimer = setTimeout(() => { if (!$("page-deploy").hidden) loadDeploy(true); }, 30000);
+  deployTimer = setTimeout(() => { if (!$("page-logs").hidden && logsView === "deploy") loadDeploy(true); }, 30000);
 }
 
 async function copyLogs(errorsOnly) {
@@ -2784,8 +2799,8 @@ $("person").onclick = () => { if (token()) $("personMenu").hidden = !$("personMe
 $("signOut").onclick = signOut;
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
-$("logsRefresh").onclick = () => loadLogs();
-$("deployRefresh").onclick = () => loadDeploy();
+$("logsRefresh").onclick = refreshLogs;
+document.querySelectorAll("#logsViews button").forEach(button => button.onclick = () => setLogsView(button.dataset.view));
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 $("logsCopy").onclick = () => copyLogs(false);
 $("logsCopyErrors").onclick = () => copyLogs(true);
