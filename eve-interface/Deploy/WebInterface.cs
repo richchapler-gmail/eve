@@ -2235,30 +2235,32 @@ async function copyLogs(errorsOnly) {
 // The dashboard: widgets chosen from every page, each placed where the owner last left it; Add Widget lists those not on it yet, and a widget's ✕
 // takes it off. Which are on it, and where, are kept in this browser.
 const DASHBOARD_WIDGETS = [
-  { id: "dashboardCost", title: "Cost, Last 5 Days, As Billed", about: "Each day's spend by vendor, from Cost", body: "chart", position: { w: 8, h: 6 },
+  { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by vendor, as billed, from Cost", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawChart($("dashboardCost"), (await callTool("get_cost", { days: 5 })).days) },
   { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawWhatsNew() },
-  { id: "dashboardQueue", title: "Queue", about: "The open items, Eve's and the owner's, most important first", body: "fill scroll", position: { w: 6, h: 4 },
+  { id: "dashboardQueue", title: "Queue", about: "The open items of whom you are acting as, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
       const answer = await callTool("get_queue_items", {});
       queueYou = answer.you || queueYou;
-      const items = (answer.items || []).filter(item => item.status === "Open" || item.status === "Waiting").slice(0, 40);
-      $("dashboardQueue").innerHTML = `<div class="pill-area">${items.map(item => `<span class="pill${item.status === "Waiting" ? " pending" : ""}" title="${escapeText(item.description || "")}">${escapeText(item.title)} `
-        + `<span class="badge">${escapeText(item.subject || "No Subject")}</span><span class="badge">${escapeText(queueOwnerName(item.owner))}</span></span>`).join("") || "Nothing open."}</div>`;
-      $("dashboardQueue").querySelectorAll(".pill").forEach(pill => pill.onclick = () => { location.hash = "#queue"; });
+      queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
+      const items = queueAll.filter(item => actingEve() ? item.owner === "Eve" : item.owner !== "Eve");
+      const openOnPage = id => { queueOpenAfterLoad = id; location.hash = "#queue/todo"; };
+      drawQueueTree($("dashboardQueue"), items, { open: openOnPage, add: () => { location.hash = "#queue/todo"; }, drag: false });
     } },
-  { id: "dashboardErrors", title: "Errors, Last Hour", about: "Every error Logs holds from the last hour", body: "fill scroll", position: { w: 6, h: 4 },
+  { id: "dashboardErrors", title: "Errors", about: "Every error Logs holds over the range chosen", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
-      const rows = (await callTool("get_logs", { range: "Last Hour", levels: "ERROR", offsetMinutes: -new Date().getTimezoneOffset() })).rows || [];
-      $("dashboardErrors").innerHTML = rows.length ? rows.map(row => `<div class="widget-line"><span class="dim">${escapeText(logWhen(row))}</span> ${escapeText(row.type)} · ${escapeText(logMessage(row))}</div>`).join("") : `<div class="note">No errors in the last hour.</div>`;
+      const status = $("dashboardErrorsStatus");
+      let range = "Last 24 Hours";
+      try { range = localStorage.getItem("maas.dashboard.errorsRange") || range; } catch (error) { /* the default */ }
+      if (status && !status.querySelector("select")) {
+        status.innerHTML = `<label class="dropdown"><span>Range</span><select>${["Last Hour", "Last 24 Hours", "Today", "Last 7 Days", "Last 30 Days"].map(choice => `<option${choice === range ? " selected" : ""}>${choice}</option>`).join("")}</select></label>`;
+        status.querySelector("select").onchange = event => { try { localStorage.setItem("maas.dashboard.errorsRange", event.target.value); } catch (error) { /* kept for this visit */ } DASHBOARD_WIDGETS.find(widget => widget.id === "dashboardErrors").draw(); };
+      }
+      const rows = (await callTool("get_logs", { range: range, levels: "ERROR", offsetMinutes: -new Date().getTimezoneOffset() })).rows || [];
+      $("dashboardErrors").innerHTML = rows.length ? rows.map(row => `<div class="widget-line"><span class="dim">${escapeText(logWhen(row))}</span> ${escapeText(row.type)} · ${escapeText(logMessage(row))}</div>`).join("") : `<div class="note">No errors in the ${escapeText(range.toLowerCase())}.</div>`;
     } },
   { id: "dashboardTurn", title: "Latest Turn", about: "The newest turn recorded for you, whole, as Memory's Transcripts draws it", body: "fill scroll", position: { w: 12, h: 6 },
     draw: async () => drawTurn((await callTool("get_transcript_turn", { page: 0 })).turn, $("dashboardTurn")) },
-  { id: "dashboardChunks", title: "Chunks", about: "How many chunks each tier holds, from Chunks", body: "pill-area", position: { w: 4, h: 2 },
-    draw: async () => {
-      const tiers = (await callTool("get_chunks", { page: 0 })).tiers || {};
-      $("dashboardChunks").innerHTML = ["Bronze", "Silver", "Gold"].map(tier => `<span class="tier-pill tier-${tier}">${tier} ${Number(tiers[tier] || 0).toLocaleString()}</span>`).join(" ");
-    } },
   { id: "dashboardBenchmarks", title: "Benchmarks", about: "Each set and where it stands, from Benchmarks", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
       const sets = (await callTool("list_benchmarks", {})).benchmarks || [];
@@ -2313,6 +2315,8 @@ const queueMe = () => (tokenClaims().email || tokenClaims().name || "Me").split(
 const queueOwnerName = owner => owner === "Eve" ? "Eve" : owner === queueYou || owner === "Owner" ? queueMe() : owner;
 const queueWho = savedBy => !savedBy || savedBy.toLowerCase() === "eve" ? "Eve" : savedBy === queueYou ? queueMe() : savedBy;
 let queueState = "todo";
+// An item pressed in the Dashboard's Queue widget, opened once the Queue page has read the queue.
+let queueOpenAfterLoad = null;
 
 // A subject reads as resources are named, lowercase and hyphenated, so an older "Web Interface" and a newer "web-interface" are one box.
 const NO_SUBJECT = "no-subject";
@@ -2355,9 +2359,10 @@ function queueParent(item, byId) {
   return own && byId.has(own.itemId) ? own.itemId : "subject:" + subject;
 }
 
-function queueNodes() {
-  const byId = new Map(queueItems.map(item => [item.itemId, item]));
-  const nodes = queueItems.map(item => ({ id: item.itemId, item: item, parent: queueParent(item, byId) }));
+function queueNodes(items) {
+  items = items || queueItems;
+  const byId = new Map(items.map(item => [item.itemId, item]));
+  const nodes = items.map(item => ({ id: item.itemId, item: item, parent: queueParent(item, byId) }));
   [...new Set(nodes.map(node => node.parent).filter(parent => parent.startsWith("subject:")))].forEach(id =>
     nodes.push({ id: id, item: null, subject: id.slice(8), parent: "" }));
   return nodes;
@@ -2369,8 +2374,12 @@ function queueSorted(nodes) {
   return nodes.sort((a, b) => order(rank(a), rank(b)) || (a.subject || "").localeCompare(b.subject || ""));
 }
 
-function drawQueue() {
-  const nodes = queueNodes();
+function drawQueue() { drawQueueTree($("queueRows"), queueItems, { open: id => openQueueDetail(id), add: subject => addQueueItem({ title: queuePretty(subject), subject: subject }), drag: true }); }
+
+// The one drawing of the queue's tree, on the Queue page and in the Dashboard's Queue widget alike; the page drags and opens in its pane,
+// the widget opens the page.
+function drawQueueTree(container, items, options) {
+  const nodes = queueNodes(items);
   const all = new Set(queueAll.map(item => item.itemId));
   const collapsed = new Set(queueStored("maas.queue.collapsed", []));
   const badge = (text, kind, title) => `<span class="badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
@@ -2385,7 +2394,7 @@ function drawQueue() {
     const children = queueSorted(nodes.filter(child => child.parent === node.id));
     const title = node.item ? node.item.title : queuePretty(node.subject);
     const chosen = node.item && node.item.itemId === queueOpen ? " chosen" : "";
-    const grip = `<span class="grip" draggable="true" title="Drag to move">⋮⋮</span>`;
+    const grip = options.drag ? `<span class="grip" draggable="true" title="Drag to move">⋮⋮</span>` : "";
     if (!children.length)
       return `<div class="queue-node" data-node="${escapeText(node.id)}">${grip}<span class="pill${chosen}" data-open="${escapeText(node.id)}" title="${escapeText(node.item ? node.item.description || "" : "Press to make this an item")}">${escapeText(title)} ${node.item ? badgesOf(node.item) : ""}</span></div>`;
     const open = !collapsed.has(node.id) && !(node.subject && collapsed.has(node.subject));
@@ -2393,24 +2402,25 @@ function drawQueue() {
       + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${badgesOf(node.item)}</span>` : ""}<span class="chevron" data-toggle="${escapeText(node.id)}" title="${open ? "Collapse" : "Expand"}">${open ? "&#xE70E;" : "&#xE70D;"}</span></div>`
       + (open ? `<div class="subject-body">${children.map(draw).join("")}</div>` : "") + `</div>`;
   };
-  $("queueRows").innerHTML = queueSorted(nodes.filter(node => !node.parent)).map(draw).join("") || "Nothing open.";
-  $("queueRows").querySelectorAll("[data-toggle]").forEach(chevron => chevron.onclick = event => {
+  container.innerHTML = queueSorted(nodes.filter(node => !node.parent)).map(draw).join("") || "Nothing open.";
+  container.querySelectorAll("[data-toggle]").forEach(chevron => chevron.onclick = event => {
     event.stopPropagation();
     const now = new Set(queueStored("maas.queue.collapsed", []));
     const id = chevron.dataset.toggle, subject = id.startsWith("subject:") ? id.slice(8) : "";
     if (now.has(id) || now.has(subject)) { now.delete(id); now.delete(subject); } else now.add(id);
     queueStore("maas.queue.collapsed", [...now]);
-    drawQueue();
+    drawQueueTree(container, items, options);
   });
-  $("queueRows").querySelectorAll("[data-open]").forEach(row => row.onclick = () => {
+  container.querySelectorAll("[data-open]").forEach(row => row.onclick = () => {
     const id = row.dataset.open;
-    if (id.startsWith("subject:")) addQueueItem({ title: queuePretty(id.slice(8)), subject: id.slice(8) }); else openQueueDetail(id);
+    if (id.startsWith("subject:")) options.add(id.slice(8)); else options.open(id);
   });
-  $("queueRows").querySelectorAll(".queue-node").forEach(element => {
+  if (!options.drag) return;
+  container.querySelectorAll(".queue-node").forEach(element => {
     const row = element.querySelector(":scope > .subject-head, :scope > .pill");
     const grip = element.querySelector(":scope > .grip, :scope > .subject-head > .grip");
     grip.ondragstart = event => { event.stopPropagation(); event.dataTransfer.setData("text/plain", element.dataset.node); element.classList.add("dragging"); };
-    grip.ondragend = () => { element.classList.remove("dragging"); $("queueRows").querySelectorAll(".drop-before, .drop-after, .drop-into").forEach(each => each.classList.remove("drop-before", "drop-after", "drop-into")); };
+    grip.ondragend = () => { element.classList.remove("dragging"); container.querySelectorAll(".drop-before, .drop-after, .drop-into").forEach(each => each.classList.remove("drop-before", "drop-after", "drop-into")); };
     const zone = event => { const box = row.getBoundingClientRect(); const at = (event.clientY - box.top) / box.height; return at < .3 ? "before" : at > .7 ? "after" : "into"; };
     row.ondragover = event => { event.preventDefault(); event.stopPropagation(); row.classList.remove("drop-before", "drop-after", "drop-into"); row.classList.add("drop-" + zone(event)); };
     row.ondragleave = () => row.classList.remove("drop-before", "drop-after", "drop-into");
@@ -2551,6 +2561,7 @@ async function loadQueue() {
     drawQueueFilter();
     showQueueFiltered();
     if (queueOpen && !queueAll.concat(queueDone).some(item => item.itemId === queueOpen)) queueOpen = null;
+    if (queueOpenAfterLoad) { const id = queueOpenAfterLoad; queueOpenAfterLoad = null; openQueueDetail(id); }
     if (!queueOpen && !$("queueNew")) showQueueEmpty();
     $("queueStatus").textContent = ""; markUpdated($("queueStatus"));
   } catch (error) {

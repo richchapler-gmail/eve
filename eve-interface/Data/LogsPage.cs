@@ -14,11 +14,14 @@ public static class LogsPage
     public const int PageSize = 200;
 
     // How far back the page reads: the desktop's ranges less This Session, which has no meaning in a browser.
-    public static readonly IReadOnlyList<string> Ranges = ["Last Hour", "Today", "Everything"];
+    public static readonly IReadOnlyList<string> Ranges = ["Last Hour", "Last 24 Hours", "Today", "Last 7 Days", "Last 30 Days", "Everything"];
 
     public static DateTimeOffset? Since(string? range, DateTimeOffset now, TimeSpan offset) => range switch
     {
+        "Last 24 Hours" => now.AddHours(-24),
         "Today" => new DateTimeOffset(now.ToOffset(offset).Date, offset),
+        "Last 7 Days" => now.AddDays(-7),
+        "Last 30 Days" => now.AddDays(-30),
         "Everything" => null,
         _ => now.AddHours(-1)
     };
