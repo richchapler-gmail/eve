@@ -18,7 +18,7 @@ public sealed class RunJobs(IEnumerable<IServiceJob> jobs, ILogger<RunJobs> logg
         while (!stoppingToken.IsCancellationRequested)
         {
             var results = await RunPass.RunAsync(jobs, stoppingToken);
-            ServiceState.Record(results, DateTimeOffset.Now);
+            ServiceState.Record(results);
             foreach (var result in results)
             {
                 if (result.Succeeded)
