@@ -91,8 +91,6 @@ public static class WebInterface
   header { height: var(--header); box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line); }
   header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 19px; line-height: 1; }
   header .name { display: flex; align-items: center; gap: 6px; }
-  header .name-box { font-family: "Segoe Script", "Segoe UI", cursive; font-size: 16px; width: 180px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 1px 6px; }
-  header .pencil { font-size: 13px; opacity: .7; }
   /* One tight line, as Azure's portal: the name at the left, the build under it; at the right who is signed in over whose memory the turn uses,
      the name pressed for Sign Out. */
   main { height: calc(100% - var(--header)); box-sizing: border-box; padding: 14px 16px; }
@@ -404,7 +402,10 @@ public static class WebInterface
   .comment.approved { border-color: rgba(27, 127, 75, .55); background: rgba(27, 127, 75, .05); }
   .comment-head .when { color: var(--panel-quiet); } .comment-text { white-space: pre-wrap; user-select: text; margin-top: 2px; }
   .queue-list .badge.due { background: #e6f0fa; color: #1f4f80; } .queue-list .badge.late { background: #fbe3e3; color: #9b1c1c; }
-  .queue-list .pill.over-into { box-shadow: inset -6px 0 0 #2f6fb4; } .queue-list .subject-head.over { outline: 2px solid #2f6fb4; }
+  .queue-node { position: relative; display: flex; align-items: center; gap: 4px; } .subject-box.queue-node { display: block; }
+  .queue-node .grip { font-size: 9px; color: var(--panel-quiet); opacity: 0; cursor: move; user-select: none; } .queue-node:hover > .grip, .subject-head:hover > .grip { opacity: .8; }
+  .queue-node.dragging { opacity: .5; } .head-badges { display: inline-flex; gap: 4px; font-weight: 400; }
+  .drop-before { box-shadow: inset 0 3px 0 #2f6fb4; } .drop-after { box-shadow: inset 0 -3px 0 #2f6fb4; } .drop-into { outline: 2px solid #2f6fb4; }
   .comment-box { font: inherit; font-size: 12px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 4px 6px; }
   .std.approve { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
   /* The side bar is always arrangeable: each item's faint grip drags it, a page's children sit indented under it and move with it. */
@@ -509,7 +510,7 @@ public static class WebInterface
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
-<header><div class="left"><div class="brand"><div class="name"><h1 id="assistantName">eve</h1><input id="assistantNameBox" class="name-box" maxlength="24" hidden title="The name your assistant answers to in every chat; Enter saves, blank is eve again"><button class="link pencil" id="assistantRename" title="Rename your assistant" hidden>✎</button></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
+<header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="actingMenu" class="popover menu" hidden><button class="link" id="actingMe"></button><br><button class="link" id="actingEve">Eve</button></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
@@ -1156,7 +1157,7 @@ async function copyCost() {
 }
 
 // The side bar's groups, in the order the work happens, as the desktop's are; a group shows only once one of its pages is on the web.
-const GROUPS = ["Prepare", "Test", "Manage"];
+const GROUPS = ["Evaluate", "Manage"];
 // Eve's mark, the robotic hand with a pen in white, kept in the page so it needs no request of its own.
 const EVE_MARK_WHITE = "data:image/png;base64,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";
 const PAGES = [
@@ -1169,9 +1170,9 @@ const PAGES = [
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Logs", id: "logs", load: loadLogs },
   { group: "Manage", name: "Deploy", id: "deploy", load: loadDeploy },
-  { group: "Prepare", name: "Metadata", id: "metadata", load: loadMetadata },
-  { group: "Test", name: "Evaluations", id: "evaluations", load: loadEvaluations },
-  { group: "Test", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks }
+  { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
+  { group: "Evaluate", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks },
+  { group: "Evaluate", name: "Metadata", id: "metadata", load: loadMetadata }
 ];
 
 // The page eve opens on, its first panel Cost's last five days, more panels joining it as pages land.
@@ -1773,7 +1774,8 @@ async function openEvaluation(row) {
   chooseRow(row);
   $("evaluationsDetail").innerHTML = `<div class="note">Reading ${escapeText(row.dataset.id)}</div>`;
   try {
-    evaluationChosenJson = await callToolText("list_evaluations", { id: row.dataset.id });
+    const written = await callToolText("list_evaluations", { id: row.dataset.id });
+    evaluationChosenJson = typeof written === "string" ? written : JSON.stringify(written, null, 2);
     drawEvaluationEditor(evaluationChosenJson, "Change it and Save to keep a new version of this evaluation.");
   } catch (error) { $("evaluationsDetail").innerHTML = `<div class="note">list_evaluations failed: ${escapeText(error.message)}</div>`; }
 }
@@ -2323,14 +2325,6 @@ const queuePretty = subject => subject.split("-").map(word => word ? word[0].toU
 const queueStored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch (error) { return fallback; } };
 const queueStore = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) { /* kept for this visit */ } };
 
-// Where an item is drawn: under the first open item it waits on, else under its parent, else at the top of its subject.
-function queueParentOf(item, ids) {
-  const blocker = (item.waitsOn || []).find(id => ids.has(id));
-  if (blocker) return blocker;
-  return item.parentId && ids.has(item.parentId) ? item.parentId : "";
-}
-
-// One subject's items in reading order: each with no parent among them, by position, then its children beneath it, to any depth.
 // The order within each parent, as Sort is set: by priority as the queue stands, by the day due with undated items last, or newest change first.
 const queueOrder = () => {
   const sort = $("queueSort").value;
@@ -2339,15 +2333,6 @@ const queueOrder = () => {
   return (a, b) => a.priority - b.priority;
 };
 
-function queueTree(items) {
-  const ids = new Set(items.map(item => item.itemId));
-  const ordered = [];
-  const walk = (parentId, depth) => items.filter(item => queueParentOf(item, ids) === parentId).sort(queueOrder())
-    .forEach(item => { ordered.push({ item: item, depth: depth }); walk(item.itemId, depth + 1); });
-  walk("", 0);
-  return ordered;
-}
-
 function drawQueueFilter() {
   const subjects = [...new Set(queueAll.map(queueSubjectOf))].sort((a, b) => a === NO_SUBJECT ? 1 : b === NO_SUBJECT ? -1 : a.localeCompare(b));
   const chosen = $("queueSubjectFilter").value;
@@ -2355,60 +2340,115 @@ function drawQueueFilter() {
   $("queueSubjectFilter").value = subjects.includes(chosen) ? chosen : "";
 }
 
+// The Queue as one tree of items: an item hangs under its parent, else under the first open item it waits on, else under its subject's item;
+// a subject with no item yet is drawn as one, made the first time it is pressed or dropped on. An item with children is a box that expands
+// and collapses from its chevron; every row has the waffle as its handle, dropped on the top of a row to go before it, the bottom to go after,
+// the middle to go under it.
+function queueParent(item, byId) {
+  if (item.parentId && byId.has(item.parentId)) return item.parentId;
+  const blocker = (item.waitsOn || []).find(id => byId.has(id));
+  if (blocker) return blocker;
+  const subject = queueSubjectOf(item);
+  if (subject === NO_SUBJECT) return "";
+  const own = queueSubjectItem(subject);
+  if (own === item) return "";
+  return own && byId.has(own.itemId) ? own.itemId : "subject:" + subject;
+}
+
+function queueNodes() {
+  const byId = new Map(queueItems.map(item => [item.itemId, item]));
+  const nodes = queueItems.map(item => ({ id: item.itemId, item: item, parent: queueParent(item, byId) }));
+  [...new Set(nodes.map(node => node.parent).filter(parent => parent.startsWith("subject:")))].forEach(id =>
+    nodes.push({ id: id, item: null, subject: id.slice(8), parent: "" }));
+  return nodes;
+}
+
+function queueSorted(nodes) {
+  const order = queueOrder();
+  const rank = node => node.item || { priority: Number.MAX_SAFE_INTEGER, due: "", savedAt: "" };
+  return nodes.sort((a, b) => order(rank(a), rank(b)) || (a.subject || "").localeCompare(b.subject || ""));
+}
+
 function drawQueue() {
+  const nodes = queueNodes();
   const all = new Set(queueAll.map(item => item.itemId));
-  const parents = new Set(queueAll.map(item => queueParentOf(item, all)).filter(Boolean));
   const collapsed = new Set(queueStored("maas.queue.collapsed", []));
   const badge = (text, kind, title) => `<span class="badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
-  const subjectRank = subject => { const item = queueSubjectItem(subject); return item ? item.priority : Number.MAX_SAFE_INTEGER; };
-  const subjects = [...new Set(queueItems.map(queueSubjectOf))].sort((a, b) => a === NO_SUBJECT ? 1 : b === NO_SUBJECT ? -1 : subjectRank(a) - subjectRank(b) || a.localeCompare(b));
-  $("queueRows").innerHTML = subjects.map(subject => {
-    const own = queueSubjectItem(subject);
-    const items = queueItems.filter(item => queueSubjectOf(item) === subject && item !== own);
-    const open = !collapsed.has(subject);
-    const rows = open ? queueTree(items).map(({ item, depth }) => {
-      const pending = (item.waitsOn || []).some(id => all.has(id));
-      const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
-      const dueBadge = item.due ? badge("Due " + new Date(item.due + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" }), late ? "late" : "due", "Due " + item.due) : "";
-      const badges = [dueBadge, badge(queueOwnerName(item.owner), "", "Owner"), item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
-        item.savedAt ? badge(new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""].join("");
-      return `<div class="queue-row${depth === 0 ? " top" : ""}" style="margin-left:${depth * 22}px; padding-left:${depth ? 8 : 0}px"><span class="pill${parents.has(item.itemId) ? " parent" : ""}${pending ? " pending" : ""}${item.itemId === queueOpen ? " chosen" : ""}" draggable="true" data-id="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${badges}</span></div>`;
-    }).join("") : "";
-    return `<div class="subject-box"><div class="subject-head${own && own.itemId === queueOpen ? " chosen" : ""}" draggable="true" data-subject="${escapeText(subject)}" title="${escapeText(own ? own.description || "" : "Press to make this subject an item")}">`
-      + `<span class="subject-title">${escapeText(own ? own.title : queuePretty(subject))}</span><span class="chevron" title="${open ? "Collapse" : "Expand"}">${open ? "&#xE70E;" : "&#xE70D;"}</span></div>${open ? `<div class="subject-body">${rows}</div>` : ""}</div>`;
-  }).join("") || "Nothing open.";
-  $("queueRows").querySelectorAll(".subject-head .chevron").forEach(chevron => chevron.onclick = event => {
+  const badgesOf = item => {
+    const pending = (item.waitsOn || []).some(id => all.has(id));
+    const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
+    const dueBadge = item.due ? badge("Due " + new Date(item.due + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" }), late ? "late" : "due", "Due " + item.due) : "";
+    return [dueBadge, badge(queueOwnerName(item.owner), "", "Owner"), item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
+      item.savedAt ? badge(new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""].join("");
+  };
+  const draw = node => {
+    const children = queueSorted(nodes.filter(child => child.parent === node.id));
+    const title = node.item ? node.item.title : queuePretty(node.subject);
+    const chosen = node.item && node.item.itemId === queueOpen ? " chosen" : "";
+    const grip = `<span class="grip" draggable="true" title="Drag to move">⋮⋮</span>`;
+    if (!children.length)
+      return `<div class="queue-node" data-node="${escapeText(node.id)}">${grip}<span class="pill${chosen}" data-open="${escapeText(node.id)}" title="${escapeText(node.item ? node.item.description || "" : "Press to make this an item")}">${escapeText(title)} ${node.item ? badgesOf(node.item) : ""}</span></div>`;
+    const open = !collapsed.has(node.id) && !(node.subject && collapsed.has(node.subject));
+    return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="subject-head${chosen}" data-open="${escapeText(node.id)}" title="${escapeText(node.item ? node.item.description || "" : "Press to make this subject an item")}">${grip}`
+      + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${badgesOf(node.item)}</span>` : ""}<span class="chevron" data-toggle="${escapeText(node.id)}" title="${open ? "Collapse" : "Expand"}">${open ? "&#xE70E;" : "&#xE70D;"}</span></div>`
+      + (open ? `<div class="subject-body">${children.map(draw).join("")}</div>` : "") + `</div>`;
+  };
+  $("queueRows").innerHTML = queueSorted(nodes.filter(node => !node.parent)).map(draw).join("") || "Nothing open.";
+  $("queueRows").querySelectorAll("[data-toggle]").forEach(chevron => chevron.onclick = event => {
     event.stopPropagation();
-    const subject = chevron.parentElement.dataset.subject;
     const now = new Set(queueStored("maas.queue.collapsed", []));
-    if (now.has(subject)) now.delete(subject); else now.add(subject);
+    const id = chevron.dataset.toggle, subject = id.startsWith("subject:") ? id.slice(8) : "";
+    if (now.has(id) || now.has(subject)) { now.delete(id); now.delete(subject); } else now.add(id);
     queueStore("maas.queue.collapsed", [...now]);
     drawQueue();
   });
-  $("queueRows").querySelectorAll(".subject-head").forEach(head => head.onclick = () => {
-    const own = queueSubjectItem(head.dataset.subject);
-    if (own) openQueueDetail(own.itemId); else addQueueItem({ title: queuePretty(head.dataset.subject), subject: head.dataset.subject });
+  $("queueRows").querySelectorAll("[data-open]").forEach(row => row.onclick = () => {
+    const id = row.dataset.open;
+    if (id.startsWith("subject:")) addQueueItem({ title: queuePretty(id.slice(8)), subject: id.slice(8) }); else openQueueDetail(id);
   });
-  $("queueRows").querySelectorAll(".pill[data-id]").forEach(pill => {
-    pill.onclick = () => openQueueDetail(pill.dataset.id);
-    pill.ondragstart = event => event.dataTransfer.setData("text/plain", pill.dataset.id);
-    pill.ondragend = () => $("queueRows").querySelectorAll(".over").forEach(each => each.classList.remove("over"));
-    const into = event => event.offsetX > pill.clientWidth * .6;
-    pill.ondragover = event => { event.preventDefault(); pill.classList.toggle("over", !into(event)); pill.classList.toggle("over-into", into(event)); };
-    pill.ondragleave = () => pill.classList.remove("over", "over-into");
-    pill.ondrop = event => { event.preventDefault(); pill.classList.remove("over", "over-into"); dropQueueItem(event.dataTransfer.getData("text/plain"), pill.dataset.id, into(event)); };
+  $("queueRows").querySelectorAll(".queue-node").forEach(element => {
+    const row = element.querySelector(":scope > .subject-head, :scope > .pill");
+    const grip = element.querySelector(":scope > .grip, :scope > .subject-head > .grip");
+    grip.ondragstart = event => { event.stopPropagation(); event.dataTransfer.setData("text/plain", element.dataset.node); element.classList.add("dragging"); };
+    grip.ondragend = () => { element.classList.remove("dragging"); $("queueRows").querySelectorAll(".drop-before, .drop-after, .drop-into").forEach(each => each.classList.remove("drop-before", "drop-after", "drop-into")); };
+    const zone = event => { const box = row.getBoundingClientRect(); const at = (event.clientY - box.top) / box.height; return at < .3 ? "before" : at > .7 ? "after" : "into"; };
+    row.ondragover = event => { event.preventDefault(); event.stopPropagation(); row.classList.remove("drop-before", "drop-after", "drop-into"); row.classList.add("drop-" + zone(event)); };
+    row.ondragleave = () => row.classList.remove("drop-before", "drop-after", "drop-into");
+    row.ondrop = event => { event.preventDefault(); event.stopPropagation(); row.classList.remove("drop-before", "drop-after", "drop-into");
+      dropQueueNode(event.dataTransfer.getData("text/plain"), element.dataset.node, zone(event)); };
   });
-  $("queueRows").querySelectorAll(".subject-head").forEach(head => {
-    head.ondragstart = event => event.dataTransfer.setData("text/plain", "subject:" + head.dataset.subject);
-    head.ondragover = event => { event.preventDefault(); head.classList.add("over"); };
-    head.ondragleave = () => head.classList.remove("over");
-    head.ondrop = event => {
-      event.preventDefault(); head.classList.remove("over");
-      const dragged = event.dataTransfer.getData("text/plain");
-      if (dragged.startsWith("subject:")) dropQueueSubject(dragged.slice(8), head.dataset.subject);
-      else dropQueueOnSubject(dragged, head.dataset.subject);
-    };
-  });
+}
+
+// A dropped row moves before or after another, as its sibling under the same parent, or into it, as its last child; only the moved item gets a
+// new row. A subject drawn without an item becomes one first; an item can never go under itself or its own children.
+async function dropQueueNode(movedId, targetId, zone) {
+  if (!movedId || movedId === targetId) return;
+  const nodes = queueNodes();
+  const node = id => nodes.find(each => each.id === id);
+  const target = node(targetId);
+  if (!target || !node(movedId)) return;
+  const newParent = zone === "into" ? targetId : target.parent;
+  for (let parent = newParent; parent; parent = (node(parent) || {}).parent) if (parent === movedId) return;
+  const materialize = async id => {
+    if (!id.startsWith("subject:")) return id;
+    const subject = id.slice(8);
+    const answer = await callTool("set_queue_item", { title: queuePretty(subject), subject: subject, owner: actingEve() ? "Eve" : (queueYou || "Owner"),
+      priority: queueAll.reduce((highest, item) => Math.max(highest, item.priority), 0) + 1 });
+    return answer.item && answer.item.itemId || "";
+  };
+  const movedItemId = await materialize(movedId);
+  const parentItemId = newParent ? await materialize(newParent) : "";
+  if (!movedItemId) return;
+  const siblings = queueSorted(nodes.filter(each => each.parent === newParent && each.id !== movedId)).map(each => each.item).filter(Boolean);
+  let priority;
+  if (zone === "into") priority = siblings.reduce((highest, item) => Math.max(highest, item.priority), target.item ? target.item.priority : 0) + 1;
+  else {
+    const index = siblings.findIndex(item => item.itemId === targetId);
+    const here = target.item ? target.item.priority : 0;
+    const neighbour = zone === "before" ? (index > 0 ? siblings[index - 1].priority : here - 2) : (index >= 0 && index + 1 < siblings.length ? siblings[index + 1].priority : here + 2);
+    priority = (here + neighbour) / 2;
+  }
+  saveQueueItem({ itemId: movedItemId, priority: priority, parentId: parentItemId });
 }
 
 function showQueueDetail() {
@@ -2452,7 +2492,7 @@ async function openQueueDetail(itemId) {
   $("queueStatusPick").onchange = showWaiting; showWaiting();
   $("queueSave").onclick = () => {
     const status = $("queueStatusPick").value, why = $("queueComment").value.trim();
-    const change = { itemId: itemId, title: $("queueTitle").value.trim(), subject: $("queueSubject").value.trim(), owner: $("queueOwner").value, due: $("queueDue").value,
+    const change = { itemId: itemId, title: $("queueTitle").value.trim(), subject: $("queueSubject").value.trim() || queueSubjectName($("queueTitle").value), owner: $("queueOwner").value, due: $("queueDue").value,
       description: $("queueDescription").value, status: status, waitingOn: status === "Waiting" ? $("queueWaitingOn").value : "" };
     if (status === "Dropped" && item.status !== "Dropped" && why) change.comment = "Dropped: " + why;
     saveQueueItem(change, true);
@@ -2473,58 +2513,6 @@ async function openQueueDetail(itemId) {
         + `${changed.includes("status") ? ` to ${escapeText(row.status)}` : ""}${changed.includes("owner") ? `, passed to ${escapeText(queueOwnerName(row.owner))}` : ""}</div>`;
     }).join("") || "No history.";
   } catch (error) { $("queueHistory").textContent = "get_queue_items failed: " + error.message; }
-}
-
-// An item dropped on the left of another takes the position just before it, under the same parent; dropped on its right end it becomes the
-// last of that one's children. Either way it takes the target's subject, and only the moved item gets a new row.
-function dropQueueItem(movedId, targetId, into) {
-  if (!movedId || movedId === targetId) return;
-  const ids = new Set(queueAll.map(item => item.itemId));
-  const parentOf = item => item.parentId && ids.has(item.parentId) ? item.parentId : "";
-  const target = queueAll.find(item => item.itemId === targetId);
-  const moved = queueAll.find(item => item.itemId === movedId);
-  if (!target || !moved) return;
-  for (let parent = into ? targetId : parentOf(target); parent; parent = parentOf(queueAll.find(item => item.itemId === parent)))
-    if (parent === movedId) return;
-  const change = { itemId: movedId };
-  const newParent = into ? targetId : parentOf(target);
-  if (into) {
-    const children = queueAll.filter(item => parentOf(item) === targetId && item.itemId !== movedId);
-    change.priority = children.reduce((highest, item) => Math.max(highest, item.priority), target.priority) + 1;
-  } else {
-    const siblings = queueAll.filter(item => parentOf(item) === parentOf(target) && item.itemId !== movedId).sort((a, b) => a.priority - b.priority);
-    const index = siblings.indexOf(target);
-    const before = index > 0 ? siblings[index - 1].priority : target.priority - 1;
-    change.priority = (before + target.priority) / 2;
-  }
-  if (parentOf(moved) !== newParent) change.parentId = newParent;
-  if (queueSubjectOf(moved) !== queueSubjectOf(target)) change.subject = target.subject;
-  saveQueueItem(change);
-}
-
-// A subject's box dragged onto another's takes the place just before it: its item's priority set between, the item made first if it is not one yet.
-function dropQueueSubject(movedSubject, targetSubject) {
-  if (!movedSubject || movedSubject === targetSubject || movedSubject === NO_SUBJECT) return;
-  const ranked = [...new Set(queueAll.map(queueSubjectOf))].map(queueSubjectItem).filter(Boolean).sort((a, b) => a.priority - b.priority);
-  const target = queueSubjectItem(targetSubject);
-  const index = target ? ranked.indexOf(target) : ranked.length;
-  const after = index >= 0 && index < ranked.length ? ranked[index].priority : (ranked.length ? ranked[ranked.length - 1].priority + 2 : 2);
-  const before = index > 0 ? ranked[index - 1].priority : after - 2;
-  const priority = (before + after) / 2;
-  const moved = queueSubjectItem(movedSubject);
-  if (moved) saveQueueItem({ itemId: moved.itemId, priority: priority });
-  else saveQueueItem({ title: queuePretty(movedSubject), subject: movedSubject, owner: actingEve() ? "Eve" : (queueYou || "Owner"), priority: priority });
-}
-
-// An item dropped on a subject's heading moves to that subject, at its top level and last.
-function dropQueueOnSubject(movedId, subject) {
-  const moved = queueAll.find(item => item.itemId === movedId);
-  if (!moved || subject === NO_SUBJECT) return;
-  const last = queueAll.reduce((highest, item) => Math.max(highest, item.priority), 0);
-  const change = { itemId: movedId, priority: last + 1 };
-  if (moved.parentId) change.parentId = "";
-  if (queueSubjectOf(moved) !== subject) change.subject = subject;
-  saveQueueItem(change);
 }
 
 async function saveQueueItem(change, fromDetail) {
@@ -2576,6 +2564,7 @@ async function loadQueue() {
 function followTitleWithSubject(originalTitle) {
   let own = !!$("queueSubject").value && $("queueSubject").value !== queueSubjectName(originalTitle || "");
   $("queueSubject").oninput = () => { own = $("queueSubject").value.trim().length > 0; };
+  $("queueSubject").onblur = () => { if (!$("queueSubject").value.trim()) { own = false; $("queueSubject").value = queueSubjectName($("queueTitle").value); } };
   $("queueTitle").addEventListener("input", () => { if (!own) $("queueSubject").value = queueSubjectName($("queueTitle").value); });
 }
 
@@ -2596,7 +2585,7 @@ function addQueueItem(prefill) {
   followTitleWithSubject(prefill ? prefill.title : "");
   $("queueDetailClose").onclick = showQueueEmpty;
   $("queueSave").onclick = () => {
-    const title = $("queueTitle").value.trim(), subject = $("queueSubject").value.trim();
+    const title = $("queueTitle").value.trim(), subject = $("queueSubject").value.trim() || queueSubjectName(title);
     if (!title || !subject) { $("queueDetailStatus").textContent = "A title and a two-word subject are needed"; return; }
     const last = queueAll.reduce((highest, item) => Math.max(highest, item.priority), 0);
     saveQueueItem({ title: title, subject: subject, owner: $("queueOwner").value, due: $("queueDue").value, description: $("queueDescription").value, priority: last + 1 }, true);
@@ -2621,6 +2610,14 @@ function navArrangement() {
   const visible = PAGES;
   const arrangement = saved && Array.isArray(saved.sections) ? saved : { sections: [{ name: "", items: visible.filter(page => page.group === "").map(page => page.id) }]
     .concat(GROUPS.map(group => ({ name: group, items: visible.filter(page => page.group === group).map(page => page.id) }))), names: {} };
+  // Prepare and Test, groups before 1.2026.1215, are one group now, Evaluate, wherever a browser kept them.
+  const merged = arrangement.sections.filter(section => ["Prepare", "Test"].includes(section.name));
+  if (merged.length) {
+    let evaluate = arrangement.sections.find(section => section.name === "Evaluate");
+    if (!evaluate) { evaluate = { name: "Evaluate", items: [] }; arrangement.sections.splice(arrangement.sections.indexOf(merged[0]), 0, evaluate); }
+    merged.forEach(section => evaluate.items.push(...section.items));
+    arrangement.sections = arrangement.sections.filter(section => !merged.includes(section));
+  }
   const placed = new Set(arrangement.sections.flatMap(section => section.items));
   arrangement.sections.forEach(section => section.items = section.items.filter(id => visible.some(page => page.id === id) && id !== "dashboard"));
   visible.filter(page => !placed.has(page.id) && page.id !== "dashboard").forEach(page => {
@@ -2744,34 +2741,9 @@ function show() {
   $("person").textContent = signedIn ? personName() : "Sign In";
   $("acting").textContent = signedIn ? actingAs() : "nothing is captured until you sign in";
   $("buildLink").hidden = !"__BUILD__".length;
-  $("assistantRename").hidden = !signedIn;
-  if (signedIn) { openPage(); readAssistantName(); }
+  if (signedIn) openPage();
 }
 
-// The header shows the name the person chose for their assistant, read and saved through get_assistant_name and set_assistant_name, eve until chosen.
-function showAssistantName(name) { $("assistantName").textContent = name || "eve"; document.title = name || "eve"; }
-
-async function readAssistantName() {
-  try { showAssistantName((await callTool("get_assistant_name", {})).name); } catch (error) { }
-}
-
-function renameAssistant() {
-  $("assistantNameBox").value = $("assistantName").textContent;
-  $("assistantName").hidden = true; $("assistantNameBox").hidden = false; $("assistantNameBox").focus();
-}
-
-async function saveAssistantName() {
-  const box = $("assistantNameBox");
-  box.hidden = true; $("assistantName").hidden = false;
-  try {
-    const answer = await callTool("set_assistant_name", { name: box.value.trim() });
-    showAssistantName(answer.name);
-    if (answer.saved === false) $("assistantName").title = answer.message;
-  } catch (error) { $("assistantName").title = "The name could not be saved: " + error.message; }
-}
-
-$("assistantRename").onclick = renameAssistant;
-$("assistantNameBox").onkeydown = event => { if (event.key === "Enter") saveAssistantName(); else if (event.key === "Escape") { $("assistantNameBox").hidden = true; $("assistantName").hidden = false; } };
 
 window.addEventListener("hashchange", () => { if (token()) openPage(); });
 
