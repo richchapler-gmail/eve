@@ -2649,6 +2649,15 @@ The task is registered from XML whose LogonTrigger and Principal name this accou
 What breaks if undone: an install under AppData reports success and starts nothing at the next sign-in; an ONLOGON task with no account is
 refused on every machine where the owner is not elevated, which is every start of the desktop.
 
+## platform-a-scheduled-task-ignores-a-run-asked-for-by-its-own-child
+
+eve-service updates itself by starting a script and exiting; the script waits for it to end, swaps the folders and starts the new copy.
+The script is a child of the task's process, so Task Scheduler still counts the task as running while the script runs, and the task's
+MultipleInstancesPolicy of IgnoreNew drops a `schtasks /Run` the script asks for. Build 1.2026.1215.754 swapped itself in on the owner's
+machine and then nothing started: no tray icon until the next sign-in. The script starts `eve-service.exe` itself instead.
+
+What breaks if undone: every self-update leaves the service stopped until the owner signs out and in again.
+
 ## platform-a-package-version-part-has-no-leading-zero
 
 An MSIX package version is four numbers, and Windows refuses to register a package whose part starts with a zero:

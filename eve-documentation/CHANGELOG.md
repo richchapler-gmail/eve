@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.833 · eve-service starts itself again after an update
+
+Follows build 1.2026.1215.754, where eve-service learned to update itself from main. On the owner's machine it built main, swapped the folders in and recorded build 754, and then nothing was running, so no icon showed in the tray. The swap script asked Task Scheduler to run the task again, but the script is itself part of the running task, and the task ignores a new run while one is going. The script now starts eve-service.exe directly from the new folder. DECISIONS gains `platform-a-scheduled-task-ignores-a-run-asked-for-by-its-own-child`. Tests: the swap test now checks the direct start; case count unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged in size.
+
 ### 2026-12-15 · Build 1.2026.1215.808 · GitHub's test run on main writes its verdict and the audits to Logs
 
 The last thing that needed the desktop moves to GitHub. On a push to main, build and test signs in as eve's GitHub identity and runs `eve-deploy test-report`. The new TestReport writes to Logs as Type test, source github: the verdict from the run's trx, each failure whole, the package audit, and the four governance audits. On GitHub the Privacy audit reads for patterns alone, since the owner's private values are only in his untracked settings. A run with no results is written as a build that failed. CLAUDE.md's checks now read GitHub's passing run in place of the Test page's Run, so the desktop can be uninstalled. Not run here; the first run on main proves it.
