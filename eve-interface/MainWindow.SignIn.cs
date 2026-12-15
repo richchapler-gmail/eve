@@ -36,7 +36,7 @@ using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 
 namespace maas;
 
-// Signing in to Azure as the person at the desk, the sign-in status line and the Deploy page's setting fields.
+// Signing in to Azure as the person at the desk, and the header's name that shows it.
 public sealed partial class MainWindow
 {
     private bool _isAuthenticating;

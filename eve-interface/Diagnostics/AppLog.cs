@@ -200,7 +200,7 @@ public sealed class AppLog
     }
 
     // Fire and forget, because narration must never be something the UI thread waits on: a slow
-    // sink should make the Logs tab late, not hang the app.
+    // sink should make Logs late, not hang the app.
     private void Kick()
     {
         lock (_sinkGate)

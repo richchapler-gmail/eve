@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace maas.Test;
 
-// What each test says it proves: the comment written above it, which the repository's rules ask of every test, keyed "Class.Method" for the Test page's detail pane.
+// What each test says it proves: the comment written above it, which the repository's rules ask of every test, keyed "Class.Method" for the test report's detail pane.
 // Read from eve-tests' source as a run starts, so a comment edited since the last build is the one shown.
 public static partial class ReadTestDescriptions
 {
@@ -86,7 +86,7 @@ public static partial class ReadTestDescriptions
 // One theory row as written: its arguments, and the case its trailing comment names, empty when it names it in an argument instead.
 public sealed record TestRow(string Arguments, string Case);
 
-// What the Test page's Details says of a test besides its result: why it exists, where it is, and for a theory its rows.
+// What the test report says of a test besides its result: why it exists, where it is, and for a theory its rows.
 public sealed record TestMetadata(string Why, string File, int Line, bool Theory, IReadOnlyList<TestRow> Rows)
 {
     // The row a theory case ran: the one each of whose quoted values appears in the case's name, so a row's comment can be shown beside it.

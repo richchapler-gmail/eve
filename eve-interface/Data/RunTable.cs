@@ -516,7 +516,7 @@ public static class RunReview
     }
 
     // A run's results as read_run says them: each memory's score, then each question, what was expected and each answer's verdict with the
-    // judges' lines, so a chat sees what the desktop's Run page shows without the packed prompts.
+    // judges' lines, so a chat sees a run without the packed prompts.
     public static string ResultText(IReadOnlyList<RunQuestion> questions)
     {
         ArgumentNullException.ThrowIfNull(questions);

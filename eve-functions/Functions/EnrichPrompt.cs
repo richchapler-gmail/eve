@@ -551,7 +551,7 @@ public static class EnrichPrompt
             .ToList();
     }
 
-    // A recall read that fails is the step's failure, named for what it was reading, so the Test page says which read and why.
+    // A recall read that fails is the step's failure, named for what it was reading, so the Test box says which read and why.
     private static async Task<IReadOnlyList<JsonObject>> AsStepFailureAsync(Func<Task<IReadOnlyList<JsonObject>>> read, string step, string what, CancellationToken cancellationToken)
     {
         try
@@ -568,7 +568,7 @@ public static class EnrichPrompt
         }
     }
 
-    // What the Test page shows a step called, since an embedding is a call and not a query.
+    // What the Test box shows a step called, since an embedding is a call and not a query.
     public const string EmbedPromptCall = "embed_text(prompt)";
     // How long a finished pack waits for the prompt's vector before answering without it.
     public static readonly TimeSpan PromptVectorGrace = TimeSpan.FromMilliseconds(50);

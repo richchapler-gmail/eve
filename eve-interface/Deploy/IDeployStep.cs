@@ -69,7 +69,7 @@ public interface IDeployStep
     // Only used to say what the last deployment recorded when Azure could not be reached, always labelled as unconfirmed.
     string? DeployResultKey => null;
 
-    // The name this step creates or looks for, so the Deploy page reads as the manifest of how things are supposed to be before anything is confirmed.
+    // The name this step creates or looks for, so a run's log reads as the manifest of how things are supposed to be before anything is confirmed.
     // Null where there is no honest name, such as a role assignment or a code publish.
     string? ExpectedName(DeployContext context) => null;
 

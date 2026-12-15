@@ -42,9 +42,7 @@ public sealed partial class MainWindow
     private DispatcherQueueTimer? _footerFailureExpiryTimer;
     private DispatcherQueueTimer? _logSinkRetryTimer;
 
-    // The status bar names the conversation, because the New Conversation button beside it is what replaces one. The app run's own id stays
-    // in the tooltip, where the Logs tab's grouping is explained. Each page's counts, kept while another page is shown and drawn in the
-    // footer when it comes back.
+    // The status bar's page line, kept per AppTab from when the window had pages; the window now has one, so one line is ever shown.
     private readonly Dictionary<AppTab, string> _footerPageLines = new();
     private AppTab _footerPageShown = AppTab.Logs;
 
@@ -55,8 +53,7 @@ public sealed partial class MainWindow
         ShowFooterLine();
     }
 
-    // Evaluation is drawn on History, its side bar's Evaluations button long hidden, so the two keep one page line; lines written for
-    // Evaluations were never shown before.
+    // Evaluations and History share one page line, as they shared one page.
     private static AppTab FooterPageOf(AppTab tab) => tab == AppTab.Evaluations ? AppTab.History : tab;
 
     private void ShowFooterLine()

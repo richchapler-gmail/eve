@@ -26,7 +26,7 @@ public sealed class DeployMicrosoftFoundryModel : IDeployStep
         _spec = spec;
     }
 
-    // The step id prefix is minted here, reconstructed by DeployResultFile and stripped by the Deploy page, so all three must agree.
+    // The step id prefix is minted here, and reconstructed by DeployResultFile, so the two must agree.
     public const string StepIdPrefix = "microsoft-foundry-model-";
 
     public string Id => $"{StepIdPrefix}{_spec.Name.ToLowerInvariant()}";

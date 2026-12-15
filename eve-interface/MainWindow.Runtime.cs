@@ -116,7 +116,7 @@ public sealed partial class MainWindow
         _log.Error(warning + " Restart the app to pick up the current deployment.");
     }
 
-    // Resolves Foundry's runtime config only; the Deploy page reads the host and project set here.
+    // Resolves Foundry's runtime config only.
     private void InitializeFoundryDeployments()
     {
         ClearModelDeploymentProblem();
@@ -130,7 +130,7 @@ public sealed partial class MainWindow
             _foundryHostSource = config.HostSource;
             _foundryProjectSource = config.ProjectSource;
 
-            // The deployments the app creates, listed on the Deploy page and disjoint from the picker's models.
+            // The deployments the deploy creates, disjoint from the answering models.
             var deployments = ReadFoundryModelSpecs()
                 .Select(spec => spec.Name)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -150,7 +150,7 @@ public sealed partial class MainWindow
         ConnectMemoryHelperProvider();
     }
 
-    // A value the user typed into a Deploy page field. Kept apart from the values a deployment
+    // A value set by hand in appsettings.local.json. Kept apart from the values a deployment
     // captured so an edit outranks them, and so the next deployment can clear the edit it replaces.
     private string? GetOverride(string key)
     {
@@ -355,7 +355,7 @@ public sealed partial class MainWindow
         // StreamTo replaces rather than adds, and entries leave the pending queue only once accepted, so earlier lines are replayed rather than lost.
         _log.StreamTo(new EventHubAppLogSink(writer, () => _conversationId ?? string.Empty));
 
-        // ONE ROW PER LAUNCH, so a healthy start is visible on the Logs tab instead of looking identical
+        // ONE ROW PER LAUNCH, so a healthy start is visible in Logs instead of looking identical
         // to a dead sink. Logged after StreamTo so it goes down the wire it is reporting on.
         if (!_startRowLogged)
         {

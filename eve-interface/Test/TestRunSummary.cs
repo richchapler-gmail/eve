@@ -7,13 +7,13 @@ using System.Text.RegularExpressions;
 
 namespace maas.Test;
 
-// What `dotnet test` reported, read from its summary line, so the Test page can say how many ran and failed rather than only an exit code.
+// What `dotnet test` reported, read from its summary line, so the test report can say how many ran and failed rather than only an exit code.
 public sealed partial record TestRunSummary(int Total, int Failed, int Passed, int Skipped)
 {
     public string Line => string.Create(CultureInfo.InvariantCulture,
         $"{Passed:N0} of {Total:N0} passed{(Failed > 0 ? $", {Failed:N0} failed" : string.Empty)}{(Skipped > 0 ? $", {Skipped:N0} skipped" : string.Empty)}");
 
-    // The verdict the Test page ends on, in bold: "All tests pass: 2,368 of 2,368", or "3 tests fail: 2,365 of 2,368 pass"
+    // The verdict a run ends on: "All tests pass: 2,368 of 2,368", or "3 tests fail: 2,365 of 2,368 pass"
     public string Verdict => Failed == 0 && Total > 0
         ? string.Create(CultureInfo.InvariantCulture, $"All tests pass: {Passed:N0} of {Total:N0}")
         : string.Create(CultureInfo.InvariantCulture, $"{Failed:N0} {(Failed == 1 ? "test fails" : "tests fail")}: {Passed:N0} of {Total:N0} pass");
@@ -27,7 +27,7 @@ public sealed partial record TestRunSummary(int Total, int Failed, int Passed, i
         ? duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s"
         : ((int)Math.Round(duration.TotalMilliseconds)).ToString(CultureInfo.InvariantCulture) + " ms";
 
-    // The Test page's verdict on the footer's line when a run ends: a tick or a cross, then the verdict or why the run stopped.
+    // The verdict's line when a run ends: a tick or a cross, then the verdict or why the run stopped.
     public static string Proclamation(bool passed, string line)
         => (passed ? "✓  " : "✗  ") + Capitalized((line ?? string.Empty).Trim());
 
@@ -37,7 +37,7 @@ public sealed partial record TestRunSummary(int Total, int Failed, int Passed, i
 
     // Null when the output carries no summary, which is a run that stopped before its tests finished.
     // A terminal shows "Test summary: total: …"; captured output shows "Passed!  - Failed: …"; the console logger at normal detail,
-    // which the Test page asks for, shows "Total tests: N" with a Passed, Failed and Skipped line under it, each only when not zero.
+    // which test.ps1 asks for, shows "Total tests: N" with a Passed, Failed and Skipped line under it, each only when not zero.
     public static TestRunSummary? Read(string? output)
     {
         string text = output ?? string.Empty;

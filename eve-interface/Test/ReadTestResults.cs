@@ -8,7 +8,7 @@ using System.Xml.Linq;
 
 namespace maas.Test;
 
-// Every case from dotnet test's results file (its trx logger), so the Test page lists each test rather than only the summary line's counts.
+// Every case from dotnet test's results file (its trx logger), so the test report names each failure rather than only the summary line's counts.
 public static partial class ReadTestResults
 {
     private static readonly XNamespace TrxNamespace = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";

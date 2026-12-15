@@ -42,7 +42,7 @@ public static class RecallQueries
             "| order by First asc",
             "| project Noun, NounShare");
 
-    // parse_locations' read, the Data Explorer function of the same name, for Enrich and the Test page alike: each place the text names, as
+    // parse_locations' read, the Data Explorer function of the same name, for enrich_prompt and its Test box alike: each place the text names, as
     // said, with the place GeoNames calls it and what holds it.
     public static string ParseLocations(string text)
         => string.Join("\n",
