@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.740 · The desktop's Version section, Settings first under Manage, one retry on the gateway's 404
+
+The desktop's third section is now Version. It shows the installed build and the available one, the update buttons that were on the bar, Follow, and What's New as rounded cards like the web panel's. The header loses its What's New and Web Interface links, and the What's New window goes. The bar keeps its message and its close. On the web, Settings leads Manage, and a browser's saved order is moved once. Every tool call is tried once more, two seconds later, when the gateway answers "Resource not found". It did that now and then today for get_logs and get_queue_items while nothing was deploying, and the Deploy page showed it as a failure. Not built here; the web script was checked with node.
+Substrate: Azure unchanged; Data Explorer unchanged; code down 21 lines.
+
 ### 2026-12-15 · Build 1.2026.1215.726 · The Dashboard's Queue draws as the Queue page does, Errors over a chosen range, and the desktop in three sections
 
 The Queue page's tree is now one function, drawQueueTree, which the Dashboard's Queue widget calls too. The widget shows the open items of whom you are acting as, and pressing one opens it on the Queue page. The Cost widget is titled Cost Summary. The Chunks widget goes. Errors is titled Errors and has a Range dropdown: Last Hour, Last 24 Hours (the default, kept in the browser), Today, Last 7 Days or Last 30 Days. get_logs gains the last three ranges for it. The desktop opens at 720 by 600 and shows three rounded sections, Web Interface, Tests and Updates, each with what it does and its controls. Tests: GraphSchemaTests gains 5 rows for the ranges; DeploySurfaceTests' window rows move to the new size. Not built here; the web script was checked with node.

@@ -74,6 +74,8 @@ public sealed partial class MainWindow
         if (work != _pendingWork && work.Kind != PendingKind.None)
             _log.Info($"Update: {work.Title.ToLowerInvariant()} {work.Message}" + (work.Kind == PendingKind.Update ? $", from {_lastOffer?.Branch}; build {runningText} is running." : "."), maas.Data.LogTypes.Update);
         _pendingWork = work;
+        InstalledBuildText.Text = "Installed: Build " + runningText;
+        AvailableBuildText.Text = work.Kind == PendingKind.Update && _lastOffer?.Build is { Length: > 0 } offered ? $"Available: Build {offered}, from {_lastOffer.Branch}" : "Available: nothing newer";
         if (Volatile.Read(ref _updating) != 0)
         {
             ShowUpdatingBar(_lastOffer?.Build);

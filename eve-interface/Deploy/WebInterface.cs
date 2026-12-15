@@ -812,7 +812,15 @@ async function callRaw(name, args) {
       await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "maas-web-interface", version: "0" } }, 1);
       await rpc("notifications/initialized", {}, null);
     }
-    const result = await rpc("tools/call", { name: name, arguments: args }, nextRequestId++);
+    let result;
+    // The gateway answers "Resource not found" now and then while the function app warms or a deploy replaces the server; one more try a
+    // moment later finds it.
+    try { result = await rpc("tools/call", { name: name, arguments: args }, nextRequestId++); }
+    catch (error) {
+      if (attempt > 0 || !/Resource not found/.test(error.message)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      continue;
+    }
     if (result) return result;
     session = null;
   }
@@ -1166,8 +1174,8 @@ const PAGES = [
     children: [["transcripts", "Transcripts"], ["graph", "Graph"], ["chunks", "Chunks"], ["cache", "Cache"]] },
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "todo"; loadQueue(); },
     children: [["todo", "To Do"], ["pending", "Pending"], ["done", "Done"]] },
-  { group: "Manage", name: "Cost", id: "cost", load: loadCost },
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
+  { group: "Manage", name: "Cost", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: loadLogs },
   { group: "Manage", name: "Deploy", id: "deploy", load: loadDeploy },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
@@ -2629,6 +2637,11 @@ function navArrangement() {
     merged.forEach(section => evaluate.items.push(...section.items));
     arrangement.sections = arrangement.sections.filter(section => !merged.includes(section));
   }
+  // Settings leads Manage; a browser that kept its own order before 1.2026.1215.7 has it moved there once.
+  let settingsLed = false;
+  try { settingsLed = localStorage.getItem("maas.nav.settingsFirst") === "1"; localStorage.setItem("maas.nav.settingsFirst", "1"); } catch (error) { settingsLed = true; }
+  if (!settingsLed) arrangement.sections.forEach(section => { const at = section.items.indexOf("settings"); if (at > 0) { section.items.splice(at, 1); section.items.unshift("settings"); } });
+  if (!settingsLed && saved) saveNavArrangement(arrangement);
   const placed = new Set(arrangement.sections.flatMap(section => section.items));
   arrangement.sections.forEach(section => section.items = section.items.filter(id => visible.some(page => page.id === id) && id !== "dashboard"));
   visible.filter(page => !placed.has(page.id) && page.id !== "dashboard").forEach(page => {
