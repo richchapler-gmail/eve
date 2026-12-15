@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1047 · The first eve-service copy ends any older copy
+
+Follows build 1.2026.1215.953, which let only one copy of eve-service run. The owner's black window was a terminal holding eve-deploy, which every build since 951 starts with no window. So it came from a copy older than 951, the second icon seen earlier, still running because it held no mutex for a newer copy to find. When the copy holding the mutex starts, it now ends every other eve-service in the same sign-in, with whatever that copy had started. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code up 9 lines.
+
 ### 2026-12-15 · Build 1.2026.1215.1031 · Check for Updates answers in a notification
 
 Follows build 1.2026.1215.1006, where the tray menu became the service's interface. Check for Updates gave no answer of its own, and a black window appeared while it ran. It now says "Checking for updates" in a Windows notification, then, once Update has looked, either that eve is up to date with its build, that it is updating to a named build and restarts by itself, or why it could not check, naming any job that failed. The service's rebuild of itself runs dotnet publish with build servers off, so no compiler server outlives it; the black window's source is not proven, and this is the likeliest. Tests: ServiceTests gains 4 rows.

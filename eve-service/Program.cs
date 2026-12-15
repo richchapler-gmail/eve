@@ -6,6 +6,14 @@ using Microsoft.Extensions.Hosting;
 using var single = new Mutex(initiallyOwned: true, @"Local\eve-service", out bool first);
 if (!first)
     return;
+// A copy from before the mutex holds none, so it would run on beside this one, with its own icon and its own jobs; the first copy ends it.
+using (var self = System.Diagnostics.Process.GetCurrentProcess())
+    foreach (var older in System.Diagnostics.Process.GetProcessesByName(self.ProcessName))
+    {
+        using (older)
+            if (older.Id != self.Id && older.SessionId == self.SessionId)
+                try { older.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
+    }
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(options => options.ServiceName = "Eve");
