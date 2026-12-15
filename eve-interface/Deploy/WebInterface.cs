@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security;
@@ -296,7 +296,6 @@ public static class WebInterface
   /* The desktop's icons themselves, Windows' own icon font, on the machines the owner uses. */
   .mdl { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 1em; line-height: 1; }
   /* Metadata as the desktop drew it: Words' table framed beside its filters, Locations' lines of pills, Exclusions' two drop areas of pills. */
-  .words-widgets, .sources-widgets { height: 280px; flex: none; }
   .sources-filter { font-size: 11px; padding: 1px 4px; border: 1px solid #c3c9d1; border-radius: 4px; margin-left: 8px; }
   .words-body { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 12px; min-height: 0; }
   .words-frame { border: 1px solid #bfd8ee; border-radius: 4px; display: flex; flex-direction: column; min-height: 0; }
@@ -540,7 +539,6 @@ public static class WebInterface
     <section id="page-metadata" class="page" hidden>
       <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="locations">Locations</button><button data-tab="exclusions">Exclusions</button></div>
       <div class="page-part fill" id="metadataWords">
-        <div class="grid-stack words-widgets" id="wordsDashboard"></div>
         <div class="toolbar"><label class="dropdown"><span>Lexicon</span><select id="lexiconChoice" class="filter"></select></label>
           <button class="quiet" data-lexicon-step="download_lexicon" title="Download the lexicon from its published source and convert it"><span class="mdl">&#xE896;</span> Download</button><button class="quiet" data-lexicon-step="stage_lexicon" title="Load the downloaded rows into Data Explorer beside its table"><span class="mdl">&#xE8F4;</span> Stage</button><button class="quiet" data-lexicon-step="import_lexicon" title="Replace the lexicon's words with the staged rows"><span class="mdl">&#xE8B5;</span> Import</button><span class="status" id="lexiconStatus"></span>
           <input id="wordsSearch" class="filter at-right" placeholder="Search" title="Every word holding what you typed, in the lexicons chosen"></div>
@@ -551,7 +549,6 @@ public static class WebInterface
         </div>
       </div>
       <div class="page-part fill scroll" id="metadataLocations" hidden>
-        <div class="grid-stack sources-widgets" id="locationsDashboard"></div>
         <div class="body-line quiet-line" id="locationsStatus"></div>
         <div id="locationsTree" class="location-lines"></div>
       </div>
@@ -1253,7 +1250,7 @@ function addWidgets(element, key, widgets) {
   return grid;
 }
 
-// Metadata as the desktop drew it. Words: the Sources chart over the words, a page of fifty from get_words with its columns as the desktop's, the
+// Metadata as the desktop drew it. Words: a page of fifty from get_words with its columns as the desktop's, the
 // Word, Tag and Appears in headings sorting it, each row's Exclude, and the Type and Lexicon filters laid open beside it. Locations: GeoNames'
 // pill over its places, a line of pills a level, continents, then the countries of the one pressed, then its regions. Exclusions: the excluded
 // and the proposed as pills in two drop areas, pressed or dragged across through set_excluded_words.
@@ -1274,43 +1271,11 @@ function loadMetadata() {
   return loadExclusions();
 }
 
-let wordsPage = 0, wordsPages = 1, wordsSort = "Word", wordsDescending = false, wordsSourcesDrawn = false;
+let wordsPage = 0, wordsPages = 1, wordsSort = "Word", wordsDescending = false;
 const wordsTypes = new Set(), wordsLexicons = new Set();
 const WORD_TYPES = [["NOUN", "noun"], ["PROPN", "name"], ["VERB", "verb"], ["AUX", "helper verb"], ["ADJ", "adjective"], ["ADV", "adverb"], ["PRON", "pronoun"],
   ["DET", "determiner"], ["ADP", "preposition"], ["CCONJ,SCONJ", "conjunction"], ["PART", "particle"], ["NUM", "number"], ["INTJ", "interjection"], ["X,SYM", "other"]];
 const LEXICONS = ["Treebank", "WordNet", "Wiktionary", "Brown"];
-
-// Sources: one widget wherever it is placed, every source a bar, the lexicons' words by part and GeoNames' names by level, stacked on one legend,
-// its filter choosing words, locations or both, set per place and kept in this browser.
-const SOURCE_KINDS = { all: "all", words: "Words", locations: "Locations" };
-
-function sourcesWidget(id, kind, extra) {
-  return Object.assign({ id: id, title: "Sources", about: "What each source holds: the lexicons' words by part and GeoNames' names by level", body: "chart", position: { x: 0, y: 0, w: 12, h: 6 }, sourcesKind: kind }, extra || {});
-}
-
-async function drawSources(id, fallback, given) {
-  const status = $(id + "Status");
-  let kind = fallback;
-  try { kind = localStorage.getItem("maas.sources." + id) || fallback; } catch (error) { kind = fallback; }
-  if (status && !status.querySelector("select")) {
-    status.innerHTML = `<label class="dropdown"><span>Source</span><select class="sources-filter">${Object.entries(SOURCE_KINDS).map(([value, label]) => `<option value="${value}"${value === kind ? " selected" : ""}>${label}</option>`).join("")}</select></label>`;
-    status.querySelector("select").onchange = event => { try { localStorage.setItem("maas.sources." + id, event.target.value); } catch (error) { /* kept for this visit */ } drawSources(id, fallback, given); };
-  }
-  const bars = [];
-  if (kind !== "locations") {
-    const sources = (given && given.sources) || (await callTool("get_words", { page: 0, sources: true })).sources || [];
-    sources.forEach(source => bars.push({ name: source.source, parts: source.parts }));
-  }
-  if (kind !== "words") {
-    const levels = (given && given.levels) || (await callTool("list_locations", {})).levels || [];
-    if (levels.length) bars.push({ name: "GeoNames", parts: Object.fromEntries(levels.map(level => [level.level, level.names])) });
-  }
-  const labels = [...new Set(bars.flatMap(bar => Object.keys(bar.parts)))];
-  const totals = label => bars.reduce((sum, bar) => sum + (bar.parts[label] || 0), 0);
-  labels.sort((a, b) => totals(b) - totals(a));
-  stackedBarChart($(id), bars.map(bar => bar.name), labels.map((label, index) => ({ name: label, color: PART_COLORS[index % PART_COLORS.length],
-    values: bars.map(bar => bar.parts[label] || 0) })), value => Math.round(value).toLocaleString(), { horizontal: true });
-}
 
 function drawWordsPane() {
   const list = (title, items, chosen) => `<div><div class="pane-title">${title}</div>${items.map(([value, label]) =>
@@ -1330,19 +1295,15 @@ function wordsHeading(title, column) {
     getGui() { return this.element; } refresh() { return false; } };
 }
 
-let wordsDashboard = null;
-
 async function loadWords() {
-  if (!wordsDashboard) wordsDashboard = addWidgets($("wordsDashboard"), "maas.words", [sourcesWidget("wordsSources", "words")]);
   if (!$("wordsPane").innerHTML) drawWordsPane();
   $("wordsStatus").textContent = "Reading get_words";
-  const args = { search: $("wordsSearch").value.trim(), page: wordsPage, sources: !wordsSourcesDrawn, sort: wordsSort, descending: wordsDescending };
+  const args = { search: $("wordsSearch").value.trim(), page: wordsPage, sort: wordsSort, descending: wordsDescending };
   if (wordsTypes.size) args.parts = [...wordsTypes];
   if (wordsLexicons.size) args.lexicons = [...wordsLexicons];
   try {
     const answer = await callTool("get_words", args);
     wordsPages = answer.pages || 1;
-    if (answer.sources) drawSources("wordsSources", "words", { sources: answer.sources });
     const table = $("wordsTable");
     if (table.table) { table.table.destroy(); table.table = null; table.innerHTML = ""; }
     dataTable(table, [
@@ -1384,18 +1345,14 @@ function showLocationLevel(places, level) {
   host.appendChild(line);
 }
 
-let locationsDashboard = null;
-
 async function loadLocations() {
   $("locationsStatus").textContent = "Reading list_locations";
   try {
     const answer = await callTool("list_locations", {});
-    const locations = answer.locations || [], levels = answer.levels || [];
-    if (!locationsDashboard) locationsDashboard = addWidgets($("locationsDashboard"), "maas.locations.sources", [sourcesWidget("locationsSources", "locations")]);
-    drawSources("locationsSources", "locations", { levels: levels });
+    const locations = answer.locations || [];
     $("locationsTree").innerHTML = "";
     const count = countPlaces(locations);
-    $("locationsStatus").textContent = count ? `${count.toLocaleString()} places GeoNames holds; press a place for what it holds.` : "GeoNames is not imported; Import it on Sources, and every place it holds is listed here.";
+    $("locationsStatus").textContent = count ? `${count.toLocaleString()} places GeoNames holds; press a place for what it holds.` : "GeoNames is not imported; once it is, every place it holds is listed here.";
     showLocationLevel(locations, 0);
     markUpdated($("locationsStatus"));
   } catch (error) { $("locationsStatus").textContent = "The places could not be read: " + error.message; }
@@ -2295,7 +2252,6 @@ const DASHBOARD_WIDGETS = [
     } },
   { id: "dashboardTurn", title: "Latest Turn", about: "The newest turn recorded for you, whole, as Memory's Transcripts draws it", body: "fill scroll", position: { w: 12, h: 6 },
     draw: async () => drawTurn((await callTool("get_transcript_turn", { page: 0 })).turn, $("dashboardTurn")) },
-  sourcesWidget("dashboardSources", "all", { position: { w: 8, h: 3 }, draw: async () => drawSources("dashboardSources", "all") }),
   { id: "dashboardChunks", title: "Chunks", about: "How many chunks each tier holds, from Chunks", body: "pill-area", position: { w: 4, h: 2 },
     draw: async () => {
       const tiers = (await callTool("get_chunks", { page: 0 })).tiers || {};
@@ -2334,7 +2290,7 @@ function drawWidgetPicker() {
 
 async function loadDashboard() {
   const chosen = dashboardChosen();
-  const widgets = chosen.map(id => DASHBOARD_WIDGETS.find(widget => widget.id === id))
+  const widgets = chosen.map(id => DASHBOARD_WIDGETS.find(widget => widget.id === id)).filter(Boolean)
     .map(widget => Object.assign({}, widget, { remove: id => changeDashboard(dashboardChosen().filter(each => each !== id)) }));
   if (!dashboard) dashboard = addWidgets($("dashboard"), "maas.dashboard", widgets);
   await Promise.all(widgets.map(async widget => {

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.629 · The Sources widget goes
+
+The Sources chart, the lexicons' words by part and GeoNames' names by level, is gone from Metadata's Words and Locations pages and from the Dashboard's widgets, along with drawSources, sourcesWidget and their styles. A Dashboard that had kept the widget now skips its id. get_words' sources answer stays on the tool, though the page no longer asks for it. Not built here; the web script was checked with node.
+Substrate: Azure unchanged; Data Explorer unchanged; code down 44 lines.
+
 ### 2026-12-15 · Build 1.2026.1215.601 · Purge on the web, through an admin-only purge_data tool
 
 Emptying recorded data leaves the desktop. purge_data is a new function and MCP tool, admin-only, that empties one kind (transcripts, graph, logs or costs) for whom the body names. It runs through the shared purge functions the desktop already calls and refuses a kind it does not know. Settings gains a Purge tab: tick the kinds, choose Mine, Everyone's but mine, Every trial user's or Everyone's, press once to arm, and press again to run. Costs are offered only for everyone. For one person Transcripts go last, since their other rows are found through them. BACKLOG gains two items: App Configuration for settings, and moving everything that can run into GitHub with the service in the tray. ConfigureTabTests' assistant name test no longer blocks on a task. Tests: PurgeMemoryTests gains 3 rows. Not built here; the web script was checked with node.
