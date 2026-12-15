@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1652 · Housekeeping 29: the dead deploy and import tooling goes
+
+Follows Housekeeping 28, which held this deletion for the owner's word. Given it, the ten files nothing in the product called are deleted, 436 lines. Five were left by the desktop's Deploy All: DeployProvenance, DeployResultWrite, DeployStepManifest, RunCancellation and TableSchemaFingerprint. Four were the desktop's own loaders: BenchmarkSource, ImportGeoNames, IngestInBulk and UploadForIngestion. The last was SharedPurgeClient. They go with their links in eve-linked-source.props, CancellationLifetimeTests and the cases in five other files that tested only them. No deploy step and no function is touched. The deploy members only tests reach, DeploySelection among them, are still in BACKLOG for the owner's word. Tests: 2,761 cases before; the count after is GitHub's.
+Substrate: Azure unchanged; Data Explorer unchanged; code down 436 lines, 0.6%; tests down 257 lines.
+
 ### 2026-12-15 · Build 1.2026.1215.1635 · Housekeeping 28: comments that named pages which are gone
 
 Follows Housekeeping 20 to 27. Comments in 20 files still gave the desktop's Deploy page, Test page, Logs tab or side bar as the reason the code is as it is, though those pages are gone. Each now gives the reason that holds today: eve-deploy's runs on GitHub and the owner's device, the test report, Logs, a Test box or appsettings.local.json. The dead deploy and import tooling, ten files, was ready to delete with its tests, but the session's safety check held it for the owner's own word, so it stays in BACKLOG. Tests: 2,761, unchanged.

@@ -25,7 +25,6 @@ GitHub runs the suite on every push and, on main, writes its verdict, each failu
 - **AnalyzeQueryTests.cs**: The Analyze queries the desktop builds and the rows it reads
 - **AnsweringModelTests.cs**: The model seats, families and remembered model ids
 - **AnthropicKeyTests.cs**: The Anthropic key: declared once, supplied by a person, read from Key Vault
-- **CancellationLifetimeTests.cs**: Cancelling a superseded run without disposing what is still in use
 - **ConfigureTabTests.cs**: Configure's groups and settings; the Instructions page's table
 - **ConnectionAndProbeGuardTests.cs**: Probe retries, the wait for a new site's host name, deploy startup decisions and how a probe's result is reported
 - **CostLedgerTests.cs**: Pricing calls from tokens, the vendor cost reads, the Costs dashboard figures and its expandable table

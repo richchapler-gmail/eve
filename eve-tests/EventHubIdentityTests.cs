@@ -68,42 +68,7 @@ public class EventHubIdentityTests
 // eve-documentation/DECISIONS.md#incident-a-single-deploy-step-recorded-nothing.
 public class DeployResultWriteTests
 {
-    // A deploy with no failed step withholds no outputs, so every step's result is recorded.
-    [Fact]
-    public void ARunWithNoFailuresWithholdsNothing()
-    {
-        Assert.Empty(DeployResultWrite.WithheldStepIds([]));
-        Assert.Empty(DeployResultWrite.WithheldStepIds(null));
-    }
 
-    // A failed step's outputs are withheld from the deployment record, so a half-made resource is not recorded as made.
-    [Fact]
-    public void AFailedStepsOutputsAreWithheld()
-    {
-        string[] withheld = DeployResultWrite.WithheldStepIds(["azure-call-handler-code"]);
-
-        Assert.Equal(["azure-call-handler-code"], withheld);
-    }
-
-    // A step cancelled before it confirmed carries its last value forward rather than being withheld, so a cancelled deploy keeps what worked.
-    [Fact]
-    public void ACancelledStepIsNotWithheld()
-    {
-        string[] withheld = DeployResultWrite.WithheldStepIds(["azure-data-explorer", "azure-call-handler-code"], ["azure-data-explorer"]);
-
-        Assert.Equal(["azure-call-handler-code"], withheld);
-    }
-
-    // The two callers collect failures differently, so blanks and repeats cannot be allowed to make
-    // the same run withhold a different set depending on which button was pressed.
-    [Fact]
-    public void BlanksAndRepeatsCannotMakeTheTwoPathsDisagree()
-    {
-        string[] withheld = DeployResultWrite.WithheldStepIds(
-            [" azure-call-handler-code ", "azure-call-handler-code", "", "   ", null, "AZURE-CALL-HANDLER-CODE"]);
-
-        Assert.Equal(["azure-call-handler-code"], withheld);
-    }
 }
 
 // The call handler and the factory apply ARM role assignments under their own identities, so every role

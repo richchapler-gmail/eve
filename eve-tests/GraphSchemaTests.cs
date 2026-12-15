@@ -394,22 +394,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void EveryFunctionNameStartsWithALetter()
         => Assert.All(DataExplorerTables.FunctionNames(), name => Assert.True(char.IsAsciiLetter(name[0]), name));
 
-    // Each table and function is a Deploy row of its own, named for it and manifestless, so each can be read, failed and retried alone.
-    [Fact]
-    public void EachTableAndFunctionIsItsOwnRow()
-    {
-        var context = DeployContexts.Create();
-        var tables = DataExplorerTables.Tables().Select(table => new DeployDataExplorerTable(_ => throw new InvalidOperationException(), table.Name)).ToArray();
-        var functions = DataExplorerTables.FunctionNames().Select(name => new DeployDataExplorerFunction(_ => throw new InvalidOperationException(), name)).ToArray();
-
-        Assert.All(tables, row => Assert.Equal("Table", row.ResourceType));
-        Assert.All(functions, row => Assert.Equal("Function", row.ResourceType));
-        Assert.All(tables, row => Assert.Equal(row.Title, row.ExpectedName(context)));
-        Assert.All(tables.Select(row => row.Id).Concat(functions.Select(row => row.Id)), id => Assert.True(DeployStepManifest.IsManifestless(id), id));
-        Assert.Equal(tables.Length + functions.Length, tables.Select(row => row.Id).Concat(functions.Select(row => row.Id)).Distinct().Count());
-        Assert.Contains(tables, row => row.Id == "data-explorer-table-learnstate");
-    }
-
     // ---- the schema is one database script ----------------------------------------------------------
 
     // Every owner's commands come after the commands of each owner it reads, so the cluster never runs a command before what it names.
@@ -1862,18 +1846,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 // Reads the Transcripts columns out of a captured Azure Data Explorer schema response, and the Vector16 encoding commands.
 public sealed class TranscriptsSchemaTests
 {
-    // The schema parser reads a real response's columns in order with their types, so a table's fingerprint matches what Azure holds.
-    [Fact]
-    public void TheSchemaParserReadsColumnsOutOfARealResponse()
-    {
-        string columns = TableSchemaFingerprint.Columns(SchemaFixture());
-
-        // All eleven columns in the captured response, in order, with their types.
-        Assert.Equal(
-            "Timestamp:datetime,ConversationId:string,ExchangeId:string,TurnId:string,Role:string," +
-            "Text:string,Payload:dynamic,Prompt:string,PackedPrompt:string,Response:string,PackerVersion:string",
-            columns);
-    }
 
     // ---- helpers -------------------------------------------------------------------------------
 

@@ -15,30 +15,6 @@ public sealed class DeployManifestTests
 {
     private static DeployContext Context() => DeployContexts.Create();
 
-    // Every deploy step in the code has a manifest row or is manifestless by rule, so no step deploys what the manifest does not declare.
-    [Fact]
-    public void EveryDeployStepTypeIsDeclaredOrExplicitlyManifestless()
-    {
-        var stepIds = typeof(DeployAzureCallHandlerCode).Assembly
-            .GetTypes()
-            .Where(type =>
-                !type.IsAbstract &&
-                typeof(IDeployStep).IsAssignableFrom(type) &&
-                // Stand-in steps the tests declare compile into this assembly too, and are no step of Eve's.
-                type.Namespace != typeof(DeployManifestTests).Namespace &&
-                // One type per named row, whose id needs the name it was built with; their prefixes are manifestless by rule.
-                type.Name is not ("DeployMicrosoftFoundryModel" or "DeployDataExplorerTable" or "DeployDataExplorerFunction" or "DeployRoleAssignment") &&
-                // Wrappers whose id is the row they are built for, around a step that is declared in its own right.
-                type.Name is not ("DeployInstanceStep" or "ManifestDeployStep"))
-            .Select(type => (string)type.GetProperty(nameof(IDeployStep.Id))!
-                .GetValue(RuntimeHelpers.GetUninitializedObject(type))!)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
-        Assert.NotEmpty(stepIds);
-        Assert.Empty(DeployStepManifest.FindUndeclaredSteps(stepIds, Context()));
-    }
-
     // Every declared resource says which turns carry its Azure cost, in a spelling the Costs tab and the chat's Cost line read.
     [Fact]
     public void EveryResourceDeclaresACostTieOff()

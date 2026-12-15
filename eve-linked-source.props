@@ -50,7 +50,6 @@
     Anything added here must stay free of WinUI, Azure SDK, and provider dependencies.
   -->
   <ItemGroup>
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\TableSchemaFingerprint.cs" Link="Deploy\TableSchemaFingerprint.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KustoText.cs" Link="Graph\KustoText.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TranscriptUser.cs" Link="Graph\TranscriptUser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KustoRetry.cs" Link="Graph\KustoRetry.cs" />
@@ -185,7 +184,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PrepareReport.cs" Link="Providers\PrepareReport.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DataExplorerReadiness.cs" Link="Providers\DataExplorerReadiness.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\PrepareClient.cs" Link="Providers\PrepareClient.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\SharedPurgeClient.cs" Link="Providers\SharedPurgeClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\TranscribeClient.cs" Link="Providers\TranscribeClient.cs" />
     <!-- The stage that answers a turn, and the records it fills. Linked because the
          one configuration row per turn, the delivery rule and the enrichment roll-up are rules rather
@@ -351,13 +349,11 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\KustoScriptSplitter.cs" Link="Deploy\KustoScriptSplitter.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\GraphSchemaScript.cs" Link="Deploy\GraphSchemaScript.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Import\FetchFile.cs" Link="Import\FetchFile.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Import\UploadForIngestion.cs" Link="Import\UploadForIngestion.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LexiconRows.cs" Link="Deploy\LexiconRows.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ConvertTreebank.cs" Link="Deploy\ConvertTreebank.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ConvertWordNet.cs" Link="Deploy\ConvertWordNet.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ConvertWiktionary.cs" Link="Deploy\ConvertWiktionary.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ConvertBrown.cs" Link="Deploy\ConvertBrown.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Import\IngestInBulk.cs" Link="Import\IngestInBulk.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LexiconDefinitions.cs" Link="Deploy\LexiconDefinitions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LexiconReadProgress.cs" Link="Deploy\LexiconReadProgress.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\FollowDataExplorerOperation.cs" Link="Import\FollowDataExplorerOperation.cs" />
@@ -392,7 +388,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\PermanentResource.cs" Link="Deploy\PermanentResource.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\AzureResourceNaming.cs" Link="Deploy\AzureResourceNaming.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployManifest.cs" Link="Deploy\DeployManifest.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployStepManifest.cs" Link="Deploy\DeployStepManifest.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Test\TestLineage.cs" Link="Test\TestLineage.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Test\PackageAudit.cs" Link="Test\PackageAudit.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Test\GovernanceAudit.cs" Link="Test\GovernanceAudit.cs" />
@@ -408,7 +403,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Azure\EveAccess.cs" Link="Azure\EveAccess.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Azure\DeploymentUserCredentialPolicy.cs" Link="Azure\DeploymentUserCredentialPolicy.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\KustoDatabasePrincipals.cs" Link="Deploy\KustoDatabasePrincipals.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployProvenance.cs" Link="Deploy\DeployProvenance.cs" />
 
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployState.cs" Link="Deploy\DeployState.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeclaredSettings.cs" Link="Deploy\DeclaredSettings.cs" />
@@ -435,7 +429,6 @@
       and link a source off the captured token. Asserting about the source text of a concurrency
       rule proves only that the rule is written down.
     -->
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RunCancellation.cs" Link="Deploy\RunCancellation.cs" />
 
     <!--
       Linked for the Kudu skip decision. That decision is the one thing standing between a correct
@@ -543,7 +536,6 @@
 
     <!-- The one rule both the single-step run and Deploy All apply to a failed step's outputs. Linked
          so the rule is executed; the call sites themselves live in MainWindow and cannot be linked. -->
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployResultWrite.cs" Link="Deploy\DeployResultWrite.cs" />
 
 
     <!--
