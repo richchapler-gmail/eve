@@ -38,4 +38,15 @@ public sealed class ServiceTests
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => RunPass.RunAsync([job], CancellationToken.None));
     }
+
+    // The person's rows run once a day, so a pass every five minutes does not sign the owner in and run them every time.
+    [Theory]
+    [InlineData(null, true)]   // never run on this device
+    [InlineData(23.9, false)]  // ran less than a day ago
+    [InlineData(24.0, true)]   // a day has passed
+    public void ThePersonsRowsRunOnceADay(double? hoursAgo, bool due)
+    {
+        var now = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
+        Assert.Equal(due, DeployPersonRows.IsDue(hoursAgo is null ? null : now.AddHours(-hoursAgo.Value), now));
+    }
 }

@@ -7,6 +7,9 @@ using maas.DeployFromGitHub;
 // Both run the same code the desktop's Deploy All runs. eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
 if (args is ["all", string runFolder])
     return await DeployAll.RunAsync(runFolder == "none" ? null : runFolder);
+// person runs only the rows a person must run, signed in as whoever the Azure CLI is signed in as; eve-service runs it on the owner's device.
+if (args is ["person", string personFolder])
+    return await DeployAll.RunAsync(personFolder == "none" ? null : personFolder, asPerson: true);
 if (args is ["names"])
     return await DeployAll.CheckNamesAsync();
 if (args is ["health"])
@@ -73,6 +76,7 @@ static int Usage()
 {
     Console.Error.WriteLine("eve-deploy web-interface <folder>");
     Console.Error.WriteLine("eve-deploy all <folder or none>");
+    Console.Error.WriteLine("eve-deploy person <folder or none>");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");
     Console.Error.WriteLine("eve-deploy copy-data <prefix to copy from> [rows taken in after, UTC]");
