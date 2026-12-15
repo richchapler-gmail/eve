@@ -133,6 +133,9 @@ public static class LongMemEvalPublication
         "SessionIds:dynamic,SessionDates:dynamic,SessionKeys:dynamic,AnswerSessionIds:dynamic,SessionCount:int,TurnCount:int," +
         "Revision:string,LoadedAt:datetime";
 
+    // Read fuzzily with an empty leg, since Questions is made by the first import and a page that reads before it should say none are loaded.
+    public static string QuestionsRead => $"(union isfuzzy=true {EveTables.Questions}, (datatable({ExpectedQuestionsSchema})[]))";
+
     public static string ExpectedTurnsSchema =>
         "Benchmark:string,SessionKey:string,TurnIndex:int,Role:string,Content:string,HasAnswer:bool,Revision:string,LoadedAt:datetime";
 
@@ -168,7 +171,7 @@ public static class LongMemEvalPublication
 
     // The set's questions already in Questions from this revision, so a chunk skips them and an import that stopped picks up where it left off.
     public static string LoadedQuestionIdsQuery(LongMemEvalFlavor flavor, string revision)
-        => $"{EveTables.Questions} | where Flavor == {KustoText.Quote(flavor.Id)} and Revision == {KustoText.Quote(revision)} | distinct QuestionId";
+        => $"{QuestionsRead} | where Flavor == {KustoText.Quote(flavor.Id)} and Revision == {KustoText.Quote(revision)} | distinct QuestionId";
 
     // A session's key is the hash of its turns as stored, so a session repeated across questions and sets is one set of turns.
     private const string SessionKeyExpression = "substring(hash_sha256(tostring(Session)), 0, 32)";
@@ -234,7 +237,7 @@ public static class LongMemEvalPublication
     // ---- what is already loaded ---------------------------------------------------------------------------
 
     public static string LoadedQuery
-        => $"{EveTables.Questions} | summarize Questions = count() by Flavor, Revision";
+        => $"{QuestionsRead} | summarize Questions = count() by Flavor, Revision";
 
     public static string TurnCountQuery => $"{EveTables.Conversations} | count";
 
@@ -259,7 +262,7 @@ public static class LongMemEvalPublication
     public const string AbstentionFilter = "abstention";
 
     public static string QuestionsQuery(string flavor, string? questionType, bool readyOnly = false)
-        => $"{EveTables.Questions} | where Flavor == {KustoText.Quote(flavor)}{ReadyFilter(flavor, readyOnly)}{TypeFilter(questionType)} " +
+        => $"{QuestionsRead} | where Flavor == {KustoText.Quote(flavor)}{ReadyFilter(flavor, readyOnly)}{TypeFilter(questionType)} " +
            "| order by QuestionType asc, QuestionId asc " + QuestionProjection;
 
     // No type is every question; the abstention filter is every abstention question, whatever its type.
@@ -285,12 +288,12 @@ public static class LongMemEvalPublication
     // left out before the draw unless the evaluation includes them, so a draw still returns as many as asked.
     public static string RandomQuestionsQuery(string flavor, int count, string? questionType = null, bool includeContested = false, bool readyOnly = false)
         => (includeContested ? string.Empty : $"let contested = {ContestedQuestionsTable.ContestedIdsQuery()};\n") +
-           $"{EveTables.Questions} | where Flavor == {KustoText.Quote(flavor)}{ReadyFilter(flavor, readyOnly)}{TypeFilter(questionType)}{(includeContested ? string.Empty : " | where QuestionId !in (contested)")} " +
+           $"{QuestionsRead} | where Flavor == {KustoText.Quote(flavor)}{ReadyFilter(flavor, readyOnly)}{TypeFilter(questionType)}{(includeContested ? string.Empty : " | where QuestionId !in (contested)")} " +
            $"| extend Draw = rand() | top {count.ToString(System.Globalization.CultureInfo.InvariantCulture)} by Draw asc | project-away Draw | order by QuestionId asc " + QuestionProjection;
 
     // The questions an evaluation names, read back by id from the set it chose them from.
     public static string QuestionsByIdQuery(string flavor, IEnumerable<string> questionIds, bool readyOnly = false)
-        => $"{EveTables.Questions} | where Flavor == {KustoText.Quote(flavor)} " +
+        => $"{QuestionsRead} | where Flavor == {KustoText.Quote(flavor)} " +
            $"and QuestionId in ({string.Join(", ", questionIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))}){ReadyFilter(flavor, readyOnly)} " + QuestionProjection;
 
     public static string TurnsQuery(IEnumerable<string> sessionKeys)
