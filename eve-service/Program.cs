@@ -2,6 +2,11 @@ using maas.Service;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+// One copy per sign-in: a second start, by hand, by the task or by an update, leaves at once, so the tray never shows two icons.
+using var single = new Mutex(initiallyOwned: true, @"Local\eve-service", out bool first);
+if (!first)
+    return;
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(options => options.ServiceName = "Eve");
 // The rows only the owner can run, when this device names eve-deploy, the directory it deploys into and the repository whose main it follows;
