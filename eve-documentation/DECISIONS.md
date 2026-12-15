@@ -217,6 +217,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [platform-a-stopped-data-explorer-cluster-does-not-resolve](#platform-a-stopped-data-explorer-cluster-does-not-resolve)
 - [platform-data-explorer-auto-stop-is-five-days-and-only-on-or-off](#platform-data-explorer-auto-stop-is-five-days-and-only-on-or-off)
 - [platform-a-package-version-part-has-no-leading-zero](#platform-a-package-version-part-has-no-leading-zero)
+- [platform-a-packaged-app-cannot-install-into-appdata-or-register-an-any-user-logon-task](#platform-a-packaged-app-cannot-install-into-appdata-or-register-an-any-user-logon-task)
 - [platform-the-tenant-stops-the-cluster-every-morning](#platform-the-tenant-stops-the-cluster-every-morning)
 - [platform-json-elements-do-not-outlive-their-document](#platform-json-elements-do-not-outlive-their-document)
 - [platform-kql-string-ordering-uses-strcmp](#platform-kql-string-ordering-uses-strcmp)
@@ -2636,6 +2637,17 @@ it, Prepare starts it.
 
 
 ---
+
+## platform-a-packaged-app-cannot-install-into-appdata-or-register-an-any-user-logon-task
+
+The desktop is an MSIX package, and what it and the processes it starts write under AppData goes to the package's private copy, which no other
+process sees. So eve-service, published to %LOCALAPPDATA%\eve on build 1.2026.1215.514, would have been a path Task Scheduler could not
+find. It is installed beside the clone instead, in `eve-installed`, as `maas-packages` is. The first install then failed with "Access is
+denied" from `schtasks /SC ONLOGON`: a logon trigger that names no account fires for any user, and only an administrator may register that.
+The task is registered from XML whose LogonTrigger and Principal name this account, at LeastPrivilege, which a standard user may do.
+
+What breaks if undone: an install under AppData reports success and starts nothing at the next sign-in; an ONLOGON task with no account is
+refused on every machine where the owner is not elevated, which is every start of the desktop.
 
 ## platform-a-package-version-part-has-no-leading-zero
 
