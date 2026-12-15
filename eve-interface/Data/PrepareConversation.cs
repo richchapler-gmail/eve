@@ -231,19 +231,6 @@ public sealed class PrepareConversation
         }
     }
 
-    // Waits for every blocking item in flight; true when all of them ended ready.
-    public async Task<bool> WaitForBlockingAsync(CancellationToken cancellationToken = default)
-    {
-        Task[] running;
-        lock (_blockingGate)
-            running = _blockingRuns.Values.ToArray();
-
-        await Task.WhenAll(running).WaitAsync(cancellationToken).ConfigureAwait(false);
-
-        lock (_blockingGate)
-            return _blocking.Values.All(item => item.State == PrepareConversationBlockingState.Ready);
-    }
-
     // Asked by a read elsewhere that found what a blocking item guards gone; an item already resolving is left to finish rather than run twice.
     // The re-run is not a new step of the conversation's record, which was written for second 0; it is logged on its own.
     public bool ResolveBlocking(CancellationToken cancellationToken = default)
@@ -326,33 +313,6 @@ public sealed class PrepareConversation
 
         string total = FinishedMs is { } finished ? $"{finished} ms" : "an unfinished time";
         return $"Prepared conversation {ConversationId} on {Channel} in {total}: {string.Join("; ", parts)}";
-    }
-
-    // Written into the turn's Payload.Timings, so a first turn says whether Prepare had finished and how far ahead of it.
-    public JsonObject ForTurn()
-    {
-        long turnStartedMs = _now();
-        var steps = new JsonArray();
-        foreach (var step in Steps)
-        {
-            steps.Add(new JsonObject
-            {
-                ["Step"] = step.Name,
-                ["StartMs"] = step.StartMs,
-                ["Ms"] = step.Ms,
-                ["Succeeded"] = step.Succeeded,
-                ["SignInMs"] = step.SignInMs,
-                ["InsideMs"] = step.InsideMs
-            });
-        }
-
-        return new JsonObject
-        {
-            ["Finished"] = FinishedMs is not null,
-            ["FinishedMs"] = FinishedMs,
-            ["TurnStartedMs"] = turnStartedMs,
-            ["Steps"] = steps
-        };
     }
 
     // The steps both channels run: Analyze is warmed where it runs, and everything common is the Prepare function's, called through one client.

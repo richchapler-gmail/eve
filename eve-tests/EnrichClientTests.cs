@@ -890,24 +890,6 @@ public sealed class AnsweredWithoutMemoryTests
         Assert.Equal(TagSource.NotGiven, word.Source);
     }
 
-    // Compounds and triples read as the page shows them, in the order said, and a sentence with none says so.
-    [Fact]
-    public void CompoundsAndTriplesReadInTheOrderSaid()
-    {
-        var compounds = LexiconTagging.ReadCompounds(KustoTable.Read("""
-            [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Sentence"},{"ColumnName":"Position"},{"ColumnName":"Compound"}],
-              "Rows":[[1,9,"katy trail"],[0,3,"tomato plants"]]}]
-            """));
-        var triples = LexiconTagging.ReadTriples(KustoTable.Read("""
-            [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Sentence"},{"ColumnName":"Position"},{"ColumnName":"Source"},{"ColumnName":"Verb"},{"ColumnName":"Target"}],
-              "Rows":[[0,2,"ash","planted","plants"]]}]
-            """));
-
-        Assert.Equal("tomato plants · katy trail", LexiconTagging.FoundLine("compounds", compounds));
-        Assert.Equal("ash → planted → plants", LexiconTagging.FoundLine("triples", triples));
-        Assert.Equal("No triples.", LexiconTagging.FoundLine("triples", []));
-    }
-
     // The Words page says which words of how many it shows, and that nothing matched when nothing did.
     [Theory]
     [InlineData(0, 2, 2, "", "1–2 of 2 words.")]                                  // everything on one page
@@ -1052,24 +1034,6 @@ public sealed class AnsweredWithoutMemoryTests
         Assert.Equal(clause, LexiconWords.PartFilter(Split(tags), Split(lexicons)));
     }
 
-    // A tagged sentence takes fnParse's tag, role and reason by position beside each lexicon's own.
-    [Fact]
-    public void ASentencesWordsTakeFnParsesTagBesideEachLexicons()
-    {
-        var rows = KustoTable.Read("""
-            [{"TableKind":"PrimaryResult",
-              "Columns":[{"ColumnName":"Position"},{"ColumnName":"Entry"},{"ColumnName":"Treebank"},{"ColumnName":"WordNet"},{"ColumnName":"Wiktionary"},{"ColumnName":"Brown"}],
-              "Rows":[[0,"Salt","","NOUN","",""]]}]
-            """);
-        ParsedWord[] parsed = [new(0, 0, "salt", ["NOUN", "VERB"], TagSource.Lexicon)];
-        LexiconWordRow[] graphed = [new("salt", "a node", "noun or verb, as the lexicons give it", true)];
-
-        var words = LexiconWords.ReadSentence(rows, parsed, graphed);
-
-        Assert.Equal(new WordSources("Salt", "NOUN,VERB", "", "NOUN", "", "", "a node", "noun or verb, as the lexicons give it", true), words.Single());
-        Assert.Contains("extract_all", LexiconWords.SentenceQuery("Salt it"), StringComparison.Ordinal);
-    }
-
     // The Source column names each lexicon in a cell's width.
     [Theory]
     [InlineData("Universal Dependencies English Web Treebank v2.18 (2026-05-15)", "Treebank")]     // the treebank, in words and without its version
@@ -1090,25 +1054,6 @@ public sealed class AnsweredWithoutMemoryTests
     [InlineData("", "working")]                                                                           // nothing said yet
     public void A_running_download_or_import_shows_a_short_line(string line, string shown)
         => Assert.Equal(shown, LexiconProgress.Short(line));
-
-    // Lexicons draws the four in the order fnParse reads them, each under the key the counts query names it by.
-    [Fact]
-    public void TheLexiconsAreDrawnInTheOrderFnParseReadsThem()
-    {
-        var treebank = new WordListData("Universal Dependencies English Web Treebank v2.18 (2026-05-15)", "u", "l", "t", [new("dog", "NOUN")]);
-        var wordNet = new WordListData("Open English WordNet 9b6aca7 (2026-11-13)", "u", "l", "t", [new("stinky", "ADJ")]);
-
-        var sources = LexiconSources.All(treebank, wordNet);
-
-        Assert.Equal(new[] { LexiconSources.Treebank, LexiconSources.WordNet, LexiconSources.Wiktionary, LexiconSources.Brown }, sources.Select(source => source.Key));
-        Assert.Empty(sources[3].Rows); // Brown's list is on this machine only after a Download
-        Assert.Empty(sources[2].Rows); // so is Wiktionary's
-        // A purge empties exactly the lexicon's own table.
-        Assert.Equal(new[] { ".clear table Words_Treebank data" }, LexiconSources.PurgeCommands(sources[0]));
-        Assert.Equal(new[] { ".clear table Words_WordNet data" }, LexiconSources.PurgeCommands(sources[1]));
-        Assert.Equal(new[] { ".clear table Words_Wiktionary data" }, LexiconSources.PurgeCommands(sources[2]));
-        Assert.Equal(new[] { ".clear table Words_Brown data" }, LexiconSources.PurgeCommands(sources[3]));
-    }
 
     // A list not on this machine, Wiktionary's before a Download, says what Data Explorer holds rather than calling it different.
     [Fact]

@@ -34,15 +34,6 @@ public static class WordListPublication
         return ParseWordList(wordReader.ReadToEnd());
     }
 
-    public static WordListData ReadEmbeddedWordNet(Assembly? assembly = null)
-    {
-        assembly ??= typeof(WordListPublication).Assembly;
-        using Stream stream = assembly.GetManifestResourceStream(WordNetResource)
-            ?? throw new InvalidOperationException($"The embedded word list {WordNetResource} was not found.");
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        return ParseWordList(reader.ReadToEnd());
-    }
-
     public static WordListData ParseWordList(string json)
     {
         using var document = JsonDocument.Parse(json);
@@ -51,14 +42,8 @@ public static class WordListPublication
             ReadMetadata(root, "tagset"), ReadRows(root, minimumWordLength: 1));
     }
 
-    public static IReadOnlyList<string> BuildWordNetLoadCommands(WordListData data)
-        => BuildLoadCommands(WordNetStagingTable, "Word", data.Words, WordListBatchRowCount);
-
     public static string PublishWordNetFromStagingCommand
         => $".set-or-replace {EveTables.LexiconWordNet} <| {WordNetStagingTable} | project Word, Tag, Count";
-
-    public static IReadOnlyList<string> BuildWordLoadCommands(WordListData data)
-        => BuildLoadCommands(WordStagingTable, "Word", data.Words);
 
     public static string PublishWordsFromStagingCommand
         => $".set-or-replace {EveTables.LexiconTreebank} <| {WordStagingTable} | project Word, Tag, Count";

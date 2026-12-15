@@ -189,21 +189,6 @@ public static class ModelRateCards
 {
     public const string PriceUnit = "$ per million tokens";
 
-    // Cheapest first, by the price each card shows: output, then input, then the name. The seat dropdowns keep the catalog's order.
-    public static IReadOnlyList<ModelRateSetting> CheapestFirst(IEnumerable<ModelRateSetting> settings)
-        => settings
-            .OrderBy(setting => setting.Prices.OutputPerMillion)
-            .ThenBy(setting => setting.Prices.InputPerMillion)
-            .ThenBy(setting => setting.Model.DisplayName, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-    // The catalog's date is a calendar date, so it is printed as one; converting its UTC midnight to Central would show the day before at 18:00.
-    // An edit is a real moment, so it keeps its time in the display zone.
-    public static string LastUpdatedLine(ModelRateSetting setting, string? zone)
-        => "Last updated " + (setting.IsEdited
-            ? DisplayTimeZoneSettings.Format(setting.LastUpdated, zone, "yyyy-MM-dd HH:mm")
-            : setting.LastUpdated.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-
     // Where the price shown came from: a stored edit that does not read, an edit, or the catalog's list price.
     public static string Origin(ModelRateSetting setting) => setting.Problem is { } problem
         ? $"Unreadable, so the list price is shown and Model Rates will refuse to write: {problem}."
@@ -406,8 +391,4 @@ public static class ModelChoices
             })
             .ToArray();
     }
-
-    // A remembered seat the catalog cannot place, or null; it stays selected and is shown as such rather than quietly moved to the default.
-    public static string? StoredOutsideCatalog(ModelCatalog catalog, string? stored)
-        => string.IsNullOrWhiteSpace(stored) || catalog.FamilyOf(stored) is not null ? null : stored.Trim();
 }

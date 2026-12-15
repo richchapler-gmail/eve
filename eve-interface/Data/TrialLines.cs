@@ -137,45 +137,6 @@ public static class TrialLines
     public static decimal JudgeSpent(IEnumerable<TrialStepRow> latest)
         => (latest ?? []).Select(row => ResponseJudge.FromStages(row)?.CostUsd ?? 0m).Sum();
 
-    // One evaluation as its card on the Evaluations tab: when it last ran and each trial of its latest Run at a glance.
-    public static EvaluationCardSummary CardSummary(
-        Evaluation evaluation, IReadOnlyList<TrialRow> trials, IReadOnlyList<TrialStepRow> rows, Func<DateTimeOffset, string> formatTime, DateTimeOffset? now = null)
-    {
-        ArgumentNullException.ThrowIfNull(evaluation);
-        var evaluationTrials = (trials ?? []).Where(trial => trial.EvaluationId == evaluation.Id).ToArray();
-        var latestGroup = CompareGroups(evaluationTrials, rows, formatTime).FirstOrDefault();
-        var latestTrial = evaluationTrials.OrderBy(trial => trial.StartedAt).LastOrDefault();
-
-        // When leads the trials' line, so the results under it are read against the time they were made.
-        string lastTrial = latestTrial is null ? "never" : formatTime(latestTrial.StartedAt);
-
-        EvaluationCardTrial Arm(MemoryParameter memoryType, string heading)
-        {
-            string word = EvaluationWords.MemoryType(memoryType);
-            var trial = latestGroup?.Trials.Where(candidate => candidate.MemoryType == word).OrderBy(candidate => candidate.StartedAt).LastOrDefault();
-            if (trial is null)
-                return new EvaluationCardTrial(heading, "not run yet", string.Empty) { Name = EvaluationWords.MemoryName(memoryType) };
-
-            var outcome = OutcomeOf(trial, rows, formatTime);
-            return new EvaluationCardTrial(heading, outcome.Verdict, outcome.TimeAndCost) { Name = EvaluationWords.MemoryName(memoryType), Status = trial.Status, StartedAt = trial.StartedAt, EndedAt = trial.EndedAt };
-        }
-
-        // The trial doing something now: the running one, else the one that will run next.
-        var current = evaluationTrials.Where(trial => trial.Status == TrialStatuses.Running).OrderBy(trial => trial.StartedAt).LastOrDefault()
-            ?? evaluationTrials.Where(trial => !TrialStatuses.IsFinished(trial.Status)).OrderBy(trial => trial.StartedAt).FirstOrDefault();
-
-        // The card is narrow, so it shows the short forms with the full name on hover.
-        return new EvaluationCardSummary(
-            lastTrial,
-            Arm(MemoryParameter.None, EvaluationWords.EphemeralShortName),
-            Arm(MemoryParameter.Persistent, EvaluationWords.PersistentShortName),
-            evaluationTrials.Any(trial => !TrialStatuses.IsFinished(trial.Status)))
-        {
-            Doing = current is null ? string.Empty : Doing(current, rows ?? [], now ?? DateTimeOffset.UtcNow),
-            Build = latestTrial is null ? string.Empty : $"Build: {Or(latestTrial.EveBuild, "unrecorded")}"
-        };
-    }
-
     // What an unfinished trial is doing right now, in one line for its card's status box: what it waits for while queued, and while running,
     // which step it is on and what that step does, read from the evaluation the trial plays, and for how long.
     public static string Doing(TrialRow trial, IReadOnlyList<TrialStepRow> rows, DateTimeOffset now)

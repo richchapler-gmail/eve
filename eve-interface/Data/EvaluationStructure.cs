@@ -65,57 +65,6 @@ public static class EvaluationStructure
         return $"Thread: {thread} · Model: {model} · {source}" + (recall.Length > 0 ? " · " + recall : string.Empty);
     }
 
-    // LongMemEval's questions as boxes, in the evaluation's order: each history session dated as the benchmark dates it, one conversation of the
-    // benchmark's own user and assistant turns, then a last session holding the question, asked on its question date.
-    // eve-documentation/DECISIONS.md#decision-longmemeval-is-played-as-its-studies-play-it
-    public static IReadOnlyList<EvaluationBox> BenchmarkQuestions(
-        IReadOnlyList<string> questionIds,
-        IReadOnlyList<LongMemEvalQuestion> questions,
-        IReadOnlyDictionary<string, IReadOnlyList<LongMemEvalTurn>> turnsBySession)
-    {
-        ArgumentNullException.ThrowIfNull(questionIds);
-        ArgumentNullException.ThrowIfNull(questions);
-        ArgumentNullException.ThrowIfNull(turnsBySession);
-
-        var byId = questions.GroupBy(question => question.QuestionId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var boxes = new List<EvaluationBox>();
-        foreach (string id in questionIds)
-        {
-            string heading = $"Question {Number(boxes.Count + 1)}";
-            if (!byId.TryGetValue(id, out var question))
-            {
-                boxes.Add(new EvaluationBox(QuestionLevel, heading, $"{id} · not loaded; import its set on Data, Benchmarks", []));
-                continue;
-            }
-
-            var sessions = new List<EvaluationBox>();
-            for (int index = 0; index < question.SessionKeys.Count; index++)
-            {
-                var turns = turnsBySession.TryGetValue(question.SessionKeys[index], out var found) ? found : [];
-                var turnBoxes = turns.Select((turn, turnIndex) => new EvaluationBox(
-                    TurnLevel,
-                    $"Turn {Number(turnIndex + 1)}",
-                    (string.Equals(turn.Role, "user", StringComparison.OrdinalIgnoreCase) ? "User: " : "Assistant: ") + turn.Content,
-                    [])).ToArray();
-                string date = index < question.SessionDates.Count ? question.SessionDates[index] : "undated";
-                // The history is loaded into memory as the benchmark gives it, not said to Eve; only the question is asked.
-                sessions.Add(new EvaluationBox(SessionLevel, $"Session {Number(index + 1)}", $"{date} · loaded into memory",
-                    [new EvaluationBox(ConversationLevel, "Conversation 1", turns.Count == 0 ? "turns not read" : Count(turns.Count, "turn"), turnBoxes)])
-                { At = LongMemEvalHistory.ParseDate(date) });
-            }
-
-            sessions.Add(new EvaluationBox(SessionLevel, $"Session {Number(sessions.Count + 1)}", $"{question.QuestionDate}{AskedSession}",
-                [new EvaluationBox(ConversationLevel, "Conversation 1", "1 turn",
-                    [new EvaluationBox(TurnLevel, "Turn 1", "Prompt (the question): " + question.Question, [])])]));
-
-            boxes.Add(new EvaluationBox(QuestionLevel, heading,
-                $"{question.Question} · Expected Answer: {question.Answer}",
-                sessions) { About = $"{LongMemEvalWords.TypeLabel(question)} · {Count(sessions.Count, "session")}" });
-        }
-
-        return boxes;
-    }
-
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
     // A revision is a forty-character hash; its first seven say which one, as git shows it.

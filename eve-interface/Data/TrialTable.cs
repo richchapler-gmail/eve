@@ -30,11 +30,6 @@ public static class TrialTable
     public static string TrialHistoryQuery(string trialId)
         => $"{EveTables.Trials} | where TrialId == {KustoText.Quote(trialId)} | order by RecordedAt asc | project {TrialProjection}";
 
-    // The latest row of each trial of one evaluation, newest trial first, with the run id and run order any of its rows carries,
-    // so a later row written by code that did not know them cannot drop the trial out of its run or turn a serial run parallel.
-    public static string TrialsForEvaluationQuery(string evaluationId, int take = 50)
-        => $"{EveTables.Trials} | where EvaluationId == {KustoText.Quote(evaluationId)} | extend RowRunId = tostring(Detail.runId), RowRunOrder = tostring(Detail.runOrder) | summarize arg_max(RecordedAt, *), StickyRunId = take_anyif(RowRunId, isnotempty(RowRunId)), StickyRunOrder = take_anyif(RowRunOrder, isnotempty(RowRunOrder)), RanFrom = minif(RecordedAt, Status == '{TrialStatuses.Running}') by TrialId | order by StartedAt desc | take {Math.Clamp(take, 1, 500)} | project {TrialProjection}, StickyRunId, StickyRunOrder, RanFrom";
-
     // Every trial of the last 90 days with its latest status, the run it belongs to and when that run (or the trial, if it has none) was first queued.
     // evaluate-start-trial and evaluate-run-step read it before a queued or resumed trial starts: eve-documentation/DECISIONS.md#decision-trials-play-side-by-side-up-to-a-limit
     public static string QueueQuery()

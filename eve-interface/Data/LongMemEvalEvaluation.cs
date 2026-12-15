@@ -61,10 +61,6 @@ public static class LongMemEvalSizes
 {
     public static IReadOnlyList<LongMemEvalSize> All { get; } = [LongMemEvalSize.SmokeTest, LongMemEvalSize.NamedQuestion, LongMemEvalSize.MegaSmokeTest, LongMemEvalSize.ABTest, LongMemEvalSize.Full];
 
-    // What a draw says when fewer questions are ready than it asked for, since it asks what is ready rather than waiting for the rest.
-    public static string FewerReady(int ready, int asked)
-        => $"{ready.ToString(CultureInfo.InvariantCulture)} of {asked.ToString(CultureInfo.InvariantCulture)} questions were ready, so it asks those {ready.ToString(CultureInfo.InvariantCulture)}.";
-
     // Five, so a change to the challenge's chain can be tried in one evening.
     public const int MegaSmokeTestQuestions = 5;
 

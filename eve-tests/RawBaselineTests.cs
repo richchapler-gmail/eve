@@ -59,39 +59,3 @@ public sealed class RawBaselineTests
         Assert.Null(thread.ContinuationId);
     }
 }
-
-// Threaded and Unthreaded, and the idle gap that ends a thread: eve-documentation/DECISIONS.md#decision-a-thread-ends-after-an-idle-gap-that-defaults-to-thirty-minutes
-public sealed class ThreadModeTests
-{
-    private static readonly DateTimeOffset Noon = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
-
-    // A thread ends at the idle gap and not a minute before, so a pause inside it does not lose the conversation.
-    [Theory]
-    [InlineData(29, false)] // inside the gap: the thread goes on
-    [InlineData(30, true)] // the gap reached: the thread ends
-    public void A_thread_ends_once_the_idle_gap_is_reached(int minutesLater, bool ended)
-    {
-        var thread = new ConversationThread();
-        thread.Record("p", "r", null, Noon);
-
-        Assert.Equal(ended, thread.HasIdledOut(Noon.AddMinutes(minutesLater), TimeSpan.FromMinutes(ThreadModes.DefaultIdleMinutes)));
-    }
-
-    // A thread with no turns never idles out, so starting a conversation is not mistaken for ending one.
-    [Fact]
-    public void An_empty_thread_has_nothing_to_end()
-        => Assert.False(new ConversationThread().HasIdledOut(Noon, TimeSpan.FromMinutes(1)));
-
-    // Only Threaded sends the earlier turns, and nothing said means Unthreaded, so memory alone carries an unthreaded turn.
-    [Theory]
-    [InlineData("Threaded", 1)] // Threaded sends the earlier turns
-    [InlineData("Unthreaded", 0)] // Unthreaded sends none
-    [InlineData(null, 0)] // nothing said is the default, Unthreaded
-    public void Only_a_threaded_turn_sends_the_earlier_turns(string? mode, int sent)
-    {
-        var thread = new ConversationThread();
-        thread.Record("p", "r", null, Noon);
-
-        Assert.Equal(sent, ThreadModes.EarlierTurnsFor(mode, thread).Count);
-    }
-}

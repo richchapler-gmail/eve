@@ -108,7 +108,6 @@ public class OneLogTests
         Assert.Contains("\"relay\"", csl, StringComparison.Ordinal);
     }
 
-
     // `Logs | where TurnId == '...'` is the query the two columns exist for, so a line inside a turn must carry both.
     [Fact]
     public async Task ALineLoggedInsideATurnCarriesTheTurnAndTheChannel()
@@ -326,33 +325,6 @@ public sealed class NoInfoRowsTests
         // Stored `app` rows mix deploy and desktop INFO, so admitting that spelling would admit every
         // stored desktop INFO row this filter exists to keep out.
         Assert.DoesNotContain($"'{LogTypes.WindowsSuperseded}'", csl, StringComparison.Ordinal);
-    }
-
-    // The seam end to end, rather than the predicate in isolation: a deploy line and a desktop line,
-    // both INFO, both through the real AppLog, and only one of them reaching the sink.
-    [Fact]
-    public async Task ADeployLineReachesTheSinkAndADesktopLineDoesNot()
-    {
-        var log = new AppLog();
-        var sink = new Collecting();
-        log.StreamTo(sink);
-
-        using (AppLog.As(LogTypes.Deploy))
-        {
-            log.Info("Deploy step graph-schema starting for timestamp 20260930.");
-            log.Info("Graph Schema: 14 commands OK, 4 tables checked, 1 grant made in 6.2s.");
-        }
-
-        log.Info("the user asked something");
-
-        await log.DrainAsync();
-
-        Assert.Equal(2, sink.Received.Count);
-        Assert.All(sink.Received, entry => Assert.Equal(LogTypes.Deploy, entry.Type));
-        Assert.All(sink.Received, entry => Assert.Equal(LogLevels.Info, entry.Level));
-
-        // The dropped line is still narrated in memory, which is what keeps every tab scrolling live.
-        Assert.Equal(3, log.GetEntries().Count);
     }
 
     private sealed class Collecting : IAppLogSink

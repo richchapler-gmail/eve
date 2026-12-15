@@ -120,12 +120,6 @@ public sealed class GraphRenderState
     public string? Error { get; private set; }
     public bool IsOverlayVisible { get; private set; } = true;
 
-    public void BeginSnapshot(bool pageReady)
-    {
-        if (pageReady) Error = null;
-        IsOverlayVisible = true;
-    }
-
     public void Complete()
     {
         if (Error is null) IsOverlayVisible = false;
@@ -234,5 +228,4 @@ public static class GraphSnapshotJson
 
         return JsonSerializer.Serialize(payload, _options);
     }
-
 }

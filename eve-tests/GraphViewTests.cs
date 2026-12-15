@@ -527,30 +527,6 @@ public sealed class GraphViewTests
             payload.RootElement.GetProperty("authorLegend").EnumerateArray().Select(entry => entry.GetProperty("bucket").GetString()!).ToArray());
     }
 
-    // A drawing error in the page reaches the app's overlay with its whole stack, so a broken graph says why.
-    [Fact]
-    public async Task Browser_render_error_reaches_the_host_overlay_with_its_full_stack()
-    {
-        var root = await RenderedInBrowserAsync(BrowserRender.Error);
-        var failure = Assert.Single(root.GetProperty("messages").EnumerateArray(),
-            message => message.GetProperty("kind").GetString() == "renderFailed");
-        string error = failure.GetProperty("message").GetString()!;
-        Assert.Contains("Error: fixed render error for overlay", error, StringComparison.Ordinal);
-        Assert.Contains("at", error, StringComparison.Ordinal);
-
-        var state = new GraphRenderState();
-        state.BeginSnapshot(pageReady: true);
-        state.Complete();
-        Assert.False(state.IsOverlayVisible);
-        state.Fail(error);
-        state.Complete();
-        Assert.True(state.IsOverlayVisible);
-        Assert.Equal(error, state.Error);
-        Assert.Equal("Could not show the graph", GraphRenderState.FailureTitle);
-        state.BeginSnapshot(pageReady: false);
-        Assert.Equal(error, state.Error);
-    }
-
     private enum BrowserRender { MissingEndpoint, HideEve, Error }
 
     // One headless browser renders all three, because starting it is most of each render's time; the first test to ask starts it.
@@ -693,19 +669,6 @@ public sealed class GraphAuthorColourTests
 
         Assert.Equal(GraphAuthorPalette.UnknownBucket, bucket);
         Assert.NotEqual(GraphAuthorPalette.UserBucket, bucket);
-    }
-
-    // What Eve said and what the person said are different colours, so the two are never confused on the graph.
-    [Fact]
-    public void AnObservedAssistantRowAndAnObservedUserRowAreDifferentColours()
-    {
-        string assistant = GraphAuthorPalette.ColorFor(
-            GraphAuthorPalette.BucketFor("assistant", "observed"));
-
-        string user = GraphAuthorPalette.ColorFor(
-            GraphAuthorPalette.BucketFor("user", "observed"));
-
-        Assert.NotEqual(assistant, user);
     }
 
     // Every bucket distinctly coloured, derived from the array rather than from a written-down list,

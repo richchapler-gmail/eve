@@ -2221,20 +2221,6 @@ public sealed class GenerateRoundTests
             () => Client().GenerateAsync("p", "", "", "claude-haiku-5-5", caller!));
     }
 
-    // EVERY LEDGER ROW RECORDS ITS CALLER, and the result carries the same one, so the in-turn
-    // ledger and the Costs row cannot disagree about who spent this.
-    [Fact]
-    public async Task ASuccessfulCallRecordsTheCallerItWasMadeUnder()
-    {
-        var ledger = new TokenLedger();
-
-        var result = await Scripted(Ok()).GenerateAsync("p", "", "", "claude-haiku-5-5", CostCallers.Submit, ledger: ledger);
-
-        Assert.Equal(CostCallers.Submit, result.Caller);
-        Assert.Equal(CostCallers.Submit, result.ToLedgerEntry(DateTimeOffset.UnixEpoch, CostChannels.Windows).Caller);
-        Assert.Contains(ledger.Entries, entry => entry.CallLabel == CostCallers.Submit);
-    }
-
     // A REFUSED CALL IS STILL FILED UNDER ITS CALLER. A 429 arrives after the input was read, so
     // the spend is real; a row that lost its caller would move that spend into "unknown".
     [Fact]

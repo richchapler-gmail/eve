@@ -240,20 +240,6 @@ public sealed class AnalyzeQueryTests
             AnalyzeRowQuery.Rows.Select(row => row.Question));
     }
 
-    // A person copies the cell, pastes it into Azure Data Explorer and gets the row back; a name the
-    // query reads but never defines makes that impossible.
-    [Fact]
-    public void Every_row_query_defines_everything_it_reads()
-    {
-        foreach (var row in AnalyzeRowQuery.Rows)
-        {
-            var steps = AnalyzeSteps.Closure(row.Reads);
-            var missing = AnalyzeSteps.Unresolved(steps, row.Emission);
-
-            Assert.True(missing.Count == 0, $"{row.Question} reads {string.Join(", ", missing)} and never defines it");
-        }
-    }
-
     // A step no row can reach is read by the next person as something the queries still use.
     // Reachability is computed from the text, the way the builder computes it.
     [Fact]

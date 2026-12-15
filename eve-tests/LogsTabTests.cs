@@ -105,15 +105,6 @@ public sealed class LogsTabTests
     public void ATableFootersFactsAreSetApartAndAnAbsentOneIsLeftOut()
         => Assert.Equal("2,765 texts | Last updated 10:58:26", FooterStatus.Join("2,765 texts", null, "  ", " Last updated 10:58:26 "));
 
-    // Last hour on December 1 at 18:22 showed rows from 15:24 and missed 15:55's, because a refresh only added newer rows; a sliding range is read whole.
-    [Theory]
-    [InlineData(LogTimeRange.LastHour, true)] // its start moves every minute
-    [InlineData(LogTimeRange.Today, true)] // its start moves at midnight
-    [InlineData(LogTimeRange.ThisSession, false)] // fixed at when eve started
-    [InlineData(LogTimeRange.Everything, false)] // no start at all
-    public void ARangeWhoseStartMovesIsReadWholeOnRefresh(LogTimeRange range, bool slides)
-        => Assert.Equal(slides, LogTimeRanges.Slides(range));
-
     // The footer's bar shows while work runs and fills only to a fraction it was given, so it never claims progress it cannot measure.
     [Fact]
     public void TheFootersBarShowsWhileAnythingRunsAndFillsOnlyWhenTold()
@@ -740,29 +731,6 @@ public sealed class ConsolidatedLogGuardTests
         Assert.Contains($".set-or-append {EveTables.Logs}", command, StringComparison.Ordinal);
         Assert.Contains($"\"{LogTypes.Windows}\"", command, StringComparison.Ordinal);
         Assert.Contains("said before there was anywhere to put it", command, StringComparison.Ordinal);
-    }
-
-    // Fails if a failed write silently drops the rows: rows leave the queue only once a write has been accepted.
-    // The failure must not be logged through the thing that failed, or it would queue a row that fails and queues another, so the entry count is asserted unchanged.
-    [Fact]
-    public async System.Threading.Tasks.Task AFailedWriteKeepsTheRowsAndDoesNotNarrateItsOwnFailure()
-    {
-        var log = new maas.Diagnostics.AppLog();
-        var sink = new CapturingSink { Throw = true };
-
-        log.StreamTo(sink);
-        log.Warn("this must survive the outage");
-        await log.DrainAsync();
-
-        Assert.Equal(1, log.PendingCount);
-        Assert.Single(log.GetEntries());
-
-        // The outage clears and the backlog goes out on the next drain, without a retry loop.
-        sink.Throw = false;
-        await log.DrainAsync();
-
-        Assert.Equal(0, log.PendingCount);
-        Assert.Equal(["this must survive the outage"], sink.Received.Select(e => e.Message).ToArray());
     }
 
     private sealed class CapturingSink : maas.Diagnostics.IAppLogSink

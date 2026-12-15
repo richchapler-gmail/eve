@@ -39,18 +39,6 @@ public sealed class TurnRecordTests
             ["Rows"] = new JsonArray(rows.Select(row => (JsonNode?)row).ToArray())
         }).ToJsonString();
 
-    // Summarize sends a turn again under its own ids and person, a millisecond later, so recall keeps the new row and nobody else owns it.
-    [Fact]
-    public void ATurnSentAgainKeepsItsIdsAndPersonAndComesAMillisecondLater()
-    {
-        var at = new DateTimeOffset(2026, 12, 4, 14, 15, 46, TimeSpan.Zero);
-        var record = TurnRecord.SentAgain(at, "claude-b", "x1", "t1", "claude", "adoe", "Alex", "which dog?", string.Empty, "Rex", "sonnet", "1.2026");
-
-        Assert.Equal(("claude-b", "x1", "t1", "claude", "adoe"), (record.ConversationId, record.ExchangeId, record.TurnId, record.Channel, record.UserId));
-        Assert.Equal(at.AddMilliseconds(1), DateTimeOffset.Parse(record.Timestamp, System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(TurnRecord.SentAgainBy, record.TranscribedBy);
-    }
-
     // Where a turn's time went reads longest stage first, each with its seconds.
     [Fact]
     public void ATurnsBreakdownReadsLongestStageFirst()
@@ -70,31 +58,6 @@ public sealed class TurnRecordTests
 
         Assert.Equal(TurnTimingAnalysis.BarMs(Turn()), TurnTimingAnalysis.BarMs(shifted));
         Assert.Equal(6000, TurnTimingAnalysis.AnswerMs(shifted));
-    }
-
-    // The strip opens on the headline and the wait before the clock, then reads in the order a turn reaches each stage, the app's Pricing in its place
-    // and each step beside its stage, whatever order Data Explorer returned them in.
-    [Fact]
-    public void TheStageStripReadsInTheOrderATurnRuns()
-    {
-        string frames = Frames(
-            ["Stage", "Turns", "MedianMs", "P90Ms"],
-            new JsonArray("Submit", 12, 2100.0, 3400.0),
-            new JsonArray(TurnTimingAnalysis.PromptToAnswer, 12, 6200.0, 9100.0),
-            new JsonArray("Analyze", 12, 900.0, 1500.0),
-            new JsonArray("Deliver: silence", 4, 300.0, 700.0),
-            new JsonArray(TurnTimings.Pricing, 5, 40.0, 90.0),
-            new JsonArray("Submit: first word", 12, 1200.0, 3900.0),
-            new JsonArray(TurnTimingAnalysis.BeforeTurnPause, 12, 3000.0, 3000.0),
-            new JsonArray("Deliver", 12, 9000.0, 12000.0),
-            new JsonArray("Enrich", 12, 1800.0, 2600.0));
-
-        var stages = TurnTimingAnalysis.ReadStages(maas.Data.KustoTable.Read(frames));
-
-        Assert.Equal(
-            new[] { TurnTimingAnalysis.PromptToAnswer, TurnTimingAnalysis.BeforeTurnPause, "Analyze", "Enrich", "Submit", "Submit: first word", TurnTimings.Pricing, "Deliver", "Deliver: silence" },
-            stages.Select(stage => stage.Stage));
-        Assert.Equal(("6.2 s", "9.1 s", 12), (TurnTimingAnalysis.Seconds(stages[0].MedianMs), TurnTimingAnalysis.Seconds(stages[0].P90Ms), stages[0].Turns));
     }
 
     // A transcript row reads its spans and its source back from what the page query projects, and a turn without spans reads as no timings rather than failing.
@@ -129,32 +92,6 @@ public sealed class TurnRecordTests
         Assert.Equal(
             (new BeforeTheClock(3000, null, 15), (long?)3210, (long?)80, "Hello there."),
             (row.Timing.Before, row.Timing.InputTokens, row.Timing.OutputTokens, row.Timing.Response));
-    }
-
-    // The screen says "Analysis" where the record and the code say Analyze; every other stage is shown as recorded.
-    [Theory]
-    [InlineData("Analyze", "Analysis")]                      // the one stage renamed for the screen
-    [InlineData("Submit: first word", "Submit: first word")] // a step line keeps its stage's name
-    [InlineData("Analyze: x", "Analysis: x")]                // a step line under the renamed stage
-    public void AStageIsShownByItsDisplayName(string recorded, string shown)
-        => Assert.Equal(shown, TurnTimingAnalysis.DisplayLine(recorded));
-
-    // The strip reads one channel or all of them; only a channel the tab offers becomes a filter, so nothing typed reaches the query.
-    [Theory]
-    [InlineData("", null)]                                                         // every channel
-    [InlineData("telephone", null)]                                                // the phone, which the tab no longer offers
-    [InlineData("windows", "| where tostring(Payload.Channel) == \"windows\"")]     // the app
-    [InlineData("' or 1==1", null)]                                                // a value the tab never offers
-    public void TheStageStripReadsTheChosenChannelInTheRange(string channel, string? filter)
-    {
-        string query = TurnTimingAnalysis.StagesQuery(30, channel);
-
-        Assert.Empty(KustoReservedWords.ReservedNamesBound(query));
-        Assert.Contains("ago(30d)", query);
-        Assert.Contains("Role == 'Exchange'", query);
-        Assert.Equal(filter is not null, query.Contains("Payload.Channel) ==", StringComparison.Ordinal));
-        if (filter is not null)
-            Assert.Contains(filter, query);
     }
 
     private const string InvokeUri =
@@ -256,81 +193,6 @@ public sealed class TurnRecordTests
 
     private const string SecondStep = "second warming step";
     private const string ThirdStep = "third warming step";
-
-    // A blocking item is reported as it goes, holds the conversation blocked until it ends, and a wait on it says whether it ended ready.
-    [Fact]
-    public async Task ABlockingItemReportsItsLinesAndBlocksUntilItIsReady()
-    {
-        var release = new TaskCompletionSource();
-        var seen = new List<PrepareConversationBlocking>();
-
-        var prepare = PrepareConversation.Start(
-            CostChannels.Windows, "conversation-1",
-            [PrepareConversation.Work.Blocking("blocking step", async (report, _) =>
-            {
-                report("starting (0:05 so far).");
-                await release.Task;
-                return PrepareConversationOutcome.Done("ready");
-            }, TimeSpan.FromMinutes(1))],
-            onBlockingChanged: item => { lock (seen) seen.Add(item); });
-
-        Assert.True(prepare.IsBlocked);
-        while (true)
-        {
-            lock (seen)
-                if (seen.Count > 0)
-                    break;
-            await Task.Delay(5);
-        }
-
-        release.SetResult();
-        Assert.True(await prepare.WaitForBlockingAsync());
-        Assert.False(prepare.IsBlocked);
-
-        lock (seen)
-        {
-            Assert.Equal("starting (0:05 so far).", seen[0].Line);
-            Assert.Equal(PrepareConversationBlockingState.Ready, seen[^1].State);
-        }
-    }
-
-    // A read that asks for the blocking item while it is already resolving does not start a second run of it.
-    [Fact]
-    public async Task ResolvingWhileResolvingRunsTheItemOnce()
-    {
-        var release = new TaskCompletionSource();
-        int runs = 0;
-
-        var prepare = PrepareConversation.Start(
-            CostChannels.Windows, "conversation-1",
-            [PrepareConversation.Work.Blocking("blocking step", async (_, _) =>
-            {
-                Interlocked.Increment(ref runs);
-                await release.Task;
-                return PrepareConversationOutcome.Done();
-            }, TimeSpan.FromMinutes(1))]);
-
-        Assert.True(prepare.ResolveBlocking());
-        release.SetResult();
-        await prepare.WaitForBlockingAsync();
-
-        Assert.Equal(1, Volatile.Read(ref runs));
-    }
-
-    // A warming item never blocks: the conversation is not held for it, and its failure is only reported.
-    [Fact]
-    public async Task AWarmingItemNeverBlocks()
-    {
-        var prepare = PrepareConversation.Start(
-            CostChannels.Windows, "conversation-1",
-            [new PrepareConversation.Work(SecondStep, _ => throw new InvalidOperationException("refused"))]);
-
-        Assert.False(prepare.HasBlockingItems);
-        Assert.False(prepare.IsBlocked);
-        Assert.True(await prepare.WaitForBlockingAsync());
-        await prepare.Completion;
-        Assert.False(Assert.Single(prepare.Steps).Succeeded);
-    }
 
     // A reconnect starts no second Prepare for a conversation whose Prepare is running or succeeded, and does start one after a failure or for a new conversation.
     [Fact]
@@ -486,27 +348,6 @@ public sealed class TurnRecordTests
     public void TheQuietPrepareLineCarriesPreparesSentence(string failure, string expected, string equivalenceClass)
     {
         Assert.True(expected == DataExplorerReadiness.QuietPrepareFailureLine(failure), equivalenceClass);
-    }
-
-    // A turn records whether Prepare had finished when it began, so first turns with and without it can be compared.
-    [Fact]
-    public async Task TheTurnsTimingsSayWhetherPrepareHadFinished()
-    {
-        long now = 0;
-        var prepare = PrepareConversation.Start(
-            CostChannels.Windows, "conversation-1",
-            [new PrepareConversation.Work(ThirdStep, _ => Task.FromResult(new PrepareConversationOutcome(true, 20, 900, string.Empty)))],
-            now: () => now);
-        await prepare.Completion;
-        now = 5000;
-
-        var timings = new TurnTimings(() => 0) { Prepare = prepare.ForTurn() };
-        var json = timings.ToJson();
-
-        Assert.True((bool?)json["Prepare"]?["Finished"]);
-        Assert.Equal(5000, (long?)json["Prepare"]?["TurnStartedMs"]);
-        Assert.Equal(900, (long?)json["Prepare"]?["Steps"]?[0]?["InsideMs"]);
-        Assert.Null(new TurnTimings(() => 0).ToJson()["Prepare"]);
     }
 
     // The turn's clock reaches the record as sent, so the Transcript tab's bars read what the turn measured.

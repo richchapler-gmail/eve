@@ -14,14 +14,4 @@ public static class DeploymentUserCredentialPolicy
         ArgumentNullException.ThrowIfNull(getCachedOrSignInUserCredential);
         return await getCachedOrSignInUserCredential(cancellationToken).ConfigureAwait(false);
     }
-
-    public static TCredential RequireUserCredential<TCredential>(
-        Func<TCredential?> getCachedUserCredential,
-        string missingCredentialMessage)
-        where TCredential : class
-    {
-        ArgumentNullException.ThrowIfNull(getCachedUserCredential);
-        return getCachedUserCredential()
-            ?? throw new InvalidOperationException(missingCredentialMessage);
-    }
 }

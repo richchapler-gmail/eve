@@ -102,31 +102,6 @@ public static class ConversationLine
         return packed.Contains(turn.Length > 80 ? turn[..80] : turn, StringComparison.Ordinal);
     }
 
-    // A session's lines as Eve keeps them, one turn each: a user line with the assistant line after it, a user line with none when another user
-    // line follows, and an assistant line alone when no user line came before it; LongMemEvalHistory.Exchanges replays them the same way.
-    public static IReadOnlyList<(string? User, string? Assistant)> Pairs(IEnumerable<(bool IsUser, string Said)> lines)
-    {
-        var pairs = new List<(string?, string?)>();
-        string? prompt = null;
-        foreach (var (isUser, said) in lines ?? [])
-        {
-            if (isUser)
-            {
-                if (prompt is not null)
-                    pairs.Add((prompt, null));
-                prompt = said;
-            }
-            else
-            {
-                pairs.Add((prompt, said));
-                prompt = null;
-            }
-        }
-        if (prompt is not null)
-            pairs.Add((prompt, null));
-        return pairs;
-    }
-
     public static (bool IsUser, string Said) Split(string? line)
     {
         string text = line ?? string.Empty;
@@ -180,17 +155,9 @@ public static class HistorySearch
         return pieces;
     }
 
-    // "3 turns hold "gamepad"", beside the search.
-    public static string MatchesLine(int matches, string word)
-        => string.Create(CultureInfo.InvariantCulture, $"{matches} {(matches == 1 ? "turn holds" : "turns hold")} \"{word}\"");
-
     // How many of a question's history turns hold the word in their text, the count shown beside the filter.
     public static int Matching(EvaluationBox question, string? word)
         => (question?.Children ?? []).SelectMany(session => session.Children).SelectMany(conversation => conversation.Children).Count(turn => Holds(turn.Detail, word));
-
-    // Whether a session holds the word in any of its turns' text, so a filtered history shows only the sessions worth reading.
-    public static bool InSession(EvaluationBox session, string? word)
-        => (session?.Children ?? []).SelectMany(conversation => conversation.Children).Any(turn => Holds(turn.Detail, word));
 
     // Whether a turn's own graph pieces hold the word as a node's name, an edge's verb or one of its ends, so a turn that made a node stands out though its words differ.
     public static bool Made(IEnumerable<TrialGraphPart> parts, string? word)
@@ -205,44 +172,4 @@ public sealed record SketchLayout(IReadOnlyList<SketchNode> Nodes, IReadOnlyList
 
 public static class GraphSketch
 {
-    // The graph's node and verb names an expanded line lights: each piece its own turn made, and each name its words hold, so an Assistant line
-    // whose turn made no node still lights the nodes it speaks of.
-    public static IReadOnlySet<string> NamesIn(IEnumerable<TrialGraphPart> parts, IEnumerable<(string Said, IReadOnlyList<TrialGraphPart> Parts)> opened)
-    {
-        var names = (parts ?? []).SelectMany(part => part.IsEdge ? new[] { part.Source, part.Type, part.Target } : new[] { part.Source })
-            .Where(name => name.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var lit = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (said, own) in opened ?? [])
-        {
-            foreach (var part in own)
-                foreach (string name in part.IsEdge ? new[] { part.Source, part.Type, part.Target } : new[] { part.Source })
-                    if (names.Contains(name))
-                        lit.Add(name);
-            foreach (string name in names)
-                if (System.Text.RegularExpressions.Regex.IsMatch(said ?? string.Empty, $@"\b{System.Text.RegularExpressions.Regex.Escape(name)}\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
-                    lit.Add(name);
-        }
-        return lit;
-    }
-
-    // The ring is inset from the box by a margin, wider on the right where the labels run.
-    public static SketchLayout Layout(IReadOnlyList<TrialGraphPart> parts, double width, double height)
-    {
-        var names = (parts ?? [])
-            .SelectMany(part => part.IsEdge ? new[] { part.Source, part.Target } : new[] { part.Source })
-            .Where(name => name.Length > 0)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        double centreX = width * 0.42, centreY = height / 2, radiusX = width * 0.32, radiusY = height / 2 - 12;
-        var nodes = names.Select((name, index) =>
-        {
-            double angle = names.Length == 1 ? 0 : 2 * Math.PI * index / names.Length - Math.PI / 2;
-            return new SketchNode(name, names.Length == 1 ? centreX : centreX + radiusX * Math.Cos(angle), names.Length == 1 ? centreY : centreY + radiusY * Math.Sin(angle));
-        }).ToArray();
-        var byName = nodes.ToDictionary(node => node.Name, StringComparer.Ordinal);
-        var edges = (parts ?? []).Where(part => part.IsEdge && byName.ContainsKey(part.Source) && byName.ContainsKey(part.Target))
-            .Select(part => new SketchEdge(byName[part.Source], part.Type, byName[part.Target]))
-            .ToArray();
-        return new SketchLayout(nodes, edges);
-    }
 }

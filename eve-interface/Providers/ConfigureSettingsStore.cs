@@ -39,8 +39,6 @@ public sealed class ConfigureSettingsStore
     public string AppThinking
         => ModelThinking.IsAllowed(_read(AppThinkingKey)) ? ModelThinking.Normalize(_read(AppThinkingKey)) : ModelThinking.On;
 
-    public void SaveAppThinking(bool on) => _write(AppThinkingKey, on ? ModelThinking.On : ModelThinking.Off);
-
     public string SpeakerTimeZone
     {
         get
@@ -56,15 +54,6 @@ public sealed class ConfigureSettingsStore
     public string SpeakerTimeZoneText => SpeakerTimeZone;
 
     public string AssistantName => Trimmed(_read(AssistantNameKey)) ?? DefaultAssistantName;
-
-    public SettingSaveResult SaveAssistantName(string raw)
-    {
-        string name = Trimmed(raw) ?? DefaultAssistantName;
-        if (name.Length > MostAssistantNameCharacters)
-            return SettingSaveResult.Refused($"A name is at most {MostAssistantNameCharacters} characters; {name.Length} was not saved.");
-        _write(AssistantNameKey, name);
-        return SettingSaveResult.Saved(name);
-    }
 
     public string DisplayTimeZone
     {
@@ -85,14 +74,6 @@ public sealed class ConfigureSettingsStore
 
     public string DeployParallelStepsText => DeployParallelSteps.ToString(CultureInfo.InvariantCulture);
 
-    public SettingSaveResult SaveDeployParallelSteps(string raw)
-        => SaveInt(
-            DeployParallelStepsKey,
-            raw,
-            DeployConcurrency.StepsIsAllowed,
-            DeployConcurrency.StepsRefusal,
-            "Concurrent Deploys");
-
     // Each catalog model's price as Configure holds it, under ModelRateSettings.KeyFor(model); a model never edited reads as its list price.
     // The catalog is passed in because eve-functions compiles this file without the manifest reader.
     public IReadOnlyList<ModelRateSetting> ModelRatesFor(IEnumerable<CatalogModel> catalog)
@@ -103,49 +84,6 @@ public sealed class ConfigureSettingsStore
     // The legacy key is read only while the current one is empty, and the next edit writes the current one.
     private string? StoredModelRate(CatalogModel model)
         => Trimmed(_read(ModelRateSettings.KeyFor(model.Model))) ?? Trimmed(_read(ModelRateSettings.LegacyKeyFor(model.Model)));
-
-    // A changed price stamps Last updated with now; an unchanged one writes nothing, so Last updated keeps meaning "the price changed".
-    public SettingSaveResult SaveModelRate(CatalogModel model, ModelRatePart part, string raw, DateTimeOffset now)
-    {
-        ArgumentNullException.ThrowIfNull(model);
-
-        string label = $"{model.DisplayName} {ModelRateSettings.Label(part)}";
-
-        if (ModelRateSettings.RefusalForPrice(raw, label, out decimal price) is string reason)
-            return SettingSaveResult.Refused(reason);
-
-        var current = ModelRateSettings.Read(model, StoredModelRate(model));
-        var next = ModelRateSettings.Stamp(current, part, price, now);
-
-        if (!ReferenceEquals(next, current))
-            _write(ModelRateSettings.KeyFor(model.Model), ModelRateSettings.Format(next.Prices, next.LastUpdated));
-
-        return SettingSaveResult.Saved(ModelRateSettings.Text(price));
-    }
-
-    public SettingSaveResult SaveSpeakerTimeZone(string raw)
-    {
-        string? trimmed = Trimmed(raw);
-
-        if (SpeakerTimeZoneSettings.RefusalFor(trimmed) is string reason)
-            return SettingSaveResult.Refused(reason);
-
-        string normalized = SpeakerTimeZoneSettings.Normalize(trimmed);
-        _write(SpeakerTimeZoneKey, normalized);
-        return SettingSaveResult.Saved(normalized);
-    }
-
-    public SettingSaveResult SaveDisplayTimeZone(string raw)
-    {
-        string? trimmed = Trimmed(raw);
-
-        if (DisplayTimeZoneSettings.RefusalFor(trimmed) is string reason)
-            return SettingSaveResult.Refused(reason);
-
-        string normalized = DisplayTimeZoneSettings.Normalize(trimmed);
-        _write(DisplayTimeZoneKey, normalized);
-        return SettingSaveResult.Saved(normalized);
-    }
 
     private int ReadInt(string key, int fallback, Func<int, bool> allowed)
         => int.TryParse(Trimmed(_read(key)), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) && allowed(value)

@@ -60,25 +60,9 @@ public static class LoCoMoAudit
         return findings;
     }
 
-    // The findings still to file: never a citation-only one, never one already contested, and never one someone withdrew themselves.
-    public static IReadOnlyList<Finding> ToFile(IEnumerable<Finding> findings, IReadOnlyDictionary<string, ContestStanding> standings)
-        => findings
-            .Where(finding => finding.ErrorType != CitationOnly)
-            .Where(finding => !standings.TryGetValue(finding.QuestionId, out var standing)
-                || (!standing.Contested && standing.Because is ImportWithdrawalReason or PurgeReason))
-            .GroupBy(finding => finding.QuestionId, StringComparer.Ordinal)
-            .Select(group => group.First())
-            .ToArray();
-
     public static string Because(Finding finding) => $"{finding.ErrorType}: {finding.Reasoning}";
 
     // How many of the audit's contests stand now.
     public static int Standing(IReadOnlyDictionary<string, ContestStanding> standings)
         => standings.Values.Count(standing => standing.Contested && standing.By == ContestedBy);
-
-    // A withdrawal for each of the audit's contests still standing, so Purge takes the source's contests back out of the table's standing.
-    public static IReadOnlyList<ContestStanding> Withdrawals(IReadOnlyDictionary<string, ContestStanding> standings, string by, DateTimeOffset at)
-        => standings.Values.Where(standing => standing.Contested && standing.By == ContestedBy)
-            .Select(standing => standing with { Contested = false, By = by, Because = PurgeReason, At = at })
-            .ToArray();
 }

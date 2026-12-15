@@ -323,10 +323,6 @@ public static class ResponseJudge
 
     public static double OutOfTen(double composite) => composite * ShownScale / HighestCompositeScore;
 
-    // One criterion's 0 to 3 on the same ten as the score: 2 is "6.7", so every number on the page is read on one scale.
-    public static string CriterionText(int score)
-        => (score * ShownScale / HighestScore).ToString("0.0", CultureInfo.InvariantCulture);
-
     // "4.2": the score alone, where the page already says it is out of ten.
     public static string ScoreText(double composite)
         => OutOfTen(composite).ToString("0.0", CultureInfo.InvariantCulture);

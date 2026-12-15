@@ -35,10 +35,6 @@ public static class GraphAuthorPalette
         new(BackfillBucket, "#8E9BAA", "assumed, never witnessed"),
         new(UnknownBucket, "#B04A5A", "no author recorded")
     ];
-
-    public static string ColorFor(string bucket) =>
-        Swatches.FirstOrDefault(swatch => string.Equals(swatch.Bucket, bucket, StringComparison.OrdinalIgnoreCase))?.Color
-        ?? Swatches[^1].Color;
 }
 
 public sealed record GraphAuthorSwatch(string Bucket, string Color, string Meaning);

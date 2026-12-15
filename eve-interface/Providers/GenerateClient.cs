@@ -366,11 +366,6 @@ public sealed record GenerateResult(
     public bool Ok => Failure == null && Response != null;
 
     public bool Answered { get; init; } = true;
-
-    // Not the Costs row, which fnGenerate writes so a caller that dies after the answer is still billed once;
-    // this is the same call in the shape the in-process TokenLedger displays.
-    public CostEntry ToLedgerEntry(DateTimeOffset timestamp, string channel, string callId = "", string turnId = "")
-        => CostEntry.FromUsage(timestamp, Caller, channel, Model, Usage, callId, turnId);
 }
 
 // Kind is one of the constants in eve-functions/Functions/GenerateModelCall.cs; out_of_credit is distinguished because Anthropic answers it with an ordinary 400.

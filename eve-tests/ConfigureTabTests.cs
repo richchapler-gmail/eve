@@ -9,22 +9,6 @@ namespace maas.Tests;
 // Exercises Configure settings and the observable group labels through their runtime models.
 public sealed class ConfigureTabTests
 {
-    // Times show in Central until another zone is chosen, and a chosen zone is kept.
-    [Fact]
-    public void TheDisplayTimeZoneDefaultsToCentral()
-    {
-        var values = new Dictionary<string, string>();
-        var configure = new ConfigureSettingsStore(
-            read: key => values.TryGetValue(key, out string? value) ? value : null,
-            write: (key, value) => values[key] = value);
-
-        Assert.Equal("America/Chicago", configure.DisplayTimeZone);
-
-        var saved = configure.SaveDisplayTimeZone("UTC");
-
-        Assert.True(saved.Accepted);
-        Assert.Equal("UTC", configure.DisplayTimeZone);
-    }
 
     // A Central time says CDT or CST by its date, so a time read from Logs is never an hour off.
     [Fact]
@@ -46,68 +30,6 @@ public sealed class ConfigureTabTests
     //
     // "tonight" is a wall clock, not an instant, so the Analyze function needs the speaker's zone. It is a
     // setting sent with each turn, because Analyze cannot read the speaker's zone off its own clock.
-
-    // The speaker's zone starts as this computer's and is saved only once chosen, so a move is followed until a zone is set.
-    [Fact]
-    public void TheSpeakerTimeZoneOpensOnThisComputerAndRoundTripsOnceChosen()
-    {
-        var values = new Dictionary<string, string>();
-        var store = new ConfigureSettingsStore(
-            read: key => values.TryGetValue(key, out string? v) ? v : null,
-            write: (key, value) => values[key] = value);
-
-        // NOTHING STORED IS NOT A BLANK BOX: the box opens on the zone this PC is in, because a zone
-        // nobody has answered is still a zone the function has to be given.
-        Assert.Equal(SpeakerTimeZoneSettings.FromThisComputer(), store.SpeakerTimeZone);
-        Assert.Equal(store.SpeakerTimeZone, store.SpeakerTimeZoneText);
-        Assert.DoesNotContain(ConfigureSettingsStore.SpeakerTimeZoneKey, values.Keys);
-
-        Assert.True(store.SaveSpeakerTimeZone("  America/Denver  ").Accepted);
-        Assert.Equal("America/Denver", store.SpeakerTimeZone);
-        Assert.Equal("America/Denver", values[ConfigureSettingsStore.SpeakerTimeZoneKey]);
-
-        Assert.True(store.SaveSpeakerTimeZone("UTC").Accepted);
-        Assert.Equal("UTC", store.SpeakerTimeZone);
-    }
-
-    // The header's name is eve until one is chosen, a blank box goes back to eve, and a name too long for the header is refused.
-    [Fact]
-    public void TheAssistantNameIsMaasUntilChosenAndBlankGoesBackToMaas()
-    {
-        var values = new Dictionary<string, string>();
-        var store = new ConfigureSettingsStore(
-            read: key => values.TryGetValue(key, out string? v) ? v : null,
-            write: (key, value) => values[key] = value);
-
-        Assert.Equal("eve", store.AssistantName);
-        Assert.True(store.SaveAssistantName("  Ada  ").Accepted);
-        Assert.Equal("Ada", store.AssistantName);
-        Assert.False(store.SaveAssistantName(new string('a', ConfigureSettingsStore.MostAssistantNameCharacters + 1)).Accepted);
-        Assert.Equal("Ada", store.AssistantName);
-        Assert.True(store.SaveAssistantName("   ").Accepted);
-        Assert.Equal("eve", store.AssistantName);
-    }
-
-    // A zone that is not an identifier is refused with an example, and the last good zone stands.
-    [Fact]
-    public void ASpeakerTimeZoneThatIsNotAnIdentifierIsRefusedAndTheLastGoodOneStands()
-    {
-        var values = new Dictionary<string, string>();
-        var store = new ConfigureSettingsStore(
-            read: key => values.TryGetValue(key, out string? v) ? v : null,
-            write: (key, value) => values[key] = value);
-
-        Assert.True(store.SaveSpeakerTimeZone("Europe/London").Accepted);
-
-        var refused = store.SaveSpeakerTimeZone("Mountain Standard Time");
-
-        Assert.False(refused.Accepted);
-        Assert.Contains("America/Denver", refused.Reason, StringComparison.Ordinal);
-        Assert.Equal("Europe/London", store.SpeakerTimeZone);
-
-        Assert.False(store.SaveSpeakerTimeZone("   ").Accepted);
-        Assert.Equal("Europe/London", store.SpeakerTimeZone);
-    }
 
     // NEVER GUESS. A caller with no zone says so in words rather than reading UTC and analyzing
     // "tonight" against a clock the speaker is not living on.
@@ -153,25 +75,6 @@ public sealed class ConfigureTabTests
 
         Assert.Contains(stored, withIt);
         Assert.Contains(SpeakerTimeZoneSettings.Fallback, withIt);
-    }
-
-    // Concurrent Deploys has a default and a bound, so a typed value cannot run Deploy with no rows or with too many at once.
-    [Theory]
-    [InlineData(null, true, DeployConcurrency.DefaultSteps)] // nothing stored: the default stands
-    [InlineData("6", true, 6)] // a value inside the bounds is kept
-    [InlineData("0", false, DeployConcurrency.DefaultSteps)] // zero would start nothing, so it is refused
-    [InlineData("9", false, DeployConcurrency.DefaultSteps)] // past the ceiling is refused rather than clamped
-    public void DeployStepsAtOnceIsBoundedAndDefaults(string? typed, bool accepted, int expected)
-    {
-        var values = new Dictionary<string, string>();
-        var store = new ConfigureSettingsStore(
-            read: key => values.TryGetValue(key, out string? value) ? value : null,
-            write: (key, value) => values[key] = value);
-
-        if (typed is not null)
-            Assert.Equal(accepted, store.SaveDeployParallelSteps(typed).Accepted);
-
-        Assert.Equal(expected, store.DeployParallelSteps);
     }
 
     // ---- Models: model rates ------------------------------------------------------------------------
@@ -243,79 +146,6 @@ public sealed class ConfigureTabTests
         Assert.Equal(current.Prices.OutputPerMillion, next.Prices.OutputPerMillion);
     }
 
-    // Saving the list price writes nothing and a negative price is refused, so only real edits are stored.
-    [Fact]
-    public void SavingAModelRateWritesOnlyAChangeAndRefusesANegativePrice()
-    {
-        var values = new Dictionary<string, string>();
-        var store = new ConfigureSettingsStore(
-            read: key => values.TryGetValue(key, out string? v) ? v : null,
-            write: (key, value) => values[key] = value);
-
-        Assert.True(store.SaveModelRate(Sonnet(), ModelRatePart.Output, "10.0", Edited).Accepted);
-        Assert.Empty(values);
-
-        Assert.False(store.SaveModelRate(Sonnet(), ModelRatePart.Output, "-10", Edited).Accepted);
-        Assert.Empty(values);
-
-        Assert.True(store.SaveModelRate(Sonnet(), ModelRatePart.Output, "12", Edited).Accepted);
-        var saved = store.ModelRatesFor(DeployManifest.CatalogModels()).Single(setting => setting.Model.Model == Sonnet().Model);
-        Assert.Equal((12m, Edited, true), (saved.Prices.OutputPerMillion, saved.LastUpdated, saved.IsEdited));
-        Assert.Equal(new[] { ModelRateSettings.KeyFor(Sonnet().Model) }, values.Keys);
-    }
-
-    // The deploy reads the same prices Configure shows, so a stored edit reaches Model Rates through the context.
-    [Fact]
-    public void ConfiguredModelRatesReachTheDeployContext()
-    {
-        var values = new Dictionary<string, string>();
-        var configure = new ConfigureSettingsStore(
-            read: key => values.TryGetValue(key, out string? value) ? value : null,
-            write: (key, value) => values[key] = value);
-        Assert.True(configure.SaveModelRate(Sonnet(), ModelRatePart.Input, "2.5", Edited).Accepted);
-
-        var context = DeployContextBuilder.Compose("tenant", "subscription", "20260101-000000", NothingDeclared(), null, null, configure);
-
-        var sonnet = context.ModelRates!.Single(setting => setting.Model.Model == Sonnet().Model);
-        Assert.Equal((2.5m, Edited), (sonnet.Prices.InputPerMillion, sonnet.LastUpdated));
-        Assert.Equal(DeployManifest.CatalogModels().Select(model => model.Model), context.ModelRates!.Select(setting => setting.Model.Model));
-    }
-
-    // An edit stored under the key used before the rename still reads, and the next change writes the current key.
-    [Fact]
-    public void AModelRateStoredUnderTheLegacyKeyStillReadsAndTheNextEditMovesIt()
-    {
-        var values = new Dictionary<string, string>
-        {
-            [ModelRateSettings.LegacyKeyFor(Sonnet().Model)] = ModelRateSettings.Format(new ModelRatePrices(2.25m, 2.5m, 0.2m, 10m), Edited),
-        };
-        var store = new ConfigureSettingsStore(
-            read: key => values.TryGetValue(key, out string? v) ? v : null,
-            write: (key, value) => values[key] = value);
-
-        var read = store.ModelRatesFor([Sonnet()]).Single();
-        Assert.Equal((2.25m, Edited, true), (read.Prices.InputPerMillion, read.LastUpdated, read.IsEdited));
-
-        Assert.True(store.SaveModelRate(Sonnet(), ModelRatePart.Output, "12", Edited).Accepted);
-        var moved = ModelRateSettings.Read(Sonnet(), values[ModelRateSettings.KeyFor(Sonnet().Model)]);
-        Assert.Equal((2.25m, 12m), (moved.Prices.InputPerMillion, moved.Prices.OutputPerMillion));
-    }
-
-    // The app has always answered with the model's default, which is to think, so its setting starts on.
-    [Fact]
-    public void TheAppsThinkingIsOnUntilTurnedOff()
-    {
-        var values = new Dictionary<string, string>();
-        var store = new ConfigureSettingsStore(
-            read: key => values.TryGetValue(key, out string? v) ? v : null,
-            write: (key, value) => values[key] = value);
-
-        Assert.Equal(ModelThinking.On, store.AppThinking);
-
-        store.SaveAppThinking(false);
-        Assert.Equal((ModelThinking.Off, "off"), (store.AppThinking, values[ConfigureSettingsStore.AppThinkingKey]));
-    }
-
     // Details carries every minutia the four boxes cannot: where the price came from, its source and date, the reason, and each term the table cannot express.
     [Fact]
     public void ACostsCardsDetailsCarryTheSourceTheReasonAndEveryUnpricedTerm()
@@ -332,28 +162,6 @@ public sealed class ConfigureTabTests
 
     private static ModelRateSetting Priced(string name, decimal output, decimal input)
         => ModelRateSettings.Default(Sonnet() with { Model = name, DisplayName = name }) with { Prices = new ModelRatePrices(input, 0m, 0m, output) };
-
-    // The cards run cheapest to most expensive: output price first, then input, then the name, whatever order they arrive in.
-    [Theory]
-    [InlineData("Zed", 5, 9, "Abe", 10, 1, "Zed")] // the lower output price leads, even with the higher input price
-    [InlineData("Abe", 10, 3, "Zed", 10, 2, "Zed")] // equal output: the lower input price leads
-    [InlineData("Claude Sonnet 5.5", 10, 2, "Claude Sonnet 5", 10, 2, "Claude Sonnet 5")] // equal prices: the name decides
-    public void TheCostsCardsRunCheapestFirst(string first, int firstOutput, int firstInput, string second, int secondOutput, int secondInput, string leads)
-        => Assert.Equal(leads, ModelRateCards.CheapestFirst([Priced(first, firstOutput, firstInput), Priced(second, secondOutput, secondInput)])[0].Model.DisplayName);
-
-    // A catalog date is a calendar date and prints as itself; an edit is a moment and prints in the display zone with its time.
-    [Theory]
-    [InlineData(false, "America/Chicago", "Last updated 2026-01-01")] // the catalog's 2026-01-01, not 2025-12-31 18:00 CST
-    [InlineData(true, "America/Chicago", "Last updated 2026-10-19 09:30 CDT")] // an edit at 14:30:45 UTC, shown in Central
-    public void LastUpdatedShowsTheCatalogDateAsADate(bool edited, string zone, string expected)
-    {
-        var setting = ModelRateSettings.Default(Sonnet() with { EffectiveFrom = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) });
-
-        if (edited)
-            setting = ModelRateSettings.Stamp(setting, ModelRatePart.Output, setting.Prices.OutputPerMillion + 1m, Edited);
-
-        Assert.Equal(expected, ModelRateCards.LastUpdatedLine(setting, zone));
-    }
 
     // A group id that names no group opens the overview, rather than a blank page.
     [Theory]

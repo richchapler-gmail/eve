@@ -47,14 +47,4 @@ public static class QuestionList
             .Where(question => string.IsNullOrWhiteSpace(word)
                 || HistorySearch.Holds(question.Question, word) || HistorySearch.Holds(question.Answer, word) || HistorySearch.Holds(question.QuestionId, word))
             .ToArray();
-
-    // "1,540 questions · 99 contested · 1,441 in play", then how many of them are shown when that is fewer.
-    public static string CountLine(int total, int contested, int shown)
-    {
-        string line = string.Create(CultureInfo.InvariantCulture, $"{total:N0} questions · {contested:N0} contested · {total - contested:N0} in play");
-        int drawn = Math.Min(shown, MostDrawn);
-        return drawn == total ? line
-            : shown > MostDrawn ? line + string.Create(CultureInfo.InvariantCulture, $" · showing the first {MostDrawn:N0} of {shown:N0}; search to narrow")
-            : line + string.Create(CultureInfo.InvariantCulture, $" · showing {shown:N0}");
-    }
 }

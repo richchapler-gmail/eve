@@ -40,53 +40,6 @@ public static class TurnTimingAnalysis
             ? string.Empty
             : $"\n| where tostring(Payload.Channel) == {KustoText.Quote(channel)}";
 
-    // Per stage over the range: how many turns ran it and its median and 90th percentile, beside the headline number.
-    // Steps get lines of their own so nothing is counted twice; silence is summed per turn so its line is what one caller heard.
-    public static string StagesQuery(int days, string? channel = null)
-        => $@"let timedTurns = {EveTables.Transcripts}
-| where Role == '{TranscriptRoles.Exchange}'{ChannelFilter(channel)}
-| where Timestamp > ago({Days(days)}d)
-| where isnotnull(Payload.Timings);
-timedTurns
-| where isnotnull(Payload.Timings.PromptToAnswerMs)
-| summarize Turns = dcount(TranscriptId), MedianMs = percentile(tolong(Payload.Timings.PromptToAnswerMs), 50), P90Ms = percentile(tolong(Payload.Timings.PromptToAnswerMs), 90)
-| extend Stage = '{PromptToAnswer}'
-| union (timedTurns
-    | mv-expand Span = Payload.Timings.Spans
-    | where isempty(tostring(Span.Step))
-    | summarize Turns = dcount(TranscriptId), MedianMs = percentile(tolong(Span.Ms), 50), P90Ms = percentile(tolong(Span.Ms), 90) by Stage = tostring(Span.Stage))
-| union (timedTurns
-    | mv-expand Span = Payload.Timings.Spans
-    | where tostring(Span.Step) in ('{TurnTimings.FirstWord}', '{TurnTimings.FirstSentence}')
-    | summarize Turns = dcount(TranscriptId), MedianMs = percentile(tolong(Span.Ms), 50), P90Ms = percentile(tolong(Span.Ms), 90) by Stage = strcat(tostring(Span.Stage), '{StepSeparator}', tostring(Span.Step)))
-| union (timedTurns
-    | mv-expand Span = Payload.Timings.Spans
-    | where tostring(Span.Step) == '{TurnTimings.Silence}'
-    | summarize SilenceMs = sum(tolong(Span.Ms)) by TranscriptId
-    | summarize Turns = dcount(TranscriptId), MedianMs = percentile(SilenceMs, 50), P90Ms = percentile(SilenceMs, 90)
-    | extend Stage = '{TurnTimings.Deliver}{StepSeparator}{TurnTimings.Silence}')
-| union (timedTurns
-    | where isnotnull(Payload.Timings.Before.TurnPauseMs)
-    | summarize Turns = dcount(TranscriptId), MedianMs = percentile(tolong(Payload.Timings.Before.TurnPauseMs), 50), P90Ms = percentile(tolong(Payload.Timings.Before.TurnPauseMs), 90)
-    | extend Stage = '{BeforeTurnPause}')
-| union (timedTurns
-    | where isnotnull(Payload.Timings.Before.TranscribeMs)
-    | summarize Turns = dcount(TranscriptId), MedianMs = percentile(tolong(Payload.Timings.Before.TranscribeMs), 50), P90Ms = percentile(tolong(Payload.Timings.Before.TranscribeMs), 90)
-    | extend Stage = '{BeforeTranscribe}')
-| where Turns > 0
-| project Stage, Turns, MedianMs, P90Ms";
-
-    // The headline first, then the wait before the clock, then each stage with its steps beside it, then any stage the order does not name.
-    public static IReadOnlyList<StageTimingSummary> ReadStages(IReadOnlyList<KustoRow> rows)
-        => (rows ?? []).Select(row => new StageTimingSummary(
-                row.Text("Stage") ?? string.Empty,
-                row.Int("Turns"),
-                Long(row.Text("MedianMs")),
-                Long(row.Text("P90Ms"))))
-            .OrderBy(stage => Position(stage.Stage))
-            .ThenBy(stage => stage.Stage, StringComparer.Ordinal)
-            .ToArray();
-
     private static double Position(string stage)
     {
         if (stage == PromptToAnswer)
@@ -186,13 +139,6 @@ timedTurns
     // What a reader sees a stage called: the recorded name is the verb the code and diagram use, and the screen says "Analysis".
     public static string DisplayName(string stage)
         => stage == TurnTimings.Analyze ? "Analysis" : stage;
-
-    // A line of the stage strip in screen words: its stage's display name, then the step after the separator.
-    public static string DisplayLine(string line)
-    {
-        int separator = (line ?? string.Empty).IndexOf(StepSeparator, StringComparison.Ordinal);
-        return separator > 0 ? DisplayName(line![..separator]) + line[separator..] : DisplayName(line ?? string.Empty);
-    }
 
     public static string Seconds(long? ms)
         => ms is { } value ? (value / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s" : "—";

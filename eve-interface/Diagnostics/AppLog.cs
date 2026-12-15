@@ -280,14 +280,6 @@ public sealed class AppLog
         }
     }
 
-    public IReadOnlyList<LogEntry> GetEntries()
-    {
-        lock (_sb)
-        {
-            return _entries.ToArray();
-        }
-    }
-
     public override string ToString()
     {
         lock (_sb)

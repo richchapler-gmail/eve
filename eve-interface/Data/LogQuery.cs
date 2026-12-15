@@ -181,9 +181,6 @@ public static class LogTimeRanges
     public static LogTimeRange Parse(string? stored)
         => Enum.TryParse(stored, ignoreCase: false, out LogTimeRange range) && All.Contains(range) ? range : Default;
 
-    // A range whose start moves with the clock is read whole on every refresh, because topping up only adds newer rows and would keep ones the range has left.
-    public static bool Slides(LogTimeRange range) => range is LogTimeRange.LastHour or LogTimeRange.Today;
-
     // Where the range starts: an hour before now, when eve last started, midnight in the display time zone, or no limit.
     public static DateTimeOffset? Since(LogTimeRange range, DateTimeOffset now, DateTimeOffset sessionStartedAt, TimeZoneInfo zone)
     {

@@ -55,41 +55,6 @@ public sealed class TokenLedger
                 return _entries.ToArray();
         }
     }
-
-    // One line per call, for the section detail. This is where "the graph arm costs four calls"
-    // stops being an assertion and becomes visible.
-    public string ToBreakdown()
-    {
-        var entries = Entries;
-
-        if (entries.Count == 0)
-            return "(no model calls)";
-
-        // Thinking, cache reads and cache writes are named only when non-zero, so lines stay identical for providers that do not report them.
-        // See eve-documentation/DECISIONS.md#decision-token-counts-split-input-and-output-with-cache-inside-input.
-        return string.Join(Environment.NewLine, entries.Select(Describe));
-
-        static string Describe(TokenLedgerEntry entry)
-        {
-            if (entry.Usage.IsEmpty)
-                return $"{entry.CallLabel}: usage not reported";
-
-            var line = new StringBuilder($"{entry.CallLabel}: {entry.Usage.InputTokens} in");
-
-            if (entry.Usage.CacheWriteInputTokens > 0)
-                line.Append($", {entry.Usage.CacheWriteInputTokens} written");
-
-            if (entry.Usage.CacheReadInputTokens > 0)
-                line.Append($", {entry.Usage.CacheReadInputTokens} read");
-
-            line.Append($", {entry.Usage.OutputTokens} out");
-
-            if (entry.Usage.ThinkingTokens > 0)
-                line.Append($", {entry.Usage.ThinkingTokens} thinking");
-
-            return line.ToString();
-        }
-    }
 }
 
 public sealed record TokenLedgerEntry(string CallLabel, TokenUsage Usage);
