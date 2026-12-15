@@ -1190,6 +1190,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("Build: 1.2026.1211.800", WebInterface.Page("o", "m", "h", "1.2026.1211.800"), StringComparison.Ordinal);
     }
 
+    // What the gateway last took is compared before republishing: a new build or What's New leaves it equal, so the tools are not taken away;
+    // a change to what Azure hands the template makes it differ.
+    [Fact]
+    public void TheGatewayIsRepublishedOnlyWhenWhatItServesChanged()
+    {
+        var context = DeployContexts.Create();
+        var one = new DeployApiManagementMcpServer(_ => throw new InvalidOperationException(), build: () => "1.2026.1215.1200");
+        var next = new DeployApiManagementMcpServer(_ => throw new InvalidOperationException(), build: () => "1.2026.1215.1300");
+
+        Assert.Equal(one.Published(context, "host", "client", "group"), next.Published(context, "host", "client", "group"));
+        Assert.NotEqual(one.Published(context, "host", "client", "group"), one.Published(context, "another-host", "client", "group"));
+    }
+
     // Claude's custom connector is pointed at the gateway, the server's path and the streamable HTTP endpoint.
     [Fact]
     public void TheMcpEndpointIsTheGatewayTheServerAndMcp()

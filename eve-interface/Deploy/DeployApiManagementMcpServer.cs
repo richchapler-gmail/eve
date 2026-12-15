@@ -122,6 +122,16 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public const string ProtectedResourcePath = ".well-known/oauth-protected-resource";
     public static string ProtectedResourceOperationName(DeployContext context) => $"{context.PermanentPrefix}-mcp-protected-resource";
     private const string TemplateResource = "eve.Deploy.azure-api-management-mcp-server.json";
+    private const string PageTemplateResource = "eve.Deploy.azure-api-management-operation-web-interface-page.json";
+
+    // What the gateway last took from the whole template, kept on the gateway so a run from anywhere can read it.
+    // eve-documentation/DECISIONS.md#decision-the-gateway-is-republished-only-when-what-it-serves-changed
+    public static string PublishedName(DeployContext context) => $"{context.PermanentPrefix}-mcp-published";
+
+    // The template, every policy but the page's build and What's New, and the Azure values it was given; equal means the tools would not change.
+    public string Published(DeployContext context, string functionAppHost, string clientId, string usersGroupId)
+        => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            Publishes(context) + "\n" + functionAppHost + "\n" + clientId + "\n" + usersGroupId)))[..32].ToLowerInvariant();
 
     // MCP servers and their tools exist only from this management API version on.
     public const string McpApiVersion = "2025-09-01-preview";
@@ -308,6 +318,24 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         throw new InvalidOperationException($"{name} was created but never appeared.");
     }
 
+    // A named value's text, or null when the gateway holds none.
+    private static async Task<string?> ReadNamedValueAsync(HttpClient http, DeployContext context, string name, CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync(NamedValueUri(context, name), cancellationToken);
+        if (response.StatusCode != HttpStatusCode.OK)
+            return null;
+        using var document = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return document.RootElement.TryGetProperty("properties", out var properties) && properties.TryGetProperty("value", out var value) ? value.GetString() : null;
+    }
+
+    private static async Task WriteNamedValueAsync(HttpClient http, DeployContext context, string name, string value, CancellationToken cancellationToken)
+    {
+        string body = System.Text.Json.JsonSerializer.Serialize(new { properties = new { displayName = name, value, secret = false } });
+        using var written = await http.PutAsync(NamedValueUri(context, name), new StringContent(body, System.Text.Encoding.UTF8, "application/json"), cancellationToken);
+        if (!written.IsSuccessStatusCode)
+            throw new InvalidOperationException($"Writing {name} failed with {(int)written.StatusCode}: {await written.Content.ReadAsStringAsync(cancellationToken)}");
+    }
+
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
         => DeployProbe.GuardAsync(async () =>
         {
@@ -421,11 +449,29 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             await EnsureNamedValueAsync(http, context, EveOAuth.BlockedName(context), () => EveOAuth.NobodyBlocked, secret: false, log, cancellationToken);
             await EnsureNamedValueAsync(http, context, EveOAuth.AdminsName(context), () => FirstAdmins(_signedInObjectId()), secret: false, log, cancellationToken);
 
+            // Republishing the whole template takes the tools away for its ten minutes, so an unchanged gateway takes only the page, in seconds.
+            string published = Published(context, host, clientId, usersGroupId);
+            if (await ReadNamedValueAsync(http, context, PublishedName(context), cancellationToken) == published)
+            {
+                log.Detail($"{McpServerName(context)} is as last published ({published}); only the web interface's page, with this build's What's New, is published");
+                var page = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(PageTemplateResource), new Dictionary<string, string>
+                {
+                    ["serviceName"] = DeployAzureApiManagement.ServiceName(context),
+                    ["namePrefix"] = context.PermanentPrefix,
+                    ["webInterfacePagePolicy"] = WebInterface.PagePolicy(context, _build() ?? "", _whatsNew())
+                });
+                await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-web-interface-page", page, TimeSpan.FromMinutes(5), log, cancellationToken);
+                string unchanged = $"{Endpoint(context)} unchanged; the web interface's page published for build {_build() ?? "unknown"}";
+                log.Success(unchanged);
+                return DeployStepResult.Ok(unchanged, new Dictionary<string, string> { ["Name"] = McpServerName(context), ["Endpoint"] = Endpoint(context), ["Published"] = published });
+            }
+
             await RetireToolsAsync(http, context, log, cancellationToken);
 
             log.Detail($"{RestApiName(context)} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, host, clientId, usersGroupId, _build() ?? "", _whatsNew()));
             await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            await WriteNamedValueAsync(http, context, PublishedName(context), published, cancellationToken);
 
             string summary = $"{Endpoint(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)}, signed in by {EveOAuth.Issuer(context)} through Entra for {EveOAuth.AccessTokenDays} days; Claude's connector needs no Client ID";
             log.Success(summary);
