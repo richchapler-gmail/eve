@@ -51,4 +51,25 @@ public sealed class ServiceTests
         var now = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
         Assert.Equal(due, DeployPersonRows.IsDue(lastCommit, mainCommit, hoursAgo is null ? null : now.AddHours(-hoursAgo.Value), now));
     }
+
+    // The service follows the repository the desktop updates from, whichever way the clone was made.
+    [Theory]
+    [InlineData("https://github.com/example-owner/example-repo.git", "example-owner/example-repo")]  // HTTPS with .git
+    [InlineData("https://github.com/example-owner/example-repo", "example-owner/example-repo")]      // HTTPS without .git
+    [InlineData("git@github.com:example-owner/example-repo.git", "example-owner/example-repo")]     // SSH
+    [InlineData("https://dev.azure.com/example/repo", null)]                                       // not GitHub
+    [InlineData("", null)]                                                                         // no origin
+    public void TheServiceFollowsTheClonesRepository(string remote, string? repository)
+        => Assert.Equal(repository, EveServiceInstall.RepositoryFromRemote(remote));
+
+    // The settings the desktop writes are the ones the service's Program reads to register Deploy Person Rows.
+    [Fact]
+    public void TheServicesSettingsNameWhatItsJobNeeds()
+    {
+        var eve = System.Text.Json.Nodes.JsonNode.Parse(EveServiceInstall.Settings(@"C:\eve\deploy\eve-deploy.exe", "tenant", "subscription", "example-owner/example-repo"))!["Eve"]!;
+        Assert.Equal(@"C:\eve\deploy\eve-deploy.exe", (string?)eve["DeployExecutable"]);
+        Assert.Equal("tenant", (string?)eve["TenantId"]);
+        Assert.Equal("subscription", (string?)eve["SubscriptionId"]);
+        Assert.Equal("example-owner/example-repo", (string?)eve["Repository"]);
+    }
 }

@@ -484,4 +484,39 @@ public sealed partial class MainWindow
                 window.UpdateFooterActivity(activity, message);
             });
     }
+
+    private const string ServiceInstalledBuildSetting = "Service.InstalledBuild";
+
+    // eve-service follows the desktop as an update does: once per build, in the background, written to Logs, so it is watched where an update is.
+    private async Task InstallServiceIfStaleAsync()
+    {
+        if (!IsInstalledPackage() || RepositoryFolder.FindUpward(DesktopPackage.SolutionFileName) is not { } root)
+            return;
+        var running = Windows.ApplicationModel.Package.Current.Id.Version;
+        string build = $"{running.Major}.{running.Minor}.{running.Build}.{running.Revision}";
+        if (LocalSetting.Read(ServiceInstalledBuildSetting) == build)
+            return;
+
+        var declared = DeclaredSettings.LoadLayered(DeclaredSettings.FindPath()).Root;
+        string tenant = DeclaredSettings.Text(declared, "foundryTenantId") is { Length: > 0 } foundryTenant ? foundryTenant
+            : DeclaredSettings.Text(declared, "tenantId") is { Length: > 0 } declaredTenant ? declaredTenant : _deployTenantId;
+        string subscription = DeclaredSettings.Text(declared, "subscriptionId") is { Length: > 0 } declaredSubscription ? declaredSubscription : _deploySubscriptionId;
+        if (tenant.Length == 0 || subscription.Length == 0)
+        {
+            _log.Warn("Service: not installed, since appsettings names no tenant or subscription for it to deploy into", maas.Data.LogTypes.Update);
+            return;
+        }
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            string done = await Task.Run(() => maas.Service.EveServiceInstall.InstallAsync(root, tenant, subscription, CancellationToken.None));
+            LocalSetting.Write(ServiceInstalledBuildSetting, build);
+            _log.Info($"Service: build {build}: {done}, elapsed {(int)clock.Elapsed.TotalMinutes}:{clock.Elapsed.Seconds:00}s", maas.Data.LogTypes.Update);
+        }
+        catch (Exception ex)
+        {
+            _log.Error($"Service: build {build} could not be installed: {ex.Message}", maas.Data.LogTypes.Update);
+        }
+    }
 }

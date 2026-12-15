@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
   <!-- Eve's service on a device, the desktop's successor: it connects out to Eve and runs only the jobs that need the device it is on. -->
   <PropertyGroup>
+    <!-- No console window when it starts at the owner's sign-in; it writes to Logs, not to a screen. -->
+    <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

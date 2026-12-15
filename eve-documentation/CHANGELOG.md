@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.122 · The desktop installs eve-service as it updates
+
+The owner asked whether eve the service could be "installed from the desktop app on a timer so it will run and you can monitor it like an update". On the first start of each build, the desktop now publishes eve-service and eve-deploy from the clone into eve under the user's local app data. It writes the service's settings beside it (eve-deploy's path, the tenant, the subscription and the repository read from the clone's origin), and registers the scheduled task eve, which starts it at the owner's sign-in as his own account and starts it now. Each install, or its failure, is a Logs row of type update with its elapsed time. eve-service builds as a windowless program. Tests 3,212 to 3,218.
+Substrate: Azure unchanged; Data Explorer unchanged; code up about 130 lines; tests up 6.
+
 ### 2026-12-15 · Build 1.2026.1215.109 · The owner's rows deploy when GitHub's do
 
 A follow-up to 1.2026.1214.2044, whose Deploy Person Rows ran once a day. The owner asked for "parity with current": eve-service now runs the rows only he can run when GitHub's deploy runs, on main's first new commit since its last run and nightly, reading main's newest commit from GitHub on each pass. The device names the repository it follows, beside eve-deploy, the tenant and the subscription. Tests 3,210 to 3,212.

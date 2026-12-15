@@ -379,6 +379,7 @@ public sealed partial class MainWindow
         {
             _startRowLogged = true;
             _log.Info("eve started; logs are sent by identity", LogTypes.Start);
+            _ = InstallServiceIfStaleAsync();
         }
     }
 
