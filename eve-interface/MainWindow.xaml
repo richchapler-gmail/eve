@@ -33,15 +33,17 @@
                 <RowDefinition Height="10" />
                 <RowDefinition Height="1" />
             </Grid.RowDefinitions>
-            <!-- eve at the left, level with the signed-in name; at the right the name, the web app and the build, one under another. -->
-            <StackPanel Grid.RowSpan="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Margin="0,-6,0,0">
+            <!-- eve at the left, its ink's top level with the signed-in name's, and the build under it as the web's header has it; at the right the name
+                 and the web app. -->
+            <StackPanel Grid.RowSpan="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Margin="0,6,0,0">
                 <TextBlock
                     x:Name="HeaderTitleTextBlock"
                     Text="eve"
                     FontFamily="Segoe Script"
                     FontSize="{StaticResource BrandFontSize}"
                     Foreground="White"
-                    VerticalAlignment="Center">
+                    TextLineBounds="Tight"
+                    VerticalAlignment="Top">
                     <ToolTipService.ToolTip>
                         <ToolTip x:Name="HeaderLoginToolTip" />
                     </ToolTipService.ToolTip>
@@ -72,7 +74,8 @@
                 <TextBlock Text="Open Web App" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" TextDecorations="Underline" />
             </HyperlinkButton>
             <!-- Check for Updates sits on the build line, since what it looks for is a newer build than the one named beside it; the icon turns while it looks. -->
-            <StackPanel Grid.Row="2" Grid.Column="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <TextBlock x:Name="BuildTextBlock" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
                 <Button x:Name="CheckForUpdatesButton" Click="CheckForUpdatesButton_Click" Background="Transparent" BorderThickness="0" Padding="4,2" MinWidth="0" MinHeight="0"
                         ToolTipService.ToolTip="Check for Updates: look now for a newer pushed build" AutomationProperties.Name="Check for Updates">
                     <FontIcon x:Name="CheckForUpdatesIcon" Glyph="&#xE895;" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" RenderTransformOrigin="0.5,0.5">
@@ -81,7 +84,6 @@
                         </FontIcon.RenderTransform>
                     </FontIcon>
                 </Button>
-                <TextBlock x:Name="BuildTextBlock" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
             </StackPanel>
             <!-- Only a real photo: initials beside the name repeat it. -->
             <PersonPicture x:Name="SignedInPersonPicture" Grid.Column="3" Grid.RowSpan="3" Width="36" Height="36" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Signed In" Visibility="Collapsed" />

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1214 · The desktop's build sits under eve, and eve is level with the name
+
+Follows build 1.2026.1215.1158. The build and its Check for Updates move from under Open Web App to under eve, as the web's header has them. eve's lettering is drawn to its ink, so its top lines up with the top of the signed-in name. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged in size.
+
 ### 2026-12-15 · Build 1.2026.1215.1158 · The desktop is What's New, a header and an update bar
 
 Follows build 1.2026.1215.1006, which split the desktop into Version and What's New. The owner found the Version card repeated the header's build, and the bar said Updates Available with no way to start one, since its buttons had moved into that card. The card is gone, and What's New fills the window in a frame that scrolls. Check for Updates is back on the header's build line. The bar holds its own Update Later, Update Now and close buttons again. The eve logo sits level with the signed-in name. The desktop no longer tests or offers Test and Deploy: MainWindow.Test.cs goes, and Update installs a newer build and nothing after it, since GitHub tests and deploys. It still looks every 10 minutes while open, and installs a newer build a minute after offering it unless put off. Tests unchanged.
