@@ -93,9 +93,6 @@
                 </Button>
                 <TextBlock x:Name="BuildTextBlock" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
                 <!-- What's New beside the build, a link that reads as one, shown only when the build carries a list. -->
-                <HyperlinkButton x:Name="WhatsNewLink" Content="· What's New?" Padding="4,0,0,0" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" Visibility="Collapsed" Click="WhatsNewLink_Click" />
-                <!-- The web interface beside What's New. -->
-                <HyperlinkButton x:Name="WebInterfaceLink" Content="· Web Interface" Padding="4,0,0,0" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" Click="WebInterfaceLink_Click" />
             </StackPanel>
             <!-- Only a real photo: initials beside the name repeat it. -->
             <PersonPicture x:Name="SignedInPersonPicture" Grid.Column="3" Grid.RowSpan="3" Width="36" Height="36" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Signed In" Visibility="Collapsed" />
@@ -121,10 +118,7 @@
                 <FontIcon x:Name="PendingWorkIcon" Glyph="&#xE7BA;" FontSize="{StaticResource BodyFontSize}" Foreground="{StaticResource PendingBarIconBrush}" VerticalAlignment="Center" />
                 <TextBlock x:Name="PendingWorkTitle" Grid.Column="1" FontSize="{StaticResource BodyFontSize}" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center" />
                 <TextBlock x:Name="PendingWorkMessage" Grid.Column="2" FontSize="{StaticResource BodyFontSize}" Foreground="Black" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <Button x:Name="PendingWorkButton" Grid.Column="3" Style="{StaticResource StandardButtonStyle}" Height="22" Padding="8,0" FontSize="{StaticResource HintFontSize}" VerticalAlignment="Center" Click="PendingWorkButton_Click" />
-                <!-- Beside Update Later while a build counts down, so it can be installed at once rather than waited for. -->
-                <Button x:Name="PendingWorkNowButton" Grid.Column="4" Content="Update Now" AutomationProperties.Name="Update Now" Visibility="Collapsed" Style="{StaticResource StandardButtonStyle}" Height="22" Padding="8,0" FontSize="{StaticResource HintFontSize}" VerticalAlignment="Center" Click="PendingWorkNowButton_Click" />
-                <Button Grid.Column="5" Style="{StaticResource StandardButtonStyle}" Height="22" Padding="6,0" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                <Button Grid.Column="3" Style="{StaticResource StandardButtonStyle}" Height="22" Padding="6,0" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
                         Click="PendingWorkClose_Click" ToolTipService.ToolTip="Hide until there is something new" AutomationProperties.Name="Close">
                     <FontIcon Glyph="&#xE711;" FontSize="{StaticResource HintFontSize}" />
                 </Button>
@@ -137,7 +131,7 @@
                     <StackPanel Spacing="8">
                         <TextBlock Text="Web Interface" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
                         <TextBlock TextWrapping="Wrap" Foreground="Black" Text="Every page of eve: Memory, Queue, Evaluate and Manage, with Logs and the test results." />
-                        <Button HorizontalAlignment="Left" Style="{StaticResource StandardAccentButtonStyle}" Click="WebInterfaceLink_Click" AutomationProperties.Name="Open the web interface">
+                        <Button x:Name="WebInterfaceLink" HorizontalAlignment="Left" Style="{StaticResource StandardAccentButtonStyle}" Click="WebInterfaceLink_Click" AutomationProperties.Name="Open the web interface">
                             <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE774;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Open Web Interface" VerticalAlignment="Center" /></StackPanel>
                         </Button>
                     </StackPanel>
@@ -158,15 +152,23 @@
                 </Border>
                 <Border Padding="16,12" CornerRadius="8" Background="White">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="Updates" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
-                        <TextBlock TextWrapping="Wrap" Foreground="Black" Text="A newer build installs itself after a countdown on the bar above, and eve-service is refreshed with it. Follow chooses what Update pulls." />
-                        <controls:FilterField HorizontalAlignment="Left">
-                            <ComboBox x:Name="UpdateTrackComboBox" MinWidth="110" Style="{StaticResource FilterComboBoxStyle}" AutomationProperties.Name="What Update follows"
-                                      Loaded="UpdateTrackComboBox_Loaded" SelectionChanged="UpdateTrackComboBox_SelectionChanged">
-                                <ComboBoxItem Content="Latest" Tag="Latest" ToolTipService.ToolTip="The newest push: the open branch when there is one, otherwise main" />
-                                <ComboBoxItem Content="Main" Tag="Main" ToolTipService.ToolTip="Main alone, what has been tested and merged; Windows installs only a newer build" />
-                            </ComboBox>
-                        </controls:FilterField>
+                        <TextBlock Text="Version" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
+                        <TextBlock x:Name="InstalledBuildText" Foreground="Black" Text="Installed: not packaged" />
+                        <TextBlock x:Name="AvailableBuildText" Foreground="Black" Text="Available: not looked yet" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="PendingWorkButton" Style="{StaticResource StandardAccentButtonStyle}" Visibility="Collapsed" Click="PendingWorkButton_Click" />
+                            <!-- Beside Update Later while a build counts down, so it can be installed at once rather than waited for. -->
+                            <Button x:Name="PendingWorkNowButton" Content="Update Now" AutomationProperties.Name="Update Now" Visibility="Collapsed" Style="{StaticResource StandardButtonStyle}" Click="PendingWorkNowButton_Click" />
+                            <controls:FilterField>
+                                <ComboBox x:Name="UpdateTrackComboBox" MinWidth="110" Style="{StaticResource FilterComboBoxStyle}" AutomationProperties.Name="What Update follows"
+                                          Loaded="UpdateTrackComboBox_Loaded" SelectionChanged="UpdateTrackComboBox_SelectionChanged">
+                                    <ComboBoxItem Content="Latest" Tag="Latest" ToolTipService.ToolTip="The newest push: the open branch when there is one, otherwise main" />
+                                    <ComboBoxItem Content="Main" Tag="Main" ToolTipService.ToolTip="Main alone, what has been tested and merged; Windows installs only a newer build" />
+                                </ComboBox>
+                            </controls:FilterField>
+                        </StackPanel>
+                        <TextBlock Text="What's New" FontWeight="SemiBold" Foreground="Black" Margin="0,6,0,0" />
+                        <StackPanel x:Name="WhatsNewPanel" Spacing="6" />
                     </StackPanel>
                 </Border>
             </StackPanel>
