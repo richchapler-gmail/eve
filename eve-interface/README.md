@@ -1,38 +1,19 @@
 ﻿# eve-interface
 
-`eve-interface` is the WinUI 3 desktop app for eve, on .NET 8, and since 1.2026.1215 it is one window with no pages. It keeps eve up to date on this computer, runs the test suite after every update, and installs eve-service, which runs the deploy rows that need the owner. Every page, Memory, Queue, Evaluate and Manage, is on the web interface, reached through eve's MCP tools; deploying is GitHub's and eve-service's: `eve-documentation/DECISIONS.md#decision-github-and-eve-service-deploy-and-the-desktop-does-not`.
+`eve-interface` is the WinUI 3 desktop app for eve, on .NET 8, and since 1.2026.1215 it is one window with no pages. It keeps itself up to date on this computer, shows What's New, and installs eve-service, which runs the deploy rows that need the owner. Every page, Memory, Queue, Evaluate and Manage, is on the web interface, reached through eve's MCP tools; deploying is GitHub's and eve-service's: `eve-documentation/DECISIONS.md#decision-github-and-eve-service-deploy-and-the-desktop-does-not`.
 
 ## The window
 
-- **Header**: eve, the build with What's New and a link to the web interface, Check for Updates, and who is signed in
-- **The bar under the header**: blue while a newer push counts down to installing itself or installs, with its countdown or elapsed time and nothing to press; yellow with a button only when something waits on the owner, such as TEST PENDING or a build he put off
-- **The body**: Open Web Interface, Run Tests and Cancel, and Follow, which chooses whether Update pulls the newest push or main alone. A run's results go to Logs as Type test, read on the web's Logs page
+- **Header**: eve at the left; at the right the signed-in name, with Sign Out, and under it the build and Check for Updates
+- **The bar under the header**: a newer push counting down to install, with Update Later, Update Now and close, or the update running
+- **What's New**: the releases this build carries, five to a page, each copied whole when pressed, drawn as the web's are
 - **The status bar**: what is running now
 
-The code behind the remaining work is named for it: `Deploy/` (what the updater and eve-deploy share), `Test/`, `Service/` and `Purge/` (the classes the function app's purge links), each its own namespace under `maas`. Many classes the old pages drew through remain until housekeeping finds nothing calls them.
+The window opens once: opening eve again, from Start or the tray's Open Desktop App and Check for Updates, brings it forward and checks for updates there. It installs eve-service once per build (`Service/EveServiceInstall.cs`). It no longer tests or deploys: GitHub does both on every merge.
 
-## A turn
+## The code here
 
-Both channels run the same stages; the desktop runs them in `MainWindow.Turn.cs`, and `run_turn` in the function app runs the same order for tests.
-
-1. **Receive**: The turn gets its identity and its channel
-2. **Analyze**: Declared findings about the prompt, read from Azure Data Explorer; since 1.2026.1203.1914 none of them is packed
-3. **Enrich**: The Enrich function embeds the prompt with `embed_text` for its own turn, keeps the prompt's nouns with `parse_nouns`, beside the places it names with `parse_locations`, embeds each with `embed_text`, has `query_transcript` score past turns against each noun, and ranks them with RankTurns by Word Sum. It excludes the current turn, keeps turns above the similarity threshold up to the packed-turn cap, and packs each with the exchange just before it in its conversation, found by `PreviousTurnId` (the pair before, outside the cap). Where a benchmark names its two speakers, as LoCoMo does, the pack says their names in place of "you said" and "Eve said". No model is called
-4. **Submit**: fnGenerate sends the person's words and the packed prompt to the answering model, Anthropic's API, with the key read from Key Vault. The answer streams into the bubble as it is written
-5. **Deliver**: The whole answer is drawn once. After delivery send_event puts the turn on the Event Hub, as Claude's turns are; embed_turn, in the function app on its own consumer group, embeds it with embed_text and sends it on to `Transcripts`; Data Explorer finds its nouns and places as it lands, and embed_entity_vectors then gives each new one its vector. A turn Submit did not answer is not recorded
-6. **Remember, out of band**: Update policies in Azure Data Explorer run `fnParseRows` on each new `Transcripts` row and append noun and verb occurrences to `Nodes` and `Edges`; `NodeFirstAndLastSeen` materializes noun entities
-
-Prepare runs once at the start of a conversation: it starts a stopped Data Explorer cluster, reads the model key and warms the function app, as the function app's identity.
-
-### What reaches the model
-
-Every Submit is one message: the packed prompt, with nothing carried over from earlier turns. The Messages API keeps no state. `ConversationThread` holds the session's turns only for the Transcripts, Words and Tokens counts under the prompt box. Recall is the only way an earlier turn reaches the model, and it searches every recorded turn except the one being answered, so a turn too recent to have reached `Transcripts` is not found.
-- **Conversation id**: Groups a conversation's exchanges in `Transcripts`, and is what Prepare runs for. New Conversation mints a new one; it does not change what recall can see
-- **Session id**: Fixed for the app run, and groups log records only
-
-## Cost
-
-Cost is on the web interface, under Manage, read through get_cost, get_prices and set_prices; the desktop keeps only the rate table a run's answers are priced with (`MainWindow.Rates.cs`). There is no declared budget anywhere: see `eve-documentation/DECISIONS.md#decision-the-cost-dashboard-shows-only-what-the-vendors-report`.
+Most of this project is not the window. Its folders are the source the function app, eve-deploy, eve-service and eve-tests link as `Compile` items through `eve-linked-source.props`: `Data/` (Data Explorer, recall, packing, costs, evaluations), `Deploy/` (every deploy step, the manifest and the Bicep files), `Providers/` (the clients of the function app), `Purge/`, `Azure/` (sign-in), `Diagnostics/` and `Import/`. The window's own code is `MainWindow.*`, `App.xaml.cs`, `Styles.xaml` and `Themes/`.
 
 ## One standard for claims
 
@@ -47,14 +28,14 @@ See `eve-documentation/DECISIONS.md#decision-a-probe-reports-what-it-saw-and-nev
 
 ## How to run the app
 
-Prerequisites: Windows with Visual Studio 2026 or a compatible WinUI workload, the.NET 8 SDK, and an Azure subscription and tenant you can sign in to. Nothing else has to exist first: the app deploys its own Entra application registration and everything downstream from Deploy.
+Prerequisites: Windows with Visual Studio 2026 or a compatible WinUI workload and the .NET 8 SDK. Azure is deployed by GitHub, not by the app.
 
-From Visual Studio: open `eve.slnx`, set `eve-interface` as the startup project, choose `x64` and start. If the tenant and subscription are missing, enter them on Deploy.
+From Visual Studio: open `eve.slnx`, set `eve-interface` as the startup project, choose `x64` and start.
 
 From a terminal:
 
 ```powershell
-dotnet build.\eve.slnx -p:Platform=x64
+dotnet build .\eve.slnx -p:Platform=x64
 ```
 
 Pass the platform: `eve.slnx` lists `ARM64` first, so a bare build leaves the `x64` output the packaged app runs untouched.
@@ -65,7 +46,7 @@ Run `tools\publish-package.ps1` from the clone once, in PowerShell. It makes and
 - **After that, it keeps itself current**: Each time eve opens, and every ten minutes, it runs the script with `-Pull`, which fast-forwards the clone's checked-out branch and builds a new `maas.msix` if the push changed the build number in `Package.appxmanifest`, then installs it and opens again. A clean clone moves on its own to the newest open branch when its own branch has merged or been carried forward onto that one, and to main when none is open
 - **The certificate**: Self-signed, named for the manifest's publisher, `CN=adoe`, and trusted once with one permission prompt. The packaged app never makes or trusts one, since either would land in its private copy of the store; with none it says to run the script by hand
 - **Beside the clone, not in AppData**: A packaged app's writes to AppData land in its own private copy, which App Installer never reads, so the package lives where both can see it
-- **It still needs the clone**: `appsettings.json`, the deploy record, eve-service's install and System's Test all come from the clone the package was built from, whose path the build stamps in; moving or deleting the clone breaks them. A package built on one machine finds no clone on another
+- **It still needs the clone**: `appsettings.json`, the deploy record and eve-service's install all come from the clone the package was built from, whose path the build stamps in; moving or deleting the clone breaks them. A package built on one machine finds no clone on another
 - **One copy at a time**: Visual Studio's Run registers the same app unsigned and replaces the installed one; double-click `maas.appinstaller` to put the installed one back. Either swap clears eve's local settings, such as the window's size and place
 - **The Windows App Runtime**: eve depends on Windows App SDK 1.8, which Visual Studio has already installed on a development machine; a machine without it needs the runtime first
 
@@ -76,7 +57,7 @@ Run `tools\publish-package.ps1` from the clone once, in PowerShell. It makes and
 
 ## Configuration
 
-Declared values, never a secret, come from environment variables first, then the tracked `appsettings.json` at the repository root, then values typed on Deploy. Discovered values come from the last deploy result; a typed override wins until the next deployment replaces the value it overrides.
+Declared values, never a secret, come from environment variables first, then the tracked `appsettings.json` at the repository root, then the untracked `appsettings.local.json`. Discovered values come from the last deploy result.
 
 Environment variables:
 
@@ -133,21 +114,16 @@ A depth-first walk of the manifest's tree is what `eve-deploy` runs. Dependencie
 
 ## Key files
 
-- **Clients of the function app**: `Providers/GenerateClient.cs`, `Providers/EnrichClient.cs`, `Providers/TranscribeClient.cs`, `Providers/TurnRunner.cs` (one Submit, streamed or whole, shared with `run_turn`) and `Providers/FunctionAppRoutes.cs`
-- **Data Explorer**: `Data/KustoStore.cs` (query and command transport), `Data/KustoTable.cs` (the one reader of query responses), `Data/TranscriptStore.cs`, `Data/DataExplorerLogStore.cs` with `Data/LogQuery.cs`, `Data/GraphNodesReader.cs`, `Data/GraphTrailsReader.cs`, `Data/KustoRowRenderer.cs`, `Data/SendEvent.cs` (send_event, the one sender to the records hub, with `Data/EventRecords.cs`)
-- **Cache**: `MainWindow.Cache.cs` (the Cache page) and `Data/TextCache.cs` (`ReadVectors`, the one reader of EntityVectors every caller shares, and how a vector is shown)
-- **Costs**: `MainWindow.Rates.cs`, `Data/CostLedger.cs`, `Data/CostAnalysis.cs`, `Data/CostTree.cs`, `Data/CostAnswer.cs`, `Data/CostStore.cs`
-- **Enrich**: `MainWindow.Lexicons.cs` (Lexicons, Words, and `ParseSentenceAsync`), `MainWindow.Exclusions.cs`, `Data/LexiconTagging.cs`, `Data/ExcludedWordsTable.cs`, `Deploy/eve-graph-schema.kql` (fnParse, every part a word has), `Data/RecallQueries.cs` (the reads fnEnrich runs), `Data/RankTurns.cs` (the ranking), `Data/PackFunction.cs` (the recall settings' lets), `Data/TranscriptQueryFunction.cs` (query_transcript, which fnEnrich calls), `MainWindow.RecallSimilarity.cs` (Enrich, Settings), `MainWindow.Instructions.cs` (the Instructions page), `MainWindow.EnrichFlow.cs`, `Providers/EnrichTest.cs` and `Data/PackOutcome.cs` (Enrich's rows in Chat's prompt bubble)
-- **Footer**: `MainWindow.Footer.cs` and `Data/FooterStatus.cs`, the one bar and line every page's progress, result and failure is said on, coloured by its state
-- **Page bar**: `Controls/PageBar.cs` with `Data/PageBarLayout.cs`, the one bar over a page, buttons at the left and filters at the right, and `Controls/FilterField.cs`, the filter with its funnel
-- **Graph**: `MainWindow.Graph.cs`, `Data/GraphSnapshot.cs` and `Assets/Graph`, a vendored 3D force graph served to WebView2 from a virtual host; a snapshot is Ready, Empty, NotConfigured or Failed, and anything but Ready is drawn natively
-- **Deploy**: `Deploy/IDeployStep.cs`, `Deploy/DeployProbe.cs`, `Deploy/DeployStepCatalog.cs`, `Deploy/DeployScheduler.cs` and `Deploy/DeployState.cs`, run by `eve-deploy`; `MainWindow.DeployValues.cs` and `MainWindow.DeployRecord.cs`, what the desktop reads of a deployment to find eve's resources; `Service/EveServiceInstall.cs`, which installs eve-service
-- **Evaluation**: `MainWindow.EvaluationAuthor.cs` (the Evaluate pages), `MainWindow.Testing.cs` (the evaluation editor), `MainWindow.Trials.cs` (queuing a run), `Data/PlayedSteps.cs` (a benchmark question's steps), `Data/TrialLines.cs`, `Data/TrialMemory.cs`, `Data/BenchmarkAccuracy.cs`, `Data/ResponseJudge.cs`, `Data/ResultsReport.cs` and `Data/ReportsTable.cs` with `MainWindow.Reports.cs` (a run's and an evaluation's results report), `Data/ChallengeAssessment.cs` and `Data/EvidenceChain.cs` (a finished run's challenge and each answer's chain of evidence)
+- **Clients of the function app**: `Providers/GenerateClient.cs`, `Providers/EnrichClient.cs`, `Providers/TranscribeClient.cs`, `Providers/TurnRunner.cs` and `Providers/FunctionAppRoutes.cs`
+- **Data Explorer**: `Data/KustoStore.cs` (query and command transport), `Data/KustoTable.cs` (the one reader of query responses), `Data/SendEvent.cs` (send_event, the one sender to the records hub, with `Data/EventRecords.cs`)
+- **Recall and packing**: `Data/RecallQueries.cs`, `Data/RankTurns.cs`, `Data/PackFunction.cs`, `Data/TranscriptQueryFunction.cs` and `Deploy/eve-graph-schema.kql`
+- **Costs**: `Data/CostLedger.cs`, `Data/CostAnalysis.cs`, `Data/CostTree.cs`, `Data/CostAnswer.cs`, `Data/CostStore.cs`
+- **Deploy**: `Deploy/IDeployStep.cs`, `Deploy/DeployProbe.cs`, `Deploy/DeployStepCatalog.cs`, `Deploy/DeployScheduler.cs` and `Deploy/DeployState.cs`, run by `eve-deploy`; `Deploy/WebInterface.cs`, the web interface's one page
+- **The window**: `MainWindow.Update.cs` (looking for and installing a newer build), `MainWindow.WhatsNew.cs`, `MainWindow.Footer.cs` with `Data/FooterStatus.cs`, and `Service/EveServiceInstall.cs`
 - **Logging**: `Diagnostics/AppLog.cs`, whose lines reach the `Logs` table through the Event Hub
 
 ## Troubleshooting
 
-- **Data Explorer reads fail with.**: The cluster is stopped. Prepare starts it and the desktop shows "Preparing resources" until it runs; if the start fails, start it in the Azure portal
-- **Queries return 403**: The identity making them lacks its database roles. For the desktop, re-run Role Assignment You Data Explorer; for the function app or Data Factory, its own Role Assignment row. Reading needs `viewers` and writing `ingestors`, and neither includes the other
+- **Data Explorer reads fail**: The cluster is stopped; if it does not start on the next call, start it in the Azure portal
+- **Queries return 403**: The identity making them lacks its database roles. For a person, the Role Assignment You Data Explorer row; for the function app or Data Factory, its own Role Assignment row. Reading needs `viewers` and writing `ingestors`, and neither includes the other
 - **Data Explorer is not configured**: The deploy result has no `dataExplorerQueryUri`; run the Azure Data Explorer row
-- **Nobody is signed in**: Run any Deploy row to sign in

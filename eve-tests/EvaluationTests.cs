@@ -1425,7 +1425,7 @@ public sealed class TrialTests
     [Fact]
     public void ARunsOrderTravelsOnEveryTrialOfIt()
     {
-        var first = TrialRequests.QueuedRun(Dog() with { Runs = 2 }, "tr-1", "run-1", "claude-sonnet-5-5", "rich", "1.0", "America/Chicago", Start) with { RunOrder = RunOrders.Serial };
+        var first = TrialRequests.QueuedRun(Dog() with { Runs = 2 }, "tr-1", "run-1", "claude-sonnet-5-5", "ash", "1.0", "America/Chicago", Start) with { RunOrder = RunOrders.Serial };
         int next = 1;
 
         var every = TrialRequests.EveryTrial(first, () => $"tr-{++next}", Start);
@@ -1483,7 +1483,7 @@ public sealed class TrialTests
     public void APlayQueuesEveryPassOfEveryTrialAtOnce()
     {
         var evaluation = Dog() with { Runs = 2 };
-        var first = TrialRequests.QueuedRun(evaluation, "tr-1", "run-1", "claude-sonnet-5-5", "rich", "1.0", "America/Chicago", Start);
+        var first = TrialRequests.QueuedRun(evaluation, "tr-1", "run-1", "claude-sonnet-5-5", "ash", "1.0", "America/Chicago", Start);
         int next = 1;
 
         var every = TrialRequests.EveryTrial(first, () => $"tr-{++next}", Start);
@@ -2323,7 +2323,7 @@ public sealed class TrialTests
         var result = new QuestionResult("Persistent", "Q004", "q4", "temporal-reasoning", "Which streaming service did I start using most recently?", "Disney+", 1.7, 0, 3,
             response, "accuracy 0", 3, 0.8, [2.5, 1.7, 0.8], [1, 2, 3], 4, given);
         EvidenceTurn[] evidence = [new(2, 3, "user", "I just started Disney+ last week, finally.")];
-        var memory = new TrialMemory([new TrialMemoryTurn("t-23", "I just started Disney+ last week, finally.", "Nice.")], [new TrialGraphPart("t-23", TrialMemory.UserAuthor, "rich", "watches", "netflix")]);
+        var memory = new TrialMemory([new TrialMemoryTurn("t-23", "I just started Disney+ last week, finally.", "Nice.")], [new TrialGraphPart("t-23", TrialMemory.UserAuthor, "ash", "watches", "netflix")]);
 
         var links = EvidenceChain.Follow(result, evidence, memoryRead ? memory : null);
 

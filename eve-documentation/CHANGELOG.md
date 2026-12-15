@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1348 · Housekeeping 22: the documents say what eve is now
+
+Follows Housekeeping 21. Eleven DECISIONS sections described desktop pages that are gone and are deleted with their index lines and the references to them. The section on charts now says the web draws them, and the one on lineage says GitHub keeps no lineage and the gateway keeps its own. The READMEs of the root, eve-interface, eve-service, eve-deploy and eve-tests are read against what their folders hold now and rewritten where they described the desktop's pages, its Deploy All, its test runs or its Acting As. Bootstrapping from a bare subscription without the desktop is now an unproven path, said so in the README and added to BACKLOG. The owner's first name stood in tests as a user id; an invented one, ash, takes its place. Tests unchanged in number.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; DECISIONS 290 sections, down 11.
+
 ### 2026-12-15 · Build 1.2026.1215.1337 · Housekeeping 21: desktop code only tests reached goes, with those tests
 
 Follows Housekeeping 20, which deleted the desktop code that nothing reached. This round takes the 21 files that only tests still reached: LogRow, LogRowView, LogPage, LogDisplayResult, ReportsTable, TokenReduction, TurnCostLine, TrialUserNames, SummaryBackfill, RunTests, AiRoutes, ActingUser, EvaluationDeletion, LexiconCounts, MarkdownBold, MarkdownInlineSegments, RowPaging, SettingPercent, TabOpenWork, BadgeRollup and TrialBadges. They go with their links in eve-linked-source.props and the 121 cases that only reached them, among them the classes AiRouteTests, DeployToolbarTests and LogsTabDetailTests. KustoReservedWords stays, since a test uses it to check the product's KQL. The deploy and import tooling nothing calls waits for the owner's word in BACKLOG. Tests: 3,112 cases before, 2,991 after, by GitHub's run.

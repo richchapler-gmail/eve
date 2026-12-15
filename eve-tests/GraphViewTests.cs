@@ -217,7 +217,7 @@ public sealed class GraphViewTests
 
     // A user chosen on the header row narrows nodes, trails and each one's turns to the turns that person spoke; no user reads everyone's.
     [Theory]
-    [InlineData("rich-oid", true)] // one person's graph
+    [InlineData("ash-oid", true)] // one person's graph
     [InlineData(null, false)] // All users
     public void TheGraphReadsOnlyTheChosenUsersTurns(string? userId, bool narrowed)
     {
@@ -227,14 +227,14 @@ public sealed class GraphViewTests
 
         foreach (string query in new[] { nodes.BuildNodesQuery(), nodes.BuildNodeTurnsQuery("dog"), trails.BuildTrailsQuery(), trails.BuildTrailOccurrencesQuery("dog", "park") })
         {
-            Assert.Equal(narrowed, query.Contains("let userTurns = Transcripts | where (UserId == \"rich-oid\" or (isempty(UserId) and tostring(Payload.UserId) == \"rich-oid\"))", StringComparison.Ordinal));
+            Assert.Equal(narrowed, query.Contains("let userTurns = Transcripts | where (UserId == \"ash-oid\" or (isempty(UserId) and tostring(Payload.UserId) == \"ash-oid\"))", StringComparison.Ordinal));
             Assert.Equal(narrowed, query.Contains("| where TranscriptId in (userTurns)", StringComparison.Ordinal));
         }
     }
 
     // The page reads only the person's own words, for one user and for everyone, so the model's answers never swell it or echo back.
     [Theory]
-    [InlineData("rich-oid")] // one person's graph
+    [InlineData("ash-oid")] // one person's graph
     [InlineData(null)] // All users
     public void TheGraphReadsOnlyWhatThePersonSaid(string? userId)
     {

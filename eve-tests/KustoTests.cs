@@ -382,8 +382,8 @@ public sealed class KustoTextTests
 
     // A row belongs to a user by its UserId column, and by Payload.UserId only when that column is empty, as a row written before it was.
     [Theory]
-    [InlineData("'rich'", "(UserId == 'rich' or (isempty(UserId) and tostring(Payload.UserId) == 'rich'))")] // one user
-    [InlineData("'rich', 'tr-1'", "(UserId in ('rich', 'tr-1') or (isempty(UserId) and tostring(Payload.UserId) in ('rich', 'tr-1')))")] // several users
+    [InlineData("'ash'", "(UserId == 'ash' or (isempty(UserId) and tostring(Payload.UserId) == 'ash'))")] // one user
+    [InlineData("'ash', 'tr-1'", "(UserId in ('ash', 'tr-1') or (isempty(UserId) and tostring(Payload.UserId) in ('ash', 'tr-1')))")] // several users
     public void ATranscriptsRowIsAUsersByItsColumnFirst(string literals, string expected)
         => Assert.Equal(expected, literals.Contains(',') ? maas.Data.TranscriptUser.IsAnyOf(literals) : maas.Data.TranscriptUser.Is(literals));
 

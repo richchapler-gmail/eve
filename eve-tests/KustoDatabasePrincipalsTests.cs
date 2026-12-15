@@ -103,10 +103,10 @@ public sealed class KustoDatabasePrincipalsTests
     {
         string response = $$"""
         {"Tables":[{"TableName":"T","Columns":[{"ColumnName":"Role"},{"ColumnName":"PrincipalFQN"},{"ColumnName":"PrincipalObjectId"}],
-        "Rows":[["Materialized View mvNodes Admin","aaduser=rich@example.com","oid-1"]]}]}
+        "Rows":[["Materialized View mvNodes Admin","aaduser=ash@example.com","oid-1"]]}]}
         """;
 
-        Assert.Equal("1 row: Materialized View mvNodes Admin = aaduser=rich@example.com (oid-1)", KustoDatabasePrincipals.Describe(KustoDatabasePrincipals.Parse(response)!));
+        Assert.Equal("1 row: Materialized View mvNodes Admin = aaduser=ash@example.com (oid-1)", KustoDatabasePrincipals.Describe(KustoDatabasePrincipals.Parse(response)!));
         Assert.Equal("the read answered with no rows", KustoDatabasePrincipals.Describe([]));
     }
 

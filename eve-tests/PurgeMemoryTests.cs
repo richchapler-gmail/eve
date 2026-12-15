@@ -156,10 +156,10 @@ public sealed class PurgeMemoryTests
     {
         var (purge, sent, queries) = OneUserPurge([maas.Purge.PurgeRecordedData.Transcripts, maas.Purge.PurgeRecordedData.Graph], ["turn-1", "turn-2"], ["dog"]);
 
-        var outcome = await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("rich"), CancellationToken.None);
+        var outcome = await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
 
         Assert.Empty(outcome.Failures);
-        Assert.Equal([maas.Purge.PurgeRecordedData.UserTurnsQuery("rich"), maas.Purge.PurgeRecordedData.OrphanedNodesQuery], queries);
+        Assert.Equal([maas.Purge.PurgeRecordedData.UserTurnsQuery("ash"), maas.Purge.PurgeRecordedData.OrphanedNodesQuery], queries);
         Assert.Equal(
             [
                 ".delete table EventHubRecords records <| EventHubRecords | where tostring(Record.TranscriptId) in (\"turn-1\", \"turn-2\") or tostring(Record.TurnId) in (\"turn-1\", \"turn-2\")",
@@ -184,7 +184,7 @@ public sealed class PurgeMemoryTests
         var group = kind == "graph" ? maas.Purge.PurgeRecordedData.Graph : maas.Purge.PurgeRecordedData.Transcripts;
         var (purge, sent, _) = OneUserPurge([group], ["turn-1"], ["dog"]);
 
-        await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("rich"), CancellationToken.None);
+        await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
 
         Assert.Equal(tables.Split(','), sent.Select(command => command.Split(' ')[2]));
     }
@@ -195,7 +195,7 @@ public sealed class PurgeMemoryTests
     {
         var (purge, sent, _) = OneUserPurge([maas.Purge.PurgeRecordedData.Logs], ["turn-1"]);
 
-        await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("rich"), CancellationToken.None);
+        await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
 
         Assert.Equal(["Logs"], sent.Select(command => command.Split(' ')[2]));
         Assert.All(sent, command => Assert.EndsWith("TurnId in (\"turn-1\")", command));
@@ -222,7 +222,7 @@ public sealed class PurgeMemoryTests
     {
         var (purge, sent, _) = OneUserPurge([maas.Purge.PurgeRecordedData.Logs], Enumerable.Range(0, turns).Select(n => $"t{n}").ToArray());
 
-        await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("rich"), CancellationToken.None);
+        await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
 
         Assert.Equal(commands, sent.Count);
     }
@@ -250,7 +250,7 @@ public sealed class PurgeMemoryTests
     public async Task WithoutAWayToReadTurnsAUsersPurgeSendsNothing()
     {
         var sent = new List<string>();
-        var outcome = await new PurgeMemory((command, _) => { sent.Add(command); return Task.CompletedTask; }).PurgeAsync(maas.Purge.PurgeWhose.Only("rich"), CancellationToken.None);
+        var outcome = await new PurgeMemory((command, _) => { sent.Add(command); return Task.CompletedTask; }).PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
 
         Assert.Empty(sent);
         Assert.Equal("the function app was built without a way to read turns, so one user's rows cannot be found", Assert.Single(outcome.Failures));
@@ -259,9 +259,9 @@ public sealed class PurgeMemoryTests
     // The shared functions read whose rows from the body; a field that is not a non-empty string is not there.
     [Theory]
     [InlineData("""{"everyone":true}""", null, false)] // everyone, said on purpose
-    [InlineData("""{"userId":" rich "}""", "rich", false)] // one user, trimmed
-    [InlineData("""{"exceptUserId":"rich"}""", "rich", true)] // everyone but one user
-    [InlineData("""{"userId":"ann","exceptUserId":"rich"}""", "rich", true)] // both: the narrower loss wins
+    [InlineData("""{"userId":" ash "}""", "ash", false)] // one user, trimmed
+    [InlineData("""{"exceptUserId":"ash"}""", "ash", true)] // everyone but one user
+    [InlineData("""{"userId":"ann","exceptUserId":"ash"}""", "ash", true)] // both: the narrower loss wins
     [InlineData("""{"userIdStartsWith":"tr-"}""", "tr-", false, true)] // every user whose id begins with it: every trial user
     [InlineData("""{"userId":"ann","userIdStartsWith":"tr-"}""", "tr-", false, true)] // a prefix and one user: the prefix, as the page sends one field
     public void TheSharedFunctionsReadWhoseRowsFromTheBody(string body, string? userId, bool except, bool startsWith = false)
@@ -280,8 +280,8 @@ public sealed class PurgeMemoryTests
     // The desktop sends everyone true for everyone, userId for one user and exceptUserId for everyone but one.
     [Theory]
     [InlineData(null, false, """{"everyone":true}""")] // everyone
-    [InlineData("rich", false, """{"userId":"rich"}""")] // one user
-    [InlineData("rich", true, """{"exceptUserId":"rich"}""")] // everyone but one user
+    [InlineData("ash", false, """{"userId":"ash"}""")] // one user
+    [InlineData("ash", true, """{"exceptUserId":"ash"}""")] // everyone but one user
     [InlineData("tr-", false, """{"userIdStartsWith":"tr-"}""", true)] // every user whose id begins with it: every trial user
     public void TheDesktopSendsWhoseRows(string? userId, bool except, string body, bool startsWith = false)
         => Assert.Equal(body, maas.Providers.SharedPurgeClient.BodyFor(new maas.Purge.PurgeWhose(userId, except, startsWith)));
@@ -292,7 +292,7 @@ public sealed class PurgeMemoryTests
     {
         var (purge, sent, _) = OneUserPurge([maas.Purge.PurgeRecordedData.Graph, maas.Purge.PurgeRecordedData.Logs], ["mine"]);
 
-        await purge.PurgeAsync(maas.Purge.PurgeWhose.AllBut("rich"), CancellationToken.None);
+        await purge.PurgeAsync(maas.Purge.PurgeWhose.AllBut("ash"), CancellationToken.None);
 
         Assert.Equal(
             [
@@ -310,7 +310,7 @@ public sealed class PurgeMemoryTests
     {
         var (purge, sent, _) = OneUserPurge([maas.Purge.PurgeRecordedData.Logs], []);
 
-        await purge.PurgeAsync(maas.Purge.PurgeWhose.AllBut("rich"), CancellationToken.None);
+        await purge.PurgeAsync(maas.Purge.PurgeWhose.AllBut("ash"), CancellationToken.None);
 
         Assert.Equal(".delete table Logs records <| Logs | where isnotempty(TurnId)", Assert.Single(sent));
     }
@@ -323,7 +323,7 @@ public sealed class PurgeMemoryTests
     {
         var (purge, sent, _) = OneUserPurge([maas.Purge.PurgeRecordedData.Costs], ["turn-1"]);
 
-        var outcome = await purge.PurgeAsync(new maas.Purge.PurgeWhose("rich", except), CancellationToken.None);
+        var outcome = await purge.PurgeAsync(new maas.Purge.PurgeWhose("ash", except), CancellationToken.None);
 
         Assert.Empty(sent);
         Assert.Equal("Costs is only emptied for all users, so nothing was purged for fewer", Assert.Single(outcome.Failures));
@@ -337,7 +337,7 @@ public sealed class PurgeMemoryTests
         await new SharedPurgeEntryPoints(
                 (command, _) => { sent.Add(command); return Task.CompletedTask; },
                 (_, _) => Task.FromResult<IReadOnlyList<string>>(["turn-1"]))
-            .PurgeTranscriptsAsync(new System.Text.Json.Nodes.JsonObject { ["userId"] = "rich" }, CancellationToken.None);
+            .PurgeTranscriptsAsync(new System.Text.Json.Nodes.JsonObject { ["userId"] = "ash" }, CancellationToken.None);
 
         Assert.NotEmpty(sent);
         Assert.All(sent, command => Assert.StartsWith(".delete ", command));
