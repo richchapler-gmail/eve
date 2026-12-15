@@ -13,13 +13,14 @@ using maas.Providers;
 namespace maas.DeployFromGitHub;
 
 // Deploy All without the desktop: the manifest's rows in its order, built by DeployStepCatalog and ordered by DeployScheduler as the Deploy page does,
-// against the instance GitHub deploys, signed in as the workflow's identity. Rows only a person can run are left to the desktop and counted done.
+// against the instance GitHub deploys, signed in as the workflow's identity. Rows only a person can run are left to a run as the person, eve-service's,
+// which runs those rows alone signed in through the Azure CLI, and each run counts the other's rows done.
 // eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
 public static class DeployAll
 {
     private sealed record Outcome(string Id, string Title, string State, string Summary, TimeSpan Elapsed);
 
-    public static async Task<int> RunAsync(string? folder)
+    public static async Task<int> RunAsync(string? folder, bool asPerson = false)
     {
         string tenant = Required("AZURE_TENANT_ID");
         string subscription = Required("AZURE_SUBSCRIPTION_ID");
@@ -32,7 +33,7 @@ public static class DeployAll
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
 
         // Only the prefix reaches the log: the run's log is public, and the ids in the context are not.
-        Console.WriteLine($"Deploying the instance {context.PermanentPrefix} into resource group {context.PermanentResourceGroupName}, {context.Location}, as the workflow's identity");
+        Console.WriteLine($"Deploying the instance {context.PermanentPrefix} into resource group {context.PermanentResourceGroupName}, {context.Location}, as {(asPerson ? "the person signed in to the Azure CLI" : "the workflow's identity")}");
 
         var services = new DeployStepServices(_ => credential, () => objectId, () => context, () => FoundryModels())
         {
@@ -50,14 +51,14 @@ public static class DeployAll
         var titles = steps.ToDictionary(step => step.Id, step => step.Title, StringComparer.Ordinal);
 
         bool ForPerson(IDeployStep step) => parentOf[step.Id].NeedsPerson || parentOf[step.Id].Instance is not null;
-        var selected = steps.Where(step => !ForPerson(step) && (only.Count == 0 || only.Contains(step.Id) || only.Contains(parentOf[step.Id].Id))).ToArray();
+        var selected = steps.Where(step => ForPerson(step) == asPerson && (only.Count == 0 || only.Contains(step.Id) || only.Contains(parentOf[step.Id].Id))).ToArray();
         var selectedIds = selected.Select(step => step.Id).ToHashSet(StringComparer.Ordinal);
 
         // A row left to the person, or outside a narrowed run, is taken as done; a row that needs it and finds it missing says so itself.
         var succeededIds = steps.Select(step => step.Id).Where(id => !selectedIds.Contains(id)).ToHashSet(StringComparer.Ordinal);
         var failedIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var step in steps.Where(ForPerson))
-            Console.WriteLine($"Left to the desktop: {step.Title}");
+        foreach (var step in steps.Where(step => ForPerson(step) != asPerson))
+            Console.WriteLine($"Left to {(asPerson ? "GitHub" : "the person's run")}: {step.Title}");
 
         var outcomes = new List<Outcome>();
         var log = new List<LogEntry>();
@@ -113,7 +114,7 @@ public static class DeployAll
             CancellationToken.None);
 
         int failedCount = outcomes.Count(outcome => outcome.State is "Failed" or "Not attempted");
-        string verdict = $"Deploy of {context.PermanentPrefix}: {outcomes.Count - failedCount} of {selected.Length} rows done, {failedCount} not";
+        string verdict = $"Deploy of {context.PermanentPrefix}{(asPerson ? " as the person" : string.Empty)}: {outcomes.Count - failedCount} of {selected.Length} rows done, {failedCount} not";
         Console.WriteLine(verdict);
         log.Add(Entry(failedCount == 0 ? LogLevels.Info : LogLevels.Error, verdict));
 
