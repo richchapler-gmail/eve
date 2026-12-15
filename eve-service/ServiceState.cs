@@ -1,6 +1,6 @@
 namespace maas.Service;
 
-// What the tray and its window show: the build running, the one on main, and how each job last went; written by the jobs, read by the tray.
+// What the tray's hover shows: the build running, the one on main, and how each job last went; written by the jobs, read by the tray.
 public static class ServiceState
 {
     private static readonly object Gate = new();
@@ -8,7 +8,6 @@ public static class ServiceState
 
     public static string Installed { get; private set; } = "unknown";
     public static string Available { get; private set; } = "not looked yet";
-    public static DateTimeOffset? LastPass { get; private set; }
 
     public static void SetBuilds(string installed, string available)
     {
@@ -19,13 +18,12 @@ public static class ServiceState
         }
     }
 
-    public static void Record(IEnumerable<JobResult> results, DateTimeOffset at)
+    public static void Record(IEnumerable<JobResult> results)
     {
         lock (Gate)
         {
             foreach (var result in results)
                 Results[result.Name] = result;
-            LastPass = at;
         }
     }
 

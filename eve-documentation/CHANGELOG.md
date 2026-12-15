@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1006 · The tray menu is the service's interface, and the desktop is two halves
+
+The tray icon's menu is now Open Desktop App, Open Web App, Check for Updates and Exit. Pressing the icon opens the desktop app, and hovering it says the build, what main offers and any job that failed. Its status window is gone. The desktop writes its own application id into the service's settings when it installs it, so the service can start it. The desktop's header puts Open Web App and the build under the signed-in name again. Its body is two halves: Version at the left, with Installed Build, Available Build, Check for Updates and the update button; What's New at the right, smaller, in a frame of its own that scrolls. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code down 44 lines.
+
 ### 2026-12-15 · Build 1.2026.1215.953 · eve-service's deploy job opens no terminal, and one copy runs
 
 Follows build 1.2026.1215.833, where the service learned to restart itself after an update. Looking for the missing tray icon showed the service is running: its person-rows job had just started eve-deploy, which opened a terminal window on the owner's screen and closed it. eve-deploy is a console program, and the service starts it from a windowless WinExe, so Windows gave it a console of its own. The job now starts it with no window. The icon was under the taskbar's hidden icons, where Windows puts a new one; shown, two appeared, since a copy started by hand ran beside the one the task started. A named mutex now lets only the first copy run. Tests unchanged.

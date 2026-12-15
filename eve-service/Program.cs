@@ -27,7 +27,7 @@ var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
 var tray = new Thread(() =>
 {
     System.Windows.Forms.Application.EnableVisualStyles();
-    System.Windows.Forms.Application.Run(new Tray(builder.Configuration["Eve:WebInterface"], lifetime.StopApplication));
+    System.Windows.Forms.Application.Run(new Tray(builder.Configuration["Eve:WebInterface"], builder.Configuration["Eve:DesktopApp"], lifetime.StopApplication));
 }) { IsBackground = true };
 tray.SetApartmentState(ApartmentState.STA);
 tray.Start();

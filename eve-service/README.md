@@ -6,7 +6,7 @@ eve's service on a device, the desktop app's successor: it runs the jobs that ne
 - **RunJobs.cs**: the loop, a pass over every job every five minutes or at once when Check for Updates is pressed
 - **ServiceJob.cs**: a job, and RunPass, one pass over them all
 - **ServiceState.cs**: what the tray shows, written by the jobs
-- **Tray.cs**: the notification-area icon, its menu and its window
+- **Tray.cs**: the notification-area icon: pressed, it opens the desktop app; its menu opens the desktop app or the web app, checks for updates, or exits
 - **GitHubMain.cs**: main's newest commit and the build its manifest names
 - **DeployPersonRows.cs**: runs `eve-deploy person`, Deploy All's rows only a person can run, when GitHub's deploy does: on a new commit to main and nightly
 - **UpdateSelf.cs**: when main moves past the commit the service was built from, builds main in a clone of its own (`source` beside the install), and hands the swap to `update-eve-service.cmd`, which waits for the service to end, puts the new folders in, records `installed-commit.txt` and `installed-build.txt`, and starts the task again
