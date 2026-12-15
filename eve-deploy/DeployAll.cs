@@ -39,7 +39,9 @@ public static class DeployAll
         {
             DeclaredStorageAccountName = () => context.DeclaredStorageAccountName,
             SignedInApplicationId = () => clientId,
-            Administrator = () => administrator
+            Administrator = () => administrator,
+            RunningBuild = () => ReleaseNotes.Build(ReleaseNotes.Root()),
+            WhatsNew = () => ReleaseNotes.WhatsNew(ReleaseNotes.Root())
         };
         var catalog = DeployStepCatalog.Build(services);
         var steps = DeployStepCatalog.Steps(catalog);
