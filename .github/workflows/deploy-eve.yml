@@ -80,7 +80,7 @@ jobs:
         run: cat "$RUNNER_TEMP/deploy/eve-deploy-run.md" >> "$GITHUB_STEP_SUMMARY" || true
       - name: keep the run's rows
         if: always() && env.HAS_IDENTITY == 'true'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: eve-deploy-run
           path: ${{ runner.temp }}/deploy/

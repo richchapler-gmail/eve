@@ -436,6 +436,7 @@ public sealed class PolicyExemptionTests
         Assert.Equal(2, DeployKeyVault.ReopenedUnderExemption.Count);
     }
 
+    // The Key Vault policy exemption covers the resource group alone, never the subscription.
     [Fact]
     public void The_exemption_is_scoped_to_the_resource_group()
     {
