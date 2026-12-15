@@ -78,9 +78,9 @@ public static partial class EveServiceInstall
         string staging = Path.Combine(folder, "staging");
         if (Directory.Exists(staging))
             Directory.Delete(staging, recursive: true);
-        foreach (var (project, folder) in new[] { ("eve-service", "service"), ("eve-deploy", "deploy") })
+        foreach (var (project, part) in new[] { ("eve-service", "service"), ("eve-deploy", "deploy") })
         {
-            var published = await RunAsync("dotnet", root, ["publish", Path.Combine(root, project, project + ".csproj"), "-c", "Release", "-o", Path.Combine(staging, folder)], cancellationToken);
+            var published = await RunAsync("dotnet", root, ["publish", Path.Combine(root, project, project + ".csproj"), "-c", "Release", "-o", Path.Combine(staging, part)], cancellationToken);
             if (published.ExitCode != 0)
                 throw new InvalidOperationException($"dotnet publish {project} exited {published.ExitCode}");
         }
