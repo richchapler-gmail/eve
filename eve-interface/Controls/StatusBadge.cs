@@ -122,10 +122,6 @@ public sealed class StatusBadge : Control
                 "Enrich did not answer for this turn, so the prompt was sent as typed; the bubble says at which step and why.")
         };
 
-    // The word a state is drawn with when no Text is set, so a layout can size a column to the badges it will hold.
-    public static string LabelFor(BadgeState state)
-        => Appearances.TryGetValue(state, out Appearance? appearance) ? appearance.Label : string.Empty;
-
     public StatusBadge()
     {
         DefaultStyleKey = typeof(StatusBadge);

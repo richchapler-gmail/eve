@@ -76,31 +76,6 @@ public static class TestLineage
     public static PackageAudit? PackageAuditStillGood(PackageAuditRecord? last, string projects, DateTimeOffset at)
         => last is { Audit.Checked: true } && last.Projects == projects && at - last.At < PackageAuditEvery && last.At <= at ? last.Audit : null;
 
-    public static string ProjectsFingerprint(string root, IEnumerable<string> projects)
-        => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Concat(projects.Select(project =>
-            project + "\n" + (File.Exists(Path.Combine(root, project)) ? File.ReadAllText(Path.Combine(root, project)) : string.Empty) + "\n")))));
-
-    public static string PackageAuditPath()
-        => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "maas", "package-audit.json");
-
-    public static PackageAuditRecord? ReadPackageAudit(string path)
-    {
-        try
-        {
-            return File.Exists(path) ? JsonSerializer.Deserialize<PackageAuditRecord>(File.ReadAllText(path)) : null;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return null;
-        }
-    }
-
-    public static void WritePackageAudit(string path, PackageAuditRecord record)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(record));
-    }
-
     public static string RecordPath()
         => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "maas", "test-lineage.json");
 

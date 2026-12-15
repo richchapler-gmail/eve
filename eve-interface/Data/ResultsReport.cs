@@ -188,8 +188,6 @@ public static class BuildReport
     public const string RunLevel = "run";
     public const string EvaluationLevel = "evaluation";
 
-    public static string NewReportId() => "report-" + Guid.NewGuid().ToString("N")[..12];
-
     // "Eve Results Report - LongMemEvalOracle-ABTest-Set1v1-2026111019 - run-a17d8ee9a33f", issuer first and no date added, so a folder sorts every
     // report together, then by evaluation, then by run; file_naming_standard in the owner's incoming.md.
     public static string FileName(ResultsReport report)

@@ -72,13 +72,6 @@ public sealed record TrialMemory(IReadOnlyList<TrialMemoryTurn> Turns, IReadOnly
     public static string TurnsQuery(string userId)
         => $"{EveTables.Transcripts} | where Role == \"Exchange\" and {TranscriptUser.Is(KustoText.Quote(userId))} | order by Timestamp asc | project TranscriptId, Prompt, Response, Captured = Timestamp, Landed = ingestion_time()";
 
-    // Every node and edge the trial user's exchanges made, one row each: a node's Type and Target are empty.
-    public static string GraphQuery(string userId)
-        => $@"let turns = {EveTables.Transcripts} | where Role == ""Exchange"" and {TranscriptUser.Is(KustoText.Quote(userId))} | project TranscriptId;
-union
-    ({EveTables.Nodes} | where TranscriptId in (turns) | project TranscriptId, Author, Source = NodeId, Type = """", Target = """", Landed = ingestion_time()),
-    ({EveTables.Edges} | where TranscriptId in (turns) | project TranscriptId, Author, Source = SourceId, Type, Target = TargetId, Landed = ingestion_time())";
-
     public static TrialMemory Read(IReadOnlyList<KustoRow> turns, IReadOnlyList<KustoRow> parts)
         => new(
             turns.Select(row => new TrialMemoryTurn(row.Text("TranscriptId") ?? string.Empty, row.Text("Prompt") ?? string.Empty, row.Text("Response") ?? string.Empty)

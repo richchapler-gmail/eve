@@ -53,9 +53,6 @@ public sealed class HeaderFilter : Button
     public Func<string>? Chosen { get; set; }
     public event EventHandler? Cleared;
 
-    // The heading said again after the caller's choice changed.
-    public void ShowChosen() => ShowState();
-
     // What a search box narrows to as last applied: how it compares and the words.
     public TextFilter TextFilter { get; private set; } = TextFilter.None;
 

@@ -78,10 +78,6 @@ public sealed record PackRanking(IReadOnlyList<TermScore> Terms, int Hits, int W
         return string.Join("\n", lines);
     }
 
-    // "1.000 × 0.0100": the word's score times its weight, as the pill works it.
-    public static string PillMath(TermScore term)
-        => Score(term.Similarity) + (term.Weight is double weight ? " × " + weight.ToString("0.0000", CultureInfo.InvariantCulture) : string.Empty);
-
     public static string LaneOf(TermScore term) => term.Lane.Length > 0 ? term.Lane : "Transcript";
 
     public static string MatchedOf(TermScore term) => term.Matched.Length > 0 ? term.Matched : "the words";

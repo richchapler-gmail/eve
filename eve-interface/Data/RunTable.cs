@@ -174,19 +174,6 @@ public static class RunTable
         return ended > started ? ended - started : TimeSpan.Zero;
     }
 
-    // What each unfinished trial of a run is doing, one part each, "Persistent: asking conv-41_q026, step 4, elapsed 0:12s", from its latest step.
-    public static IReadOnlyList<string> PlayingLines(RunSummary run, IReadOnlyDictionary<string, TrialStepRow[]>? stepsByTrial, DateTimeOffset now)
-    {
-        ArgumentNullException.ThrowIfNull(run);
-        var lines = new List<string>();
-        foreach (var trial in run.Trials.Where(trial => !TrialStatuses.IsFinished(trial.Status)))
-        {
-            var latest = stepsByTrial is not null && stepsByTrial.TryGetValue(trial.TrialId, out var rows) ? TrialStepAttempts.Latest(rows).LastOrDefault() : null;
-            lines.Add($"{MemoryLabel(trial.MemoryType)}: {StepLine(latest, now)}");
-        }
-        return lines;
-    }
-
     // Every step of a playing run's trials, oldest first, for the run's StepsBox, which shows the newest on top.
     public static IReadOnlyList<string> StepLines(RunSummary run, IReadOnlyDictionary<string, TrialStepRow[]>? stepsByTrial, DateTimeOffset now)
     {
@@ -523,9 +510,6 @@ public static class TrialScore
 // The words Runs, Run and Question use for whether an answer matched the benchmark's expected answer, and a run's tally of them.
 public static class RunReview
 {
-    // The words recall found in a turn, the turn's nouns and places each prompt word met; a word met only by the turn's whole sentence names none.
-    public static IReadOnlyCollection<string> FoundWordsOf(PackRanking ranking)
-        => ranking.Terms.Select(term => term.Matched.Trim()).Where(word => word.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
     // The words to highlight: those picked, or every word found while none is.
     public static IReadOnlyCollection<string> MarkedWords(IReadOnlyCollection<string> found, IReadOnlyCollection<string> picked)

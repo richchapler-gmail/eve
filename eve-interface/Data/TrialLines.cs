@@ -238,15 +238,6 @@ public static class TrialLines
             : where;
     }
 
-    // The wait between a question's loaded history and its question, drawn between them as a step: how long the question's own wait and
-    // pause took, or, before they have played, what they will do.
-    // When the trial asked its nth question, its Question step's start, or null before it played: the moment recall read memory for it.
-    public static DateTimeOffset? QuestionAskedAt(IEnumerable<TrialStepRow> rows, int questionNumber)
-    {
-        var questions = TrialStepAttempts.Latest(rows ?? []).OrderBy(row => row.StepNumber).Where(row => row.StepKind == EvaluationStepKind.Question).ToArray();
-        return questionNumber >= 1 && questionNumber <= questions.Length ? questions[questionNumber - 1].StartedAt : null;
-    }
-
     public static string WaitLine(IEnumerable<TrialStepRow> rows, int questionNumber, int? pauseSeconds = null)
     {
         var waits = TrialStepAttempts.Latest(rows ?? []).OrderBy(row => row.StepNumber).Where(row => row.StepKind == EvaluationStepKind.WaitUntilRecorded).ToArray();
@@ -365,7 +356,6 @@ public sealed record EvaluationCardSummary(
     // "Build: 1.2026.1023.1823" for the latestTrial, empty when the evaluation has never run.
     public string Build { get; init; } = string.Empty;
 }
-
 
 // One trial's trial read for the card and Compare.
 public sealed record TrialOutcome(IReadOnlyList<TextSegment> Answer, string Verdict, string Mark, string TimeAndCost, string Expected);

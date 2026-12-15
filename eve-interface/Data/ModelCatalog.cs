@@ -189,16 +189,6 @@ public static class ModelRateCards
 {
     public const string PriceUnit = "$ per million tokens";
 
-    // The box headings, short enough for a narrow box; Label stays the longer form the log and refusals use.
-    public static string ShortLabel(ModelRatePart part) => part switch
-    {
-        ModelRatePart.Input => "Input",
-        ModelRatePart.CacheWrite => "Cache write (5 min)",
-        ModelRatePart.CacheRead => "Cache read",
-        ModelRatePart.Output => "Output",
-        _ => throw new ArgumentOutOfRangeException(nameof(part), part, "That is not one of the four prices.")
-    };
-
     // Cheapest first, by the price each card shows: output, then input, then the name. The seat dropdowns keep the catalog's order.
     public static IReadOnlyList<ModelRateSetting> CheapestFirst(IEnumerable<ModelRateSetting> settings)
         => settings
@@ -420,7 +410,4 @@ public static class ModelChoices
     // A remembered seat the catalog cannot place, or null; it stays selected and is shown as such rather than quietly moved to the default.
     public static string? StoredOutsideCatalog(ModelCatalog catalog, string? stored)
         => string.IsNullOrWhiteSpace(stored) || catalog.FamilyOf(stored) is not null ? null : stored.Trim();
-
-    public static AnsweringModel OutsideCatalog(string modelId)
-        => new(modelId, modelId, modelId + " (not in the catalog)", "not in the manifest's models, so Model Rates does not price it · choose a catalog family");
 }

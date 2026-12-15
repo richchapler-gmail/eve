@@ -42,13 +42,6 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Name: st
 | project Id, Version, SavedAt, SavedBy, Name, Category, Evaluation = parse_json(EvaluationSnapshotJson)";
     }
 
-    // A row whose Evaluation cannot be read is named in Unreadable rather than dropped, so a broken save is seen and not mistaken for no save.
-    // When each evaluation's first version was saved, which the latest version's snapshot does not carry.
-    public static IReadOnlyDictionary<string, DateTimeOffset> ReadCreated(IReadOnlyList<KustoRow> rows)
-        => rows.Where(row => row.Text("Id") is { Length: > 0 } && row.Time("CreatedAt") is not null)
-            .GroupBy(row => row.Text("Id")!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First().Time("CreatedAt")!.Value, StringComparer.Ordinal);
-
     public static (IReadOnlyList<Evaluation> Cases, IReadOnlyList<string> Unreadable) Read(IReadOnlyList<KustoRow> rows)
     {
         var cases = new List<Evaluation>();

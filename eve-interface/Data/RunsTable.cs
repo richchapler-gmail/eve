@@ -96,10 +96,6 @@ datatable(RunId: string, EvaluationId: string, EvaluationVersion: int, StartedAt
 ]";
     }
 
-    // The latest row of each run of one evaluation.
-    public static string ForEvaluationQuery(string evaluationId)
-        => $"{EveTables.Runs} | where EvaluationId == {KustoText.Quote(evaluationId)} | summarize arg_max(RecordedAt, *) by RunId | project {Columns}";
-
     // The newest runs of every evaluation, each by its latest row, for read_run when no run is named.
     public static string LatestQuery(int take)
         => $"{EveTables.Runs} | summarize arg_max(RecordedAt, *) by RunId | top {take} by StartedAt desc | project {Columns}";

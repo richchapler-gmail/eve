@@ -325,12 +325,6 @@ public sealed record ChartPart(string Label, long Value)
     }
 }
 
-// One fact on a transcript row's footer: a header said in bold, then its value; StartsLine puts it at the head of a new line.
-public sealed record HeaderedPart(string Header, string Value)
-{
-    public bool StartsLine { get; init; }
-}
-
 // One of the channels the tab can show: its label, and the Payload.Channel value it filters on, empty for every channel.
 public sealed record ChannelChoice(string Label, string Channel);
 

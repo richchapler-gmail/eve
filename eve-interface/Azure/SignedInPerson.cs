@@ -59,30 +59,6 @@ public static class ReadSignedInPerson
         return string.IsNullOrWhiteSpace(name) ? null : new SignedInPerson(name, email, photo is { Length: > 0 } ? photo : null);
     }
 
-    // Each person's name as Graph holds it, keyed by object id, for the user lists; an id Graph does not answer for, such as a trial user's, is left out.
-    public static async Task<System.Collections.Generic.IReadOnlyDictionary<string, string>> NamesAsync(TokenCredential credential, HttpMessageInvoker http,
-        System.Collections.Generic.IEnumerable<string> objectIds, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(credential);
-        ArgumentNullException.ThrowIfNull(http);
-        var names = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var ids = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(objectIds, id => Guid.TryParse(id, out _)));
-        if (ids.Length == 0)
-            return names;
-
-        var token = await credential.GetTokenAsync(new TokenRequestContext([GraphScope]), cancellationToken).ConfigureAwait(false);
-        foreach (string id in ids)
-        {
-            using var response = await SendAsync(http, $"https://graph.microsoft.com/v1.0/users/{id}?$select=displayName,mail,userPrincipalName", token.Token, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-                continue;
-            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
-            if (Text(json.RootElement, "displayName") is { } displayName)
-                names[id] = new SignedInPerson(displayName, Text(json.RootElement, "mail") ?? Text(json.RootElement, "userPrincipalName"), null).Label;
-        }
-        return names;
-    }
-
     private static string? Text(JsonElement element, string property)
         => element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text ? text : null;
 

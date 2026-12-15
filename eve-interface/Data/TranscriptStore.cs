@@ -98,21 +98,6 @@ public sealed class TranscriptStore
     public string BuildTurnPageQuery(int skip, int rowCount, string? search = null, string? channel = null, IReadOnlyCollection<string>? userIds = null)
         => TranscriptPageQuery.Build(_tableName, skip, rowCount, search, channel, userIds);
 
-    public async Task<TranscriptExchangePage> QueryTurnPageAsync(int skip, int rowCount, CancellationToken cancellationToken = default, string? search = null, string? channel = null, IReadOnlyCollection<string>? userIds = null)
-    {
-        skip = Math.Max(skip, 0);
-        rowCount = Math.Clamp(rowCount, 1, MaxPageSize);
-
-        string csl = BuildTurnPageQuery(skip, rowCount, search, channel, userIds);
-
-        string responseText = await ExecuteQueryAsync(csl, cancellationToken);
-        var fetched = ParseExchanges(responseText);
-
-        bool hasMore = fetched.Count > rowCount;
-        var items = hasMore ? fetched.Take(rowCount).ToArray() : fetched;
-        return new TranscriptExchangePage(items, skip, hasMore);
-    }
-
     public string BuildQueryRequestBody(string query)
         => JsonSerializer.Serialize(new { db = _databaseName, csl = query });
 
@@ -323,13 +308,3 @@ public sealed record TranscriptExchangePage(
     int Skip,
     bool HasMore);
 
-public sealed record TranscriptItem(
-    DateTimeOffset Timestamp,
-    string ConversationId,
-    string ExchangeId,
-    string TurnId,
-    string Role,
-    string Text,
-    string UserDisplayName,
-    string PromptInterpretationKey,
-    string Model);
