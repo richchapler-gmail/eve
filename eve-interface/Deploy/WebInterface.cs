@@ -350,6 +350,13 @@ public static class WebInterface
   .set-card .name { font-size: 12px; font-weight: 600; } .set-card .line { font-size: 12px; color: #d6e2ee; margin-left: 10px; }
   .set-card .facts { font-size: 11px; color: #afc4d8; margin-top: 4px; }
   .badge-hang { position: absolute; right: -5px; bottom: -9px; background: #fff; border-radius: 8px; }
+  /* An evaluation is a benchmark's blue box and its runs are set cards, as the desktop drew both; a run's account opens inside its card. */
+  .evaluation-box > .head .evaluation-buttons { margin-left: auto; display: inline-flex; gap: 4px; } .evaluation-box > .head button { font-size: 11px; padding: 1px 8px; }
+  .run-card { flex-direction: column; } .run-card .run-body { min-width: 0; }
+  .run-detail { margin-top: 6px; white-space: pre-wrap; font-size: 11px; color: #e8eef5; background: #24486e; border-radius: 4px; padding: 6px 8px; cursor: text; }
+  .run-none { font-size: 11px; color: #afc4d8; margin: 4px 0 2px 4px; }
+  .state-badge.failed { color: #9b1c1c; background: rgba(155, 28, 28, .1); border-color: rgba(155, 28, 28, .5); }
+  .state-badge.running { color: #1f4f80; background: rgba(31, 79, 128, .1); border-color: rgba(31, 79, 128, .5); }
   .state-badge { display: inline-block; font-size: 10px; padding: 0 6px 1px; border-radius: 8px; border: 1px solid; white-space: nowrap; }
   .state-badge.done { color: #1b7f4b; background: rgba(27, 127, 75, .12); border-color: rgba(27, 127, 75, .55); }
   .state-badge.partial { color: #8a5a00; background: rgba(237, 161, 0, .14); border-color: rgba(237, 161, 0, .6); }
@@ -618,7 +625,6 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-evaluations" class="page" hidden>
-      <div class="tabs" id="evaluationTabs"><button class="current" data-tab="evaluations">Evaluations</button><button data-tab="runs">Runs</button></div>
       <div class="toolbar">
         <button id="evaluationsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
         <button id="evaluationsNew" class="quiet" title="Write a new evaluation, starting from the one chosen or from a Smoke Test"><span class="glyph">＋</span>New</button>
@@ -1745,35 +1751,74 @@ async function newQuestionSetVersion() {
   finally { $("questionSetsNew").disabled = false; }
 }
 
-// Evaluations: every evaluation a row with Run, through list_evaluations and run_evaluation, and the newest runs a row each, a run opened through
-// read_run; the tools' own lines are read into the rows and a run is shown as read_run writes it.
-let evaluationTab = "evaluations";
+// Evaluations as the desktop drew them: a blue box per evaluation, newest first, ten a page, holding a card per run with its status badge off its
+// corner, each collapsed until pressed and then showing read_run's account of it; Run starts one, Edit opens its JSON at the right.
+let evaluationRows = [], evaluationRuns = [], evaluationPage = 0;
+const evaluationClosed = new Set(), runOpen = new Map();
+const EVALUATIONS_PER_PAGE = 10;
 
-function openEvaluationTab(tab) {
-  evaluationTab = tab;
-  $("evaluationTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
-  $("evaluationsDetail").innerHTML = `<div class="note">Choose a row to read it.</div>`;
-  loadEvaluations();
-}
-
-function loadEvaluations() { return evaluationTab === "runs" ? loadRuns() : loadEvaluationList(); }
-
-async function loadEvaluationList() {
-  $("evaluationsStatus").textContent = "Reading list_evaluations";
+async function loadEvaluations() {
+  $("evaluationsStatus").textContent = "Reading list_evaluations, read_run";
   try {
-    const lines = (await callToolText("list_evaluations", {})).split("\n").filter(line => line.trim());
-    const rows = lines.map(line => { const at = line.indexOf(": "); const head = line.slice(0, at).split(" "); return { id: head[0], version: head[1] || "", about: line.slice(at + 2) }; });
-    $("evaluationsList").innerHTML = `<table class="tree"><thead><tr><th>Evaluation</th><th>Version</th><th>What It Is</th><th></th></tr></thead><tbody>`
-      + rows.map(row => `<tr class="open-row" data-id="${escapeText(row.id)}"><td>${escapeText(row.id)}</td><td>${escapeText(row.version)}</td><td>${escapeText(row.about)}</td>
-        <td class="actions"><span class="row-buttons"><button data-run="${escapeText(row.id)}">Run</button></span></td></tr>`).join("") + "</tbody></table>";
-    $("evaluationsList").querySelectorAll("tr.open-row").forEach(row => row.onclick = () => openEvaluation(row));
-    $("evaluationsList").querySelectorAll("button[data-run]").forEach(button => button.onclick = event => { event.stopPropagation(); runEvaluation(button.dataset.run); });
-    $("evaluationsStatus").textContent = `${rows.length} evaluations`;
+    const [evaluations, runs] = await Promise.all([callToolText("list_evaluations", {}), callToolText("read_run", {})]);
+    evaluationRows = String(evaluations).split("\n").filter(line => line.trim()).map(line => {
+      const at = line.indexOf(": "); const head = line.slice(0, at).split(" "); const about = line.slice(at + 2).split(", ");
+      return { id: head[0], version: head[1] || "", name: about[0], facts: about.slice(1).join(", ") };
+    });
+    evaluationRuns = String(runs).split("\n").filter(line => line.trim()).map(line => {
+      const at = line.indexOf(": "); const parts = line.slice(at + 2).split(", ");
+      return { id: line.slice(0, at), evaluation: (parts[0] || "").split(" ")[0], version: (parts[0] || "").split(" ")[1] || "", status: parts[1] || "", passes: parts[2] || "",
+        started: (parts[3] || "").replace(/^started /, ""), ended: (parts[4] || "").replace(/^ended /, "") };
+    });
+    drawEvaluations();
+    $("evaluationsStatus").textContent = `${evaluationRows.length} evaluations | ${evaluationRuns.length} runs`;
     markUpdated($("evaluationsStatus"));
   } catch (error) { $("evaluationsStatus").textContent = "list_evaluations failed: " + error.message; }
 }
 
-function chooseRow(row) { row.parentElement.querySelectorAll("tr.chosen").forEach(each => each.classList.remove("chosen")); row.classList.add("chosen"); }
+function runBadge(status) {
+  const kind = status === "succeeded" ? "done" : status === "failed" ? "failed" : status === "cancelled" ? "none" : "running";
+  return `<span class="state-badge ${kind}">${escapeText((status || "unknown").toUpperCase())}</span>`;
+}
+
+function drawEvaluations() {
+  const pages = Math.max(1, Math.ceil(evaluationRows.length / EVALUATIONS_PER_PAGE));
+  evaluationPage = Math.min(evaluationPage, pages - 1);
+  const shown = evaluationRows.slice(evaluationPage * EVALUATIONS_PER_PAGE, (evaluationPage + 1) * EVALUATIONS_PER_PAGE);
+  $("evaluationsList").innerHTML = (shown.length === 0 ? `<div class="note">No evaluations yet; New writes one.</div>` : shown.map(evaluation => {
+    const runs = evaluationRuns.filter(run => run.evaluation === evaluation.id);
+    const open = !evaluationClosed.has(evaluation.id);
+    return `<div class="bench-group evaluation-box"><div class="head" data-evaluation="${escapeText(evaluation.id)}"><span>${open ? "▾" : "▸"} ${escapeText(evaluation.name)}</span>`
+      + `<span class="reference">${escapeText(evaluation.id)} ${escapeText(evaluation.version)} | ${escapeText(evaluation.facts)}</span>`
+      + `<span class="evaluation-buttons"><button data-edit="${escapeText(evaluation.id)}">Edit</button><button data-run="${escapeText(evaluation.id)}">Run</button></span></div>`
+      + (open ? (runs.length === 0 ? `<div class="facts run-none">No runs yet</div>` : runs.map(run => {
+        const detail = runOpen.get(run.id);
+        return `<div class="set-card run-card${detail !== undefined ? " selected" : ""}" data-run-card="${escapeText(run.id)}"><div class="run-body">`
+          + `<div><span class="name">${detail !== undefined ? "▾" : "▸"} ${escapeText(run.id)}</span><span class="line">${escapeText(run.passes)}</span></div>`
+          + `<div class="facts">${escapeText(run.started)}${run.ended ? " to " + escapeText(run.ended) : ""}</div>`
+          + (detail !== undefined ? `<div class="run-detail">${escapeText(detail || "Reading read_run")}</div>` : "")
+          + `</div><span class="badge-hang">${runBadge(run.status)}</span></div>`;
+      }).join("")) : "") + `</div>`;
+  }).join(""))
+    + (pages > 1 ? `<div class="table-footer"><span class="status">Page ${evaluationPage + 1} of ${pages}</span><button class="quiet" data-evaluation-page="${evaluationPage - 1}"${evaluationPage === 0 ? " disabled" : ""}>‹ Newer</button><button class="quiet" data-evaluation-page="${evaluationPage + 1}"${evaluationPage === pages - 1 ? " disabled" : ""}>Older ›</button></div>` : "");
+  const list = $("evaluationsList");
+  list.querySelectorAll(".evaluation-box > .head").forEach(head => head.onclick = () => {
+    const id = head.dataset.evaluation; evaluationClosed.has(id) ? evaluationClosed.delete(id) : evaluationClosed.add(id); drawEvaluations();
+  });
+  list.querySelectorAll("button[data-run]").forEach(button => button.onclick = event => { event.stopPropagation(); runEvaluation(button.dataset.run); });
+  list.querySelectorAll("button[data-edit]").forEach(button => button.onclick = event => { event.stopPropagation(); openEvaluation(button.dataset.edit); });
+  list.querySelectorAll("[data-run-card]").forEach(card => card.onclick = () => toggleRun(card.dataset.runCard));
+  list.querySelectorAll(".run-detail").forEach(detail => detail.onclick = event => event.stopPropagation());
+  list.querySelectorAll("[data-evaluation-page]").forEach(button => button.onclick = () => { evaluationPage = Number(button.dataset.evaluationPage); drawEvaluations(); });
+}
+
+async function toggleRun(runId) {
+  if (runOpen.has(runId)) { runOpen.delete(runId); drawEvaluations(); return; }
+  runOpen.set(runId, ""); drawEvaluations();
+  try { runOpen.set(runId, String(await callToolText("read_run", { runId: runId }))); }
+  catch (error) { runOpen.set(runId, "read_run failed: " + error.message); }
+  if (runOpen.has(runId)) drawEvaluations();
+}
 
 // An evaluation is read and written as create_evaluation takes it: its JSON, edited in place and saved as a new version, or copied without its id
 // as a new evaluation; the tool checks it as the desktop's editor did and its refusal is shown as it gave it.
@@ -1787,11 +1832,10 @@ function drawEvaluationEditor(json, saving) {
   $("evaluationSave").onclick = saveEvaluation;
 }
 
-async function openEvaluation(row) {
-  chooseRow(row);
-  $("evaluationsDetail").innerHTML = `<div class="note">Reading ${escapeText(row.dataset.id)}</div>`;
+async function openEvaluation(id) {
+  $("evaluationsDetail").innerHTML = `<div class="note">Reading ${escapeText(id)}</div>`;
   try {
-    const written = await callToolText("list_evaluations", { id: row.dataset.id });
+    const written = await callToolText("list_evaluations", { id: id });
     evaluationChosenJson = typeof written === "string" ? written : JSON.stringify(written, null, 2);
     drawEvaluationEditor(evaluationChosenJson, "Change it and Save to keep a new version of this evaluation.");
   } catch (error) { $("evaluationsDetail").innerHTML = `<div class="note">list_evaluations failed: ${escapeText(error.message)}</div>`; }
@@ -1808,7 +1852,7 @@ async function saveEvaluation() {
   try {
     const said = (await callToolText("create_evaluation", { evaluation: $("evaluationJson").value })).split("\n")[0];
     $("evaluationSaveStatus").textContent = said;
-    await loadEvaluationList();
+    await loadEvaluations();
   } catch (error) { $("evaluationSaveStatus").textContent = "create_evaluation failed: " + error.message; }
 }
 
@@ -1817,28 +1861,8 @@ async function runEvaluation(id) {
   try {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     $("evaluationsStatus").textContent = (await callToolText("run_evaluation", { evaluationId: id, timeZone: timeZone })).split("\n")[0];
+    setTimeout(loadEvaluations, 3000);
   } catch (error) { $("evaluationsStatus").textContent = "run_evaluation failed: " + error.message; }
-}
-
-async function loadRuns() {
-  $("evaluationsStatus").textContent = "Reading read_run";
-  try {
-    const lines = (await callToolText("read_run", {})).split("\n").filter(line => line.trim());
-    const rows = lines.map(line => { const at = line.indexOf(": "); const rest = line.slice(at + 2); const parts = rest.split(", "); return { id: line.slice(0, at), evaluation: parts[0], status: parts[1] || "", detail: parts.slice(2).join(", ") }; });
-    $("evaluationsList").innerHTML = `<table class="tree"><thead><tr><th>Run</th><th>Evaluation</th><th>Status</th><th>When</th></tr></thead><tbody>`
-      + rows.map(row => `<tr class="open-row" data-id="${escapeText(row.id)}"><td>${escapeText(row.id)}</td><td>${escapeText(row.evaluation)}</td><td>${escapeText(row.status)}</td><td>${escapeText(row.detail)}</td></tr>`).join("")
-      + "</tbody></table>";
-    $("evaluationsList").querySelectorAll("tr.open-row").forEach(row => row.onclick = () => openRun(row));
-    $("evaluationsStatus").textContent = `${rows.length} newest runs`;
-    markUpdated($("evaluationsStatus"));
-  } catch (error) { $("evaluationsStatus").textContent = "read_run failed: " + error.message; }
-}
-
-async function openRun(row) {
-  chooseRow(row);
-  $("evaluationsDetail").innerHTML = `<div class="note">Reading ${escapeText(row.dataset.id)}</div>`;
-  try { $("evaluationsDetail").innerHTML = `<div class="detail-text">${escapeText(await callToolText("read_run", { runId: row.dataset.id }))}</div>`; }
-  catch (error) { $("evaluationsDetail").innerHTML = `<div class="note">read_run failed: ${escapeText(error.message)}</div>`; }
 }
 
 // Operational: what memory holds, each tab drawn as the desktop drew it. Transcripts shows one turn whole through get_transcript_turn; Graph
@@ -2836,7 +2860,6 @@ $("cacheNewer").onclick = () => { if (cachePage > 0) { cachePage--; loadCache();
 $("cacheOlder").onclick = () => { if (cacheMore) { cachePage++; loadCache(); } };
 $("cacheCheck").onclick = checkCache;
 $("cacheCheckText").onkeydown = event => { if (event.key === "Enter") checkCache(); };
-$("evaluationTabs").querySelectorAll("button").forEach(button => button.onclick = () => openEvaluationTab(button.dataset.tab));
 $("evaluationsRefresh").onclick = loadEvaluations;
 $("benchmarkTabs").querySelectorAll("button").forEach(button => button.onclick = () => openBenchmarkTab(button.dataset.tab));
 $("evaluationsNew").onclick = () => newEvaluation();

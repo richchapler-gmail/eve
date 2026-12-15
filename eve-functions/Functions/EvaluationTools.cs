@@ -23,11 +23,12 @@ public sealed class EvaluationTools
     public const string RunFunctionName = EvaluationToolNames.Run;
     public const string ReadFunctionName = EvaluationToolNames.Read;
 
-    // A run asked for over MCP is held to Smoke Test sizes, so a chat cannot start an expensive one; a bigger run is started on the desktop.
+    // A run asked for over MCP is held to Smoke Test sizes, so a chat cannot start an expensive one.
     public const int MostQuestionsOverMcp = 20;
     public const int MostTrialsOverMcp = 4;
 
-    public const int RunsListed = 5;
+    // Enough for the web's Evaluations page to group every recent run under its evaluation.
+    public const int RunsListed = 50;
 
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
     private readonly Func<string, CancellationToken, Task> _command;
