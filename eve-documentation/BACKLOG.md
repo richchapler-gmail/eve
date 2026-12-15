@@ -3,6 +3,7 @@
 Work not yet started, most important first. The sections run in priority order, and so do the items inside each one. The GitHub project board is out of the agent's reach, so this file is the list. An item leaves it in the round that does it, and that round's changelog entry says so.
 
 ## Next, in order
+- **eveDiagram.drawio reviewed box by box (2026-12-15)**: Housekeeping 27 found its desktop Evaluation box describing a side bar that is gone and its resources under the old evememory prefix; it fixed those, but the diagram's eleven pages still draw the desktop's turn, Test boxes and pages that moved to the web, so every box wants walking against its code
 - **Deploy members only tests reach, on the owner's word (2026-12-15)**: after Housekeeping 26, what is left that only tests reach sits in Deploy/ (DeploySelection, DeployStepState.IsHeldByRun, DeployResultWrite, DeployStepManifest and others), deploy tooling, and goes with the dead deploy tooling item above
 - **Prove Deploy All from a bare subscription without the desktop (2026-12-15)**: the desktop's Deploy page, the path README's "From an empty subscription" proved on 2026-12-09, is gone; eve-deploy person then eve-deploy all, run from the clone as the deploying account, is the path now and has not been run from nothing; prove it on a scratch subscription and rewrite the README's steps to what ran
 - **Dead deploy and import tooling, on the owner's word (2026-12-15)**: the desktop Deploy All's remnants, DeployLineage, DeployProvenance, DeployStepManifest, DeployResultWrite, RunCancellation and TableSchemaFingerprint, the Import loaders ImportGeoNames, BenchmarkSource, IngestInBulk and UploadForIngestion, and SharedPurgeClient; nothing in the product calls them, and as deploy and load tooling they go only on the owner's word
@@ -288,6 +289,7 @@ Every round's changelog entry carries one Substrate line against the row before 
 | 1.2026.1215.1413, Housekeeping 24 after | 63, unchanged | carried | 76,755 | 28,470, 2,991 cases; BACKLOG 432 items (−27), 33,029 words (−7%) |
 | 1.2026.1215.1540, Housekeeping 25 after | 63, unchanged | carried | 76,461 (−0.4%) | 28,470, 2,991 cases |
 | 1.2026.1215.1607, Housekeeping 26 after | 63, unchanged | carried | 75,338 (−1.5%): eve-interface 62,928 | 26,762 (−6.0%), 2,761 cases (−230) by GitHub's run |
+| 1.2026.1215.1620, Housekeeping 27 after | 63, unchanged | carried | 75,338, unchanged | 26,762, 2,761 cases, unchanged |
 
 More breakouts. From the next housekeeping round the table also carries, each before and after: code lines by project (eve-functions, eve-interface, eve-tests, tools); BACKLOG's items and words, 257 and 24,323 at 1.2026.1201.646 against 237 and 22,735 at the end of 2026-11-30; function app functions, Data Explorer functions, update policies, tables, MCP tools and Deploy rows, each on its own; and, read from Logs and Transcripts over the days since the last row, the median time to transcribe (send_event's own time and the time until the row is in Transcripts), Enrich's time, a turn's prompt to answer, Deploy All's time, the suite's case count and run time, and the cost per turn.
 
