@@ -7,9 +7,9 @@ namespace maas;
 // Where the window opens: centred on the primary screen, and never larger than its work area.
 public static class PlaceWindow
 {
-    // 75% of the 1840 by 1240 it opened at before.
-    public const int OpeningWidth = 1380;
-    public const int OpeningHeight = 930;
+    // Room for the header and three sections, now that every page is on the web.
+    public const int OpeningWidth = 720;
+    public const int OpeningHeight = 600;
 
     public static WindowBounds On(IReadOnlyList<WindowScreen> screens)
     {

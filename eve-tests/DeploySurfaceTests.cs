@@ -908,11 +908,11 @@ public class DeploySurfaceTests
     public void ACaseIsLookedUpByClassAndMethod(string name, string key)
         => Assert.Equal(key, ReadTestDescriptions.KeyOf(new TestCaseResult(name, TestCaseOutcome.Passed, TimeSpan.Zero, string.Empty)));
 
-    // The window opens at 75% of its old size centred on the primary screen, a second one connected or not, and never larger than the screen.
+    // The window opens at its small size centred on the primary screen, a second one connected or not, and never larger than the screen.
     [Theory]
-    [InlineData(false, 1920, 1200, 270, 135, 1380, 930, "one screen: centred on it")]
-    [InlineData(true, 1920, 1200, 270, 135, 1380, 930, "a second screen, to the left: still the primary")]
-    [InlineData(false, 1280, 720, 0, 0, 1280, 720, "a small screen: no larger than its work area")]
+    [InlineData(false, 1920, 1200, 600, 300, 720, 600, "one screen: centred on it")]
+    [InlineData(true, 1920, 1200, 600, 300, 720, 600, "a second screen, to the left: still the primary")]
+    [InlineData(false, 640, 480, 0, 0, 640, 480, "a small screen: no larger than its work area")]
     public void TheWindowOpensSmallerOnThePrimaryScreen(bool second, int width, int height, int x, int y, int w, int h, string equivalenceClass)
     {
         var primary = new WindowScreen(new WindowBounds(0, 0, width, height), IsPrimary: true);

@@ -130,31 +130,47 @@
                 </Button>
             </Grid>
         </Border>
-        <Border Grid.Row="2" Grid.ColumnSpan="2" Margin="12" Padding="24" CornerRadius="8" Background="White" RequestedTheme="Light">
-            <StackPanel Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
-                <TextBlock Text="eve lives on the web interface" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
-                <TextBlock TextWrapping="Wrap" Foreground="Black"
-                           Text="This app keeps eve up to date on this computer, runs the tests after every update and installs eve-service, which runs the deploy rows that need you. Logs, test results and everything else are on the web interface." />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Style="{StaticResource StandardAccentButtonStyle}" Click="WebInterfaceLink_Click" AutomationProperties.Name="Open the web interface">
-                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE774;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Open Web Interface" VerticalAlignment="Center" /></StackPanel>
-                    </Button>
-                    <Button x:Name="RunTestsButton" Style="{StaticResource StandardButtonStyle}" Click="RunTestsButton_Click" AutomationProperties.Name="Run the tests">
-                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE768;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Run Tests" VerticalAlignment="Center" /></StackPanel>
-                    </Button>
-                    <Button x:Name="CancelTestsButton" Style="{StaticResource StandardButtonStyle}" IsEnabled="False" Click="CancelTestsButton_Click" AutomationProperties.Name="Cancel the tests">
-                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE711;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Cancel" VerticalAlignment="Center" /></StackPanel>
-                    </Button>
-                    <controls:FilterField>
-                        <ComboBox x:Name="UpdateTrackComboBox" MinWidth="110" Style="{StaticResource FilterComboBoxStyle}" AutomationProperties.Name="What Update follows"
-                                  Loaded="UpdateTrackComboBox_Loaded" SelectionChanged="UpdateTrackComboBox_SelectionChanged">
-                            <ComboBoxItem Content="Latest" Tag="Latest" ToolTipService.ToolTip="The newest push: the open branch when there is one, otherwise main" />
-                            <ComboBoxItem Content="Main" Tag="Main" ToolTipService.ToolTip="Main alone, what has been tested and merged; Windows installs only a newer build" />
-                        </ComboBox>
-                    </controls:FilterField>
-                </StackPanel>
+        <ScrollViewer Grid.Row="2" Grid.ColumnSpan="2" Margin="12" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="10" RequestedTheme="Light">
+                <!-- One section per thing this window does, each a rounded box with what it is and its one control. -->
+                <Border Padding="16,12" CornerRadius="8" Background="White">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Web Interface" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
+                        <TextBlock TextWrapping="Wrap" Foreground="Black" Text="Every page of eve: Memory, Queue, Evaluate and Manage, with Logs and the test results." />
+                        <Button HorizontalAlignment="Left" Style="{StaticResource StandardAccentButtonStyle}" Click="WebInterfaceLink_Click" AutomationProperties.Name="Open the web interface">
+                            <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE774;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Open Web Interface" VerticalAlignment="Center" /></StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+                <Border Padding="16,12" CornerRadius="8" Background="White">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Tests" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
+                        <TextBlock TextWrapping="Wrap" Foreground="Black" Text="The suite runs on its own after every update; its results go to Logs as Type test." />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="RunTestsButton" Style="{StaticResource StandardButtonStyle}" Click="RunTestsButton_Click" AutomationProperties.Name="Run the tests">
+                                <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE768;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Run Tests" VerticalAlignment="Center" /></StackPanel>
+                            </Button>
+                            <Button x:Name="CancelTestsButton" Style="{StaticResource StandardButtonStyle}" IsEnabled="False" Click="CancelTestsButton_Click" AutomationProperties.Name="Cancel the tests">
+                                <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE711;" FontSize="{StaticResource BodyFontSize}" /><TextBlock Text="Cancel" VerticalAlignment="Center" /></StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Padding="16,12" CornerRadius="8" Background="White">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Updates" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
+                        <TextBlock TextWrapping="Wrap" Foreground="Black" Text="A newer build installs itself after a countdown on the bar above, and eve-service is refreshed with it. Follow chooses what Update pulls." />
+                        <controls:FilterField HorizontalAlignment="Left">
+                            <ComboBox x:Name="UpdateTrackComboBox" MinWidth="110" Style="{StaticResource FilterComboBoxStyle}" AutomationProperties.Name="What Update follows"
+                                      Loaded="UpdateTrackComboBox_Loaded" SelectionChanged="UpdateTrackComboBox_SelectionChanged">
+                                <ComboBoxItem Content="Latest" Tag="Latest" ToolTipService.ToolTip="The newest push: the open branch when there is one, otherwise main" />
+                                <ComboBoxItem Content="Main" Tag="Main" ToolTipService.ToolTip="Main alone, what has been tested and merged; Windows installs only a newer build" />
+                            </ComboBox>
+                        </controls:FilterField>
+                    </StackPanel>
+                </Border>
             </StackPanel>
-        </Border>
+        </ScrollViewer>
         <Border Grid.Row="3" Grid.ColumnSpan="2" Padding="12">
             <controls:StatusBar x:Name="AppStatusBar" />
         </Border>

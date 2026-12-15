@@ -683,6 +683,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(firstCount, page[0]!["count"]!.GetValue<int>());
     }
 
+    // get_logs reads each range it offers back from its own label, an unknown one as the last hour.
+    [Theory]
+    [InlineData("Last Hour", -1.0)] // the narrowest, the page's default
+    [InlineData("Last 24 Hours", -24.0)] // the Errors widget's default
+    [InlineData("Last 7 Days", -168.0)] // a week
+    [InlineData("Last 30 Days", -720.0)] // a month
+    [InlineData("Next Tuesday", -1.0)] // a range it does not offer
+    public void A_logs_range_reads_back_from_its_label(string range, double hours)
+    {
+        var now = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
+        Assert.Equal(now.AddHours(hours), LogsPage.Since(range, now, TimeSpan.Zero));
+    }
+
     // get_words reads its arguments into the Words query: a part it does not offer is dropped rather than written into the query, an unknown
     // sort falls back to Word, the page is never below the first, and a verb alone counts edges.
     [Theory]
