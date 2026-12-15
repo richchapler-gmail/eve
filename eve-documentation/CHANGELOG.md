@@ -2,10 +2,10 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-15 · Build 1.2026.1215.1540 · Housekeeping 25: members nothing calls
+### 2026-12-15 · Build 1.2026.1215.1545 · Housekeeping 25: members nothing calls
 
-Follows Housekeeping 20 and 21, which deleted whole files nothing reached. This round reads one level down, at the members of the files that stay. 40 methods and records in eve-interface are named once, where they are declared, and nothing calls them, not even a test. They are deleted: ReadSignedInPerson.NamesAsync, left by Acting As; StandardButtons.Onward and WithChoices, from the desktop's pages; TranscriptStore.QueryTurnPageAsync and TranscriptItem; TestLineage's package-audit cache, from the desktop's test run; and 33 more. Six function app methods counted alone too. They are functions the runtime finds by their attribute, so they stay. Members that only tests reach, about 120, are named in the report for the next round. Tests: 2,991, unchanged.
-Substrate: Azure unchanged; Data Explorer unchanged; code down 294 lines.
+Follows Housekeeping 20 and 21, which deleted whole files nothing reached. This round reads one level down, at the members of the files that stay. 39 methods and records in eve-interface are named once, where they are declared, and nothing calls them, not even a test. They are deleted: ReadSignedInPerson.NamesAsync, left by Acting As; StandardButtons.Onward and WithChoices, from the desktop's pages; TranscriptStore.QueryTurnPageAsync and TranscriptItem; TestLineage's package-audit cache, from the desktop's test run; and 32 more. LexiconReadProgress.SetLength looked unused too, but it overrides Stream's, so it stays. Six function app methods counted alone too. They are functions the runtime finds by their attribute, so they stay. Members that only tests reach, about 120, are named in the report for the next round. Tests: 2,991, unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code down 293 lines.
 
 ### 2026-12-15 · Build 1.2026.1215.1413 · Housekeeping 24: BACKLOG culled and the report card
 
