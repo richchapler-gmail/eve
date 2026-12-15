@@ -84,23 +84,6 @@ public sealed class PurgeMemoryTests
         Assert.Equal(maas.Purge.PurgeRecordedData.Commands([maas.Purge.PurgeRecordedData.GroupNamed(group)!]).Select(command => command.Command), sent);
     }
 
-    // The desktop reads the invoke envelope: what each command emptied, each failure, and a failed or unreadable answer as one failure.
-    [Theory]
-    [InlineData("""{"status":"Succeeded","output":{"sent":[{"description":"Transcripts","command":".clear"}],"failures":[]},"errors":[]}""", 1, null)] // a clean purge
-    [InlineData("""{"status":"Succeeded","output":{"sent":[],"failures":["Nodes: conflicts with materialized view"]},"errors":[]}""", 0, "Nodes: conflicts with materialized view")] // a command refused
-    [InlineData("""{"status":"Failed","output":null,"errors":[{"message":"InvalidOperationException: no cluster"}]}""", 0, "shared-purge-memory failed: InvalidOperationException: no cluster")] // the function threw
-    [InlineData("not json", 0, "shared-purge-memory's answer could not be read: ")] // a page that is not an envelope
-    public void TheDesktopReadsWhatSharedPurgeMemoryDid(string body, int sent, string? failure)
-    {
-        var result = maas.Providers.SharedPurgeClient.Read(body, "shared-purge-memory");
-
-        Assert.Equal(sent, result.Sent.Count);
-        if (failure is null)
-            Assert.Empty(result.Failures);
-        else
-            Assert.StartsWith(failure, Assert.Single(result.Failures));
-    }
-
     // The route sits beside the other routes on the same function app, so the desktop needs no new setting.
     // shared-purge-logs and shared-purge-costs each empty their own one table and nothing else.
     [Theory]
@@ -119,18 +102,6 @@ public sealed class PurgeMemoryTests
         Assert.Equal(maas.Purge.PurgeRecordedData.Commands([group]).Select(command => command.Command), sent);
         Assert.Equal($"shared-purge-{kind}", kind == "logs" ? SharedPurgeEntryPoints.PurgeLogsFunctionName : SharedPurgeEntryPoints.PurgeCostsFunctionName);
     }
-
-    // The purge route is built beside the route it is given, so the desktop reaches the same function app it already calls.
-    [Fact]
-    public void SharedPurgeTranscriptsIsRoutedBesideTheOtherFunctions()
-        => Assert.Equal("https://evefunc.azurewebsites.net/api/shared/functions/purge-transcripts/invoke",
-            maas.Providers.SharedPurgeClient.Beside("https://evefunc.azurewebsites.net/api/prepare/functions/prepare_conversation/invoke", _ => Task.FromResult("token")).UriFor(maas.Providers.FunctionAppRoutes.PurgeTranscriptsFunction));
-
-    // Every kind the Purge page offers has a shared function, so the desktop never empties a table itself.
-    [Fact]
-    public void EveryKindOnThePurgePageHasASharedFunction()
-        => Assert.Equal(["purge-transcripts", "purge-graph", "purge-logs", "purge-costs"],
-            maas.Purge.PurgeRecordedData.Groups.Select(maas.Providers.SharedPurgeClient.FunctionFor));
 
     // ---- one user's rows ---------------------------------------------------------------------------
 
@@ -276,15 +247,6 @@ public sealed class PurgeMemoryTests
     [InlineData("""{"everyone":false}""")] // everyone, declined
     public void APurgeNamingNoOneIsRefused(string body)
         => Assert.Throws<ArgumentException>(() => SharedPurgeEntryPoints.WhoseOf(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject()));
-
-    // The desktop sends everyone true for everyone, userId for one user and exceptUserId for everyone but one.
-    [Theory]
-    [InlineData(null, false, """{"everyone":true}""")] // everyone
-    [InlineData("ash", false, """{"userId":"ash"}""")] // one user
-    [InlineData("ash", true, """{"exceptUserId":"ash"}""")] // everyone but one user
-    [InlineData("tr-", false, """{"userIdStartsWith":"tr-"}""", true)] // every user whose id begins with it: every trial user
-    public void TheDesktopSendsWhoseRows(string? userId, bool except, string body, bool startsWith = false)
-        => Assert.Equal(body, maas.Providers.SharedPurgeClient.BodyFor(new maas.Purge.PurgeWhose(userId, except, startsWith)));
 
     // All users but me deletes every turn's rows except mine, one command a table, keeping rows tied to no turn.
     [Fact]

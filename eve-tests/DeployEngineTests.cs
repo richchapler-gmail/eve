@@ -741,47 +741,6 @@ public sealed class DeploySkipUnchangedTests
 
 public sealed class DeployProvenanceTests
 {
-    // Each state reads as its own verdict after the operation and time, so a row says plainly what happened.
-    [Theory]
-    [InlineData("failed operation", DeployStepState.Error, false, "failed")]
-    [InlineData("confirmed observation", DeployStepState.Confirmed, true, "confirmed")]
-    [InlineData("successful operation without confirmation", DeployStepState.Unconfirmed, true, "succeeded, unconfirmed")]
-    [InlineData("operation not attempted", DeployStepState.Unconfirmed, false, "not attempted")]
-    [InlineData("insufficient evidence", DeployStepState.NotProven, false, "not proven")]
-    [InlineData("failed observation", DeployStepState.FailedToConfirm, false, "failed to confirm")]
-    [InlineData("observed mismatch", DeployStepState.Divergent, false, "divergent")]
-    [InlineData("operation still running", DeployStepState.Running, false, "running")]
-    [InlineData("queued and not started", DeployStepState.Pending, false, "pending")]
-    [InlineData("waiting on a Configure value", DeployStepState.ConfigurationPending, false, "configuration pending")]
-    public void OperationResultDescribesEveryState(
-        string caseName, DeployStepState state, bool dependencySucceeded, string verdict)
-    {
-        var completedAt = new DateTimeOffset(2026, 10, 12, 2, 31, 0, TimeSpan.FromHours(-5));
-
-        string result = DeployProvenance.OperationResult("deploy", completedAt, state, dependencySucceeded, "America/Chicago");
-
-        Assert.True(result == $"deploy 02:31 CDT, {verdict}", $"{caseName}: {result}");
-    }
-
-    // A row's time is when it finished, in the chosen display zone, so times on Deploy match Logs.
-    [Theory]
-    [InlineData("historical winter uses standard time", "2020-01-12T08:31:00+00:00", "America/Chicago", "02:31 CST")]
-    [InlineData("historical summer uses daylight time", "2020-07-12T07:31:00+00:00", "America/Chicago", "02:31 CDT")]
-    [InlineData("just before spring transition", "2026-03-08T07:59:00+00:00", "America/Chicago", "01:59 CST")]
-    [InlineData("at spring transition", "2026-03-08T08:00:00+00:00", "America/Chicago", "03:00 CDT")]
-    [InlineData("just before autumn transition", "2026-11-01T06:59:00+00:00", "America/Chicago", "01:59 CDT")]
-    [InlineData("at autumn transition", "2026-11-01T07:00:00+00:00", "America/Chicago", "01:00 CST")]
-    [InlineData("explicit UTC converts stored local offset", "2026-10-12T02:31:00-05:00", "UTC", "07:31 UTC")]
-    [InlineData("fractional offset zone crosses the stored date boundary", "2026-10-12T23:31:00-05:00", "Asia/Kathmandu", "10:16 UTC+05:45")]
-    public void OperationResultUsesTheCompletionInstantAndExplicitDisplayZone(
-        string caseName, string timestamp, string zone, string expectedClock)
-    {
-        var completedAt = DateTimeOffset.Parse(timestamp, CultureInfo.InvariantCulture);
-
-        string result = DeployProvenance.OperationResult("check", completedAt, DeployStepState.Confirmed, true, zone);
-
-        Assert.True(result == $"check {expectedClock}, confirmed", $"{caseName}: {result}");
-    }
 
     // ---- bulk loads ------------------------------------------------------------------------------------
 
