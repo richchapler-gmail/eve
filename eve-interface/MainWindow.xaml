@@ -127,7 +127,7 @@
                 </Grid.RowDefinitions>
                 <TextBlock Text="What's New" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <StackPanel x:Name="WhatsNewPanel" Spacing="4" />
+                    <StackPanel x:Name="WhatsNewPanel" Spacing="6" />
                 </ScrollViewer>
             </Grid>
         </Border>
