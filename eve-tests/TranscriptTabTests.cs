@@ -107,23 +107,6 @@ public sealed class TranscriptTabTests
         Assert.DoesNotContain("UserId in", maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25), StringComparison.Ordinal);
     }
 
-    // A page holds as many whole rows as the list's height takes, never fewer than one or more than the store serves, and five before the list is measured.
-    [Theory]
-    [InlineData(900.0, 240.0, 100, 3)]   // three whole rows fit; the fourth would run past the fold
-    [InlineData(100.0, 240.0, 100, 1)]   // a list shorter than a row still shows one
-    [InlineData(0.0, 240.0, 100, 5)]     // not yet measured: the opening page
-    [InlineData(99999.0, 240.0, 100, 100)] // a very tall list is capped at what the store serves
-    public void APageHoldsTheRowsThatFit(double listHeight, double rowHeight, int maximum, int expected)
-        => Assert.Equal(expected, maas.Data.RowPaging.RowsThatFit(listHeight, rowHeight, maximum));
-
-    // The pager names the rows on screen, so a person knows where they are in the turns.
-    [Theory]
-    [InlineData(0, 4, "Rows 1–4")]  // the newest page
-    [InlineData(8, 4, "Rows 9–12")] // a page further back
-    [InlineData(0, 0, "No rows")]   // nothing matched
-    public void ThePagerSaysWhichRowsAreShown(int skip, int count, string expected)
-        => Assert.Equal(expected, maas.Data.RowPaging.RowsShown(skip, count));
-
     // Markdown is stripped for display and nowhere else, because the stored response is evidence and a corpus tidied on the way in cannot answer what the model actually returned.
     [Theory]
     [InlineData("**Robin** and **Sam**", "Robin and Sam")] // asterisk bold
@@ -148,15 +131,6 @@ public sealed class TranscriptTabTests
     {
         Assert.Equal(expected, maas.Data.MarkdownPlainText.Strip(markdown));
     }
-
-    // The packed prompt's bold headers draw as bold with their markers gone; "[x]" marks a bold piece below.
-    [Theory]
-    [InlineData("Ask | **when**: 08:55", "Ask | ,[when],: 08:55")]          // a header mid-line
-    [InlineData("**eve said**: hi", "[eve said],: hi")]                     // a header that opens the text
-    [InlineData("no markers at all", "no markers at all")]                 // plain text is one piece
-    [InlineData("a ** left open", "a ** left open")]                       // an unpaired marker stays as typed
-    public void ThePackedPromptsBoldHeadersAreDrawnBold(string text, string expected)
-        => Assert.Equal(expected, string.Join(",", maas.Data.MarkdownBold.Split(text).Select(piece => piece.Marked ? $"[{piece.Text}]" : piece.Text)));
 
     // A fenced code block loses its fences and keeps its code, so a shown response keeps what it said.
     [Fact]

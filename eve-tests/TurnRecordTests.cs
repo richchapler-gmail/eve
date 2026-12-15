@@ -632,44 +632,10 @@ public sealed class TurnRecordTests
 
     // ---- whose memory a desktop turn reads and writes ----
 
-    // The signed-in person reads and writes their own memory; signed out, no user is sent and the row still says who.
-    [Theory]
-    [InlineData("oid-1", "rich@example.com", "oid-1", "oid-1", "rich@example.com")] // signed in: the object id both ways
-    [InlineData(null, null, "", "not signed in", "not signed in")] // signed out: Enrich gets no user, the row says not signed in
-    public void TheSignedInPersonIsTheirOwnUser(string? objectId, string? userName, string sent, string recorded, string name)
-    {
-        var user = ActingUser.SignedIn(objectId, userName);
-
-        Assert.Equal((sent, recorded, name, true), (user.UserId, user.RecordedUserId, user.DisplayName, user.IsSignedInPerson));
-    }
-
-    // Test User is new every time it is picked, so each test starts from an empty memory and its turns are told apart by the short id.
-    [Fact]
-    public void TestUserIsSomeoneNobodyHasBeen()
-    {
-        var id = new Guid("3f2a9c4e-0000-0000-0000-000000000001");
-
-        var user = ActingUser.TestUser(id);
-
-        Assert.Equal(("test-user-3f2a9c4e000000000000000000000001", "Test User 3f2a9c", false), (user.UserId, user.DisplayName, user.IsSignedInPerson));
-        Assert.NotEqual(user.UserId, ActingUser.TestUser(Guid.NewGuid()).UserId);
-    }
-
     private static HttpResponseMessage Respond(string body)
         => new(HttpStatusCode.OK) { Content = new StringContent(body) };
 
     // A transport that answers from a script, so nothing here reaches a network.
-
-    // A person chosen in Acting As is kept between starts and read back the same; the signed-in person and a test user are never kept.
-    [Fact]
-    public void AChosenPersonIsKeptAndATestUserIsNot()
-    {
-        var rich = maas.Data.ActingUser.Chosen("4c2b6e1a", "Alex Doe");
-        Assert.Equal(rich, maas.Data.ActingUser.FromSaved(rich.Saved));
-        Assert.Null(maas.Data.ActingUser.TestUser(Guid.NewGuid()).Saved);
-        Assert.Null(maas.Data.ActingUser.SignedIn("4c2b6e1a", "rich").Saved);
-        Assert.Null(maas.Data.ActingUser.FromSaved(null));
-    }
 
     // An MCP turn's time is enrich_prompt's, read from the steps its kept Packed Prompt lists; a Packed Prompt with no timing has none. What ran after the turn says how long it took, or that it is pending.
     [Fact]

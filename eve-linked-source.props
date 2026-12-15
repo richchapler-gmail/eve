@@ -76,7 +76,6 @@
       three fields and a loop inside the window, where the only way to assert any of it was to read
       the window's source. It is pure.
     -->
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LogPage.cs" Link="Graph\LogPage.cs" />
 
     <!--
       LogSinkHealth, linked because the desktop footer says its sentence and a test must be able to
@@ -124,7 +123,6 @@
       kind of thing that needs real inputs and real outputs.
     -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MarkdownPlainText.cs" Link="Graph\MarkdownPlainText.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MarkdownBold.cs" Link="Graph\MarkdownBold.cs" />
 
     <!--
       NEVER TRUNCATE WHAT RICH TYPED.
@@ -134,7 +132,6 @@
       because "the whole prompt is still there" is a property you can execute, and "the XAML says
       TextWrapping" is not - the old template said exactly that and clipped anyway.
     -->
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\MarkdownInlineSegments.cs" Link="Graph\MarkdownInlineSegments.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DisplayTimeZoneSettings.cs" Link="Data\DisplayTimeZoneSettings.cs" />
 
     <!--
@@ -157,7 +154,6 @@
       executing it rather than reading it is unchanged there.
     -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\IAiProvider.cs" Link="Providers\IAiProvider.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TokenReduction.cs" Link="Providers\TokenReduction.cs" />
 
     <!--
       The interpretation call's move into a function, linked because every claim in it is a rule that has
@@ -182,7 +178,6 @@
     <!-- The one turn record and the client that sends it. Linked so the tests can prove the record
          against real values, not source text. -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TurnRecord.cs" Link="Providers\TurnRecord.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ActingUser.cs" Link="Providers\ActingUser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TurnTimings.cs" Link="Providers\TurnTimings.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TurnTimingAnalysis.cs" Link="Providers\TurnTimingAnalysis.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PrepareConversation.cs" Link="Providers\PrepareConversation.cs" />
@@ -224,7 +219,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\CostAnswer.cs" Link="Cost\CostAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PriceAnswer.cs" Link="Cost\PriceAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\CostTree.cs" Link="Cost\CostTree.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TurnCostLine.cs" Link="Cost\TurnCostLine.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\GenerateClient.cs" Link="Providers\GenerateClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\FunctionAppRoutes.cs" Link="Providers\FunctionAppRoutes.cs" />
 
@@ -237,7 +231,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallSimilarity.cs" Link="Analyze\RecallSimilarity.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallPackedTurns.cs" Link="Analyze\RecallPackedTurns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallPrecedingTurns.cs" Link="Analyze\RecallPrecedingTurns.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\SettingPercent.cs" Link="Analyze\SettingPercent.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallSettingHistory.cs" Link="Analyze\RecallSettingHistory.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallEveWeight.cs" Link="Analyze\RecallEveWeight.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallSetting.cs" Link="Analyze\RecallSetting.cs" />
@@ -338,7 +331,6 @@
       The [AI Model] section's route resolver. Plain triples, no Brush and no Visibility, precisely
       so the claim "this is what answers a desktop turn" can be asserted without a UI.
     -->
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\AiRoutes.cs" Link="Providers\AiRoutes.cs" />
   </ItemGroup>
 
   <!--
@@ -394,16 +386,13 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChartHues.cs" Link="Deploy\ChartHues.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RoleAssignmentPlanes.cs" Link="Deploy\RoleAssignmentPlanes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Controls\BadgeState.cs" Link="Deploy\BadgeState.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Controls\BadgeRollup.cs" Link="Deploy\BadgeRollup.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Controls\CheckedRows.cs" Link="Controls\CheckedRows.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Controls\StepLines.cs" Link="Controls\StepLines.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Controls\TrialBadges.cs" Link="Testing\TrialBadges.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployHostReadiness.cs" Link="Deploy\DeployHostReadiness.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\PermanentResource.cs" Link="Deploy\PermanentResource.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\AzureResourceNaming.cs" Link="Deploy\AzureResourceNaming.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployManifest.cs" Link="Deploy\DeployManifest.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployStepManifest.cs" Link="Deploy\DeployStepManifest.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Test\RunTests.cs" Link="Test\RunTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Test\TestLineage.cs" Link="Test\TestLineage.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Test\PackageAudit.cs" Link="Test\PackageAudit.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Test\GovernanceAudit.cs" Link="Test\GovernanceAudit.cs" />
@@ -427,7 +416,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDesktopPackage.cs" Link="Deploy\DeployDesktopPackage.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployLiveDiscovery.cs" Link="Deploy\DeployLiveDiscovery.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployLiveValueCache.cs" Link="Deploy\DeployLiveValueCache.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\TabOpenWork.cs" Link="Deploy\TabOpenWork.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployArmCredential.cs" Link="Deploy\DeployArmCredential.cs" />
 
     <!--
@@ -532,8 +520,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\SummaryCache.cs" Link="Deploy\SummaryCache.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\Chunks.cs" Link="Deploy\Chunks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Purge\PurgeRecordedData.cs" Link="Purge\PurgeRecordedData.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Purge\SummaryBackfill.cs" Link="Purge\SummaryBackfill.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Purge\TrialUserNames.cs" Link="Purge\TrialUserNames.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerTable.cs" Link="Deploy\DeployDataExplorerTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerFunction.cs" Link="Deploy\DeployDataExplorerFunction.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployModelRates.cs" Link="Deploy\DeployModelRates.cs" />
@@ -554,7 +540,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphDrawing.cs" Link="Graph\GraphDrawing.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LogsPage.cs" Link="Graph\LogsPage.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EmbeddingSize.cs" Link="Graph\EmbeddingSize.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RowPaging.cs" Link="Graph\RowPaging.cs" />
 
     <!-- The one rule both the single-step run and Deploy All apply to a failed step's outputs. Linked
          so the rule is executed; the call sites themselves live in MainWindow and cannot be linked. -->
@@ -605,12 +590,10 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryAgentBenchConversion.cs" Link="Testing\MemoryAgentBenchConversion.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryAgentBenchStaging.cs" Link="Testing\MemoryAgentBenchStaging.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PerLTQAConversion.cs" Link="Testing\PerLTQAConversion.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EvaluationDeletion.cs" Link="Testing\EvaluationDeletion.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BenchmarkSources.cs" Link="Testing\BenchmarkSources.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BEAMConversion.cs" Link="Testing\BEAMConversion.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ContestedQuestionsTable.cs" Link="Testing\ContestedQuestionsTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ExcludedWordsTable.cs" Link="Deploy\ExcludedWordsTable.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LexiconCounts.cs" Link="Deploy\LexiconCounts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LoCoMoAudit.cs" Link="Testing\LoCoMoAudit.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QuestionList.cs" Link="Testing\QuestionList.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LongMemEvalQuestionSets.cs" Link="Testing\LongMemEvalQuestionSets.cs" />
@@ -631,7 +614,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DevilsAdvocate.cs" Link="Testing\DevilsAdvocate.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EvidenceChain.cs" Link="Testing\EvidenceChain.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ResultsReport.cs" Link="Testing\ResultsReport.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ReportsTable.cs" Link="Testing\ReportsTable.cs" />
 
     <!-- A test run's rows, the one function that decides its next step, the rows Run, Run again and Resume write, and the Runs view's lines, all pure. -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TrialRecords.cs" Link="Testing\TrialRecords.cs" />
@@ -689,28 +671,11 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Diagnostics\DataExplorerStoppedFailure.cs" Link="Deploy\DataExplorerStoppedFailure.cs" />
 
     <!--
-      LogRow, linked because the rule that collapses repeated idle rows is a RULE rather than a
-      widget: which rows may merge, what the merged line has to keep saying. It depends on System
-      and LogEntry and nothing else, so it costs nothing to exercise here, and the alternative
-      was asserting on source text - which cannot tell a working collapse from a broken one.
-    -->
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\LogRow.cs" Link="Deploy\LogRow.cs" />
-
-    <!--
-      LogDetail and LogRowView, linked for the same reason LogRow is. Both are decisions about what
-      the Logs tab shows - how a row's Detail is turned into readable lines, which rows an expanded
-      line draws, and what Copy writes - and neither touches WinUI. Left in MainWindow they would be
-      assertable only as source text, which cannot tell a working expansion from a broken one.
+      LogDetail and TextFilter: how a Logs row's Detail is turned into readable lines, and what a
+      search keeps; neither touches WinUI, so each is tested by calling it.
     -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\LogDetail.cs" Link="Deploy\LogDetail.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\LogRowView.cs" Link="Deploy\LogRowView.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TextFilter.cs" Link="Deploy\TextFilter.cs" />
 
-    <!--
-      LogDisplayResult, linked because whether a page of the Logs tab is a FAILED page is now a
-      field on it rather than four words inside a label, and that is exactly the kind of thing a
-      test should be able to read.
-    -->
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\LogDisplayResult.cs" Link="Deploy\LogDisplayResult.cs" />
   </ItemGroup>
 </Project>
