@@ -536,6 +536,30 @@ module toolSetEnrichSettings 'azure-api-management-tool-set-enrich-settings.bice
   ]
 }
 
+module toolGetAssistantName 'azure-api-management-tool-get-assistant-name.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-assistant-name'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaConfigure
+    toolSetEnrichSettings
+  ]
+}
+
+module toolSetAssistantName 'azure-api-management-tool-set-assistant-name.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-assistant-name'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaConfigure
+    toolGetAssistantName
+  ]
+}
+
 module schemaBenchmarks 'azure-api-management-schema-benchmarks.bicep' = {
   name: '${namePrefix}-mcp-schema-benchmarks'
   params: {

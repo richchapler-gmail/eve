@@ -68,7 +68,10 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         maas.Data.GraphDrawing.GetDrawingFunctionName, maas.Data.GraphDrawing.GetSelectionFunctionName, maas.Data.OperationalAnswer.StartChunkFoldFunctionName,
         maas.Data.LogsPage.FunctionName];
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. JournalToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames];
+    // The name each person's assistant goes by, read and chosen by that person alone, so no admin list guards it.
+    public static IReadOnlyList<string> AssistantNameToolNames { get; } = [maas.Data.AssistantNames.GetFunctionName, maas.Data.AssistantNames.SetFunctionName];
+
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. JournalToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 

@@ -90,6 +90,9 @@ public static class WebInterface
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
   header { height: var(--header); box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line); }
   header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 19px; line-height: 1; }
+  header .name { display: flex; align-items: center; gap: 6px; }
+  header .name-box { font-family: "Segoe Script", "Segoe UI", cursive; font-size: 16px; width: 180px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 1px 6px; }
+  header .pencil { font-size: 13px; opacity: .7; }
   /* One tight line, as Azure's portal: the name at the left, the build under it; at the right who is signed in over whose memory the turn uses,
      the name pressed for Sign Out. */
   main { height: calc(100% - var(--header)); box-sizing: border-box; padding: 14px 16px; }
@@ -278,6 +281,7 @@ public static class WebInterface
   /* A list beside the one row it opens, read as the tool writes it. */
   .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; min-height: 0; }
   .detail-text { white-space: pre-wrap; font-size: 12px; line-height: 1.5; }
+  .evaluation-json { width: 100%; box-sizing: border-box; min-height: 360px; font-family: Consolas, monospace; font-size: 12px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 6px 8px; }
   tr.chosen td { background: #e7ecf3; }
   tr.open-row { cursor: pointer; }
   .toolbar [hidden] { display: none; }
@@ -505,7 +509,7 @@ public static class WebInterface
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
-<header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
+<header><div class="left"><div class="brand"><div class="name"><h1 id="assistantName">eve</h1><input id="assistantNameBox" class="name-box" maxlength="24" hidden title="The name your assistant answers to in every chat; Enter saves, blank is eve again"><button class="link pencil" id="assistantRename" title="Rename your assistant" hidden>✎</button></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="actingMenu" class="popover menu" hidden><button class="link" id="actingMe"></button><br><button class="link" id="actingEve">Eve</button></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
@@ -536,7 +540,9 @@ public static class WebInterface
       <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="locations">Locations</button><button data-tab="exclusions">Exclusions</button></div>
       <div class="page-part fill" id="metadataWords">
         <div class="grid-stack words-widgets" id="wordsDashboard"></div>
-        <div class="toolbar"><input id="wordsSearch" class="filter at-right" placeholder="Search" title="Every word holding what you typed, in the lexicons chosen"></div>
+        <div class="toolbar"><label class="dropdown"><span>Lexicon</span><select id="lexiconChoice" class="filter"></select></label>
+          <button class="quiet" data-lexicon-step="download_lexicon" title="Download the lexicon from its published source and convert it"><span class="mdl">&#xE896;</span> Download</button><button class="quiet" data-lexicon-step="stage_lexicon" title="Load the downloaded rows into Data Explorer beside its table"><span class="mdl">&#xE8F4;</span> Stage</button><button class="quiet" data-lexicon-step="import_lexicon" title="Replace the lexicon's words with the staged rows"><span class="mdl">&#xE8B5;</span> Import</button><span class="status" id="lexiconStatus"></span>
+          <input id="wordsSearch" class="filter at-right" placeholder="Search" title="Every word holding what you typed, in the lexicons chosen"></div>
         <div class="words-body fill">
           <div class="words-frame"><div class="fill" id="wordsTable"></div>
             <div class="words-pager"><button class="std" id="wordsPrevious"><span class="mdl">&#xE76B;</span>Previous</button><span id="wordsStatus"></span><button class="std" id="wordsNext"><span class="mdl">&#xE76C;</span>Next</button></div></div>
@@ -602,6 +608,7 @@ public static class WebInterface
       <div class="tabs" id="evaluationTabs"><button class="current" data-tab="evaluations">Evaluations</button><button data-tab="runs">Runs</button></div>
       <div class="toolbar">
         <button id="evaluationsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
+        <button id="evaluationsNew" class="quiet" title="Write a new evaluation, starting from the one chosen or from a Smoke Test"><span class="glyph">＋</span>New</button>
         <span class="status" id="evaluationsStatus"></span>
       </div>
       <div class="split fill">
@@ -1608,6 +1615,14 @@ function drawBenchmarkSets() {
   markUpdated($("benchmarkGroups"));
 }
 
+// A lexicon's Download, Stage and Import, each one tool that starts the work and answers at once; Logs under import shows how far it has got.
+async function runLexiconStep(tool) {
+  const lexicon = $("lexiconChoice").value;
+  $("lexiconStatus").textContent = `${tool}: ${lexicon}`;
+  try { $("lexiconStatus").textContent = (await callToolText(tool, { lexicon: lexicon })).split("\n")[0]; }
+  catch (error) { $("lexiconStatus").textContent = `${tool} failed: ` + error.message; }
+}
+
 async function runBenchmarkStep(tool) {
   for (const set of [...benchmarkChecked]) {
     $("benchmarksStatus").textContent = `${tool}: ${set}`;
@@ -1741,11 +1756,40 @@ async function loadEvaluationList() {
 
 function chooseRow(row) { row.parentElement.querySelectorAll("tr.chosen").forEach(each => each.classList.remove("chosen")); row.classList.add("chosen"); }
 
+// An evaluation is read and written as create_evaluation takes it: its JSON, edited in place and saved as a new version, or copied without its id
+// as a new evaluation; the tool checks it as the desktop's editor did and its refusal is shown as it gave it.
+const NEW_EVALUATION = { name: "Oracle Smoke Test", description: "One question from LongMemEval Oracle.", category: "longConversation", model: "Sonnet", runs: 1,
+  benchmark: { name: "LongMemEval", flavor: "oracle", size: "smokeTest", pauseSeconds: 5 }, trials: ["persistent"], judgeModel: "Opus" };
+let evaluationChosenJson = "";
+
+function drawEvaluationEditor(json, saving) {
+  $("evaluationsDetail").innerHTML = `<div class="note">${saving}</div><textarea id="evaluationJson" class="evaluation-json" spellcheck="false">${escapeText(json)}</textarea>`
+    + `<div class="toolbar"><button class="std accent" id="evaluationSave"><span class="glyph">✓</span>Save</button><span class="status" id="evaluationSaveStatus"></span></div>`;
+  $("evaluationSave").onclick = saveEvaluation;
+}
+
 async function openEvaluation(row) {
   chooseRow(row);
   $("evaluationsDetail").innerHTML = `<div class="note">Reading ${escapeText(row.dataset.id)}</div>`;
-  try { $("evaluationsDetail").innerHTML = `<div class="detail-text">${escapeText(await callToolText("list_evaluations", { id: row.dataset.id }))}</div>`; }
-  catch (error) { $("evaluationsDetail").innerHTML = `<div class="note">list_evaluations failed: ${escapeText(error.message)}</div>`; }
+  try {
+    evaluationChosenJson = await callToolText("list_evaluations", { id: row.dataset.id });
+    drawEvaluationEditor(evaluationChosenJson, "Change it and Save to keep a new version of this evaluation.");
+  } catch (error) { $("evaluationsDetail").innerHTML = `<div class="note">list_evaluations failed: ${escapeText(error.message)}</div>`; }
+}
+
+function newEvaluation() {
+  let start = NEW_EVALUATION;
+  try { if (evaluationChosenJson) { start = JSON.parse(evaluationChosenJson); delete start.id; if (start.benchmark) delete start.benchmark.questionIds; } } catch (error) { start = NEW_EVALUATION; }
+  drawEvaluationEditor(JSON.stringify(start, null, 2), "A new evaluation: with no question ids, a benchmark's questions are drawn at random from its staged set.");
+}
+
+async function saveEvaluation() {
+  $("evaluationSaveStatus").textContent = "Saving";
+  try {
+    const said = (await callToolText("create_evaluation", { evaluation: $("evaluationJson").value })).split("\n")[0];
+    $("evaluationSaveStatus").textContent = said;
+    await loadEvaluationList();
+  } catch (error) { $("evaluationSaveStatus").textContent = "create_evaluation failed: " + error.message; }
 }
 
 async function runEvaluation(id) {
@@ -2648,8 +2692,34 @@ function show() {
   $("person").textContent = signedIn ? personName() : "Sign In";
   $("acting").textContent = signedIn ? actingAs() : "nothing is captured until you sign in";
   $("buildLink").hidden = !"__BUILD__".length;
-  if (signedIn) openPage();
+  $("assistantRename").hidden = !signedIn;
+  if (signedIn) { openPage(); readAssistantName(); }
 }
+
+// The header shows the name the person chose for their assistant, read and saved through get_assistant_name and set_assistant_name, eve until chosen.
+function showAssistantName(name) { $("assistantName").textContent = name || "eve"; document.title = name || "eve"; }
+
+async function readAssistantName() {
+  try { showAssistantName((await callTool("get_assistant_name", {})).name); } catch (error) { }
+}
+
+function renameAssistant() {
+  $("assistantNameBox").value = $("assistantName").textContent;
+  $("assistantName").hidden = true; $("assistantNameBox").hidden = false; $("assistantNameBox").focus();
+}
+
+async function saveAssistantName() {
+  const box = $("assistantNameBox");
+  box.hidden = true; $("assistantName").hidden = false;
+  try {
+    const answer = await callTool("set_assistant_name", { name: box.value.trim() });
+    showAssistantName(answer.name);
+    if (answer.saved === false) $("assistantName").title = answer.message;
+  } catch (error) { $("assistantName").title = "The name could not be saved: " + error.message; }
+}
+
+$("assistantRename").onclick = renameAssistant;
+$("assistantNameBox").onkeydown = event => { if (event.key === "Enter") saveAssistantName(); else if (event.key === "Escape") { $("assistantNameBox").hidden = true; $("assistantName").hidden = false; } };
 
 window.addEventListener("hashchange", () => { if (token()) openPage(); });
 
@@ -2697,6 +2767,7 @@ $("cacheCheckText").onkeydown = event => { if (event.key === "Enter") checkCache
 $("evaluationTabs").querySelectorAll("button").forEach(button => button.onclick = () => openEvaluationTab(button.dataset.tab));
 $("evaluationsRefresh").onclick = loadEvaluations;
 $("benchmarkTabs").querySelectorAll("button").forEach(button => button.onclick = () => openBenchmarkTab(button.dataset.tab));
+$("evaluationsNew").onclick = () => newEvaluation();
 $("benchmarksRefresh").onclick = () => { benchmarkList = []; loadBenchmarks(); };
 document.querySelectorAll("#benchmarkSets [data-step]").forEach(button => button.onclick = () => runBenchmarkStep(button.dataset.step));
 $("questionsRefresh").onclick = () => loadQuestions();
@@ -2714,6 +2785,8 @@ $("addInstruction").onclick = () => { const text = $("newInstruction").value.tri
 $("newInstruction").onkeydown = event => { if (event.key === "Enter") $("addInstruction").click(); };
 $("packingSave").onclick = saveEnrichSettings;
 $("metadataTabs").querySelectorAll("button").forEach(button => button.onclick = () => openMetadataTab(button.dataset.tab));
+$("lexiconChoice").innerHTML = LEXICONS.map(name => `<option value="${name}">${name}</option>`).join("");
+document.querySelectorAll("[data-lexicon-step]").forEach(button => button.onclick = () => runLexiconStep(button.dataset.lexiconStep));
 $("wordsPrevious").onclick = () => { if (wordsPage > 0) { wordsPage--; loadWords(); } };
 $("wordsNext").onclick = () => { if (wordsPage + 1 < wordsPages) { wordsPage++; loadWords(); } };
 $("wordsSearch").onchange = () => { wordsPage = 0; loadWords(); };

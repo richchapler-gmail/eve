@@ -653,4 +653,20 @@ public sealed class InstructionsTabTests
 
         Assert.Equal(new[] { "no-closing-question" }, read.Select(instruction => instruction.Id));
     }
+
+    // set_assistant_name saves the asking person's own name, a blank one being eve again, and refuses one too long without writing anything.
+    [Theory]
+    [InlineData("Hal", true, "a name within the limit")]
+    [InlineData("  ", true, "a blank name, eve again")]
+    [InlineData("A name far longer than any limit", false, "a name past 24 characters")]
+    public void The_assistant_name_is_the_asking_persons_own(string name, bool saved, string equivalenceClass)
+    {
+        var commands = new List<string>();
+        var tools = new maas.Functions.ConfigureTools((_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([]),
+            (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; });
+        var answer = tools.SetAssistantNameAsync(new System.Text.Json.Nodes.JsonObject { ["name"] = name, ["userId"] = "person-1" }, default).GetAwaiter().GetResult()!;
+
+        Assert.True(saved == (bool)answer["saved"]!, equivalenceClass);
+        Assert.True(saved == (commands.Count == 1 && commands[0].Contains("\"person-1\"", System.StringComparison.Ordinal)), equivalenceClass);
+    }
 }
