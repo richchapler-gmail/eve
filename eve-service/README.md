@@ -1,10 +1,14 @@
-# eve-service
+﻿# eve-service
 
-Eve's service on a device, the desktop app's successor, registered on the device as Eve: it connects out to Eve, runs the jobs that need that device, such as reading a folder, and reports each to Logs. Its interface is the web page, which asks for a job through Eve; it has no window. It runs as a Windows service today and the same code can run as a Linux one, on the owner's laptop now and on Hearth later.
+eve's service on a device, the desktop app's successor: it runs the jobs that need that device, keeps itself current from main, and shows itself as the eve icon in the notification area. Pressed, the icon opens a small window with the build installed, what main offers and how each job last went; right-pressed, a menu to open that window or the web interface, check for a newer build now, or exit. It runs as the owner's own Windows account, started at his sign-in by the scheduled task eve, since its deploy job signs in through his Azure CLI.
 
-- **Program.cs**: hosts the service under the name Eve
-- **RunJobs.cs**: the service's loop, a pass over every job every five minutes
+- **Program.cs**: hosts the jobs and runs the tray on a thread of its own
+- **RunJobs.cs**: the loop, a pass over every job every five minutes or at once when Check for Updates is pressed
 - **ServiceJob.cs**: a job, and RunPass, one pass over them all
-- **DeployPersonRows.cs**: runs `eve-deploy person`, Deploy All's rows only a person can run, as the owner signed in to the Azure CLI, when GitHub's deploy does: on a new commit to main and nightly
+- **ServiceState.cs**: what the tray shows, written by the jobs
+- **Tray.cs**: the notification-area icon, its menu and its window
+- **GitHubMain.cs**: main's newest commit and the build its manifest names
+- **DeployPersonRows.cs**: runs `eve-deploy person`, Deploy All's rows only a person can run, when GitHub's deploy does: on a new commit to main and nightly
+- **UpdateSelf.cs**: when main moves past the commit the service was built from, builds main in a clone of its own (`source` beside the install), and hands the swap to `update-eve-service.cmd`, which waits for the service to end, puts the new folders in, records `installed-commit.txt` and `installed-build.txt`, and starts the task again
 
-The job is registered when the device's configuration names `Eve:DeployExecutable`, `Eve:TenantId`, `Eve:SubscriptionId` and `Eve:Repository`, the owner/name whose main it follows, in the untracked appsettings.local.json beside the service or as environment variables. The service runs as the owner's own Windows account, since it signs in through his Azure CLI. The desktop installs it: on the first start of each build it publishes eve-service and eve-deploy into the user's local app data under eve, writes those settings beside the service, and registers it as the scheduled task eve, started at the owner's sign-in, writing each install to Logs as an update.
+The jobs read `Eve:DeployExecutable`, `Eve:TenantId`, `Eve:SubscriptionId`, `Eve:Repository` and `Eve:WebInterface` from appsettings.json beside the service, which is never tracked. The desktop installs it the first time: it publishes eve-service and eve-deploy into `eve-installed` beside the clone, writes those settings and the installed commit and build, and registers the task. From then on the service updates itself. See `eve-documentation/DECISIONS.md#platform-a-packaged-app-cannot-install-into-appdata-or-register-an-any-user-logon-task`.

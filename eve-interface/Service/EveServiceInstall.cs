@@ -55,7 +55,7 @@ public static partial class EveServiceInstall
     private static partial Regex GitHubRemote();
 
     // The service's own appsettings.json: what DeployPersonRows needs to register, written on this device only and never tracked.
-    public static string Settings(string deployExecutable, string tenantId, string subscriptionId, string repository)
+    public static string Settings(string deployExecutable, string tenantId, string subscriptionId, string repository, string webInterface = "")
         => new JsonObject
         {
             ["Eve"] = new JsonObject
@@ -63,12 +63,13 @@ public static partial class EveServiceInstall
                 ["DeployExecutable"] = deployExecutable,
                 ["TenantId"] = tenantId,
                 ["SubscriptionId"] = subscriptionId,
-                ["Repository"] = repository
+                ["Repository"] = repository,
+                ["WebInterface"] = webInterface
             }
         }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
     // Publishes both, writes the settings, stops the copy running, swaps the folders and starts the new one; returns what happened in one line.
-    public static async Task<string> InstallAsync(string root, string tenantId, string subscriptionId, CancellationToken cancellationToken)
+    public static async Task<string> InstallAsync(string root, string tenantId, string subscriptionId, CancellationToken cancellationToken, string webInterface = "", string build = "")
     {
         string? repository = RepositoryFromRemote((await RunAsync("git", root, ["remote", "get-url", "origin"], cancellationToken)).Output);
         if (repository is null)
@@ -84,7 +85,7 @@ public static partial class EveServiceInstall
             if (published.ExitCode != 0)
                 throw new InvalidOperationException($"dotnet publish {project} exited {published.ExitCode}");
         }
-        await File.WriteAllTextAsync(Path.Combine(staging, "service", "appsettings.json"), Settings(DeployExecutable(root), tenantId, subscriptionId, repository), cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(staging, "service", "appsettings.json"), Settings(DeployExecutable(root), tenantId, subscriptionId, repository, webInterface), cancellationToken);
 
         await RunAsync("schtasks", root, ["/End", "/TN", TaskName], cancellationToken);
         foreach (var running in Process.GetProcessesByName("eve-service"))
@@ -98,6 +99,10 @@ public static partial class EveServiceInstall
                 Directory.Delete(target, recursive: true);
             Directory.Move(Path.Combine(staging, part), target);
         }
+
+        // What the service updates itself from: the clone's commit and the build it is, so it moves to main's when main moves on.
+        await File.WriteAllTextAsync(Path.Combine(folder, "installed-commit.txt"), (await RunAsync("git", root, ["rev-parse", "HEAD"], cancellationToken)).Output.Trim(), cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "installed-build.txt"), build, cancellationToken);
 
         string taskFile = Path.Combine(folder, "eve-task.xml");
         await File.WriteAllTextAsync(taskFile, TaskXml($"{Environment.UserDomainName}\\{Environment.UserName}", ServiceExecutable(root)), System.Text.Encoding.Unicode, cancellationToken);
