@@ -5,7 +5,7 @@ Every round of work on eve, newest first. Each entry says what the round was and
 ### 2026-12-15 · Build 1.2026.1215.1031 · Check for Updates answers in a notification
 
 Follows build 1.2026.1215.1006, where the tray menu became the service's interface. Check for Updates gave no answer of its own, and a black window appeared while it ran. It now says "Checking for updates" in a Windows notification, then, once Update has looked, either that eve is up to date with its build, that it is updating to a named build and restarts by itself, or why it could not check, naming any job that failed. The service's rebuild of itself runs dotnet publish with build servers off, so no compiler server outlives it; the black window's source is not proven, and this is the likeliest. Tests: ServiceTests gains 4 rows.
-Substrate: Azure unchanged; Data Explorer unchanged; code up 52 lines.
+Substrate: Azure unchanged; Data Explorer unchanged; code up 67 lines.
 
 ### 2026-12-15 · Build 1.2026.1215.1006 · The tray menu is the service's interface, and the desktop is two halves
 
