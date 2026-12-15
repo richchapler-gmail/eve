@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.650 · The Queue as one tree, Evaluate in the side bar, the rename pencil gone
+
+The Queue draws one tree of items. An item hangs under its parent, else under the item it waits on, else under its subject's item. A subject with no item is drawn as one and becomes one when it is pressed or dropped on. Every row has the side bar's waffle as its handle. A row dropped on the top of another goes before it, on the bottom after it, and in the middle under it, so a box dragged onto another now nests there. Before, it only reordered. A cleared subject proposes the title's lowercase hyphenated form when the field is left, and on Save. The side bar's Prepare and Test groups merge into Evaluate (Evaluations, Benchmarks, Metadata), including in a browser that kept its own arrangement. The web's pencil for renaming the assistant is removed; get_assistant_name and set_assistant_name stay as tools, and CLAUDE.md's header standard says so. A chosen evaluation now shows its JSON, not [object Object]. Not built here; the web script was checked with node.
+Substrate: Azure unchanged; Data Explorer unchanged; code down 28 lines.
+
 ### 2026-12-15 · Build 1.2026.1215.629 · The Sources widget goes
 
 The Sources chart, the lexicons' words by part and GeoNames' names by level, is gone from Metadata's Words and Locations pages and from the Dashboard's widgets, along with drawSources, sourcesWidget and their styles. A Dashboard that had kept the widget now skips its id. get_words' sources answer stays on the tool, though the page no longer asks for it. Not built here; the web script was checked with node.
