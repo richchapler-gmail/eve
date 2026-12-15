@@ -324,24 +324,6 @@ public sealed partial class MainWindow : Window
         return LocalSetting.Read(name) ?? Environment.GetEnvironmentVariable(name) ?? string.Empty;
     }
 
-    private static void SaveLocalSetting(string name, string value)
-    {
-        LocalSetting.Write(name, value);
-        Environment.SetEnvironmentVariable(name, value, EnvironmentVariableTarget.Process);
-        Environment.SetEnvironmentVariable(name, value, EnvironmentVariableTarget.User);
-    }
-
-    // True when there was something to remove, so the log says so only when it happened.
-    private static bool RemoveLocalSetting(string name)
-    {
-        bool held = LocalSetting.Remove(name)
-            | Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.User) is not null;
-
-        Environment.SetEnvironmentVariable(name, null, EnvironmentVariableTarget.Process);
-        Environment.SetEnvironmentVariable(name, null, EnvironmentVariableTarget.User);
-        return held;
-    }
-
     private T? FindElement<T>(string name) where T : class
     {
         return this.Content is FrameworkElement root ? root.FindName(name) as T : null;

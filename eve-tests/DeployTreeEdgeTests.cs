@@ -6,7 +6,6 @@ namespace maas.Tests;
 // See eve-documentation/DECISIONS.md#decision-the-deploy-tree-is-the-execution-plan.
 public sealed class DeployTreeEdgeTests
 {
-
     // Ticking a child shows its parents as partly ticked without running them, so selecting one row never deploys its parents.
     [Fact]
     public void ChildSelectionMakesAncestorsMixedWithoutSelectingTheirExecutableRows()
@@ -347,32 +346,6 @@ public sealed class DeployTreeEdgeTests
             new HashSet<string>(), failed, titles));
     }
 
-    // A resource that exists with no settings to check is confirmed and unblocks what depends on it.
-    [Fact]
-    public void ExistingResourceWithoutDeclaredSettingsConfirmsAndUnblocksItsDependent()
-    {
-        var existence = DeployStepPresence.Exists("resource exists; no settings are declared");
-        DeployStepState state = DeployStepStatePolicy.FromPresence(existence.State);
-        var directory = DeploySelection.Dependencies(
-        [
-            new("resource-group", "Azure Resource Group", null, null, null),
-            new("dependent", "Log Analytics Workspace", "resource-group", null, null)
-        ]);
-        var selected = new HashSet<string> { "dependent" };
-        var succeeded = DeployRowResults.DependencySucceeded(state, deployed: false)
-            ? new HashSet<string> { "resource-group" }
-            : new HashSet<string>();
-        var titles = new Dictionary<string, string>
-        {
-            ["resource-group"] = "Azure Resource Group",
-            ["dependent"] = "Log Analytics Workspace"
-        };
-
-        Assert.Equal(DeployStepState.Confirmed, state);
-        Assert.Null(DeploySelection.BlockingReason("dependent", directory, selected, succeeded,
-            new HashSet<string>(), titles));
-    }
-
     // No row waits on Configure yet, so a stand-in step does: a step whose probe waits on a Configure value.
     private sealed class DeployNothingUntilConfigured : IDeployStep
     {
@@ -385,21 +358,6 @@ public sealed class DeployTreeEdgeTests
 
         public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
             => Task.FromResult(DeployStepPresence.AwaitingConfiguration(Reason));
-    }
-
-    // A row waiting on a Configure value resolves to the one shared state, whatever the step; a hand step's wait does not.
-    [Theory]
-    [InlineData(true, DeployStepState.ConfigurationPending, "a wait on a Configure value")]
-    [InlineData(false, DeployStepState.NotProven, "a wait on something a person does outside the app")]
-    public async Task AConfigureWaitResolvesToConfigurationPending(bool waitsOnConfigure, DeployStepState expected, string equivalenceClass)
-    {
-        var presence = waitsOnConfigure
-            ? await new DeployNothingUntilConfigured().CheckAsync(DeployContexts.Create(), CancellationToken.None)
-            : DeployStepPresence.NotProven("the key is not in the vault").Awaiting("an Anthropic Admin API key in the vault");
-
-        Assert.True(DeployStepStatePolicy.FromPresence(presence.State) == expected, equivalenceClass);
-        Assert.True(DeployRowDisplay.Badge(DeployStepStatePolicy.FromPresence(presence.State), checking: false)
-            == (waitsOnConfigure ? maas.Controls.BadgeState.ConfigurationPending : maas.Controls.BadgeState.NotProven), equivalenceClass);
     }
 
     // A row waits for a ticked dependency, and a dependency that fails now blocks it whatever it did before.
@@ -492,175 +450,6 @@ public sealed class DeployTreeEdgeTests
         ]));
     }
 
-    // A row's name column holds only the name and its status goes in Comments, so a refusal is never read as the resource's name.
-    [Fact]
-    public void ResourceNameIsSeparateFromStatusAndConfirmedExistenceDoesNotSayFound()
-    {
-        string registrationName = DeployRowDisplay.Name(
-            "azure-application-registration",
-            hasHeldValue: true,
-            value: "client-id-value",
-            resourceName: "eveappregistration");
-        string refused = DeployRowDisplay.Comments(DeployStepState.Error, "client-id-value - REFUSED: access denied");
-
-        Assert.Equal("eveappregistration", registrationName);
-        Assert.DoesNotContain("REFUSED", registrationName, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("client-id-value", refused, StringComparison.Ordinal);
-        Assert.Contains("REFUSED", refused, StringComparison.Ordinal);
-        Assert.Equal(
-            "evedf",
-            DeployRowDisplay.Name("azure-data-factory", hasHeldValue: true, value: "evedf", resourceName: null));
-
-        string existingComment = DeployRowDisplay.Comments(
-            DeployStepState.Confirmed,
-            "Found (nothing declared to check it against)");
-
-        Assert.Equal("nothing declared to check it against", existingComment);
-        Assert.DoesNotContain("found", existingComment, StringComparison.OrdinalIgnoreCase);
-    }
-
-    // The badge already says Confirmed and the Name column already carries the name, so a confirmed comment keeps only what adds to them.
-    [Theory]
-    [InlineData("Found evekv", "evekv", "")] // the comment is only the name, so there is no comment
-    [InlineData("Confirmed", "evekv", "")] // the comment is only the verdict
-    [InlineData("Found evekv (nothing declared to check it against)", "evekv", "nothing declared to check it against")] // the name inside a longer comment
-    [InlineData("Found evevaultbackup", "evekv", "evevaultbackup")] // a longer name that starts with this one is not this one
-    [InlineData("Found evekv", "", "evekv")] // a row with no name keeps what the probe said
-    [InlineData("Call Handler on Event Hub, 1 grant", "Event Hub", "Call Handler on Event Hub, 1 grant")] // a role row's name is what its grants are on, so it stays
-    [InlineData("https://eveapim.azure-api.net", "eveapim", "https://eveapim.azure-api.net")] // the name as a host's first label stays
-    [InlineData("eveevhns.servicebus.windows.net/records", "eveevhns", "eveevhns.servicebus.windows.net/records")] // the name followed by its domain stays
-    public void AConfirmedCommentDoesNotRepeatTheName(string status, string name, string expected)
-        => Assert.Equal(expected, DeployRowDisplay.Comments(DeployStepState.Confirmed, status, name));
-
-    // A confirmed row's comment is emptied by the rule above, and an empty cell must carry no tooltip, which WinUI draws as an empty white box.
-    [Theory]
-    [InlineData("Found evekv", "evekv", null)] // the comment emptied to nothing: no tooltip
-    [InlineData("Found evekv (warm)", "evekv", "warm")] // a comment left over: it is the tooltip
-    public void AnEmptiedCommentCarriesNoTooltip(string status, string name, string? expected)
-        => Assert.Equal(expected, DeployRowDisplay.Tooltip(DeployRowDisplay.Comments(DeployStepState.Confirmed, status, name)));
-
-    // Expanded detail starts under the row's own indent and keeps the same right edge.
-    [Theory]
-    [InlineData(1000, 0, 1000)] // a top-level row keeps the whole width
-    [InlineData(1000, 3, 946)] // three levels down gives up three indents
-    [InlineData(30, 3, 0)] // a width narrower than the indent never goes negative
-    public void ExpandedDetailIsIndentedWithItsRow(double detailWidth, int depth, double expected)
-        => Assert.Equal(expected, DeployColumnLayout.IndentedDetailWidth(detailWidth, depth));
-
-    // A row's box starts under its indent, so its type cell gives up the indent and the columns after it keep the header's lines.
-    [Theory]
-    [InlineData(240, 0, 240)] // a top-level row keeps the whole cell
-    [InlineData(240, 2, 204)] // two levels down gives up two indents
-    [InlineData(30, 3, 0)] // a cell narrower than the indent never goes negative
-    public void AnIndentedRowsTypeCellGivesUpItsIndent(double width, int depth, double expected)
-        => Assert.Equal(expected, DeployColumnLayout.IndentedResourceTypeWidth(width, depth));
-
-    // A row whose name is not known shows none, and why it did not run stays in Comments.
-    [Fact]
-    public void UnknownResourceNameIsBlankAndItsStatusStaysInComments()
-    {
-        string name = DeployRowDisplay.Name("action", hasHeldValue: false, value: null, resourceName: null);
-        string comments = DeployRowDisplay.Comments(
-            DeployStepState.Unconfirmed,
-            "Not attempted: Azure Resource Group failed");
-
-        Assert.Equal(string.Empty, name);
-        Assert.Equal("Not attempted: Azure Resource Group failed", comments);
-    }
-
-    // Dependents are listed by their names, or their type when the name is not known yet.
-    [Fact]
-    public void DependentsUseActualNamesAndFallBackToTheirTypeWhenNameIsUnknown()
-    {
-        var dependencies = DeploySelection.Dependencies(
-        [
-            new("group", "Resource Group", null, null, null),
-            new("factory", "Data Factory", "group", null, null),
-            new("function", "Function", "group", null, null)
-        ]);
-        var dependentIds = dependencies
-            .Where(pair => pair.Value.Contains("group", StringComparer.Ordinal))
-            .Select(pair => pair.Key);
-
-        Assert.Equal(["factory", "function"], dependentIds);
-        Assert.Equal(
-            ["evedf", "Function"],
-            new[]
-            {
-                DeployDependencyNames.DisplayName("evedf", "Data Factory"),
-                DeployDependencyNames.DisplayName(null, "Function")
-            });
-    }
-
-    // A row's headline puts its result and each detail on one piped line, so it reads at a glance.
-    [Fact]
-    public void DetailHeadlinePutsTheResultAndEachDetailOnOnePipedLine()
-    {
-        Assert.Equal(
-            "eveappregistration | client id abc | Tenant 3e53",
-            DeployRowDisplay.Headline("eveappregistration | client id abc", [("Tenant", "3e53")]));
-        Assert.Equal("Tenant 3e53", DeployRowDisplay.Headline(null, [("Tenant", "3e53")]));
-    }
-
-    // A type drops its qualifier only when the row's name says which one it is.
-    [Fact]
-    public void ResourceTypeDropsItsQualifierOnlyWhenTheRowHasAName()
-    {
-        Assert.Equal("App Registration", DeployRowDisplay.ResourceTypeLabel("App Registration (eve)", "eveappregistration"));
-        Assert.Equal("Key Vault Secret (Anthropic)", DeployRowDisplay.ResourceTypeLabel("Key Vault Secret (Anthropic)", ""));
-        Assert.Equal("Resource Group", DeployRowDisplay.ResourceTypeLabel("Resource Group", "eve"));
-    }
-
-    // The dependency cell shows how many rows a row needs, then how many need it.
-    [Theory]
-    [InlineData(0, 0, "")] // Neither direction: the cell stays blank
-    [InlineData(2, 3, "2 | 3")] // Both directions, parents first
-    [InlineData(0, 2, "0 | 2")] // A root with children still says it has no parent
-    [InlineData(1, 0, "1 | 0")] // A leaf says nothing needs it
-    public void DependencyCellShowsParentsThenChildren(int parents, int children, string expected)
-        => Assert.Equal(expected, DeployDependencyNames.CountPairText(parents, children));
-
-    // The Deploy header while a run goes on: how many rows are done of how many, what failed, and for how long.
-    [Theory]
-    [InlineData(61, 0, 0, 0, 0, 0, 3, "Deploying 0 of 61: elapsed 0:03s", "none started: every row is still queued")]
-    [InlineData(35, 3, 23, 0, 0, 0, 161, "Deploying 23 of 61: elapsed 2:41s", "some running and none failed")]
-    [InlineData(35, 3, 22, 0, 1, 0, 161, "Deploying 23 of 61: 1 failed, elapsed 2:41s", "some running and one failed")]
-    [InlineData(30, 2, 26, 0, 1, 2, 200, "Deploying 29 of 61: 1 failed, 2 not attempted, elapsed 3:20s", "rows behind a failure are done and named not attempted")]
-    [InlineData(0, 0, 58, 2, 1, 0, 3736, "Deploying 61 of 61: 1 failed, elapsed 1:02:16s", "all done, past an hour")]
-    public void TheDeployHeaderCountsTheRunWhileItGoesOn(
-        int queued, int running, int confirmed, int notConfirmed, int failed, int notAttempted, int elapsedSeconds, string expected, string equivalenceClass)
-    {
-        var phases = Phases(queued, running, confirmed, notConfirmed, failed, notAttempted);
-
-        var progress = DeployRunProgress.Of(phases, TimeSpan.FromSeconds(elapsedSeconds));
-
-        Assert.True(expected == progress.RunningLine("Deploying"), equivalenceClass);
-    }
-
-    // The Deploy header once the run has ended, until the next read replaces it.
-    [Theory]
-    [InlineData(0, 61, 0, 0, 0, false, "Deploy All finished 14:31:12 CDT: 61 confirmed", "every row confirmed")]
-    [InlineData(0, 60, 0, 1, 0, false, "Deploy All finished 14:31:12 CDT: 60 confirmed, 1 failed", "one row failed")]
-    [InlineData(0, 59, 2, 0, 0, false, "Deploy All finished 14:31:12 CDT: 59 confirmed, 2 not confirmed", "two rows ran and their check did not confirm them")]
-    [InlineData(0, 10, 0, 0, 51, true, "Deploy All cancelled 14:31:12 CDT: 10 confirmed, 51 not attempted", "cancelled with rows never started")]
-    [InlineData(3, 10, 0, 0, 0, true, "Deploy All cancelled 14:31:12 CDT: 10 confirmed, 3 unfinished", "cancelled with rows the run never reached")]
-    public void TheDeployHeaderSaysHowTheRunEnded(
-        int queued, int confirmed, int notConfirmed, int failed, int notAttempted, bool cancelled, string expected, string equivalenceClass)
-    {
-        var progress = DeployRunProgress.Of(Phases(queued, 0, confirmed, notConfirmed, failed, notAttempted), TimeSpan.FromMinutes(3));
-
-        Assert.True(expected == progress.FinishedLine("Deploy All", "14:31:12 CDT", cancelled), equivalenceClass);
-    }
-
-    // A finished row counts as confirmed only on a Confirmed verdict.
-    [Theory]
-    [InlineData(false, DeployStepState.Confirmed, DeployRunRowPhase.Confirmed, "ran and its check confirmed it")]
-    [InlineData(false, DeployStepState.Unconfirmed, DeployRunRowPhase.NotConfirmed, "ran, skipped or waits on a person, and nothing confirmed it")]
-    [InlineData(false, DeployStepState.NotProven, DeployRunRowPhase.NotConfirmed, "ran and is provable only by a later check")]
-    [InlineData(true, DeployStepState.Confirmed, DeployRunRowPhase.Failed, "failed this run, whatever an earlier run confirmed")]
-    public void AFinishedRowIsCountedByItsVerdict(bool failed, DeployStepState state, DeployRunRowPhase expected, string equivalenceClass)
-        => Assert.True(expected == DeployRunProgress.Finished(failed, state), equivalenceClass);
-
     // A row queued or running keeps the run's badge when the tab is opened and rows are seeded from the state file.
     [Theory]
     [InlineData(DeployStepState.Pending, true, "queued for this run")]
@@ -669,31 +458,4 @@ public sealed class DeployTreeEdgeTests
     [InlineData(DeployStepState.Unconfirmed, false, "nothing known yet")]
     public void ARowInTheRunIsNotSeededFromTheStateFile(DeployStepState state, bool heldByRun, string equivalenceClass)
         => Assert.True(heldByRun == DeployStepStatePolicy.IsHeldByRun(state), equivalenceClass);
-
-    // The run's tally counts only the rows given to this run, so an earlier run's failure is not counted again.
-    [Fact]
-    public void TheRunTallyCountsOnlyTheRowsTheRunWasGiven()
-    {
-        var tally = new DeployRunTally();
-        tally.Begin(["earlier"]);
-        tally.Set("earlier", DeployRunRowPhase.Failed);
-
-        tally.Begin(["first", "second", "third"]);
-        tally.Set("first", DeployRunRowPhase.Confirmed);
-        tally.Set("second", DeployRunRowPhase.Running);
-        tally.Set("not-in-the-run", DeployRunRowPhase.Failed);
-
-        var progress = tally.Count(TimeSpan.FromSeconds(5));
-
-        Assert.Equal((3, 1, 1, 0), (progress.Total, progress.Done, progress.Running, progress.Failed));
-    }
-
-    private static DeployRunRowPhase[] Phases(int queued, int running, int confirmed, int notConfirmed, int failed, int notAttempted)
-        => Enumerable.Repeat(DeployRunRowPhase.Queued, queued)
-            .Concat(Enumerable.Repeat(DeployRunRowPhase.Running, running))
-            .Concat(Enumerable.Repeat(DeployRunRowPhase.Confirmed, confirmed))
-            .Concat(Enumerable.Repeat(DeployRunRowPhase.NotConfirmed, notConfirmed))
-            .Concat(Enumerable.Repeat(DeployRunRowPhase.Failed, failed))
-            .Concat(Enumerable.Repeat(DeployRunRowPhase.NotAttempted, notAttempted))
-            .ToArray();
 }

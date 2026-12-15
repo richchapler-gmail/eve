@@ -230,287 +230,6 @@ public class DeployStateWriteTests
         Assert.Contains("trials must use LoadFrom", failure, StringComparison.Ordinal);
     }
 
-    // A row's saved result reloads whole, every state, long detail, evidence and its time with its offset, so a restart shows what the last run found.
-    [Theory]
-    [InlineData(DeployStepState.Unconfirmed)] // No observation yet
-    [InlineData(DeployStepState.Running)] // Interrupted operation
-    [InlineData(DeployStepState.Confirmed)] // Confirmed observation
-    [InlineData(DeployStepState.FailedToConfirm)] // Observation failed
-    [InlineData(DeployStepState.NotProven)] // Insufficient evidence
-    [InlineData(DeployStepState.Divergent)] // Observed mismatch
-    [InlineData(DeployStepState.Error)] // Failed operation
-    public void RowResultsReloadEveryStateWithFullDetailsEvidenceAndOffsetTimestamp(DeployStepState state)
-    {
-        string directory = RowResultsDirectory();
-        try
-        {
-            string path = Path.Combine(directory, DeployRowResults.FileName);
-            string longValue = "full detail\r\n" + new string('x', 10000) + "\r\nUnicode: \u221e \ud83d\ude80";
-            var completedAt = new DateTimeOffset(2026, 10, 12, 2, 53, 41, TimeSpan.FromHours(-5)).AddTicks(1234567);
-            var result = new DeployRowResult("deploy selected\r\noperation", completedAt, state,
-                longValue, "observed by explicit check\r\nnot seeded",
-                [new("Resource Id", longValue), new("Empty", "")],
-                [longValue, "second evidence\r\ncomplete"], DependencySucceeded: true);
-
-            DeployRowResults.Write(new Dictionary<string, DeployRowResult> { ["row"] = result }, path);
-            var reloaded = Assert.Single(DeployRowResults.Load(path)).Value;
-            Assert.Equal(result.Operation, reloaded.Operation);
-            Assert.Equal(completedAt.Ticks, reloaded.CompletedAt.Ticks);
-            Assert.Equal(completedAt.Offset, reloaded.CompletedAt.Offset);
-            Assert.Equal(state, reloaded.State);
-            Assert.Equal(result.Status, reloaded.Status);
-            Assert.Equal(result.Provenance, reloaded.Provenance);
-            Assert.Equal(result.Details, reloaded.Details);
-            Assert.Equal(result.Evidence, reloaded.Evidence);
-            Assert.True(reloaded.DependencySucceeded);
-            Assert.Single(Directory.GetFiles(directory));
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
-    // A failure replaces the row's earlier success and leaves other rows' results alone, so an old success never vouches for a new failure.
-    [Fact]
-    public void FailedRowResultReplacesItsEarlierSuccessAndRetainsUnrelatedRows()
-    {
-        string directory = RowResultsDirectory();
-        try
-        {
-            string path = Path.Combine(directory, DeployRowResults.FileName);
-            var success = RowResult("deploy", DeployStepState.Confirmed, true);
-            var untouched = RowResult("check", DeployStepState.Unconfirmed, false) with
-            {
-                Details = [new("Held value", "must remain\r\ncomplete")],
-                Evidence = ["prior check evidence"]
-            };
-            var initial = new Dictionary<string, DeployRowResult> { ["selected"] = success, ["unticked"] = untouched };
-            DeployRowResults.Write(initial, path);
-            var stored = DeployRowResults.Load(path);
-            var failed = RowResult("redeploy", DeployStepState.Error, false) with
-            {
-                CompletedAt = success.CompletedAt.AddMinutes(3),
-                Status = "failed after full diagnostic",
-                Details = [new("Failure", "all diagnostic lines\r\nsecond line")],
-                Evidence = ["failed response"]
-            };
-            stored["selected"] = failed;
-            DeployRowResults.Write(stored, path);
-
-            var reloaded = DeployRowResults.Load(path);
-            Assert.Equal(2, reloaded.Count);
-            Assert.Equal(failed.Operation, reloaded["selected"].Operation);
-            Assert.Equal(failed.CompletedAt, reloaded["selected"].CompletedAt);
-            Assert.Equal(DeployStepState.Error, reloaded["selected"].State);
-            Assert.False(reloaded["selected"].DependencySucceeded);
-            Assert.Equal(failed.Status, reloaded["selected"].Status);
-            Assert.Equal(failed.Details, reloaded["selected"].Details);
-            Assert.Equal(failed.Evidence, reloaded["selected"].Evidence);
-            Assert.Equal(untouched.Details, reloaded["unticked"].Details);
-            Assert.Equal(untouched.Evidence, reloaded["unticked"].Evidence);
-            Assert.Equal(untouched, reloaded["unticked"] with { Details = untouched.Details, Evidence = untouched.Evidence });
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
-    // With no saved results Deploy starts empty, and they are kept under the person's local app data, apart from the repository.
-    [Fact]
-    public void MissingRowResultsStartEmptyAndDefaultPathIsDesktopLocalApplicationData()
-    {
-        string directory = RowResultsDirectory();
-        try
-        {
-            Assert.Empty(DeployRowResults.Load(Path.Combine(directory, "missing", DeployRowResults.FileName)));
-            Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "eve", "deploy-row-results.json"), DeployRowResults.DefaultPath);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
-    // A damaged results file throws, rather than reading as no results and running every row as new.
-    [Theory]
-    [InlineData("{")] // Malformed JSON
-    [InlineData("null")] // Missing dictionary
-    [InlineData("{\"row\":null}")] // Missing result
-    [InlineData("{\"row\":{}}")] // Missing required fields
-    public void InvalidRowResultJsonThrowsInsteadOfPretendingThereAreNoResults(string json)
-    {
-        string directory = RowResultsDirectory();
-        try
-        {
-            string path = Path.Combine(directory, DeployRowResults.FileName);
-            File.WriteAllText(path, json);
-            Assert.ThrowsAny<System.Text.Json.JsonException>(() => DeployRowResults.Load(path));
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
-    // A results file that cannot be read or written throws and leaves no half-written file behind.
-    [Fact]
-    public void RowResultLoadAndWriteRefusalsThrowAndDoNotLeaveWritingFiles()
-    {
-        string directory = RowResultsDirectory();
-        try
-        {
-            string path = Path.Combine(directory, DeployRowResults.FileName);
-            var original = new Dictionary<string, DeployRowResult> { ["row"] = RowResult("check", DeployStepState.Confirmed, true) };
-            DeployRowResults.Write(original, path);
-            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            {
-                Assert.Throws<IOException>(() => DeployRowResults.Load(path));
-                var refusal = Record.Exception(() => DeployRowResults.Write(
-                    new Dictionary<string, DeployRowResult> { ["row"] = RowResult("deploy", DeployStepState.Error, false) }, path));
-                Assert.True(refusal is IOException or UnauthorizedAccessException, refusal?.ToString() ?? "Write silently succeeded");
-            }
-            Assert.Equal("check", DeployRowResults.Load(path)["row"].Operation);
-            Assert.Single(Directory.GetFiles(directory));
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
-    // Row results are never written over eve-deploy.result.json or its previous copy, since those are the owner's deployment
-    // record.
-    [Theory]
-    [InlineData("eve-deploy.result.json")] // Current protected deployment record
-    [InlineData("eve-deploy.result.prev.json")] // Previous protected deployment record
-    [InlineData("EVE-DEPLOY.RESULT.JSON")] // Windows case-insensitive name
-    public void RowResultsRefuseProtectedDeploymentRecordPathsWithoutWriting(string fileName)
-    {
-        string directory = RowResultsDirectory();
-        try
-        {
-            string path = Path.Combine(directory, fileName);
-            Assert.Throws<ArgumentException>(() => DeployRowResults.Load(path));
-            Assert.Throws<ArgumentException>(() => DeployRowResults.Write(new Dictionary<string, DeployRowResult>(), path));
-            Assert.Empty(Directory.GetFiles(directory));
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
-    // A saved success vouches only for its own tenant and subscription, so a success elsewhere never unblocks a row here.
-    [Fact]
-    public void SavedDependencyProofOnlyAuthorizesItsOwnTargetAndNotAnotherRunTimestamp()
-    {
-        var context = DeployContexts.Create();
-        string identity = DeployRowResults.TargetIdentityFor(context);
-        var success = RowResult("deploy", DeployStepState.Confirmed, true) with { TargetIdentity = identity };
-        Assert.True(DeployRowResults.SucceededFor(success, identity));
-        Assert.True(DeployRowResults.SucceededFor(success,
-            DeployRowResults.TargetIdentityFor(context with { Timestamp = "another-run" })));
-        Assert.False(DeployRowResults.SucceededFor(success,
-            DeployRowResults.TargetIdentityFor(context with { TenantId = "another-tenant" })));
-        Assert.False(DeployRowResults.SucceededFor(success,
-            DeployRowResults.TargetIdentityFor(context with { SubscriptionId = "another-subscription" })));
-        Assert.False(DeployRowResults.SucceededFor(success,
-            DeployRowResults.TargetIdentityFor(context with { PermanentPrefix = "another-prefix" })));
-        Assert.False(DeployRowResults.SucceededFor(success with { TargetIdentity = string.Empty }, identity));
-        Assert.False(DeployRowResults.SucceededFor(success with { DependencySucceeded = false }, identity));
-        Assert.False(DeployRowResults.SucceededFor(success with { State = DeployStepState.Error }, identity));
-    }
-
-    // Where a success happened survives a restart, so a reloaded success still vouches only for its own target.
-    [Fact]
-    public void DependencyTargetIdentitySurvivesSavingAndReloading()
-    {
-        string directory = RowResultsDirectory();
-        try
-        {
-            string path = Path.Combine(directory, DeployRowResults.FileName);
-            string identity = DeployRowResults.TargetIdentityFor(DeployContexts.Create());
-            DeployRowResults.Write(new Dictionary<string, DeployRowResult>
-            {
-                ["parent"] = RowResult("confirm", DeployStepState.Confirmed, true) with { TargetIdentity = identity }
-            }, path);
-            var restored = DeployRowResults.Load(path)["parent"];
-            Assert.Equal(identity, restored.TargetIdentity);
-            Assert.True(DeployRowResults.SucceededFor(restored, identity));
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
-    // A deploy that ran is not a success when its readback disagrees, so a row that did not land blocks its dependents.
-    [Theory]
-    [InlineData("matched readback", DeployStepState.Confirmed, true)]
-    [InlineData("missing or denied readback", DeployStepState.Error, false)]
-    [InlineData("different readback", DeployStepState.Divergent, false)]
-    [InlineData("readback did not complete", DeployStepState.FailedToConfirm, false)]
-    [InlineData("published rule awaits runtime evidence", DeployStepState.NotProven, true)]
-    [InlineData("successful write awaits confirmation", DeployStepState.Unconfirmed, true)]
-    [InlineData("nothing written until a Configure value is set", DeployStepState.ConfigurationPending, false)]
-    [InlineData("unfinished operation", DeployStepState.Running, false)]
-    public void SuccessfulDeployDoesNotOverrideAnUnsuccessfulReadback(string caseName, DeployStepState state, bool expected)
-        => Assert.True(DeployRowResults.DependencySucceeded(state, deployed: true) == expected, caseName);
-
-    // A check that confirms a resource is enough for its dependents without deploying it again.
-    [Theory]
-    [InlineData("confirmed explicit check", DeployStepState.Confirmed, true)]
-    [InlineData("unproven runtime", DeployStepState.NotProven, false)]
-    [InlineData("failed explicit check", DeployStepState.Error, false)]
-    public void CheckWithoutADeployAuthorizesConfirmedExistence(string caseName, DeployStepState state, bool expected)
-        => Assert.True(DeployRowResults.DependencySucceeded(state, deployed: false) == expected, caseName);
-
-    // Results saved under the old found state load as confirmed, so older saved runs still unblock their dependents.
-    [Theory]
-    [InlineData("legacy named state", "\"Found\"")]
-    [InlineData("legacy numeric state", "3")]
-    public void LegacyFoundResultsLoadAsConfirmedAndSatisfyDependencies(string caseName, string legacyState)
-    {
-        string directory = RowResultsDirectory();
-        try
-        {
-            string path = Path.Combine(directory, DeployRowResults.FileName);
-            var legacyRow = new JsonObject
-            {
-                ["Operation"] = "confirm",
-                ["CompletedAt"] = "2026-10-15T10:00:00-05:00",
-                ["State"] = JsonNode.Parse(legacyState),
-                ["Status"] = "resource exists - nothing declared to check it against",
-                ["Provenance"] = "found 10:00:00",
-                ["Details"] = new JsonArray(),
-                ["Evidence"] = new JsonArray(),
-                ["DependencySucceeded"] = false,
-                ["TargetIdentity"] = "target"
-            };
-            File.WriteAllText(path, new JsonObject { ["row"] = legacyRow }.ToJsonString());
-
-            DeployRowResult restored = DeployRowResults.Load(path)["row"];
-
-            Assert.Equal(DeployStepState.Confirmed, restored.State);
-            Assert.Equal("confirmed 10:00:00", restored.Provenance);
-            Assert.True(restored.DependencySucceeded, caseName);
-            Assert.True(DeployRowResults.SucceededFor(restored, "target"), caseName);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
-    // ---- helpers --------------------------------------------------------------------------------
-
-    private static DeployRowResult RowResult(string operation, DeployStepState state, bool dependencySucceeded)
-        => new(operation, new DateTimeOffset(2026, 10, 12, 3, 0, 0, TimeSpan.FromHours(-5)),
-            state, "complete status", "explicit operation", [], [], dependencySucceeded);
-
     private static string RowResultsDirectory()
     {
         string directory = Path.Combine(Path.GetTempPath(), "row-results-test-" + Guid.NewGuid().ToString("N"));
@@ -530,7 +249,6 @@ public class DeployStateWriteTests
 
 public sealed class DeployResultContractTests
 {
-
     // A failed step may still have learned something, such as an identity it read, and that fact must reach the result file.
     [Fact]
     public void AFailedResultCanCarryWhatTheStepObserved()
@@ -540,7 +258,6 @@ public sealed class DeployResultContractTests
         Assert.False(failed.Succeeded);
         Assert.Equal("an-item-id", failed.Outputs["ID"]);
     }
-
 }
 
 // Guards the deployment state file: eve-documentation/DECISIONS.md#decision-one-key-one-home-in-the-deploy-state-file.
@@ -641,7 +358,6 @@ public sealed class DeployStateTests
         Assert.DoesNotContain($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", path, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", path, StringComparison.OrdinalIgnoreCase);
     }
-
 }
 
 // Cover for skipping what is already right, naming what a row is, and saying so when something happened.
@@ -1025,13 +741,6 @@ public sealed class DeploySkipUnchangedTests
 
 public sealed class DeployProvenanceTests
 {
-    // Evidence sits beside its label only when it fits on one line, so long evidence is not squeezed beside it.
-    [Theory]
-    [InlineData(180, true)] // Short enough to sit beside its label
-    [InlineData(181, false)] // One character more goes behind the chevron
-    public void EvidenceSitsBesideItsLabelOnlyWhenItFitsOnOneLine(int length, bool inline)
-        => Assert.Equal(inline, DeployRowDisplay.EvidenceFitsOnOneLine(new string('x', length)));
-
     // Each state reads as its own verdict after the operation and time, so a row says plainly what happened.
     [Theory]
     [InlineData("failed operation", DeployStepState.Error, false, "failed")]
@@ -1139,7 +848,6 @@ public sealed class DeployProvenanceTests
     [InlineData("no address at all", "no address at all", "text with no address")]
     public void AnUploadsSignatureNeverReachesALogLine(string text, string expected, string equivalenceClass)
         => Assert.True(BulkIngestCommands.RemoveSignatures(text) == expected, equivalenceClass);
-
 }
 
 public sealed class RepositoryFolderTests

@@ -54,7 +54,7 @@ public static class SummaryBackfill
 
     // "Sent 25 of 25 | Summarized 7 of 25: elapsed 1:12s", the line under the progress bar.
     public static string Progress(int sent, int landed, int total, TimeSpan elapsed)
-        => $"Sent {sent} of {total} | Summarized {landed} of {total}: elapsed {maas.Deploy.DeployRunProgress.ElapsedClock(elapsed)}s";
+        => $"Sent {sent} of {total} | Summarized {landed} of {total}: elapsed {ElapsedClock(elapsed)}s";
 
     // The status line, as the status standard writes one: "Backfilling 23 of 312: 1 failed, elapsed 1:41s".
     public static string Status(int sent, int total, int failed, TimeSpan elapsed)
@@ -62,7 +62,13 @@ public static class SummaryBackfill
         var details = new List<string>();
         if (failed > 0)
             details.Add($"{failed} failed");
-        details.Add($"elapsed {maas.Deploy.DeployRunProgress.ElapsedClock(elapsed)}s");
+        details.Add($"elapsed {ElapsedClock(elapsed)}s");
         return $"Backfilling {sent} of {total}: {string.Join(", ", details)}";
     }
+
+    // A clock with no leading zero, hours only once there is one, as the status standard writes elapsed time.
+    public static string ElapsedClock(TimeSpan elapsed)
+        => elapsed.TotalHours >= 1
+            ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:00}:{elapsed.Seconds:00}"
+            : $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}";
 }
