@@ -287,7 +287,7 @@ Every round's changelog entry carries one Substrate line against the row before 
 | 1.2026.1215.1348, Housekeeping 22 after | 63, unchanged | carried | 76,755, unchanged | 28,470, 2,991 cases, unchanged; DECISIONS 290 sections (−11); BACKLOG 459 items |
 | 1.2026.1215.1413, Housekeeping 24 after | 63, unchanged | carried | 76,755 | 28,470, 2,991 cases; BACKLOG 432 items (−27), 33,029 words (−7%) |
 | 1.2026.1215.1540, Housekeeping 25 after | 63, unchanged | carried | 76,461 (−0.4%) | 28,470, 2,991 cases |
-| 1.2026.1215.1607, Housekeeping 26 after | 63, unchanged | carried | 75,338 (−1.5%): eve-interface 62,928 | 26,762 (−6.0%), cases by GitHub's run in the changelog |
+| 1.2026.1215.1607, Housekeeping 26 after | 63, unchanged | carried | 75,338 (−1.5%): eve-interface 62,928 | 26,762 (−6.0%), 2,761 cases (−230) by GitHub's run |
 
 More breakouts. From the next housekeeping round the table also carries, each before and after: code lines by project (eve-functions, eve-interface, eve-tests, tools); BACKLOG's items and words, 257 and 24,323 at 1.2026.1201.646 against 237 and 22,735 at the end of 2026-11-30; function app functions, Data Explorer functions, update policies, tables, MCP tools and Deploy rows, each on its own; and, read from Logs and Transcripts over the days since the last row, the median time to transcribe (send_event's own time and the time until the row is in Transcripts), Enrich's time, a turn's prompt to answer, Deploy All's time, the suite's case count and run time, and the cost per turn.
 
