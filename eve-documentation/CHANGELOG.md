@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1326 · Housekeeping 20: the desktop's dead controls go
+
+The first of several housekeeping rounds after the day's moves to GitHub, the tray and the web. A reachability walk from the function app's functions, the desktop's window and the service found 66 files nothing in the product calls. This round deletes the 34 that no test reaches either: the desktop's charts, frames, badges, footers, converters and Markdown helpers, 2,482 lines. LiveCharts2 goes with BarChart, its last user. CLAUDE.md's standard components now name the web's, since every page is there. The 22 that tests alone keep, and the dead deploy and import tooling that waits for the owner's word, are in BACKLOG for the next rounds. Tests unchanged, since no test reached what went.
+Substrate: Azure unchanged; Data Explorer unchanged; code down 2,482 lines, 3.1%.
+
 ### 2026-12-15 · Build 1.2026.1215.1313 · The gateway is republished only when what it serves changed
 
 Every merge ran deploy eve's API Management MCP Server step, which republishes about a hundred gateway resources in one template, and for its ten minutes eve's tools answered 404 "Resource not found". The owner hit it twice today. The step now hashes what the template serves, with the web page's build and What's New left out, and keeps the hash on the gateway as the named value eve-mcp-published. When the hash matches, it publishes only the web page's operation and policy, in seconds, so What's New stays current and the tools stay up. When it differs, the whole template runs as before and the new hash is written after it. DECISIONS gains decision-the-gateway-is-republished-only-when-what-it-serves-changed, and BACKLOG's item for the 404s leaves. Tests: GraphSchemaTests gains 1 case. This merge's own deploy still runs the whole template, since no hash is held yet.
