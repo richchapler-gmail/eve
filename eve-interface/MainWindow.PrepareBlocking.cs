@@ -334,7 +334,7 @@ public sealed partial class MainWindow
         if (_prepareConversation?.AlreadyPrepares(_conversationId) == true)
             return;
 
-        var work = PrepareConversation.WorkFor(_analysisStore, SpeakerTimeZone(), CreatePrepareClient());
+        var work = PrepareConversation.WorkFor(_analysisStore, ConfigureSettings.SpeakerTimeZone, CreatePrepareClient());
 
         PrepareConversation? started = null;
         started = PrepareConversation.Start(

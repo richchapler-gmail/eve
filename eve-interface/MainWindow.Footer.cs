@@ -46,12 +46,13 @@ public sealed partial class MainWindow
     // in the tooltip, where the Logs tab's grouping is explained. Each page's counts, kept while another page is shown and drawn in the
     // footer when it comes back.
     private readonly Dictionary<AppTab, string> _footerPageLines = new();
+    private AppTab _footerPageShown = AppTab.Logs;
 
     private void SetFooterPageLine(AppTab tab, string line)
     {
         _footerPageLines[FooterPageOf(tab)] = line;
-        if (_pageShown && FooterPageOf(_selectedTab) == FooterPageOf(tab))
-            ShowFooterLine();
+        _footerPageShown = FooterPageOf(tab);
+        ShowFooterLine();
     }
 
     // Evaluation is drawn on History, its side bar's Evaluations button long hidden, so the two keep one page line; lines written for
@@ -62,7 +63,7 @@ public sealed partial class MainWindow
     {
         if (AppStatusBar is null)
             return;
-        string page = _pageShown && _footerPageLines.TryGetValue(FooterPageOf(_selectedTab), out var kept) ? kept : string.Empty;
+        string page = _footerPageLines.TryGetValue(_footerPageShown, out var kept) ? kept : string.Empty;
         AppStatusBar.Line = FooterStatus.Combined(_footerProgress.Line(DateTimeOffset.Now), page);
     }
 

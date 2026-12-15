@@ -89,7 +89,6 @@ public sealed partial class MainWindow
             InitializeProcessClient();
             InitializeTranscribeClient();
             StartPrepareConversation();
-            await RefreshSelectedDataExplorerTabAfterStartupAsync();
 
             StartLiveDeploymentRead(reconnectWhenDone: true);
 
@@ -142,6 +141,9 @@ public sealed partial class MainWindow
     // Once per run, since a later sign-in after a failure lands here too.
     private bool _startedWorkThatWaitsForSignIn;
 
+    private EveAccessLevel CurrentAccess()
+        => EveAccess.For(_authService.Credential is not null, _authService.FoundrySignedInUser);
+
     private void StartWorkThatWaitsForSignIn()
     {
         // Updating and testing are an administrator's; anyone else gets no page and nothing running behind it.
@@ -172,47 +174,6 @@ public sealed partial class MainWindow
     private void StartAzureAuthentication()
     {
         _ = DispatcherQueue.TryEnqueue(() => AuthenticateWithAzureServicePrincipalAsync(allowInteractive: true));
-    }
-
-    // The readers are built during sign-in, so the tab that was open before them is read once they exist.
-    private async Task RefreshSelectedDataExplorerTabAfterStartupAsync()
-    {
-        switch (_selectedTab)
-        {
-            case AppTab.Logs:
-                await RunFooterActivityAsync("Logs", "Reading Logs", () => RefreshLogOverlayAsync());
-                break;
-            case AppTab.Transcripts:
-                await RunFooterActivityAsync("Transcript", "Reading recent transcript turns", () => RefreshTranscriptsAsync());
-                break;
-            case AppTab.Cache:
-                await RunFooterActivityAsync("Cache", "Reading the embedding cache", () => RefreshCacheAsync());
-                break;
-            case AppTab.Chunks:
-                await RunFooterActivityAsync("Chunks", "Reading the chunks", () => RefreshChunksAsync());
-                break;
-            case AppTab.Questions:
-                await RunFooterActivityAsync("Questions", "Reading the questions", () => RefreshQuestionsAsync());
-                break;
-            case AppTab.QuestionSets:
-                await RunFooterActivityAsync("Question Sets", "Reading the question sets", () => RefreshQuestionSetsAsync());
-                break;
-            case AppTab.Words:
-                await RunFooterActivityAsync("Words", "Reading the lexicons' words", () => RefreshWordsAsync());
-                break;
-            case AppTab.Exclusions:
-                await RunFooterActivityAsync("Exclusions", "Reading the exclusion list", () => RefreshExclusionsAsync());
-                break;
-            case AppTab.EnrichSettings:
-                await RunFooterActivityAsync("Enrich", "Reading the packing settings", () => LoadRecallSimilarityAsync());
-                break;
-            case AppTab.Locations:
-                await RunFooterActivityAsync("Locations", "Reading the places turns name", () => RefreshLocationsAsync());
-                break;
-            case AppTab.Instructions:
-                await RunFooterActivityAsync("Enrich", "Reading the instructions in force", () => RefreshInstructionsAsync());
-                break;
-        }
     }
 
     // Settings commit when the user leaves the field, in an explicit handler because WinUI has no LostFocus update trigger. The setting travels in Tag so sibling bindings keep resolving against the pair.

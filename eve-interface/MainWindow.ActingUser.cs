@@ -1,4 +1,4 @@
-using System.Threading;
+﻿using System.Threading;
 using System.Collections.Generic;
 ﻿using System;
 using System.Linq;
@@ -30,7 +30,6 @@ public sealed partial class MainWindow
         ActingUserMeItem.Text = ActingUser.SignedIn(_authService.SignedInObjectId, _authService.FoundrySignedInUser).DisplayName;
         ToolTipService.SetToolTip(ActingUserButton, $"Memory read and written as {user.RecordedUserId}");
         HeaderActingAsTextBlock.Text = $"acting as {user.DisplayName}";
-        _ = ReadAssistantNameAsync();
     }
 
     // The pages that read a memory read the chosen user's.
@@ -42,8 +41,6 @@ public sealed partial class MainWindow
         else if (user is null)
             LocalSetting.Remove(ActingUserSetting);
         ShowActingUser();
-        if (_selectedTab is AppTab.Transcripts)
-            _ = RefreshOutputsPageAsync();
         _log.Info($"Acting as {CurrentActingUser().DisplayName} ({CurrentActingUser().RecordedUserId}).");
     }
 
@@ -130,15 +127,6 @@ public sealed partial class MainWindow
         finally
         {
             _outputsUsersFilling = false;
-        }
-    }
-
-    private async Task RefreshOutputsPageAsync()
-    {
-        if (_selectedTab == AppTab.Transcripts)
-        {
-            _transcriptsSkip = 0;
-            await RefreshTranscriptsAsync();
         }
     }
 }

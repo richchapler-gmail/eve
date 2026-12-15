@@ -79,9 +79,6 @@ public sealed partial class MainWindow : Window
         _liveDeploymentValues = new DeployLiveValueCache(ReadLiveDeploymentValuesAsync, TimeSpan.FromSeconds(15));
 
         this.InitializeComponent();
-        LogDetailResizeBar.Target = LogDetailBorder;
-        ShowLogDetailHeading(LogDetailEmpty, chosen: false);
-        ShowAssistantName();
 
         // Held until the log's sink is attached, then sent with the rest.
         if (maas.Diagnostics.CrashRecord.TakeLast() is { } crash)
@@ -101,35 +98,14 @@ public sealed partial class MainWindow : Window
             // Run unpackaged, there is no package version to show, and the header shows none.
         }
 
-        // The five per-call model dropdowns are bound in LoadModelRowsAsync, where each is filled
-        // and pointed at its own collection, so one call's list cannot be shown under another's header.
-        LogListView.ItemsSource = _logs;
-        InitializeLogTypeFilter();
         DisplayClock.TimeZone = ConfigureSettings.DisplayTimeZone;
-        PopulateConfigureSettingsBoxes();
-
-        // ShowTab starts and stops the timer, so it follows what is visible rather than the markup default.
-        _transcripts.CollectionChanged += (_, _) => TranscriptTurnView.Content = _transcripts.FirstOrDefault();
-        PrepareTranscriptTimingControls();
-
-        _transcriptsControlsReady = true;
 
         SeedDeployHeaderFromLastResult();
 
-        ShowTab(AppTab.Logs);
         UpdateSessionDisplay();
 
         HeaderLoginToolTip.Content = "eve";
 
-        _log.EntryAdded += (_, entry) =>
-        {
-            _ = DispatcherQueue.TryEnqueue(() =>
-            {
-                // Quiet, as Auto Refresh is: a deploy writes hundreds of lines, and each would otherwise take the status bar from the deploy itself.
-                if (_pageShown && _selectedTab == AppTab.Logs)
-                    _ = RefreshLogOverlayAsync();
-            });
-        };
         // A send can fail after the sink validated, so the bar reports it rather than leaving every row silently pending.
         _log.SinkFailed += (_, ex) =>
         {

@@ -33,13 +33,12 @@ public sealed partial class MainWindow
     {
         string? source = await Task.Run(RunTests.TestedSourceFingerprint);
         if (source is not null && source != LocalSetting.Read(TestedSourceSetting))
-        {
-            ShowLogsOf(LogTypes.Test);
             await RunTestsAsync();
-        }
     }
 
     private void CancelTestsButton_Click(object sender, RoutedEventArgs e) => _testRunCancellation?.Cancel();
+
+    private async void RunTestsButton_Click(object sender, RoutedEventArgs e) => await RunTestsAsync();
 
     // A run after Update and a start-up run report alike: the footer while it runs, Logs for what it found; true only for a run that passed.
     private async Task<bool> RunTestsAsync()

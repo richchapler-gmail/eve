@@ -1,15 +1,15 @@
 ﻿# eve-interface
 
-`eve-interface` is the WinUI 3 desktop app for Eve, on.NET 8. It is where a person talks to Eve, where every stage of a turn is visible, and where every Azure resource Eve runs on is deployed and checked. The memory work happens in the functions in `evefunctionapp` (`eve-functions`) and in Azure Data Explorer; the desktop calls them as the person signed in.
+`eve-interface` is the WinUI 3 desktop app for eve, on .NET 8, and since 1.2026.1215 it is one window with no pages. It keeps eve up to date on this computer, runs the test suite after every update, and installs eve-service, which runs the deploy rows that need the owner. Every page, Memory, Queue, Evaluate and Manage, is on the web interface, reached through eve's MCP tools; deploying is GitHub's and eve-service's: `eve-documentation/DECISIONS.md#decision-github-and-eve-service-deploy-and-the-desktop-does-not`.
 
-## The side bar
+## The window
 
-The groups are mostly verbs and their pages nouns. One group is expanded at a time.
-- **System**: one bar under the header for what is left: blue while a newer push counts down to installing itself or installs, with its countdown or elapsed time and nothing to press, and yellow with a button only when something waits on the owner, TEST PENDING or a build he put off; the build opened again tests what changed and installs eve-service, each on Log's own lines. Deploying is GitHub's and eve-service's, never the desktop's: `eve-documentation/DECISIONS.md#decision-github-and-eve-service-deploy-and-the-desktop-does-not`. Configure, one page with Models, Channels, Transcripts (the similarity threshold and the assistant's weight as percents, the most transcripts packed and the turns before each) and Instructions (the instructions in force, added, edited and deleted) as tabs across its top; Log, what every group did, a pressed line shown whole in the pane below it, with Copy, Copy Errors, Cancel for the tests and Follow for Update on its bar
-- **Data**: Metadata (Sources, the word lists and place lists fnParse reads, each imported here; Words, every word they hold with its parts; Locations; Exclusions, words never made nodes), Transcript (recorded turns, newest first and one to a page, each with its summaries, its chunks and two time charts, Real time and Async), Graph (the Ant Trails nodes and edges, in 3D), Chunks (every chunk by its tier, Bronze and Silver, with who it reads, its kind, how many it folds and its turns, a Tier filter and Fold chunks, which starts a run of the hourly fold pipeline), Cache (what EntityVectors holds, the newest 50 and a check_cache Test box), Benchmarks (each published benchmark as a card that downloads and loads it), Questions (every loaded question, with its contest), Question Sets (fixed sets dealt from them) and Governance (Purge's Content, one shared-purge function per ticked kind, with Users beneath it, each choice narrowing the other; Backfill beside it sends the chosen people's turns back through embed_turn to be summarized under the current rules)
-- **Evaluate**: the evaluation chosen in the selector at the page's upper right, with `<New evaluation>` as its first choice; History (its runs), Run (a run's trials, passes and answers), Conversation (a question's whole thread with each turn's recall score) and the evaluation editor
+- **Header**: eve, the build with What's New and a link to the web interface, Check for Updates, and who is signed in
+- **The bar under the header**: blue while a newer push counts down to installing itself or installs, with its countdown or elapsed time and nothing to press; yellow with a button only when something waits on the owner, such as TEST PENDING or a build he put off
+- **The body**: Open Web Interface, Run Tests and Cancel, and Follow, which chooses whether Update pulls the newest push or main alone. A run's results go to Logs as Type test, read on the web's Logs page
+- **The status bar**: what is running now
 
-The code behind the System and Data pages is named for them: `Deploy/`, `Test/`, `Import/` (the Metadata pages' imports) and `Purge/`, each its own namespace under `maas`.
+The code behind the remaining work is named for it: `Deploy/` (what the updater and eve-deploy share), `Test/`, `Service/` and `Purge/` (the classes the function app's purge links), each its own namespace under `maas`. Many classes the old pages drew through remain until housekeeping finds nothing calls them.
 
 ## A turn
 
