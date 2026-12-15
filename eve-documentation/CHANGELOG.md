@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.808 · GitHub's test run on main writes its verdict and the audits to Logs
+
+The last thing that needed the desktop moves to GitHub. On a push to main, build and test signs in as eve's GitHub identity and runs `eve-deploy test-report`. The new TestReport writes to Logs as Type test, source github: the verdict from the run's trx, each failure whole, the package audit, and the four governance audits. On GitHub the Privacy audit reads for patterns alone, since the owner's private values are only in his untracked settings. A run with no results is written as a build that failed. CLAUDE.md's checks now read GitHub's passing run in place of the Test page's Run, so the desktop can be uninstalled. Not run here; the first run on main proves it.
+Substrate: Azure unchanged; Data Explorer unchanged; code up 92 lines.
+
 ### 2026-12-15 · Build 1.2026.1215.754 · eve-service in the tray, and keeping itself current
 
 eve-service now shows the eve icon in the notification area. Pressing it opens a small window with the installed build, what main offers, and each job's last result. Right-pressing it offers that window, Open Web Interface, Check for Updates and Exit. A new job, Update, runs last in each pass. When main moves past the commit the service was built from, Update builds main in a clone of its own beside the install. A script then waits for the service to end, swaps the folders, records the commit and build, and starts the task again, so the desktop is no longer needed to keep the service current. The desktop's first install writes the web interface's address and the installed commit and build for it. DeployPersonRows reads main's commit through the shared GitHubMain, the second copy made one. eve-service targets net8.0-windows with Windows Forms. Tests: ServiceTests gains 8 rows. Not built here; CI is the build, and the tray is checked on the owner's machine.

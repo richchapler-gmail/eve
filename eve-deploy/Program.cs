@@ -10,6 +10,9 @@ if (args is ["all", string runFolder])
 // person runs only the rows a person must run, signed in as whoever the Azure CLI is signed in as; eve-service runs it on the owner's device.
 if (args is ["person", string personFolder])
     return await DeployAll.RunAsync(personFolder == "none" ? null : personFolder, asPerson: true);
+// test-report writes GitHub's test run on main, and the governance audits, to Logs as Type test.
+if (args is ["test-report", string resultsFolder])
+    return await TestReport.RunAsync(resultsFolder);
 if (args is ["names"])
     return await DeployAll.CheckNamesAsync();
 if (args is ["health"])
