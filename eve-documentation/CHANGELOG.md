@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1413 · Housekeeping 24: BACKLOG culled and the report card
+
+The last of today's housekeeping rounds, 20 to 24. BACKLOG loses 27 items that the day finished or overtook, among them the cutover from maas, getting off the desktop, the tray, the service, GitHub's tests and every item about a desktop page or control that is gone. It ends at 432 items and 33,029 words, down 7%. The report card grades the day's rounds. Across Housekeeping 20 to 24, code went from 80,888 lines to 76,755 and tests from 29,515 lines and 3,112 cases to 28,470 and 2,991. Every round was green on GitHub.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged this round.
+
 ### 2026-12-15 · Build 1.2026.1215.1400 · Housekeeping 23: tests, warnings and the test run's report
 
 Follows Housekeeping 22. Ten tests that said nothing about why they exist get a comment each. The build's Bicep warning on the schema script goes, since scriptContent is now a secure parameter, which also keeps the whole schema out of the deployment's history. Both workflows move to upload-artifact v6, which runs on Node 24, ending GitHub's Node 20 warning. A main run a newer push cancelled wrote "no results, so the build or the run failed" to Logs as an error, at 19:46 today; the report and its sign-in now run only when the run passed or failed. 298 dated branches are on GitHub: 288 are past the newest ten, and 117 of those are not in main's history. This session can neither tag nor delete them, so the report gives the owner the lines. Tests: 2,991, unchanged in number.

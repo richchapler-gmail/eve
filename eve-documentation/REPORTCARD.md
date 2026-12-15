@@ -2,6 +2,29 @@
 
 Eve grading herself, every housekeeping round, newest first. Each card answers the same questions in the same order, so cards compare: how I audited myself, how I cleaned myself, how efficient I am (the substrate count), what is wrong with me (vulnerabilities and problems), and how the rounds that built me did (grades, each with its evidence). A grade is earned by evidence named beside it, never by effort. A card is never edited once written; the next card says what changed.
 
+## 2026-12-15 · Build 1.2026.1215.1413 · Housekeeping 20 to 24
+
+**How I audited myself.** The owner asked me to review everything that changed: the tests, the documents, the comments, the code and the testing itself. I walked every file in the product from its live roots, the function app's functions, the desktop's window and the service, to find what nothing reaches. I read DECISIONS, the READMEs and BACKLOG against what is true now. I read GitHub's build log for warnings and Logs for what the test run reported. I counted the cases from GitHub's run rather than estimating them, after my estimate was off by a sixth.
+
+**How I cleaned myself.** 55 files of desktop code went, 34 that nothing reached and 21 that only tests reached, with the 121 cases that tested nothing else and LiveCharts2. Eleven DECISIONS sections about pages that are gone went too. Five READMEs were rewritten to what their folders hold. The owner's first name left the tests. Ten tests got the comment saying why they exist. Two build warnings went. 27 BACKLOG items that the day finished or overtook left.
+
+**How efficient I am.** Code is 76,755 lines, 5.1% thinner than at Housekeeping 20, and tests are 28,470 lines, 3.5% thinner, with 2,991 cases passing in 18 seconds. Deploy eve fell from about 20 minutes to 6, and the gateway no longer goes dark for ten of them on every merge. The desktop is a header, an update bar and What's New, and the tray menu is the service's whole interface.
+
+**What is wrong with me.**
+- Deploy All from a bare subscription has no proven path since the desktop's Deploy page went.
+- Ten files of deploy and load tooling are dead and wait for the owner's word.
+- 288 old branches wait on lines only the owner can run, since this session cannot tag or delete.
+- DECISIONS still names classes that are gone in sections whose rule still holds; they read as history, not as instructions.
+- The dog question still recalls the wrong turns.
+
+**Grades since the last card.**
+- **#283 to #290, eve-service**: C+. It ended where the owner wanted, but it took eight rounds: the service did not restart, two copies ran, a terminal flashed, and I chose notifications when he had asked for the interface.
+- **#291 to #294, the desktop's look**: B. Each pass was quick, but the owner had to repeat what he had already asked, and I moved the update buttons where the bar could not reach them.
+- **#295, the gateway**: A. It was found from the logs and fixed at the cause, and the next deploy proved it, 21 seconds in place of ten minutes.
+- **#296 to #299, Housekeeping 20 to 23**: A−. 4,600 lines went with every case still green, though my first case counts were estimates and were corrected.
+
+**What changes because of them.** When the owner names a behaviour, I build that behaviour, not one I think is better. I count from GitHub's run, never by pattern. A dead file is found by walking from the live roots, not by searching names.
+
 ## 2026-12-11 · Build 1.2026.1211.1053 · Housekeeping 19
 
 **How I audited myself.** The owner left me to keep going while he helped his son move. I read the day's rounds, #122 to #149, against the checklist and against the owner's own corrections. Logs answered what I could not see: they showed three deploys that skipped the web page, and a deploy that failed on a duplicate display name.
