@@ -45,6 +45,9 @@
   <ItemGroup>
     <Compile Include="..\eve-service\ServiceJob.cs" Link="Service\ServiceJob.cs" />
     <Compile Include="..\eve-service\DeployPersonRows.cs" Link="Service\DeployPersonRows.cs" />
+    <Compile Include="..\eve-service\GitHubMain.cs" Link="Service\GitHubMain.cs" />
+    <Compile Include="..\eve-service\ServiceState.cs" Link="Service\ServiceState.cs" />
+    <Compile Include="..\eve-service\UpdateSelf.cs" Link="Service\UpdateSelf.cs" />
     <Compile Include="..\eve-interface\Service\EveServiceInstall.cs" Link="Service\EveServiceInstall.cs" />
   </ItemGroup>
 

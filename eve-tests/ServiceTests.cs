@@ -87,4 +87,31 @@ public sealed class ServiceTests
         Assert.Equal("LeastPrivilege", (string?)task.Descendants(ns + "RunLevel").Single());
         Assert.Equal(executable, (string?)task.Descendants(ns + "Command").Single());
     }
+
+    // The service rebuilds itself only when main has moved past the commit it was built from, an unknown install included.
+    [Theory]
+    [InlineData("abc123", "abc123", false, "main has not moved")]
+    [InlineData("ABC123", "abc123", false, "the same commit in another case")]
+    [InlineData("abc123", "def456", true, "main moved on")]
+    [InlineData("", "def456", true, "nothing recorded, as a desktop install before 1.2026.1215 left it")]
+    public void The_service_updates_only_when_main_moves(string installed, string main, bool behind, string equivalenceClass)
+        => Assert.True(behind == UpdateSelf.IsBehind(installed, main), equivalenceClass);
+
+    // The swap waits for the old copy to end, puts the new folders in, records what is installed, and only then starts the task again.
+    [Fact]
+    public void The_swap_records_the_build_before_it_starts_the_service_again()
+    {
+        var lines = UpdateSelf.SwapScript(@"C:\repos\eve-installed", 42, "def456", "1.2026.1215.800").Split('\n').Select(line => line.Trim()).ToList();
+        int waits = lines.FindIndex(line => line.Contains("PID eq 42")), moves = lines.FindIndex(line => line.StartsWith("move \"C:\\repos\\eve-installed\\staging\\service\""));
+        int records = lines.FindIndex(line => line.EndsWith("echo def456")), starts = lines.FindIndex(line => line.StartsWith("schtasks /Run"));
+        Assert.True(waits >= 0 && waits < moves && moves < records && records < starts);
+    }
+
+    // The build main offers is read from its manifest's Identity, not from any other Version in it.
+    [Theory]
+    [InlineData("<Identity Name=\"x\" Version=\"1.2026.1215.800\" />", "1.2026.1215.800")] // on one line
+    [InlineData("<Identity\n  Name=\"x\"\n  Version=\"1.2026.1215.800\" />", "1.2026.1215.800")] // across lines, as the manifest writes it
+    [InlineData("<Dependency Version=\"10.0.1\" />", null)] // no Identity
+    public void The_offered_build_is_the_manifests_identity(string manifest, string? build)
+        => Assert.Equal(build, GitHubMain.BuildOf(manifest));
 }
