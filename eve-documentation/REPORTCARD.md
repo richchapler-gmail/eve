@@ -21,7 +21,7 @@ Eve grading herself, every housekeeping round, newest first. Each card answers t
 - **#283 to #290, eve-service**: C+. It ended where the owner wanted, but it took eight rounds: the service did not restart, two copies ran, a terminal flashed, and I chose notifications when he had asked for the interface.
 - **#291 to #294, the desktop's look**: B. Each pass was quick, but the owner had to repeat what he had already asked, and I moved the update buttons where the bar could not reach them.
 - **#295, the gateway**: A. It was found from the logs and fixed at the cause, and the next deploy proved it, 21 seconds in place of ten minutes.
-- **#296 to #299, Housekeeping 20 to 23**: A−. 4,600 lines went with every case still green, though my first case counts were estimates and were corrected.
+- **#296 to #299, Housekeeping 20 to 23**: A−. About 5,200 lines of code and tests went with every case still green, though my first case counts were estimates and were corrected.
 
 **What changes because of them.** When the owner names a behaviour, I build that behaviour, not one I think is better. I count from GitHub's run, never by pattern. A dead file is found by walking from the live roots, not by searching names.
 
