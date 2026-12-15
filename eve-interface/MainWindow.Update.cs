@@ -172,7 +172,6 @@ public sealed partial class MainWindow
                     await RunUpdateAsync();
                     return;
                 case PendingKind.Test:
-                    ShowLogsOf(maas.Data.LogTypes.Test);
                     await RunTestsAsync();
                     break;
             }
@@ -258,7 +257,6 @@ public sealed partial class MainWindow
     // Update opens Logs on its own lines and updates; a copy already current then tests what changed, so Update is the one press.
     private async Task RunUpdateAsync()
     {
-        ShowLogsOf(maas.Data.LogTypes.Update);
         try
         {
             if (await UpdateFromRepositoryAsync(sayWhenCurrent: true))

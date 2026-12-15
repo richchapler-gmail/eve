@@ -36,7 +36,6 @@ public sealed partial class MainWindow
     // Signed out, the name is a Sign In button rather than a label, since nothing reaches the Event Hub until someone signs in.
     private void ShowSignInState()
     {
-        ShowWhatTheSignedInPersonMaySee();
         bool signedIn = _authService.Credential is not null;
         ActingUserButton.Flyout = signedIn ? ActingUserMenu : null;
         if (signedIn)

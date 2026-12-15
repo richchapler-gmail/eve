@@ -145,12 +145,6 @@ public sealed partial class MainWindow
             _log.Error($"Failed to read Foundry model deployments from appsettings.json. {ex}");
         }
 
-        // The dropdowns are filled unconditionally from a declared list, so they need no guard for discovery or credentials.
-        _ = LoadModelRowsAsync();
-
-        foreach (string call in ModelCalls.All)
-            BoxFor(call).IsEnabled = true;
-
         // THE SEAT, AFTER THE CONFIG IT NEEDS. It is not the answering seat and the dropdowns above
         // do not choose it; it is the desktop's memory helpers', on fnGenerate.
         ConnectMemoryHelperProvider();
@@ -621,8 +615,6 @@ public sealed partial class MainWindow
         _graphStore = new KustoStore(queryUri, databaseName, _authService.Credential, _log);
         NoteStoreReady("Data Explorer store", $"dataExplorer={queryUri} database={databaseName} graph={EveTables.NodeFirstAndLastSeen}, {EveTables.Edges}");
         RebuildDataExplorerSinks();
-        // The header shows what the acting person's chats answer to as soon as it can be read.
-        _ = ReadAssistantNameAsync();
     }
 
     // The stores hanging off the Kusto connection are rebuilt together whenever it changes.
