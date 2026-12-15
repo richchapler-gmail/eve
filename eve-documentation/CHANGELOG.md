@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-14 · Build 1.2026.1214.1801 · The web page runs again
+
+1.2026.1214.1720, which put the single hand back in the web side bar, closed the image's string with a line break inside it. The page's whole script failed to parse, so Sign In and everything else on the page did nothing. The line break is gone, and the script passes a parse check. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; tests unchanged.
+
 ### 2026-12-14 · Build 1.2026.1214.1732 · The bar offers a press only when the owner is needed, and says how long an update has run
 
 The owner asked whether he should still press Update, since builds arrive on their own: "it should be greyed out so i don't get in your way... the only time an Update button should show is when you are blocked and need me to actually press it... otherwise, tell me what you are doing on the back end with a timer". While a newer build or a deploy counts down to running on its own, the bar is now blue with no button and says when it starts. While the update runs it reads UPDATING, the build and elapsed time. The yellow bar with a button is left for what waits on him: tests not yet passed on this build, a deploy whose rows failed, or a build he put off by closing the bar. Tests unchanged.
