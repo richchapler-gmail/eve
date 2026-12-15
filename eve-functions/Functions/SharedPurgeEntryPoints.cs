@@ -78,7 +78,7 @@ public sealed class SharedPurgeEntryPoints
     {
         string? kind = TextOf(body, "kind");
         var group = maas.Purge.PurgeRecordedData.GroupNamed(kind)
-            ?? throw new System.ArgumentException($"kind names what to empty: {string.Join(", ", maas.Purge.PurgeRecordedData.Groups.Select(each => each.Name.ToLowerInvariant()))}. \"{kind}\" is none of them, so nothing was purged.");
+            ?? throw new System.ArgumentException($"kind names what to empty: {string.Join(", ", maas.Purge.PurgeRecordedData.Groups.Select(each => each.Label.ToLowerInvariant()))}. \"{kind}\" is none of them, so nothing was purged.");
         return group == maas.Purge.PurgeRecordedData.Transcripts ? PurgeTranscriptsAsync(body, cancellationToken)
             : group == maas.Purge.PurgeRecordedData.Graph ? PurgeGraphAsync(body, cancellationToken)
             : group == maas.Purge.PurgeRecordedData.Logs ? PurgeLogsAsync(body, cancellationToken)

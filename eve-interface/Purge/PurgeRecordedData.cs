@@ -17,7 +17,7 @@ public static class PurgeRecordedData
 
     // The kinds purge_data takes, each its group by name, lowercase as a tool argument is.
     public static PurgeGroup? GroupNamed(string? kind)
-        => Groups.FirstOrDefault(group => string.Equals(group.Name, kind?.Trim(), StringComparison.OrdinalIgnoreCase));
+        => Groups.FirstOrDefault(group => string.Equals(group.Label, kind?.Trim(), StringComparison.OrdinalIgnoreCase));
 
     // Transcripts: what each turn said and ran on. The Event Hub's landing table goes first, so a record still in its ten-second batch
     // has nowhere to be routed from once the rest are empty.
