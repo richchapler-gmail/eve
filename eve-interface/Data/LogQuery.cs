@@ -154,7 +154,7 @@ public static class LogQuery
     }
 }
 
-// The span of time the Logs tab reads and Copy carries; Last hour by default, because a whole-table copy ran to 29,271 lines.
+// The span of time a Logs read covers; Last hour by default, because a whole-table copy ran to 29,271 lines.
 public enum LogTimeRange
 {
     LastHour,

@@ -404,7 +404,7 @@ public sealed class AzureAuthService
 
         string? CallHandlerId,
 
-        // Values the user typed into a Deploy page field. Kept apart from the values a deployment
+        // Values set by hand in appsettings.local.json. Kept apart from the values a deployment
         // captured so an edit can outrank them, and so a deployment can clear the edit it replaces.
         Dictionary<string, string>? Overrides);
 }

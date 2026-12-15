@@ -12,7 +12,7 @@ using maas.Providers;
 
 namespace maas.DeployFromGitHub;
 
-// Deploy All without the desktop: the manifest's rows in its order, built by DeployStepCatalog and ordered by DeployScheduler as the Deploy page does,
+// Deploy All: the manifest's rows in their order, built by DeployStepCatalog and ordered by DeployScheduler,
 // against the instance GitHub deploys, signed in as the workflow's identity. Rows only a person can run are left to a run as the person, eve-service's,
 // which runs those rows alone signed in through the Azure CLI, and each run counts the other's rows done.
 // eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
@@ -90,7 +90,7 @@ public static class DeployAll
                     return false;
                 }
 
-                // Asked again once it ran, as the Deploy page confirms a row, so a write Azure has not taken reads as one.
+                // Asked again once it ran, so a write Azure has not taken reads as one.
                 var presence = await DeployProbe.GuardAsync(() => step.CheckAsync(context, CancellationToken.None));
                 string state = result.WasSkipped ? (result.AlreadyMatched ? "Matched" : "Skipped") : "Deployed";
                 Record(step, state, $"{result.Summary}; probe {presence.State}: {presence.Detail}", clock.Elapsed, failed: false);

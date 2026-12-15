@@ -77,7 +77,7 @@ public static class LogTypes
     // Never written; kept declared because LogVocabulary maps stored rows carrying it to Windows on read.
     public const string App = WindowsSuperseded;
 
-    // Every value selectable in the Logs tab, in the turn's order, kept outside MainWindow so agreement with the stored values can be checked.
+    // Every Type Logs can be filtered by, in the turn's order, kept outside MainWindow so agreement with the stored values can be checked.
     // Superseded spellings are not offered, because selecting the current one matches both through LogVocabulary; all leads as the absence of a filter.
     public const string FilterAll = "all";
 

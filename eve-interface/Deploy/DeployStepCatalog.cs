@@ -31,7 +31,7 @@ public sealed record DeployStepServices(
 // One manifest row and the steps that do its work: one for a declared row, one per table, function or model for a generated one.
 public sealed record DeployCatalogEntry(DeployManifestStep Declared, IReadOnlyList<IDeployStep> Steps);
 
-// Which class does each row's work, declared once so the desktop's Deploy page and eve-deploy's headless run build the same steps.
+// Which class does each row's work, declared once so every eve-deploy run, on GitHub or the owner's device, builds the same steps.
 // eve-documentation/DECISIONS.md#decision-the-deploy-manifest-declares-every-row
 public static class DeployStepCatalog
 {

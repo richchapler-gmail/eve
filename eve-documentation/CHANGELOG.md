@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1635 · Housekeeping 28: comments that named pages which are gone
+
+Follows Housekeeping 20 to 27. Comments in 20 files still gave the desktop's Deploy page, Test page, Logs tab or side bar as the reason the code is as it is, though those pages are gone. Each now gives the reason that holds today: eve-deploy's runs on GitHub and the owner's device, the test report, Logs, a Test box or appsettings.local.json. The dead deploy and import tooling, ten files, was ready to delete with its tests, but the session's safety check held it for the owner's own word, so it stays in BACKLOG. Tests: 2,761, unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged in size.
+
 ### 2026-12-15 · Build 1.2026.1215.1620 · Housekeeping 27: the diagram's names
 
 Follows Housekeeping 20 to 26, which deleted code the diagram still named. The diagram named 24 identifiers that no longer exist anywhere in the code. 18 of them were in one box, Evaluation on the shared page, which described the desktop's side bar, Test, Deploy and Configure pages. It now says the web's Evaluate group holds those pages, the desktop is a header, an update bar and What's New, and GitHub builds, tests and deploys. ContestedQuestions' box names set_contest in place of ContestBox. Every resource still under the old evememory prefix is renamed to eve's names, evefunc, evedec, eveapim, eveevhns, evedf, evef and the rest, 99 places in all. The rest of the diagram wants a full review, now in BACKLOG. Tests: 2,761, unchanged.

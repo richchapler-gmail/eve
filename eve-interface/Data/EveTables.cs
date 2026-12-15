@@ -88,7 +88,7 @@ public static class EveTables
     // What Learn suggested about each turn it scored, left unread while Learn is buried.
     public const string Learnings = "Learnings";
 
-    // Every saved version of every instruction packed into each prompt, written from Enrich's Test page's get_instructions box and seeded by the deploy.
+    // Every saved version of every instruction packed into each prompt, written through set_instruction and seeded by the deploy.
     // eve-documentation/DECISIONS.md#decision-instructions-are-packed-into-every-prompt
     public const string Instructions = "Instructions";
 
