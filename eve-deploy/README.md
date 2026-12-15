@@ -6,13 +6,11 @@ Deploy All without the desktop. GitHub runs it to deploy the instance named by a
 - `DeployAll.cs` - the manifest's rows in its order, built by `DeployStepCatalog` and ordered by `DeployScheduler`, the same classes eve-deploy's `person` runs on the owner's device, linked through `eve-linked-source.props`
 - `CheckNames.cs` - each globally unique name asked of public DNS before a run
 - `.github/workflows/deploy-eve.yml` - `names`, then `all`, on every merge to main and on demand
-- `.github/workflows/deploy-web-interface.yml` - the web interface's page, put to the desktop instance's gateway on every merge to main that changes it
 
 ## Commands
 
 - **all**: `eve-deploy all <folder or none>` runs every row a workflow may run, writes `eve-deploy-run.json` and `eve-deploy-run.md` to the folder, and sends its lines to the instance's own Logs through its records hub; `EVE_DEPLOY_PREFIX` names another instance and `EVE_DEPLOY_ONLY` narrows the run to some row ids, the others taken as done
 - **names**: `eve-deploy names` fails when a name the instance would take answers in DNS and is not the instance's own
-- **web-interface**: `eve-deploy web-interface <folder>` writes the page's policy and its resource id for the workflow to put
 - **copy-data**: `eve-deploy copy-data <prefix to copy from> [time, UTC]` copies every Data Explorer table of that instance into this one, with its update policies off, checks each table against what the source gave it, and writes the result to the run's summary page and this instance's Logs; with a time it copies only the rows the source took in after it
 
 ## What stays with the desktop

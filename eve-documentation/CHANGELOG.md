@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.850 · One publish of the web interface's page
+
+The deploy web interface workflow failed on every run today, because eve's GitHub identity may not write the gateway's policies. It also published a page that deploy eve's MCP Server step already publishes with the build and What's New, so it is deleted on the owner's word. eve-deploy's web-interface command and its GitLog, used only by that workflow, go with it, and so does the second copy of the git log that ReleaseNotes already reads. The README and the diagram's GitHub box no longer name it. BACKLOG gains the 404s tools return while deploy eve republishes them. Tests unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code down 111 lines.
+
 ### 2026-12-15 · Build 1.2026.1215.833 · eve-service starts itself again after an update
 
 Follows build 1.2026.1215.754, where eve-service learned to update itself from main. On the owner's machine it built main, swapped the folders in and recorded build 754, and then nothing was running, so no icon showed in the tray. The swap script asked Task Scheduler to run the task again, but the script is itself part of the running task, and the task ignores a new run while one is going. The script now starts eve-service.exe directly from the new folder. DECISIONS gains `platform-a-scheduled-task-ignores-a-run-asked-for-by-its-own-child`. Tests: the swap test now checks the direct start; case count unchanged.
