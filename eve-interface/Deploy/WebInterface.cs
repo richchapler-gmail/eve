@@ -160,7 +160,9 @@ public static class WebInterface
   /* Each release is a pill, as the Queue's parents are, so the builds space evenly; its date is smallest, and a dash marks a change only where there are several. */
   .release { cursor: copy; border: 1px solid var(--panel-line); border-radius: 10px; background: #e7ecf3; padding: 5px 10px; margin: 0 0 6px; }
   .release:hover { border-color: #23446e; }
-  .release .item-title { margin-top: 0; } .release .item-date { font-size: 8px; }
+  /* The build at the left and when at the right of one row, both on its bottom. */
+  .release .release-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
+  .release .item-title { margin-top: 0; } .release .item-date { font-size: 8px; padding-bottom: 2px; white-space: nowrap; }
   .release ul.item-bullets { list-style: none; padding-left: 0; } .release ul.item-bullets li:not(:only-child)::before { content: "- "; }
   .release .copied { font-size: 11px; font-weight: 400; color: #2e7d32; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: 11px; }
@@ -1192,7 +1194,7 @@ const releaseText = release => `Build ${release.build}, ${release.when}\n${relea
 
 function whatsNewHtml() {
   return WHATS_NEW.length === 0 ? "<div class=\"item-date\">Nothing listed for this build.</div>"
-    : WHATS_NEW.map((release, index) => `<div class="release" data-release="${index}" title="Press to copy"><div class="item-title">Build ${escapeText(release.build)} <span class="copied"></span></div><div class="item-date">${escapeText(release.when)}</div><ul class="item-bullets">${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul></div>`).join("");
+    : WHATS_NEW.map((release, index) => `<div class="release" data-release="${index}" title="Press to copy"><div class="release-head"><div class="item-title">Build ${escapeText(release.build)} <span class="copied"></span></div><div class="item-date">${escapeText(release.when)}</div></div><ul class="item-bullets">${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul></div>`).join("");
 }
 
 function showWhatsNew(element) {

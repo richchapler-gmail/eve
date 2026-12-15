@@ -23,7 +23,7 @@ public sealed partial class MainWindow
         WhatsNewPanel.Children.Clear();
         if (_whatsNew.Count == 0)
             WhatsNewPanel.Children.Add(new TextBlock { Text = "Nothing listed for this build.", Foreground = new SolidColorBrush(Colors.Black) });
-        // The web's .release card, measure for measure: #e7ecf3 on a #e3e8ef line, radius 10, the build at 13 bold, when at 8 in #5b6b80, each change
+        // The web's .release card, measure for measure: #e7ecf3 on a #e3e8ef line, radius 10, the build at 13 bold with when at 8 in #5b6b80 at its right, each change
         // at 11, set off by "- " only when there is more than one; pressed, the release is copied whole, as the web copies it.
         var quiet = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x5B, 0x6B, 0x80));
         var ink = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x1B, 0x27, 0x38));
@@ -31,8 +31,15 @@ public sealed partial class MainWindow
         {
             var changes = release.Changes.Count > 0 ? release.Changes.Select(line => line.TrimStart('•', ' ')).ToList() : ["Notes only, nothing to try"];
             var card = new StackPanel { Spacing = 1 };
-            card.Children.Add(new TextBlock { Text = $"Build {release.Build}", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = ink });
-            card.Children.Add(new TextBlock { Text = release.When, FontSize = 8, Foreground = quiet });
+            // The build at the left and when at the right of one row, both on its bottom.
+            var heading = new Grid();
+            heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            heading.Children.Add(new TextBlock { Text = $"Build {release.Build}", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = ink, VerticalAlignment = VerticalAlignment.Bottom });
+            var when = new TextBlock { Text = release.When, FontSize = 8, Foreground = quiet, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 2) };
+            Grid.SetColumn(when, 1);
+            heading.Children.Add(when);
+            card.Children.Add(heading);
             foreach (string line in changes)
                 card.Children.Add(new TextBlock { Text = changes.Count > 1 ? "- " + line : line, FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = ink });
             var frame = new Border
