@@ -114,4 +114,13 @@ public sealed class ServiceTests
     [InlineData("<Dependency Version=\"10.0.1\" />", null)] // no Identity
     public void The_offered_build_is_the_manifests_identity(string manifest, string? build)
         => Assert.Equal(build, GitHubMain.BuildOf(manifest));
+
+    // A Check for Updates answers in plain words whether eve is current, updating or could not look, and names a job that failed.
+    [Theory]
+    [InlineData("nothing newer", false, "eve is up to date, build 1.2026.1215.1006", "current")]
+    [InlineData("Build 1.2026.1215.1030, installing", false, "Updating to Build 1.2026.1215.1030; eve restarts by itself when it is ready", "a newer build being installed")]
+    [InlineData("GitHub could not be read", false, "Could not check for updates: GitHub could not be read", "GitHub unreachable")]
+    [InlineData("nothing newer", true, "eve is up to date, build 1.2026.1215.1006. Failed: Deploy", "current, with a job that failed")]
+    public void A_check_for_updates_answers_in_plain_words(string available, bool deployFailed, string answer, string equivalenceClass)
+        => Assert.True(answer == ServiceState.CheckAnswer("1.2026.1215.1006", available, deployFailed ? new[] { new JobResult("Deploy", false, "exited 1") } : Array.Empty<JobResult>()), equivalenceClass);
 }
