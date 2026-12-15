@@ -109,6 +109,10 @@ public sealed record DeployContext(
     // because it does not read the manifest. eve-documentation/DECISIONS.md#decision-the-model-catalog-declares-the-choices-and-their-prices
     public string BaselineModel { get; init; } = DeployManifest.Catalog().DefaultModel;
 
+    // The models the summary jobs run on, from the catalog's summaryFamilies, which Deploy All writes for the function app for the same reason.
+    public string RestateModel { get; init; } = DeployManifest.Catalog().RestateModel;
+    public string SummarizeModel { get; init; } = DeployManifest.Catalog().SummarizeModel;
+
     // The price each catalog model is at, from Configuration's Models group; null means none was read, and Model Rates uses the catalog's list prices.
     public IReadOnlyList<ModelRateSetting>? ModelRates { get; init; }
 

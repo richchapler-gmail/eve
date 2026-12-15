@@ -94,7 +94,9 @@ public static class DeployContextBuilder
 
             ModelRates = configure.ModelRatesFor(catalog.Models),
 
-            BaselineModel = catalog.DefaultModel
+            BaselineModel = catalog.DefaultModel,
+            RestateModel = catalog.RestateModel,
+            SummarizeModel = catalog.SummarizeModel
         };
     }
 

@@ -26,6 +26,8 @@ public static class FunctionAppSettingRemoval
         FunctionAppSettingNames.CallerRole,
         FunctionAppSettingNames.DataExplorerClusterId,
         FunctionAppSettingNames.BaselineModel,
+        FunctionAppSettingNames.RestateModel,
+        FunctionAppSettingNames.SummarizeModel,
         FunctionAppSettingNames.FoundryEmbeddingsUri
     ];
 

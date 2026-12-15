@@ -88,6 +88,28 @@ public sealed class AnsweringModelTests
     public void ADefaultFamilyTheCatalogDoesNotHoldIsRefused()
         => Assert.Throws<InvalidOperationException>(() => TwoSonnets("Mistral"));
 
+    // The manifest moves restating to Haiku and keeps chunking on Sonnet, each resolved to its family's newest, so Deploy All writes those two ids.
+    [Fact]
+    public void TheManifestRestatesOnHaikuAndSummarizesOnSonnet()
+    {
+        var catalog = DeployManifest.Catalog();
+        Assert.Equal((catalog.Newest("Haiku").Model, catalog.Newest("Sonnet").Model), (catalog.RestateModel, catalog.SummarizeModel));
+    }
+
+    // A summary job's family is read like a seat's: unnamed runs the default family, any case is the family, and one the catalog lacks stops the deploy.
+    [Theory]
+    [InlineData(null, "claude-sonnet-5-5")] // unnamed runs the default family's newest
+    [InlineData("haiku", "claude-haiku-5-5")] // a family in another case
+    [InlineData("Sonnet", "claude-sonnet-5-5")] // a family with two models resolves to its newest
+    [InlineData("Mistral", null)] // a family the catalog lacks is refused
+    public void ASummaryJobsFamilyResolvesLikeASeat(string? family, string? model)
+    {
+        if (model is null)
+            Assert.Throws<InvalidOperationException>(() => new ModelCatalog(TwoSonnets().Models, "Sonnet", restateFamily: family));
+        else
+            Assert.Equal(model, new ModelCatalog(TwoSonnets().Models, "Sonnet", restateFamily: family).RestateModel);
+    }
+
     // Whether a model call ran on the baseline is a fact the desktop and the TurnConfigurations row must agree
     // on, so both read the same two words from here.
     [Theory]

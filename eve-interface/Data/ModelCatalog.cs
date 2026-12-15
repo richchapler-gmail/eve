@@ -242,7 +242,7 @@ public static class ModelRateCards
 // A seat names a family and runs that family's newest model, resolved when the turn is sent or at Deploy All: eve-documentation/DECISIONS.md#decision-the-model-catalog-declares-the-choices-and-their-prices
 public sealed class ModelCatalog
 {
-    public ModelCatalog(IReadOnlyList<CatalogModel> models, string defaultFamily)
+    public ModelCatalog(IReadOnlyList<CatalogModel> models, string defaultFamily, string? restateFamily = null, string? summarizeFamily = null)
     {
         ArgumentNullException.ThrowIfNull(models);
 
@@ -250,7 +250,21 @@ public sealed class ModelCatalog
         DefaultFamily = Families.FirstOrDefault(family => string.Equals(family, defaultFamily?.Trim(), StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidOperationException(
                 $"The default family \"{defaultFamily}\" has no model in the catalog, so an unset seat would run on nothing and nothing would price it.");
+        RestateFamily = SummaryFamily(restateFamily, "restate");
+        SummarizeFamily = SummaryFamily(summarizeFamily, "summarize");
     }
+
+    // The family a summary job runs on, the default family when none is named; one the catalog lacks stops the deploy rather than run unpriced.
+    private string SummaryFamily(string? named, string job)
+        => string.IsNullOrWhiteSpace(named)
+            ? DefaultFamily
+            : Families.FirstOrDefault(family => string.Equals(family, named.Trim(), StringComparison.OrdinalIgnoreCase))
+              ?? throw new InvalidOperationException($"summaryFamilies names \"{named}\" for {job}, and the catalog has no such family.");
+
+    public string RestateFamily { get; }
+    public string SummarizeFamily { get; }
+    public string RestateModel => Newest(RestateFamily).Model;
+    public string SummarizeModel => Newest(SummarizeFamily).Model;
 
     public IReadOnlyList<CatalogModel> Models { get; }
 
@@ -320,7 +334,14 @@ public sealed class ModelCatalog
             .Select(element => ReadModel(element, source))
             .ToArray();
 
-        return new ModelCatalog(models, defaultFamily);
+        string? restate = null, summarize = null;
+        if (manifest.TryGetProperty("summaryFamilies", out JsonElement jobs) && jobs.ValueKind == JsonValueKind.Object)
+        {
+            restate = jobs.TryGetProperty("restate", out JsonElement r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+            summarize = jobs.TryGetProperty("summarize", out JsonElement s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
+        }
+
+        return new ModelCatalog(models, defaultFamily, restate, summarize);
     }
 
     private static CatalogModel ReadModel(JsonElement element, string source)

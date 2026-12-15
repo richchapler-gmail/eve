@@ -141,46 +141,25 @@ public static class Program
                 restate: SummarizeThrough(provider, TurnSummary.RestateInstruction));
         });
 
-        // A speaker's words boiled to facts, or the whole turn restated, through fnGenerate, so the call writes its own Costs row under the Caller "summarize".
+        // A speaker's words boiled to facts, or the whole turn restated, through fnGenerate on the model the settings name for that job, so the call
+        // writes its own Costs row under the Caller "summarize" or "restate".
         static Func<string, string, CancellationToken, Task<(string Summary, string Error)>> SummarizeThrough(IServiceProvider provider, string instruction)
             => async (turnId, text, token) =>
             {
                 try
                 {
                     var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
-                        Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: TurnSummary.Model, MaxTokens: TurnSummary.MaxTokens,
-                        Instruction: instruction, Caller: TurnSummary.Caller, Channel: CostChannels.Automated, TurnId: turnId), token).ConfigureAwait(false);
+                        Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: provider.GetRequiredService<FunctionSettings>().SummaryModelFor(instruction),
+                        MaxTokens: TurnSummary.MaxTokens, Instruction: instruction, Caller: TurnSummary.CallerFor(instruction), Channel: CostChannels.Automated, TurnId: turnId), token).ConfigureAwait(false);
                     if (!JsonKinds.IsTruthy(output["ok"]))
                         return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the summary's model call failed");
-                    string summary = JsonKinds.StringOrNull(output["response"]) ?? string.Empty;
-                    if (DateTimeOffset.UtcNow < TurnSummary.ShadowUntil)
-                        await CompareShadowAsync(provider, instruction, turnId, text, summary, token).ConfigureAwait(false);
-                    return (summary, string.Empty);
+                    return (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty);
                 }
                 catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
                 {
                     return (string.Empty, ExceptionText.Of(error));
                 }
             };
-
-        // The trial's second answer, from Haiku, logged beside Sonnet's; it never changes the summary kept, and its failure is only logged.
-        static async Task CompareShadowAsync(IServiceProvider provider, string instruction, string turnId, string text, string summary, CancellationToken token)
-        {
-            var log = provider.GetRequiredService<AppLog>();
-            try
-            {
-                var shadow = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
-                    Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: TurnSummary.ShadowModel, MaxTokens: TurnSummary.MaxTokens,
-                    Instruction: instruction, Caller: TurnSummary.ShadowCaller, Channel: CostChannels.Automated, TurnId: turnId), token).ConfigureAwait(false);
-                string answer = JsonKinds.IsTruthy(shadow["ok"]) ? JsonKinds.StringOrNull(shadow["response"]) ?? string.Empty : "failed: " + (JsonKinds.StringOrNull(shadow["failure"]?["message"]) ?? "no message");
-                string kind = instruction == TurnSummary.RestateInstruction ? "restate" : "summarize";
-                log.Info($"Summary trial: turn {turnId}, {kind}\nSonnet:\n{summary}\nHaiku:\n{answer}", LogTypes.Transcribe);
-            }
-            catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
-            {
-                log.Warn($"Summary trial: turn {turnId}, Haiku failed: {ExceptionText.Of(error)}", LogTypes.Transcribe);
-            }
-        }
 
         // run_turn reaches Enrich, fnGenerate and Transcribe through the same singletons their routes use, in this process.
         services.AddSingleton(provider => TurnEntryPoints.Create(
@@ -269,7 +248,8 @@ public static class Program
         services.AddSingleton(provider => new Journal(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ExcludedWords(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new Metadata(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
-        services.AddSingleton(provider => new ConfigureTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new ConfigureTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
+            models: ConfigureAnswer.SummaryModels(settings.SummarizeModel, settings.RestateModel)));
         services.AddSingleton(provider => new BenchmarkTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         Func<string, CancellationToken, Task<string>> TextQuery(NonRetryingKustoClient kusto) => async (csl, token) =>
         {

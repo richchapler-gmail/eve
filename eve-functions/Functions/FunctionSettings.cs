@@ -22,6 +22,8 @@ public sealed record FunctionSettings(
     public const string CallerRoleSetting = "MAAS_CALLER_ROLE";
     public const string DataExplorerClusterIdSetting = "MAAS_DATA_EXPLORER_CLUSTER_ID";
     public const string BaselineModelSetting = "MAAS_BASELINE_MODEL";
+    public const string SummarizeModelSetting = "MAAS_SUMMARIZE_MODEL";
+    public const string RestateModelSetting = "MAAS_RESTATE_MODEL";
     public const string FoundryEmbeddingsUriSetting = "MAAS_FOUNDRY_EMBEDDINGS_URI";
 
     // The host's own storage account, which the lexicon tools keep their files and queue in.
@@ -37,6 +39,15 @@ public sealed record FunctionSettings(
     public string? BaselineModel { get; init; }
 
     public string? CallHandlerSource { get; init; }
+
+    // The models chunking and restating run on, as Deploy All resolved deploy-manifest.json's summaryFamilies; TurnSummary's when unset.
+    public string? SummarizeModel { get; init; }
+    public string? RestateModel { get; init; }
+
+    public string SummaryModelFor(string? instruction)
+        => maas.Data.TurnSummary.IsRestate(instruction)
+            ? RestateModel ?? maas.Data.TurnSummary.RestateModel
+            : SummarizeModel ?? maas.Data.TurnSummary.SummarizeModel;
 
     // embed_text's model route on the Foundry account, which the app calls as its own identity.
     public string? FoundryEmbeddingsUri { get; init; }
@@ -63,6 +74,8 @@ public sealed record FunctionSettings(
             DataExplorerClusterId = Value(DataExplorerClusterIdSetting),
             BaselineModel = Value(BaselineModelSetting),
             CallHandlerSource = Value(CallHandlerSourceSetting),
+            SummarizeModel = Value(SummarizeModelSetting),
+            RestateModel = Value(RestateModelSetting),
             FoundryEmbeddingsUri = Value(FoundryEmbeddingsUriSetting)
         };
     }

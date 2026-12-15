@@ -198,6 +198,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-the-question-comes-last](#decision-the-question-comes-last)
 - [decision-a-noun-counts-as-much-as-the-lexicons-agree](#decision-a-noun-counts-as-much-as-the-lexicons-agree)
 - [decision-every-turn-is-restated-as-one-summary](#decision-every-turn-is-restated-as-one-summary)
+- [decision-restatements-run-on-haiku-and-chunks-on-sonnet](#decision-restatements-run-on-haiku-and-chunks-on-sonnet)
 - [decision-the-packed-prompt-packs-memories-in-list-order](#decision-the-packed-prompt-packs-memories-in-list-order)
 - [decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table](#decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table)
 - [decision-packing-caps-recalled-turns-in-merge-order](#decision-packing-caps-recalled-turns-in-merge-order)
@@ -3534,7 +3535,7 @@ on a prompt that says nothing but them.
 
 ## decision-every-turn-is-restated-as-one-summary
 
-embed_turn's summarize step makes one more chunk for every turn, beside each speaker's facts: restate_turn asks Sonnet, with both sides and the
+embed_turn's summarize step makes one more chunk for every turn, beside each speaker's facts: restate_turn asks the restate model (decision-restatements-run-on-haiku-and-chunks-on-sonnet), with both sides and the
 person's name, for the whole turn in one plain line of one shape, "Asked: … Answered: …", no formatting and nothing about how the answer was made.
 It is a Chunks row of kind `summary`, Author `TurnSummary`, at Position 0, so the person's facts keep Positions 1 on; the chunk pile reads it with
 the person's own chunks, so it competes on the recall list as a chunk does, and a summary and its own transcript are never both packed. The
@@ -3544,6 +3545,23 @@ between Response and its chunks.
 What breaks if undone: without one line in one shape, the same question asked ten times packs ten whole transcripts, each worded its own way
 and full of what was said around it, where ten summaries read alike and pack as a line each. Filing it at a Position the facts use, or under the
 person's Author, would merge it with a fact where Chunks keeps the latest of each place.
+
+## decision-restatements-run-on-haiku-and-chunks-on-sonnet
+
+The two summary jobs run on different models. Restate, the one-line "Asked: … Answered: …", runs on Haiku. Summarize, which breaks each side
+into fact, opinion, preference, plan and question lines, stays on Sonnet. The choice is `summaryFamilies` in deploy-manifest.json, a family per
+job, resolved to its newest model at Deploy All and written to the function app as `MAAS_RESTATE_MODEL` and `MAAS_SUMMARIZE_MODEL`, so moving a
+job is a one-word change in the repository. TurnSummary's two ids are the fallback only while a setting is unset, as on the run before the first
+Deploy All that writes them. Each job writes its own Costs Caller, `restate` or `summarize`, with the model it ran on, so the Costs page shows
+what each job spends. The web Configure page's Packing tab shows each job's model under the sliders.
+
+Why: a one-day trial in December 2026 asked both models every summary and logged the answers side by side. Over 200 rows, Haiku's 66
+restatements matched Sonnet's, often more tightly. On 16 of its 134 extractions, though, Haiku answered NONE where Sonnet found the person's
+preferences, opinions and questions, and it filed instructions as plans where Sonnet filed facts. Haiku costs a twentieth of Sonnet per token.
+
+What breaks if undone: chunking on Haiku drops about one in eight turns' preferences and opinions from recall, the memories the owner most
+expects kept. A model id put back into code instead of the manifest stops being configurable and drifts from what Model Rates prices. A
+summary cached for a benchmark turn is keyed by the job's model, so a changed family asks again rather than reusing the other model's answer.
 
 ## decision-the-packed-prompt-packs-memories-in-list-order
 
