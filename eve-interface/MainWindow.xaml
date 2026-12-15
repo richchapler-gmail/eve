@@ -124,11 +124,17 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TextBlock Text="What's New" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="WhatsNewPanel" Spacing="6" />
                 </ScrollViewer>
+                <StackPanel x:Name="WhatsNewPager" Grid.Row="2" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" Visibility="Collapsed">
+                    <TextBlock x:Name="WhatsNewPageText" FontSize="{StaticResource HintFontSize}" Foreground="DimGray" VerticalAlignment="Center" />
+                    <Button x:Name="WhatsNewNewerButton" Content="‹ Newer" Style="{StaticResource StandardButtonStyle}" Padding="8,2" Click="WhatsNewNewer_Click" />
+                    <Button x:Name="WhatsNewOlderButton" Content="Older ›" Style="{StaticResource StandardButtonStyle}" Padding="8,2" Click="WhatsNewOlder_Click" />
+                </StackPanel>
             </Grid>
         </Border>
         <Border Grid.Row="3" Grid.ColumnSpan="2" Padding="12">

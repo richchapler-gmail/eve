@@ -88,13 +88,14 @@ public static class WebInterface
           --panel: #fff; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --header: 44px; }
   html, body { height: 100%; }
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
-  header { height: var(--header); box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line); }
+  /* The build under eve and acting as under the name share one bottom line. */
+  header { height: var(--header); box-sizing: border-box; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 16px 5px; border-bottom: 1px solid var(--line); }
   header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 19px; line-height: 1; }
   header .name { display: flex; align-items: center; gap: 6px; }
   /* One tight line, as Azure's portal: the name at the left, the build under it; at the right who is signed in over whose memory the turn uses,
      the name pressed for Sign Out. */
   main { height: calc(100% - var(--header)); box-sizing: border-box; padding: 14px 16px; }
-  .corner { display: flex; align-items: center; gap: 14px; font-size: 11px; color: var(--ink-quiet); }
+  .corner { display: flex; align-items: flex-end; gap: 14px; font-size: 11px; color: var(--ink-quiet); }
   .corner .who { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
   .corner button.person { font-size: 12px; color: #fff; }
   .corner #acting { font-size: 10px; color: var(--ink-quiet); }
@@ -105,10 +106,10 @@ public static class WebInterface
   .shell { display: grid; grid-template-columns: max-content 1fr; gap: 16px; height: 100%; }
   /* As narrow as its words, so a page has the rest of the width. */
   nav { white-space: nowrap; padding: 0 12px; display: flex; flex-direction: column; min-height: 100%; box-sizing: border-box; }
-  header .left { display: flex; align-items: center; gap: 12px; }
+  header .left { display: flex; align-items: flex-end; gap: 12px; }
   header .brand { display: flex; flex-direction: column; line-height: 1.15; }
   header .brand .name { display: flex; align-items: baseline; gap: 10px; }
-  header .brand button.build { align-self: flex-start; padding: 0; font-size: 10px; color: var(--ink-quiet); }
+  header .brand button.build { align-self: flex-start; padding: 0; font-size: 10px; line-height: 1.2; color: var(--ink-quiet); }
   /* A navigation group is larger than the items it holds, so a child never reads bigger than its parent. */
   nav .group { font-size: 13px; font-weight: 600; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
   /* A page with no group, the Dashboard, sits at a group's level and in its type, so the side bar reads as one list of levels. */
@@ -162,7 +163,7 @@ public static class WebInterface
   .release:hover { border-color: #23446e; }
   /* The build at the left and when at the right of one row, both on its bottom. */
   .release .release-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
-  .release .item-title { margin-top: 0; } .release .item-date { font-size: 8px; padding-bottom: 2px; white-space: nowrap; }
+  .release .item-title { margin-top: 0; font-size: 12px; font-weight: 600; } .release .item-date { font-size: 8px; padding-bottom: 2px; white-space: nowrap; }
   .release ul.item-bullets { list-style: none; padding-left: 0; } .release ul.item-bullets li:not(:only-child)::before { content: "- "; }
   .release .copied { font-size: 11px; font-weight: 400; color: #2e7d32; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: 11px; }
@@ -1192,13 +1193,19 @@ const WHATS_NEW = __WHATSNEW__;
 // A release pressed is copied whole, its build, when and changes, so it can be pasted into a chat.
 const releaseText = release => `Build ${release.build}, ${release.when}\n${release.changes.map(change => "- " + change.replace(/^• /, "")).join("\n")}`;
 
-function whatsNewHtml() {
+function whatsNewHtml(from, to) {
   return WHATS_NEW.length === 0 ? "<div class=\"item-date\">Nothing listed for this build.</div>"
-    : WHATS_NEW.map((release, index) => `<div class="release" data-release="${index}" title="Press to copy"><div class="release-head"><div class="item-title">Build ${escapeText(release.build)} <span class="copied"></span></div><div class="item-date">${escapeText(release.when)}</div></div><ul class="item-bullets">${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul></div>`).join("");
+    : WHATS_NEW.map((release, index) => [release, index]).slice(from, to).map(([release, index]) => `<div class="release" data-release="${index}" title="Press to copy"><div class="release-head"><div class="item-title">Build ${escapeText(release.build)} <span class="copied"></span></div><div class="item-date">${escapeText(release.when)}</div></div><ul class="item-bullets">${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul></div>`).join("");
 }
 
-function showWhatsNew(element) {
-  element.innerHTML = whatsNewHtml();
+// Five releases a page, as the desktop shows them, with Newer and Older under them.
+const WHATS_NEW_PAGE = 5;
+function showWhatsNew(element, page) {
+  const pages = Math.max(1, Math.ceil(WHATS_NEW.length / WHATS_NEW_PAGE));
+  page = Math.min(Math.max(page || 0, 0), pages - 1);
+  element.innerHTML = whatsNewHtml(page * WHATS_NEW_PAGE, (page + 1) * WHATS_NEW_PAGE)
+    + (pages > 1 ? `<div class="table-footer"><span class="status">Page ${page + 1} of ${pages}</span><button class="quiet" data-page="${page - 1}"${page === 0 ? " disabled" : ""}>‹ Newer</button><button class="quiet" data-page="${page + 1}"${page === pages - 1 ? " disabled" : ""}>Older ›</button></div>` : "");
+  element.querySelectorAll("[data-page]").forEach(button => button.onclick = () => showWhatsNew(element, Number(button.dataset.page)));
   element.querySelectorAll(".release").forEach(block => block.onclick = async () => {
     const mark = block.querySelector(".copied");
     try { await navigator.clipboard.writeText(releaseText(WHATS_NEW[Number(block.dataset.release)])); mark.textContent = "Copied"; }
