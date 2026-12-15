@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-15 · Build 1.2026.1215.1717 · The web's mark is the owner's new drawing
+
+The owner gave a new drawing of eve's mark, a robotic hand writing with a pencil, in white. It replaces the old mark at the foot of the web interface's side bar, cropped to its drawing and kept in the page at 300 pixels wide. BACKLOG gains the graph item: keep only nouns that earn a node, and purge the rest, with today's counts. Tests: 2,720, unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged in lines.
+
 ### 2026-12-15 · Build 1.2026.1215.1704 · Runs grouped under their evaluation, as the desktop drew them
 
 The owner asked that runs be grouped by evaluation, keeping the desktop's look for runs and evaluations. The web's Evaluations page had them as two flat tables on two tabs. Now it draws each evaluation as the Benchmarks page draws a benchmark: a blue box per evaluation, ten to a page, with Edit and Run in its heading. The box holds a card per run, its status badge off the card's corner: green for succeeded, red for failed, blue while it plays. Pressed, a card opens to read_run's account of the run, the scores, questions, answers and verdicts. read_run with no run named now lists the newest 50 runs, up from 5, so every recent run finds its box. A Run refreshes the page three seconds after it starts. Tests: 2,720, unchanged.
