@@ -54,12 +54,6 @@ public sealed partial class MainWindow
     // most recent deployment are actually used instead of the ones resolved at startup.
     private void ReconnectRuntime()
     {
-        // Rebuilding bindings must wait until the run releases the tree it is executing.
-        if (_isDeployRunning)
-        {
-            _runtimeReconnectPending = true;
-            return;
-        }
         _runtimeReconnectPending = false;
         _liveReadReconnectPending = false;
 
@@ -71,7 +65,6 @@ public sealed partial class MainWindow
         _authService.ReloadConfig();
         SeedDeployHeaderFromLastResult();
 
-        InitializeDeploySteps();
         InitializeFoundryDeployments();
         InitializeSendEvent();
         InitializeLogStore();
@@ -81,8 +74,6 @@ public sealed partial class MainWindow
         InitializeProcessClient();
         InitializeTranscribeClient();
         StartPrepareConversation();
-        RefreshDeploy();
-        SeedRowsFromKnownValues();
 
         string after = DescribeRuntimeBinding();
         // Says whether the process moved to the deployment just completed or is still bound to an old one.
@@ -122,8 +113,7 @@ public sealed partial class MainWindow
             $"This process is running against {binding}, which is not the permanent Foundry account {expected}. " +
             "Memory will use the older one until that is resolved.";
 
-        _log.Error(warning);
-        ShowDeployBanner(warning, "Clear any Deploy page override for the Foundry account, or restart the app to pick up the current deployment.");
+        _log.Error(warning + " Restart the app to pick up the current deployment.");
     }
 
     // Resolves Foundry's runtime config only; the Deploy page reads the host and project set here.
@@ -280,8 +270,6 @@ public sealed partial class MainWindow
             _log.Info($"New conversation started: {_conversationId}");
             StartPrepareConversation();
         }
-
-        RefreshDeploy();
     }
 
     // The five per-call SelectionChanged handlers live in MainWindow.ModelSelector.cs, where they

@@ -101,8 +101,6 @@ public sealed partial class MainWindow : Window
             // Run unpackaged, there is no package version to show, and the header shows none.
         }
 
-        LoadDeployRowResults();
-
         // The five per-call model dropdowns are bound in LoadModelRowsAsync, where each is filled
         // and pointed at its own collection, so one call's list cannot be shown under another's header.
         LogListView.ItemsSource = _logs;
@@ -117,12 +115,6 @@ public sealed partial class MainWindow : Window
         _transcriptsControlsReady = true;
 
         SeedDeployHeaderFromLastResult();
-        InitializeDeploySteps();
-        DeployStepItems.ItemsSource = _deployRows;
-
-        // The heading binds its cell widths to the same object every row binds to, so it cannot sit over the wrong column.
-        DeployStepHeader.DataContext = _deployColumns;
-        LoadDeployAuthFields();
 
         ShowTab(AppTab.Logs);
         UpdateSessionDisplay();

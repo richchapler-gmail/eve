@@ -483,7 +483,7 @@ public sealed class CostLedgerTests
     [Theory]
     [InlineData(AppTab.LongMemEval, "Evaluations")] // the benchmarks under Test, beside the evaluations made from them
     [InlineData(AppTab.History, "Evaluations")] // every run, the latest on top
-    [InlineData(AppTab.ConfigureModels, null)] // Configure's pages, Deploy among them, opened from the header's cog and in no side bar group
+    [InlineData(AppTab.ConfigureModels, null)] // Configure's pages, opened from the header's cog and in no side bar group
     [InlineData(AppTab.Words, "Prepare")] // what parse_nouns reads, under Metadata, which Prepare holds
     [InlineData(AppTab.Transcripts, "Prepare")] // what a turn left behind, beside Metadata and Cache
     [InlineData(AppTab.Logs, "Manage")] // what has happened, under Manage
@@ -493,7 +493,6 @@ public sealed class CostLedgerTests
 
     // A page a level beneath its entry, each kind together: Configure's tabs under the header's cog, Metadata and Operational under Prepare.
     [Theory]
-    [InlineData(AppTab.Deploy, "Configure")] // a Configure tab, since Update deploys by itself
     [InlineData(AppTab.Instructions, "Configure")] // a tab on the Configure page, beside the models, channels and settings
     [InlineData(AppTab.Words, "Metadata")] // what parse_nouns reads, beside the locations
     [InlineData(AppTab.Transcripts, "Operational")] // what a turn leaves behind, beside the graph built from it

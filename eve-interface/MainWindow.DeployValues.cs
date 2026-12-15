@@ -119,8 +119,6 @@ public sealed partial class MainWindow
                 {
                     if (reconnectWhenDone)
                         ReconnectRuntime();
-                    else if (_selectedTab == AppTab.Deploy)
-                        RefreshDeploy();
                 });
             });
 
@@ -219,7 +217,6 @@ public sealed partial class MainWindow
             try
             {
                 await _authService.AuthenticateAsync(status => _log.Info(status), allowInteractive: true);
-                LoadDeployAuthFields();
                 InitializeLogStore();
                 InitializeTranscriptStore();
                 InitializeKustoStore();
@@ -227,7 +224,6 @@ public sealed partial class MainWindow
                 InitializeProcessClient();
                 InitializeTranscribeClient();
                 StartPrepareConversation();
-                RefreshDeploy();
                 ClearLiveDeploymentRead();
                 StartLiveDeploymentRead(reconnectWhenDone: true);
                 _log.Info("Reconnected with the application registration's API recorded");
@@ -330,243 +326,6 @@ public sealed partial class MainWindow
     // The object id of the signed-in person, whom the desktop calls everything as and the You role assignments grant to.
     private string? GetSignedInObjectId() => _authService.SignedInObjectId;
 
-    // ---- what each row already knows -----------------------------------------------------------
-
-    // Seeds every row from what the app is actually running on before anything asks Azure, so a row opens on a real value with its source rather than UNCONFIRMED.
-    private void SeedRowsFromKnownValues()
-    {
-        var deployed = LoadLatestDeployResult();
-        string headerTimestamp = DeployTimestamp;
-
-        var rows = AllDeploySteps().ToArray();
-        var undeclaredStepIds = DeployStepManifest
-            .FindUndeclaredSteps(rows.Select(row => row.Step.Id), BuildDeployContext())
-            .ToHashSet(StringComparer.Ordinal);
-
-        // What this deployment checks on the permanent resources, one setting per line, from the manifest so the tab and the deploy share one declaration.
-        static IEnumerable<string> CheckedSettingLines(string stepId, DeployContext context)
-            => ManifestSettingLines(stepId, context);
-
-        // Declared settings for any step the manifest names, so a resource that gains declarations
-        // shows them without this switch being edited.
-        static IEnumerable<string> ManifestSettingLines(string stepId, DeployContext context)
-        {
-            try
-            {
-                return DeployStepManifest.SettingsFor(stepId, context).Select(setting => setting.ToString()).ToArray();
-            }
-            catch (InvalidOperationException)
-            {
-                // A step with no manifest entry declares nothing to check.
-                return Enumerable.Empty<string>();
-            }
-        }
-
-        // The grants each step makes, from the same manifest. This is the only place they exist as
-        // data: the calls that make them cannot be read as a list.
-        static IEnumerable<string> GrantLines(string stepId, DeployContext context)
-        {
-            try
-            {
-                return DeployStepManifest.GrantsFor(stepId, context).Select(grant => grant.ToString()).ToArray();
-            }
-            catch (InvalidOperationException)
-            {
-                // A step with no manifest entry grants nothing worth declaring.
-                return Enumerable.Empty<string>();
-            }
-        }
-
-        foreach (DeployStepRow row in rows)
-        {
-            row.MarkKnown(WithExpectedName(ResolveKnownValue(row.Step.Id, deployed), row.Step), headerTimestamp);
-
-            // A step that ran this session reported exactly what it produced, including values nothing else can derive, so re-seeding must not overwrite it.
-            if (row.LastResult is null && !row.WasProducedByThisRun)
-                row.SetDetails(ResolveDetails(row.Step.Id, deployed));
-
-            row.SetCheckedSettings(CheckedSettingLines(row.Step.Id, BuildDeployContext()));
-            row.SetSecurityGrants(GrantLines(row.Step.Id, BuildDeployContext()));
-
-            if (undeclaredStepIds.Contains(row.Step.Id))
-                row.SetCheckedSettings([$"No resource declaration exists for step '{row.Step.Id}'."]);
-        }
-        ShowDeployRowResultsProblem();
-    }
-
-    // What a row can say that its one line cannot: ARM paths, connect endpoints, source names. A step with none gets no chevron rather than an expander onto a restatement.
-    private IEnumerable<DeployStepDetail> ResolveDetails(string stepId, IReadOnlyDictionary<string, string> deployed)
-    {
-        DeployStepDetail? Pair(string label, string key)
-        {
-            string? value = GetDeployedValue(deployed, key);
-            return string.IsNullOrWhiteSpace(value) ? null : new DeployStepDetail(label, value);
-        }
-
-
-        var details = new List<DeployStepDetail?>();
-        var localConfig = _authService.LocalConfig;
-
-        switch (stepId)
-        {
-            case "azure-application-registration":
-                // The credential fields are rendered by the box itself, so the chevron is earned by
-                // those as well as by this.
-                details.Add(new DeployStepDetail("Tenant", GetLocalSetting("AZURE_TENANT_ID")));
-                break;
-
-            // The permanent rows are deterministic, composed from the prefix and region, so the detail is as true before the first deploy as after it.
-            case "azure-permanent-resource-group":
-            {
-                var context = BuildDeployContext();
-
-                details.Add(new DeployStepDetail("Name", context.PermanentResourceGroupName));
-                details.Add(new DeployStepDetail("Region", context.Location));
-                details.Add(new DeployStepDetail("Holds", "resources whose ids must not change between deployments"));
-                details.Add(new DeployStepDetail("ID", $"/subscriptions/{context.SubscriptionId}/resourceGroups/{context.PermanentResourceGroupName}"));
-                break;
-            }
-
-            case "azure-resource-group":
-                details.Add(Pair("Subscription", "subscriptionId"));
-                details.Add(Pair("Region", "location"));
-                break;
-
-            case "microsoft-foundry":
-                details.Add(Pair("Resource ID", "foundryAccountId"));
-                details.Add(Pair("Tenant", "foundryTenantId"));
-                break;
-
-            case "microsoft-foundry-project":
-                details.Add(Pair("Resource ID", "foundryProjectId"));
-                break;
-
-            case "azure-call-handler":
-                details.Add(string.IsNullOrWhiteSpace(localConfig?.CallHandlerId)
-                    ? null
-                    : new DeployStepDetail("Resource ID", localConfig!.CallHandlerId!));
-                break;
-
-            // Deliberately nothing: publishing code records nothing.
-            case "azure-call-handler-code":
-                break;
-        }
-
-        return details.Where(detail => detail is not null).Select(detail => detail!);
-    }
-
-    // A row that no deployment named still names what its step creates or looks for, so the tab reads as the manifest; State stays UNCONFIRMED until a check says otherwise.
-    private DeployStepKnowledge WithExpectedName(DeployStepKnowledge knowledge, IDeployStep step)
-        => !string.IsNullOrWhiteSpace(knowledge.ResourceName) || knowledge.Kind == DeployStepKnowledgeKind.Held
-            ? knowledge
-            : knowledge with { ResourceName = step.ExpectedName(BuildDeployContext()) };
-
-    // What we hold for one step and where it came from. The deploy result is asked first because it describes the run that just happened;
-    // the local config is a labelled fallback because it may come from an earlier deployment.
-    private DeployStepKnowledge ResolveKnownValue(string stepId, IReadOnlyDictionary<string, string> deployed)
-    {
-        const string fromResult = DeployProvenance.DeployResult;
-
-        // Not a record of anything. A permanent name is composed from the prefix, so it is known
-        // without asking anyone — which is why these rows never need a remembered value.
-        const string fromPrefix = DeployProvenance.NamingConvention;
-
-        // The run that wrote the state file, read beside it rather than out of it.
-        string? resultTimestamp = _deployResultRunId;
-
-        // One lookup, not two: one key has one home, so a value is either recorded or not, and a step that ran and failed reports NoRecord instead of borrowing an answer.
-        // See eve-documentation/DECISIONS.md#decision-one-key-one-home-in-the-deploy-state-file.
-        DeployStepKnowledge? FromResult(string key)
-        {
-            string? value = GetDeployedValue(deployed, key);
-            return string.IsNullOrWhiteSpace(value)
-                ? null
-                : new DeployStepKnowledge(DeployStepKnowledgeKind.Held, value, fromResult, resultTimestamp);
-        }
-
-        DeployStepKnowledge NoRecord(string note, string? resourceName = null)
-            => new(DeployStepKnowledgeKind.NoRecord, null, string.Empty, null, note)
-            {
-                ResourceName = resourceName
-            };
-
-        switch (stepId)
-        {
-            case "azure-application-registration":
-            {
-                string clientId = GetLocalSetting(AzureAuthService.FunctionAppClientIdVariable);
-                string registrationName = BuildDeployContext().ApplicationRegistrationName;
-
-                // The credential is stored per Windows user and carries no deployment stamp, so it
-                // is reported without one rather than being given the header's by implication.
-                return string.IsNullOrWhiteSpace(clientId)
-                    ? NoRecord("No application registration is configured yet", registrationName)
-                    : new DeployStepKnowledge(DeployStepKnowledgeKind.Held, clientId, DeployProvenance.CredentialStore, null)
-                    {
-                        ResourceName = registrationName
-                    };
-            }
-
-            // The permanent resources: names are composed from the prefix in appsettings.json with no timestamp, so there is nothing to record.
-            // Timestamp is null because no deployment owns these and none can supersede them.
-            case "azure-permanent-resource-group":
-                return new DeployStepKnowledge(
-                    DeployStepKnowledgeKind.Held,
-                    BuildDeployContext().PermanentResourceGroupName,
-                    fromPrefix,
-                    null);
-
-            case "azure-key-vault":
-                return NoRecord("No Key Vault is recorded", BuildDeployContext().KeyVaultName);
-
-            case "azure-resource-group":
-                return FromResult("resourceGroupName") ?? NoRecord("No resource group is recorded");
-
-            case "microsoft-foundry":
-                return FromResult("foundryAccountName") ??
-                    NoRecord("No Foundry account is recorded", BuildDeployContext().FoundryAccountName);
-
-            case "microsoft-foundry-project":
-                return FromResult("foundryProjectName") ??
-                    NoRecord("No Foundry project is recorded", BuildDeployContext().FoundryProjectName);
-
-            // Composed, not remembered, because the call handler is permanent and its name follows from the prefix.
-            case "azure-call-handler":
-                return new DeployStepKnowledge(
-                    DeployStepKnowledgeKind.Held,
-                    BuildDeployContext().CallHandlerName,
-                    fromPrefix,
-                    null);
-
-            // An action rather than a resource: publishing code leaves nothing named behind, so there is no value to hold.
-            case "azure-call-handler-code":
-                return NoRecord("Publishes eve-functions into the call handler; nothing is recorded between runs");
-
-            // The build it holds is read from maas.appinstaller beside the clone, so the deploy record keeps nothing of it.
-            case DeployDesktopPackage.StepId:
-                return NoRecord("Builds maas.msix from this clone; the build it holds is read from maas.appinstaller");
-        }
-
-        // The model steps, one per configured deployment, keyed by name.
-        if (stepId.StartsWith(DeployMicrosoftFoundryModel.StepIdPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            string name = stepId[DeployMicrosoftFoundryModel.StepIdPrefix.Length..];
-
-            string? deployedModel = ReadFoundryModelSpecs()
-                .Select(spec => spec.Name)
-                .FirstOrDefault(spec => string.Equals(spec, name, StringComparison.OrdinalIgnoreCase));
-
-            bool listed = GetDeployedValue(deployed, "foundryModelDeployments") is { } models &&
-                models.Contains(deployedModel ?? name, StringComparison.OrdinalIgnoreCase);
-
-            return listed
-                ? new DeployStepKnowledge(DeployStepKnowledgeKind.Held, deployedModel ?? name, fromResult, resultTimestamp)
-                : NoRecord("Not listed among the models this deployment created");
-        }
-
-        return NoRecord("Nothing is recorded for this step");
-    }
-
     // The interactively signed-in person, because the manifest declares settings whose expected value is that person.
     private string? GetDeployAdministrator()
         => FirstNonEmpty(
@@ -627,12 +386,6 @@ public sealed partial class MainWindow
             GetDeployedValue(deployed, "foundryTenantId"),
             _authService.TenantId);
 
-        DeployTenantTextBox.Text = _deployTenantId;
-
-        // Deploy All is off until there is a tenant to deploy against. It is the button, not the
-        // message, that stops a deployment nobody asked for from announcing its own failure.
-        RefreshDeploySelectionControls();
-
         // The run identifier the app is running on, so a row can say a held value came from an
         // earlier deployment. Read as a field beside the sections rather than as a key inside one.
         _deployTimestamp = FirstNonEmpty(
@@ -648,7 +401,6 @@ public sealed partial class MainWindow
             ExtractSubscriptionId(GetDeployedValue(deployed, "foundryAccountId")),
             ExtractSubscriptionId(_authService.LocalConfig?.FoundryAccountId));
 
-        DeploySubscriptionTextBox.Text = _deploySubscriptionId;
     }
 
     private static string FirstNonEmpty(params string?[] values)
