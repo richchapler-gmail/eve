@@ -82,7 +82,7 @@ The page is built to trace a score to its cause: each question's history with th
 
 ## Deployment
 
-Deployment is driven from the **Deploy page**, under System in the side bar of `eve-interface`. There is no script: Azure resources are created or reconciled by the .NET steps in `eve-interface/Deploy/`, subject to the tenant prerequisites and adopted resources documented below. Most steps create their resources from Bicep files beside them, one file per resource, compiled to ARM at build by `eve-bicep.props`; the rows still made by direct calls are listed in BACKLOG. The same steps run in two places: the Deploy page runs them as the owner for the desktop's instance, maas, and `deploy-eve.yml` runs them through `eve-deploy all` as the GitHub identity for a second instance, eve, while the rows only a person may run stay on the desktop under GitHub Deploy Identity: `eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops`.
+Deployment runs in two places, and neither is the desktop. `deploy-eve.yml` runs `eve-deploy all` as GitHub's identity on every merge to main and nightly, and eve-service on the owner's device runs `eve-deploy person`, the rows only a person may run, as him through his Azure CLI, on main's next commit and nightly. Azure resources are created or reconciled by the .NET steps in `eve-interface/Deploy/`, subject to the tenant prerequisites and adopted resources documented below; most create their resources from Bicep files beside them, one file per resource, compiled to ARM at build by `eve-bicep.props`, and the rows still made by direct calls are listed in BACKLOG. Both write their rows to Logs, and the web interface's Manage, Deploy shows each step's latest outcome: `eve-documentation/DECISIONS.md#decision-github-and-eve-service-deploy-and-the-desktop-does-not`.
 
 Three things are worth knowing before opening it. `eve-interface/README.md` owns the detail.
 - **Every resource is permanent and lives in its instance's resource group, `everg`, named by the prefix `eve` and Microsoft's abbreviation for each type: `eveapim`, `evekv`, `evedec` and the rest, as `eve-documentation/DECISIONS.md#decision-azure-resources-are-named-prefix-and-microsofts-abbreviation` lists.** Names are fixed rather than derived from a run, so a name identifies a resource rather than an occasion. A step reuses what exists and reconciles its declared settings against Azure, and creates only what is absent
@@ -170,7 +170,7 @@ One `Exchange` row holds the prompt, packed prompt and response; older `User`/`A
 ## Where to start
 
 - Shared non-secret deployment defaults live in `appsettings.json`; resource names are fixed, composed from those prefixes and nothing else
-- To deploy, use the Deploy page under System in `eve-interface`; there is no separate script
+- To deploy, merge to main: GitHub's deploy-eve and eve-service deploy, and the web interface's Manage, Deploy shows how it went
 - For the desktop app, the live memory loop, and the Azure resources Eve deploys, read `eve-interface/README.md`
 - For the function app, read `eve-functions/README.md`
 - For memory behavior tests and the architectural guards, read `eve-tests/README.md`

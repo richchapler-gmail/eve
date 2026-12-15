@@ -309,20 +309,13 @@ public sealed partial class MainWindow
 
     // ---- the footer line -----------------------------------------------------------------------------------
 
-    // Progress goes to the footer, and to Deploy's banner.
+    // Progress goes to the footer.
     private void ShowPrepareProgress(string line)
     {
         if (_prepareFooterActivity is { } id)
             UpdateFooterActivity(id, line);
         else
             _prepareFooterActivity = BeginFooterActivity(line);
-
-        // Deploy works while the cluster starts, so it says so above the list rather than covering it, and never over a failure's banner.
-        if (DeployBannerBorder.Visibility == Visibility.Collapsed || _deployBannerShowsPrepare)
-        {
-            ShowDeployBanner(DataExplorerStoppedFailure.Sentence, line, DeployBannerTone.Waiting, () => _prepareFooterActivity is not null);
-            _deployBannerShowsPrepare = true;
-        }
     }
 
     private void EndPrepareProgress()
@@ -332,7 +325,6 @@ public sealed partial class MainWindow
 
         _prepareFooterActivity = null;
         CompleteFooterActivity(id);
-        ClearDeployBannerIfCauseIsGone();
     }
 
     // Second 0 of the conversation: the Prepare function readies what the turn needs, as the function app's identity, and this window only shows it.

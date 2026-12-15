@@ -1,7 +1,7 @@
 ﻿namespace maas;
 
 // The tab identity as one enum, so invalid states are unrepresentable and adding a tab is one member and one visual row.
-// Declaration order is not the strip order - Deploy and Configure are drawn first - and only the last three members are pinned, by CostLedgerTests.
+// Declaration order is not the strip order - Configure is drawn first - and only the last three members are pinned, by CostLedgerTests.
 public enum AppTab
 {
     Transcripts,
@@ -21,18 +21,17 @@ public enum AppTab
     PurgeData,
     Cache,
     Chunks,
-    Deploy,
     Logs,
     ConfigureModels
 }
 
 public static class AppTabDisplay
 {
-    // The groups are verbs, what the owner does, and their pages mostly nouns, what he does it with; a guideline, so Deploy and Configure keep
-    // their verbs. The evaluation chosen at its top and what is done with it: History, Run, Conversation and Evaluation.
+    // The groups are verbs, what the owner does, and their pages mostly nouns, what he does it with; a guideline, so Configure keeps
+    // its verb. The evaluation chosen at its top and what is done with it: History, Run, Conversation and Evaluation.
     public const string EvaluationsGroup = "Evaluations";
 
-    // The app itself, an administrator's alone: Log, where Update is watched; Configure, with Deploy among its tabs, is the header's cog, and Cost is on the web interface.
+    // The app itself, an administrator's alone: Log, where Update is watched; Configure is the header's cog, and Cost is on the web interface.
     public const string ManageGroup = "Manage";
 
     // After Manage: what a prompt is enriched with, Metadata, then what a turn left behind, Transcript, what Eve has stored, Cache, the benchmarks, their questions and the question sets dealt from them, and emptying it all, Purge.
@@ -46,7 +45,7 @@ public static class AppTabDisplay
     // The level beneath its group a tab sits in, or null for a tab directly under its group; a level is one side bar entry and its pages are tabs across the canvas.
     public static string? NavSubgroupOf(AppTab tab) => tab switch
     {
-        AppTab.Deploy or AppTab.ConfigureModels or AppTab.ConfigureChannels or AppTab.EnrichSettings or AppTab.Instructions => ConfigureSubgroup,
+        AppTab.ConfigureModels or AppTab.ConfigureChannels or AppTab.EnrichSettings or AppTab.Instructions => ConfigureSubgroup,
         AppTab.Words or AppTab.Exclusions or AppTab.Locations => MetadataSubgroup,
         AppTab.Transcripts or AppTab.Chunks or AppTab.Cache => OperationalSubgroup,
         _ => null

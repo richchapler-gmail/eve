@@ -1479,22 +1479,6 @@ public sealed class DeployNamingAndCascadeTests
 // What opening a tab does on the UI thread, through TabOpenWork because MainWindow cannot be constructed by a test.
 public class DeployToolbarTests
 {
-    // Deploy shows first and then does only local work, completing synchronously so no read or confirmation can start on open.
-    [Fact]
-    public async Task OpeningDeployOnlyShowsAndSeedsKnownValuesWithoutExternalWork()
-    {
-        var events = new List<string>();
-
-        Task open = TabOpenWork.OpenDeployAsync(
-            () => events.Add("shown"),
-            () => events.Add("known values filled"),
-            () => events.Add("known rows seeded"));
-
-        Assert.True(open.IsCompletedSuccessfully);
-        await open;
-        Assert.Equal(["shown", "known values filled", "known rows seeded"], events);
-    }
-
     // Tabs that read after opening must make the panel visible before the unfinished read can hold the continuation.
     [Theory]
     [InlineData("Configure")] // any tab: the name is only a label to ShowThenRunAsync

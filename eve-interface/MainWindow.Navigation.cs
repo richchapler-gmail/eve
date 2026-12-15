@@ -196,7 +196,6 @@ public sealed partial class MainWindow
             case AppTab.ConfigureChannels: ConfigureGroupTab_Click(ConfigureChannelsTabButton, e); break;
             case AppTab.EnrichSettings: EnrichSettingsTabButton_Click(EnrichSettingsTabButton, e); break;
             case AppTab.Instructions: InstructionsTabButton_Click(InstructionsTabButton, e); break;
-            case AppTab.Deploy: DeployTab_Click(DeployTabButton, e); break;
             default: ConfigureGroupTab_Click(ConfigureModelsTabButton, e); break;
         }
     }
@@ -223,7 +222,6 @@ public sealed partial class MainWindow
         (AppTab.QuestionSets, QuestionSetsPanel, QuestionSetsTabTextBlock, QuestionSetsTabHighlight),
         (AppTab.EnrichSettings, EnrichSettingsPanel, EnrichSettingsTabTextBlock, EnrichSettingsTabHighlight),
         (AppTab.Instructions, InstructionsPanel, InstructionsTabTextBlock, InstructionsTabHighlight),
-        (AppTab.Deploy, DeployPanel, DeployTabTextBlock, DeployTabHighlight),
         (AppTab.Logs, LogsPanel, LogsTabTextBlock, LogsTabHighlight),
         (AppTab.Cache, CachePanel, CacheTabTextBlock, CacheTabHighlight),
         (AppTab.Chunks, ChunksPanel, ChunksTabTextBlock, ChunksTabHighlight),

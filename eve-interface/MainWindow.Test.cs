@@ -27,22 +27,16 @@ public sealed partial class MainWindow
     private Windows.Foundation.TypedEventHandler<DispatcherQueueTimer, object>? _testProgressTick;
     private CancellationTokenSource? _testRunCancellation;
 
-    // Called once the window is up: a source the suite has not run on since it changed runs it, with Logs open to watch, and a build whose tests
-    // pass deploys itself when what Deploy All publishes changed: eve-documentation/DECISIONS.md#decision-a-build-deploys-itself-when-what-it-publishes-changed
-    private async Task TestThenDeployIfChangedAsync()
+    // Called once the window is up: a source the suite has not run on since it changed runs it, with Logs open to watch; deploying is GitHub's
+    // and eve-service's, so a pass deploys nothing here.
+    private async Task TestIfChangedAsync()
     {
         string? source = await Task.Run(RunTests.TestedSourceFingerprint);
-        bool passed;
         if (source is not null && source != LocalSetting.Read(TestedSourceSetting))
         {
             ShowLogsOf(LogTypes.Test);
-            passed = await RunTestsAsync();
+            await RunTestsAsync();
         }
-        else
-            passed = LocalSetting.Read(TestedPassedSetting) == bool.TrueString;
-
-        if (passed)
-            await DeployIfChangedAsync();
     }
 
     private void CancelTestsButton_Click(object sender, RoutedEventArgs e) => _testRunCancellation?.Cancel();

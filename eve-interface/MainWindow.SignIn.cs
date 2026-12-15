@@ -76,7 +76,6 @@ public sealed partial class MainWindow
 
             ShowActingUser();
             _ = ShowSignedInPersonAsync();
-            LoadDeployAuthFields();
 
             SeedDeployHeaderFromLastResult();
 
@@ -85,7 +84,6 @@ public sealed partial class MainWindow
             InitializeTranscriptStore();
             InitializeKustoStore();
 
-            InitializeDeploySteps();
             InitializeFoundryDeployments();
             InitializeEnrichClient();
             InitializeProcessClient();
@@ -103,16 +101,6 @@ public sealed partial class MainWindow
             FailFooterActivity(activity, "Sign-in failed: " + ex.Message);
             _log.Error(ex.ToString());
             ShowSignInState();
-
-            // Authentication failing must still leave the Deploy page usable, because the steps that fix it live there.
-            try
-            {
-                InitializeDeploySteps();
-            }
-            catch (Exception stepsEx)
-            {
-                _log.Error("Failed to initialize deploy steps after an authentication failure: " + stepsEx.Message);
-            }
 
             // Said as what to do next, with the way to do it on the same popup; why it failed is on the footer and in Logs.
             if (this.Content is FrameworkElement { XamlRoot: not null } root)
@@ -173,11 +161,11 @@ public sealed partial class MainWindow
                 StartLookingForUpdates();
                 if (await ShowPendingWorkAsync(look: true, updateOnly: true) != PendingKind.Update)
                 {
-                    await TestThenDeployIfChangedAsync();
+                    await TestIfChangedAsync();
                     await ShowPendingWorkAsync(look: false);
                 }
             }
-            catch (Exception ex) { _log.Error("Test: the tests or the deploy after them could not start on their own: " + ex.Message, LogTypes.Test); }
+            catch (Exception ex) { _log.Error("Test: the tests could not start on their own: " + ex.Message, LogTypes.Test); }
         });
     }
 
@@ -227,14 +215,6 @@ public sealed partial class MainWindow
         }
     }
 
-    private void LoadDeployAuthFields()
-    {
-        bool hasUserSignIn = _authService.TryGetSilentUserCredential(DeployTenantTextBox.Text) is not null;
-        UpdateDeployAuthStatus(hasUserSignIn
-            ? "You are signed in; Confirm, Deploy and every call eve makes from this desktop run as you."
-            : "Nobody is signed in. Confirm or run a Deploy row to sign in.");
-    }
-
     // Settings commit when the user leaves the field, in an explicit handler because WinUI has no LostFocus update trigger. The setting travels in Tag so sibling bindings keep resolving against the pair.
     private void DeploySettingText_LostFocus(object sender, RoutedEventArgs e)
     {
@@ -253,11 +233,5 @@ public sealed partial class MainWindow
 
         setting.Value = passwordBox.Password;
         passwordBox.Password = string.Empty;
-    }
-
-    private void UpdateDeployAuthStatus(string message)
-    {
-        if (FindElement<TextBlock>("DeployAuthStatusTextBlock") is { } statusTextBlock)
-            statusTextBlock.Text = message;
     }
 }
