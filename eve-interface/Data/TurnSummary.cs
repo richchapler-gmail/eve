@@ -8,16 +8,18 @@ namespace maas.Data;
 // filler around them. embed_turn asks for one per speaker as a turn lands. eve-documentation/DECISIONS.md#decision-recall-is-moving-to-four-lanes-built-when-first-used
 public static class TurnSummary
 {
-    // Sonnet.
-    public const string Model = "claude-sonnet-5-5";
+    // The models each job runs on when the function app has no setting naming one; deploy-manifest.json's summaryFamilies is what Deploy All
+    // writes. eve-documentation/DECISIONS.md#decision-restatements-run-on-haiku-and-chunks-on-sonnet
+    public const string SummarizeModel = "claude-sonnet-5-5";
+    public const string RestateModel = "claude-haiku-5-5";
 
-    // The Costs row's Caller, so what summaries spend is read apart from what the answers spent.
+    // Each job's Costs row Caller, so what chunking and restating spend, and on which model, read apart from each other and from the answers.
     public const string Caller = "summarize";
+    public const string RestateCaller = "restate";
 
-    // A one-day trial: each summary is asked of Haiku too, its answer logged beside Sonnet's, to judge whether Haiku can take the job at a fraction of the cost.
-    public const string ShadowModel = "claude-haiku-5-5";
-    public const string ShadowCaller = "summarize-shadow";
-    public static readonly DateTimeOffset ShadowUntil = new(2026, 12, 14, 9, 0, 0, TimeSpan.FromHours(-6));
+    public static bool IsRestate(string? instruction) => string.Equals(instruction, RestateInstruction, StringComparison.Ordinal);
+
+    public static string CallerFor(string? instruction) => IsRestate(instruction) ? RestateCaller : Caller;
 
     // Chunks are made with no cap: a long side is summarized a piece at a time, each piece short enough that its chunks fit this output.
     public const int MaxTokens = 4096;

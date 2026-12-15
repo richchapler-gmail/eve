@@ -573,6 +573,10 @@ public sealed class DeployAzureCallHandler : IDeployStep
         // The default family's newest model, resolved now, because the function app does not read the manifest and a turn naming no model runs on it.
         settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.BaselineModel, Value = context.BaselineModel });
 
+        // The summary jobs' models, from the manifest's summaryFamilies, so moving a job to another model is a change in the repository.
+        settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.RestateModel, Value = context.RestateModel });
+        settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.SummarizeModel, Value = context.SummarizeModel });
+
         // embed_text's model route, a name this deployment always knows, called as the app's identity, which holds Cognitive Services OpenAI User.
         settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.FoundryEmbeddingsUri, Value = EmbeddingFunction.DirectEndpoint(context.FoundryAccountName) });
 

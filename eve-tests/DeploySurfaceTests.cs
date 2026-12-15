@@ -172,7 +172,7 @@ public class DeploySurfaceTests
             maas.Functions.FunctionSettings.KustoQueryUriSetting, maas.Functions.FunctionSettings.KustoDatabaseSetting, maas.Functions.FunctionSettings.KeyVaultUriSetting,
             maas.Functions.FunctionSettings.AnthropicSecretNameSetting, maas.Functions.FunctionSettings.EventHubNamespaceSetting, maas.Functions.FunctionSettings.EventHubNameSetting,
             maas.Functions.FunctionSettings.CallerRoleSetting, maas.Functions.FunctionSettings.DataExplorerClusterIdSetting, maas.Functions.FunctionSettings.BaselineModelSetting,
-            maas.Functions.FunctionSettings.CallHandlerSourceSetting
+            maas.Functions.FunctionSettings.RestateModelSetting, maas.Functions.FunctionSettings.SummarizeModelSetting, maas.Functions.FunctionSettings.CallHandlerSourceSetting
         ], FunctionAppSettingRemoval.DeclaredSettingNames));
 
     // ---- every grant is a Role Assignment row ------------------------------------------------------------
@@ -301,9 +301,11 @@ public class DeploySurfaceTests
         => Assert.Equal(
             new[] { maas.Functions.FunctionSettings.KustoQueryUriSetting, maas.Functions.FunctionSettings.KustoDatabaseSetting, maas.Functions.FunctionSettings.KeyVaultUriSetting,
                 maas.Functions.FunctionSettings.AnthropicSecretNameSetting, maas.Functions.FunctionSettings.CallerRoleSetting, maas.Functions.FunctionSettings.DataExplorerClusterIdSetting,
-                maas.Functions.FunctionSettings.BaselineModelSetting, maas.Functions.FunctionSettings.FoundryEmbeddingsUriSetting },
+                maas.Functions.FunctionSettings.BaselineModelSetting, maas.Functions.FunctionSettings.FoundryEmbeddingsUriSetting,
+                maas.Functions.FunctionSettings.RestateModelSetting, maas.Functions.FunctionSettings.SummarizeModelSetting },
             new[] { FunctionAppSettingNames.KustoQueryUri, FunctionAppSettingNames.KustoDatabase, FunctionAppSettingNames.KeyVaultUri, FunctionAppSettingNames.AnthropicSecretName,
-                FunctionAppSettingNames.CallerRole, FunctionAppSettingNames.DataExplorerClusterId, FunctionAppSettingNames.BaselineModel, FunctionAppSettingNames.FoundryEmbeddingsUri });
+                FunctionAppSettingNames.CallerRole, FunctionAppSettingNames.DataExplorerClusterId, FunctionAppSettingNames.BaselineModel, FunctionAppSettingNames.FoundryEmbeddingsUri,
+                FunctionAppSettingNames.RestateModel, FunctionAppSettingNames.SummarizeModel });
     // ---- a grant is a grant whoever made it --------------------------------------------------------
 
     // The probe asks whether the role is held, not whether our own deterministically named assignment exists, so portal and CLI grants with random names count.

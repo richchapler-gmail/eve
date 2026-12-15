@@ -380,7 +380,7 @@ public sealed class TranscribeEntryPoints
     {
         if (!SummaryCache.Keeps(JsonKinds.StringOrNull(row["Channel"])))
             return await ask(turnId, prompt, cancellationToken).ConfigureAwait(false);
-        string key = SummaryCache.Key(TurnSummary.Model, instruction, prompt);
+        string key = SummaryCache.Key(_settings.SummaryModelFor(instruction), instruction, prompt);
         try
         {
             if ((await QueryRowsAsync(SummaryCache.LookupQuery(key), cancellationToken).ConfigureAwait(false)).FirstOrDefault() is { } kept

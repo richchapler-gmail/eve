@@ -9,15 +9,19 @@ using maas.Data;
 namespace maas.Functions;
 
 // MCP tools: get_instructions and set_instruction, the instructions packed into every prompt; get_enrich_settings and set_enrich_settings, the
-// six settings Enrich packs by. Each change is a new version row, written straight to its table since the page reads it back the moment it saves.
+// six settings Enrich packs by, with the models summaries run on beside them to read. Each change is a new version row, written straight to its
+// table since the page reads it back the moment it saves.
 public sealed class ConfigureTools
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
     private readonly Func<string, CancellationToken, Task> _command;
     private readonly Func<DateTimeOffset> _now;
+    private readonly IReadOnlyList<ConfigureAnswer.SummaryModel> _models;
 
-    public ConfigureTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null)
+    public ConfigureTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null,
+        IReadOnlyList<ConfigureAnswer.SummaryModel>? models = null)
     {
+        _models = models ?? ConfigureAnswer.SummaryModels(null, null);
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _command = command ?? throw new ArgumentNullException(nameof(command));
         _now = now ?? (() => DateTimeOffset.UtcNow);
@@ -43,7 +47,7 @@ public sealed class ConfigureTools
     }
 
     public async Task<JsonNode?> GetEnrichSettingsAsync(JsonObject body, CancellationToken cancellationToken)
-        => ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(await LiveAsync(cancellationToken).ConfigureAwait(false)));
+        => ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(await LiveAsync(cancellationToken).ConfigureAwait(false)), _models);
 
     public async Task<JsonNode?> SetEnrichSettingsAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -51,14 +55,14 @@ public sealed class ConfigureTools
         var (commands, refusal) = ConfigureAnswer.Change(body, ConfigureAnswer.Settings(rows), rows, _now());
         if (refusal is not null)
         {
-            var unchanged = ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(rows));
+            var unchanged = ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(rows), _models);
             unchanged["saved"] = false;
             unchanged["message"] = refusal;
             return unchanged;
         }
         foreach (string command in commands)
             await _command(command, cancellationToken).ConfigureAwait(false);
-        var answer = ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(await LiveAsync(cancellationToken).ConfigureAwait(false)));
+        var answer = ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(await LiveAsync(cancellationToken).ConfigureAwait(false)), _models);
         answer["saved"] = true;
         answer["message"] = $"Saved {commands.Count}";
         return answer;

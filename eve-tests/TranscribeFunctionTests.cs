@@ -188,6 +188,28 @@ public sealed class TranscribeFunctionTests
     public void A_summary_is_reused_only_for_the_same_question(string model, string instruction, string prompt, bool same)
         => Assert.Equal(same, maas.Data.SummaryCache.Key("claude-sonnet-5-5", "summarize", "Asked: dogs.") == maas.Data.SummaryCache.Key(model, instruction, prompt));
 
+    // Each summary job runs on the model its setting names, TurnSummary's when unset, and writes its own Caller, so the Costs page reads the two apart.
+    [Theory]
+    [InlineData(true, null, "claude-haiku-5-5", "restate")] // restating with no setting runs Haiku
+    [InlineData(false, null, "claude-sonnet-5-5", "summarize")] // chunking with no setting runs Sonnet
+    [InlineData(true, "claude-sonnet-5-5", "claude-sonnet-5-5", "restate")] // a setting moves restating back
+    [InlineData(false, "claude-opus-5-5", "claude-opus-5-5", "summarize")] // a setting moves chunking to another model
+    public void A_summary_job_runs_on_its_settings_model(bool restate, string? setting, string model, string caller)
+    {
+        string instruction = restate ? maas.Data.TurnSummary.RestateInstruction : maas.Data.TurnSummary.Instruction;
+        string name = restate ? FunctionSettings.RestateModelSetting : FunctionSettings.SummarizeModelSetting;
+        var settings = FunctionSettings.Read(key => key == name ? setting : null);
+        Assert.Equal((model, caller), (settings.SummaryModelFor(instruction), maas.Data.TurnSummary.CallerFor(instruction)));
+    }
+
+    // get_enrich_settings shows each job's model beside the packing settings, so the choice is read where the packing is.
+    [Fact]
+    public void The_packing_answer_names_each_summary_jobs_model()
+    {
+        var models = maas.Data.ConfigureAnswer.EnrichSettings([], maas.Data.ConfigureAnswer.SummaryModels(null, "claude-sonnet-5-5"))["models"]!.AsArray();
+        Assert.Equal(["Restate claude-sonnet-5-5", "Summarize claude-sonnet-5-5"], models.Select(model => $"{model!["job"]} {model["model"]}").ToArray());
+    }
+
     // Only a benchmark's invented turns are kept, so the cache never holds a person's own words.
     [Theory]
     [InlineData("automated", true)] // a benchmark history turn

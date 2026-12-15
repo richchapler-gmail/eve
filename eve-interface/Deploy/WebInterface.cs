@@ -437,6 +437,8 @@ public static class WebInterface
   .callout input[type=range] { width: 180px; flex: none; }
   .callout .number { width: 36px; flex: none; font-size: 12px; color: #000; }
   .callout .meaning { font-size: 11px; color: #000; opacity: .65; max-width: 560px; }
+  .callout .model { width: 190px; flex: none; font-size: 12px; color: #000; }
+  #summaryModels { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
   .hint-line { font-size: 11px; color: #000; opacity: .65; }
   .body-line { font-size: 12px; color: #000; }
   .add-box { background: #f8fafc; border: 1px solid #bfd8ee; border-radius: 6px; padding: 4px 10px; display: flex; gap: 8px; align-items: flex-start; }
@@ -562,7 +564,7 @@ public static class WebInterface
       <div class="page-part fill scroll" id="configurePacking">
         <div class="lead">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next turn once saved.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Packing</span><button class="std accent" id="packingSave"><span class="mdl">&#xE74E;</span>Save</button></div>
-          <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div class="body-line" id="packingStatus"></div></div></div>
+          <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div id="summaryModels"></div><div class="hint-line" id="summaryModelsChosenIn"></div><div class="body-line" id="packingStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configureInstructions" hidden>
         <div class="lead" id="instructionsStatus" hidden></div>
@@ -1506,6 +1508,10 @@ function drawEnrichSettings(answer) {
   });
   $("packingHistory").textContent = "Last saved: " + enrichSettings.map(setting => setting.savedAt
     ? `${setting.historyName} ${savedStamp(setting.savedAt)} by ${setting.source || "nobody named"}` : `${setting.historyName} not saved, its default in force`).join(" · ");
+  // The models summaries run on, to read beside the packing: chosen in the repository, not here.
+  $("summaryModels").innerHTML = (answer.models || []).map(model => `<div class="callout"><span class="name">${escapeText(model.job)} Model</span>`
+    + `<span class="model">${escapeText(model.model)}</span><span class="meaning">${escapeText(model.meaning)}</span></div>`).join("");
+  $("summaryModelsChosenIn").textContent = (answer.models || []).length ? answer.modelsChosenIn || "" : "";
 }
 
 async function loadEnrichSettings() {
