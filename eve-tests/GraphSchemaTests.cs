@@ -68,8 +68,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // Costs to count, everyone but one counts every other turn's rows, and a group's count is its tables' together.
     [Theory]
     [InlineData("everyone", "", false, false, true)]          // every row, Costs included
-    [InlineData("one user", "rich", false, false, false)]     // their turns' rows, no Costs
-    [InlineData("all but one", "rich", true, false, false)]   // every other turn's rows, no Costs
+    [InlineData("one user", "ash", false, false, false)]     // their turns' rows, no Costs
+    [InlineData("all but one", "ash", true, false, false)]   // every other turn's rows, no Costs
     [InlineData("a trial's users", "tr-", false, true, false)] // the turns of every user the prefix begins
     public void ThePurgeCountsFollowTheChosenUsers(string equivalenceClass, string userId, bool except, bool startsWith, bool costsCounted)
     {
@@ -1920,7 +1920,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         let Words_Brown = datatable(Word:string, Tag:string, Count:long) ["flarnish", "ADJ", 1, "zorbing", "VERB", 1];
         let Words = view() { LEXICON_BODY };
         let ExcludedWords = datatable(Word:string, Excluded:bool, ExcludedBy:string, ExcludedBecause:string, ExcludedAt:datetime) [
-            "aaaagh", true, "rich", "a shout", datetime(2026-11-19), "eyes", true, "rich", "a test", datetime(2026-11-18), "eyes", false, "rich", "back", datetime(2026-11-19)
+            "aaaagh", true, "ash", "a shout", datetime(2026-11-19), "eyes", true, "ash", "a test", datetime(2026-11-18), "eyes", false, "ash", "back", datetime(2026-11-19)
         ];
 
         """;

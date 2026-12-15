@@ -46,11 +46,9 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-place-within-the-prompts-place-is-a-hit](#decision-a-place-within-the-prompts-place-is-a-hit)
 - [decision-recall-weighs-who-said-it](#decision-recall-weighs-who-said-it)
 - [decision-purge-is-a-shared-function-per-kind-of-record](#decision-purge-is-a-shared-function-per-kind-of-record)
-- [decision-the-trials-page-expands-only-on-a-press-and-scores-each-memory-apart](#decision-the-trials-page-expands-only-on-a-press-and-scores-each-memory-apart)
 - [decision-a-user-purge-deletes-by-the-turns-transcripts-says-are-theirs](#decision-a-user-purge-deletes-by-the-turns-transcripts-says-are-theirs)
 - [decision-the-app-has-one-status-popup](#decision-the-app-has-one-status-popup)
 - [decision-the-gateway-signs-claude-in-with-its-own-token](#decision-the-gateway-signs-claude-in-with-its-own-token)
-- [decision-test-runs-the-suite-test-ps1-runs](#decision-test-runs-the-suite-test-ps1-runs)
 - [decision-github-and-eve-service-deploy-and-the-desktop-does-not](#decision-github-and-eve-service-deploy-and-the-desktop-does-not)
 - [decision-every-push-is-built-and-tested-on-github](#decision-every-push-is-built-and-tested-on-github)
 - [decision-deploy-all-moves-to-github-one-step-at-a-time](#decision-deploy-all-moves-to-github-one-step-at-a-time)
@@ -64,7 +62,6 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-evaluation-is-benchmark-evaluation-trial-parameters-prompt-response-judgment-answer](#decision-evaluation-is-benchmark-evaluation-trial-parameters-prompt-response-judgment-answer)
 - [decision-author-lists-evaluations-left-and-builds-the-selected-one-right](#decision-author-lists-evaluations-left-and-builds-the-selected-one-right)
 - [decision-evaluations-are-data-made-in-the-app](#decision-evaluations-are-data-made-in-the-app)
-- [decision-deleting-an-evaluation-deletes-its-runs](#decision-deleting-an-evaluation-deletes-its-runs)
 - [decision-a-test-case-says-whether-its-turns-are-threaded](#decision-a-test-case-says-whether-its-turns-are-threaded)
 - [decision-a-threaded-call-is-cached-and-an-unthreaded-one-is-not](#decision-a-threaded-call-is-cached-and-an-unthreaded-one-is-not)
 - [decision-the-thread-is-chosen-in-the-header-and-defaults-to-unthreaded](#decision-the-thread-is-chosen-in-the-header-and-defaults-to-unthreaded)
@@ -100,7 +97,6 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-probe-reports-what-it-saw-and-never-guesses](#decision-a-probe-reports-what-it-saw-and-never-guesses)
 - [decision-a-row-waiting-on-configure-reads-configuration-pending](#decision-a-row-waiting-on-configure-reads-configuration-pending)
 - [decision-a-stage-raises-rather-than-degrading](#decision-a-stage-raises-rather-than-degrading)
-- [decision-a-steps-table-goes-under-its-query](#decision-a-steps-table-goes-under-its-query)
 - [decision-a-desktop-turn-never-runs-without-memory-because-the-store-was-not-ready](#decision-a-desktop-turn-never-runs-without-memory-because-the-store-was-not-ready)
 - [decision-an-analyze-row-is-a-search-or-a-line](#decision-an-analyze-row-is-a-search-or-a-line)
 - [decision-authorship-is-projected-on-read](#decision-authorship-is-projected-on-read)
@@ -134,7 +130,6 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-schema-changes-may-only-append](#decision-schema-changes-may-only-append)
 - [decision-secrets-are-referenced-never-copied](#decision-secrets-are-referenced-never-copied)
 - [decision-stage-boxes-stay-collapsed](#decision-stage-boxes-stay-collapsed)
-- [decision-deploy-indent-lives-inside-resource-type](#decision-deploy-indent-lives-inside-resource-type)
 - [decision-test-cases-are-declared-in-the-repository-and-deployed](#decision-test-cases-are-declared-in-the-repository-and-deployed)
 - [decision-test-cases-are-versioned-rows-in-data-explorer](#decision-test-cases-are-versioned-rows-in-data-explorer)
 - [decision-test-telemetry-survives-the-purge](#decision-test-telemetry-survives-the-purge)
@@ -148,7 +143,6 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-chat-shows-what-enrich-ran](#decision-chat-shows-what-enrich-ran)
 - [decision-the-footers-bar-is-the-one-place-for-progress](#decision-the-footers-bar-is-the-one-place-for-progress)
 - [decision-buttons-left-filters-right](#decision-buttons-left-filters-right)
-- [decision-token-reduction-is-read-after-the-score](#decision-token-reduction-is-read-after-the-score)
 - [decision-fnparse-gives-every-part-the-lexicons-hold](#decision-fnparse-gives-every-part-the-lexicons-hold)
 - [decision-the-function-app-requires-a-token](#decision-the-function-app-requires-a-token)
 - [decision-the-caller-role-is-written-only-behind-easy-auth](#decision-the-caller-role-is-written-only-behind-easy-auth)
@@ -194,7 +188,6 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold](#decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold)
 - [decision-instructions-are-packed-into-every-prompt](#decision-instructions-are-packed-into-every-prompt)
 - [decision-backfill-is-summarize-for-many-turns](#decision-backfill-is-summarize-for-many-turns)
-- [decision-every-bar-chart-is-one-barchart](#decision-every-bar-chart-is-one-barchart)
 - [decision-the-question-comes-last](#decision-the-question-comes-last)
 - [decision-a-noun-counts-as-much-as-the-lexicons-agree](#decision-a-noun-counts-as-much-as-the-lexicons-agree)
 - [decision-every-turn-is-restated-as-one-summary](#decision-every-turn-is-restated-as-one-summary)
@@ -202,7 +195,6 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-the-packed-prompt-packs-memories-in-list-order](#decision-the-packed-prompt-packs-memories-in-list-order)
 - [decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table](#decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table)
 - [decision-packing-caps-recalled-turns-in-merge-order](#decision-packing-caps-recalled-turns-in-merge-order)
-- [decision-the-deploy-tree-expands-and-collapses-only-when-rich-presses](#decision-the-deploy-tree-expands-and-collapses-only-when-rich-presses)
 - [decision-deleting-a-test-run-is-for-clutter](#decision-deleting-a-test-run-is-for-clutter)
 - [decision-cancel-ends-the-trials-not-started](#decision-cancel-ends-the-trials-not-started)
 - [decision-packing-is-proved-by-the-marked-turn](#decision-packing-is-proved-by-the-marked-turn)
@@ -242,7 +234,6 @@ Each section is named for the file it used to be. A pointer in the code is writt
 ## Incidents
 
 - [incident-durable-functions-took-the-function-app-down](#incident-durable-functions-took-the-function-app-down)
-- [incident-logs-copy-was-handed-the-page-drawn](#incident-logs-copy-was-handed-the-page-drawn)
 - [incident-a-future-dated-seed-suppressed-a-real-save](#incident-a-future-dated-seed-suppressed-a-real-save)
 - [incident-a-kql-literal-must-escape-control-characters](#incident-a-kql-literal-must-escape-control-characters)
 - [incident-a-doubled-quote-drops-the-apostrophe](#incident-a-doubled-quote-drops-the-apostrophe)
@@ -257,16 +248,6 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [incident-whole-turn-vectors-drown-a-one-word-fact](#incident-whole-turn-vectors-drown-a-one-word-fact)
 
 ---
-
-## decision-the-trials-page-expands-only-on-a-press-and-scores-each-memory-apart
-
-On the Trials page a run, a pass, a trial and a question expand and collapse only when the owner presses its line, and every run starts collapsed; a redraw, a refresh or a new run leaves each as he left it.A run being queued is drawn as the next run at once, so its badges never spin on the run before it. The box standing in for a run not yet written, the next run while it is queued or the trials before any run, collapses the same way and starts collapsed; if the owner expanded it, the run that replaces it opens in its place.
-- **Each memory scored apart**: a run's line and the evaluation's card read. Never one mean across memories
-- **The card averages every run, each memory apart**: having first called a mean across presses "useless", then with each run's own scores on its line: each run's line keeps its own scores, so the card's mean can always be read back to them, and no count is shown, since the runs below show it
-- **One badge at every level**: the evaluation, each run and each trial show the same badge, at the right after their scores; a run's is read from its trials by decision-every-parent-badge-follows-one-rule, and the evaluation's is its newest run's
-- **No buttons on a trial**: the evaluation's play runs every trial, and its pencil edits which trials it holds
-
-**Breaks if undone.** The page moves under the owner while he reads it, and a mean across memories mixes two arms into a number that measures neither.
 
 ## decision-learn-is-buried-until-it-comes-back-with-a-purpose
 
@@ -332,30 +313,6 @@ Every wait or result that needs a popup shows a line in one popup, `StatusPopup`
 The other seven dialogs (Purge, sign-in, the manifest, two in Trials, the evaluation editor and Testing) still build their own and move onto it a pull request at a time.
 
 **Breaks if undone.** Two popups at launch: the second throws, is logged, and its wait goes unseen.
-
-## decision-test-runs-the-suite-test-ps1-runs
-
-Test under System runs the suite (`RunTests`): it builds eve-functions and eve-tests, runs
-the built eve-tests.dll through `dotnet vstest` with the analyze group left out, as `test.ps1` does, reads the run's trx results file
-(`ReadTestResults`), and writes its start, its outcome and one row for each failure to Log as Type test, which it opens on those lines; there is no Test page
-since 1.2026.1204.515. It is not part of deploying.
-- **eve-interface is not rebuilt**: the app pressing Run is that build, and building it from inside itself would write over the
- files it is running from; `test.ps1` still builds it, and is the only way to run the tests on a day the app does not build
-- **dotnet vstest, not dotnet test**: dotnet test's output passes through MSBuild and reached the page only when the run ended, so no test showed as it finished; vstest's console logger writes each one as it happens, and the table and the popup fill live
-- **Run always runs**: a press is the owner asking for a fresh run, so nothing is skipped because the source looks unchanged
-- **A new build runs its own tests**: at start the app fingerprints what the suite tests, eve-tests and every file it links from
- eve-interface and eve-functions (`RunTests.TestedSourceFingerprint`), and when that differs from the last run that finished, it opens
- this page and runs; The build number is not used, because follow-ups on one branch keep the same number, and the
- app's own files are not, because a change to eve-functions alone leaves them as they were
-- **Each case says what it proves** from the comment above it in eve-tests, read as a run starts (`ReadTestDescriptions`), so the comment the repository's rules already ask for is the description, with nothing to keep in step
-- **Cases fill in as they finish**, read from dotnet's console logger (`ReadTestResults.ReadConsoleLine`), with a count against the
- last run's total; the trx file still decides the final list, because only it carries each failure's message
-- **The line reads dotnet's own summary**, in both the terminal's form and the captured form, and
- output with no summary is a failure whatever the exit code said; reading only the terminal's form called a pass a failure on
- 2026-11-07
-
-**Breaks if undone.** Rebuilding eve-interface from the page fails on locked files or replaces the running app; reading only one
-summary form reports a passing suite as failed.
 
 ## decision-every-record-names-its-source-as-it-identifies-itself
 
@@ -695,16 +652,6 @@ both, because recording a failure for a turn the person abandoned puts a fabrica
 
 ---
 
-## decision-a-steps-table-goes-under-its-query
-
-A table a query returned is drawn under the query, at the row's full width, never beside it, and its widths are measured from the row it is given rather than guessed.
-
-Side by side is the arrangement that keeps coming back. It read well once, when a query returned a narrow two-column table; it fails as soon as the table has six columns ending in a sentence, because the last column, the one that says why, runs off the edge. A guessed row width (820, until 2026-10-07) is wrong on somebody's screen.
-
-The stage box steps that drew these tables, ResponseStep, StageTableRowPanel and StageBandLayout, were removed in 1.2026.1201.1054, since nothing had declared a step since Chat's prompt bubble rows took over. The rule stands for the next table drawn beside its query: ask first how many columns it has. Two is fine. Six is not, and no amount of width will make it so.
-
----
-
 ## decision-a-desktop-turn-never-runs-without-memory-because-the-store-was-not-ready
 
 Before a desktop turn runs its memory stages it reads the store once (`print Ready = 1`). A
@@ -873,12 +820,6 @@ longer returns, such as one restated to nothing, standing at its old value.
 ## decision-fnparse-gives-every-part-the-lexicons-hold
 
 fnParse gives each word Tags, every Universal Dependencies part any loaded lexicon gives it through Lexicon, sorted, and nothing is chosen between them: no lexicon comes first and no part is the word's one part. Every reader asks whether the part it wants is among a word's Tags, by one test, QuestionWords.TagsInclude: parse_nouns, which Nodes, TranscriptEntities and Enrich read their nouns from, Edges' and fnFindTriples' verbs and nouns, fnFindCompounds' runs. TaggedBy says lexicon, excluded or none. What it costs: a word some lexicon calls a noun is a node, so "run" and "love" are nodes and verbs both, and a word some dictionary lists as a noun for a sense no one uses ("a", the vitamin) would be the nearest noun to a verb. So Exclusions proposes every word any lexicon calls both a noun and a determiner, each his to exclude. A verb is never its own source or target, since a source sits before it and a target after. Choosing one part per word again, or letting a lexicon's order decide, undoes it.
-
----
-
-## decision-token-reduction-is-read-after-the-score
-
-Token reduction is one minus a packed prompt's tokens over the tokens of every turn its user had before it, full context's cost. Both sides are estimated by one rule, whitespace words times 1.33 (TokenReduction.Estimate), so the share compares like with like; it is not a billed count. Each question on Run says its own, and each chat turn's Cost line says it after the model's cost, read once the answer is delivered so it adds nothing to the turn's time. Each also says what was saved in dollars, the tokens packing did not send at the answering model's input rate alone, the calculation shown; the turn's own cost carries its output too, so scaling it would overstate the saving. On a run, the Evaluation page draws it as two upright bars at the right of the accuracy bars, Vendor Threaded's tokens first, the whole thread vendor-managed memory would send, then Eve's packed ones, each with its dollars, and the reduction and the saving on hover (TokenReduction.RunCostBars); the two by two of accurate and cheap it once counted is gone. Packing nothing saves everything, so the score is said first and token reduction after it, and a run is never ranked by tokens ahead of its score.
 
 ---
 
@@ -1359,11 +1300,10 @@ drawn under it: the row is opened in its own place, which keeps the list finite.
 
 Each row carries one badge, its own State, which never stands in for anything else. A second Children badge, summing
 up everything drawn under the row, was removed on 2026-10-21 at the owner's word once the tree opened fully expanded, because
-the rows themselves are on screen. A collapsed row still cannot hide a failure: its badge shows the worst state beneath it
-(decision-the-deploy-tree-expands-and-collapses-only-when-rich-presses).
+the rows themselves are on screen. A collapsed row still cannot hide a failure: its badge shows the worst state beneath it.
 
 The type name is a link that opens the row's detail, in place of the separate chevron. Rows are plain white, without
-alternating bands. How the tree opens is decision-the-deploy-tree-expands-and-collapses-only-when-rich-presses. What a person collapses or
+alternating bands. What a person collapses or
 expands is kept by step id in DeployTreeCollapseChoices, held by the window, so a reseed that builds new rows keeps it until
 the app restarts; Expand and Collapse set every row. Making the rows hold their own expanded state again loses it on the
 next reseed.
@@ -1943,22 +1883,6 @@ reverse rule is that the box reports its own state in its header and opens only 
 This reverses `AFinishedStageStillShowsItsSteps`, which pinned the old rule and is why the defect
 survived: the markup said collapsed by default, the property did not, and the test asserted the
 property. The replacement pins both halves, because either half alone passes on the defect.
-
----
-
-## decision-deploy-indent-lives-inside-resource-type
-
-The Deploy tree's indent lives inside the Resource Type cell.
-
-Each deploy row is its own Grid, so the columns line up only because `DeployColumnLayout` hands
-every row the same widths. A margin on the Resource Type cell defeats that: an element's desired
-width is its width plus its margins, so a nested row measured wider there and every column after
-it slid right, far enough at depth five to push the Deploy button off the end.
-
-The whole box is indented by `DeployTreeEntry.BoxMargin`, and its Resource Type cell is narrowed
-by the same amount through `DeployColumnLayout.IndentedResourceTypeWidth`, so the box moves right
-while every column after the type name stays under its heading. Both read
-`DeployColumnLayout.IndentPerLevel`; an indent added anywhere else slides the columns again.
 
 ---
 
@@ -3057,14 +2981,6 @@ rather than falling back to a hardcoded default, so a renamed key breaks at the 
 Azure Data Explorer stops a cluster on its own only after five days with no query or ingestion (enableAutoStop, on by default; Microsoft Learn,), and never starts one again by itself. A trial therefore needs no wake of its own: Play writes the trial's Trials row, which needs the cluster running, and a playing trial queries it every call, so it cannot go idle mid-run.
 - **Where a stop comes from**: five idle days, or a person; a cluster found stopped at launch is woken by Prepare, which the desktop calls
 
-## incident-logs-copy-was-handed-the-page-drawn
-
-Logs Copy was fixed on 2026-10-21 to read the table when pressed, and by 2026-11-29 it was again handed `_logPage.Entries`, the
-rows already read, fifty to a page; two pasted Deploy All runs stopped mid-run. The test covered `LogRowView.CopyAsync` with a
-table built by hand, so it passed whatever the caller handed it.
-- **Lesson**: Copy reads every row in the range through `LogRowView.ReadAllAsync`, a page at a time, and the case that matters,
- more rows than one read returns, is tested on that reader rather than on the formatting after it
-
 ## incident-durable-functions-took-the-function-app-down
 
 On 2026-11-07 the first deploy of run_evaluation's Durable bindings (#45) took the whole function app down: Prepare stopped
@@ -3396,16 +3312,16 @@ Over MCP the model chooses whether to call a tool, so a chat can answer without 
 
 ## decision-charts-are-drawn-in-the-app-not-in-grafana
 
-Every chart is drawn in the app by LiveCharts2, through BarChart and TimelineChart, styled once by ChartPalette from ChartHues; no chart is a web page. Azure Managed Grafana was tried as the chart surface in 1.2026.1210.808 to 1.2026.1210.1207, each piece of a page a Grafana panel in a small browser, and dropped:
+Every chart is drawn by eve's own web interface, from what her MCP tools return; no chart is a Grafana panel. Until 1.2026.1215 the desktop drew them with LiveCharts2. Azure Managed Grafana was tried as the chart surface in 1.2026.1210.808 to 1.2026.1210.1207, each piece of a page a Grafana panel in a small browser, and dropped:
 - **Every panel is a browser that signs in**: a panel shows nothing until a Microsoft sign-in completes in its own browser, so a page of five panels stood blank behind a "Pick an account" box
-- **No better drawing**: leader lines piled up where the parts are smallest, as the app's had, and the panel ended as the same bar and small legend BarChart already draws
+- **No better drawing**: leader lines piled up where the parts are smallest, as the app's had, and the panel ended as the same bar and small legend the app already drew
 - **No smaller code**: the app's charts were already LiveCharts2, so the panels removed no drawing code and added a panel control, its addresses, a house style, eight dashboard files, a resource, two deploy steps and three role assignments
 - **A second door to the data**: a Grafana instance reading the database as its own identity is one more address, identity and sign-in to secure
-- **What Grafana would give, if wanted later**: a chart page that opens outside the app, alerts on a query every minute, and dashboard files that run in any Grafana; none is needed while the desktop is the console and a cost ceiling can be a function
+- **What Grafana would give, if wanted later**: a chart page that opens outside the app, alerts on a query every minute, and dashboard files that run in any Grafana; none is needed while the web interface is the console and a cost ceiling can be a function
 
 Deploy All stopped building Grafana in 1.2026.1210.1640: its two steps, template, dashboard files, house style, provider and identity are gone. Leaving Deploy All deletes nothing in Azure, so an instance a deploy made before then stays, and bills, until it is deleted in the portal.
 
-**Breaks if undone.** Bring Grafana back for charts and a page waits on a sign-in per panel again; add a chart as a new control and it skips ChartPalette, so a type stops being one colour everywhere.
+**Breaks if undone.** Bring Grafana back for charts and a page waits on a sign-in per panel again, and the web interface gains a second door to the data beside MCP.
 ---
 
 ## decision-eve-runs-evaluations-over-mcp
@@ -3515,18 +3431,6 @@ ingestion_time()), in the recall pile and on the Transcript page. The shared pur
 What breaks if undone: a turn summarized again into fewer chunks keeps its earlier run's extra chunks, and arg_max over Created picks between
 two runs' rows at random, so recall and the page read a mix of old and new rules.
 
-## decision-every-bar-chart-is-one-barchart
-
-Every stacked bar in the app draws through Controls/BarChart, which hands the drawing to LiveCharts2 (MIT, LiveChartsCore.SkiaSharpView.WinUI)
-rather than laying out its own pieces: one bar of the parts biggest first, on white, each in ChartPalette's next colour, ten muted hues far
-enough apart to tell neighbours apart, with each part named and its amount in one wrapping legend line under the bar and on hover. Shades of
-one blue were tried first and could not be told apart. A turn's time is one TimelineChart, Real time above Async on one axis of clock
-times, so what ran after the answer reads against what it waited on; Real time ends when enrich_prompt kept the Packed Prompt, or when the
-turn was recorded where that is not kept apart. A lexicon's words and GeoNames' places by type draw through TypesChart, which only names the parts.
-
-What breaks if undone: each chart would choose its own colours, order and labels again, and hand-placed labels climb rows over a narrow
-piece, which cost the vertical space the legend line saves.
-
 ## decision-the-question-comes-last
 
 pack_prompt puts what was recalled first, each memory under its heading, then the instructions in force and Analyze's when-lines, then the
@@ -3631,22 +3535,6 @@ cell written without its pipes escaped splits her answer into extra columns, whi
 ## decision-packing-caps-recalled-turns-in-merge-order
 
 Enrich packs at most recallPackedTurns recalled turns (default 5), counted in RankTurns' order: the turns at or over the bar, closest to a noun of the prompt first, ties to the lower id and never to the newer turn. Age breaks no tie, because newest-first let a long history's later chatter crowd out the first mention a question asks about (conv-49_q043, 2026-11-17). Each packed turn then brings the exchanges before it in its own conversation, just ahead of it and outside the cap, every time, even when that exchange is packed itself, so every turn reads the same way with its lead-in and an answer is packed with the line that asked for it. Recall is by each noun's vector alone (decision-recall-is-by-each-noun-vector). The cap counts turns, not characters, because the owner set it. a character budget is a separate backlog item. A cut turn is still returned, with the score that ranked it and the reason in words, because the owner wants to see why it lost. The score and reason are Enrich's, written where the ranking happens; the desktop never works them out again, so the Chat bubble and the turn record cannot disagree about why a turn was packed. Lowering the cap changes what the persistent arm sees, so a Testing run says which build it ran on and comparisons across a cap change name it.
-
-## decision-the-deploy-tree-expands-and-collapses-only-when-rich-presses
-
-The Deploy tree expands and collapses only when the owner presses a caret. Replacing his 2026-10-22 rule that trouble held its path open. A row whose depth is 0, the app registration and the resource group, starts open, so the resources directly under the resource group are drawn; every row deeper starts collapsed (DeployTreeCollapse.OpensByDefault). Primary is decided by depth in the tree, never by a list of names, so a resource added under the group is primary without anyone touching a list. From then on nothing a deploy or a probe does expands or collapses a row: a badge changing re-measures the columns and nothing else.
-
-Trouble is not hidden by a collapse, because a collapsed row speaks for the rows it hides (BadgeRollup.Read, drawn by DeployTreeEntry): its badge shows the worst state beneath it, trouble (NOT PROVEN, FAILED TO CONFIRM, DIVERGENT, ERROR or CONFIGURATION PENDING, BadgeRollup.NeedsAttention) over running over confirming over pending, with how many rows are in it, such as NOT PROVEN · 1, and returns to its own state when they settle. An open row shows only its own state, because its rows are on screen.
-
-Repeats are ghost lines: a row that lives under one parent and is needed by another is drawn under that other parent too, faint, with.its home in the Comments column, whenever that parent is open. A row's Children count therefore matches what opening it draws. There is no Expand or Collapse on the toolbar: the carets are the only expander. The filter searches repeats too, and a repeat that matches is drawn under its second parent as well as at home.
-
-**Breaks if undone.** Letting trouble open rows again makes the tree expand and collapse under the owner while a deploy runs, which is what he asked to stop; ranking trouble below running in a collapsed row lets a NOT PROVEN row hide inside a collapsed branch; hiding repeats again makes a row's Children count disagree with what it draws.
-
-## decision-every-parent-badge-follows-one-rule
-
-A parent's badge, a collapsed Deploy row, a trial run or an evaluation, is read from its own state and its children's by one class, `BadgeRollup` in eve-interface/Controls: trouble first, then running, confirming and waiting, and a parent part done and part waiting reads RUNNING, because the work is under way between steps. Each page keeps its own words for the shared states (`TrialBadges.Word`: a trial SUCCEEDED where a deploy step is CONFIRMED). A run's badge counts each memory whose trial row is not written yet as waiting while the run is unfinished, since that row appears only when its turn comes.
-
-**Breaks if undone.** A second rule on one page lets the same children give two badges: a run with Ephemeral done and Persistent not yet started read SUCCEEDED while it was still playing, and a run with a failed trial behind a running one hid the failure.
 
 ## decision-deleting-a-test-run-is-for-clutter
 
@@ -4187,7 +4075,6 @@ more. Choosing to replace decision-test-cases-are-declared-in-the-repository-and
  test"; the card heads it "Evaluation:" and shows when it was created, and its version only once an edit has made a second. It carries no steps: its `benchmark` names the set, the revision they were drawn from
  and the questions by the benchmark's own ids, and Author reads each question and its dated sessions back from
  `LongMemEvalQuestions` and `LongMemEvalTurns`. An evaluation names benchmark questions or steps, never both
-- **Delete deletes the runs**: decision-deleting-an-evaluation-deletes-its-runs
 - **A benchmark evaluation is run as decision-longmemeval-is-played-as-its-studies-play-it says**: from build 1.2026.1101.1206
  Run and Run all play it; before that build Run was off for it
 
@@ -4196,10 +4083,6 @@ evaluation lives; the ids and the revision in the row are what make it reproduci
 
 **Breaks if undone.** A declared file would bring the deleted samples back at the next deploy, and an evaluation made in the app
 would be overwritten by whatever the file says.
-
-## decision-deleting-an-evaluation-deletes-its-runs
-
-Deleting an evaluation saves its next version with `deletedAt` set, so `EvaluationTable.LatestQuery` leaves it out, and then deletes the runs of every evaluation whose latest version is deleted: their steps and judgments by trial, their trials, runs and reports by evaluation (`EvaluationDeletion`), and each trial's users' transcripts, graph and logs through the shared purge functions. This reverses the rule of 2026-11-07, scores over time are kept by keeping the evaluation. Every deleted evaluation is swept, so those deleted under the old rule lose their runs at the next delete. The evaluation's own versions stay, as its record.
 
 ## decision-question-sets-v1-are-ten-stratified-frozen-sets
 
@@ -4438,10 +4321,6 @@ The copy waits until every kept exchange has landed, because the Event Hub write
 
 ---
 
-## decision-a-run-s-accuracy-chart-groups-totals-apart-from-questions
-
-A run's accuracy bars stand in two headed groups, Aggregated for the studies, each the total over its 1,540 questions, and Question-Specific for Eve, each memory as its Binary Score and its Partial Credit, faded ghost rows until judged (AccuracyRanking.Grouped).The groups replace the caption under the bars and the heading's , which said the same in words that needed decoding; the heading's place, as , is still Eve's Binary Score among the aggregated bars. Each of a run's charts sits in a light HeadedFrame of its own, Accuracy and Cost Comparison, because they measure different things; HeadedFrame is the one rounded rectangle with a header, light or dark, named apart from WinUI's Frame, which is its page navigator.
-
 ## decision-eve-users-are-a-security-group-the-gateway-checks
 
 Who may use Eve MCP is the membership of the security group eveusers, not being in the tenant: the gateway's sign-in reads the group's object id in the groups claim of the token Entra issues it, and puts it in the token it issues Claude, which Eve MCP's validate-jwt requires; eveappregistration asks Entra for security groups in its tokens (groupMembershipClaims SecurityGroup). The group is locked to the accounts the manifest declares and the person deploying: the Eve Users row adds those missing and takes out anyone else, so a member added by hand lasts only until the next deploy. Assigning the group to the enterprise application would do the same in Entra, but group assignment needs Entra ID P1 or P2; the claim check costs nothing. Undo either half and the door opens to every user in the tenant, or closes on everyone, the owner included. A token issued before a person joined lacks the group, so they sign in again; a person in more than 200 groups gets no groups claim and is refused.
@@ -4528,9 +4407,9 @@ What breaks if undone: every merge takes the tools and the web interface away fo
 
 ## decision-a-deploy-step-runs-only-when-its-lineage-changed
 
-Each Deploy All step follows the source it publishes: the function app's code (eve-functions with every file it links), Data Explorer and the Data Factory (eve-interface/Deploy and eve-interface/Data, where their commands are written), or every other Azure resource (eve-interface/Deploy), each with the declared settings in appsettings.json and appsettings.local.json. A Data Explorer table or function follows exactly the commands it declares rather than the whole source, so editing one function reruns that row. Every other Azure or Data Explorer step follows the non-code files in eve-interface/Deploy, its own class's file and, for Data Explorer, eve-interface/Data, so an edit to one step's code reruns that step; a change to a helper every step shares waits for the weekly run. A step that its probe confirmed after running records the fingerprint it ran on; the next run whose fingerprint is the same within seven days neither runs nor probes it, and the row reads Confirmed, unchanged since then. Each record carries the version of the measure that made it, DeployLineage.Format; a record made another way is not read as a change: the step is probed, and if Azure already matches it is recorded anew and not run, so lineage holds across builds that change only how it is counted. A step is cleared as it starts, so one that failed or was cancelled runs again; the desktop package always runs. DeployLineage holds the mapping.
+The desktop's Deploy All kept, for each step, a fingerprint of the source it publishes (DeployLineage) and skipped a step whose fingerprint was unchanged within seven days. GitHub's deploy keeps no such record, so since 1.2026.1213 every merge runs every row, and DeployLineage is read by nothing but its tests; it is in BACKLOG with the other deploy tooling waiting for the owner's word. The one step that cost a merge something visible, the gateway's MCP template, keeps its own record on the gateway instead: decision-the-gateway-is-republished-only-when-what-it-serves-changed.
 
-What breaks if undone: every Deploy All runs and probes all 92 rows, six to seven minutes, though a change touched one source. What breaks if loosened: a step mapped to too little source is skipped when what it publishes changed; drift made by hand in Azure is found only by the weekly full run.
+What breaks if it comes back as it was: a record kept on one computer skips steps for that computer alone. A record any runner can read has to live in Azure, as the gateway's does.
 
 ## decision-silver-chunks-fold-hourly-a-few-at-a-time-in-the-data-factory
 

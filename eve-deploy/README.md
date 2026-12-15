@@ -1,6 +1,6 @@
-# eve-deploy
+﻿# eve-deploy
 
-Deploy All without the desktop. GitHub runs it to deploy the instance named by appsettings.json's `gitHubDeploy`, eve, into a resource group of its own, while the desktop's instance, maas, runs untouched: `eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops`.
+Deploy All. GitHub runs it on every merge to main and nightly to deploy the instance named by appsettings.json's `gitHubDeploy`, eve, into its own resource group; the old maas instance is deleted: `eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops`.
 
 - `Program.cs` - the commands
 - `DeployAll.cs` - the manifest's rows in its order, built by `DeployStepCatalog` and ordered by `DeployScheduler`, the same classes eve-deploy's `person` runs on the owner's device, linked through `eve-linked-source.props`
@@ -13,9 +13,9 @@ Deploy All without the desktop. GitHub runs it to deploy the instance named by a
 - **names**: `eve-deploy names` fails when a name the instance would take answers in DNS and is not the instance's own
 - **copy-data**: `eve-deploy copy-data <prefix to copy from> [time, UTC]` copies every Data Explorer table of that instance into this one, with its update policies off, checks each table against what the source gave it, and writes the result to the run's summary page and this instance's Logs; with a time it copies only the rows the source took in after it
 
-## What stays with the desktop
+## What a person runs
 
-A row marked `needsPerson` in `deploy-manifest.json` writes the directory, a secret's value or the owner's computer, which no workflow identity may do, so the desktop's Deploy All runs it as the owner and a headless run counts it done. For the instance GitHub deploys, the rows under GitHub Deploy Identity do it: its application registration and Eve Users group, its empty resource group tagged with their ids and the API Management publisher, its vault with the policy exemption only the owner may write, and the identity's two roles on that group alone.
+A row marked `needsPerson` in `deploy-manifest.json` writes the directory, a secret's value or the owner's computer, which no workflow identity may do, so `eve-deploy person` runs it as the owner, through eve-service on the owner's device, and a headless run counts it done. For the instance GitHub deploys, the rows under GitHub Deploy Identity do it: its application registration and Eve Users group, its empty resource group tagged with their ids and the API Management publisher, its vault with the policy exemption only the owner may write, and the identity's two roles on that group alone.
 
 ## One-time setup
 
@@ -23,8 +23,8 @@ The secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` are
 
 ## Moving to a new instance
 
-1. Deploy the new instance: its gitHubDeploy names in appsettings.json, a merge to main, and the desktop's Deploy All for its person rows
-2. Name the old instance in appsettings.json's copyFrom, its prefix, vault, Data Explorer address and database; the desktop's Deploy All then copies its Anthropic keys and, in the row Data Explorer Copy, every table, as the owner
+1. Deploy the new instance: its gitHubDeploy names in appsettings.json, a merge to main, and `eve-deploy person` for its person rows
+2. Name the old instance in appsettings.json's copyFrom, its prefix, vault, Data Explorer address and database; `eve-deploy person` then copies its Anthropic keys and, in the row Data Explorer Copy, every table, as the owner
 3. Or, where GitHub's identity can read the old Data Explorer, run the copy into eve workflow with from set to the old prefix; either is safe to run again, since each table's copy is tagged and refused a second time
-4. Switch the desktop and the connector to the new instance, then run the workflow again with since set to the time of step 3, for the rows the old one took in meanwhile
+4. Switch the connector to the new instance, then run the workflow again with since set to the time of step 3, for the rows the old one took in meanwhile
 5. Delete the old resource group once the new one answers a turn and a deploy without it

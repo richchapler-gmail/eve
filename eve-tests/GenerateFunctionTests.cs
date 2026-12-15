@@ -1107,7 +1107,7 @@ public sealed class GenerateFunctionTests
 
     // The gateway's person is held to their own memory whatever the body names; anyone else names whom they like, and a person naming no one is themselves.
     [Theory]
-    [InlineData("""{"userId":"rich","exceptUserId":"rich","userIdStartsWith":"trial-","everyone":true}""", "4c2b6e1a", false, """{"userId":"4c2b6e1a"}""", "the gateway: every other user taken away")]
+    [InlineData("""{"userId":"ash","exceptUserId":"ash","userIdStartsWith":"trial-","everyone":true}""", "4c2b6e1a", false, """{"userId":"4c2b6e1a"}""", "the gateway: every other user taken away")]
     [InlineData("""{"prompt":"p"}""", "4c2b6e1a", false, """{"prompt":"p","userId":"4c2b6e1a"}""", "the gateway: no user named, its own filled in")]
     [InlineData("""{"userId":"trial-7"}""", RichOid, true, """{"userId":"trial-7"}""", "a person naming a user keeps it")]
     [InlineData("""{"everyone":true}""", RichOid, true, """{"everyone":true}""", "a person naming everyone keeps it")]
@@ -1122,7 +1122,7 @@ public sealed class GenerateFunctionTests
     {
         JsonObject? received = null;
 
-        var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", """{"userId":"rich","everyone":true}""",
+        var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", """{"userId":"ash","everyone":true}""",
             (body, _) => { received = body; return Task.FromResult(new JsonObject()); }, CancellationToken.None);
 
         Assert.Equal(200, answer.StatusCode);

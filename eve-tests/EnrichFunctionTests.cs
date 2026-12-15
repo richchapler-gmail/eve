@@ -1101,9 +1101,9 @@ public sealed class EnrichFunctionTests
     public void The_chunk_pile_reads_the_persons_own_chunks_by_words_and_by_prompt()
     {
         var words = new[] { new maas.Data.PromptWord("Remender", "Noun", new JsonArray(0.5, 0.5), string.Empty) };
-        string query = maas.Data.ChunkRecall.Pile([0.1, -0.2], words, "rich", "current", 0.9);
+        string query = maas.Data.ChunkRecall.Pile([0.1, -0.2], words, "ash", "current", 0.9);
 
-        Assert.Contains("| where UserId == \"rich\" and Author in (\"UserSummary\", \"TurnSummary\") and TranscriptId != \"current\"", query, StringComparison.Ordinal);
+        Assert.Contains("| where UserId == \"ash\" and Author in (\"UserSummary\", \"TurnSummary\") and TranscriptId != \"current\"", query, StringComparison.Ordinal);
         Assert.Contains("let PromptVector = dynamic([0.1,-0.2]);", query, StringComparison.Ordinal);
         Assert.Contains("\"Remender\", \"Noun\", dynamic([0.5,0.5])", query, StringComparison.Ordinal);
         Assert.Contains("PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)", query, StringComparison.Ordinal);
@@ -1376,7 +1376,7 @@ public sealed class EnrichFunctionTests
         var vector = new JsonArray(Enumerable.Range(0, 3072).Select(index => (JsonNode?)JsonValue.Create(-0.0123456789 + index * 1e-9)).ToArray());
         var words = Enumerable.Range(0, 40).Select(index => new maas.Data.PromptWord($"word{index}", "Noun", vector.DeepClone(), string.Empty)).ToList();
 
-        string pile = maas.Data.RecallQueries.Pile(words, "rich", "current", 1.0);
+        string pile = maas.Data.RecallQueries.Pile(words, "ash", "current", 1.0);
 
         Assert.Equal(maas.Data.RecallQueries.MostWordsSearched, pile.Split("dynamic([-0.01235,", StringSplitOptions.None).Length - 1);
         Assert.DoesNotContain("word30", pile, StringComparison.Ordinal);
@@ -1767,10 +1767,10 @@ public sealed class EnrichFunctionTests
     // What enrich_prompt packed is kept for a named person as one packedprompt record; no person, nothing packed or a failed send keeps nothing and,
     // for the failure, says why.
     [Theory]
-    [InlineData("rich", "packed", false, 1, false)] // a person and a Packed Prompt: one record
+    [InlineData("ash", "packed", false, 1, false)] // a person and a Packed Prompt: one record
     [InlineData("", "packed", false, 0, false)] // no one named: nothing kept, since nothing is anyone's
-    [InlineData("rich", "", false, 0, false)] // nothing packed: nothing kept
-    [InlineData("rich", "packed", true, 0, true)] // the hub refuses: the reason comes back
+    [InlineData("ash", "", false, 0, false)] // nothing packed: nothing kept
+    [InlineData("ash", "packed", true, 0, true)] // the hub refuses: the reason comes back
     public async Task EnrichPromptKeepsWhatItPackedForThePerson(string userId, string packedPrompt, bool refuse, int kept, bool failed)
     {
         var sent = new List<JsonNode>();
@@ -1786,7 +1786,7 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal(kept, sent.Count);
         Assert.Equal(failed, error is not null);
-        Assert.All(sent, record => Assert.Equal((maas.Data.SendEvent.PackedPromptKind, "my dogs", "rich"),
+        Assert.All(sent, record => Assert.Equal((maas.Data.SendEvent.PackedPromptKind, "my dogs", "ash"),
             (record[maas.Data.SendEvent.RecordKindField]!.GetValue<string>(), record["Prompt"]!.GetValue<string>(), record["UserId"]!.GetValue<string>())));
     }
 

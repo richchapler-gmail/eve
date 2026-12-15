@@ -900,11 +900,11 @@ public sealed class AnsweredWithoutMemoryTests
             """));
         var triples = LexiconTagging.ReadTriples(KustoTable.Read("""
             [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Sentence"},{"ColumnName":"Position"},{"ColumnName":"Source"},{"ColumnName":"Verb"},{"ColumnName":"Target"}],
-              "Rows":[[0,2,"rich","planted","plants"]]}]
+              "Rows":[[0,2,"ash","planted","plants"]]}]
             """));
 
         Assert.Equal("tomato plants · katy trail", LexiconTagging.FoundLine("compounds", compounds));
-        Assert.Equal("rich → planted → plants", LexiconTagging.FoundLine("triples", triples));
+        Assert.Equal("ash → planted → plants", LexiconTagging.FoundLine("triples", triples));
         Assert.Equal("No triples.", LexiconTagging.FoundLine("triples", []));
     }
 
@@ -962,12 +962,12 @@ public sealed class AnsweredWithoutMemoryTests
     public void AnExclusionIsAppendedLowercasedAndLeavesTheProposals()
     {
         var at = new DateTimeOffset(2026, 11, 19, 17, 0, 0, TimeSpan.Zero);
-        string command = ExcludedWordsTable.AppendCommand([new ExcludedWord("Aaaagh", true, "rich", "a shout", at)]);
+        string command = ExcludedWordsTable.AppendCommand([new ExcludedWord("Aaaagh", true, "ash", "a shout", at)]);
 
         Assert.StartsWith(".set-or-append ExcludedWords <|", command, StringComparison.Ordinal);
-        Assert.Contains("\"aaaagh\", true, \"rich\", \"a shout\", datetime(2026-11-19T17:00:00.0000000Z)", command, StringComparison.Ordinal);
+        Assert.Contains("\"aaaagh\", true, \"ash\", \"a shout\", datetime(2026-11-19T17:00:00.0000000Z)", command, StringComparison.Ordinal);
         Assert.Contains("arg_max(ExcludedAt", ExcludedWordsTable.StandingQuery, StringComparison.Ordinal);
-        Assert.DoesNotContain(ExcludedWordsTable.Remaining([new ExcludedWord("Lolo", true, "rich", "baby talk repeated", at)]), proposal => proposal.Word == "lolo");
+        Assert.DoesNotContain(ExcludedWordsTable.Remaining([new ExcludedWord("Lolo", true, "ash", "baby talk repeated", at)]), proposal => proposal.Word == "lolo");
         Assert.Equal(ExcludedWordsTable.Proposed.Count, ExcludedWordsTable.Remaining([]).Count);
         Assert.Contains(ExcludedWordsTable.Proposed, proposal => proposal.Word == "the"); // a word of grammar is proposed
         Assert.DoesNotContain(ExcludedWordsTable.Proposed, proposal => proposal.Word is "is" or "has"); // a helper verb is left, since an edge is often one
@@ -985,7 +985,7 @@ public sealed class AnsweredWithoutMemoryTests
         var found = ExcludedWordsTable.ReadNounAndDeterminer(rows);
         var at = new DateTimeOffset(2026, 11, 21, 9, 0, 0, TimeSpan.Zero);
 
-        var remaining = ExcludedWordsTable.Remaining([new ExcludedWord("what", true, "rich", "a word of grammar", at)], found);
+        var remaining = ExcludedWordsTable.Remaining([new ExcludedWord("what", true, "ash", "a word of grammar", at)], found);
 
         Assert.Equal(["a", "umpteen", "what"], found.Select(proposal => proposal.Word));
         Assert.Equal(ExcludedWordsTable.NounAndDeterminer, remaining.Single(proposal => proposal.Word == "umpteen").Because);

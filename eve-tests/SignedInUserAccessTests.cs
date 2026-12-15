@@ -161,17 +161,17 @@ public sealed class SignedInUserAccessTests
             ? new HttpResponseMessage(photoStatus) { Content = new ByteArrayContent(photo ?? []) }
             : RecordingHandler.Json(meStatus, meJson));
 
-    private static Task<maas.Azure.SignedInPerson?> ReadPerson(RecordingHandler handler, string? fallback = "rich@example.com")
+    private static Task<maas.Azure.SignedInPerson?> ReadPerson(RecordingHandler handler, string? fallback = "ash@example.com")
         => maas.Azure.ReadSignedInPerson.RunAsync(new JwtCredential(new System.Text.Json.Nodes.JsonObject()), new HttpClient(handler), fallback);
 
     // The header shows the name, address and photo Graph returns, read from /me and nowhere else.
     [Fact]
     public async Task TheHeaderShowsGraphsNameAndPhoto()
     {
-        var handler = GraphMe(HttpStatusCode.OK, """{"displayName":"Alex Doe","mail":"rich@contoso.com"}""", HttpStatusCode.OK, [1, 2, 3]);
+        var handler = GraphMe(HttpStatusCode.OK, """{"displayName":"Alex Doe","mail":"ash@contoso.com"}""", HttpStatusCode.OK, [1, 2, 3]);
         var person = await ReadPerson(handler);
 
-        Assert.Equal("Alex Doe (rich@contoso.com)", person!.Label);
+        Assert.Equal("Alex Doe (ash@contoso.com)", person!.Label);
         Assert.Equal(new byte[] { 1, 2, 3 }, person.Photo);
         Assert.All(handler.Requests, request => Assert.StartsWith("https://graph.microsoft.com/v1.0/me", request.Uri, StringComparison.Ordinal));
     }
@@ -194,14 +194,14 @@ public sealed class SignedInUserAccessTests
     {
         var person = await ReadPerson(GraphMe(HttpStatusCode.Forbidden, "{}", HttpStatusCode.NotFound));
 
-        Assert.Equal("rich@example.com", person!.Label);
+        Assert.Equal("ash@example.com", person!.Label);
     }
 
     // The name carries the address in brackets, so two people with one name can be told apart.
     [Theory]
     [InlineData("""{"displayName":"System Administrator","mail":null,"userPrincipalName":"admin@contoso.com"}""", "System Administrator (admin@contoso.com)")] // no mailbox, the sign-in address
     [InlineData("""{"displayName":"System Administrator","mail":"sa@contoso.com","userPrincipalName":"admin@contoso.com"}""", "System Administrator (sa@contoso.com)")] // the mailbox over the sign-in name
-    [InlineData("""{"displayName":"System Administrator"}""", "System Administrator (rich@example.com)")] // Graph gives no address, the sign-in's account name
+    [InlineData("""{"displayName":"System Administrator"}""", "System Administrator (ash@example.com)")] // Graph gives no address, the sign-in's account name
     public async Task TheNameCarriesTheAddressInBrackets(string me, string label)
         => Assert.Equal(label, (await ReadPerson(GraphMe(HttpStatusCode.OK, me, HttpStatusCode.NotFound)))!.Label);
 

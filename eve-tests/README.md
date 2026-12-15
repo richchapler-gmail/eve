@@ -4,7 +4,7 @@
 
 ## Running the tests
 
-In the app, Prepare then Test: Run builds eve-functions and eve-tests and runs the suite, lists every case with what its comment says it proves, and a new build runs it on its own at start. From a terminal, for a day the app does not build:
+GitHub runs the suite on every push and, on main, writes its verdict, each failure and the governance audits to Logs as Type test. On a computer:
 
 ```powershell
 .\test.ps1
@@ -23,7 +23,7 @@ In the app, Prepare then Test: Run builds eve-functions and eve-tests and runs t
 
 - **AnalyzeLiveTests.cs**: The Analyze function against the live database, category `analyze`
 - **AnalyzeQueryTests.cs**: The Analyze queries the desktop builds and the rows it reads
-- **AnsweringModelTests.cs**: The model seats, families and remembered model ids; the deployed answering route and its model rows
+- **AnsweringModelTests.cs**: The model seats, families and remembered model ids
 - **AnthropicKeyTests.cs**: The Anthropic key: declared once, supplied by a person, read from Key Vault
 - **CancellationLifetimeTests.cs**: Cancelling a superseded run without disposing what is still in use
 - **ConfigureTabTests.cs**: Configure's groups and settings; the Instructions page's table
@@ -45,7 +45,7 @@ In the app, Prepare then Test: Run builds eve-functions and eve-tests and runs t
 - **KustoDatabasePrincipalsTests.cs**: Reading database principals back for a role probe
 - **KustoTests.cs**: Which Kusto responses are retried, row lifetime and Kusto text escaping
 - **LoadHistoryTests.cs**: Load history on its own: a slice of a question's sessions into Transcripts per call, and nothing for Ephemeral
-- **LogsTabTests.cs**: The Logs tab's queries, paging and failure reporting
+- **LogsTabTests.cs**: Logs' queries, the get_logs and read_logs tools, and failure reporting
 - **OneLogTests.cs**: The one Logs table: every component's Type, and every line in a turn carrying its id and channel
 - **PermanentResourceTests.cs**: Permanent resources reported, never replaced
 - **PurgeMemoryTests.cs**: The purge pieces: each shared-purge function's own kind
@@ -54,9 +54,10 @@ In the app, Prepare then Test: Run builds eve-functions and eve-tests and runs t
 - **StartupAuthenticationPolicyTests.cs**: How the desktop signs in at startup
 - **DeployManifestTests.cs**: The permanent-resource manifest and its settings
 - **DeploySurfaceTests.cs**: The Deploy page's rows and badges
-- **DeployTreeFilterTests.cs**: The Deploy page's filter box and content-sized columns
+- **DeployTreeFilterTests.cs**: A check box's glyph, a bar box's state and how a source's step is said
 - **TokenAccountingTests.cs**: Charging each model call to its own ledger
 - **TokenCachingTests.cs**: When the token cache asks its credential again
 - **TranscribeFunctionTests.cs**: The Transcribe function: the row, the prompt and response embeddings, an MCP turn of prompt and response alone under its channel, and the send; the response embedding the desktop reads back
-- **TranscriptTabTests.cs**: The Transcript tab's paging and display; markdown stripped to plain text
+- **ServiceTests.cs**: eve-service's pass over its jobs, its install, its self-update and reading main
+- **TranscriptTabTests.cs**: The transcript reads the web's Transcripts page draws from
 - **TurnRecordTests.cs**: One turn record, sent after delivery

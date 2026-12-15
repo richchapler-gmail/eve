@@ -603,7 +603,7 @@ public sealed class TurnRecordTests
             TurnId = Guid.NewGuid().ToString("N"),
             Channel = CostChannels.Windows,
             TranscribedBy = "eve-interface",
-            UserId = "rich",
+            UserId = "ash",
             UserDisplayName = "Alex",
             AppVersion = "test",
             Prompt = "Who is Anna?",

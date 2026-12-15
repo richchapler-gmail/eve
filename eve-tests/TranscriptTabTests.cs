@@ -102,8 +102,8 @@ public sealed class TranscriptTabTests
     [Fact]
     public void APageListsOnlyTheChosenUsersTurns()
     {
-        Assert.Contains("| where (UserId in (\"rich\", \"tr-1\") or (isempty(UserId) and tostring(Payload.UserId) in (\"rich\", \"tr-1\")))\n| extend RowPrompt",
-            maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25, null, null, ["rich", "tr-1"]).Replace("\r\n", "\n"), StringComparison.Ordinal);
+        Assert.Contains("| where (UserId in (\"ash\", \"tr-1\") or (isempty(UserId) and tostring(Payload.UserId) in (\"ash\", \"tr-1\")))\n| extend RowPrompt",
+            maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25, null, null, ["ash", "tr-1"]).Replace("\r\n", "\n"), StringComparison.Ordinal);
         Assert.DoesNotContain("UserId in", maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25), StringComparison.Ordinal);
     }
 

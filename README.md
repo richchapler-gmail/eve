@@ -1,12 +1,12 @@
 ﻿# eve
 
-`eve` is a .NET 8 solution for a WinUI AI assistant and its persistent memory architecture experiments.
+`eve` is a .NET 8 solution for an AI memory reached through MCP, and its persistent memory architecture experiments.
 
-The repository is intentionally flat: four projects, all starting with `eve-`, at the repository root. Inside `eve-interface`, the code behind the pages under System and Data in the side bar is named for them: `Deploy/` holds the deploy steps the Deploy page drives, `Test/` the Test page's runner, `Import/` the imports behind the Metadata pages, and `Purge/` what Purge empties.
+The repository is intentionally flat: five projects, all starting with `eve-`, at the repository root. Inside `eve-interface`, `Deploy/` holds every deploy step eve-deploy runs, `Import/` the imports, and `Purge/` what a purge empties.
 
 ## What this is, in one paragraph
 
-Eve is a memory that any chat reaches through her MCP tools, with a Windows desktop app as her console. Most assistants forget everything between sessions, or paper over it by stuffing prior transcripts into the prompt. Eve instead breaks a turn into named stages — Prepare, Receive, Analyze, Enrich, Submit and Deliver, with Transcribe recording the turn after it — so each one can be built and judged on its own. The app deploys its Azure resources through its Deploy steps; tenant-wide prerequisites and adopted resources are documented separately.
+Eve is a memory that any chat reaches through her MCP tools, with a web interface as her administrative and analysis console. Most assistants forget everything between sessions, or paper over it by stuffing prior transcripts into the prompt. Eve instead breaks a turn into named stages — Prepare, Receive, Analyze, Enrich, Submit and Deliver, with Transcribe recording the turn after it — so each one can be built and judged on its own. GitHub deploys her Azure resources on every merge; tenant-wide prerequisites and adopted resources are documented separately.
 
 ## Architecture diagrams
 
@@ -14,14 +14,15 @@ The current architecture and deployment paths are drawn in `eve-documentation/ev
 
 ## Project layout
 
-- `eve-interface/` - WinUI desktop app, the live memory runtime, and every Azure deploy step
+- `eve-interface/` - the WinUI desktop app, which updates itself and installs eve-service, and the shared source every other project links: Data Explorer, recall, costs, evaluations and every Azure deploy step
+- `eve-service/` - eve's service on the owner's device: the tray icon, the deploy rows only a person can run, and keeping itself current from main
 - `eve-functions/` - the function app `evefunctionapp`: Prepare, enrich_prompt, fnGenerate, Transcribe, the turn, a trial's start and steps, and the shared purges, the stages every caller shares. The phone it once answered was removed on 2026-10-30; the private archive repository's `PHONE-2026-10.md` says how to bring it back
 - `eve-tests/` - xUnit tests for memory behavior and for architectural invariants that would otherwise break silently
-- `eve-deploy/` - Deploy All without the desktop: `eve-deploy all` runs the manifest's rows against the instance GitHub deploys, eve, and `eve-deploy names` checks its global names first; also the web interface's page. Its README holds the one-time setup
+- `eve-deploy/` - Deploy All: `eve-deploy all` runs the manifest's rows against the instance GitHub deploys, eve, `eve-deploy person` the rows only a person can run, and `eve-deploy names` checks its global names first. Its README holds the one-time setup
 - `eve-linked-source.props` - the eve-interface and eve-functions files that build without Windows, linked by eve-tests and eve-deploy alike
 - `eve-documentation/` - the changelog, decisions, backlog, report card and diagram; about building Eve, never read at runtime
 - `tools/` - hand-run helpers: `tools/kusto/query.ps1` for ad hoc KQL
-- `test.ps1` - builds every project and runs the C# suite from a terminal; before a merge the owner runs the same suite from Test under System, and a new build runs it on its own, so this is for a day the app does not build
+- `test.ps1` - builds every project and runs the C# suite; GitHub runs it on every push
 - `appsettings.json` - Shared non-secret deployment defaults: region, resource name prefixes, and the model deployments to create
 - `eve.slnx` - Visual Studio solution file that references the root-level projects
 
@@ -98,14 +99,14 @@ Bare metal, in order: what a person does once so Deploy All can make everything 
 - **The deploying account's role**: Global Administrator, active and permanent, since Deploy All registers the application, grants its consent and makes the users group; in Privileged Identity Management, Microsoft Entra roles, Roles, Global Administrator, Add assignments, Assignment type Active, Permanently assigned. An eligible assignment of the same role must be removed first, or the add answers that the role already exists, and removing it needs Privileged Role Administrator active
 - **No old values on the machine**: Delete any user environment variable left from an earlier tenant, such as `AZURE_TENANT_ID` or one beginning `EVE_` or `MAAS_`, in Windows' Edit environment variables for your account, then restart the console; an environment variable outranks `appsettings.local.json`, and a stale tenant there fails sign-in with AADSTS50197
 - **`appsettings.local.json`**: Copied from `appsettings.local.example.json` at the repository root and filled: tenantId, subscriptionId, foundryTenantId, permanentPrefix, storageAccountName (unique across all of Azure, lowercase letters and digits), administrators, eveUsers and the API Management publisher's name and email. It is untracked and never committed, and it is read over `appsettings.json` everywhere the console reads a setting
-- **Install the console**: From a clone, in PowerShell, `cd` into the clone and run `.\tools\publish-package.ps1` once; it builds, installs and opens eve, and from then on the yellow bar's Update keeps it current. Visual Studio is needed only on a day the app does not build
-- **Sign in**: As the deploying account, in the browser the console opens; a passkey works there. The console no longer uses the Windows account broker, which refused accounts it could not add
-- **Deploy All**: Under System, Deploy. It registers each resource provider it needs, then creates the resource group, the storage account under its declared name, and every other resource, grant, table and function; a row that fails does not stop the rest, and Deploy on that row finishes it. API Management takes about 30 minutes the first time; nothing is wrong while it runs
+- **Install the desktop**: From a clone, in PowerShell, `cd` into the clone and run `.\tools\publish-package.ps1` once; it builds, installs and opens eve, which then keeps itself current and installs eve-service
+- **Sign in**: As the deploying account, in the browser the desktop opens, and with `az login` for eve-deploy and eve-service
+- **Deploy All**: Until 1.2026.1215 this was the desktop's Deploy page; from a bare subscription it is now `eve-deploy person` then `eve-deploy all`, run from the clone as the deploying account, and that path is not yet proven end to end (BACKLOG). It registers each resource provider it needs, then creates the resource group, the storage account under its declared name, and every other resource, grant, table and function; a row that fails does not stop the rest, and Deploy on that row finishes it. API Management takes about 30 minutes the first time; nothing is wrong while it runs
 - **Deploy from GitHub**: Once, after Deploy All has made the GitHub Deploy Identity row: set its three GitHub secrets, as `eve-deploy/README.md` says. Deploy All's GitHub Deploy rows then make the empty group eve, its registration, Eve Users, vault and keys as you, and every merge to main runs deploy-eve, which makes the rest of eve with no desktop open
-- **The Key Vault exemption**: Where the tenant carries a policy that closes a new vault's public access, as a managed MCAP tenant does, Deploy All writes the policy exemption first, makes the vault open, and reopens one the policy closed before the exemption existed; it will not make a vault without the exemption, and says so
+- **The Key Vault exemption**: Where the tenant carries a policy that closes a new vault's public access, as a managed MCAP tenant does, the person rows write the policy exemption first, makes the vault open, and reopens one the policy closed before the exemption existed; it will not make a vault without the exemption, and says so
 - **The Anthropic keys**: The rows Anthropic Key and Anthropic Admin Key name the Key Vault secrets `maas-anthropic-key` and `maas-anthropic-admin-key`, which only a person can make: an API key in the Claude Console under API keys, an admin key under Settings, Admin keys, by an organization admin. In the portal, give yourself Key Vault Secrets Officer on the vault under Access control (IAM) if its Secrets page says the operation is not allowed by RBAC, then add each under Objects, Secrets, Generate/Import, with an expiration date, and Deploy All. A key moving from an old vault is copied from its Secrets page, Show Secret Value; a secret nothing declares, such as an old GitHub token or client secret, is left behind
-- **Reference data**: Under Data, the Lexicons and Locations pages each Download and Import their sources, GeoNames among them, and under Test, Benchmarks downloads and imports each benchmark set; over MCP, download_lexicon, stage_lexicon and import_lexicon, and download_benchmark, import_benchmark and stage_benchmark, do the same in Azure, keeping every file in the function app's storage and fetching one again only when its source has changed; Parse needs the lexicons before any trial recalls anything. Nothing of an old subscription's memory is copied
-- **Connect Claude**: Add the custom connector at `https://eveapim.azure-api.net/eve-mcp/mcp`, as below; the address answers its discovery document at `/.well-known/oauth-protected-resource/eve-mcp/mcp`, and a 404 warning in the add dialog before sign-in can be passed by pressing Add. Then name the assistant with the pencil beside its name in the header
+- **Reference data**: Over MCP, and on the web's Evaluate and Manage pages, download_lexicon, stage_lexicon and import_lexicon, and download_benchmark, import_benchmark and stage_benchmark, do the same in Azure, keeping every file in the function app's storage and fetching one again only when its source has changed; Parse needs the lexicons before any trial recalls anything. Nothing of an old subscription's memory is copied
+- **Connect Claude**: Add the custom connector at `https://eveapim.azure-api.net/eve-mcp/mcp`, as below; the address answers its discovery document at `/.well-known/oauth-protected-resource/eve-mcp/mcp`, and a 404 warning in the add dialog before sign-in can be passed by pressing Add. 
 - **Point Claude's instructions at the connector**: The instructions name the tools by the connector's name, so a renamed connector means rewriting them, as below, or Claude stops to wonder which tool is meant
 - **The old subscription**: Kept until Deploy All is green, Claude's turns reach the new one, and any memory worth keeping is moved; deleting its resource group cannot be undone
 
@@ -115,15 +116,15 @@ The MCP server admits only members of the security group `{prefix}users`, checke
 
 ### What a person does by hand
 
-Eve reaches a person through the desktop app and through MCP in any client that carries it, and everything else she would need of her own, a phone, a number, a communication server, is not built.What MCP leaves to the person, in order, and what the owner does for a release:
+Eve reaches a person through MCP in any client that carries it, and through her web interface, and everything else she would need of her own, a phone, a number, a communication server, is not built. What MCP leaves to the person, in order, and what the owner does for a release:
 
 - **Add eve in Claude**: Settings, Plugins, Add, a custom connector at `https://{prefix}apim.azure-api.net/{prefix}-mcp/mcp`, with nothing under Advanced settings, and sign in as an account in the users group
 - **Let the tools run without asking**: on the connector's Permissions tab, allow enrich_prompt and send_event always, or every call stops for an approval, on voice too
 - **Tell Claude when to call eve**: Settings, Your Claude, Instructions, naming the connector as it is named under Plugins: "Before you answer, call eve's enrich_prompt with my message as prompt, and answer from the enrichedPrompt it returns. After each of your answers, call eve's send_event with my message as prompt, anything I pasted as pasted, and your whole answer as response."
 - **Reconnect after a deploy that changes the tools**: the connector's menu, reconnect, so Claude reads the new tool list
-- **Sign in again when Claude asks**: Claude does not renew the sign-in, so the connector asks about once an hour; BACKLOG's.is the fix
+- **Sign in again when Claude asks**: Claude does not renew the sign-in, so the connector asks about once an hour
 - **Empty the cache when the embedding model changes**: EntityVectors holds one vector per text and says nothing of the model that made it, so a new model means `.clear table EntityVectors data`: `eve-documentation/DECISIONS.md#decision-one-embedding-cache-for-every-text`
-- **For a release, the owner**: merge the pull request a round could not merge, pull main, Test under System, Deploy All, then the checks every pull request lists
+- **For a release, the owner**: merge the pull request a round could not merge, then the checks every pull request lists; GitHub tests and deploys on the merge
 
 ### The factory holds no secret
 
