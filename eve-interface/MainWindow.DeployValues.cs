@@ -36,19 +36,12 @@ using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 
 namespace maas;
 
-// What the Deploy tab knows about the stack: the last result file, the live read, local config values and the deploy context.
+// What the desktop reads of eve's deployment to find its resources: the last deploy record, the live read, local config values and the deploy context.
 public sealed partial class MainWindow
 {
     // Why the deployment state file could not be read, or null when it read cleanly or was simply
     // not there. Absence of a file is not a problem; a file that will not parse is.
     private string? _deployResultProblem;
-
-    // The storage account the Storage Account step adopted, cached so the Call Handler step
-    // below it reads this run's answer rather than a config snapshot taken at sign-in.
-    private string? _declaredStorageAccountName;
-
-
-
 
     // The identifier of the run that wrote the state file, kept beside the two sections because it describes the run rather than being discovered.
     private string? _deployResultRunId;
@@ -164,115 +157,6 @@ public sealed partial class MainWindow
         }
     }
 
-    // A committed setting is written as an override so it outranks the captured value without erasing it.
-    // Applying is queued because this is called from a binding, and reconnecting rebuilds the collection that binding belongs to.
-    private void CommitSetting(string key, string description, string value)
-    {
-        // Discarded rather than returned: this is a person typing in a field, so there is no step
-        // to fail and UpdateLocalConfig has already logged anything that went wrong.
-        _ = UpdateLocalConfig($"{description} override", node =>
-        {
-            if (node["overrides"] is not JsonObject overrides)
-            {
-                overrides = new JsonObject();
-                node["overrides"] = overrides;
-            }
-
-            if (string.IsNullOrWhiteSpace(value))
-                overrides.Remove(key);
-            else
-                overrides[key] = value;
-        });
-
-        _ = DispatcherQueue.TryEnqueue(ReconnectRuntime);
-    }
-
-    // A deployment replaces what the user typed for the values it just produced, which is what makes
-    // Deploy All repopulate the fields rather than losing to a stale edit.
-    private static void ClearOverrides(JsonObject node, params string[] keys)
-    {
-        if (node["overrides"] is not JsonObject overrides)
-            return;
-
-        foreach (string key in keys)
-            overrides.Remove(key);
-    }
-
-    // The client id names the API the desktop asks your token for; it is not a credential. Any stored secret is removed, because nothing signs in with one.
-    private void SaveApplicationRegistration(ApplicationRegistration registration)
-    {
-        SaveLocalSetting("AZURE_TENANT_ID", registration.TenantId);
-        SaveLocalSetting(AzureAuthService.FunctionAppClientIdVariable, registration.ClientId);
-
-        if (RemoveLocalSetting("AZURE_CLIENT_ID"))
-            _log.Info($"AZURE_CLIENT_ID was removed from this Windows user profile; the client id is kept as {AzureAuthService.FunctionAppClientIdVariable}, so Azure.Identity no longer reads it as an identity to sign in as.");
-
-        if (RemoveLocalSetting("AZURE_CLIENT_SECRET"))
-            _log.Info("The application registration's client secret was removed from this Windows user profile; the desktop now calls everything as you.");
-
-        _log.Info($"Application registration {registration.DisplayName} recorded; the desktop asks your sign-in for {FunctionAppRoutes.UserScope(registration.ClientId)}");
-
-        _ = DispatcherQueue.TryEnqueue(async () =>
-        {
-            try
-            {
-                await _authService.AuthenticateAsync(status => _log.Info(status), allowInteractive: true);
-                InitializeLogStore();
-                InitializeTranscriptStore();
-                InitializeKustoStore();
-                InitializeEnrichClient();
-                InitializeProcessClient();
-                InitializeTranscribeClient();
-                StartPrepareConversation();
-                ClearLiveDeploymentRead();
-                StartLiveDeploymentRead(reconnectWhenDone: true);
-                _log.Info("Reconnected with the application registration's API recorded");
-            }
-            catch (Exception ex)
-            {
-                _log.Error("Failed to reconnect after recording the application registration: " + ex.Message);
-            }
-        });
-    }
-
-    // Captured connections and endpoints land in the gitignored deployment state file, never anywhere they could be committed.
-    // Callers set keys on a flat object and DeployState routes each to its section. Returns null when the write landed, otherwise why not; deploy steps fail on non-null, UI callers discard it because it is already logged.
-    private string? UpdateLocalConfig(string description, Action<JsonObject> apply)
-    {
-        if (DeployState.Update(apply, out string failure))
-        {
-            _log.Info($"{description} written to {DeployState.FindPath(DeployState.FileName) ?? DeployState.ResolveWritePath()}");
-            return null;
-        }
-
-        string problem = $"Failed to write the {description} to the deployment state file: {failure}";
-        _log.Error(problem);
-        return problem;
-    }
-
-    // A new Foundry account means a new host, and model calls resolve from it, so a stale one points them at nothing.
-    private string? SaveFoundryConnection(FoundryConnection connection)
-        => UpdateLocalConfig("Foundry connection", node =>
-        {
-            node["foundryHost"] = connection.Host;
-            node["foundryAccountName"] = connection.AccountName;
-            node["foundryAccountId"] = connection.AccountId;
-            node["foundryProjectName"] = connection.ProjectName;
-            ClearOverrides(node, "foundryHost", "foundryAccountName", "foundryProjectName");
-        });
-
-    // The storage account a person created and this deployment adopts; it cannot be recovered from Azure and is held in memory first for the Call Handler step.
-    private string? SaveDeclaredStorageAccountName(string name)
-    {
-        _declaredStorageAccountName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-
-        return UpdateLocalConfig("storage account name", node =>
-        {
-            node["storageAccountName"] = name;
-            ClearOverrides(node, "storageAccountName");
-        });
-    }
-
     // The portal's list of containers in the storage account the function app keeps its downloads in, or null before a deploy names it.
     private Uri? StorageContainersAddress()
     {
@@ -302,29 +186,9 @@ public sealed partial class MainWindow
 
     private string? GetDeclaredStorageAccountName()
     {
-        if (!string.IsNullOrWhiteSpace(_declaredStorageAccountName))
-            return _declaredStorageAccountName;
-
         string? name = _authService.LocalConfig?.StorageAccountName;
         return string.IsNullOrWhiteSpace(name) ? null : name.Trim();
     }
-
-    // Persisted rather than held, because nothing later in the same Deploy All reads it back.
-    private string? SaveCallHandlerConnection(CallHandlerConnection connection)
-        => UpdateLocalConfig("call handler connection", node =>
-        {
-            node["callHandlerName"] = connection.SiteName;
-            node["callHandlerId"] = connection.SiteId;
-
-            // The host every function client composes its route from, as the site reported it.
-            if (!string.IsNullOrWhiteSpace(connection.Host))
-                node["callHandlerHost"] = connection.Host;
-
-            ClearOverrides(node, "callHandlerName", "callHandlerHost");
-        });
-
-    // The object id of the signed-in person, whom the desktop calls everything as and the You role assignments grant to.
-    private string? GetSignedInObjectId() => _authService.SignedInObjectId;
 
     // The interactively signed-in person, because the manifest declares settings whose expected value is that person.
     private string? GetDeployAdministrator()
@@ -351,12 +215,6 @@ public sealed partial class MainWindow
             .ToArray();
     }
 
-    // Azure and Graph probes must use a user credential; only an explicit Confirm or Deploy action may open the browser.
-    private TokenCredential GetDeployCredential(string tenantId)
-        => DeploymentUserCredentialPolicy.RequireUserCredential<TokenCredential>(
-            () => GetCachedDeployUserCredential(tenantId),
-            NoCredentialMessage);
-
     private TokenCredential? GetCachedDeployUserCredential(string tenantId)
         => _authService.TryGetSilentUserCredential(tenantId);
 
@@ -365,12 +223,8 @@ public sealed partial class MainWindow
             token => _authService.GetInteractiveCredentialAsync(context.TenantId, token),
             cancellationToken);
 
-    // Two conditions, two sentences, so the actionable case reads differently from the unactionable one.
-    private const string NoCredentialMessage =
-        "No signed-in user credential is available, so this Azure or Microsoft Graph check could not run.";
-
-    // The header is seeded from the last deploy result so a step can resume that deployment. The field is the source of truth and the box is the editor,
-    // because a context built from a control can only be built on the UI thread.
+    // The tenant, subscription and run are seeded from the last deploy record and the declared settings, as fields rather than controls, so a
+    // context can be built off the UI thread.
     private void SeedDeployHeaderFromLastResult()
     {
         var deployed = LoadLatestDeployResult();
@@ -460,37 +314,7 @@ public sealed partial class MainWindow
             // account the deploy will use rather than one composed from a prefix.
             GetDeclaredStorageAccountName(),
 
-            // The builder reads the same Configure store the tab writes, so deploy cannot use a shadow copy.
-            ConfigureSettings) with { ApproveDataLossAsync = ApproveDataLossAsync };
-    }
-
-    // A step that would discard data asks here first, on the window's thread, whatever thread the step runs on.
-    private Task<bool> ApproveDataLossAsync(string title, string detail)
-    {
-        var answer = new TaskCompletionSource<bool>();
-        bool queued = DispatcherQueue.TryEnqueue(async () =>
-        {
-            try
-            {
-                var dialog = new Microsoft.UI.Xaml.Controls.ContentDialog
-                {
-                    Title = title,
-                    Content = new Microsoft.UI.Xaml.Controls.TextBlock { Text = detail, TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap, IsTextSelectionEnabled = true },
-                    PrimaryButtonText = "Discard and continue",
-                    CloseButtonText = "Stop",
-                    DefaultButton = Microsoft.UI.Xaml.Controls.ContentDialogButton.Close,
-                    XamlRoot = (Content as Microsoft.UI.Xaml.FrameworkElement)?.XamlRoot
-                };
-                answer.TrySetResult(await dialog.ShowAsync() == Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary);
-            }
-            catch (Exception exception)
-            {
-                _log.Warn($"The data-loss question could not be shown, so nothing was discarded: {exception.Message}");
-                answer.TrySetResult(false);
-            }
-        });
-        if (!queued)
-            answer.TrySetResult(false);
-        return answer.Task;
+            // The builder reads the same Configure store the tab writes, so the desktop reads no shadow copy.
+            ConfigureSettings);
     }
 }

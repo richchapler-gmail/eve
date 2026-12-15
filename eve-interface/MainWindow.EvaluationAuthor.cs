@@ -2274,11 +2274,11 @@ public sealed partial class MainWindow
     }
 }
 
-// A checked box's check box stands outside it at the left, where it stood inside, and the box starts to its right, as Deploy's rows draw it.
+// A checked box's check box stands outside it at the left, and the box starts to its right.
 internal static class OutsideCheckBox
 {
-    // The box's edge before the check box and the gap after it, Deploy's DeployColumnLayout.BoxEdgeWidth and the 6 after its check box.
-    public static readonly Thickness Margin = new(maas.Deploy.DeployColumnLayout.BoxEdgeWidth, 6, 6, 0);
+    // The box's edge before the check box, 9, and the gap after it.
+    public static readonly Thickness Margin = new(9, 6, 6, 0);
 
     public static FrameworkElement WithCheckBoxOutside(this FrameworkElement box, CheckBox? check)
     {

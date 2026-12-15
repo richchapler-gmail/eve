@@ -355,8 +355,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\IDeployStep.cs" Link="Deploy\IDeployStep.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployStepState.cs" Link="Deploy\DeployStepState.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeploySelection.cs" Link="Deploy\DeploySelection.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployRowResults.cs" Link="Deploy\DeployRowResults.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployStart.cs" Link="Deploy\DeployStart.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployProbe.cs" Link="Deploy\DeployProbe.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\KustoScriptSplitter.cs" Link="Deploy\KustoScriptSplitter.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\GraphSchemaScript.cs" Link="Deploy\GraphSchemaScript.cs" />
@@ -395,9 +393,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RoleAssignmentGrantee.cs" Link="Deploy\RoleAssignmentGrantee.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChartHues.cs" Link="Deploy\ChartHues.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RoleAssignmentPlanes.cs" Link="Deploy\RoleAssignmentPlanes.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDependencyNames.cs" Link="Deploy\DeployDependencyNames.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployRowDisplay.cs" Link="Deploy\DeployRowDisplay.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployRunProgress.cs" Link="Deploy\DeployRunProgress.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Controls\BadgeState.cs" Link="Deploy\BadgeState.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Controls\BadgeRollup.cs" Link="Deploy\BadgeRollup.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Controls\CheckedRows.cs" Link="Controls\CheckedRows.cs" />
@@ -426,22 +421,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\KustoDatabasePrincipals.cs" Link="Deploy\KustoDatabasePrincipals.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployProvenance.cs" Link="Deploy\DeployProvenance.cs" />
 
-    <!--
-      THE DEPLOY PAGE'S HEADLESS DISPLAY AND LAYOUT RULES.
-
-      DeployRowFilter decides which rows a search term leaves on screen, and the rule that matters -
-      a row survives if it matches OR IF ANYTHING BENEATH IT DOES - is the one a Where clause gets
-      wrong. DeployColumnLayout decides how wide each column is from the longest value in it, and
-      the cases worth checking are "everything fits", "nothing fits" and "no column may go below its
-      own floor", all of which are sums. DeployRowDisplay keeps actual resource names separate from
-      status text so tests can exercise those rules without WinUI.
-
-      DeployStepRow carries WinUI types and cannot be linked, so the filter uses a stub tree, the
-      layout takes a record struct, and display policy takes plain values.
-    -->
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployRowFilter.cs" Link="Deploy\DeployRowFilter.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployColumnLayout.cs" Link="Deploy\DeployColumnLayout.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployTreeCollapse.cs" Link="Deploy\DeployTreeCollapse.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployState.cs" Link="Deploy\DeployState.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeclaredSettings.cs" Link="Deploy\DeclaredSettings.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RepositoryFolder.cs" Link="Deploy\RepositoryFolder.cs" />
@@ -449,7 +428,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployLiveDiscovery.cs" Link="Deploy\DeployLiveDiscovery.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployLiveValueCache.cs" Link="Deploy\DeployLiveValueCache.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\TabOpenWork.cs" Link="Deploy\TabOpenWork.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployStateValues.cs" Link="Deploy\DeployStateValues.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployArmCredential.cs" Link="Deploy\DeployArmCredential.cs" />
 
     <!--
@@ -578,10 +556,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EmbeddingSize.cs" Link="Graph\EmbeddingSize.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RowPaging.cs" Link="Graph\RowPaging.cs" />
 
-    <!--
-      The deployment result policy every step's probe reads.
-    -->
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployRunOutcomes.cs" Link="Deploy\DeployRunOutcomes.cs" />
     <!-- The one rule both the single-step run and Deploy All apply to a failed step's outputs. Linked
          so the rule is executed; the call sites themselves live in MainWindow and cannot be linked. -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployResultWrite.cs" Link="Deploy\DeployResultWrite.cs" />

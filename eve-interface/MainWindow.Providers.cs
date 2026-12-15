@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Windows.Storage;
 using maas.Providers;
 
@@ -7,7 +7,7 @@ namespace maas;
 // Where each model call's chosen model is remembered; a model is a string passed to a function in the function app, so only the choice is stored.
 public sealed partial class MainWindow
 {
-    // LocalSettings only, not SaveLocalSetting, which also writes a user environment variable that a model choice does not need.
+    // LocalSettings only: a model choice needs no user environment variable.
     private ModelSelectionStore SelectionStore => _selectionStore ??= new ModelSelectionStore(read: LocalSetting.Read, write: LocalSetting.Write);
 
     private ModelSelectionStore? _selectionStore;
