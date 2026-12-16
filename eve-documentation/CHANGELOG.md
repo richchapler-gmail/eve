@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-16 · Build 1.2026.1216.220 · ⚠️ Big change: Data Factory keeps Data Explorer awake
+### 2026-12-16 · Build 1.2026.1216.228 · ⚠️ Big change: Data Factory keeps Data Explorer awake
 
 Data Explorer stopped itself at 06:45 UTC on 2026-12-16, a Dev cluster's idle policy that cannot be turned off, and Azure withdrew its host name, so every tool failed with Name or service not known until the owner pressed Start. The desktop's Prepare used to start it and nothing did once the desktop was slimmed. A new deploy step, data-factory-wake-pipeline, writes pipeline_wake, one web call to prepare_conversation as the factory's identity, and trigger_wake, every fifteen minutes; the call starts a stopped cluster and does nothing to a running one. BACKLOG gains the owner's direction that every scheduled job runs through Data Factory. Tests: 2,727 before, 1 added.
 Substrate: Azure one pipeline and one trigger more; Data Explorer unchanged; code up about 230 lines.
