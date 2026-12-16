@@ -39,7 +39,7 @@ public static class ChunkRecall
                 ? "let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [];"
                 : $"let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [{string.Join(", ", rows)}];",
             $"let Mine = materialize({EveTables.Chunks}",
-            $"| where UserId == {KustoText.Quote(userId)} and Author in (\"{TranscriptLanes.UserSummaryAuthor}\", \"{TranscriptLanes.TurnSummaryAuthor}\") and TranscriptId != {KustoText.Quote(currentTurnId)}",
+            $"| where UserId == {KustoText.Quote(userId)} and Author in (\"{TranscriptLanes.UserSummaryAuthor}\", \"{TranscriptLanes.EveSummaryAuthor}\", \"{TranscriptLanes.TurnSummaryAuthor}\") and TranscriptId != {KustoText.Quote(currentTurnId)}",
             "| extend Written = ingestion_time());",
             $"let Latest = materialize({Chunks.LatestWrite("Mine")}",
             "| summarize arg_max(Written, Created, Chunk, Embedding, Kind) by TranscriptId, Position);",

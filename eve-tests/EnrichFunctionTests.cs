@@ -1103,7 +1103,7 @@ public sealed class EnrichFunctionTests
         var words = new[] { new maas.Data.PromptWord("Remender", "Noun", new JsonArray(0.5, 0.5), string.Empty) };
         string query = maas.Data.ChunkRecall.Pile([0.1, -0.2], words, "ash", "current", 0.9);
 
-        Assert.Contains("| where UserId == \"ash\" and Author in (\"UserSummary\", \"TurnSummary\") and TranscriptId != \"current\"", query, StringComparison.Ordinal);
+        Assert.Contains("| where UserId == \"ash\" and Author in (\"UserSummary\", \"EveSummary\", \"TurnSummary\") and TranscriptId != \"current\"", query, StringComparison.Ordinal);
         Assert.Contains("let PromptVector = dynamic([0.1,-0.2]);", query, StringComparison.Ordinal);
         Assert.Contains("\"Remender\", \"Noun\", dynamic([0.5,0.5])", query, StringComparison.Ordinal);
         Assert.Contains("PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)", query, StringComparison.Ordinal);
