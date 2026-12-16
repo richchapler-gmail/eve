@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-16 · Build 1.2026.1216.312 · Don’t is not the river Don
+
+After the purge of #312 the graph's busiest node was still don, 107 times, drawn as a place: parse_locations split "Don’t" at its curly apostrophe and matched the river Don in GeoNames. Its word pattern now takes the curly apostrophe as part of a word, as it already took the straight one. A purge_data rejected after this deploys takes don out. Tests: 2,728, one assertion added to ParseLocationsHoldsThePlaceRule.
+Substrate: unchanged.
+
 ### 2026-12-16 · Build 1.2026.1216.253 · Next Three, a dashboard widget of what to do next
 
 The owner asked for "queries showing the top three items by priority and date that i have to do". Next Three reads get_queue_items and shows the three open items of whom you act as that have nothing open beneath them, most important first, then soonest due with undated last; pressing one opens it on the Queue page. It is first among the defaults, and Add Widget offers it on a dashboard already laid out. Tests: 2,728, unchanged.
