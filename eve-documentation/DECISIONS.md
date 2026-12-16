@@ -40,6 +40,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-eve-runs-evaluations-over-mcp](#decision-eve-runs-evaluations-over-mcp)
 - [decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once](#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once)
 - [decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds](#decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds)
+- [decision-data-factory-keeps-data-explorer-awake](#decision-data-factory-keeps-data-explorer-awake)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
 - [decision-a-turns-entities-are-embedded-as-said](#decision-a-turns-entities-are-embedded-as-said)
@@ -211,6 +212,10 @@ Undone, a job becomes an agent session reading everything to find the few things
 ## decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds
 
 A change to the noun or verb rule changes only what new turns add; purge_data's kind rejected applies it to what the graph already holds. It runs the Nodes and Edges update policies' own functions over every turn, so what it keeps is exactly what the rule would capture now, and deletes every node they do not give, with each edge touching it, and every edge whose label they do not give, then the view's nouns no node still holds. It is everyone's alone, since the rule is everyone's. A purge that tested words by a second copy of the rule would drift from the capture and delete what the graph would take back on the next turn.
+
+## decision-data-factory-keeps-data-explorer-awake
+
+A Dev cluster stops itself when idle, by a policy that cannot be turned off, and while it is stopped Azure withdraws its host name, so every tool fails with "Name or service not known". The desktop's Prepare used to start it when the app opened; with the desktop slimmed nothing did, and eve was without memory from 06:45 UTC on 2026-12-16 until the owner pressed Start. pipeline_wake calls prepare_conversation as the factory's identity every fifteen minutes, which starts a stopped cluster and does nothing to a running one. It lives in Data Factory because every scheduled job does: one place for orchestration, and no model, chat or desktop in the path. Undone, the cluster stays stopped until a person notices.
 
 ## How Azure actually behaves
 
