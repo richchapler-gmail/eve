@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-16 · Build 1.2026.1216.701 · ⚠️ Big change: the nightly deploy is Data Factory's
+
+Following the owner's direction that every scheduled job runs through Data Factory, deploy eve's nightly cron leaves GitHub Actions. A new deploy step, data-factory-deploy-pipeline, writes pipeline_deploy: the token eve-github-actions-token, which the owner made and stored on 2026-12-16, read from the vault as the factory's identity with its output kept secure, then GitHub's workflow_dispatch for deploy-eve.yml on main with it; trigger_deploy runs it daily at 09:17 UTC, the hour the cron ran. The repository is read from GITHUB_REPOSITORY at deploy time, never tracked. Not proved by a run, since a run starts a deploy. DailyStartTime takes an hour and minute. Opened while API Management was Unavailable by Azure's own health event from 12:41 UTC, so nothing here was run. Tests: 2,728 before, 1 added.
+Substrate: Azure one pipeline and one trigger more; code up about 210 lines.
+
 ### 2026-12-16 · Build 1.2026.1216.524 · Right-click a node on the graph to delete it
 
 The owner asked to "go to the graph right click and delete a bad node". A node right-clicked on the web's graph offers Delete, which excludes the word with set_excluded_words, so no later turn captures it again, then runs purge_data rejected, which takes the node, its edges and its row in the view out, and draws the graph again. No new tool: the two that already did this, used the same day to take out don and nine vague nouns, thing, stuff and way among them. BACKLOG puts relative dates first as a spike, talked through before anything is built, and records that don survived the purges. Tests: 2,728, unchanged.
