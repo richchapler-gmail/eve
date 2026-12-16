@@ -595,6 +595,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KeptHistory.cs" Link="Testing\KeptHistory.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PlayedSteps.cs" Link="Testing\PlayedSteps.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RunTable.cs" Link="Testing\RunTable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RunDetail.cs" Link="Testing\RunDetail.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackedTable.cs" Link="Testing\PackedTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackedPromptReport.cs" Link="Testing\PackedPromptReport.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackedMemories.cs" Link="Testing\PackedMemories.cs" />

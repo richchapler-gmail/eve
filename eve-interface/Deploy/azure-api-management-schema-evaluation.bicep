@@ -66,6 +66,18 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          GetRunDetailRequest: {
+            type: 'object'
+            properties: {
+              runId: {
+                type: 'string'
+                description: 'The run to read, as read_run or run_evaluation gave it.'
+              }
+            }
+            required: [
+              'runId'
+            ]
+          }
         }
       }
     }

@@ -355,8 +355,14 @@ public static class WebInterface
   .evaluation-box > .head .evaluation-buttons { margin-left: auto; display: inline-flex; gap: 4px; }
   .evaluation-box > .head button.icon { width: 24px; height: 24px; padding: 0; font-size: 13px; line-height: 22px; text-align: center; }
   .run-card { flex-direction: column; } .run-card .run-body { min-width: 0; width: 100%; }
-  .run-card .run-title { display: flex; align-items: center; gap: 8px; } .run-card .run-title .state-badge { margin-left: auto; background: #fff; }
-  .run-card .run-report { margin-top: 6px; white-space: pre-wrap; font-size: 12px; line-height: 1.45; color: #e8eef5; background: #24486e; border-radius: 4px; padding: 6px 8px; cursor: text; }
+  .run-card .run-title { display: flex; align-items: center; gap: 8px; } .run-card .run-title .state-badge { background: #fff; }
+  .run-card .run-score { margin-left: auto; font-size: 12px; font-weight: 600; } .run-card .run-title .state-badge { margin-left: 8px; }
+  .run-card .run-foot { display: flex; align-items: center; gap: 8px; } .run-card .run-foot button { margin-left: auto; font-size: 11px; padding: 1px 8px; }
+  .question-box { margin-bottom: 10px; } .question-box > .head { cursor: default; } .question-box > .head .state-badge { margin-left: auto; background: #fff; }
+  .answer-card { flex-direction: column; } .answer-card .named { font-size: 12px; line-height: 1.5; margin-bottom: 4px; white-space: pre-wrap; } .answer-card .named b { margin-right: 6px; }
+  .answer-card .criteria { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; font-size: 12px; margin: 4px 0; }
+  .answer-card .packed pre { white-space: pre-wrap; font-size: 11px; max-height: 360px; overflow: auto; background: #24486e; color: #e8eef5; padding: 6px 8px; border-radius: 4px; }
+  .answer-card .packed button { font-size: 11px; padding: 1px 6px; }
   #evaluationsDetail[hidden] { display: none; }
   .run-none { font-size: 11px; color: #afc4d8; margin: 4px 0 2px 4px; }
   .state-badge.failed { color: #9b1c1c; background: rgba(155, 28, 28, .1); border-color: rgba(155, 28, 28, .5); }
@@ -631,6 +637,8 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-evaluations" class="page" hidden>
+      <div class="tabs" id="evaluationTabs"><button class="current" data-tab="list">Evaluations</button><button data-tab="run">Run</button></div>
+      <div class="page-part fill" id="evaluationsListPart">
       <div class="toolbar">
         <button id="evaluationsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
         <button id="evaluationsNew" class="quiet" title="Write a new evaluation, starting from the one chosen or from a Smoke Test"><span class="glyph">＋</span>New</button>
@@ -638,6 +646,11 @@ public static class WebInterface
       </div>
       <div class="panel" id="evaluationsDetail" hidden></div>
       <div class="panel fill scroll" id="evaluationsList"></div>
+      </div>
+      <div class="page-part fill" id="evaluationsRunPart" hidden>
+        <div class="toolbar"><span class="status" id="runStatus">Press a finished run's Detail on Evaluations to read it here.</span></div>
+        <div class="fill scroll" id="runContent"></div>
+      </div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-memory" class="page" hidden>
@@ -1758,10 +1771,10 @@ async function newQuestionSetVersion() {
 // Evaluations as the desktop drew them: a blue box per evaluation, newest first, ten a page, holding a card per run with its status badge off its
 // corner, each collapsed until pressed and then showing read_run's account of it; Run starts one, Edit opens its JSON at the right.
 let evaluationRows = [], evaluationRuns = [], evaluationPage = 0;
-// Evaluations open collapsed, as the desktop drew them; a run pressed expands its result beneath it, so detail has one place, and the
-// editor shows above the list only while an evaluation is written.
+// Evaluations open collapsed, as the desktop drew them; each run shows its score, and a finished run's Detail opens it on the Run tab, as the
+// desktop's did; the editor shows above the list only while an evaluation is written.
 const evaluationOpen = new Set();
-const runOpen = new Map();
+let runShown = "";
 const EVALUATIONS_PER_PAGE = 10;
 
 async function loadEvaluations() {
@@ -1774,8 +1787,9 @@ async function loadEvaluations() {
     });
     evaluationRuns = String(runs).split("\n").filter(line => line.trim()).map(line => {
       const at = line.indexOf(": "); const parts = line.slice(at + 2).split(", ");
-      return { id: line.slice(0, at), evaluation: (parts[0] || "").split(" ")[0], version: (parts[0] || "").split(" ")[1] || "", status: parts[1] || "", passes: parts[2] || "",
-        started: (parts[3] || "").replace(/^started /, ""), ended: (parts[4] || "").replace(/^ended /, "") };
+      const part = prefix => (parts.find(each => each.startsWith(prefix)) || "").slice(prefix.length).replace(/:.*$/, "");
+      return { id: line.slice(0, at), evaluation: (parts[0] || "").split(" ")[0], version: (parts[0] || "").split(" ")[1] || "", status: parts[1] || "",
+        model: (parts[2] || "").replace(/^.* on /, ""), started: part("started "), ended: part("ended "), score: part("Benchmark Score ") };
     });
     drawEvaluations();
     $("evaluationsStatus").textContent = `${evaluationRows.length} evaluations | ${evaluationRuns.length} runs`;
@@ -1799,11 +1813,12 @@ function drawEvaluations() {
       + `<span class="reference">${escapeText(evaluation.id)} ${escapeText(evaluation.version)} | ${escapeText(evaluation.facts)}</span>`
       + `<span class="evaluation-buttons"><button class="icon" title="Edit" aria-label="Edit" data-edit="${escapeText(evaluation.id)}">✎</button><button class="icon" title="Run" aria-label="Run" data-run="${escapeText(evaluation.id)}">▶</button></span></div>`
       + (open ? (runs.length === 0 ? `<div class="facts run-none">No runs yet</div>` : runs.map(run => {
-        const report = runOpen.get(run.id);
-        return `<div class="set-card run-card${report !== undefined ? " selected" : ""}" data-run-card="${escapeText(run.id)}"><div class="run-body">`
-          + `<div class="run-title"><span class="name">${report !== undefined ? "▾" : "▸"} ${escapeText(run.id)}</span><span class="line">${escapeText(run.passes)}</span>${runBadge(run.status)}</div>`
-          + `<div class="facts">${escapeText(run.started)}${run.ended ? " to " + escapeText(run.ended) : ""}</div>`
-          + (report !== undefined ? `<div class="run-report">${escapeText(report || "Reading read_run")}</div>` : "")
+        const finished = run.status === "succeeded" || run.status === "failed" || run.status === "cancelled";
+        return `<div class="set-card run-card${runShown === run.id ? " selected" : ""}"><div class="run-body">`
+          + `<div class="run-title"><span class="name">${escapeText(run.id)}</span><span class="line">${escapeText(run.model)}</span>`
+          + `<span class="run-score">${run.score ? "Benchmark Score " + escapeText(run.score) : ""}</span>${runBadge(run.status)}</div>`
+          + `<div class="run-foot"><span class="facts">${escapeText(run.started)}${run.ended ? " to " + escapeText(run.ended) : ""}</span>`
+          + (finished ? `<button class="quiet" data-detail="${escapeText(run.id)}">Detail ›</button>` : "") + `</div>`
           + `</div></div>`;
       }).join("")) : "") + `</div>`;
   }).join(""))
@@ -1814,18 +1829,42 @@ function drawEvaluations() {
   });
   list.querySelectorAll("button[data-run]").forEach(button => button.onclick = event => { event.stopPropagation(); runEvaluation(button.dataset.run); });
   list.querySelectorAll("button[data-edit]").forEach(button => button.onclick = event => { event.stopPropagation(); openEvaluation(button.dataset.edit); });
-  list.querySelectorAll("[data-run-card]").forEach(card => card.onclick = () => toggleRun(card.dataset.runCard));
-  list.querySelectorAll(".run-report").forEach(report => report.onclick = event => event.stopPropagation());
+  list.querySelectorAll("button[data-detail]").forEach(button => button.onclick = event => { event.stopPropagation(); openRun(button.dataset.detail); });
   list.querySelectorAll("[data-evaluation-page]").forEach(button => button.onclick = () => { evaluationPage = Number(button.dataset.evaluationPage); drawEvaluations(); });
 }
 
-async function toggleRun(runId) {
-  if (runOpen.has(runId)) { runOpen.delete(runId); drawEvaluations(); return; }
-  runOpen.set(runId, ""); drawEvaluations();
-  let report;
-  try { report = String(await callToolText("read_run", { runId: runId })); }
-  catch (error) { report = "read_run failed: " + error.message; }
-  if (runOpen.has(runId)) { runOpen.set(runId, report); drawEvaluations(); }
+function openEvaluationTab(tab) {
+  $("evaluationTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
+  $("evaluationsListPart").hidden = tab !== "list";
+  $("evaluationsRunPart").hidden = tab !== "run";
+}
+
+// The Run tab, as the desktop's: each memory's tally, then each question, misses first, in a box of its own with the response, what was expected,
+// the judges' line, each criterion and its reason, and the Packed Prompt, which expands when pressed.
+async function openRun(runId) {
+  runShown = runId; drawEvaluations(); openEvaluationTab("run");
+  $("runStatus").textContent = `Reading ${runId}`;
+  $("runContent").innerHTML = "";
+  let detail;
+  try { detail = await callTool("get_run_detail", { runId: runId }); }
+  catch (error) { $("runStatus").textContent = "get_run_detail failed: " + error.message; return; }
+  if (runShown !== runId) return;
+  if (!detail || typeof detail !== "object") { $("runStatus").textContent = String(detail || "No detail"); return; }
+  $("runStatus").textContent = [runId, ...(detail.tallies || []).map(tally => `${tally.memory}: ${tally.line}`)].join(" | ");
+  const failed = (detail.trials || []).filter(trial => trial.status === "failed" && trial.reason).map(trial => `<div class="note">${escapeText(trial.memory)}: ${escapeText(trial.reason)}</div>`).join("");
+  $("runContent").innerHTML = failed + (detail.questions || []).map(question => `<div class="bench-group question-box">`
+      + `<div class="head"><span>Question ${question.number}: ${escapeText(question.prompt)}</span><span class="state-badge ${question.missed ? "failed" : "done"}">${question.missed ? "MISSED" : "MATCHED"}</span></div>`
+      + (question.answers || []).map(answer => `<div class="set-card answer-card"><div class="run-body">`
+        + `<div class="named"><b>Response</b> ${escapeText(answer.response || answer.error || answer.status)}</div>`
+        + `<div class="named"><b>Expected</b> ${escapeText(question.expected)}</div>`
+        + `<div class="named"><b>${escapeText(answer.memory)}</b> ${escapeText(answer.judges)}</div>`
+        + ((answer.criteria || []).length ? `<div class="criteria">${answer.criteria.map(criterion => `<span><b>${escapeText(criterion.criterion)} ${criterion.score}</b></span><span>${escapeText(criterion.reason)}</span>`).join("")}</div>` : "")
+        + (answer.packedPrompt ? `<div class="packed"><button class="quiet" data-packed>▸ Packed Prompt</button><pre hidden>${escapeText(answer.packedPrompt)}</pre></div>` : "")
+        + `</div></div>`).join("")
+      + `</div>`).join("");
+  $("runContent").querySelectorAll("[data-packed]").forEach(button => button.onclick = () => {
+    const pre = button.nextElementSibling; pre.hidden = !pre.hidden; button.textContent = (pre.hidden ? "▸" : "▾") + " Packed Prompt";
+  });
 }
 
 // An evaluation is read and written as create_evaluation takes it: its JSON, edited in place and saved as a new version, or copied without its id
@@ -2915,6 +2954,7 @@ $("cacheCheck").onclick = checkCache;
 $("cacheCheckText").onkeydown = event => { if (event.key === "Enter") checkCache(); };
 $("evaluationsRefresh").onclick = loadEvaluations;
 $("benchmarkTabs").querySelectorAll("button").forEach(button => button.onclick = () => openBenchmarkTab(button.dataset.tab));
+$("evaluationTabs").querySelectorAll("button").forEach(button => button.onclick = () => openEvaluationTab(button.dataset.tab));
 $("evaluationsNew").onclick = () => newEvaluation();
 $("purgeRun").onclick = runPurge;
 $("purgeWhose").onchange = drawPurge;

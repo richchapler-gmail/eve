@@ -177,7 +177,10 @@ public sealed class EvaluationTools
         if (Text(body, "runId") is not { } runId)
         {
             var runs = RunsTable.ReadRuns(await _query(RunsTable.LatestQuery(RunsListed), cancellationToken).ConfigureAwait(false));
-            return runs.Count == 0 ? "No runs yet." : string.Join("\n", runs.Select(RunLine));
+            if (runs.Count == 0)
+                return "No runs yet.";
+            var scores = RunsTable.ReadScores(await _query(RunsTable.ScoresQuery(runs.Select(run => run.RunId)), cancellationToken).ConfigureAwait(false));
+            return string.Join("\n", runs.Select(run => RunLine(run, scores.GetValueOrDefault(run.RunId))));
         }
         var trials = TrialTable.ReadTrials(await _query(RunsTable.RunTrialsQuery(runId), cancellationToken).ConfigureAwait(false));
         if (trials.Count == 0)
@@ -189,10 +192,25 @@ public sealed class EvaluationTools
         return run is null ? status : status + "\n\n" + RunReview.ResultText(RunTable.Questions(run, steps));
     }
 
-    public static string RunLine(RunRow run)
+    // A run's line, with its Benchmark Score once any answer is judged, so a run that played to the end and missed every question does not read as a success.
+    public static string RunLine(RunRow run, string? score = null)
         => $"{run.RunId}: {run.EvaluationId} v{run.EvaluationVersion}, {run.Status}, {run.Passes} passes on {run.Model}, started {Stamp(run.StartedAt)}"
             + (run.EndedAt is { } ended ? $", ended {Stamp(ended)}" : string.Empty)
+            + (score is { Length: > 0 } ? $", Benchmark Score {score}" : string.Empty)
             + (run.Note.Length > 0 ? $": {run.Note}" : string.Empty);
+
+    // MCP tool: one run as the web's Run tab draws it, its tallies and each question, misses first, with every answer as data.
+    public async Task<JsonNode?> DetailAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Text(body, "runId") is not { } runId)
+            return "Name the run: get_run_detail reads one run, by the id read_run gives.";
+        var trials = TrialTable.ReadTrials(await _query(RunsTable.RunTrialsQuery(runId), cancellationToken).ConfigureAwait(false));
+        if (trials.Count == 0)
+            return RunDetail.Build(runId, trials, []);
+        var steps = TrialTable.ReadSteps(await _query(TrialTable.StepsForTrialsQuery(trials.Select(trial => trial.TrialId)), cancellationToken).ConfigureAwait(false));
+        var run = RunTable.Group(trials, DateTimeOffset.UtcNow).FirstOrDefault();
+        return RunDetail.Build(runId, trials, run is null ? [] : RunTable.Questions(run, steps));
+    }
 
     public static string TrialLine(TrialRow trial)
         => $"{trial.TrialId}: {trial.Status}, memory {trial.MemoryType}, model {trial.Model}"
