@@ -356,7 +356,8 @@ public static class WebInterface
   .evaluation-box > .head button.icon { width: 24px; height: 24px; padding: 0; font-size: 13px; line-height: 22px; text-align: center; }
   .run-card { flex-direction: column; } .run-card .run-body { min-width: 0; width: 100%; }
   .run-card .run-title { display: flex; align-items: center; gap: 8px; } .run-card .run-title .state-badge { margin-left: auto; background: #fff; }
-  .run-report { white-space: pre-wrap; font-size: 12px; line-height: 1.45; }
+  .run-card .run-report { margin-top: 6px; white-space: pre-wrap; font-size: 12px; line-height: 1.45; color: #e8eef5; background: #24486e; border-radius: 4px; padding: 6px 8px; cursor: text; }
+  #evaluationsDetail[hidden] { display: none; }
   .run-none { font-size: 11px; color: #afc4d8; margin: 4px 0 2px 4px; }
   .state-badge.failed { color: #9b1c1c; background: rgba(155, 28, 28, .1); border-color: rgba(155, 28, 28, .5); }
   .state-badge.running { color: #1f4f80; background: rgba(31, 79, 128, .1); border-color: rgba(31, 79, 128, .5); }
@@ -635,10 +636,8 @@ public static class WebInterface
         <button id="evaluationsNew" class="quiet" title="Write a new evaluation, starting from the one chosen or from a Smoke Test"><span class="glyph">＋</span>New</button>
         <span class="status" id="evaluationsStatus"></span>
       </div>
-      <div class="split fill">
-        <div class="panel fill scroll" id="evaluationsList"></div>
-        <div class="panel fill scroll" id="evaluationsDetail"><div class="note">Choose a run to read its result, or an evaluation’s ✎ to edit it.</div></div>
-      </div>
+      <div class="panel" id="evaluationsDetail" hidden></div>
+      <div class="panel fill scroll" id="evaluationsList"></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-memory" class="page" hidden>
@@ -1759,9 +1758,10 @@ async function newQuestionSetVersion() {
 // Evaluations as the desktop drew them: a blue box per evaluation, newest first, ten a page, holding a card per run with its status badge off its
 // corner, each collapsed until pressed and then showing read_run's account of it; Run starts one, Edit opens its JSON at the right.
 let evaluationRows = [], evaluationRuns = [], evaluationPage = 0;
-// Evaluations open collapsed, as the desktop drew them; the chosen run is read into the right panel.
+// Evaluations open collapsed, as the desktop drew them; a run pressed expands its result beneath it, so detail has one place, and the
+// editor shows above the list only while an evaluation is written.
 const evaluationOpen = new Set();
-let runChosen = "";
+const runOpen = new Map();
 const EVALUATIONS_PER_PAGE = 10;
 
 async function loadEvaluations() {
@@ -1799,9 +1799,11 @@ function drawEvaluations() {
       + `<span class="reference">${escapeText(evaluation.id)} ${escapeText(evaluation.version)} | ${escapeText(evaluation.facts)}</span>`
       + `<span class="evaluation-buttons"><button class="icon" title="Edit" aria-label="Edit" data-edit="${escapeText(evaluation.id)}">✎</button><button class="icon" title="Run" aria-label="Run" data-run="${escapeText(evaluation.id)}">▶</button></span></div>`
       + (open ? (runs.length === 0 ? `<div class="facts run-none">No runs yet</div>` : runs.map(run => {
-        return `<div class="set-card run-card${runChosen === run.id ? " selected" : ""}" data-run-card="${escapeText(run.id)}"><div class="run-body">`
-          + `<div class="run-title"><span class="name">${escapeText(run.id)}</span><span class="line">${escapeText(run.passes)}</span>${runBadge(run.status)}</div>`
+        const report = runOpen.get(run.id);
+        return `<div class="set-card run-card${report !== undefined ? " selected" : ""}" data-run-card="${escapeText(run.id)}"><div class="run-body">`
+          + `<div class="run-title"><span class="name">${report !== undefined ? "▾" : "▸"} ${escapeText(run.id)}</span><span class="line">${escapeText(run.passes)}</span>${runBadge(run.status)}</div>`
           + `<div class="facts">${escapeText(run.started)}${run.ended ? " to " + escapeText(run.ended) : ""}</div>`
+          + (report !== undefined ? `<div class="run-report">${escapeText(report || "Reading read_run")}</div>` : "")
           + `</div></div>`;
       }).join("")) : "") + `</div>`;
   }).join(""))
@@ -1812,17 +1814,18 @@ function drawEvaluations() {
   });
   list.querySelectorAll("button[data-run]").forEach(button => button.onclick = event => { event.stopPropagation(); runEvaluation(button.dataset.run); });
   list.querySelectorAll("button[data-edit]").forEach(button => button.onclick = event => { event.stopPropagation(); openEvaluation(button.dataset.edit); });
-  list.querySelectorAll("[data-run-card]").forEach(card => card.onclick = () => chooseRun(card.dataset.runCard));
+  list.querySelectorAll("[data-run-card]").forEach(card => card.onclick = () => toggleRun(card.dataset.runCard));
+  list.querySelectorAll(".run-report").forEach(report => report.onclick = event => event.stopPropagation());
   list.querySelectorAll("[data-evaluation-page]").forEach(button => button.onclick = () => { evaluationPage = Number(button.dataset.evaluationPage); drawEvaluations(); });
 }
 
-async function chooseRun(runId) {
-  runChosen = runId; drawEvaluations();
-  $("evaluationsDetail").innerHTML = `<div class="note">Reading ${escapeText(runId)}</div>`;
+async function toggleRun(runId) {
+  if (runOpen.has(runId)) { runOpen.delete(runId); drawEvaluations(); return; }
+  runOpen.set(runId, ""); drawEvaluations();
   let report;
   try { report = String(await callToolText("read_run", { runId: runId })); }
   catch (error) { report = "read_run failed: " + error.message; }
-  if (runChosen === runId) $("evaluationsDetail").innerHTML = `<div class="run-report">${escapeText(report)}</div>`;
+  if (runOpen.has(runId)) { runOpen.set(runId, report); drawEvaluations(); }
 }
 
 // An evaluation is read and written as create_evaluation takes it: its JSON, edited in place and saved as a new version, or copied without its id
@@ -1832,12 +1835,15 @@ const NEW_EVALUATION = { name: "Oracle Smoke Test", description: "One question f
 let evaluationChosenJson = "";
 
 function drawEvaluationEditor(json, saving) {
+  $("evaluationsDetail").hidden = false;
   $("evaluationsDetail").innerHTML = `<div class="note">${saving}</div><textarea id="evaluationJson" class="evaluation-json" spellcheck="false">${escapeText(json)}</textarea>`
-    + `<div class="toolbar"><button class="std accent" id="evaluationSave"><span class="glyph">✓</span>Save</button><span class="status" id="evaluationSaveStatus"></span></div>`;
+    + `<div class="toolbar"><button class="std accent" id="evaluationSave"><span class="glyph">✓</span>Save</button><button class="quiet" id="evaluationClose">Close</button><span class="status" id="evaluationSaveStatus"></span></div>`;
   $("evaluationSave").onclick = saveEvaluation;
+  $("evaluationClose").onclick = () => { $("evaluationsDetail").hidden = true; $("evaluationsDetail").innerHTML = ""; };
 }
 
 async function openEvaluation(id) {
+  $("evaluationsDetail").hidden = false;
   $("evaluationsDetail").innerHTML = `<div class="note">Reading ${escapeText(id)}</div>`;
   try {
     const written = await callToolText("list_evaluations", { id: id });
