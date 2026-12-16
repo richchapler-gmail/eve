@@ -58,6 +58,15 @@ public sealed class TranscribeFunctions
             (body, token) => _entryPoints.EntityVectors.RunAsync(body, token),
             context.CancellationToken);
 
+    // redo_outdated_turns, Private, run by Data Factory's nightly redo: the newest turns summarized under an older rule, summarized again.
+    [Function(maas.Data.RedoTurns.FunctionName)]
+    public Task<IActionResult> RedoOutdatedTurnsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + maas.Data.RedoTurns.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunAsync(request, _settings, _log, maas.Data.RedoTurns.FunctionName,
+            (body, token) => _entryPoints.RedoOutdatedTurnsAsync(body, token),
+            context.CancellationToken);
+
     private Task<IActionResult> SendAsync(HttpRequest request, string name, FunctionContext context)
     {
         var (channel, user) = Asking(request);

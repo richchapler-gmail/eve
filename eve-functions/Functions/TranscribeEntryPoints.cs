@@ -266,6 +266,73 @@ public sealed class TranscribeEntryPoints
         };
     }
 
+    // Private, run by Data Factory: the newest turns summarized under an older rule, each summarized again from its transcript and its chunks
+    // sent, which recall reads in place of the old since Chunks keeps a turn's last summarizing. eve-documentation/DECISIONS.md#decision-an-old-turn-is-redone-not-edited
+    public async Task<JsonObject> RedoOutdatedTurnsAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        var clock = Stopwatch.StartNew();
+        int most = RedoTurns.Most(JsonKinds.TryReadInteger(body?["most"], out long asked) ? (int)Math.Min(asked, int.MaxValue) : null);
+        var turns = await QueryRowsAsync(RedoTurns.OutdatedQuery(most), cancellationToken).ConfigureAwait(false);
+        var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
+        int redone = 0;
+        using var gate = new SemaphoreSlim(TurnsEmbeddedAtOnce);
+        await Task.WhenAll(turns.Select(async found =>
+        {
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var row = new JsonObject
+                {
+                    ["TranscriptId"] = JsonKinds.Copy(found["TranscriptId"]),
+                    ["UserId"] = JsonKinds.Copy(found["UserId"]),
+                    ["Timestamp"] = JsonKinds.Copy(found["Timestamp"]),
+                    ["Prompt"] = JsonKinds.Copy(found["Prompt"]),
+                    ["Pasted"] = JsonKinds.Copy(found["Pasted"]),
+                    ["Response"] = JsonKinds.Copy(found["Response"]),
+                    ["Payload"] = new JsonObject { ["UserDisplayName"] = JsonKinds.Copy(found["UserDisplayName"]) },
+                };
+                string turnId = JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty;
+                var (columns, chunks, _) = await SummarizeAsync(row, cancellationToken).ConfigureAwait(false);
+                // Both sides or neither: recall keeps a turn's last summarizing, so one side sent alone would hide the other side's old chunks.
+                string errors = string.Join("; ", columns.Where(column => column.Column.EndsWith("Error", StringComparison.Ordinal) && column.Value?.ToString() is { Length: > 0 })
+                    .Select(column => $"{column.Column} {column.Value}"));
+                string? failed = errors.Length > 0 ? errors
+                    : chunks.Count == 0 ? "no chunks made"
+                    : await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false);
+                if (failed is null)
+                    Interlocked.Increment(ref redone);
+                else
+                    failures.Add($"{turnId}: {failed}");
+            }
+            finally
+            {
+                gate.Release();
+            }
+        })).ConfigureAwait(false);
+
+        long remaining = -1;
+        try
+        {
+            var counted = await QueryRowsAsync(RedoTurns.RemainingQuery(), cancellationToken).ConfigureAwait(false);
+            // Counted before this call's chunks land, so the turns just redone are taken off.
+            remaining = counted.FirstOrDefault() is { } first && JsonKinds.TryReadInteger(first["Count"], out long left) ? Math.Max(0, left - redone) : -1;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            failures.Add($"counting what is left: {ExceptionText.Of(exception)}");
+        }
+
+        return new JsonObject
+        {
+            ["ok"] = failures.IsEmpty,
+            ["found"] = turns.Count,
+            ["redone"] = redone,
+            ["remaining"] = remaining,
+            ["failures"] = new JsonArray(failures.Take(20).Select(failure => (JsonNode?)failure).ToArray()),
+            ["totalMs"] = clock.ElapsedMilliseconds,
+        };
+    }
+
     // Each speaker's summary and its vector, as the row's columns to set, each chunk of it as a Chunks row with its own vector, and
     // how long they took; nothing when no model is reached. A summary that fails leaves its lane empty and says why, so the turn is still recorded.
     private async Task<(List<(string Column, JsonNode? Value)> Columns, List<ChunkRecord> Chunks, long Ms)> SummarizeAsync(JsonObject row, CancellationToken cancellationToken)

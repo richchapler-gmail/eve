@@ -800,6 +800,8 @@ public sealed class ProvingRunGuardTests
             DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
         yield return ("evepipeline_wake", DataFactoryPipelinePublication.BuildWakeContent(
             DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
+        yield return ("evepipeline_redo", DataFactoryPipelinePublication.BuildRedoContent(
+            DeployDataFactoryRedoPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
         yield return ("evepipeline_deploy", DataFactoryPipelinePublication.BuildDeployContent(
             DeployDataFactoryDeployPipeline.Settings(DeployContexts.Create(), "owner/repository")));
     }
@@ -829,6 +831,19 @@ public sealed class ProvingRunGuardTests
         Assert.Contains("https://evefunc.azurewebsites.net/api/prepare/functions/prepare_conversation/invoke", content, StringComparison.Ordinal);
         var parameters = DeployDataFactoryWakePipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
+    }
+
+    // The redo is one call to redo_outdated_turns as the factory's identity, nightly before the deploy, with the night's budget in its body.
+    [Fact]
+    public void TheRedoCallsRedoOutdatedTurnsAsTheFactoryNightlyWithItsBudget()
+    {
+        string content = DataFactoryPipelinePublication.BuildRedoContent(DeployDataFactoryRedoPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
+        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
+        Assert.Equal((DataFactoryPipelinePublication.RedoActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
+        Assert.Contains("https://evefunc.azurewebsites.net/api/functions/redo_outdated_turns/invoke", content, StringComparison.Ordinal);
+        Assert.Contains($"\"most\": {RedoTurns.MostPerRun}", content, StringComparison.Ordinal);
+        var parameters = DeployDataFactoryRedoPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(("Day", "2026-12-17T07:47:00Z"), (parameters["frequency"]!.GetValue<string>(), parameters["startTime"]!.GetValue<string>()));
     }
 
     private static IEnumerable<string> Strings(JsonElement element)

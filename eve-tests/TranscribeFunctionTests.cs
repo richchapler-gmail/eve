@@ -219,6 +219,28 @@ public sealed class TranscribeFunctionTests
     public void Only_a_benchmarks_turns_are_kept(string? channel, bool kept)
         => Assert.Equal(kept, maas.Data.SummaryCache.Keeps(channel));
 
+    // The redo finds a person's turns whose chunks landed before the current rule or never, newest first, and leaves a benchmark's history
+    // and a turn still waiting for its first chunks alone.
+    [Fact]
+    public void The_redo_reads_a_persons_turns_an_older_rule_summarized_newest_first()
+    {
+        string query = maas.Data.RedoTurns.OutdatedQuery(50);
+        Assert.Contains("let Since = datetime(2026-12-16T13:30:00Z);", query, StringComparison.Ordinal);
+        Assert.Contains("tostring(Payload.Channel) != 'automated'", query, StringComparison.Ordinal);
+        Assert.Contains($"Timestamp < ago({maas.Data.RedoTurns.SettleTime})", query, StringComparison.Ordinal);
+        Assert.Contains("| where isnull(LastWritten) or LastWritten < Since", query, StringComparison.Ordinal);
+        Assert.Contains("| top 50 by Timestamp desc", query, StringComparison.Ordinal);
+        Assert.EndsWith("| count", maas.Data.RedoTurns.RemainingQuery(), StringComparison.Ordinal);
+    }
+
+    // A night's budget is held between one turn and MostPerRun, so a call stays inside the HTTP limit whatever it asks.
+    [Theory]
+    [InlineData(null, maas.Data.RedoTurns.MostPerRun, "nothing asked takes the budget")]
+    [InlineData(0, 1, "too few is one")]
+    [InlineData(10_000, maas.Data.RedoTurns.MostPerRun, "too many is the budget")]
+    public void The_redo_holds_a_night_to_its_budget(int? asked, int expected, string equivalenceClass)
+        => Assert.True(maas.Data.RedoTurns.Most(asked) == expected, equivalenceClass);
+
     // A restatement is kept from its "Asked:" on, so the summarizer's second thoughts before it never become memory.
     [Theory]
     [InlineData("Asked: dogs. Answered: three.", "Asked: dogs. Answered: three.", "a clean restatement")]
