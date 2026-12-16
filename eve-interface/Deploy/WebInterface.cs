@@ -427,7 +427,8 @@ public static class WebInterface
   .std.approve { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
   /* The side bar is always arrangeable: each item's faint grip drags it, a page's children sit indented under it and move with it. */
   /* Eve's mark sits white at the foot of the side bar, as wide as it, so every page carries her signature. */
-  nav .nav-mark { display: block; width: 100%; margin: auto 0 4px; padding-top: 24px; opacity: .9; }
+  /* The mark is sized by itself rather than by the side bar, so the side bar is as wide as its words and no wider. */
+  nav .nav-mark { display: block; width: 120px; max-width: 100%; margin: auto auto 4px; padding-top: 24px; opacity: .9; }
   .nav-tools { margin-top: 14px; display: flex; gap: 10px; } .nav-tools button { font-size: 11px; color: var(--ink-quiet); }
   .nav-section { min-height: 6px; }
   .nav-item { position: relative; } .nav-item.dragging { opacity: .5; }
@@ -444,7 +445,8 @@ public static class WebInterface
   nav .nav-box.open { border-color: rgba(255, 255, 255, .45); }
   nav .nav-box > .grip, nav .nav-box > .group > .grip { position: absolute; left: 2px; top: 9px; font-size: 9px; color: #a9bdd3; opacity: 0; cursor: move; user-select: none; }
   nav .nav-box:hover > .grip, nav .nav-box:hover > .group > .grip { opacity: .8; }
-  nav .nav-box .group, nav .nav-box > a.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0; padding: 5px 4px 5px 10px; cursor: pointer; }
+  /* A grip stands one gap from its word at every level, so a group's name starts past its grip as a child's does. */
+  nav .nav-box .group, nav .nav-box > a.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0; padding: 5px 4px 5px 18px; cursor: pointer; }
   nav .chevron { font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: 10px; color: #a9bdd3; }
   /* Settings sits at the foot of the side bar, as an app's settings do, rather than beside who is signed in. */
   nav [contenteditable="true"] { outline: 1px dashed rgba(255, 255, 255, .35); border-radius: 3px; }
