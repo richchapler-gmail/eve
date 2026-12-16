@@ -2306,6 +2306,22 @@ const DASHBOARD_WIDGETS = [
       const openOnPage = id => { queueOpenAfterLoad = id; location.hash = "#queue/todo"; };
       drawQueueTree($("dashboardQueue"), items, { open: openOnPage, add: () => { location.hash = "#queue/todo"; }, drag: false });
     } },
+  // The three things to do next: open items of whom you act as with nothing open beneath them, most important first, then soonest due, undated last.
+  { id: "dashboardNext", title: "Next Three", about: "Your three most important open items, then by date due, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
+    draw: async () => {
+      const answer = await callTool("get_queue_items", {});
+      queueYou = answer.you || queueYou;
+      const open = (answer.items || []).filter(item => item.status === "Open" && (actingEve() ? item.owner === "Eve" : item.owner !== "Eve"));
+      const parents = new Set(open.map(item => item.parentId).filter(Boolean));
+      const next = open.filter(item => !parents.has(item.itemId))
+        .sort((a, b) => a.priority - b.priority || (a.due || "9999").localeCompare(b.due || "9999"))
+        .slice(0, 3);
+      const list = $("dashboardNext");
+      list.innerHTML = next.length
+        ? next.map(item => `<div class="widget-line" data-next="${escapeText(item.itemId)}" style="cursor:pointer"><b>${escapeText(item.title)}</b>${item.due ? ` <span class="dim">due ${escapeText(item.due)}</span>` : ""}</div>`).join("")
+        : `<div class="note">Nothing open.</div>`;
+      list.querySelectorAll("[data-next]").forEach(line => line.onclick = () => { queueOpenAfterLoad = line.dataset.next; location.hash = "#queue/todo"; });
+    } },
   { id: "dashboardErrors", title: "Errors", about: "Every error Logs holds over the range chosen", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
       const status = $("dashboardErrorsStatus");
@@ -2326,7 +2342,7 @@ const DASHBOARD_WIDGETS = [
       $("dashboardBenchmarks").innerHTML = sets.map(set => `<div class="widget-line">${setBadge(set)} ${escapeText(set.title)} <span class="dim">${Number(set.loaded || 0).toLocaleString()} of ${Number(set.published || 0).toLocaleString()} loaded</span></div>`).join("");
     } }
 ];
-const DASHBOARD_DEFAULT = ["dashboardCost", "whatsNew"];
+const DASHBOARD_DEFAULT = ["dashboardNext", "dashboardCost", "whatsNew"];
 
 function dashboardChosen() {
   try { const chosen = JSON.parse(localStorage.getItem("maas.dashboard.widgets") || "null"); if (Array.isArray(chosen)) return chosen.filter(id => DASHBOARD_WIDGETS.some(widget => widget.id === id)); }
