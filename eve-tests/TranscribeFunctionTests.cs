@@ -671,7 +671,7 @@ public sealed class TranscribeFunctionTests
         Assert.Equal(
             new[] { "UserId", "UserDisplayName", "Source", "AppVersion", "TranscribedBy", "Channel", "Model", "Provider", "InterpretedBy",
                     "Memory", "Analyze", "Interpretation", "Recall", "FoundryHost", "FoundryProject", "ConnectionId", "ArmMs",
-                    "StopReason", "ConfigRow", "Delivery", "Timings", "Test", "Thread", "ThreadTurns", "Pasted" },
+                    "StopReason", "ConfigRow", "Delivery", "Timings", "Test", "Thread", "ThreadTurns", "Pasted", "Confidence" },
             row["Payload"]!.AsObject().Select(pair => pair.Key));
         Assert.Equal(
             new[] { "Delivered", "Characters", "Voice", "SynthesisMs", "AudioMs", "Detail" },
