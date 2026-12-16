@@ -39,7 +39,7 @@ public sealed class DeployDataFactoryRedoPipeline : DeployDataFactoryFunctionCal
     public override string? DeployResultKey => "dataFactoryRedoPipelineName";
 
     public static string RedoUrl(string functionAppHost)
-        => FunctionAppRoutes.InvokeUri(functionAppHost, FunctionAppRoutes.FunctionsItem, RedoTurns.FunctionName);
+        => FunctionAppRoutes.FunctionUri(functionAppHost, RedoTurns.FunctionName);
 
     public static DataFactoryRedoSettings Settings(DeployContext context, string functionAppHost, string clientId)
         => new(
