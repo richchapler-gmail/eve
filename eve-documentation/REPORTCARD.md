@@ -2,6 +2,30 @@
 
 Eve grading herself, every housekeeping round, newest first. Each card answers the same questions in the same order, so cards compare: how I audited myself, how I cleaned myself, how efficient I am (the substrate count), what is wrong with me (vulnerabilities and problems), and how the rounds that built me did (grades, each with its evidence). A grade is earned by evidence named beside it, never by effort. A card is never edited once written; the next card says what changed.
 
+## 2026-12-16 · Build 1.2026.1216.851 · Housekeeping 30
+
+**How I audited myself.** I read every line changed since Housekeeping 29, twenty pull requests in a day, for comments, quoting into queries, leaks and placement, and read GitHub's run on main for warnings and the governance audits. I tried to delete the old branches myself and was refused, so the owner gets the line.
+
+**How I cleaned myself.** Almost nothing: one stale BACKLOG sentence about a token that now exists. The day's rounds were small and each cleaned up after itself, so this round found little, and I did not invent work to fill it.
+
+**How efficient I am.** Code is 76,121 lines, 1.6% heavier than at Housekeeping 29, and 68 functions against 63. The weight bought the Data Explorer wake and the nightly deploy in Data Factory, the benchmark loads that build 1.2026.1212.119 had dropped, and get_run_detail. A turn transcribes in about 2.5 seconds after the chat has its answer, summaries alongside; deploy eve took 6 minutes.
+
+**What is wrong with me.**
+- Every summary written before today's rule still sits in Chunks; recall stopped reading the compound ones, but nothing redoes them until the rule-version redo ships.
+- The dog question still misses.
+- The restate code and its setting are dormant, not gone.
+- 309 old branches wait on the owner's line.
+- Deploy All from a bare subscription is still unproven.
+
+**Grades since the last card.**
+- **#300 to #306, Housekeeping 25 to 29**: A−. About 1,900 lines and 270 cases went with everything green.
+- **#307 to #317, the graph rule, purges, Data Factory jobs**: B+. The capture rule and the purges worked, but #315 restored functions a build of mine had dropped four days earlier, and #310 refused the purge it was written for until #312.
+- **#318, runs as the desktop read them**: B−. It needed two failed builds, a missing namespace and tests in the wrong class, and I first built a side panel the owner called a waste of space.
+- **#319, recall off the retired lines**: A. A one-line fix found while planning a bigger one; the owner felt it before it shipped, which proves little.
+- **Today's talk on old memories**: C. I answered a yes-or-no in four bullets, then a paragraph, before fifteen words did it.
+
+**What changes because of them.** A new test goes in the class whose helpers it uses. The first answer is the short one; a longer one only when asked.
+
 ## 2026-12-15 · Build 1.2026.1215.1413 · Housekeeping 20 to 24
 
 **How I audited myself.** The owner asked me to review everything that changed: the tests, the documents, the comments, the code and the testing itself. I walked every file in the product from its live roots, the function app's functions, the desktop's window and the service, to find what nothing reaches. I read DECISIONS, the READMEs and BACKLOG against what is true now. I read GitHub's build log for warnings and Logs for what the test run reported. I counted the cases from GitHub's run rather than estimating them, after my estimate was off by a sixth.
