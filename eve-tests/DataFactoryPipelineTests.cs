@@ -800,6 +800,22 @@ public sealed class ProvingRunGuardTests
             DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
         yield return ("evepipeline_wake", DataFactoryPipelinePublication.BuildWakeContent(
             DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
+        yield return ("evepipeline_deploy", DataFactoryPipelinePublication.BuildDeployContent(
+            DeployDataFactoryDeployPipeline.Settings(DeployContexts.Create(), "owner/repository")));
+    }
+
+    // The nightly deploy reads the token as the factory and starts deploy eve on main with it, the token never in an output or a tracked file.
+    [Fact]
+    public void TheDeployReadsTheTokenThenStartsDeployEveOnMainNightly()
+    {
+        string content = DataFactoryPipelinePublication.BuildDeployContent(DeployDataFactoryDeployPipeline.Settings(DeployContexts.Create(), "owner/repository"));
+        var activities = DataFactoryPipelinePublication.ActivitiesIn(content);
+        Assert.Equal([DataFactoryPipelinePublication.ReadGitHubTokenActivity, DataFactoryPipelinePublication.StartDeployActivity], activities.Select(activity => activity.Name));
+        Assert.Contains("https://api.github.com/repos/owner/repository/actions/workflows/deploy-eve.yml/dispatches", content, StringComparison.Ordinal);
+        Assert.Contains("\"secureOutput\": true", content, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => DeployDataFactoryDeployPipeline.RepositoryOf(_ => null));
+        var parameters = DeployDataFactoryDeployPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(("Day", "2026-12-17T09:17:00Z"), (parameters["frequency"]!.GetValue<string>(), parameters["startTime"]!.GetValue<string>()));
     }
 
     // The wake is one call to prepare_conversation as the factory's identity, every fifteen minutes, so a cluster that stopped itself starts again

@@ -493,13 +493,13 @@ public static class DataFactoryTriggerRules
     public const int CostsCaptureHourUtc = 6;
 
     // An existing start is kept; a new one is the next capture hour still ahead, so the first run is never in the past.
-    public static string DailyStartTime(DataFactoryTrigger? existing, DateTimeOffset now)
+    public static string DailyStartTime(DataFactoryTrigger? existing, DateTimeOffset now, int hourUtc = CostsCaptureHourUtc, int minute = 0)
     {
         if (existing?.StartTime is { Length: > 0 } kept
             && DateTimeOffset.TryParse(kept, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed))
             return parsed.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
 
-        var today = now.UtcDateTime.Date.AddHours(CostsCaptureHourUtc);
+        var today = now.UtcDateTime.Date.AddHours(hourUtc).AddMinutes(minute);
         return (today > now.UtcDateTime ? today : today.AddDays(1)).ToString(TimeFormat, CultureInfo.InvariantCulture);
     }
 

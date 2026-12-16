@@ -619,6 +619,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryOrigin.cs" Link="Testing\MemoryOrigin.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryTrialPipeline.cs" Link="Deploy\DeployDataFactoryTrialPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryWakePipeline.cs" Link="Deploy\DeployDataFactoryWakePipeline.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryDeployPipeline.cs" Link="Deploy\DeployDataFactoryDeployPipeline.cs" />
 
     <!--
       run_turn's stages, linked so a whole turn runs here through InvokeInProcess against fake entry points.
