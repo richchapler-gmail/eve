@@ -1095,7 +1095,6 @@ public sealed class EnrichFunctionTests
             + "\nNot packed, the next 1:\n  0.4500, a past conversation from 2026-10-09 08:00 UTC: \"My cat\"; words 0.4500, meaning 0.2000; under the 0.5 bar",
             maas.Data.PackedPromptReport.Of(packed, recall.ToJsonString()).Text());
     }
-    // The chunk pile reads only the person's own chunks and turn summaries, never this turn's, and scores each by the prompt's words and by the whole prompt.
     // The chunk pile reads only the person's own chunks, never this turn's, and scores each by the prompt's words and by the whole prompt.
     [Fact]
     public void The_chunk_pile_reads_the_persons_own_chunks_by_words_and_by_prompt()
@@ -1108,6 +1107,18 @@ public sealed class EnrichFunctionTests
         Assert.Contains("\"Remender\", \"Noun\", dynamic([0.5,0.5])", query, StringComparison.Ordinal);
         Assert.Contains("PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)", query, StringComparison.Ordinal);
         Assert.Contains("| where Chunk contains Entity", query, StringComparison.Ordinal);
+    }
+
+    // Both sides number their chunks from 1, so the answer's are moved past the person's, and an answer's chunks count as far as it was sure.
+    [Fact]
+    public void The_chunk_pile_keeps_both_sides_and_trusts_an_answer_as_far_as_it_was_sure()
+    {
+        string query = maas.Data.ChunkRecall.Pile([0.1], [], "ash", "current", 0.9);
+
+        Assert.Contains("Position = iff(Author == \"EveSummary\", Position + 1000, Position)", query, StringComparison.Ordinal);
+        Assert.Contains("Trust = iff(Author == \"EveSummary\", iff(Answered == false, 0.0, coalesce(Confidence, 100) / 100.0), 1.0)", query, StringComparison.Ordinal);
+        Assert.Contains("| where Trust > 0", query, StringComparison.Ordinal);
+        Assert.Contains("* Trust", query, StringComparison.Ordinal);
     }
 
     // A Word Score is the Word Sum over what every prompt word could add, so it reads on a cosine's 0 to 1.

@@ -17,6 +17,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             required: [
               'prompt'
               'response'
+              'confidence'
             ]
             properties: {
               prompt: {
@@ -30,6 +31,12 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               response: {
                 type: 'string'
                 description: 'Your whole answer to that message, exactly as you gave it.'
+              }
+              confidence: {
+                type: 'integer'
+                minimum: 0
+                maximum: 100
+                description: 'How sure your answer is, from 0 to 100: 0 when you did not know or could not answer, 100 when you are certain.'
               }
             }
           }

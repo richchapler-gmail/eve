@@ -75,6 +75,13 @@ public static class TranscribeTurn
             if (Text(completed, proper).Length == 0 && Text(completed, lower).Length > 0)
                 completed[proper] = Text(completed, lower);
 
+        // How sure the answer was, 0 to 100, as the chat said it; 0 is "I don't know", so the turn is not recalled as an answer.
+        // eve-documentation/DECISIONS.md#decision-every-answer-carries-its-confidence
+        if (completed["Confidence"] is null && completed["confidence"] is { } said)
+            completed["Confidence"] = said.DeepClone();
+        if (Confidence(completed) is 0 && completed["Answered"] is null)
+            completed["Answered"] = false;
+
         if (!string.IsNullOrWhiteSpace(channel))
             completed["Channel"] = channel.Trim();
 
@@ -177,6 +184,7 @@ public static class TranscribeTurn
             // What the person pasted or attached, kept apart from what they typed so it never reads as theirs; Nodes and Edges read Prompt and
             // Response only, so it stays out of the graph.
             ["Pasted"] = Text(turn, "Pasted"),
+            ["Confidence"] = Confidence(turn),
         };
 
         return new JsonObject
@@ -240,6 +248,10 @@ public static class TranscribeTurn
     }
 
     private static bool Flag(JsonObject turn, string name) => JsonKinds.IsTruthy(turn[name]);
+
+    // The answer's confidence held to 0 to 100, or null when the caller gave none, which is unknown and not zero.
+    public static int? Confidence(JsonObject turn)
+        => JsonKinds.TryReadInteger(turn["Confidence"], out long sure) ? (int)Math.Clamp(sure, 0, 100) : null;
 
     // Structured values pass through as they arrived; null and absent are the same fact here.
     private static JsonNode? Node(JsonObject turn, string name)

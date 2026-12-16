@@ -219,6 +219,23 @@ public sealed class TranscribeFunctionTests
     public void Only_a_benchmarks_turns_are_kept(string? channel, bool kept)
         => Assert.Equal(kept, maas.Data.SummaryCache.Keeps(channel));
 
+    // A chat's confidence is kept with the turn, held to 0 to 100; a 0 is "I don't know", so the turn reads as not answered, and none given is unknown.
+    [Theory]
+    [InlineData(0, 0, false, "I don't know")]
+    [InlineData(85, 85, true, "a sure answer")]
+    [InlineData(140, 100, true, "past certain is certain")]
+    [InlineData(null, null, true, "none given is unknown, not zero")]
+    public void A_turn_keeps_its_answers_confidence(int? said, int? kept, bool answered, string equivalenceClass)
+    {
+        var turn = new JsonObject { ["prompt"] = "What are my dogs' names?", ["response"] = "I don't know." };
+        if (said is not null)
+            turn["confidence"] = said;
+        var row = TranscribeTurn.BuildRow(TranscribeTurn.CompleteTurn(turn, "claude", "4c2b6e1a", DateTimeOffset.UnixEpoch));
+
+        var payload = (JsonObject)row["Payload"]!;
+        Assert.True((payload["Confidence"]?.GetValue<int>()) == kept && row["Answered"]!.GetValue<bool>() == answered, equivalenceClass);
+    }
+
     // The redo finds a person's turns whose chunks landed before the current rule or never, newest first, and leaves a benchmark's history
     // and a turn still waiting for its first chunks alone.
     [Fact]
@@ -654,7 +671,7 @@ public sealed class TranscribeFunctionTests
         Assert.Equal(
             new[] { "UserId", "UserDisplayName", "Source", "AppVersion", "TranscribedBy", "Channel", "Model", "Provider", "InterpretedBy",
                     "Memory", "Analyze", "Interpretation", "Recall", "FoundryHost", "FoundryProject", "ConnectionId", "ArmMs",
-                    "StopReason", "ConfigRow", "Delivery", "Timings", "Test", "Thread", "ThreadTurns", "Pasted" },
+                    "StopReason", "ConfigRow", "Delivery", "Timings", "Test", "Thread", "ThreadTurns", "Pasted", "Confidence" },
             row["Payload"]!.AsObject().Select(pair => pair.Key));
         Assert.Equal(
             new[] { "Delivered", "Characters", "Voice", "SynthesisMs", "AudioMs", "Detail" },
