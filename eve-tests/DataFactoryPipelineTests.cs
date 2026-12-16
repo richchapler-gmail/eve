@@ -798,6 +798,21 @@ public sealed class ProvingRunGuardTests
         yield return ("evepipeline_fold", DataFactoryPipelinePublication.BuildFoldContent(DeployDataFactoryFoldPipeline.Settings(DeployContexts.Create())));
         yield return ("evepipeline_trial", DataFactoryPipelinePublication.BuildTrialContent(
             DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
+        yield return ("evepipeline_wake", DataFactoryPipelinePublication.BuildWakeContent(
+            DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
+    }
+
+    // The wake is one call to prepare_conversation as the factory's identity, every fifteen minutes, so a cluster that stopped itself starts again
+    // without a page or a chat having to ask.
+    [Fact]
+    public void TheWakeCallsPrepareAsTheFactoryEveryFifteenMinutes()
+    {
+        string content = DataFactoryPipelinePublication.BuildWakeContent(DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
+        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
+        Assert.Equal((DataFactoryPipelinePublication.WakeActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
+        Assert.Contains("https://evefunc.azurewebsites.net/api/prepare/functions/prepare_conversation/invoke", content, StringComparison.Ordinal);
+        var parameters = DeployDataFactoryWakePipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
     }
 
     private static IEnumerable<string> Strings(JsonElement element)

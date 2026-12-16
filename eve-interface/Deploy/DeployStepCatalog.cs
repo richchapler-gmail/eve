@@ -55,6 +55,7 @@ public static class DeployStepCatalog
             ["data-factory-costs-pipeline"] = () => new DeployDataFactoryCostsPipeline(credential),
             ["data-factory-fold-pipeline"] = () => new DeployDataFactoryFoldPipeline(credential),
             [DeployDataFactoryTrialPipeline.StepId] = () => new DeployDataFactoryTrialPipeline(credential),
+            [DeployDataFactoryWakePipeline.StepId] = () => new DeployDataFactoryWakePipeline(credential),
             [DeployDataExplorerSchema.StepId] = () => new DeployDataExplorerSchema(credential),
             ["azure-event-hub"] = () => new DeployAzureEventHub(credential),
             [DeployGitHubDeployIdentity.StepId] = () => new DeployGitHubDeployIdentity(credential),

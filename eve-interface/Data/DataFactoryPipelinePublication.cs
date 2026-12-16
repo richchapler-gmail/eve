@@ -193,6 +193,53 @@ public static class DataFactoryPipelinePublication
         });
     }
 
+    public const string WakeActivity = "Start Data Explorer if stopped";
+
+    // One call to prepare_conversation as the factory's identity, which starts the cluster when it is stopped and answers at once when it runs;
+    // a Dev cluster stops itself when idle and Azure withdraws its host name, so every tool fails until something starts it.
+    // eve-documentation/DECISIONS.md#decision-data-factory-keeps-data-explorer-awake
+    public static string BuildWakeContent(DataFactoryWakeSettings wake)
+    {
+        ArgumentNullException.ThrowIfNull(wake);
+        if (string.IsNullOrWhiteSpace(wake.PrepareUrl) || !Uri.TryCreate(wake.PrepareUrl, UriKind.Absolute, out _))
+            throw new InvalidOperationException("The wake pipeline cannot be built: prepare_conversation's address is not an absolute URL, so no call could start the cluster.");
+        if (string.IsNullOrWhiteSpace(wake.AuthenticationResource))
+            throw new InvalidOperationException("The wake pipeline cannot be built: no token audience was resolved for the function app, so App Service authentication would refuse the call.");
+
+        return Write(writer =>
+        {
+            writer.WriteStartObject("properties");
+            writer.WriteString("description", wake.Description);
+            writer.WriteStartArray("activities");
+
+            writer.WriteStartObject();
+            writer.WriteString("name", WakeActivity);
+            writer.WriteString("type", WebActivityType);
+            WriteDependsOn(writer, null, SucceededCondition);
+            WritePolicy(writer, wake.References.ActivityTimeout, 0);
+            writer.WriteStartObject("typeProperties");
+            writer.WriteString("method", "POST");
+            writer.WriteString("url", wake.PrepareUrl);
+            writer.WriteString("httpRequestTimeout", wake.HttpRequestTimeout);
+            writer.WriteStartObject("headers");
+            writer.WriteString("Content-Type", "application/json");
+            writer.WriteEndObject();
+            writer.WriteStartObject("body");
+            writer.WriteString("pipelineRunId", "@{pipeline().RunId}");
+            writer.WriteEndObject();
+            writer.WriteStartObject("authentication");
+            writer.WriteString("type", ManagedIdentityAuthenticationType);
+            writer.WriteString("resource", wake.AuthenticationResource);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+
+            writer.WriteEndArray();
+            writer.WriteNumber("concurrency", 1);
+            writer.WriteEndObject();
+        });
+    }
+
     // A trial as a job: evaluate-start-trial until it is ready, then evaluate-run-step does one step per call and says how long to wait before the next; the loop ends when it says done.
     // eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
     public static string BuildTrialContent(DataFactoryTrialSettings trial)
@@ -839,6 +886,14 @@ public sealed record DataFactoryTrialSettings(
     string HttpRequestTimeout,
     string RecordTrialFailedCommand,
     string StartUrl);
+
+// The wake job: the one call that starts Data Explorer when it has stopped itself.
+public sealed record DataFactoryWakeSettings(
+    DataFactoryReferences References,
+    string Description,
+    string PrepareUrl,
+    string AuthenticationResource,
+    string HttpRequestTimeout);
 
 // One activity as a definition declares it. Reference is the linked service, dataset or pipeline it names, by activity type.
 public sealed record DataFactoryActivity(string? Name, string? Type, string? Reference, string? Authentication, string? SourceType);
