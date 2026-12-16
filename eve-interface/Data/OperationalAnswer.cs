@@ -38,7 +38,7 @@ public static class OperationalAnswer
     public static string TranscriptsQuery(string userId, JsonObject body)
         => TranscriptPageQuery.Build(EveTables.Transcripts, Page(body) * PageSize, PageSize, Search(body), null, [userId]);
 
-    public static readonly IReadOnlyList<string> TranscriptColumns = ["Timestamp", "Channel", "Prompt", "Response", "Model"];
+    public static readonly IReadOnlyList<string> TranscriptColumns = ["Timestamp", "Channel", "Prompt", "Response", "Confidence", "Model"];
 
     public static string ChunksQuery(JsonObject body) => ChunkTiers.PageQuery(Page(body) * PageSize, PageSize, Search(body), Tier(body));
 

@@ -42,6 +42,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds](#decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds)
 - [decision-data-factory-keeps-data-explorer-awake](#decision-data-factory-keeps-data-explorer-awake)
 - [decision-an-old-turn-is-redone-not-edited](#decision-an-old-turn-is-redone-not-edited)
+- [decision-every-answer-carries-its-confidence](#decision-every-answer-carries-its-confidence)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
 - [decision-a-turns-entities-are-embedded-as-said](#decision-a-turns-entities-are-embedded-as-said)
@@ -222,6 +223,10 @@ A Dev cluster stops itself when idle, by a policy that cannot be turned off, and
 ## decision-an-old-turn-is-redone-not-edited
 
 When the summary rule improves, memories made under the old rule are neither purged nor edited: each old turn is summarized again from its whole transcript under the current rule and its new chunks sent, and recall reads them in place of the old because Chunks keeps only a turn's last summarizing (Chunks.LatestWrite). A turn's rule version is when its summary chunks landed against RedoTurns.RuleSince, so no column marks it; moving RuleSince forward when the rule changes redoes every turn once more. redo_outdated_turns takes the newest first, at most MostPerRun a call, and both sides or neither, since one side sent alone would hide the other side's old chunks. Data Factory runs it nightly, as every scheduled job runs. Undone, an improved rule reaches only new turns, and recall keeps answering from what the old rule wrote.
+
+## decision-every-answer-carries-its-confidence
+
+Every turn sent through send_event carries the chat's confidence in its answer, 0 to 100, required by the tool's schema and kept in the turn's Payload as Confidence. A 0 is "I don't know": the turn is written with Answered false, as decision-a-turn-eve-could-not-answer-is-not-recalled already does for the desktop's [no answer] tag, so the transcripts' recall leaves it out, and the chunk pile drops that answer's chunks. Any other answer's chunks are weighed by their confidence over 100; the person's own chunks are never weighed, since what they said is not less true for a doubtful answer. A turn from before the field, or a caller that gives none, counts as sure, so nothing already recorded is dropped. Undone, an answer of "I don't know" is saved as a fact and outranks the turn that held the answer, as "The names of the dogs were never given" did on 2026-12-16.
 
 ## How Azure actually behaves
 

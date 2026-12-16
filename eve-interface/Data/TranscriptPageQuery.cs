@@ -37,6 +37,7 @@ public static class TranscriptPageQuery
     UserId = max({TranscriptUser.Id}),
     PromptInterpretationKey = max(tostring(Payload.Interpretation.GenericInterpretation)),
     Model = max(tostring(Payload.Model)),
+    Confidence = max(toint(Payload.Confidence)),
     Analyze = max(coalesce(tostring(Payload.Analyze), tostring(Payload.Dissection))),
     Channel = max(tostring(Payload.Channel)),
     AppVersion = max(tostring(Payload.AppVersion)),
@@ -71,7 +72,7 @@ TranscriptPage
     | summarize arg_max(Timestamp, InputTokens, CacheReadTokens, OutputTokens) by TurnId
     | project TurnId, InputTokens, CacheReadTokens, OutputTokens) on TurnId
 | order by RowNumber asc
-| project Timestamp, ConversationId, ExchangeId, TurnId, Prompt, Pasted, PackedPrompt, Response, PackerVersion, PackedPromptChars, UserDisplayName, UserId, PromptInterpretationKey, Model, Channel, Analyze,
+| project Timestamp, ConversationId, ExchangeId, TurnId, Prompt, Pasted, PackedPrompt, Response, PackerVersion, PackedPromptChars, UserDisplayName, UserId, PromptInterpretationKey, Model, Confidence, Channel, Analyze,
     AppVersion, Source, PromptToAnswerMs, TimingSpans, BeforeTheClock, InputTokens, CacheReadTokens, OutputTokens,
     PromptSummary, ResponseSummary, PromptVector, ResponseVector, PromptSummaryVector, ResponseSummaryVector,
     PromptVectorStart, ResponseVectorStart, PromptSummaryVectorStart, ResponseSummaryVectorStart, SummarizedAt, PromptChunks, ResponseChunks, TurnSummary, PackedPromptAt,

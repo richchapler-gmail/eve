@@ -26,6 +26,9 @@ public static class ChunkRecall
     // scores a turn. The chunks no word or the prompt comes near are left out, MostShown at most.
     public const int MostShown = 200;
 
+    // Where the answer's chunk positions start in the pile, past any count of the person's own.
+    public const int AnswerPositions = 1000;
+
     public static string Pile(IReadOnlyList<double> promptVector, IEnumerable<PromptWord> words, string userId, string currentTurnId, double rarityBar)
     {
         var rows = (words ?? []).Where(word => word.Embedding is JsonArray { Count: > 0 })
@@ -40,9 +43,14 @@ public static class ChunkRecall
                 : $"let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [{string.Join(", ", rows)}];",
             $"let Mine = materialize({EveTables.Chunks}",
             $"| where UserId == {KustoText.Quote(userId)} and Author in (\"{TranscriptLanes.UserSummaryAuthor}\", \"{TranscriptLanes.EveSummaryAuthor}\") and TranscriptId != {KustoText.Quote(currentTurnId)}",
-            "| extend Written = ingestion_time());",
+            // Each side numbers its chunks from 1, so the answer's are set past the person's or the two sides would collapse into one.
+            $"| extend Written = ingestion_time(), Position = iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position + {AnswerPositions}, Position));",
             $"let Latest = materialize({Chunks.LatestWrite("Mine")}",
-            "| summarize arg_max(Written, Created, Chunk, Embedding, Kind) by TranscriptId, Position);",
+            "| summarize arg_max(Written, Created, Chunk, Embedding, Kind, Author) by TranscriptId, Position);",
+            // An answer is trusted as far as it was sure: a 0 was "I don't know" and is not recalled, and an answer that gave none counts as sure.
+            // eve-documentation/DECISIONS.md#decision-every-answer-carries-its-confidence
+            $"let Sure = {EveTables.Transcripts} | where TranscriptId in ((Latest | distinct TranscriptId)) and Role == '{TranscriptRoles.Exchange}'",
+            "| summarize Answered = take_any(Answered), Confidence = max(toint(Payload.Confidence)) by TranscriptId;",
             "let Sentences = Latest | extend Join = 1",
             "| join kind=inner hint.strategy=broadcast (Words | extend Join = 1 | project Join, Noun, WordVector = Embedding) on Join",
             "| project TranscriptId, Position, Noun, Similarity = series_cosine_similarity(Embedding, WordVector), Matched = \"\";",
@@ -60,7 +68,10 @@ public static class ChunkRecall
             "| extend PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)",
             "| join kind=leftouter (Hits | summarize Terms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", round(Similarity, 4), \"Matched\", Matched)), Nearest = max(Similarity) by TranscriptId, Position) on TranscriptId, Position",
             $"| where PromptSimilarity >= {near} or Nearest >= {near}",
-            "| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0))",
+            "| join kind=leftouter Sure on TranscriptId",
+            $"| extend Trust = iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", iff(Answered == false, 0.0, coalesce(Confidence, 100) / 100.0), 1.0)",
+            "| where Trust > 0",
+            "| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0)) * Trust",
             $"| top {MostShown.ToString(CultureInfo.InvariantCulture)} by Closest desc",
             "| project TurnId = TranscriptId, Position, Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms");
     }
