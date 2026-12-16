@@ -351,9 +351,11 @@ public static class WebInterface
   .set-card .facts { font-size: 11px; color: #afc4d8; margin-top: 4px; }
   .badge-hang { position: absolute; right: -5px; bottom: -9px; background: #fff; border-radius: 8px; }
   /* An evaluation is a benchmark's blue box and its runs are set cards, as the desktop drew both; a run's account opens inside its card. */
-  .evaluation-box > .head .evaluation-buttons { margin-left: auto; display: inline-flex; gap: 4px; } .evaluation-box > .head button { font-size: 11px; padding: 1px 8px; }
-  .run-card { flex-direction: column; } .run-card .run-body { min-width: 0; }
-  .run-detail { margin-top: 6px; white-space: pre-wrap; font-size: 11px; color: #e8eef5; background: #24486e; border-radius: 4px; padding: 6px 8px; cursor: text; }
+  .evaluation-box > .head .evaluation-buttons { margin-left: auto; display: inline-flex; gap: 4px; }
+  .evaluation-box > .head button.icon { width: 24px; height: 24px; padding: 0; font-size: 13px; line-height: 22px; text-align: center; }
+  .run-card { flex-direction: column; } .run-card .run-body { min-width: 0; width: 100%; }
+  .run-card .run-title { display: flex; align-items: center; gap: 8px; } .run-card .run-title .state-badge { margin-left: auto; background: #fff; }
+  .run-report { white-space: pre-wrap; font-size: 12px; line-height: 1.45; }
   .run-none { font-size: 11px; color: #afc4d8; margin: 4px 0 2px 4px; }
   .state-badge.failed { color: #9b1c1c; background: rgba(155, 28, 28, .1); border-color: rgba(155, 28, 28, .5); }
   .state-badge.running { color: #1f4f80; background: rgba(31, 79, 128, .1); border-color: rgba(31, 79, 128, .5); }
@@ -632,7 +634,7 @@ public static class WebInterface
       </div>
       <div class="split fill">
         <div class="panel fill scroll" id="evaluationsList"></div>
-        <div class="panel fill scroll" id="evaluationsDetail"><div class="note">Choose a row to read it.</div></div>
+        <div class="panel fill scroll" id="evaluationsDetail"><div class="note">Choose a run to read its result, or an evaluation’s ✎ to edit it.</div></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -1585,7 +1587,7 @@ function openBenchmarkTab(tab) {
 
 async function loadBenchmarks() {
   if (!benchmarkList.length || benchmarkTab === "sets") {
-    try { benchmarkList = (await callTool("list_benchmarks", {})).benchmarks || []; }
+    try { benchmarkList = ((await callTool("list_benchmarks", {})) || {}).benchmarks || []; }
     catch (error) { $("benchmarksStatus").textContent = "list_benchmarks failed: " + error.message; return; }
     const loaded = benchmarkList.filter(set => set.loaded > 0);
     ["questionsFlavor", "questionSetsFlavor"].forEach(id => {
@@ -1754,7 +1756,9 @@ async function newQuestionSetVersion() {
 // Evaluations as the desktop drew them: a blue box per evaluation, newest first, ten a page, holding a card per run with its status badge off its
 // corner, each collapsed until pressed and then showing read_run's account of it; Run starts one, Edit opens its JSON at the right.
 let evaluationRows = [], evaluationRuns = [], evaluationPage = 0;
-const evaluationClosed = new Set(), runOpen = new Map();
+// Evaluations open collapsed, as the desktop drew them; the chosen run is read into the right panel.
+const evaluationOpen = new Set();
+let runChosen = "";
 const EVALUATIONS_PER_PAGE = 10;
 
 async function loadEvaluations() {
@@ -1787,37 +1791,35 @@ function drawEvaluations() {
   const shown = evaluationRows.slice(evaluationPage * EVALUATIONS_PER_PAGE, (evaluationPage + 1) * EVALUATIONS_PER_PAGE);
   $("evaluationsList").innerHTML = (shown.length === 0 ? `<div class="note">No evaluations yet; New writes one.</div>` : shown.map(evaluation => {
     const runs = evaluationRuns.filter(run => run.evaluation === evaluation.id);
-    const open = !evaluationClosed.has(evaluation.id);
+    const open = evaluationOpen.has(evaluation.id);
     return `<div class="bench-group evaluation-box"><div class="head" data-evaluation="${escapeText(evaluation.id)}"><span>${open ? "▾" : "▸"} ${escapeText(evaluation.name)}</span>`
       + `<span class="reference">${escapeText(evaluation.id)} ${escapeText(evaluation.version)} | ${escapeText(evaluation.facts)}</span>`
-      + `<span class="evaluation-buttons"><button data-edit="${escapeText(evaluation.id)}">Edit</button><button data-run="${escapeText(evaluation.id)}">Run</button></span></div>`
+      + `<span class="evaluation-buttons"><button class="icon" title="Edit" aria-label="Edit" data-edit="${escapeText(evaluation.id)}">✎</button><button class="icon" title="Run" aria-label="Run" data-run="${escapeText(evaluation.id)}">▶</button></span></div>`
       + (open ? (runs.length === 0 ? `<div class="facts run-none">No runs yet</div>` : runs.map(run => {
-        const detail = runOpen.get(run.id);
-        return `<div class="set-card run-card${detail !== undefined ? " selected" : ""}" data-run-card="${escapeText(run.id)}"><div class="run-body">`
-          + `<div><span class="name">${detail !== undefined ? "▾" : "▸"} ${escapeText(run.id)}</span><span class="line">${escapeText(run.passes)}</span></div>`
+        return `<div class="set-card run-card${runChosen === run.id ? " selected" : ""}" data-run-card="${escapeText(run.id)}"><div class="run-body">`
+          + `<div class="run-title"><span class="name">${escapeText(run.id)}</span><span class="line">${escapeText(run.passes)}</span>${runBadge(run.status)}</div>`
           + `<div class="facts">${escapeText(run.started)}${run.ended ? " to " + escapeText(run.ended) : ""}</div>`
-          + (detail !== undefined ? `<div class="run-detail">${escapeText(detail || "Reading read_run")}</div>` : "")
-          + `</div><span class="badge-hang">${runBadge(run.status)}</span></div>`;
+          + `</div></div>`;
       }).join("")) : "") + `</div>`;
   }).join(""))
     + (pages > 1 ? `<div class="table-footer"><span class="status">Page ${evaluationPage + 1} of ${pages}</span><button class="quiet" data-evaluation-page="${evaluationPage - 1}"${evaluationPage === 0 ? " disabled" : ""}>‹ Newer</button><button class="quiet" data-evaluation-page="${evaluationPage + 1}"${evaluationPage === pages - 1 ? " disabled" : ""}>Older ›</button></div>` : "");
   const list = $("evaluationsList");
   list.querySelectorAll(".evaluation-box > .head").forEach(head => head.onclick = () => {
-    const id = head.dataset.evaluation; evaluationClosed.has(id) ? evaluationClosed.delete(id) : evaluationClosed.add(id); drawEvaluations();
+    const id = head.dataset.evaluation; evaluationOpen.has(id) ? evaluationOpen.delete(id) : evaluationOpen.add(id); drawEvaluations();
   });
   list.querySelectorAll("button[data-run]").forEach(button => button.onclick = event => { event.stopPropagation(); runEvaluation(button.dataset.run); });
   list.querySelectorAll("button[data-edit]").forEach(button => button.onclick = event => { event.stopPropagation(); openEvaluation(button.dataset.edit); });
-  list.querySelectorAll("[data-run-card]").forEach(card => card.onclick = () => toggleRun(card.dataset.runCard));
-  list.querySelectorAll(".run-detail").forEach(detail => detail.onclick = event => event.stopPropagation());
+  list.querySelectorAll("[data-run-card]").forEach(card => card.onclick = () => chooseRun(card.dataset.runCard));
   list.querySelectorAll("[data-evaluation-page]").forEach(button => button.onclick = () => { evaluationPage = Number(button.dataset.evaluationPage); drawEvaluations(); });
 }
 
-async function toggleRun(runId) {
-  if (runOpen.has(runId)) { runOpen.delete(runId); drawEvaluations(); return; }
-  runOpen.set(runId, ""); drawEvaluations();
-  try { runOpen.set(runId, String(await callToolText("read_run", { runId: runId }))); }
-  catch (error) { runOpen.set(runId, "read_run failed: " + error.message); }
-  if (runOpen.has(runId)) drawEvaluations();
+async function chooseRun(runId) {
+  runChosen = runId; drawEvaluations();
+  $("evaluationsDetail").innerHTML = `<div class="note">Reading ${escapeText(runId)}</div>`;
+  let report;
+  try { report = String(await callToolText("read_run", { runId: runId })); }
+  catch (error) { report = "read_run failed: " + error.message; }
+  if (runChosen === runId) $("evaluationsDetail").innerHTML = `<div class="run-report">${escapeText(report)}</div>`;
 }
 
 // An evaluation is read and written as create_evaluation takes it: its JSON, edited in place and saved as a new version, or copied without its id
@@ -1857,6 +1859,7 @@ async function saveEvaluation() {
 }
 
 async function runEvaluation(id) {
+  evaluationOpen.add(id);
   $("evaluationsStatus").textContent = `Starting ${id}`;
   try {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;

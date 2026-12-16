@@ -49,7 +49,7 @@ public static class StagedBenchmarkTurns
         => $"{EveTables.StagedBenchmarkTurns} | summarize Ready = count_distinct(QuestionId) by Flavor";
 
     public static string QuestionCountQuery(string flavorId)
-        => $"{EveTables.Questions} | where Flavor == {KustoText.Quote(flavorId)} | count";
+        => $"{LongMemEvalPublication.QuestionsRead} | where Flavor == {KustoText.Quote(flavorId)} | count";
 
     // One question's staged exchanges in the order they were said, all copy_benchmark_questions needs to send them.
     public static string ExchangesQuery(string flavorId, string questionId)

@@ -474,17 +474,21 @@ public sealed class EvaluationTests
 
     // Questions are drawn by a random number per row, because Kusto's sample favours speed over an even draw, from one type when one is chosen.
     [Theory]
-    [InlineData(null, "Questions | where Flavor == \"oracle\" | where QuestionId !in (contested) | extend Draw = rand() | top 5 by Draw asc")] // every type
+    [InlineData(null, "[])) | where Flavor == \"oracle\" | where QuestionId !in (contested) | extend Draw = rand() | top 5 by Draw asc")] // every type
     [InlineData("single-session-user", "| where QuestionType == \"single-session-user\" | where QuestionId !in (contested) | extend Draw = rand() | top 5 by Draw asc")] // one type, as calibration asks
     [InlineData(LongMemEvalPublication.AbstentionFilter, "| where IsAbstention | where QuestionId !in (contested) | extend Draw = rand() | top 5 by Draw asc")] // abstention, which is marked on the id rather than the type
     public void LongMemEvalQuestionsAreDrawnByARandomNumberPerRow(string? questionType, string expected)
         => Assert.Contains(expected, LongMemEvalPublication.RandomQuestionsQuery("oracle", 5, questionType), StringComparison.Ordinal);
 
-    // A draw for an evaluation takes only questions staged in StagedBenchmarkTurns, before the random pick, so it returns ready questions up to the count.
+    // A draw for an evaluation takes only questions staged in StagedBenchmarkTurns, before the random pick, so it returns ready questions up to the count;
+    // Questions is read fuzzily, since the first import makes it and a draw before one should find none rather than fail.
     [Fact]
     public void ADrawForAnEvaluationTakesOnlyReadyQuestions()
-        => Assert.Contains("Questions | where Flavor == \"oracle\" | where QuestionId in (StagedBenchmarkTurns | where Flavor == \"oracle\" | distinct QuestionId) | where QuestionId !in (contested) | extend Draw = rand()",
-            LongMemEvalPublication.RandomQuestionsQuery("oracle", 5, readyOnly: true), StringComparison.Ordinal);
+    {
+        string query = LongMemEvalPublication.RandomQuestionsQuery("oracle", 5, readyOnly: true);
+        Assert.Contains("(union isfuzzy=true Questions, (datatable(", query, StringComparison.Ordinal);
+        Assert.Contains("[])) | where Flavor == \"oracle\" | where QuestionId in (StagedBenchmarkTurns | where Flavor == \"oracle\" | distinct QuestionId) | where QuestionId !in (contested) | extend Draw = rand()", query, StringComparison.Ordinal);
+    }
 
     // A random draw leaves out what is contested for LongMemEval as its latest row says, before the draw, and reads nothing contested while the table is missing.
     [Fact]
