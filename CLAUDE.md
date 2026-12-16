@@ -112,6 +112,7 @@
 - In Eve's memory UI, provide feedback specific to individual recalled query results rather than rating the whole grouped set, so each source can train query relevance independently.
 - For Eve's dissertation work, keep the focus on incrementally adding memory capabilities and proving that each added memory level improves Eve's responses; avoid prioritizing features that deviate from staged memory capability/evaluation.
 - When discussing architectural changes to Eve, allow the user to reason through the issue before implementation; do not start building immediately when they explicitly ask to talk first.
+- **eve's instructions are the owner's to write.** An agent adds, changes or retires one only when the owner asks for that instruction by name; a behaviour he asks for is built, never written into her instructions on his behalf.
 - **Talk one function at a time.** When we discuss the design, every point names a specific function, says what it does, and asks whether that one thing makes sense or could be more discrete.
 
 ## Infrastructure Management

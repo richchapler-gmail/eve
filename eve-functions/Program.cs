@@ -137,8 +137,9 @@ public static class Program
                 new EmbedTexts(embed.EmbedAsync),
                 embedEntitiesAfterSend: true,
                 sendMany: sender.SendAsync,
-                summarize: SummarizeThrough(provider, TurnSummary.Instruction),
-                restate: SummarizeThrough(provider, TurnSummary.RestateInstruction));
+                // No restate model: a turn's memory is its atomic chunks alone, one call per side, since the one-line restatement was compound.
+                // eve-documentation/DECISIONS.md#decision-a-turns-memory-is-its-atomic-chunks
+                summarize: SummarizeThrough(provider, TurnSummary.Instruction));
         });
 
         // A speaker's words boiled to facts, or the whole turn restated, through fnGenerate on the model the settings name for that job, so the call

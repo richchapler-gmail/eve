@@ -48,4 +48,11 @@ public sealed class EvaluationFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + EvaluationTools.ReadFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, EvaluationTools.ReadFunctionName, _tools.ReadAsync, context.CancellationToken);
+
+    // MCP tool: one run as data, for the web's Run tab.
+    [Function(maas.Data.RunDetail.FunctionName)]
+    public Task<IActionResult> DetailAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + maas.Data.RunDetail.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, maas.Data.RunDetail.FunctionName, _tools.DetailAsync, context.CancellationToken);
 }

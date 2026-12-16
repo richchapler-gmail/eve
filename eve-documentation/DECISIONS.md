@@ -194,6 +194,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-the-question-comes-last](#decision-the-question-comes-last)
 - [decision-a-noun-counts-as-much-as-the-lexicons-agree](#decision-a-noun-counts-as-much-as-the-lexicons-agree)
 - [decision-every-turn-is-restated-as-one-summary](#decision-every-turn-is-restated-as-one-summary)
+- [decision-a-turns-memory-is-its-atomic-chunks](#decision-a-turns-memory-is-its-atomic-chunks)
 - [decision-restatements-run-on-haiku-and-chunks-on-sonnet](#decision-restatements-run-on-haiku-and-chunks-on-sonnet)
 - [decision-the-packed-prompt-packs-memories-in-list-order](#decision-the-packed-prompt-packs-memories-in-list-order)
 - [decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table](#decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table)
@@ -3477,16 +3478,11 @@ on a prompt that says nothing but them.
 
 ## decision-every-turn-is-restated-as-one-summary
 
-embed_turn's summarize step makes one more chunk for every turn, beside each speaker's facts: restate_turn asks the restate model (decision-restatements-run-on-haiku-and-chunks-on-sonnet), with both sides and the
-person's name, for the whole turn in one plain line of one shape, "Asked: … Answered: …", no formatting and nothing about how the answer was made.
-It is a Chunks row of kind `summary`, Author `TurnSummary`, at Position 0, so the person's facts keep Positions 1 on; the chunk pile reads it with
-the person's own chunks, so it competes on the recall list as a chunk does, and a summary and its own transcript are never both packed. The
-Transcript page shows it split under each side, what was asked between Prompt and its chunks and what was answered
-between Response and its chunks.
+Retired on 2026-12-16 for decision-a-turns-memory-is-its-atomic-chunks: the one-line restatement, "Asked: … Answered: …", held two things and more in one chunk, and recall retrieved it as nonsense. Turns written before then keep their restatement, and recall still reads it.
 
-What breaks if undone: without one line in one shape, the same question asked ten times packs ten whole transcripts, each worded its own way
-and full of what was said around it, where ten summaries read alike and pack as a line each. Filing it at a Position the facts use, or under the
-person's Author, would merge it with a fact where Chunks keeps the latest of each place.
+## decision-a-turns-memory-is-its-atomic-chunks
+
+A turn's memory is its chunks: one model call per side, the person's and the answer's, each line one who, one verb and one what, the person named as they signed in. Nothing restates the turn as a whole, because a line that holds two things is retrieved for either and answers neither. Recall reads the answer's chunks beside the person's, since the restatement was the only way an answer's facts reached it. The restate model, its setting and its code are left dormant until their own pull request removes them with the setting. Undone, a compound line returns and recall matches a question to half of it.
 
 ## decision-restatements-run-on-haiku-and-chunks-on-sonnet
 

@@ -220,6 +220,7 @@ public static class WebInterface
   .tpill.kind { background: #fff; padding: 1px 2px 1px 7px; }
   .tpill .kindbox { background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: 7px; padding: 0 5px 1px; font-size: 10px; color: #6b7280; line-height: 13px; }
   .tpill b { font-weight: 600; }
+  .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
   .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: #23446e; border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: 8px; align-items: center; font-size: 11px; line-height: 15px; }
@@ -355,8 +356,15 @@ public static class WebInterface
   .evaluation-box > .head .evaluation-buttons { margin-left: auto; display: inline-flex; gap: 4px; }
   .evaluation-box > .head button.icon { width: 24px; height: 24px; padding: 0; font-size: 13px; line-height: 22px; text-align: center; }
   .run-card { flex-direction: column; } .run-card .run-body { min-width: 0; width: 100%; }
-  .run-card .run-title { display: flex; align-items: center; gap: 8px; } .run-card .run-title .state-badge { margin-left: auto; background: #fff; }
-  .run-report { white-space: pre-wrap; font-size: 12px; line-height: 1.45; }
+  .run-card .run-title { display: flex; align-items: center; gap: 8px; } .run-card .run-title .state-badge { background: #fff; }
+  .run-card .run-score { margin-left: auto; font-size: 12px; font-weight: 600; } .run-card .run-title .state-badge { margin-left: 8px; }
+  .run-card .run-foot { display: flex; align-items: center; gap: 8px; } .run-card .run-foot button { margin-left: auto; font-size: 11px; padding: 1px 8px; }
+  .question-box { margin-bottom: 10px; } .question-box > .head { cursor: default; } .question-box > .head .state-badge { margin-left: auto; background: #fff; }
+  .answer-card { flex-direction: column; } .answer-card .named { font-size: 12px; line-height: 1.5; margin-bottom: 4px; white-space: pre-wrap; } .answer-card .named b { margin-right: 6px; }
+  .answer-card .criteria { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; font-size: 12px; margin: 4px 0; }
+  .answer-card .packed pre { white-space: pre-wrap; font-size: 11px; max-height: 360px; overflow: auto; background: #24486e; color: #e8eef5; padding: 6px 8px; border-radius: 4px; }
+  .answer-card .packed button { font-size: 11px; padding: 1px 6px; }
+  #evaluationsDetail[hidden] { display: none; }
   .run-none { font-size: 11px; color: #afc4d8; margin: 4px 0 2px 4px; }
   .state-badge.failed { color: #9b1c1c; background: rgba(155, 28, 28, .1); border-color: rgba(155, 28, 28, .5); }
   .state-badge.running { color: #1f4f80; background: rgba(31, 79, 128, .1); border-color: rgba(31, 79, 128, .5); }
@@ -427,7 +435,8 @@ public static class WebInterface
   .std.approve { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
   /* The side bar is always arrangeable: each item's faint grip drags it, a page's children sit indented under it and move with it. */
   /* Eve's mark sits white at the foot of the side bar, as wide as it, so every page carries her signature. */
-  nav .nav-mark { display: block; width: 100%; margin: auto 0 4px; padding-top: 24px; opacity: .9; }
+  /* The mark is sized by itself rather than by the side bar, so the side bar is as wide as its words and no wider. */
+  nav .nav-mark { display: block; width: 120px; max-width: 100%; margin: auto auto 4px; padding-top: 24px; opacity: .9; }
   .nav-tools { margin-top: 14px; display: flex; gap: 10px; } .nav-tools button { font-size: 11px; color: var(--ink-quiet); }
   .nav-section { min-height: 6px; }
   .nav-item { position: relative; } .nav-item.dragging { opacity: .5; }
@@ -444,7 +453,8 @@ public static class WebInterface
   nav .nav-box.open { border-color: rgba(255, 255, 255, .45); }
   nav .nav-box > .grip, nav .nav-box > .group > .grip { position: absolute; left: 2px; top: 9px; font-size: 9px; color: #a9bdd3; opacity: 0; cursor: move; user-select: none; }
   nav .nav-box:hover > .grip, nav .nav-box:hover > .group > .grip { opacity: .8; }
-  nav .nav-box .group, nav .nav-box > a.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0; padding: 5px 4px 5px 10px; cursor: pointer; }
+  /* A grip stands one gap from its word at every level, so a group's name starts past its grip as a child's does. */
+  nav .nav-box .group, nav .nav-box > a.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0; padding: 5px 4px 5px 18px; cursor: pointer; }
   nav .chevron { font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: 10px; color: #a9bdd3; }
   /* Settings sits at the foot of the side bar, as an app's settings do, rather than beside who is signed in. */
   nav [contenteditable="true"] { outline: 1px dashed rgba(255, 255, 255, .35); border-radius: 3px; }
@@ -628,14 +638,19 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-evaluations" class="page" hidden>
+      <div class="tabs" id="evaluationTabs"><button class="current" data-tab="list">Evaluations</button><button data-tab="run">Run</button></div>
+      <div class="page-part fill" id="evaluationsListPart">
       <div class="toolbar">
         <button id="evaluationsRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
         <button id="evaluationsNew" class="quiet" title="Write a new evaluation, starting from the one chosen or from a Smoke Test"><span class="glyph">＋</span>New</button>
         <span class="status" id="evaluationsStatus"></span>
       </div>
-      <div class="split fill">
-        <div class="panel fill scroll" id="evaluationsList"></div>
-        <div class="panel fill scroll" id="evaluationsDetail"><div class="note">Choose a run to read its result, or an evaluation’s ✎ to edit it.</div></div>
+      <div class="panel" id="evaluationsDetail" hidden></div>
+      <div class="panel fill scroll" id="evaluationsList"></div>
+      </div>
+      <div class="page-part fill" id="evaluationsRunPart" hidden>
+        <div class="toolbar"><span class="status" id="runStatus">Press a finished run's Detail on Evaluations to read it here.</span></div>
+        <div class="fill scroll" id="runContent"></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -1757,9 +1772,10 @@ async function newQuestionSetVersion() {
 // Evaluations as the desktop drew them: a blue box per evaluation, newest first, ten a page, holding a card per run with its status badge off its
 // corner, each collapsed until pressed and then showing read_run's account of it; Run starts one, Edit opens its JSON at the right.
 let evaluationRows = [], evaluationRuns = [], evaluationPage = 0;
-// Evaluations open collapsed, as the desktop drew them; the chosen run is read into the right panel.
+// Evaluations open collapsed, as the desktop drew them; each run shows its score, and a finished run's Detail opens it on the Run tab, as the
+// desktop's did; the editor shows above the list only while an evaluation is written.
 const evaluationOpen = new Set();
-let runChosen = "";
+let runShown = "";
 const EVALUATIONS_PER_PAGE = 10;
 
 async function loadEvaluations() {
@@ -1772,8 +1788,9 @@ async function loadEvaluations() {
     });
     evaluationRuns = String(runs).split("\n").filter(line => line.trim()).map(line => {
       const at = line.indexOf(": "); const parts = line.slice(at + 2).split(", ");
-      return { id: line.slice(0, at), evaluation: (parts[0] || "").split(" ")[0], version: (parts[0] || "").split(" ")[1] || "", status: parts[1] || "", passes: parts[2] || "",
-        started: (parts[3] || "").replace(/^started /, ""), ended: (parts[4] || "").replace(/^ended /, "") };
+      const part = prefix => (parts.find(each => each.startsWith(prefix)) || "").slice(prefix.length).replace(/:.*$/, "");
+      return { id: line.slice(0, at), evaluation: (parts[0] || "").split(" ")[0], version: (parts[0] || "").split(" ")[1] || "", status: parts[1] || "",
+        model: (parts[2] || "").replace(/^.* on /, ""), started: part("started "), ended: part("ended "), score: part("Benchmark Score ") };
     });
     drawEvaluations();
     $("evaluationsStatus").textContent = `${evaluationRows.length} evaluations | ${evaluationRuns.length} runs`;
@@ -1797,9 +1814,12 @@ function drawEvaluations() {
       + `<span class="reference">${escapeText(evaluation.id)} ${escapeText(evaluation.version)} | ${escapeText(evaluation.facts)}</span>`
       + `<span class="evaluation-buttons"><button class="icon" title="Edit" aria-label="Edit" data-edit="${escapeText(evaluation.id)}">✎</button><button class="icon" title="Run" aria-label="Run" data-run="${escapeText(evaluation.id)}">▶</button></span></div>`
       + (open ? (runs.length === 0 ? `<div class="facts run-none">No runs yet</div>` : runs.map(run => {
-        return `<div class="set-card run-card${runChosen === run.id ? " selected" : ""}" data-run-card="${escapeText(run.id)}"><div class="run-body">`
-          + `<div class="run-title"><span class="name">${escapeText(run.id)}</span><span class="line">${escapeText(run.passes)}</span>${runBadge(run.status)}</div>`
-          + `<div class="facts">${escapeText(run.started)}${run.ended ? " to " + escapeText(run.ended) : ""}</div>`
+        const finished = run.status === "succeeded" || run.status === "failed" || run.status === "cancelled";
+        return `<div class="set-card run-card${runShown === run.id ? " selected" : ""}"><div class="run-body">`
+          + `<div class="run-title"><span class="name">${escapeText(run.id)}</span><span class="line">${escapeText(run.model)}</span>`
+          + `<span class="run-score">${run.score ? "Benchmark Score " + escapeText(run.score) : ""}</span>${runBadge(run.status)}</div>`
+          + `<div class="run-foot"><span class="facts">${escapeText(run.started)}${run.ended ? " to " + escapeText(run.ended) : ""}</span>`
+          + (finished ? `<button class="quiet" data-detail="${escapeText(run.id)}">Detail ›</button>` : "") + `</div>`
           + `</div></div>`;
       }).join("")) : "") + `</div>`;
   }).join(""))
@@ -1810,17 +1830,42 @@ function drawEvaluations() {
   });
   list.querySelectorAll("button[data-run]").forEach(button => button.onclick = event => { event.stopPropagation(); runEvaluation(button.dataset.run); });
   list.querySelectorAll("button[data-edit]").forEach(button => button.onclick = event => { event.stopPropagation(); openEvaluation(button.dataset.edit); });
-  list.querySelectorAll("[data-run-card]").forEach(card => card.onclick = () => chooseRun(card.dataset.runCard));
+  list.querySelectorAll("button[data-detail]").forEach(button => button.onclick = event => { event.stopPropagation(); openRun(button.dataset.detail); });
   list.querySelectorAll("[data-evaluation-page]").forEach(button => button.onclick = () => { evaluationPage = Number(button.dataset.evaluationPage); drawEvaluations(); });
 }
 
-async function chooseRun(runId) {
-  runChosen = runId; drawEvaluations();
-  $("evaluationsDetail").innerHTML = `<div class="note">Reading ${escapeText(runId)}</div>`;
-  let report;
-  try { report = String(await callToolText("read_run", { runId: runId })); }
-  catch (error) { report = "read_run failed: " + error.message; }
-  if (runChosen === runId) $("evaluationsDetail").innerHTML = `<div class="run-report">${escapeText(report)}</div>`;
+function openEvaluationTab(tab) {
+  $("evaluationTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
+  $("evaluationsListPart").hidden = tab !== "list";
+  $("evaluationsRunPart").hidden = tab !== "run";
+}
+
+// The Run tab, as the desktop's: each memory's tally, then each question, misses first, in a box of its own with the response, what was expected,
+// the judges' line, each criterion and its reason, and the Packed Prompt, which expands when pressed.
+async function openRun(runId) {
+  runShown = runId; drawEvaluations(); openEvaluationTab("run");
+  $("runStatus").textContent = `Reading ${runId}`;
+  $("runContent").innerHTML = "";
+  let detail;
+  try { detail = await callTool("get_run_detail", { runId: runId }); }
+  catch (error) { $("runStatus").textContent = "get_run_detail failed: " + error.message; return; }
+  if (runShown !== runId) return;
+  if (!detail || typeof detail !== "object") { $("runStatus").textContent = String(detail || "No detail"); return; }
+  $("runStatus").textContent = [runId, ...(detail.tallies || []).map(tally => `${tally.memory}: ${tally.line}`)].join(" | ");
+  const failed = (detail.trials || []).filter(trial => trial.status === "failed" && trial.reason).map(trial => `<div class="note">${escapeText(trial.memory)}: ${escapeText(trial.reason)}</div>`).join("");
+  $("runContent").innerHTML = failed + (detail.questions || []).map(question => `<div class="bench-group question-box">`
+      + `<div class="head"><span>Question ${question.number}: ${escapeText(question.prompt)}</span><span class="state-badge ${question.missed ? "failed" : "done"}">${question.missed ? "MISSED" : "MATCHED"}</span></div>`
+      + (question.answers || []).map(answer => `<div class="set-card answer-card"><div class="run-body">`
+        + `<div class="named"><b>Response</b> ${escapeText(answer.response || answer.error || answer.status)}</div>`
+        + `<div class="named"><b>Expected</b> ${escapeText(question.expected)}</div>`
+        + `<div class="named"><b>${escapeText(answer.memory)}</b> ${escapeText(answer.judges)}</div>`
+        + ((answer.criteria || []).length ? `<div class="criteria">${answer.criteria.map(criterion => `<span><b>${escapeText(criterion.criterion)} ${criterion.score}</b></span><span>${escapeText(criterion.reason)}</span>`).join("")}</div>` : "")
+        + (answer.packedPrompt ? `<div class="packed"><button class="quiet" data-packed>▸ Packed Prompt</button><pre hidden>${escapeText(answer.packedPrompt)}</pre></div>` : "")
+        + `</div></div>`).join("")
+      + `</div>`).join("");
+  $("runContent").querySelectorAll("[data-packed]").forEach(button => button.onclick = () => {
+    const pre = button.nextElementSibling; pre.hidden = !pre.hidden; button.textContent = (pre.hidden ? "▸" : "▾") + " Packed Prompt";
+  });
 }
 
 // An evaluation is read and written as create_evaluation takes it: its JSON, edited in place and saved as a new version, or copied without its id
@@ -1830,12 +1875,15 @@ const NEW_EVALUATION = { name: "Oracle Smoke Test", description: "One question f
 let evaluationChosenJson = "";
 
 function drawEvaluationEditor(json, saving) {
+  $("evaluationsDetail").hidden = false;
   $("evaluationsDetail").innerHTML = `<div class="note">${saving}</div><textarea id="evaluationJson" class="evaluation-json" spellcheck="false">${escapeText(json)}</textarea>`
-    + `<div class="toolbar"><button class="std accent" id="evaluationSave"><span class="glyph">✓</span>Save</button><span class="status" id="evaluationSaveStatus"></span></div>`;
+    + `<div class="toolbar"><button class="std accent" id="evaluationSave"><span class="glyph">✓</span>Save</button><button class="quiet" id="evaluationClose">Close</button><span class="status" id="evaluationSaveStatus"></span></div>`;
   $("evaluationSave").onclick = saveEvaluation;
+  $("evaluationClose").onclick = () => { $("evaluationsDetail").hidden = true; $("evaluationsDetail").innerHTML = ""; };
 }
 
 async function openEvaluation(id) {
+  $("evaluationsDetail").hidden = false;
   $("evaluationsDetail").innerHTML = `<div class="note">Reading ${escapeText(id)}</div>`;
   try {
     const written = await callToolText("list_evaluations", { id: id });
@@ -1903,8 +1951,14 @@ function showWhole(text) {
 
 const boldMarkdown = text => escapeText(text).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
 const turnWhen = iso => new Date(iso).toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).replace(" at ", " ");
-const textPill = (text, half) => `<span class="tpill${half ? " half" : ""}" title="${escapeText(text)}"><span class="words">${escapeText(text)}</span></span>`;
-const kindPill = (words, kind, tip, bold, half) => `<span class="tpill kind${half ? " half" : ""}" title="${escapeText(tip || "")}"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="kindbox">${escapeText(kind)}</span></span>`;
+// A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
+const textPill = (text, half) => `<span class="tpill${half ? " half" : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
+const kindPill = (words, kind, tip, bold, half) => `<span class="tpill kind${half ? " half" : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="kindbox">${escapeText(kind)}</span></span>`;
+document.addEventListener("click", async event => {
+  const pill = event.target.closest && event.target.closest(".tpill[data-copy]");
+  if (!pill) return;
+  try { await navigator.clipboard.writeText(pill.dataset.copy); pill.classList.add("copied"); setTimeout(() => pill.classList.remove("copied"), 900); } catch (error) { }
+});
 
 // One labelled section: its label at the left on the blue, its white box at the right, the whole of it shown when the box is pressed.
 function turnSection(label, sub, inner, whole) {
@@ -2907,6 +2961,7 @@ $("cacheCheck").onclick = checkCache;
 $("cacheCheckText").onkeydown = event => { if (event.key === "Enter") checkCache(); };
 $("evaluationsRefresh").onclick = loadEvaluations;
 $("benchmarkTabs").querySelectorAll("button").forEach(button => button.onclick = () => openBenchmarkTab(button.dataset.tab));
+$("evaluationTabs").querySelectorAll("button").forEach(button => button.onclick = () => openEvaluationTab(button.dataset.tab));
 $("evaluationsNew").onclick = () => newEvaluation();
 $("purgeRun").onclick = runPurge;
 $("purgeWhose").onchange = drawPurge;
