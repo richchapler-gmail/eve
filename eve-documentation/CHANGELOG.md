@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-16 · Build 1.2026.1216.324 · ⚠️ Big change: download, import and stage_benchmark have functions again
+
+import_benchmark answered empty and wrote nothing to Logs, so Questions stayed empty and every Smoke Test failed at its question. Build 1.2026.1212.119, which put Benchmarks on the web, rewrote BenchmarkFunctions for the readers and dropped the three loading routes and run_benchmark_job, the benchmark-jobs hub's trigger; the gateway kept offering the tools with nothing behind them. They come back as written then, in their own class, BenchmarkLoadFunctions, so a rewrite of the readers cannot drop them again. Tests: 2,728, unchanged; the sandbox has no seam to check a function's binding, which is why this went unseen.
+Substrate: Azure four functions more; Data Explorer unchanged; code up 59 lines.
+
 ### 2026-12-16 · Build 1.2026.1216.312 · Don’t is not the river Don
 
 After the purge of #312 the graph's busiest node was still don, 107 times, drawn as a place: parse_locations split "Don’t" at its curly apostrophe and matched the river Don in GeoNames. Its word pattern now takes the curly apostrophe as part of a word, as it already took the straight one. A purge_data rejected after this deploys takes don out. Tests: 2,728, one assertion added to ParseLocationsHoldsThePlaceRule.
