@@ -39,6 +39,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-data-explorer-is-exported-to-private-storage-every-hour](#decision-data-explorer-is-exported-to-private-storage-every-hour)
 - [decision-eve-runs-evaluations-over-mcp](#decision-eve-runs-evaluations-over-mcp)
 - [decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once](#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once)
+- [decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds](#decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
 - [decision-a-turns-entities-are-embedded-as-said](#decision-a-turns-entities-are-embedded-as-said)
@@ -206,6 +207,10 @@ Each section is named for the file it used to be. A pointer in the code is writt
 Scheduled work runs from Data Factory, on a trigger Deploy All makes, never from a chat's scheduled task, so it outlives any one model or vendor. A job does in Data Explorer everything that needs no judgment: it counts, finds and narrows, writes what it found to one staging table through Event Hub, and settles every finding a rule can settle there. Only what is left, the findings that need judgment, goes to a model, all at once as one batch, each item carrying the text it is judged on, and each answer is written back to its row. A job that leaves nothing to judge calls no model and logs its counts. Every job writes its start, its report and any failure to Logs under its own Type.
 
 Undone, a job becomes an agent session reading everything to find the few things worth thought: a model paid to count, a run that cannot be repeated or measured, and a schedule that belongs to whichever chat made it. One staging table and one batch runner are shared; a second pipeline that stages its own way is a defect.
+
+## decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds
+
+A change to the noun or verb rule changes only what new turns add; purge_data's kind rejected applies it to what the graph already holds. It runs the Nodes and Edges update policies' own functions over every turn, so what it keeps is exactly what the rule would capture now, and deletes every node they do not give, with each edge touching it, and every edge whose label they do not give, then the view's nouns no node still holds. It is everyone's alone, since the rule is everyone's. A purge that tested words by a second copy of the rule would drift from the capture and delete what the graph would take back on the next turn.
 
 ## How Azure actually behaves
 

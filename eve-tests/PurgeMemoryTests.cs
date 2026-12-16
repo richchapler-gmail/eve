@@ -103,6 +103,44 @@ public sealed class PurgeMemoryTests
         Assert.Equal($"shared-purge-{kind}", kind == "logs" ? SharedPurgeEntryPoints.PurgeLogsFunctionName : SharedPurgeEntryPoints.PurgeCostsFunctionName);
     }
 
+    // Rejected reads what the capture rule would not give now, deletes each noun with every edge that touches it and each rejected label's edges,
+    // then the view's nouns no node holds; it is everyone's alone, so a purge for one user is refused, not narrowed.
+    [Fact]
+    public async Task RejectedDeletesWhatTheCaptureRuleWouldNotTakeForEveryoneAlone()
+    {
+        var sent = new List<string>();
+        var queries = new List<string>();
+        var purge = new PurgeMemory(
+            (command, _) => { sent.Add(command); return Task.CompletedTask; },
+            [maas.Purge.PurgeRecordedData.Rejected],
+            (query, _) =>
+            {
+                queries.Add(query);
+                IReadOnlyList<string> ids = query == maas.Purge.PurgeRecordedData.RejectedNodesQuery ? ["think"]
+                    : query == maas.Purge.PurgeRecordedData.RejectedEdgeTypesQuery ? ["and"]
+                    : ["think"];
+                return Task.FromResult(ids);
+            });
+
+        var outcome = await purge.PurgeAsync(maas.Purge.PurgeWhose.Everyone, CancellationToken.None);
+
+        Assert.Empty(outcome.Failures);
+        Assert.Equal([maas.Purge.PurgeRecordedData.RejectedNodesQuery, maas.Purge.PurgeRecordedData.RejectedEdgeTypesQuery, maas.Purge.PurgeRecordedData.OrphanedNodesQuery], queries);
+        Assert.Equal(
+            [
+                ".delete table Nodes records <| Nodes | where NodeId in (\"think\")",
+                ".delete table Edges records <| Edges | where SourceId in (\"think\") or TargetId in (\"think\")",
+                ".delete table Edges records <| Edges | where Type in (\"and\")",
+                ".delete materialized-view NodeFirstAndLastSeen records <| NodeFirstAndLastSeen | where Id in (\"think\")",
+            ],
+            sent);
+        Assert.Contains("fnNodesFromTranscripts()", maas.Purge.PurgeRecordedData.RejectedNodesQuery, StringComparison.Ordinal);
+
+        var one = await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
+        Assert.Single(one.Failures);
+        Assert.Equal(4, sent.Count);
+    }
+
     // ---- one user's rows ---------------------------------------------------------------------------
 
     private static (PurgeMemory Purge, List<string> Sent, List<string> Queries) OneUserPurge(
