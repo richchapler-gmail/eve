@@ -1252,6 +1252,34 @@ public sealed class TrialTests
     private static string Iso(DateTimeOffset value) => value.UtcDateTime.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
 
     // A v2 response with one primary result of one row, as Data Explorer sends it.
+    // A run's line carries its Benchmark Score once any answer is judged, so a run that played to the end and missed every question does not read
+    // as a success; the score is read per run from Judgments by the run id its trials carry.
+    [Fact]
+    public void ARunsLineCarriesItsBenchmarkScore()
+    {
+        var scores = RunsTable.ReadScores(KustoTable.Read(Frames(["RunId", "Judged", "Passed"], ["run-1", 4, 1])));
+        Assert.Equal("25%", scores["run-1"]);
+        Assert.Empty(RunsTable.ReadScores(KustoTable.Read(Frames(["RunId", "Judged", "Passed"], ["run-2", 0, 0]))));
+        var run = new RunRow { RunId = "run-1", EvaluationId = "tc-1", EvaluationVersion = 1, Status = "succeeded", Model = "claude-sonnet-5-5" };
+        Assert.EndsWith(", Benchmark Score 25%", maas.Functions.EvaluationTools.RunLine(run, "25%"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Benchmark Score", maas.Functions.EvaluationTools.RunLine(run), StringComparison.Ordinal);
+        Assert.Contains("where RunId in (\"run-1\")", RunsTable.ScoresQuery(["run-1"]), StringComparison.Ordinal);
+    }
+
+    // get_run_detail puts a missed question before every matched one, as the desktop's Run tab did, and carries each answer's verdict and Packed Prompt.
+    [Fact]
+    public void RunDetailPutsMissesFirstWithEachAnswersVerdict()
+    {
+        RunQuestion Asked(int number, bool passed) => new(number, "q" + number, "single-session-user", "Asked " + number, "Expected " + number,
+            [new RunAnswer("tr-1", "Persistent", "succeeded", "Said " + number, 1.5, 0.01m, string.Empty) { BenchmarkPassed = passed, PackedPrompt = "packed " + number }]);
+        var detail = RunDetail.Build("run-1", [], [Asked(1, true), Asked(2, false)]);
+        var questions = detail["questions"]!.AsArray();
+        Assert.Equal(2, questions[0]!["number"]!.GetValue<int>());
+        Assert.True(questions[0]!["missed"]!.GetValue<bool>());
+        Assert.Equal("packed 2", questions[0]!["answers"]![0]!["packedPrompt"]!.GetValue<string>());
+        Assert.Equal("Persistent", detail["tallies"]![0]!["memory"]!.GetValue<string>());
+    }
+
     private static string Frames(string[] columns, object?[] values)
         => new System.Text.Json.Nodes.JsonArray(
             new System.Text.Json.Nodes.JsonObject { ["FrameType"] = "DataSetHeader" },
@@ -2948,31 +2976,4 @@ public class QuestionSetTests
         Assert.Empty(commands);
     }
 
-    // A run's line carries its Benchmark Score once any answer is judged, so a run that played to the end and missed every question does not read
-    // as a success; the score is read per run from Judgments by the run id its trials carry.
-    [Fact]
-    public void ARunsLineCarriesItsBenchmarkScore()
-    {
-        var scores = RunsTable.ReadScores(KustoTable.Read(Frames(["RunId", "Judged", "Passed"], ["run-1", 4, 1])));
-        Assert.Equal("25%", scores["run-1"]);
-        Assert.Empty(RunsTable.ReadScores(KustoTable.Read(Frames(["RunId", "Judged", "Passed"], ["run-2", 0, 0]))));
-        var run = new RunRow { RunId = "run-1", EvaluationId = "tc-1", EvaluationVersion = 1, Status = "succeeded", Model = "claude-sonnet-5-5" };
-        Assert.EndsWith(", Benchmark Score 25%", maas.Functions.EvaluationTools.RunLine(run, "25%"), StringComparison.Ordinal);
-        Assert.DoesNotContain("Benchmark Score", maas.Functions.EvaluationTools.RunLine(run), StringComparison.Ordinal);
-        Assert.Contains("where RunId in (\"run-1\")", RunsTable.ScoresQuery(["run-1"]), StringComparison.Ordinal);
-    }
-
-    // get_run_detail puts a missed question before every matched one, as the desktop's Run tab did, and carries each answer's verdict and Packed Prompt.
-    [Fact]
-    public void RunDetailPutsMissesFirstWithEachAnswersVerdict()
-    {
-        RunQuestion Asked(int number, bool passed) => new(number, "q" + number, "single-session-user", "Asked " + number, "Expected " + number,
-            [new RunAnswer("tr-1", "Persistent", "succeeded", "Said " + number, 1.5, 0.01m, string.Empty) { BenchmarkPassed = passed, PackedPrompt = "packed " + number }]);
-        var detail = RunDetail.Build("run-1", [], [Asked(1, true), Asked(2, false)]);
-        var questions = detail["questions"]!.AsArray();
-        Assert.Equal(2, questions[0]!["number"]!.GetValue<int>());
-        Assert.True(questions[0]!["missed"]!.GetValue<bool>());
-        Assert.Equal("packed 2", questions[0]!["answers"]![0]!["packedPrompt"]!.GetValue<string>());
-        Assert.Equal("Persistent", detail["tallies"]![0]!["memory"]!.GetValue<string>());
-    }
 }
