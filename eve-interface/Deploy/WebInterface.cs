@@ -277,6 +277,7 @@ public static class WebInterface
   .hf-pop input, .hf-pop select { font-size: 12px; padding: 3px 6px; width: 260px; }
   .hf-pop .hf-list { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
   .hf-pop .hf-list label { display: flex; gap: 6px; align-items: center; } .hf-pop .hf-list input { width: auto; }
+  .node-menu .hf-option { font-size: 12px; padding: 3px 8px; cursor: pointer; border-radius: 4px; } .node-menu .hf-option:hover { background: #eef2f7; }
   .data-table .dim { color: #555; }
   .data-table .mono { font-family: Consolas, monospace; }
   /* A list beside the one row it opens, read as the tool writes it. */
@@ -2028,6 +2029,7 @@ window.addEventListener("message", event => {
   else if (message.kind === "rendered") graphOverlay("");
   else if (message.kind === "nodeSelected") readGraphSelection({ node: message.id });
   else if (message.kind === "edgeSelected") readGraphSelection({ edge: message.id });
+  else if (message.kind === "nodeMenu") openNodeMenu(message);
   else if (message.kind === "renderFailed") graphOverlay("Could not draw the graph", message.message || "Graph rendering failed without an error message.");
 });
 
@@ -2054,6 +2056,30 @@ async function loadGraph() {
     sendGraph(answer);
   } catch (error) { graphOverlay("Could not read the graph", "get_graph_drawing failed: " + error.message); }
   finally { $("graphGo").disabled = false; }
+}
+
+// A node right-clicked offers Delete: the word is excluded, so no turn captures it again, then purge_data rejected takes it and its edges out.
+function openNodeMenu(message) {
+  document.querySelectorAll(".node-menu").forEach(menu => menu.remove());
+  const frame = $("graphFrame").getBoundingClientRect();
+  const menu = document.createElement("div");
+  menu.className = "hf-pop node-menu";
+  menu.style.left = (frame.left + message.x) + "px";
+  menu.style.top = (frame.top + message.y) + "px";
+  menu.innerHTML = `<div class="hf-option" data-delete>Delete ${escapeText(message.id)}</div>`;
+  document.body.appendChild(menu);
+  const close = () => { menu.remove(); document.removeEventListener("click", close); };
+  setTimeout(() => document.addEventListener("click", close), 0);
+  menu.querySelector("[data-delete]").onclick = async event => {
+    event.stopPropagation(); close();
+    $("graphStatus").textContent = `Deleting ${message.id}`;
+    try {
+      await callTool("set_excluded_words", { words: [message.id], because: "Deleted from the graph on the web" });
+      await callTool("purge_data", { kind: "rejected" });
+      readGraphSelection({});
+      loadGraph();
+    } catch (error) { $("graphStatus").textContent = `Deleting ${message.id} failed: ${error.message}`; }
+  };
 }
 
 async function readGraphSelection(pressed) {
