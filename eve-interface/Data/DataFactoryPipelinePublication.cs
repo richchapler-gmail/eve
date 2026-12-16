@@ -194,6 +194,66 @@ public static class DataFactoryPipelinePublication
     }
 
     public const string WakeActivity = "Start Data Explorer if stopped";
+    public const string ReadGitHubTokenActivity = "Read the GitHub token";
+    public const string StartDeployActivity = "Start deploy eve";
+
+    // Two calls: the token from Key Vault as the factory's identity, its output kept secure, then GitHub's workflow_dispatch with it, its
+    // input kept secure; GitHub answers 204 and runs the workflow itself. eve-documentation/DECISIONS.md#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
+    public static string BuildDeployContent(DataFactoryDeploySettings deploy)
+    {
+        ArgumentNullException.ThrowIfNull(deploy);
+        if (!Uri.TryCreate(deploy.DispatchUrl, UriKind.Absolute, out _) || !Uri.TryCreate(deploy.TokenSecretUrl, UriKind.Absolute, out _))
+            throw new InvalidOperationException("The deploy pipeline cannot be built: the vault's secret or GitHub's dispatch address is not an absolute URL.");
+
+        return Write(writer =>
+        {
+            writer.WriteStartObject("properties");
+            writer.WriteString("description", deploy.Description);
+            writer.WriteStartArray("activities");
+
+            writer.WriteStartObject();
+            writer.WriteString("name", ReadGitHubTokenActivity);
+            writer.WriteString("type", WebActivityType);
+            WriteDependsOn(writer, null, SucceededCondition);
+            WritePolicy(writer, deploy.References.ActivityTimeout, 0, secureInput: false, secureOutput: true);
+            writer.WriteStartObject("typeProperties");
+            writer.WriteString("method", "GET");
+            writer.WriteString("url", deploy.TokenSecretUrl);
+            writer.WriteString("httpRequestTimeout", deploy.HttpRequestTimeout);
+            writer.WriteStartObject("authentication");
+            writer.WriteString("type", ManagedIdentityAuthenticationType);
+            writer.WriteString("resource", deploy.KeyVaultResource);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+
+            writer.WriteStartObject();
+            writer.WriteString("name", StartDeployActivity);
+            writer.WriteString("type", WebActivityType);
+            WriteDependsOn(writer, ReadGitHubTokenActivity, SucceededCondition);
+            WritePolicy(writer, deploy.References.ActivityTimeout, 0, secureInput: true, secureOutput: false);
+            writer.WriteStartObject("typeProperties");
+            writer.WriteString("method", "POST");
+            writer.WriteString("url", deploy.DispatchUrl);
+            writer.WriteString("httpRequestTimeout", deploy.HttpRequestTimeout);
+            writer.WriteStartObject("headers");
+            writer.WriteString("Authorization", $"@{{concat('Bearer ', activity('{ReadGitHubTokenActivity}').output.value)}}");
+            writer.WriteString("Accept", "application/vnd.github+json");
+            writer.WriteString("X-GitHub-Api-Version", "2022-11-28");
+            writer.WriteString("User-Agent", "eve-data-factory");
+            writer.WriteString("Content-Type", "application/json");
+            writer.WriteEndObject();
+            writer.WriteStartObject("body");
+            writer.WriteString("ref", deploy.Branch);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+
+            writer.WriteEndArray();
+            writer.WriteNumber("concurrency", 1);
+            writer.WriteEndObject();
+        });
+    }
 
     // One call to prepare_conversation as the factory's identity, which starts the cluster when it is stopped and answers at once when it runs;
     // a Dev cluster stops itself when idle and Azure withdraws its host name, so every tool fails until something starts it.
@@ -893,6 +953,16 @@ public sealed record DataFactoryWakeSettings(
     string Description,
     string PrepareUrl,
     string AuthenticationResource,
+    string HttpRequestTimeout);
+
+// The nightly deploy job: the GitHub token read from the vault as the factory, then deploy eve's workflow started on main with it.
+public sealed record DataFactoryDeploySettings(
+    DataFactoryReferences References,
+    string Description,
+    string TokenSecretUrl,
+    string KeyVaultResource,
+    string DispatchUrl,
+    string Branch,
     string HttpRequestTimeout);
 
 // One activity as a definition declares it. Reference is the linked service, dataset or pipeline it names, by activity type.
