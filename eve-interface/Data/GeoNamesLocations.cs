@@ -94,12 +94,12 @@ public static class GeoNamesLocations
     public const string ParserFunction = "parse_locations";
 
     // parse_locations' body, the one rule a location is recognized by: each word of a text against the first word of a location name, then the whole
-    // name looked for in the text. eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
+    // name looked for in the text. A curly apostrophe is part of a word, so "Don’t" never leaves the river Don behind. eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
     public static string ParserBody() => $$"""
         {
         let PlaceNames = {{EveTables.Locations}} | extend FirstWord = extract(@"^(\S+)", 1, Name);
         Texts
-        | mv-expand FirstWord = extract_all(@"(\p{L}[\p{L}'\-]*)", Text) to typeof(string)
+        | mv-expand FirstWord = extract_all(@"(\p{L}[\p{L}'’\-]*)", Text) to typeof(string)
         | distinct TranscriptId, Author, Text, FirstWord
         | join kind=inner PlaceNames on FirstWord
         | where Name == FirstWord or indexof(Text, Name) >= 0

@@ -716,6 +716,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string body = GeoNamesLocations.ParserBody();
         Assert.Contains("| where Name == FirstWord or indexof(Text, Name) >= 0", body, StringComparison.Ordinal);
         Assert.Contains("| distinct TranscriptId, Author, Name, Location, Level, Country, Continent", body, StringComparison.Ordinal);
+        Assert.Contains("[\\p{L}'’\\-]*", body, StringComparison.Ordinal); // a contraction with a curly apostrophe is one word, so Don’t is not the river Don
         Assert.Contains(GeoNamesLocations.ParserFunction, DataExplorerTables.FunctionNames());
     }
 
