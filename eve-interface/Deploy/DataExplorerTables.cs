@@ -384,11 +384,13 @@ public static class DataExplorerTables
             tokens,
             $"let Tagged = {LexiconFunction} | where Word in~ (Said) and Tag in ({parts}) | summarize Tags = make_set(Tag) by Lowered = tolower(Word);",
             "let Excluded = union isfuzzy=true (ExcludedWords | summarize arg_max(ExcludedAt, Excluded) by Lowered = Word | where Excluded | project Lowered), (datatable(Lowered:string) []);",
+            $"let Leaning = {QuestionWords.LeaningQuery(LexiconFunction)};",
             "Tokens",
             "| sort by TranscriptId asc, Author asc, SentenceIndex asc, TokenIndex asc",
             "| serialize Position = toint(row_number(0, TranscriptId != prev(TranscriptId) or Author != prev(Author)))",
             "| join kind=inner Tagged on Lowered",
             "| join kind=leftanti Excluded on Lowered",
+            "| lookup kind=leftouter Leaning on Lowered",
             $"| where {QuestionWords.IsNounKql}",
             "| project TranscriptId, Author, Noun = Lowered, Position",
             "}");
@@ -401,7 +403,7 @@ public static class DataExplorerTables
         body = ReplaceExactly(body, "print Text = text", "Texts", 1);
         body = ReplaceExactly(body, "| sort by SentenceIndex asc, TokenIndex asc", "| sort by TranscriptId asc, Author asc, SentenceIndex asc, TokenIndex asc", 1);
         body = ReplaceExactly(body, "| serialize Position = toint(row_number() - 1)", "| serialize Position = toint(row_number(0, TranscriptId != prev(TranscriptId) or Author != prev(Author)))", 1);
-        body = ReplaceExactly(body, "| project Sentence = toint(SentenceIndex), Position, Word = tolower(Word), Tags, TaggedBy", "| project TranscriptId, Author, Sentence = toint(SentenceIndex), Position, Word = tolower(Word), Tags, TaggedBy", 1);
+        body = ReplaceExactly(body, "| project Sentence = toint(SentenceIndex), Position, Word = tolower(Word), Tags, Leans, TaggedBy", "| project TranscriptId, Author, Sentence = toint(SentenceIndex), Position, Word = tolower(Word), Tags, Leans, TaggedBy", 1);
         return body;
     }
 
@@ -421,10 +423,10 @@ public static class DataExplorerTables
         let Tagged = materialize(
             union (fnParse(Prompt) | extend Author = "User"),
                   (fnParse(Response) | extend Author = "Eve")
-            | project Author, SentenceIndex = Sentence, TokenIndex = Position, Word, Tags
+            | project Author, SentenceIndex = Sentence, TokenIndex = Position, Word, Tags, Leans
         );
         let Verbs = Tagged
-            | where {{QuestionWords.TagsInclude(QuestionWords.VerbParts)}}
+            | where {{QuestionWords.IsVerbKql}}
             | project Author, SentenceIndex, VerbIndex = TokenIndex, Verb = Word;
         let Nouns = Tagged
             | where {{QuestionWords.IsNounKql}}
@@ -482,7 +484,7 @@ public static class DataExplorerTables
         const string taggedRows = """
             let Tagged = materialize(
                 fnParseRows(Texts)
-                | project TranscriptId, Author, SentenceIndex = Sentence, TokenIndex = Position, Word, Tags
+                | project TranscriptId, Author, SentenceIndex = Sentence, TokenIndex = Position, Word, Tags, Leans
             );
             """;
         // The noun-verb-noun edges become one let beside the places' "in" edges, both written as one table.
@@ -526,7 +528,7 @@ public static class DataExplorerTables
         const string tagged = """
             let Tagged = materialize(
                 fnParse(text) | extend Author = "Text"
-                | project Author, SentenceIndex = Sentence, TokenIndex = Position, Word, Tags
+                | project Author, SentenceIndex = Sentence, TokenIndex = Position, Word, Tags, Leans
             );
             """;
         return "{\n" + tagged + "\n" + rest + "\n}";

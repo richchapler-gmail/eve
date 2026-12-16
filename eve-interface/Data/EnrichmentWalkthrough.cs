@@ -79,14 +79,32 @@ public static class QuestionWords
     public static string TagsInclude(IReadOnlyList<string> parts)
         => $"array_length(set_intersect(Tags, dynamic([{Quoted(parts)}]))) > 0";
 
-    // A noun that no lexicon also calls a word of grammar: Wiktionary has a noun for and, in, is, a and we ("no ifs, ands or buts"), and each is
-    // grammar to Treebank. The rule Nodes, Edges, compounds and recall all ask.
-    public static string IsNounKql => $"{TagsInclude(NounParts)} and array_length(set_intersect(Tags, dynamic([{Quoted(GrammarParts)}]))) == 0";
+    // The content parts the tagged corpora count, and the corpora: a word's Leans is the one they count most, empty where neither holds it.
+    public static readonly IReadOnlyList<string> CountedParts = ["NOUN", "VERB", "ADJ", "ADV"];
+    public static readonly IReadOnlyList<string> CountedLexicons = [LexiconSources.Brown, LexiconSources.Treebank];
 
-    public static bool IsNoun(IEnumerable<string> tags)
+    // The shortest word that can be a node or an edge: "is", "it" and the stubs a contraction leaves are never one.
+    public const int ShortestWord = 3;
+
+    public static string LeaningQuery(string lexicon)
+        => $"{lexicon} | where Word in~ (Said) and Tag in ({Quoted(CountedParts)}) and Source in ({Quoted(CountedLexicons)}) "
+           + "| summarize Counted = sum(Count) by Lowered = tolower(Word), Tag | summarize arg_max(Counted, Tag) by Lowered | project Lowered, Leans = Tag";
+
+    private static string NoGrammarKql => $"array_length(set_intersect(Tags, dynamic([{Quoted(GrammarParts)}]))) == 0";
+
+    // A noun that no lexicon also calls a word of grammar (Wiktionary has a noun for and, in, is, a and we, each grammar to Treebank), that the
+    // corpora do not mostly use as another part ("think", "going"), and long enough to name a thing. The rule Nodes, Edges, compounds and recall ask.
+    public static string IsNounKql => $"{TagsInclude(NounParts)} and {NoGrammarKql} and Leans in (\"\", \"NOUN\") and strlen(Word) >= {ShortestWord}";
+
+    // A verb by the same tests, so an edge is labelled by what was done and never by "and", "to" or "is".
+    public static string IsVerbKql => $"{TagsInclude(["VERB"])} and {NoGrammarKql} and Leans in (\"\", \"VERB\") and strlen(Word) >= {ShortestWord}";
+
+    public static bool IsNoun(IEnumerable<string> tags, string? word = null, string? leans = null)
     {
         var all = (tags ?? []).ToArray();
-        return all.Any(NounTags.Contains) && !all.Any(GrammarTags.Contains);
+        return all.Any(NounTags.Contains) && !all.Any(GrammarTags.Contains)
+            && (string.IsNullOrEmpty(leans) || leans == "NOUN")
+            && (word is null || word.Length >= ShortestWord);
     }
 
     private static string Quoted(IReadOnlyList<string> parts) => string.Join(", ", parts.Select(part => "\"" + part + "\""));
