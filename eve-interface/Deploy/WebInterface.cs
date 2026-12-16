@@ -220,6 +220,7 @@ public static class WebInterface
   .tpill.kind { background: #fff; padding: 1px 2px 1px 7px; }
   .tpill .kindbox { background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: 7px; padding: 0 5px 1px; font-size: 10px; color: #6b7280; line-height: 13px; }
   .tpill b { font-weight: 600; }
+  .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
   .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: #23446e; border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: 8px; align-items: center; font-size: 11px; line-height: 15px; }
@@ -1950,8 +1951,14 @@ function showWhole(text) {
 
 const boldMarkdown = text => escapeText(text).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
 const turnWhen = iso => new Date(iso).toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).replace(" at ", " ");
-const textPill = (text, half) => `<span class="tpill${half ? " half" : ""}" title="${escapeText(text)}"><span class="words">${escapeText(text)}</span></span>`;
-const kindPill = (words, kind, tip, bold, half) => `<span class="tpill kind${half ? " half" : ""}" title="${escapeText(tip || "")}"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="kindbox">${escapeText(kind)}</span></span>`;
+// A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
+const textPill = (text, half) => `<span class="tpill${half ? " half" : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
+const kindPill = (words, kind, tip, bold, half) => `<span class="tpill kind${half ? " half" : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="kindbox">${escapeText(kind)}</span></span>`;
+document.addEventListener("click", async event => {
+  const pill = event.target.closest && event.target.closest(".tpill[data-copy]");
+  if (!pill) return;
+  try { await navigator.clipboard.writeText(pill.dataset.copy); pill.classList.add("copied"); setTimeout(() => pill.classList.remove("copied"), 900); } catch (error) { }
+});
 
 // One labelled section: its label at the left on the blue, its white box at the right, the whole of it shown when the box is pressed.
 function turnSection(label, sub, inner, whole) {
