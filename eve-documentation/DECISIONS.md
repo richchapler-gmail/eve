@@ -211,7 +211,7 @@ Undone, a job becomes an agent session reading everything to find the few things
 
 ## decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds
 
-A change to the noun or verb rule changes only what new turns add; purge_data's kind rejected applies it to what the graph already holds. It runs the Nodes and Edges update policies' own functions over every turn, so what it keeps is exactly what the rule would capture now, and deletes every node they do not give, with each edge touching it, and every edge whose label they do not give, then the view's nouns no node still holds. It is everyone's alone, since the rule is everyone's. A purge that tested words by a second copy of the rule would drift from the capture and delete what the graph would take back on the next turn.
+A change to the noun or verb rule changes only what new turns add; purge_data's kind rejected applies it to what the graph already holds. It runs the Nodes and Edges update policies' own functions over every turn, so what it keeps is exactly what the rule would capture now, and deletes every node they do not give, with each edge touching it, and every edge whose label they do not give, then the view's nouns no node still holds. It runs for everyone whoever asks, since the rule is everyone's and the gateway names the asking person on every call; purge_data is an admin's alone. A purge that tested words by a second copy of the rule would drift from the capture and delete what the graph would take back on the next turn.
 
 ## decision-data-factory-keeps-data-explorer-awake
 

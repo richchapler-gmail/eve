@@ -104,9 +104,9 @@ public sealed class PurgeMemoryTests
     }
 
     // Rejected reads what the capture rule would not give now, deletes each noun with every edge that touches it and each rejected label's edges,
-    // then the view's nouns no node holds; it is everyone's alone, so a purge for one user is refused, not narrowed.
+    // then the view's nouns no node holds; the rule is everyone's, so it runs the same when the gateway names the asking person.
     [Fact]
-    public async Task RejectedDeletesWhatTheCaptureRuleWouldNotTakeForEveryoneAlone()
+    public async Task RejectedDeletesWhatTheCaptureRuleWouldNotTakeWhoeverAsks()
     {
         var sent = new List<string>();
         var queries = new List<string>();
@@ -122,7 +122,7 @@ public sealed class PurgeMemoryTests
                 return Task.FromResult(ids);
             });
 
-        var outcome = await purge.PurgeAsync(maas.Purge.PurgeWhose.Everyone, CancellationToken.None);
+        var outcome = await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
 
         Assert.Empty(outcome.Failures);
         Assert.Equal([maas.Purge.PurgeRecordedData.RejectedNodesQuery, maas.Purge.PurgeRecordedData.RejectedEdgeTypesQuery, maas.Purge.PurgeRecordedData.OrphanedNodesQuery], queries);
@@ -135,10 +135,6 @@ public sealed class PurgeMemoryTests
             ],
             sent);
         Assert.Contains("fnNodesFromTranscripts()", maas.Purge.PurgeRecordedData.RejectedNodesQuery, StringComparison.Ordinal);
-
-        var one = await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
-        Assert.Single(one.Failures);
-        Assert.Equal(4, sent.Count);
     }
 
     // ---- one user's rows ---------------------------------------------------------------------------
