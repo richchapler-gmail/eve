@@ -745,6 +745,24 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(noun, new ParsedWord(0, 0, "word", tags, TagSource.Lexicon).IsNoun);
     }
 
+    // A noun the corpora mostly use as another part, or too short to name a thing, is not a node: the graph held think, going and don as nodes.
+    [Theory]
+    [InlineData("question", "NOUN", true)] // the corpora count it most as a noun
+    [InlineData("dashboard", "", true)] // no corpus counts it, so the lexicons' noun stands
+    [InlineData("think", "VERB", false)] // a noun in Wiktionary, a verb in use
+    [InlineData("just", "ADV", false)] // a noun nowhere anyone speaks
+    [InlineData("ox", "NOUN", false)] // two letters, the length of every contraction stub
+    public void ANounIsWhatTheCorporaMostlyUseAsOne(string word, string leans, bool noun)
+        => Assert.Equal(noun, QuestionWords.IsNoun(["NOUN", "VERB"], word, leans));
+
+    // An edge is labelled by a verb by the noun rule's tests, so "and", "to" and "is" never label one.
+    [Fact]
+    public void EveryEdgeWriterAsksTheOneVerbRule()
+    {
+        Assert.Contains(QuestionWords.IsVerbKql, DataExplorerTables.EdgesBody(), StringComparison.Ordinal);
+        Assert.Contains(QuestionWords.LeaningQuery(DataExplorerTables.LexiconFunction), DataExplorerTables.NounParserBody(), StringComparison.Ordinal);
+    }
+
     // Nodes, Edges, compounds and the embedded entities ask the same noun rule, so the graph never holds a word recall would not: Nodes and the
     // entities by calling parse_nouns, Edges and compounds, which need every word's place in its sentence, by asking its rule themselves.
     [Theory]

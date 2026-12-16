@@ -38,6 +38,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-eve-keeps-a-journal-of-her-own](#decision-eve-keeps-a-journal-of-her-own)
 - [decision-data-explorer-is-exported-to-private-storage-every-hour](#decision-data-explorer-is-exported-to-private-storage-every-hour)
 - [decision-eve-runs-evaluations-over-mcp](#decision-eve-runs-evaluations-over-mcp)
+- [decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once](#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
 - [decision-a-turns-entities-are-embedded-as-said](#decision-a-turns-entities-are-embedded-as-said)
@@ -199,6 +200,12 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-cancel-ends-the-trials-not-started](#decision-cancel-ends-the-trials-not-started)
 - [decision-packing-is-proved-by-the-marked-turn](#decision-packing-is-proved-by-the-marked-turn)
 - [decision-eve-mcp-names-the-person-the-gateway-signed-in](#decision-eve-mcp-names-the-person-the-gateway-signed-in)
+
+## decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
+
+Scheduled work runs from Data Factory, on a trigger Deploy All makes, never from a chat's scheduled task, so it outlives any one model or vendor. A job does in Data Explorer everything that needs no judgment: it counts, finds and narrows, writes what it found to one staging table through Event Hub, and settles every finding a rule can settle there. Only what is left, the findings that need judgment, goes to a model, all at once as one batch, each item carrying the text it is judged on, and each answer is written back to its row. A job that leaves nothing to judge calls no model and logs its counts. Every job writes its start, its report and any failure to Logs under its own Type.
+
+Undone, a job becomes an agent session reading everything to find the few things worth thought: a model paid to count, a run that cannot be repeated or measured, and a schedule that belongs to whichever chat made it. One staging table and one batch runner are shared; a second pipeline that stages its own way is a defect.
 
 ## How Azure actually behaves
 
@@ -819,7 +826,7 @@ longer returns, such as one restated to nothing, standing at its old value.
 
 ## decision-fnparse-gives-every-part-the-lexicons-hold
 
-fnParse gives each word Tags, every Universal Dependencies part any loaded lexicon gives it through Lexicon, sorted, and nothing is chosen between them: no lexicon comes first and no part is the word's one part. Every reader asks whether the part it wants is among a word's Tags, by one test, QuestionWords.TagsInclude: parse_nouns, which Nodes, TranscriptEntities and Enrich read their nouns from, Edges' and fnFindTriples' verbs and nouns, fnFindCompounds' runs. TaggedBy says lexicon, excluded or none. What it costs: a word some lexicon calls a noun is a node, so "run" and "love" are nodes and verbs both, and a word some dictionary lists as a noun for a sense no one uses ("a", the vitamin) would be the nearest noun to a verb. So Exclusions proposes every word any lexicon calls both a noun and a determiner, each his to exclude. A verb is never its own source or target, since a source sits before it and a target after. Choosing one part per word again, or letting a lexicon's order decide, undoes it.
+fnParse gives each word Tags, every Universal Dependencies part any loaded lexicon gives it through Lexicon, sorted, and nothing is chosen between them: no lexicon comes first and no part is the word's one part. Every reader asks whether the part it wants is among a word's Tags, by one test, QuestionWords.TagsInclude: parse_nouns, which Nodes, TranscriptEntities and Enrich read their nouns from, Edges' and fnFindTriples' verbs and nouns, fnFindCompounds' runs. TaggedBy says lexicon, excluded or none. Beside Tags, fnParse gives Leans, the content part Brown and the treebank count most for the word, empty where neither counts it; the noun rule, QuestionWords.IsNounKql, keeps a word only when Leans is empty or NOUN and the word has three letters or more, and the verb rule, IsVerbKql, asks the same of VERB, so "think", "just" and "going" are not nodes and "and", "to" and "is" label no edge. A contraction is one token, so "don't" leaves no "don". What it costs: a word some lexicon calls a noun and no corpus counts is still a node, and a word some dictionary lists as a noun for a sense no one uses ("a", the vitamin) would be the nearest noun to a verb. So Exclusions proposes every word any lexicon calls both a noun and a determiner, each his to exclude. A verb is never its own source or target, since a source sits before it and a target after. Choosing one part per word again, or letting a lexicon's order decide, undoes it.
 
 ---
 
