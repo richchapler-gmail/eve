@@ -41,6 +41,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once](#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once)
 - [decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds](#decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds)
 - [decision-data-factory-keeps-data-explorer-awake](#decision-data-factory-keeps-data-explorer-awake)
+- [decision-an-old-turn-is-redone-not-edited](#decision-an-old-turn-is-redone-not-edited)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
 - [decision-a-turns-entities-are-embedded-as-said](#decision-a-turns-entities-are-embedded-as-said)
@@ -217,6 +218,10 @@ A change to the noun or verb rule changes only what new turns add; purge_data's 
 ## decision-data-factory-keeps-data-explorer-awake
 
 A Dev cluster stops itself when idle, by a policy that cannot be turned off, and while it is stopped Azure withdraws its host name, so every tool fails with "Name or service not known". The desktop's Prepare used to start it when the app opened; with the desktop slimmed nothing did, and eve was without memory from 06:45 UTC on 2026-12-16 until the owner pressed Start. pipeline_wake calls prepare_conversation as the factory's identity every fifteen minutes, which starts a stopped cluster and does nothing to a running one. It lives in Data Factory because every scheduled job does: one place for orchestration, and no model, chat or desktop in the path. Undone, the cluster stays stopped until a person notices.
+
+## decision-an-old-turn-is-redone-not-edited
+
+When the summary rule improves, memories made under the old rule are neither purged nor edited: each old turn is summarized again from its whole transcript under the current rule and its new chunks sent, and recall reads them in place of the old because Chunks keeps only a turn's last summarizing (Chunks.LatestWrite). A turn's rule version is when its summary chunks landed against RedoTurns.RuleSince, so no column marks it; moving RuleSince forward when the rule changes redoes every turn once more. redo_outdated_turns takes the newest first, at most MostPerRun a call, and both sides or neither, since one side sent alone would hide the other side's old chunks. Data Factory runs it nightly, as every scheduled job runs. Undone, an improved rule reaches only new turns, and recall keeps answering from what the old rule wrote.
 
 ## How Azure actually behaves
 

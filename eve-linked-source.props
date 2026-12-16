@@ -510,6 +510,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackOutcome.cs" Link="Deploy\PackOutcome.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackRanking.cs" Link="Deploy\PackRanking.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TurnSummary.cs" Link="Deploy\TurnSummary.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RedoTurns.cs" Link="Deploy\RedoTurns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\SummaryCache.cs" Link="Deploy\SummaryCache.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\Chunks.cs" Link="Deploy\Chunks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Purge\PurgeRecordedData.cs" Link="Purge\PurgeRecordedData.cs" />
@@ -620,6 +621,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryOrigin.cs" Link="Testing\MemoryOrigin.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryTrialPipeline.cs" Link="Deploy\DeployDataFactoryTrialPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryWakePipeline.cs" Link="Deploy\DeployDataFactoryWakePipeline.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryFunctionCallPipeline.cs" Link="Deploy\DeployDataFactoryFunctionCallPipeline.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryRedoPipeline.cs" Link="Deploy\DeployDataFactoryRedoPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryDeployPipeline.cs" Link="Deploy\DeployDataFactoryDeployPipeline.cs" />
 
     <!--

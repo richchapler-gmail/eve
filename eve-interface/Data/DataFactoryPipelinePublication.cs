@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
@@ -196,6 +197,7 @@ public static class DataFactoryPipelinePublication
     public const string WakeActivity = "Start Data Explorer if stopped";
     public const string ReadGitHubTokenActivity = "Read the GitHub token";
     public const string StartDeployActivity = "Start deploy eve";
+    public const string RedoActivity = "Redo the outdated turns";
 
     // Two calls: the token from Key Vault as the factory's identity, its output kept secure, then GitHub's workflow_dispatch with it, its
     // input kept secure; GitHub answers 204 and runs the workflow itself. eve-documentation/DECISIONS.md#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
@@ -261,35 +263,51 @@ public static class DataFactoryPipelinePublication
     public static string BuildWakeContent(DataFactoryWakeSettings wake)
     {
         ArgumentNullException.ThrowIfNull(wake);
-        if (string.IsNullOrWhiteSpace(wake.PrepareUrl) || !Uri.TryCreate(wake.PrepareUrl, UriKind.Absolute, out _))
-            throw new InvalidOperationException("The wake pipeline cannot be built: prepare_conversation's address is not an absolute URL, so no call could start the cluster.");
-        if (string.IsNullOrWhiteSpace(wake.AuthenticationResource))
-            throw new InvalidOperationException("The wake pipeline cannot be built: no token audience was resolved for the function app, so App Service authentication would refuse the call.");
+        return BuildFunctionCallContent("wake", wake.Description, WakeActivity, wake.PrepareUrl, wake.AuthenticationResource, wake.HttpRequestTimeout,
+            wake.References.ActivityTimeout, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
+    }
+
+    // One call to redo_outdated_turns as the factory's identity, with the most turns a night may redo.
+    // eve-documentation/DECISIONS.md#decision-an-old-turn-is-redone-not-edited
+    public static string BuildRedoContent(DataFactoryRedoSettings redo)
+    {
+        ArgumentNullException.ThrowIfNull(redo);
+        return BuildFunctionCallContent("redo", redo.Description, RedoActivity, redo.RedoUrl, redo.AuthenticationResource, redo.HttpRequestTimeout,
+            redo.References.ActivityTimeout, new JsonObject { ["most"] = redo.Most, ["pipelineRunId"] = "@{pipeline().RunId}" });
+    }
+
+    // A job that is one POST to a function in the function app as the factory's identity, which Easy Auth accepts by the caller role.
+    private static string BuildFunctionCallContent(
+        string job, string description, string activityName, string url, string authenticationResource, string httpRequestTimeout, string activityTimeout, JsonObject body)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out _))
+            throw new InvalidOperationException($"The {job} pipeline cannot be built: the function's address is not an absolute URL, so no call could reach it.");
+        if (string.IsNullOrWhiteSpace(authenticationResource))
+            throw new InvalidOperationException($"The {job} pipeline cannot be built: no token audience was resolved for the function app, so App Service authentication would refuse the call.");
 
         return Write(writer =>
         {
             writer.WriteStartObject("properties");
-            writer.WriteString("description", wake.Description);
+            writer.WriteString("description", description);
             writer.WriteStartArray("activities");
 
             writer.WriteStartObject();
-            writer.WriteString("name", WakeActivity);
+            writer.WriteString("name", activityName);
             writer.WriteString("type", WebActivityType);
             WriteDependsOn(writer, null, SucceededCondition);
-            WritePolicy(writer, wake.References.ActivityTimeout, 0);
+            WritePolicy(writer, activityTimeout, 0);
             writer.WriteStartObject("typeProperties");
             writer.WriteString("method", "POST");
-            writer.WriteString("url", wake.PrepareUrl);
-            writer.WriteString("httpRequestTimeout", wake.HttpRequestTimeout);
+            writer.WriteString("url", url);
+            writer.WriteString("httpRequestTimeout", httpRequestTimeout);
             writer.WriteStartObject("headers");
             writer.WriteString("Content-Type", "application/json");
             writer.WriteEndObject();
-            writer.WriteStartObject("body");
-            writer.WriteString("pipelineRunId", "@{pipeline().RunId}");
-            writer.WriteEndObject();
+            writer.WritePropertyName("body");
+            body.WriteTo(writer);
             writer.WriteStartObject("authentication");
             writer.WriteString("type", ManagedIdentityAuthenticationType);
-            writer.WriteString("resource", wake.AuthenticationResource);
+            writer.WriteString("resource", authenticationResource);
             writer.WriteEndObject();
             writer.WriteEndObject();
             writer.WriteEndObject();
@@ -954,6 +972,15 @@ public sealed record DataFactoryWakeSettings(
     string PrepareUrl,
     string AuthenticationResource,
     string HttpRequestTimeout);
+
+// The nightly redo job: the call that summarizes again the turns an older rule summarized, at most Most a night.
+public sealed record DataFactoryRedoSettings(
+    DataFactoryReferences References,
+    string Description,
+    string RedoUrl,
+    string AuthenticationResource,
+    string HttpRequestTimeout,
+    int Most);
 
 // The nightly deploy job: the GitHub token read from the vault as the factory, then deploy eve's workflow started on main with it.
 public sealed record DataFactoryDeploySettings(
