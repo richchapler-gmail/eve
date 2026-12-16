@@ -20,6 +20,7 @@ public sealed class SharedPurgeEntryPoints
     private readonly PurgeMemory _graph;
     private readonly PurgeMemory _logs;
     private readonly PurgeMemory _costs;
+    private readonly PurgeMemory _rejected;
 
     // The body's fields naming whose rows go: userId for one user's, exceptUserId for everyone's but one user's, userIdStartsWith for every user
     // whose id begins with it, such as every trial user, and everyone true for everyone's; a body naming no one is refused, never read as everyone.
@@ -34,6 +35,7 @@ public sealed class SharedPurgeEntryPoints
         _graph = new PurgeMemory(send, [maas.Purge.PurgeRecordedData.Graph], readIds);
         _logs = new PurgeMemory(send, [maas.Purge.PurgeRecordedData.Logs], readIds);
         _costs = new PurgeMemory(send, [maas.Purge.PurgeRecordedData.Costs], readIds);
+        _rejected = new PurgeMemory(send, [maas.Purge.PurgeRecordedData.Rejected], readIds);
     }
 
     // Each command sent to Data Explorer as the function app's identity, a throttled one sent again.
@@ -73,7 +75,7 @@ public sealed class SharedPurgeEntryPoints
     private static string? TextOf(JsonObject? body, string field)
         => body?[field] is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
 
-    // purge_data: the kind named in the body, transcripts, graph, logs or costs, emptied for whom the body names; a kind it does not know is refused.
+    // purge_data: the kind named in the body, transcripts, graph, logs, costs or rejected, emptied for whom the body names; a kind it does not know is refused.
     public Task<JsonObject> PurgeDataAsync(JsonObject body, CancellationToken cancellationToken)
     {
         string? kind = TextOf(body, "kind");
@@ -82,6 +84,7 @@ public sealed class SharedPurgeEntryPoints
         return group == maas.Purge.PurgeRecordedData.Transcripts ? PurgeTranscriptsAsync(body, cancellationToken)
             : group == maas.Purge.PurgeRecordedData.Graph ? PurgeGraphAsync(body, cancellationToken)
             : group == maas.Purge.PurgeRecordedData.Logs ? PurgeLogsAsync(body, cancellationToken)
+            : group == maas.Purge.PurgeRecordedData.Rejected ? PurgeRejectedAsync(body, cancellationToken)
             : PurgeCostsAsync(body, cancellationToken);
     }
 
@@ -93,6 +96,9 @@ public sealed class SharedPurgeEntryPoints
 
     public async Task<JsonObject> PurgeLogsAsync(JsonObject body, CancellationToken cancellationToken)
         => Shape(await _logs.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false));
+
+    public async Task<JsonObject> PurgeRejectedAsync(JsonObject body, CancellationToken cancellationToken)
+        => Shape(await _rejected.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false));
 
     public async Task<JsonObject> PurgeCostsAsync(JsonObject body, CancellationToken cancellationToken)
         => Shape(await _costs.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false));

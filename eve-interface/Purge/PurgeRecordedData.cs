@@ -52,8 +52,16 @@ public static class PurgeRecordedData
         [EveTables.Costs],
         ByUser: false);
 
+    // What the graph holds that its capture rule would not take from the turns now: deleted row by row rather than emptied, everyone's alone,
+    // since the rule is everyone's. eve-documentation/DECISIONS.md#decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds
+    public static readonly PurgeGroup Rejected = new(
+        "Rejected",
+        "the nodes and edges the graph's capture rule would not take from the turns now",
+        [],
+        ByUser: false);
+
     // In the order they are emptied, Transcripts first so the landing table goes before anything it could route to.
-    public static readonly IReadOnlyList<PurgeGroup> Groups = [Transcripts, Graph, Logs, Costs];
+    public static readonly IReadOnlyList<PurgeGroup> Groups = [Transcripts, Graph, Logs, Costs, Rejected];
 
     // One user's other rows are found through their Transcripts rows, so Transcripts goes last.
     public static readonly IReadOnlyList<PurgeGroup> UserGroups = [Graph, Logs, Costs, Transcripts];
@@ -208,6 +216,62 @@ public static class PurgeRecordedData
                 if (TurnPredicate(table, QuotedList(chunk)) is { } predicate)
                     commands.Add(($"deleting {chunk.Length} turn(s) from {table}", $".delete table {table} records <| {table} | where {predicate}"));
         return commands;
+    }
+
+    // The nodes no turn would give now, read by running the Nodes update policy's own function over every turn, so the purge and the capture
+    // cannot disagree; the edge labels likewise, by the Edges function.
+    public static string RejectedNodesQuery
+        => $"{EveTables.Nodes} | summarize by Id = NodeId | join kind=leftanti ({EveTables.NodesFunction}() | summarize by NodeId) on $left.Id == $right.NodeId";
+
+    public static string RejectedEdgeTypesQuery
+        => $"{EveTables.Edges} | summarize by Id = Type | join kind=leftanti ({EveTables.EdgesFunction}() | summarize by Type) on $left.Id == $right.Type";
+
+    // Soft delete reads only the table it deletes from, so the rejected are named by literal, a node with every edge that touches it.
+    public static IReadOnlyList<(string Description, string Command)> RejectedCommands(IReadOnlyList<string> nodeIds, IReadOnlyList<string> edgeTypes)
+        => nodeIds.Chunk(TurnsPerCommand).SelectMany(chunk => new[]
+            {
+                ($"deleting {chunk.Length} rejected noun(s) from {EveTables.Nodes}", $".delete table {EveTables.Nodes} records <| {EveTables.Nodes} | where NodeId in ({QuotedList(chunk)})"),
+                ($"deleting the edges of {chunk.Length} rejected noun(s) from {EveTables.Edges}", $".delete table {EveTables.Edges} records <| {EveTables.Edges} | where SourceId in ({QuotedList(chunk)}) or TargetId in ({QuotedList(chunk)})"),
+            })
+            .Concat(edgeTypes.Chunk(TurnsPerCommand).Select(chunk =>
+                ($"deleting the edges of {chunk.Length} rejected label(s) from {EveTables.Edges}", $".delete table {EveTables.Edges} records <| {EveTables.Edges} | where Type in ({QuotedList(chunk)})")))
+            .ToArray();
+
+    // Everyone's rows the rule rejects, then the view's nouns no remaining Nodes row holds; every command is tried, and the failures come back.
+    public static async Task<IReadOnlyList<string>> RunRejectedAsync(
+        Func<string, string, CancellationToken, Task> execute,
+        Func<string, CancellationToken, Task<IReadOnlyList<string>>> readIds,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(execute);
+        ArgumentNullException.ThrowIfNull(readIds);
+        var failures = new List<string>();
+        IReadOnlyList<string> nodes, types;
+        try
+        {
+            nodes = await readIds(RejectedNodesQuery, cancellationToken).ConfigureAwait(false);
+            types = await readIds(RejectedEdgeTypesQuery, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return [$"reading what the capture rule rejects: {ex.Message}"];
+        }
+
+        await SendEachAsync(execute, RejectedCommands(nodes, types), failures, cancellationToken).ConfigureAwait(false);
+        if (nodes.Count > 0)
+        {
+            try
+            {
+                var orphaned = await readIds(OrphanedNodesQuery, cancellationToken).ConfigureAwait(false);
+                await SendEachAsync(execute, OrphanedNodeCommands(orphaned), failures, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                failures.Add($"finding the nouns no remaining node holds: {ex.Message}");
+            }
+        }
+
+        return failures;
     }
 
     public static IReadOnlyList<(string Description, string Command)> OrphanedNodeCommands(IReadOnlyList<string> nodeIds)

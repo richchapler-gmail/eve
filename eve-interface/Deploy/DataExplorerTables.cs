@@ -77,8 +77,8 @@ public static class DataExplorerTables
         [EveTables.PackedPrompts] = (PackedPromptsFunction, SendEvent.PackedPromptKind, "What enrich_prompt packed for each prompt, sent through the Event Hub, typed by the PackedPrompts columns."),
     };
     public const string RowParserFunction = "fnParseRows";
-    public const string NodesFunction = "fnNodesFromTranscripts";
-    public const string EdgesFunction = "fnEdgesFromTranscripts";
+    public const string NodesFunction = EveTables.NodesFunction;
+    public const string EdgesFunction = EveTables.EdgesFunction;
     // What reads every place source as one.
     public const string LocationsFunction = EveTables.Locations;
     public const string ParserFunction = "fnParse";

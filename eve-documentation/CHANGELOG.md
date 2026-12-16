@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-16 · Build 1.2026.1216.202 · purge_data rejected: the graph loses what its capture rule would not take now
+
+Following #309, which changed the noun and verb rules for new turns only, purge_data takes a fifth kind, rejected, for everyone alone: it runs the Nodes and Edges update policies' own functions over every turn, deletes each node they do not give with every edge touching it, each edge whose label they do not give, then the view's nouns no node holds. The policy functions' names move to EveTables so the function app's purge names them. BACKLOG gains the owner's words on the nightly Claude jobs. Data Explorer was unreachable from the function app this morning, Name or service not known for evedec, so nothing here was run against it. Tests: 2,726 before, 1 added.
+Substrate: Azure unchanged; Data Explorer unchanged; code up about 90 lines.
+
 ### 2026-12-15 · Build 1.2026.1215.1813 · The graph captures only nouns the corpora use as nouns, and edges only verbs
 
 The owner asked that nonsense not be captured. On 2026-12-15 the graph's busiest nodes were think, don, going, just, let and want, and its edges were labelled and, to, a and of. fnParse now gives each word Leans, the content part Brown and the treebank count most for it; a noun must lean NOUN or have no count, a verb must lean VERB, both carry no grammar part and run three letters or more, and a contraction is one token, so don't leaves no don. Edges ask the new verb rule, IsVerbKql, rather than any VERB or AUX tag. What is already in the graph is untouched: the purge of what this rule would not have captured is the next pull request. Also written: BACKLOG's data engineering first item and DECISIONS' decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once, from the owner's direction to schedule through Data Factory, stage in the database and run the model once. Tests: 2,720 before, 6 added.
