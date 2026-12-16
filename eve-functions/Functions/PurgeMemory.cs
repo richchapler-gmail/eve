@@ -52,10 +52,9 @@ public sealed class PurgeMemory
         }
 
         ArgumentNullException.ThrowIfNull(whose);
+        // The rule is everyone's, and the gateway names the asking person on every call, so whose is not asked: purge_data is an admin's alone.
         if (_groups.Contains(maas.Purge.PurgeRecordedData.Rejected))
         {
-            if (!whose.IsEveryone)
-                return new PurgeOutcome(sent, ["Rejected is only purged for all users, since the capture rule is everyone's, so nothing was purged for fewer"]);
             if (_readIds is null)
                 return new PurgeOutcome(sent, ["the function app was built without a way to read rows, so what the capture rule rejects cannot be found"]);
             return new PurgeOutcome(sent, await maas.Purge.PurgeRecordedData.RunRejectedAsync(Execute, _readIds, cancellationToken).ConfigureAwait(false));

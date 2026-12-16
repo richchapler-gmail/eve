@@ -41,7 +41,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             properties: {
               kind: {
                 type: 'string'
-                description: 'What to empty: transcripts, graph, logs or costs, or rejected, the nodes and edges the graph\'s capture rule would not take now, for everyone alone.'
+                description: 'What to empty: transcripts, graph, logs or costs, or rejected, the nodes and edges the graph\'s capture rule would not take now, for everyone.'
               }
               userId: {
                 type: 'string'

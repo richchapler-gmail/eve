@@ -52,8 +52,8 @@ public static class PurgeRecordedData
         [EveTables.Costs],
         ByUser: false);
 
-    // What the graph holds that its capture rule would not take from the turns now: deleted row by row rather than emptied, everyone's alone,
-    // since the rule is everyone's. eve-documentation/DECISIONS.md#decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds
+    // What the graph holds that its capture rule would not take from the turns now: deleted row by row rather than emptied, for everyone
+    // whoever asks, since the rule is everyone's. eve-documentation/DECISIONS.md#decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds
     public static readonly PurgeGroup Rejected = new(
         "Rejected",
         "the nodes and edges the graph's capture rule would not take from the turns now",
