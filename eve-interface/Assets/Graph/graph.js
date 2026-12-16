@@ -66,6 +66,11 @@
                 post({ kind: "nodeSelected", id: node.id });
             })
 
+            // The page around the frame draws the menu, so it is told where in the frame the node was pressed.
+            .onNodeRightClick(function (node, event) {
+                post({ kind: "nodeMenu", id: node.id, x: event ? event.clientX : 0, y: event ? event.clientY : 0 });
+            })
+
             // Edges are selectable because authorship lives on them.
             .onLinkClick(function (link) {
                 selectedNodeId = null;
