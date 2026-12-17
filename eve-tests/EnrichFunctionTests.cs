@@ -1119,7 +1119,7 @@ public sealed class EnrichFunctionTests
     public void An_old_answer_reads_as_not_knowing_only_from_its_words(string response, bool didNotKnow, string equivalenceClass)
         => Assert.True(System.Text.RegularExpressions.Regex.IsMatch(response, maas.Data.ChunkRecall.DidNotKnow) == didNotKnow, equivalenceClass);
 
-    // Both sides number their chunks from 1, so the answer's are moved past the person's, and an answer's chunks count as far as it was sure.
+    // Both sides number their chunks from 1, so the answer's are moved past the person's; an answer's chunks count as far as it was sure; a question is never a memory.
     [Fact]
     public void The_chunk_pile_keeps_both_sides_and_trusts_an_answer_as_far_as_it_was_sure()
     {
@@ -1130,6 +1130,7 @@ public sealed class EnrichFunctionTests
         Assert.Contains("| extend Confidence = coalesce(Confidence, iff(Response matches regex", query, StringComparison.Ordinal);
         Assert.Contains($", 0, {maas.Data.ChunkRecall.Unrated}));", query, StringComparison.Ordinal);
         Assert.Contains("| where Trust > 0", query, StringComparison.Ordinal);
+        Assert.Contains("| where Kind != \"question\");", query, StringComparison.Ordinal);
         Assert.Contains("* Trust", query, StringComparison.Ordinal);
     }
 

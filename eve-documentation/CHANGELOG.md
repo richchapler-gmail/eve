@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-17 · Build 1.2026.1217.25 · A question asked before is never recalled as a memory
+
+Follows build 1.2026.1217.3. With "never given" rated 0, eve's recall for "What are my dogs names" came back with the same question asked twice before, "Rich Chapler asked what the names of Rich Chapler's dogs are", at the top: a question matches a question best and answers nothing, so the chunks that name the dogs still lost. The chunk pile now leaves out chunks of kind question. Tests: 2,746, one assertion added.
+Substrate: unchanged.
+
 ### 2026-12-17 · Build 1.2026.1217.3 · Old answers are rated by a query: 0 for "I don't know", 50 for the rest
 
 Follows build 1.2026.1216.1639, which counted an answer recorded before confidence existed as fully sure, so "The names of the dogs were never given" still outranked the turns that named them. The owner's direction: a query that gives an old "don't know" 0 and everything else 50 percent, "so older stuff we have less confidence in". Recall now rates an old answer from its words when it reads the turn, with no data rewritten and no model call: ChunkRecall.DidNotKnow matches "I don't know", "I do not have", "never told" or "never given" and "no record", and anything else is ChunkRecall.Unrated, 50. Tests: 2,741 before, 5 added.
