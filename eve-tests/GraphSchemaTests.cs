@@ -515,7 +515,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string tokens = parser[parser.IndexOf("let Tokens = materialize(", StringComparison.Ordinal)..parser.IndexOf("let Said = Tokens | distinct Lowered;", StringComparison.Ordinal)];
 
         Assert.Contains(tokens, nouns, StringComparison.Ordinal);
-        Assert.Contains($"| where {QuestionWords.IsNounKql}", nouns, StringComparison.Ordinal);
+        Assert.Contains($"| where ({QuestionWords.IsNounKql}) or ({QuestionWords.IsNameKql})", nouns, StringComparison.Ordinal);
     }
 
     // A triple is found by the edge rule itself, the nearest noun before a verb and the nearest after, so a triple and an edge cannot disagree.
