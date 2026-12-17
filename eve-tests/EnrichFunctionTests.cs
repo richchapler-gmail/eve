@@ -1109,6 +1109,16 @@ public sealed class EnrichFunctionTests
         Assert.Contains("| where Chunk contains Entity", query, StringComparison.Ordinal);
     }
 
+    // An answer from before confidence was kept reads as not knowing only when its words say so; anything else is Unrated.
+    [Theory]
+    [InlineData("I don't know. You've mentioned picking up the dogs, but you've never told me their names.", true, "the dog question's own non-answer")]
+    [InlineData("I do not have that in memory.", true, "not having it, spelled out")]
+    [InlineData("The names of the dogs were never given.", true, "never given")]
+    [InlineData("Moose and XOXO are littermate bloodhounds.", false, "an answer")]
+    [InlineData("Nothing in the notes is known to be wrong.", false, "a negative that is still an answer")]
+    public void An_old_answer_reads_as_not_knowing_only_from_its_words(string response, bool didNotKnow, string equivalenceClass)
+        => Assert.True(System.Text.RegularExpressions.Regex.IsMatch(response, maas.Data.ChunkRecall.DidNotKnow) == didNotKnow, equivalenceClass);
+
     // Both sides number their chunks from 1, so the answer's are moved past the person's, and an answer's chunks count as far as it was sure.
     [Fact]
     public void The_chunk_pile_keeps_both_sides_and_trusts_an_answer_as_far_as_it_was_sure()
@@ -1116,7 +1126,9 @@ public sealed class EnrichFunctionTests
         string query = maas.Data.ChunkRecall.Pile([0.1], [], "ash", "current", 0.9);
 
         Assert.Contains("Position = iff(Author == \"EveSummary\", Position + 1000, Position)", query, StringComparison.Ordinal);
-        Assert.Contains("Trust = iff(Author == \"EveSummary\", iff(Answered == false, 0.0, coalesce(Confidence, 100) / 100.0), 1.0)", query, StringComparison.Ordinal);
+        Assert.Contains("Trust = iff(Author == \"EveSummary\", iff(Answered == false, 0.0, Confidence / 100.0), 1.0)", query, StringComparison.Ordinal);
+        Assert.Contains("| extend Confidence = coalesce(Confidence, iff(Response matches regex", query, StringComparison.Ordinal);
+        Assert.Contains($", 0, {maas.Data.ChunkRecall.Unrated}));", query, StringComparison.Ordinal);
         Assert.Contains("| where Trust > 0", query, StringComparison.Ordinal);
         Assert.Contains("* Trust", query, StringComparison.Ordinal);
     }
