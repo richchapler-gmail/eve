@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-17 · Build 1.2026.1217.1427 · ⚠️ The web page published apart from the tools
+
+The owner: "we have to figure out a better way to leave the web interface stable while you work and deploy" and "make it always ready". The MCP server's template no longer holds the web interface's page: the page is its own small template, published in seconds after the tools when they changed and on its own when they did not, and the hash that decides whether the tools are republished leaves the page out. A change to the page, the most frequent kind, now never takes the tools away for the ten minutes a republish costs. The gateway's two APIs show as eve and eve Web Interface, not MaaS, and the plugin and manifest say eve. DECISIONS' decision-the-gateway-is-republished-only-when-what-it-serves-changed is rewritten to match. The first deploy after this republishes the tools once, since the template changed. BACKLOG keeps the other half, writing only the tools whose definitions changed. Tests: 2,774 before and after, one gaining an assertion.
+Substrate: unchanged; code about the same.
+
 ### 2026-12-17 · Build 1.2026.1217.1413 · The thumbs-down read together
 
 Follows 1.2026.1217.1305, which put a thumb up or down on each evaluation answer, for the second half of the owner's ask: "here's the collection of things that are horseshit answers and what collectively are we doing wrong". A new MCP tool, list_thumbs, an admin's alone, finds the newest runs, at most 20, holding an answer whose thumb in force is down, or up when asked, and gives each such answer with its question, what was expected, what was answered and the judges' line. It reads each run as get_run_detail does, through one shared step. BACKLOG: the thumbs item leaves. Tests: 2,773 before, 2,774 after.

@@ -128,10 +128,11 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // eve-documentation/DECISIONS.md#decision-the-gateway-is-republished-only-when-what-it-serves-changed
     public static string PublishedName(DeployContext context) => $"{context.PermanentPrefix}-mcp-published";
 
-    // The template, every policy but the page's build and What's New, and the Azure values it was given; equal means the tools would not change.
+    // The template, every policy it is given and the Azure values it was given, the web interface's page not among them; equal means the tools
+    // would not change. eve-documentation/DECISIONS.md#decision-the-gateway-is-republished-only-when-what-it-serves-changed
     public string Published(DeployContext context, string functionAppHost, string clientId, string usersGroupId)
         => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
-            Publishes(context) + "\n" + functionAppHost + "\n" + clientId + "\n" + usersGroupId)))[..32].ToLowerInvariant();
+            PublishesTools(context) + "\n" + functionAppHost + "\n" + clientId + "\n" + usersGroupId)))[..32].ToLowerInvariant();
 
     // MCP servers and their tools exist only from this management API version on.
     public const string McpApiVersion = "2025-09-01-preview";
@@ -175,10 +176,13 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // What the step publishes, its template and every policy it hands the template, so a change to the web interface's page or the sign-in redeploys
     // it, as a change to this file alone did before; the host and ids are placeholders, being Azure's, not the source's.
     public string? Publishes(DeployContext context)
+        => PublishesTools(context) + "\nwebInterfacePagePolicy=" + WebInterface.PagePolicy(context);
+
+    private static string PublishesTools(DeployContext context)
         => ArmTemplateDeployment.ReadEmbedded(TemplateResource) + "\n"
             + string.Join("\n", TemplateParameters(context, "host", Guid.Empty.ToString(), Guid.Empty.ToString()).OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + "=" + pair.Value));
 
-    public static Dictionary<string, string> TemplateParameters(DeployContext context, string functionAppHost, string clientId, string usersGroupId, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null) => new()
+    public static Dictionary<string, string> TemplateParameters(DeployContext context, string functionAppHost, string clientId, string usersGroupId) => new()
     {
         ["serviceName"] = DeployAzureApiManagement.ServiceName(context),
         ["namePrefix"] = context.PermanentPrefix,
@@ -190,8 +194,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         ["oauthRegisterPolicy"] = EveOAuth.RegisterPolicy(context),
         ["oauthAuthorizePolicy"] = EveOAuth.AuthorizePolicy(context, clientId),
         ["oauthCallbackPolicy"] = EveOAuth.CallbackPolicy(context, clientId, usersGroupId),
-        ["oauthTokenPolicy"] = EveOAuth.TokenPolicy(context, usersGroupId),
-        ["webInterfacePagePolicy"] = WebInterface.PagePolicy(context, build, whatsNew)
+        ["oauthTokenPolicy"] = EveOAuth.TokenPolicy(context, usersGroupId)
     };
 
     // Checks the token the MCP server forwarded, names its person to the function app and calls as the gateway; a call with no valid token, such as one straight to /functions, is refused here.
@@ -454,13 +457,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             if (await ReadNamedValueAsync(http, context, PublishedName(context), cancellationToken) == published)
             {
                 log.Detail($"{McpServerName(context)} is as last published ({published}); only the web interface's page, with this build's What's New, is published");
-                var page = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(PageTemplateResource), new Dictionary<string, string>
-                {
-                    ["serviceName"] = DeployAzureApiManagement.ServiceName(context),
-                    ["namePrefix"] = context.PermanentPrefix,
-                    ["webInterfacePagePolicy"] = WebInterface.PagePolicy(context, _build() ?? "", _whatsNew())
-                });
-                await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-web-interface-page", page, TimeSpan.FromMinutes(5), log, cancellationToken);
+                await PublishPageAsync(http, context, log, cancellationToken);
                 string unchanged = $"{Endpoint(context)} unchanged; the web interface's page published for build {_build() ?? "unknown"}";
                 log.Success(unchanged);
                 return DeployStepResult.Ok(unchanged, new Dictionary<string, string> { ["Name"] = McpServerName(context), ["Endpoint"] = Endpoint(context), ["Published"] = published });
@@ -469,9 +466,10 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             await RetireToolsAsync(http, context, log, cancellationToken);
 
             log.Detail($"{RestApiName(context)} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, host, clientId, usersGroupId, _build() ?? "", _whatsNew()));
+            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, host, clientId, usersGroupId));
             await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
             await WriteNamedValueAsync(http, context, PublishedName(context), published, cancellationToken);
+            await PublishPageAsync(http, context, log, cancellationToken);
 
             string summary = $"{Endpoint(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)}, signed in by {EveOAuth.Issuer(context)} through Entra for {EveOAuth.AccessTokenDays} days; Claude's connector needs no Client ID";
             log.Success(summary);
@@ -495,5 +493,17 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             log.Error($"{McpServerName(context)} failed: {ex.Message}");
             return DeployStepResult.Failed(ex.Message);
         }
+    }
+
+    // The web interface's page alone, in seconds, after the tools when they changed and on its own when they did not, so a page change never takes them away.
+    private async Task PublishPageAsync(System.Net.Http.HttpClient http, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        var page = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(PageTemplateResource), new Dictionary<string, string>
+        {
+            ["serviceName"] = DeployAzureApiManagement.ServiceName(context),
+            ["namePrefix"] = context.PermanentPrefix,
+            ["webInterfacePagePolicy"] = WebInterface.PagePolicy(context, _build() ?? "", _whatsNew())
+        });
+        await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-web-interface-page", page, TimeSpan.FromMinutes(5), log, cancellationToken);
     }
 }

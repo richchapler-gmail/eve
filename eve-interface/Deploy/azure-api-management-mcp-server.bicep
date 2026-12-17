@@ -13,7 +13,6 @@ param oauthRegisterPolicy string
 param oauthAuthorizePolicy string
 param oauthCallbackPolicy string
 param oauthTokenPolicy string
-param webInterfacePagePolicy string
 
 module apiRest 'azure-api-management-api-rest.bicep' = {
   name: '${namePrefix}-mcp-api-rest'
@@ -980,14 +979,3 @@ module apiWebInterface 'azure-api-management-api-web-interface.bicep' = {
   }
 }
 
-module operationWebInterfacePage 'azure-api-management-operation-web-interface-page.bicep' = {
-  name: '${namePrefix}-mcp-operation-web-interface-page'
-  params: {
-    serviceName: serviceName
-    namePrefix: namePrefix
-    webInterfacePagePolicy: webInterfacePagePolicy
-  }
-  dependsOn: [
-    apiWebInterface
-  ]
-}
