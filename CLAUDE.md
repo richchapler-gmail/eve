@@ -114,6 +114,7 @@
 - When discussing architectural changes to Eve, allow the user to reason through the issue before implementation; do not start building immediately when they explicitly ask to talk first.
 - **eve's instructions are the owner's to write.** An agent adds, changes or retires one only when the owner asks for that instruction by name; a behaviour he asks for is built, never written into her instructions on his behalf.
 - **Improve eve by test cycles.** Run a test cycle of one, three or five evaluations, evaluate the results yourself, then bring the owner the ideas they suggest to discuss, and implement what is agreed; implement new ideas well rather than many. The goal is the best response at minimum cost, and the goal itself is argued over time.
+- **Frugal in each case.** Every job reads only what changed since it last ran, a turn worth nothing is skipped without a model call, and the cheapest model that passes does the work; the Rules page shows this file, so a rule is read where eve is run.
 - **Talk one function at a time.** When we discuss the design, every point names a specific function, says what it does, and asks whether that one thing makes sense or could be more discrete.
 
 ## Infrastructure Management

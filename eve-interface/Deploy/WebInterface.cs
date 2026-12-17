@@ -66,6 +66,10 @@ public static class WebInterface
     public static string DiagramUrl(string repository)
         => repository.Length == 0 ? string.Empty : $"https://raw.githubusercontent.com/{repository}/main/eve-documentation/eveDiagram.drawio";
 
+    // The rules eve is built by, CLAUDE.md as committed on main, read from the same repository as the diagram so the Rules page is never packaged.
+    public static string RulesUrl(string repository)
+        => repository.Length == 0 ? string.Empty : $"https://raw.githubusercontent.com/{repository}/main/CLAUDE.md";
+
     public static string Page(string oauth, string mcp, string home, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null, string repository = "")
     {
         string page = Template.Replace("__OAUTH__", oauth, StringComparison.Ordinal)
@@ -74,7 +78,8 @@ public static class WebInterface
             .Replace("__BUILD__", build, StringComparison.Ordinal)
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
             .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal)
-            .Replace("__DIAGRAM__", DiagramUrl(repository), StringComparison.Ordinal);
+            .Replace("__DIAGRAM__", DiagramUrl(repository), StringComparison.Ordinal)
+            .Replace("__RULES__", RulesUrl(repository), StringComparison.Ordinal);
         if (page.Contains("{{", StringComparison.Ordinal) || page.Contains("@(", StringComparison.Ordinal) || page.Contains("@{", StringComparison.Ordinal))
             throw new InvalidOperationException("The web interface page holds text the gateway's policy would read as a named value or an expression.");
         return page;
@@ -311,6 +316,11 @@ public static class WebInterface
   .words-body { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 12px; min-height: 0; }
   .words-frame { border: 1px solid #bfd8ee; border-radius: 4px; display: flex; flex-direction: column; min-height: 0; }
   .words-frame .data-table { flex: 1; }
+  /* The Rules page: each rule a line of its own, its name in light blue, large enough to read without glasses. */
+  .rules { padding: 8px 16px; font-size: 16px; line-height: 1.55; }
+  .rules .rule-heading { margin: 18px 0 6px; color: var(--panel-ink); } .rules .rule-heading.level-1 { font-size: 24px; } .rules .rule-heading.level-2 { font-size: 20px; } .rules .rule-heading.level-3 { font-size: 18px; }
+  .rules .rule { margin: 6px 0; padding-left: 14px; border-left: 3px solid var(--panel-line); } .rules .rule.sub { margin-left: 22px; }
+  .rules .rule-name { color: #8fc3ff; } .rules code { font-size: 15px; color: #ffe08a; }
   .reading { padding: 24px; font-size: 15px; color: var(--panel-quiet); }
   .words-pager { display: flex; align-items: center; padding: 4px 8px; border-top: 1px solid var(--panel-line); font-size: 14px; color: var(--panel-quiet); }
   .words-pager span { flex: 1; text-align: center; }
@@ -713,6 +723,10 @@ public static class WebInterface
         <div class="test-box"><div class="test-title">Test: check_cache</div><div class="test-row"><input id="cacheCheckText" placeholder="A text, such as a noun or a place"><button id="cacheCheck" class="accent">✓ Check</button></div><div id="cacheCheckResult"></div></div>
       </div>
       <div class="updated" data-updated></div>
+    </section>
+    <section id="page-rules" class="page" hidden>
+      <div class="toolbar"><span class="status" id="rulesStatus"></span><button class="quiet at-right" id="rulesReload" title="Read the rules from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
+      <div class="fill scroll rules" id="rulesView"></div>
     </section>
     <section id="page-diagram" class="page" hidden>
       <div class="toolbar"><span class="status" id="diagramStatus"></span><button class="quiet at-right" id="diagramReload" title="Read the diagram from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
@@ -1248,10 +1262,32 @@ const PAGES = [
   { group: "Manage", name: "Spend", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
   { group: "Manage", name: "Diagram", id: "diagram", load: loadDiagram },
+  { group: "Manage", name: "Rules", id: "rules", load: loadRules },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Evaluate", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks },
   { group: "Evaluate", name: "Metadata", id: "metadata", load: loadMetadata }
 ];
+
+// CLAUDE.md as committed on main, the rules eve is built by, drawn as headings and lines; a rule's own name stands out in colour, not bold.
+const RULES_URL = "__RULES__";
+async function loadRules() {
+  if (!RULES_URL) { $("rulesStatus").textContent = "No repository named at deploy, so there are no rules to read"; return; }
+  $("rulesStatus").textContent = "Reading CLAUDE.md from GitHub";
+  try {
+    const response = await fetch(RULES_URL, { cache: "no-store" });
+    if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+    const inline = text => escapeText(text).replace(/\*\*(.+?)\*\*/g, `<span class="rule-name">$1</span>`).replace(/`([^`]+)`/g, `<code>$1</code>`);
+    $("rulesView").innerHTML = (await response.text()).split("\n").map(line => {
+      const heading = line.match(/^(#{1,3})\s+(.*)$/);
+      if (heading) return `<div class="rule-heading level-${heading[1].length}">${inline(heading[2])}</div>`;
+      const bullet = line.match(/^(\s*)[-*]\s+(.*)$/);
+      if (bullet) return `<div class="rule${bullet[1].length ? " sub" : ""}">${inline(bullet[2])}</div>`;
+      return line.trim() ? `<div class="rule-text">${inline(line)}</div>` : "";
+    }).join("");
+    $("rulesStatus").textContent = "CLAUDE.md from main";
+    markUpdated($("rulesStatus"));
+  } catch (error) { $("rulesStatus").textContent = "The rules could not be read: " + error.message; }
+}
 
 // eveDiagram.drawio as committed on main, read from GitHub and drawn by the diagrams.net viewer, every page of it, so the diagram is never packaged.
 const DIAGRAM_URL = "__DIAGRAM__";
@@ -3078,6 +3114,7 @@ document.querySelectorAll("#logsViews button").forEach(button => button.onclick 
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 $("logsCopy").onclick = () => copyLogs(false);
 $("diagramReload").onclick = () => loadDiagram();
+$("rulesReload").onclick = () => loadRules();
 $("logsCopyErrors").onclick = () => copyLogs(true);
 $("logsNewer").onclick = () => { if (logsCursors.length) { logsCursors.pop(); loadLogs(); } };
 $("logsOlder").onclick = () => { if (logsMore && logsOldest) { logsCursors.push(logsOldest); loadLogs(); } };
