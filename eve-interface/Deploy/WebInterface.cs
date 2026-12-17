@@ -26,7 +26,8 @@ public static class WebInterface
         => "<policies><inbound><base /><return-response><set-status code=\"200\" reason=\"OK\" />"
             + "<set-header name=\"Content-Type\" exists-action=\"override\"><value>text/html; charset=utf-8</value></set-header>"
             + "<set-header name=\"Cache-Control\" exists-action=\"override\"><value>no-store</value></set-header>"
-            + "<set-body>" + SecurityElement.Escape(Page(EveOAuth.Issuer(context), DeployApiManagementMcpServer.Endpoint(context), Url(context), build, whatsNew)) + "</set-body>"
+            + "<set-body>" + SecurityElement.Escape(Page(EveOAuth.Issuer(context), DeployApiManagementMcpServer.Endpoint(context), Url(context), build, whatsNew,
+                Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") ?? string.Empty)) + "</set-body>"
             + "</return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>";
 
     // The releases as JSON the page reads, every @ written as its escape so no subject can read to the gateway as an expression.
@@ -60,14 +61,20 @@ public static class WebInterface
     public static string GraphPageJson()
         => System.Text.Json.JsonSerializer.Serialize(GraphPage()).Replace("</", "<\\/", StringComparison.Ordinal).Replace("@", "\\u0040", StringComparison.Ordinal);
 
-    public static string Page(string oauth, string mcp, string home, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null)
+    // The repository whose diagram the Diagram page draws, as GitHub's deploy names it; empty when deployed from elsewhere, and the page says so.
+    // eve-documentation/DECISIONS.md#decision-the-diagram-is-read-from-github-not-packaged
+    public static string DiagramUrl(string repository)
+        => repository.Length == 0 ? string.Empty : $"https://raw.githubusercontent.com/{repository}/main/eve-documentation/eveDiagram.drawio";
+
+    public static string Page(string oauth, string mcp, string home, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null, string repository = "")
     {
         string page = Template.Replace("__OAUTH__", oauth, StringComparison.Ordinal)
             .Replace("__MCP__", mcp, StringComparison.Ordinal)
             .Replace("__HOME__", home, StringComparison.Ordinal)
             .Replace("__BUILD__", build.Length == 0 ? "" : "Build: " + build, StringComparison.Ordinal)
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
-            .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal);
+            .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal)
+            .Replace("__DIAGRAM__", DiagramUrl(repository), StringComparison.Ordinal);
         if (page.Contains("{{", StringComparison.Ordinal) || page.Contains("@(", StringComparison.Ordinal) || page.Contains("@{", StringComparison.Ordinal))
             throw new InvalidOperationException("The web interface page holds text the gateway's policy would read as a named value or an expression.");
         return page;
@@ -692,6 +699,11 @@ public static class WebInterface
       </div>
       <div class="updated" data-updated></div>
     </section>
+    <section id="page-diagram" class="page" hidden>
+      <div class="toolbar"><span class="status" id="diagramStatus"></span><button class="quiet at-right" id="diagramReload" title="Read the diagram from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
+      <div class="fill scroll" id="diagramView"></div>
+      <div class="updated" data-updated></div>
+    </section>
     <section id="page-logs" class="page" hidden>
       <div class="toolbar">
         <span class="cassette" id="logsViews"><button data-view="all" class="down">All</button><button data-view="deploy">Deploy</button><button data-view="test">Tests</button><button data-view="update">Updates</button><button data-view="errors">Errors</button></span>
@@ -1210,10 +1222,39 @@ const PAGES = [
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Cost", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
+  { group: "Manage", name: "Diagram", id: "diagram", load: loadDiagram },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Evaluate", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks },
   { group: "Evaluate", name: "Metadata", id: "metadata", load: loadMetadata }
 ];
+
+// eveDiagram.drawio as committed on main, read from GitHub and drawn by the diagrams.net viewer, every page of it, so the diagram is never packaged.
+const DIAGRAM_URL = "__DIAGRAM__";
+let diagramViewer = null;
+async function loadDiagram() {
+  if (!DIAGRAM_URL) { $("diagramStatus").textContent = "No repository named at deploy, so there is no diagram to read"; return; }
+  $("diagramStatus").textContent = "Reading eveDiagram.drawio from GitHub";
+  try {
+    const response = await fetch(DIAGRAM_URL, { cache: "no-store" });
+    if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+    const xml = await response.text();
+    if (!window.GraphViewer) await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://viewer.diagrams.net/js/viewer-static.min.js";
+      script.onload = resolve; script.onerror = () => reject(new Error("the diagrams.net viewer did not load"));
+      document.head.appendChild(script);
+    });
+    const view = $("diagramView");
+    view.innerHTML = "";
+    const holder = document.createElement("div");
+    holder.className = "mxgraph";
+    holder.setAttribute("data-mxgraph", JSON.stringify({ xml, toolbar: "pages zoom layers", nav: true, resize: true, lightbox: false, "toolbar-nohide": true }));
+    view.appendChild(holder);
+    window.GraphViewer.processElements();
+    $("diagramStatus").textContent = "eveDiagram.drawio from main";
+    markUpdated($("diagramStatus"));
+  } catch (error) { $("diagramStatus").textContent = "The diagram could not be drawn: " + error.message; }
+}
 
 // The page eve opens on, its first panel Cost's last five days, more panels joining it as pages land.
 // What's New, the releases of the build that deployed this page, newest first, each under its build and when it was made.
@@ -2975,6 +3016,7 @@ $("logsRefresh").onclick = refreshLogs;
 document.querySelectorAll("#logsViews button").forEach(button => button.onclick = () => setLogsView(button.dataset.view));
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 $("logsCopy").onclick = () => copyLogs(false);
+$("diagramReload").onclick = () => loadDiagram();
 $("logsCopyErrors").onclick = () => copyLogs(true);
 $("logsNewer").onclick = () => { if (logsCursors.length) { logsCursors.pop(); loadLogs(); } };
 $("logsOlder").onclick = () => { if (logsMore && logsOldest) { logsCursors.push(logsOldest); loadLogs(); } };
