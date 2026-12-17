@@ -44,6 +44,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-an-old-turn-is-redone-not-edited](#decision-an-old-turn-is-redone-not-edited)
 - [decision-every-answer-carries-its-confidence](#decision-every-answer-carries-its-confidence)
 - [decision-a-personal-evaluation-asks-your-own-memory](#decision-a-personal-evaluation-asks-your-own-memory)
+- [decision-a-question-is-about-its-owner-not-what-it-asks-for](#decision-a-question-is-about-its-owner-not-what-it-asks-for)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
 - [decision-a-turns-entities-are-embedded-as-said](#decision-a-turns-entities-are-embedded-as-said)
@@ -232,6 +233,10 @@ Every turn sent through send_event carries the chat's confidence in its answer, 
 ## decision-a-personal-evaluation-asks-your-own-memory
 
 An evaluation may hold written questions, Personal, each with the answer it should get, in place of a benchmark's; it plays each as Question then Judge, with no history to load, because the memory asked is the real one of the person who started the run (the trial's StartedBy). The question is asked as that person through run_turn with Remember false, so it is answered from memory alone, with none of a chat's own files, and is not transcribed: remembered, every run would add a memory of being tested, and the next run would recall the question instead of the answer. One evaluation asks a benchmark's questions or personal ones, never both. Undone, the only test of eve's own memory on a real question is a chat that also carries project files, so a right answer cannot be credited to memory.
+
+## decision-a-question-is-about-its-owner-not-what-it-asks-for
+
+In a question, a noun led into by another noun, with a possessive mark or without ("my dogs' names", "my dogs names", "my daughter's birthday"), is what the answer is, not where it is found, so recall keeps AskedFor.AskedForShare, a tenth, of that noun's Noun Share and the owner's word leads. A statement asks for nothing and is weighed as it stands. Undone, "What are my dogs' names?" recalls every chunk about a name, a chart's names, GeoNames, a renamed server, and none about the dogs, as the first personal evaluation showed on 2026-12-17.
 
 ## How Azure actually behaves
 
