@@ -46,6 +46,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-personal-evaluation-asks-your-own-memory](#decision-a-personal-evaluation-asks-your-own-memory)
 - [decision-a-question-is-about-its-owner-not-what-it-asks-for](#decision-a-question-is-about-its-owner-not-what-it-asks-for)
 - [decision-a-name-is-a-capitalized-word-no-lexicon-knows](#decision-a-name-is-a-capitalized-word-no-lexicon-knows)
+- [decision-the-diagram-is-read-from-github-not-packaged](#decision-the-diagram-is-read-from-github-not-packaged)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
 - [decision-a-turns-entities-are-embedded-as-said](#decision-a-turns-entities-are-embedded-as-said)
@@ -242,6 +243,10 @@ In a question, a noun led into by another noun, with a possessive mark or withou
 ## decision-a-name-is-a-capitalized-word-no-lexicon-knows
 
 A name is a kind of noun: a word written with a capital that no lexicon holds and the stop list does not, two letters or more (QuestionWords.IsNameKql), such as Blu or XOXO. fnParse keeps Capitalized, the one mark a name keeps once a word is lowered; parse_nouns returns names beside nouns, so Nodes, TranscriptEntities and recall count them as nouns, and the edge rule takes a name as a source or target, so "a husky named Blu" is husky, named, blu. parse_names is parse_nouns' rows narrowed to names, and list_names shows the asking person's for review on the Names tab, where Block puts a wrong one on the stop list and purges what it made. A lowercase name, or a capitalized typo, is caught wrongly or not at all; the review is the remedy. Undone, a pet's or a person's name, which no dictionary holds, is never a node and never joins an edge, so "Rich has a dog named XOXO" cannot be in the graph.
+
+## decision-the-diagram-is-read-from-github-not-packaged
+
+The web interface's Diagram page draws eve-documentation/eveDiagram.drawio as committed on main, fetched by the browser from GitHub's raw address and drawn by the diagrams.net viewer, every page of the file. The repository is the one GitHub's deploy names (GITHUB_REPOSITORY), written into the page at deploy. Nothing of eve-documentation is packaged or deployed, so the standard that it is never built, packaged or read at runtime by eve holds: the browser reads it, eve does not. Undone by packaging the file, eve-documentation becomes part of eve and a diagram edit waits on a deploy; deployed from anywhere but GitHub, the page has no repository and says so.
 
 ## How Azure actually behaves
 
