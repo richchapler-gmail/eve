@@ -36,10 +36,12 @@ public sealed class ConfigureTools
         if (refusal is not null)
             return new JsonObject { ["saved"] = false, ["message"] = refusal };
         var instructions = InstructionTable.Read(await _query(InstructionTable.ActiveQuery, cancellationToken).ConfigureAwait(false));
-        string words = text ?? instructions.FirstOrDefault(instruction => instruction.Id == id)?.Text ?? string.Empty;
+        var before = instructions.FirstOrDefault(instruction => instruction.Id == id);
+        string words = text ?? before?.Text ?? string.Empty;
         int version = InstructionTable.ReadHighestVersion(await _query(InstructionTable.HighestVersionQuery(id!), cancellationToken).ConfigureAwait(false)) + 1;
         string by = body[NameAskingUser.UserIdField] is JsonValue user && user.TryGetValue(out string? who) && !string.IsNullOrWhiteSpace(who) ? who : "eve";
-        await _command(InstructionTable.AppendCommand(new Instruction(id!, version, _now(), by, words, retired)), cancellationToken).ConfigureAwait(false);
+        string scope = ConfigureAnswer.For(body, by == "eve" ? string.Empty : by, before?.For);
+        await _command(InstructionTable.AppendCommand(new Instruction(id!, version, _now(), by, words, retired, scope)), cancellationToken).ConfigureAwait(false);
         var answer = ConfigureAnswer.Instructions(InstructionTable.Read(await _query(InstructionTable.ActiveQuery, cancellationToken).ConfigureAwait(false)));
         answer["saved"] = true;
         answer["message"] = retired ? "Deleted" : version == 1 ? "Added" : "Saved";

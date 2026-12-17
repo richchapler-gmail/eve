@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-17 · Build 1.2026.1217.627 · ⚠️ Big change: an instruction is for everyone or one person
+
+The first test cycle, five random Oracle questions, scored 40%, and the judge took concision points from all five answers for the roast. The owner: "the roast instruction should be specific to my user not general purpose... can we make rules user specific or all? use the signed in user as the hook", and "this will update the related interface as well". Instructions gain a For column, "all" or the user id of the person who saved it as "me"; enrich_prompt, run_turn's arms and trials pack everyone's and the asking person's own, so a trial user never gets a person's style. set_instruction takes for, me or all, and a new version keeps what it was for; the Instructions tab shows Everyone or Only its saver on each card, pressed to turn it to the other, and the add box chooses. The page's add handler, written twice, is now once. Tests: 2,755 before, 6 added.
+Substrate: Azure one column more on Instructions; code up about 50 lines.
+
 ### 2026-12-17 · Build 1.2026.1217.614 · The motto under eve: best response at minimum cost
 
 The owner: "Let's put the goal as a motto right under Eve in the header bar, best response at minimum cost, and even this we should argue over time." The web header shows it under eve, above the build, in the build's quiet colour; the header grows from 44 to 56 pixels to hold the line. CLAUDE.md gains the way of working he set the same hour: a test cycle of one, three or five, a self-evaluation, then ideas discussed and implemented, new ideas done well. Tests: 2,755, unchanged.

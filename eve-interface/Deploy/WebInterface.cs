@@ -621,7 +621,7 @@ public static class WebInterface
       </div>
       <div class="page-part fill scroll" id="configureInstructions" hidden>
         <div class="lead" id="instructionsStatus" hidden></div>
-        <div class="add-box"><input id="newInstruction" placeholder="A new instruction, said as you would say it to her"><button class="std small accent" id="addInstruction"><span class="mdl">&#xE710;</span>Add</button></div>
+        <div class="add-box"><input id="newInstruction" placeholder="A new instruction, said as you would say it to her"><label class="dropdown"><span>For</span><select id="newInstructionFor" class="filter"><option value="all">Everyone</option><option value="me">Only me</option></select></label><button class="std small accent" id="addInstruction"><span class="mdl">&#xE710;</span>Add</button></div>
         <div id="instructionList"></div>
       </div>
       <div class="updated" data-updated></div>
@@ -1592,13 +1592,15 @@ function drawInstructions() {
     return `<div class="instruction-card" data-id="${escapeText(instruction.id)}"><div class="row">`
       + (editing ? `<textarea rows="2">${escapeText(instruction.text)}</textarea>` : `<div class="text">${escapeText(instruction.text)}</div>`)
       + `<div class="actions">${editing ? `<button class="std small accent" data-save><span class="mdl">&#xE74E;</span>Save</button><button class="std small" data-cancel><span class="mdl">&#xE711;</span>Cancel</button>`
-        : `<button class="std small" data-delete><span class="mdl">&#xE74D;</span>Delete</button><button class="std small" data-edit><span class="mdl">&#xE70F;</span>Edit</button>`}</div></div>`
+        : `<button class="std small" data-for title="Press to make it ${instruction.for === "all" ? "only yours" : "everyone's"}"><span class="mdl">&#xE716;</span>${instruction.for === "all" ? "Everyone" : "Only " + escapeText(instruction.for === instruction.savedBy ? "its saver" : "one person")}</button><button class="std small" data-delete><span class="mdl">&#xE74D;</span>Delete</button><button class="std small" data-edit><span class="mdl">&#xE70F;</span>Edit</button>`}</div></div>`
       + `<div class="footer">Saved ${escapeText(savedStamp(instruction.savedAt))} by ${escapeText(instruction.savedBy || "unknown")}</div></div>`;
   }).join("");
   $("instructionList").querySelectorAll(".instruction-card").forEach(card => {
     const id = card.dataset.id;
     const press = (name, action) => { const button = card.querySelector(`[data-${name}]`); if (button) button.onclick = action; };
     press("delete", () => saveInstruction({ id: id, retired: true }));
+    // An instruction is everyone's or only the signed-in person's; pressed, it turns to the other.
+    press("for", () => saveInstruction({ id: id, for: (instructionsShown.find(each => each.id === id) || {}).for === "all" ? "me" : "all" }));
     press("edit", () => { instructionEditing = id; drawInstructions(); });
     press("cancel", () => { instructionEditing = null; drawInstructions(); });
     press("save", () => saveInstruction({ id: id, text: card.querySelector("textarea").value }));
@@ -3062,7 +3064,7 @@ $("questionSetsVersion").onchange = () => loadQuestionSets();
 $("questionSetsRefresh").onclick = () => loadQuestionSets();
 $("questionSetsNew").onclick = newQuestionSetVersion;
 $("configureTabs").querySelectorAll("button").forEach(button => button.onclick = () => openConfigureTab(button.dataset.tab));
-$("addInstruction").onclick = () => { const text = $("newInstruction").value.trim(); if (!text) return; $("newInstruction").value = ""; saveInstruction({ text: text }); };
+$("addInstruction").onclick = () => { const text = $("newInstruction").value.trim(); if (!text) return; $("newInstruction").value = ""; saveInstruction({ text: text, for: $("newInstructionFor").value }); };
 $("newInstruction").onkeydown = event => { if (event.key === "Enter") $("addInstruction").click(); };
 $("packingSave").onclick = saveEnrichSettings;
 $("metadataTabs").querySelectorAll("button").forEach(button => button.onclick = () => openMetadataTab(button.dataset.tab));

@@ -47,6 +47,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-question-is-about-its-owner-not-what-it-asks-for](#decision-a-question-is-about-its-owner-not-what-it-asks-for)
 - [decision-a-name-is-a-capitalized-word-no-lexicon-knows](#decision-a-name-is-a-capitalized-word-no-lexicon-knows)
 - [decision-the-diagram-is-read-from-github-not-packaged](#decision-the-diagram-is-read-from-github-not-packaged)
+- [decision-an-instruction-is-for-everyone-or-one-person](#decision-an-instruction-is-for-everyone-or-one-person)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
 - [decision-a-turns-entities-are-embedded-as-said](#decision-a-turns-entities-are-embedded-as-said)
@@ -247,6 +248,10 @@ A name is a kind of noun: a word written with a capital that no lexicon holds an
 ## decision-the-diagram-is-read-from-github-not-packaged
 
 The web interface's Diagram page draws eve-documentation/eveDiagram.drawio as committed on main, fetched by the browser from GitHub's raw address and drawn by the diagrams.net viewer, every page of the file. The repository is the one GitHub's deploy names (GITHUB_REPOSITORY), written into the page at deploy. Nothing of eve-documentation is packaged or deployed, so the standard that it is never built, packaged or read at runtime by eve holds: the browser reads it, eve does not. Undone by packaging the file, eve-documentation becomes part of eve and a diagram edit waits on a deploy; deployed from anywhere but GitHub, the page has no repository and says so.
+
+## decision-an-instruction-is-for-everyone-or-one-person
+
+Every instruction carries For: "all", or the user id of the person signed in when it was saved as "me", the gateway's named user being the hook. enrich_prompt, run_turn's arms and every trial pack everyone's instructions and the asking person's own (InstructionTable.ForQuery), so one person's style, such as a roast, never reaches another person or a benchmark's trial user, whose answers a judge scores. A row saved before the column existed reads as everyone's, and a new version keeps what it was for unless set_instruction says otherwise. Undone, an instruction one person wrote for themselves shapes every answer to everyone, and costs a benchmark its concision points, as the roast did on 2026-12-17.
 
 ## How Azure actually behaves
 

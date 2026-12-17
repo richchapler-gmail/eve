@@ -192,7 +192,7 @@ public sealed class TurnEntryPoints
         // Enrich packs them itself; an arm without Enrich's prompt is given them here, by the same get_instructions enrich_prompt calls. eve-documentation/DECISIONS.md#decision-instructions-are-packed-into-every-prompt
         async Task<string> WithInstructionsAsync(string prompt)
         {
-            var (instructions, error) = await EnrichPrompt.GetInstructionsAsync(_queryRows, cancellationToken).ConfigureAwait(false);
+            var (instructions, error) = await EnrichPrompt.GetInstructionsAsync(_queryRows, arguments.UserId, cancellationToken).ConfigureAwait(false);
             if (error is not null)
             {
                 stages["instructions"] = new JsonObject { ["outcome"] = "failed", ["error"] = error };
