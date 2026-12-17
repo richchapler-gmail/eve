@@ -66,6 +66,33 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          SetThumbRequest: {
+            type: 'object'
+            properties: {
+              trialId: {
+                type: 'string'
+                description: 'The trial that gave the answer, as get_run_detail gives it on each answer.'
+              }
+              questionId: {
+                type: 'string'
+                description: 'The question it answered, as get_run_detail gives it.'
+              }
+              thumb: {
+                type: 'string'
+                enum: [
+                  'up'
+                  'down'
+                  'none'
+                ]
+                description: 'up for a good answer, down for a bad one, none to clear the thumb.'
+              }
+            }
+            required: [
+              'trialId'
+              'questionId'
+              'thumb'
+            ]
+          }
           GetRunDetailRequest: {
             type: 'object'
             properties: {

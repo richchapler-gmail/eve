@@ -64,6 +64,8 @@ public static class RunDetail
                 ["reason"] = criterion.Reason
             }).ToArray()),
             ["packedPrompt"] = answer.PackedPrompt,
+            ["trialId"] = answer.TrialId,
+            ["thumb"] = answer.Thumb,
             ["seconds"] = answer.Seconds,
             ["costUsd"] = answer.CostUsd,
             ["error"] = answer.Error.Length > 0 ? answer.Error : answer.EnrichError

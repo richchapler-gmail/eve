@@ -212,6 +212,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-eve-mcp-names-the-person-the-gateway-signed-in](#decision-eve-mcp-names-the-person-the-gateway-signed-in)
 - [decision-one-nightly-trigger-runs-every-nightly-job](#decision-one-nightly-trigger-runs-every-nightly-job)
 - [decision-a-turn-worth-nothing-is-skipped-without-a-model-call](#decision-a-turn-worth-nothing-is-skipped-without-a-model-call)
+- [decision-an-answer-gets-a-thumb-and-nothing-more](#decision-an-answer-gets-a-thumb-and-nothing-more)
 
 ## decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
 
@@ -238,6 +239,10 @@ Every job that runs once a night runs from one schedule: trigger_nightly at 07:4
 ## decision-a-turn-worth-nothing-is-skipped-without-a-model-call
 
 A person's side made only of an acknowledgement or a go-ahead, at most four words such as okay, thanks, got it or go (TurnSummary.HoldsNothing), is not summarized: no model is called and no chunk is made, so it never reaches recall. The answer's side is still summarized, since an answer to "okay" can hold what was agreed. Summarizing reads one side alone, so a bare "okay" could only ever come back as no fact or as a line that says nothing; one word more, "okay, the dog is Biscuit", is summarized as any other. Undone, every acknowledgement pays for a model call that finds nothing, or fills recall with lines like "the person said okay".
+
+## decision-an-answer-gets-a-thumb-and-nothing-more
+
+An evaluation answer, one trial's answer to one question, takes a thumb up or down and nothing more: no score, no reason, no scale, since a scale asks the person to calibrate and a reason asks them to write, and either is a reason not to press. set_thumb writes a row to Thumbs, straight to the cluster since the Run tab reads it back at once; the latest row on an answer is in force, and none clears it. The thumbs are read together for what the answers pressed down share, which is the judges' work done by the person or by eve reviewing a run, not a replacement for them. Undone, a bad answer is noticed in a chat and forgotten, and nothing collects the bad ones to show what they have in common.
 
 ## decision-every-answer-carries-its-confidence
 

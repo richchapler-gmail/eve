@@ -115,6 +115,10 @@ public static class EveTables
     // eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole
     public const string QueueItems = "QueueItems";
 
+    // A thumb up or down on an evaluation answer, append-only and read latest-row-wins per answer.
+    // eve-documentation/DECISIONS.md#decision-an-answer-gets-a-thumb-and-nothing-more
+    public const string Thumbs = "Thumbs";
+
     // eve's journal, her own thoughts in her own words, which she alone curates; append-only, a correction a new entry naming the one it corrects.
     // eve-documentation/DECISIONS.md#decision-eve-keeps-a-journal-of-her-own
     public const string Journal = "Journal";
