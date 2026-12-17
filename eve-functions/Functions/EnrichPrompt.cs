@@ -529,8 +529,10 @@ public static class EnrichPrompt
             ["query"] = query.Length > 4000 ? query[..4000] + "…" : query,
         });
         // A place is a place whatever the lexicons call its name, so it counts whole.
-        var nounShares = terms.Where(term => term.Location.Length == 0 && shares.ContainsKey(term.Noun)).Select(term => term.Noun)
+        var known = terms.Where(term => term.Location.Length == 0 && shares.ContainsKey(term.Noun)).Select(term => term.Noun)
             .Distinct(StringComparer.Ordinal).ToDictionary(noun => noun, noun => shares[noun], StringComparer.Ordinal);
+        // What a question asks for is weighed down, so recall looks for what it is about. eve-documentation/DECISIONS.md#decision-a-question-is-about-its-owner-not-what-it-asks-for
+        var nounShares = maas.Data.AskedFor.Weighed(original, terms.Where(term => term.Location.Length == 0).Select(term => term.Noun), known);
         return (terms, nounShares);
     }
 

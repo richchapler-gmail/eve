@@ -1109,6 +1109,24 @@ public sealed class EnrichFunctionTests
         Assert.Contains("| where Chunk contains Entity", query, StringComparison.Ordinal);
     }
 
+    // In a question, the noun another noun leads into is what is asked for, and recall weighs it down to look for its owner instead.
+    [Theory]
+    [InlineData("What are my dogs' names?", "names", "a plural possessive")]
+    [InlineData("What are my dogs names", "names", "no apostrophe, a question by its first word")]
+    [InlineData("What is my dog's name?", "name", "a singular possessive")]
+    [InlineData("When is my daughter's birthday?", "birthday", "another attribute")]
+    [InlineData("My dogs names are Moose and XOXO.", "", "a statement asks for nothing")]
+    public void A_question_weighs_down_what_it_asks_for(string prompt, string askedFor, string equivalenceClass)
+    {
+        string[] nouns = ["dogs", "dog", "names", "name", "daughter", "birthday"];
+        var weighed = maas.Data.AskedFor.Weighed(prompt, nouns, new Dictionary<string, double> { ["dogs"] = 0.9 });
+
+        Assert.True(string.Join(",", maas.Data.AskedFor.Heads(prompt, nouns).OrderBy(noun => noun, StringComparer.Ordinal)) == askedFor, equivalenceClass);
+        if (askedFor.Length > 0)
+            Assert.Equal(maas.Data.AskedFor.AskedForShare, weighed[askedFor]);
+        Assert.Equal(0.9, weighed["dogs"]);
+    }
+
     // An answer from before confidence was kept reads as not knowing only when its words say so; anything else is Unrated.
     [Theory]
     [InlineData("I don't know. You've mentioned picking up the dogs, but you've never told me their names.", true, "the dog question's own non-answer")]
