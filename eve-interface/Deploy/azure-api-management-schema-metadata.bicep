@@ -110,6 +110,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             type: 'object'
             properties: {}
           }
+          ListNamesRequest: {
+            type: 'object'
+            properties: {}
+          }
         }
       }
     }

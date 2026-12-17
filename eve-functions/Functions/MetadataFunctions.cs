@@ -7,7 +7,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// get_words' and list_locations' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the lexicons are.
+// get_words', list_locations' and list_names' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the lexicons are.
 public sealed class MetadataFunctions
 {
     private readonly Metadata _metadata;
@@ -32,4 +32,10 @@ public sealed class MetadataFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + GeoNamesLocations.ListLocationsFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, GeoNamesLocations.ListLocationsFunctionName, _metadata.ListLocationsAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(NameWords.ListFunctionName)]
+    public Task<IActionResult> ListNamesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NameWords.ListFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NameWords.ListFunctionName, _metadata.ListNamesAsync, context.CancellationToken, adminOnly: true);
 }

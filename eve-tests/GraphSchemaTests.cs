@@ -515,7 +515,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string tokens = parser[parser.IndexOf("let Tokens = materialize(", StringComparison.Ordinal)..parser.IndexOf("let Said = Tokens | distinct Lowered;", StringComparison.Ordinal)];
 
         Assert.Contains(tokens, nouns, StringComparison.Ordinal);
-        Assert.Contains($"| where {QuestionWords.IsNounKql}", nouns, StringComparison.Ordinal);
+        Assert.Contains($"| where ({QuestionWords.IsNounKql}) or ({QuestionWords.IsNameKql})", nouns, StringComparison.Ordinal);
     }
 
     // A triple is found by the edge rule itself, the nearest noun before a verb and the nearest after, so a triple and an edge cannot disagree.
@@ -762,6 +762,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         Assert.Contains(QuestionWords.IsVerbKql, DataExplorerTables.EdgesBody(), StringComparison.Ordinal);
         Assert.Contains(QuestionWords.LeaningQuery(DataExplorerTables.LexiconFunction), DataExplorerTables.NounParserBody(), StringComparison.Ordinal);
+    }
+
+    // A name is a kind of noun: the noun parser and the edge rule both ask the name rule beside the noun rule, and parse_names is the noun parser's
+    // own rows narrowed to names, so the two cannot disagree on what a name is.
+    [Fact]
+    public void ANameIsANounToEveryGraphWriter()
+    {
+        string either = $"({QuestionWords.IsNounKql}) or ({QuestionWords.IsNameKql})";
+        Assert.Contains(either, DataExplorerTables.NounParserBody(), StringComparison.Ordinal);
+        Assert.Contains(either, DataExplorerTables.EdgesBody(), StringComparison.Ordinal);
+        Assert.Contains($"| where {QuestionWords.IsNameKql}", DataExplorerTables.NameParserBody(), StringComparison.Ordinal);
+        Assert.Contains("| project TranscriptId, Author, Name = Lowered, Position", DataExplorerTables.NameParserBody(), StringComparison.Ordinal);
+        Assert.Equal("TaggedBy == \"none\" and Capitalized and strlen(Word) >= 2", QuestionWords.IsNameKql);
     }
 
     // Nodes, Edges, compounds and the embedded entities ask the same noun rule, so the graph never holds a word recall would not: Nodes and the

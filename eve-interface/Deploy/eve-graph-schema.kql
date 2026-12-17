@@ -126,7 +126,8 @@
 	| mv-expand with_itemindex=TokenIndex Word = Words_Staged
 	| extend Word = tostring(Word)
 	| where isnotempty(Word)
-	| extend Lowered = tolower(Word));
+	// A capital is the one mark a name keeps once the word is lowered: eve-documentation/DECISIONS.md#decision-a-name-is-a-capitalized-word-no-lexicon-knows
+	| extend Lowered = tolower(Word), Capitalized = Word matches regex "^[A-Z]");
 	let Said = Tokens | distinct Lowered;
 	Tokens
 	// Case is ignored, because a lexicon keeps a name capitalized ("Maria", a name) beside the same word lowercase ("maria", a noun).
@@ -137,7 +138,7 @@
 	| extend TaggedBy = case(IsExcluded == true, "excluded", array_length(Tags) > 0, "lexicon", "none")
 	| sort by SentenceIndex asc, TokenIndex asc
 	| serialize Position = toint(row_number() - 1)
-	| project Sentence = toint(SentenceIndex), Position, Word = tolower(Word), Tags, Leans, TaggedBy
+	| project Sentence = toint(SentenceIndex), Position, Word = tolower(Word), Tags, Leans, TaggedBy, Capitalized
 }
 
 // Parallel relationship rows are evidence weight: eve-documentation/DECISIONS.md#decision-the-graph-is-a-labeled-property-graph.
