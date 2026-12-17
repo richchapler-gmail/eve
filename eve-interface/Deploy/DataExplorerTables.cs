@@ -83,6 +83,7 @@ public static class DataExplorerTables
     public const string LocationsFunction = EveTables.Locations;
     public const string ParserFunction = "fnParse";
     public const string NounParserFunction = "parse_nouns";
+    public const string NameParserFunction = maas.Data.NameWords.ParserFunction;
     public const string LexiconFunction = EveTables.Lexicon;
     public const string CompoundsFunction = GraphFunctions.FindCompounds;
     public const string TriplesFunction = GraphFunctions.FindTriples;
@@ -183,6 +184,7 @@ public static class DataExplorerTables
             Function(ParserFunction, [("declaring fnParse", parser)]),
             Function(InstructionTable.InForceFunction, [($"declaring {InstructionTable.InForceFunction}", $".create-or-alter function with (folder = \"instructions\", docstring = \"The latest version of every instruction in force, in the order they are packed, with its Id, Version, SavedAt, SavedBy and Text.\", skipvalidation = true) {InstructionTable.InForceFunction}() {{\n{InstructionTable.InForceBody}\n}}")]),
             Function(TextCache.CheckFunction, [($"declaring {TextCache.CheckFunction}", $".create-or-alter function with (folder = \"cache\", docstring = \"Each text's cached vector, the newest if more than one; a text the cache does not hold has no row.\", skipvalidation = true) {TextCache.CheckFunction}(texts:dynamic) {{\n{TextCache.CheckBody}\n}}")]),
+            Function(NameParserFunction, [($"declaring {NameParserFunction}", $".create-or-alter function with (folder = \"parse\", docstring = \"Private, run by an MCP tool: each name each text says, a row per time it is said: a capitalized word no lexicon knows and the stop list does not hold, a kind of noun.\", skipvalidation = true) {NameParserFunction}(Texts:(TranscriptId:string, Author:string, Text:string)) {NameParserBody()}")]),
             Function(NounParserFunction, [($"declaring {NounParserFunction}", $".create-or-alter function with (folder = \"parse\", docstring = \"Each noun each text says, a row per time it is said, with its Position within its TranscriptId and Author: a word some lexicon calls a noun and none calls a word of grammar, not on the stop list.\", skipvalidation = true) {NounParserFunction}(Texts:(TranscriptId:string, Author:string, Text:string)) {NounParserBody()}")]),
             Function(GeoNamesLocations.ParserFunction, [($"declaring {GeoNamesLocations.ParserFunction}", $".create-or-alter function with (folder = \"parse\", docstring = \"Each place each text names, once per TranscriptId and Author: the name as said, the place GeoNames calls it, its level, its country and its continent.\", skipvalidation = true) {GeoNamesLocations.ParserFunction}(Texts:(TranscriptId:string, Author:string, Text:string)) {GeoNamesLocations.ParserBody()}")]),
             Function(GeoNamesLocations.LookupFunction, [($"declaring {GeoNamesLocations.LookupFunction}", $".create-or-alter function with (folder = \"parse\", docstring = \"Each name given, as the name a place goes by or the place itself, lower-cased as Key, with the place GeoNames calls it, its level, its country and its continent.\", skipvalidation = true) {GeoNamesLocations.LookupFunction}(Names:(Name:string)) {GeoNamesLocations.LookupBody()}")]),
@@ -212,7 +214,7 @@ public static class DataExplorerTables
     public static string LexiconRowsLine(string count) => $"{count} rows, loaded by Import on Sources";
 
     // The names of the functions, which do not depend on the Foundry account, for building the rows before any deployment is known.
-    public static IReadOnlyList<string> FunctionNames() => [LexiconFunction, LocationsFunction, InstructionTable.InForceFunction, TextCache.CheckFunction, ParserFunction, NounParserFunction, GeoNamesLocations.ParserFunction, GeoNamesLocations.LookupFunction, RowParserFunction, CompoundsFunction, TriplesFunction, TranscriptQueryFunction.Name, ChunkFolding.FunctionName, EmbeddingFunction.Name];
+    public static IReadOnlyList<string> FunctionNames() => [LexiconFunction, LocationsFunction, InstructionTable.InForceFunction, TextCache.CheckFunction, ParserFunction, NounParserFunction, NameParserFunction, GeoNamesLocations.ParserFunction, GeoNamesLocations.LookupFunction, RowParserFunction, CompoundsFunction, TriplesFunction, TranscriptQueryFunction.Name, ChunkFolding.FunctionName, EmbeddingFunction.Name];
 
     // The tables whose script commands read this one while this one's read them.
     private static IReadOnlyList<string> Partners(string name, IReadOnlyList<(string Owner, string Command)> script)
@@ -388,13 +390,20 @@ public static class DataExplorerTables
             "Tokens",
             "| sort by TranscriptId asc, Author asc, SentenceIndex asc, TokenIndex asc",
             "| serialize Position = toint(row_number(0, TranscriptId != prev(TranscriptId) or Author != prev(Author)))",
-            "| join kind=inner Tagged on Lowered",
+            "| join kind=leftouter Tagged on Lowered",
             "| join kind=leftanti Excluded on Lowered",
             "| lookup kind=leftouter Leaning on Lowered",
-            $"| where {QuestionWords.IsNounKql}",
+            "| extend TaggedBy = iff(isnull(Tags), \"none\", \"lexicon\"), Tags = coalesce(Tags, dynamic([])), Leans = coalesce(Leans, \"\")",
+            $"| where ({QuestionWords.IsNounKql}) or ({QuestionWords.IsNameKql})",
             "| project TranscriptId, Author, Noun = Lowered, Position",
             "}");
     }
+
+    // parse_names' body: parse_nouns' rows that are names, so the two cannot disagree on what a name is.
+    public static string NameParserBody()
+        => ReplaceExactly(ReplaceExactly(NounParserBody(),
+            $"| where ({QuestionWords.IsNounKql}) or ({QuestionWords.IsNameKql})", $"| where {QuestionWords.IsNameKql}", 1),
+            "| project TranscriptId, Author, Noun = Lowered, Position", "| project TranscriptId, Author, Name = Lowered, Position", 1);
 
     // fnParse's own body, widened to tag many texts at once and number positions within each, so the update policy and fnParse cannot tag differently.
     public static string RowParserBody()
@@ -403,7 +412,7 @@ public static class DataExplorerTables
         body = ReplaceExactly(body, "print Text = text", "Texts", 1);
         body = ReplaceExactly(body, "| sort by SentenceIndex asc, TokenIndex asc", "| sort by TranscriptId asc, Author asc, SentenceIndex asc, TokenIndex asc", 1);
         body = ReplaceExactly(body, "| serialize Position = toint(row_number() - 1)", "| serialize Position = toint(row_number(0, TranscriptId != prev(TranscriptId) or Author != prev(Author)))", 1);
-        body = ReplaceExactly(body, "| project Sentence = toint(SentenceIndex), Position, Word = tolower(Word), Tags, Leans, TaggedBy", "| project TranscriptId, Author, Sentence = toint(SentenceIndex), Position, Word = tolower(Word), Tags, Leans, TaggedBy", 1);
+        body = ReplaceExactly(body, "| project Sentence = toint(SentenceIndex), Position, Word = tolower(Word), Tags, Leans, TaggedBy, Capitalized", "| project TranscriptId, Author, Sentence = toint(SentenceIndex), Position, Word = tolower(Word), Tags, Leans, TaggedBy, Capitalized", 1);
         return body;
     }
 
@@ -423,13 +432,13 @@ public static class DataExplorerTables
         let Tagged = materialize(
             union (fnParse(Prompt) | extend Author = "User"),
                   (fnParse(Response) | extend Author = "Eve")
-            | project Author, SentenceIndex = Sentence, TokenIndex = Position, Word, Tags, Leans
+            | project Author, SentenceIndex = Sentence, TokenIndex = Position, Word, Tags, Leans, TaggedBy, Capitalized
         );
         let Verbs = Tagged
             | where {{QuestionWords.IsVerbKql}}
             | project Author, SentenceIndex, VerbIndex = TokenIndex, Verb = Word;
         let Nouns = Tagged
-            | where {{QuestionWords.IsNounKql}}
+            | where ({{QuestionWords.IsNounKql}}) or ({{QuestionWords.IsNameKql}})
             | project Author, SentenceIndex, NounIndex = TokenIndex, Noun = Word;
         let Sources =
             Verbs
@@ -484,7 +493,7 @@ public static class DataExplorerTables
         const string taggedRows = """
             let Tagged = materialize(
                 fnParseRows(Texts)
-                | project TranscriptId, Author, SentenceIndex = Sentence, TokenIndex = Position, Word, Tags, Leans
+                | project TranscriptId, Author, SentenceIndex = Sentence, TokenIndex = Position, Word, Tags, Leans, TaggedBy, Capitalized
             );
             """;
         // The noun-verb-noun edges become one let beside the places' "in" edges, both written as one table.
@@ -528,7 +537,7 @@ public static class DataExplorerTables
         const string tagged = """
             let Tagged = materialize(
                 fnParse(text) | extend Author = "Text"
-                | project Author, SentenceIndex = Sentence, TokenIndex = Position, Word, Tags, Leans
+                | project Author, SentenceIndex = Sentence, TokenIndex = Position, Word, Tags, Leans, TaggedBy, Capitalized
             );
             """;
         return "{\n" + tagged + "\n" + rest + "\n}";

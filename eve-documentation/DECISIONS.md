@@ -45,6 +45,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-every-answer-carries-its-confidence](#decision-every-answer-carries-its-confidence)
 - [decision-a-personal-evaluation-asks-your-own-memory](#decision-a-personal-evaluation-asks-your-own-memory)
 - [decision-a-question-is-about-its-owner-not-what-it-asks-for](#decision-a-question-is-about-its-owner-not-what-it-asks-for)
+- [decision-a-name-is-a-capitalized-word-no-lexicon-knows](#decision-a-name-is-a-capitalized-word-no-lexicon-knows)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
 - [decision-a-turns-entities-are-embedded-as-said](#decision-a-turns-entities-are-embedded-as-said)
@@ -237,6 +238,10 @@ An evaluation may hold written questions, Personal, each with the answer it shou
 ## decision-a-question-is-about-its-owner-not-what-it-asks-for
 
 In a question, a noun led into by another noun, with a possessive mark or without ("my dogs' names", "my dogs names", "my daughter's birthday"), is what the answer is, not where it is found, so recall keeps AskedFor.AskedForShare, a tenth, of that noun's Noun Share and the owner's word leads. A statement asks for nothing and is weighed as it stands. Undone, "What are my dogs' names?" recalls every chunk about a name, a chart's names, GeoNames, a renamed server, and none about the dogs, as the first personal evaluation showed on 2026-12-17.
+
+## decision-a-name-is-a-capitalized-word-no-lexicon-knows
+
+A name is a kind of noun: a word written with a capital that no lexicon holds and the stop list does not, two letters or more (QuestionWords.IsNameKql), such as Blu or XOXO. fnParse keeps Capitalized, the one mark a name keeps once a word is lowered; parse_nouns returns names beside nouns, so Nodes, TranscriptEntities and recall count them as nouns, and the edge rule takes a name as a source or target, so "a husky named Blu" is husky, named, blu. parse_names is parse_nouns' rows narrowed to names, and list_names shows the asking person's for review on the Names tab, where Block puts a wrong one on the stop list and purges what it made. A lowercase name, or a capitalized typo, is caught wrongly or not at all; the review is the remedy. Undone, a pet's or a person's name, which no dictionary holds, is never a node and never joins an edge, so "Rich has a dog named XOXO" cannot be in the graph.
 
 ## How Azure actually behaves
 

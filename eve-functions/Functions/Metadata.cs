@@ -8,7 +8,8 @@ using maas.Data;
 namespace maas.Functions;
 
 // MCP tool: get_words, a page of the words the four lexicons hold, searched, sorted and narrowed by part and lexicon; and MCP tool:
-// list_locations, every location GeoNames holds nested continent, country, region, with how many names it holds of each level.
+// list_locations, every location GeoNames holds nested continent, country, region, with how many names it holds of each level; and MCP tool:
+// list_names, the names the asking person's turns say, for review.
 public sealed class Metadata
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
@@ -33,5 +34,13 @@ public sealed class Metadata
         var locations = _query(GeoNamesLocations.EveryLocationQuery, cancellationToken);
         var levels = _query(GeoNamesLocations.LevelCountsQuery, cancellationToken);
         return GeoNamesLocations.Answer(await locations.ConfigureAwait(false), await levels.ConfigureAwait(false));
+    }
+
+    public async Task<JsonNode?> ListNamesAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        string userId = body[NameAskingUser.UserIdField] is JsonValue user && user.TryGetValue(out string? id) ? id ?? string.Empty : string.Empty;
+        if (userId.Length == 0)
+            return new JsonObject { ["names"] = new JsonArray(), ["message"] = "No person was named by the gateway, so there are no turns to read names from." };
+        return NameWords.Answer(await _query(NameWords.ListQuery(userId), cancellationToken).ConfigureAwait(false));
     }
 }

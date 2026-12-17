@@ -489,6 +489,18 @@ module toolListLocations 'azure-api-management-tool-list-locations.bicep' = {
   ]
 }
 
+module toolListNames 'azure-api-management-tool-list-names.bicep' = {
+  name: '${namePrefix}-mcp-tool-list-names'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaMetadata
+    toolListLocations
+  ]
+}
+
 module schemaConfigure 'azure-api-management-schema-configure.bicep' = {
   name: '${namePrefix}-mcp-schema-configure'
   params: {
@@ -496,7 +508,7 @@ module schemaConfigure 'azure-api-management-schema-configure.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolListLocations
+    toolListNames
   ]
 }
 
@@ -804,6 +816,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolSetExcludedWords
     toolGetWords
     toolListLocations
+    toolListNames
     toolGetInstructions
     toolSetInstruction
     toolGetEnrichSettings

@@ -565,7 +565,7 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-metadata" class="page" hidden>
-      <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="locations">Locations</button><button data-tab="exclusions">Exclusions</button></div>
+      <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="locations">Locations</button><button data-tab="names">Names</button><button data-tab="exclusions">Exclusions</button></div>
       <div class="page-part fill" id="metadataWords">
         <div class="toolbar"><label class="dropdown"><span>Lexicon</span><select id="lexiconChoice" class="filter"></select></label>
           <button class="quiet" data-lexicon-step="download_lexicon" title="Download the lexicon from its published source and convert it"><span class="mdl">&#xE896;</span> Download</button><button class="quiet" data-lexicon-step="stage_lexicon" title="Load the downloaded rows into Data Explorer beside its table"><span class="mdl">&#xE8F4;</span> Stage</button><button class="quiet" data-lexicon-step="import_lexicon" title="Replace the lexicon's words with the staged rows"><span class="mdl">&#xE8B5;</span> Import</button><span class="status" id="lexiconStatus"></span>
@@ -579,6 +579,11 @@ public static class WebInterface
       <div class="page-part fill scroll" id="metadataLocations" hidden>
         <div class="body-line quiet-line" id="locationsStatus"></div>
         <div id="locationsTree" class="location-lines"></div>
+      </div>
+      <div class="page-part fill" id="metadataNames" hidden>
+        <div class="lead">Names are a kind of noun: a capitalized word no lexicon knows, found in your own turns. Block one that is not a name; it joins the Exclusions and leaves the graph.</div>
+        <div class="body-line quiet-line" id="namesStatus"></div>
+        <div class="fill" id="namesTable"></div>
       </div>
       <div class="page-part fill scroll" id="metadataExclusions" hidden>
         <div class="lead">Words fnParse leaves untagged whatever the lexicons say, so they never become a node or an edge: a shout, a stray letter, anything ridiculous. Found as they come; each row says who excluded it and why, and Include brings it back.</div>
@@ -1304,12 +1309,14 @@ function openMetadataTab(tab) {
   $("metadataWords").hidden = tab !== "words";
   $("metadataExclusions").hidden = tab !== "exclusions";
   $("metadataLocations").hidden = tab !== "locations";
+  $("metadataNames").hidden = tab !== "names";
   loadMetadata();
 }
 
 function loadMetadata() {
   if (metadataTab === "words") return loadWords();
   if (metadataTab === "locations") return loadLocations();
+  if (metadataTab === "names") return loadNames();
   return loadExclusions();
 }
 
@@ -1365,6 +1372,40 @@ async function loadWords() {
     $("wordsPrevious").disabled = wordsPage === 0; $("wordsNext").disabled = wordsPage + 1 >= wordsPages;
     markUpdated($("wordsStatus"));
   } catch (error) { $("wordsStatus").textContent = "get_words failed: " + error.message; }
+}
+
+// Each name list_names finds in the person's turns, with Block, which excludes the word and purges what it made.
+async function loadNames() {
+  $("namesStatus").textContent = "Reading list_names";
+  try {
+    const answer = await callTool("list_names", {});
+    const names = answer.names || [];
+    $("namesStatus").textContent = names.length ? `${names.length.toLocaleString()} names` : (answer.message || "No names found yet");
+    dataTable($("namesTable"), [
+      { field: "name", headerName: "Name" },
+      { field: "turns", headerName: "Turns", maxWidth: 110 },
+      { field: "byPerson", headerName: "Yours", maxWidth: 110, headerTooltip: "Turns where you said it, not eve" },
+      { field: "last", headerName: "Last", valueFormatter: cell => cell.value ? new Date(cell.value).toLocaleString() : "" },
+      { headerName: "", field: "name", maxWidth: 110, sortable: false, filter: false, cellRenderer: cell => {
+          const button = document.createElement("button");
+          button.className = "std";
+          button.textContent = "Block";
+          button.onclick = async () => {
+            $("namesStatus").textContent = `Blocking ${cell.value}`;
+            try { await excludeAndPurge(cell.value, "Blocked as not a name on the web"); loadNames(); }
+            catch (error) { $("namesStatus").textContent = `Blocking ${cell.value} failed: ${error.message}`; }
+          };
+          return button;
+        } }
+    ], names);
+    markUpdated($("namesStatus"));
+  } catch (error) { $("namesStatus").textContent = "list_names failed: " + error.message; }
+}
+
+// A word put on the stop list and every node and edge it made purged, as the graph's Delete and the Names tab's Block both do.
+async function excludeAndPurge(word, because) {
+  await callTool("set_excluded_words", { words: [word], because });
+  await callTool("purge_data", { kind: "rejected" });
 }
 
 function countPlaces(locations) { return locations.reduce((sum, location) => sum + 1 + countPlaces(location.holds || []), 0); }
@@ -2128,8 +2169,7 @@ function openNodeMenu(message) {
     event.stopPropagation(); close();
     $("graphStatus").textContent = `Deleting ${message.id}`;
     try {
-      await callTool("set_excluded_words", { words: [message.id], because: "Deleted from the graph on the web" });
-      await callTool("purge_data", { kind: "rejected" });
+      await excludeAndPurge(message.id, "Deleted from the graph on the web");
       readGraphSelection({});
       loadGraph();
     } catch (error) { $("graphStatus").textContent = `Deleting ${message.id} failed: ${error.message}`; }

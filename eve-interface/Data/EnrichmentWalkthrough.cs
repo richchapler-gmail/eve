@@ -65,7 +65,7 @@ public sealed record VerbBadge(string Verb, string? Source, string? Target, stri
 // DataExplorerTables' NounQuery and EdgeQuery: a noun or name is a node, and a verb is an edge from the nearest noun before it to the nearest after it.
 public static class QuestionWords
 {
-    // Nouns alone, names left out: a place is found by its own rule, and a name is no thing a turn is about.
+    // The parts a lexicon must give a noun; a place is found by its own rule, and a name, which no lexicon knows, by IsNameKql.
     public static readonly IReadOnlyList<string> NounParts = ["NOUN"];
     public static readonly IReadOnlyList<string> VerbParts = ["VERB", "AUX"];
     public static readonly IReadOnlySet<string> NounTags = new HashSet<string>(NounParts, StringComparer.Ordinal);
@@ -95,6 +95,11 @@ public static class QuestionWords
     // A noun that no lexicon also calls a word of grammar (Wiktionary has a noun for and, in, is, a and we, each grammar to Treebank), that the
     // corpora do not mostly use as another part ("think", "going"), and long enough to name a thing. The rule Nodes, Edges, compounds and recall ask.
     public static string IsNounKql => $"{TagsInclude(NounParts)} and {NoGrammarKql} and Leans in (\"\", \"NOUN\") and strlen(Word) >= {ShortestWord}";
+
+    // A name is a kind of noun: a capitalized word no lexicon knows and the stop list does not hold, such as Blu or XOXO.
+    // eve-documentation/DECISIONS.md#decision-a-name-is-a-capitalized-word-no-lexicon-knows
+    public const int ShortestName = 2;
+    public static string IsNameKql => $"TaggedBy == \"none\" and Capitalized and strlen(Word) >= {ShortestName}";
 
     // A verb by the same tests, so an edge is labelled by what was done and never by "and", "to" or "is".
     public static string IsVerbKql => $"{TagsInclude(["VERB"])} and {NoGrammarKql} and Leans in (\"\", \"VERB\") and strlen(Word) >= {ShortestWord}";

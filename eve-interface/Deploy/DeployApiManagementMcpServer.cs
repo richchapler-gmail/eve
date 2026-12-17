@@ -51,7 +51,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public static IReadOnlyList<string> JournalToolNames { get; } = [maas.Data.JournalTable.ReadFunctionName, maas.Data.JournalTable.WriteFunctionName];
 
     // Metadata, read by an admin as the web interface's Metadata page does: the excluded words, read and changed, the lexicons' words and the locations.
-    public static IReadOnlyList<string> MetadataToolNames { get; } = [maas.Data.ExcludedWordsTable.GetFunctionName, maas.Data.ExcludedWordsTable.SetFunctionName, maas.Data.LexiconWords.GetFunctionName, maas.Data.GeoNamesLocations.ListLocationsFunctionName];
+    public static IReadOnlyList<string> MetadataToolNames { get; } = [maas.Data.ExcludedWordsTable.GetFunctionName, maas.Data.ExcludedWordsTable.SetFunctionName, maas.Data.LexiconWords.GetFunctionName, maas.Data.GeoNamesLocations.ListLocationsFunctionName, maas.Data.NameWords.ListFunctionName];
 
     // Configure, read and changed by an admin, as the web interface's Configure page does: the instructions and Enrich's packing settings.
     public static IReadOnlyList<string> ConfigureToolNames { get; } = [maas.Data.ConfigureAnswer.GetInstructionsFunctionName, maas.Data.ConfigureAnswer.SetInstructionFunctionName,
