@@ -62,4 +62,11 @@ public sealed class EvaluationFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + maas.Data.AnswerThumbs.SetFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, maas.Data.AnswerThumbs.SetFunctionName, _tools.SetThumbAsync, context.CancellationToken, adminOnly: true);
+
+    // MCP tool: every answer holding a thumb, down unless asked for up, read together; an admin's alone, as set_thumb is.
+    [Function(maas.Data.AnswerThumbs.ListFunctionName)]
+    public Task<IActionResult> ListThumbsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + maas.Data.AnswerThumbs.ListFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, maas.Data.AnswerThumbs.ListFunctionName, _tools.ListThumbsAsync, context.CancellationToken, adminOnly: true);
 }

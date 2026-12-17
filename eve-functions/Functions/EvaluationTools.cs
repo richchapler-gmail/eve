@@ -207,16 +207,51 @@ public sealed class EvaluationTools
         var trials = TrialTable.ReadTrials(await _query(RunsTable.RunTrialsQuery(runId), cancellationToken).ConfigureAwait(false));
         if (trials.Count == 0)
             return RunDetail.Build(runId, trials, []);
+        return RunDetail.Build(runId, trials, await QuestionsAsync(trials, cancellationToken).ConfigureAwait(false));
+    }
+
+    // A run's questions, each answer with the thumb in force on it.
+    private async Task<IReadOnlyList<RunQuestion>> QuestionsAsync(IReadOnlyList<TrialRow> trials, CancellationToken cancellationToken)
+    {
         var steps = TrialTable.ReadSteps(await _query(TrialTable.StepsForTrialsQuery(trials.Select(trial => trial.TrialId)), cancellationToken).ConfigureAwait(false));
         var run = RunTable.Group(trials, DateTimeOffset.UtcNow).FirstOrDefault();
         var thumbs = AnswerThumbs.Read(await _query(AnswerThumbs.LatestQuery(trials.Select(trial => trial.TrialId)), cancellationToken).ConfigureAwait(false));
-        var questions = (run is null ? Array.Empty<RunQuestion>() : RunTable.Questions(run, steps))
+        return (run is null ? Array.Empty<RunQuestion>() : RunTable.Questions(run, steps))
             .Select(question => question with
             {
                 Answers = question.Answers.Select(answer => answer with { Thumb = thumbs.TryGetValue((answer.TrialId, question.QuestionId), out string? thumb) ? thumb : string.Empty }).ToList()
             })
             .ToList();
-        return RunDetail.Build(runId, trials, questions);
+    }
+
+    // MCP tool: every answer whose thumb in force is down, or up when asked, across the newest runs that hold one, each with its question, what
+    // was expected, what was answered and the judges' line, so the bad answers are read together for what they share.
+    public async Task<JsonNode?> ListThumbsAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        string thumb = (Text(body, "thumb") ?? AnswerThumbs.Down).ToLowerInvariant();
+        if (thumb is not (AnswerThumbs.Up or AnswerThumbs.Down))
+            return "Name the thumb as up or down; list_thumbs reads the answers that hold it.";
+        var answers = new JsonArray();
+        foreach (var row in await _query(AnswerThumbs.RunsWithQuery(thumb), cancellationToken).ConfigureAwait(false))
+        {
+            if (row.Text("RunId") is not { Length: > 0 } runId)
+                continue;
+            var trials = TrialTable.ReadTrials(await _query(RunsTable.RunTrialsQuery(runId), cancellationToken).ConfigureAwait(false));
+            foreach (var question in await QuestionsAsync(trials, cancellationToken).ConfigureAwait(false))
+                foreach (var answer in question.Answers.Where(answer => answer.Thumb == thumb))
+                    answers.Add(new JsonObject
+                    {
+                        ["runId"] = runId,
+                        ["trialId"] = answer.TrialId,
+                        ["questionId"] = question.QuestionId,
+                        ["question"] = question.Prompt.Trim(),
+                        ["expected"] = question.ExpectedAnswer.Trim(),
+                        ["memory"] = answer.MemoryLabel,
+                        ["response"] = MarkdownPlainText.Strip(answer.Response).Trim(),
+                        ["judges"] = RunReview.Judges(answer)
+                    });
+        }
+        return new JsonObject { ["thumb"] = thumb, ["answers"] = answers };
     }
 
     // MCP tool: a thumb up or down on one answer, a trial's answer to one question, or none to clear it; nothing more is asked of the person.

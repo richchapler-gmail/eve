@@ -10,6 +10,10 @@ namespace maas.Data;
 public static class AnswerThumbs
 {
     public const string SetFunctionName = "set_thumb";
+    public const string ListFunctionName = "list_thumbs";
+
+    // Enough runs to read what the thumbed answers share; the newest thumbs' runs come first.
+    public const int MostRunsListed = 20;
 
     public const string Up = "up";
     public const string Down = "down";
@@ -34,6 +38,12 @@ public static class AnswerThumbs
         => $"{EveTables.Thumbs} | where TrialId in ({string.Join(", ", trialIds.Select(KustoText.Quote))})"
            + " | summarize arg_max(ThumbedAt, Thumb) by TrialId, QuestionId"
            + $" | where Thumb in ({KustoText.Quote(Up)}, {KustoText.Quote(Down)}) | project TrialId, QuestionId, Thumb";
+
+    // Each run holding an answer whose thumb in force is this one, newest thumb first, so list_thumbs reads only those runs.
+    public static string RunsWithQuery(string thumb)
+        => $"{EveTables.Thumbs} | summarize arg_max(ThumbedAt, Thumb) by TrialId, QuestionId | where Thumb == {KustoText.Quote(thumb)}"
+           + $" | join kind=inner ({EveTables.Trials} | extend RowRunId = tostring(Detail.runId) | where isnotempty(RowRunId) | summarize RunId = take_any(RowRunId) by TrialId) on TrialId"
+           + $" | summarize Latest = max(ThumbedAt) by RunId | top {MostRunsListed} by Latest desc | project RunId";
 
     public static IReadOnlyDictionary<(string TrialId, string QuestionId), string> Read(IReadOnlyList<KustoRow> rows)
         => rows
