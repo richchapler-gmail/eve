@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-17 · Build 1.2026.1217.1111 · A triggers page in the diagram
+
+The owner: "you're going to be diagramming all this... a whole section of triggers... conversation... schedule... events... a whole diagram page surfaced in the web interface". eveDiagram.drawio gains a page, triggers, which the web interface's Diagram page shows with the rest: Conversation (enrich_prompt and send_event on every message, transcribe_turn, then Data Explorer's update policies), Schedule (trigger_nightly running Capture costs and Summarize outdated turns side by side, then Validate eve once both complete; the wake every fifteen minutes; the fold hourly) and Events (a merge to main, and Play on the Evaluations page). Diagram check: every box on the new page names code that exists as drawn, pipeline_nightly's three activities by their names in DataFactoryPipelinePublication. BACKLOG: the triggers item leaves. Tests: 2,770 before and after.
+Substrate: unchanged; the diagram only.
+
 ### 2026-12-17 · Build 1.2026.1217.1100 · A bare okay is not summarized
 
 The owner: "things like okay are probably horseshit turns too... for the quickness, okay is a horseshit turn", and "in each case, thinking about frugality". TurnSummary.HoldsNothing reads a person's side as worth nothing when it is at most four words, all of them an acknowledgement or a go-ahead (okay, thanks, got it, go and the like); transcribe and redo skip summarizing that side, so no model is called and no chunk reaches recall. The answer's side is still summarized. New DECISIONS section decision-a-turn-worth-nothing-is-skipped-without-a-model-call; the BACKLOG item keeps its model-judged half, a turn Summarize marks as nothing and the nightly job may restore. Tests: 2,764 before, 2,770 after.
