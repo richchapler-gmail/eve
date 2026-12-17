@@ -572,7 +572,7 @@ public sealed class EnrichFunctionTests
             return kusto.QueryAsync(query, token);
         }, userId: User, embed: kusto.EmbedAsync);
 
-        Assert.Contains(maas.Data.InstructionTable.ActiveQuery, asked);
+        Assert.Contains(maas.Data.InstructionTable.ForQuery(User), asked);
         Assert.Contains(asked, query => query.StartsWith("check_cache("));
     }
 
