@@ -2984,7 +2984,7 @@ public class QuestionSetTests
         Assert.False(refused["saved"]!.GetValue<bool>());
         Assert.Empty(commands);
 
-        var saved = (await tools.SetThumbAsync(new System.Text.Json.Nodes.JsonObject { ["trialId"] = "tr-1", ["questionId"] = "q-1", ["thumb"] = "Down", [NameAskingUser.UserIdField] = "user-1" }, CancellationToken.None))!.AsObject();
+        var saved = (await tools.SetThumbAsync(new System.Text.Json.Nodes.JsonObject { ["trialId"] = "tr-1", ["questionId"] = "q-1", ["thumb"] = "Down", [maas.Functions.NameAskingUser.UserIdField] = "user-1" }, CancellationToken.None))!.AsObject();
         Assert.Equal("down", saved["thumb"]!.GetValue<string>());
         Assert.Contains("\"tr-1\", \"q-1\", \"down\", \"user-1\"", Assert.Single(commands), StringComparison.Ordinal);
     }

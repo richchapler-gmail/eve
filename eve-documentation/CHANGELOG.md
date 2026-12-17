@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-17 · Build 1.2026.1217.1253 · ⚠️ A thumb up or down on an answer
+### 2026-12-17 · Build 1.2026.1217.1305 · ⚠️ A thumb up or down on an answer
 
 The owner: "we should be grading shit... you look at something and say, this is a horseshit answer" and "A thumbs up, thumbs down. Nothing more complicated than that", then "Mbg". A new table, Thumbs (ThumbedAt, TrialId, QuestionId, Thumb, ThumbedBy), and a new MCP tool, set_thumb, an admin's alone, which writes up, down or none on one answer, named by the trialId and questionId get_run_detail now gives on every answer. get_run_detail reads the thumb in force on each answer, the latest row, and the Run tab shows 👍 and 👎 on every Response, pressed to set and pressed again to clear. Thumbs is kept by a purge and exported with the other authored tables. New DECISIONS section decision-an-answer-gets-a-thumb-and-nothing-more; the BACKLOG item keeps its second half, reading the thumbs-down together. Tests: 2,770 before, 2,773 after.
 Substrate: Azure +1 (set_thumb, a function and an API Management tool); Data Explorer +1 table, Thumbs; code up about 110 lines.
