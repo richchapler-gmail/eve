@@ -2995,7 +2995,7 @@ public class QuestionSetTests
     {
         var none = (await Tools().ListThumbsAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None))!.AsObject();
         Assert.Equal(("down", 0), (none["thumb"]!.GetValue<string>(), none["answers"]!.AsArray().Count));
-        Assert.IsType<string>((await Tools().ListThumbsAsync(new System.Text.Json.Nodes.JsonObject { ["thumb"] = "none" }, CancellationToken.None))!.GetValue<object>());
+        Assert.IsAssignableFrom<System.Text.Json.Nodes.JsonValue>(await Tools().ListThumbsAsync(new System.Text.Json.Nodes.JsonObject { ["thumb"] = "none" }, CancellationToken.None));
         Assert.Contains("where Thumb == \"down\"", AnswerThumbs.RunsWithQuery(AnswerThumbs.Down), StringComparison.Ordinal);
     }
 

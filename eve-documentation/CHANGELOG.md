@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-17 · Build 1.2026.1217.1412 · The thumbs-down read together
+### 2026-12-17 · Build 1.2026.1217.1413 · The thumbs-down read together
 
 Follows 1.2026.1217.1305, which put a thumb up or down on each evaluation answer, for the second half of the owner's ask: "here's the collection of things that are horseshit answers and what collectively are we doing wrong". A new MCP tool, list_thumbs, an admin's alone, finds the newest runs, at most 20, holding an answer whose thumb in force is down, or up when asked, and gives each such answer with its question, what was expected, what was answered and the judges' line. It reads each run as get_run_detail does, through one shared step. BACKLOG: the thumbs item leaves. Tests: 2,773 before, 2,774 after.
 Substrate: Azure +1 (list_thumbs, a function and an API Management tool); code up about 70 lines.
