@@ -123,7 +123,7 @@ public sealed class EvaluationTests
 
     // An evaluation that breaks a rule says which rule, so the editor can point at the field to fix.
     [Theory]
-    [InlineData("no benchmark", "The evaluation names no benchmark, so there is nothing to play.")]
+    [InlineData("no benchmark", "The evaluation names no benchmark and no personal questions, so there is nothing to play.")]
     [InlineData("a benchmark with no questions", "The evaluation names a benchmark but no questions from it.")]
     [InlineData("no name", "The evaluation needs a name.")]
     [InlineData("a model the catalog does not have", "\"Opus 9\" is not a model family in the catalog.")]
