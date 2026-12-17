@@ -257,7 +257,7 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 ]
 | where Id !in ((Instructions | distinct Id))
 
-// The name each person's assistant goes by, one row per save, never updated, the newest winning; no row is MaaS.
+// The name each person's assistant goes by, one row per save, never updated, the newest winning; no row is the default, eve.
 // eve-documentation/DECISIONS.md#decision-the-assistant-answers-to-the-name-its-person-chose
 .create-merge table AssistantNames (
 	UserId: string,

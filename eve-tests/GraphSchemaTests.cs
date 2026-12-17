@@ -1214,6 +1214,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Equal(one.Published(context, "host", "client", "group"), next.Published(context, "host", "client", "group"));
         Assert.NotEqual(one.Published(context, "host", "client", "group"), one.Published(context, "another-host", "client", "group"));
+        // The tools' template is never handed the page, so a page change publishes the page alone and leaves the tools standing.
+        Assert.DoesNotContain("webInterfacePagePolicy", DeployApiManagementMcpServer.TemplateParameters(context, "host", "client", "group").Keys);
     }
 
     // Claude's custom connector is pointed at the gateway, the server's path and the streamable HTTP endpoint.
