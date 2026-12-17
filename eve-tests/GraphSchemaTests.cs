@@ -1182,7 +1182,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string publishes = step.Publishes(context)!;
 
         Assert.Contains("webInterfacePagePolicy=" + WebInterface.PagePolicy(context), publishes, StringComparison.Ordinal);
-        Assert.Contains("Build: 1.2026.1211.800", WebInterface.Page("o", "m", "h", "1.2026.1211.800"), StringComparison.Ordinal);
+        Assert.Contains(">1.2026.1211.800<", WebInterface.Page("o", "m", "h", "1.2026.1211.800"), StringComparison.Ordinal);
         // The Diagram page reads main's eveDiagram.drawio from the repository the deploy names, and has no address when none is named.
         Assert.Contains("const DIAGRAM_URL = \"https://raw.githubusercontent.com/someone/eve/main/eve-documentation/eveDiagram.drawio\";",
             WebInterface.Page("o", "m", "h", "1", null, "someone/eve"), StringComparison.Ordinal);

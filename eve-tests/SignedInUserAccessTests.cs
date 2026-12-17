@@ -215,10 +215,10 @@ public sealed class SignedInUserAccessTests
     public async Task APhotoGraphRefusesIsAnErrorNotAMissingPhoto()
         => await Assert.ThrowsAsync<HttpRequestException>(() => ReadPerson(GraphMe(HttpStatusCode.OK, """{"displayName":"Alex"}""", HttpStatusCode.Unauthorized)));
 
-    // The build reads as Build: and its four parts, so a screenshot says which build it shows.
+    // The build reads as its four parts alone, so a screenshot says which build it shows.
     [Fact]
-    public void TheBuildIsLabelled()
-        => Assert.Equal("Build: 1.2026.1130.629", BuildNumber.Text(1, 2026, 1130, 629));
+    public void TheBuildIsItsNumberAlone()
+        => Assert.Equal("1.2026.1130.629", BuildNumber.Text(1, 2026, 1130, 629));
 
     // What's New reads git's two marked logs: each manifest change with its Version line, and every commit, newest first.
     private static string ReleaseLog(int builds, int commitsEach)

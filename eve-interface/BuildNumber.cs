@@ -10,7 +10,7 @@ public static class BuildNumber
 {
     // Labelled, at the header's upper right under who is signed in; the window title stays "eve".
     public static string Text(ushort major, ushort minor, ushort build, ushort revision)
-        => $"Build: {major}.{minor}.{build}.{revision}";
+        => $"{major}.{minor}.{build}.{revision}";
 
     public const string WhatsNewResource = "eve.WhatsNew.txt";
 

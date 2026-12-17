@@ -904,7 +904,7 @@ public sealed class TranscribeFunctionTests
 
         var payload = TranscribeTurn.BuildRow(TranscribeTurn.ReadTurn(System.Text.Json.Nodes.JsonValue.Create(record.ToJson())))["Payload"]!;
 
-        Assert.Equal(("tr-1a2b", "eve", "automated"), ((string)payload["UserId"]!, (string)payload["UserDisplayName"]!, (string)payload["Channel"]!));
+        Assert.Equal(("tr-1a2b", "Tester", "automated"), ((string)payload["UserId"]!, (string)payload["UserDisplayName"]!, (string)payload["Channel"]!));
         Assert.Equal(
             """{"TrialId":"tr-1a2b","EvaluationId":"tc-dog-name-session-break","EvaluationVersion":1,"StepNumber":1,"Attempt":2,"SessionId":"s1"}""",
             payload["Test"]!.ToJsonString());
