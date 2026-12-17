@@ -909,6 +909,8 @@ async function callTool(name, args) {
 // the next by a white gap, labelled with its value where it fits and the bar has more than one, the total above each bar, and a small quiet
 // legend below; every bar chart draws through it, so the look is set here once.
 const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6" };
+// One colour per job, in order of size, so the biggest job is always the same orange as the vendor that bills it.
+const JOB_COLORS = ["#EB6834", "#2A78D6", "#3FB68B", "#E8B93C", "#A66BD3", "#E0607E", "#5BC0DE", "#9AA5B1"];
 const CHART_FONT = { family: "Segoe UI, system-ui, sans-serif", size: 12 };
 // A day as Dec 9, read in UTC since the dates are UTC days.
 const shortDate = day => new Date(String(day).slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -1069,6 +1071,14 @@ const escapeText = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&l
 const dollars = value => "$" + value.toFixed(2);
 
 // The last five days of what was read, so each bar is wide enough to read; the range still sets the cards and the per-turn line.
+// The last five days' model spend by job, as the ledger prices each call, the biggest job at the bottom of each bar.
+function drawJobChart(element, answer) {
+  const days = (answer.days || []).slice(-5), jobs = answer.jobs || [];
+  if (!jobs.length) { element.innerHTML = `<div class="note">No priced calls in these days.</div>`; return; }
+  stackedBarChart(element, days.map(day => shortDate(day.date)),
+    jobs.map((job, index) => ({ name: job.job, color: JOB_COLORS[index % JOB_COLORS.length], values: job.amounts.slice(-5) })), dollars);
+}
+
 function drawChart(element, days) {
   const recent = days.slice(-5);
   stackedBarChart(element, recent.map(day => shortDate(day.date)), [
@@ -2493,6 +2503,8 @@ async function copyLogs(errorsOnly) {
 const DASHBOARD_WIDGETS = [
   { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by vendor, as billed, from Cost", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawChart($("dashboardCost"), (await callTool("get_cost", { days: 5 })).days) },
+  { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },
+    draw: async () => drawJobChart($("dashboardJobs"), await callTool("get_cost", { days: 5 })) },
   { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawWhatsNew() },
   { id: "dashboardQueue", title: "Queue", about: "The open items of whom you are acting as, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
@@ -2539,7 +2551,7 @@ const DASHBOARD_WIDGETS = [
       $("dashboardBenchmarks").innerHTML = sets.map(set => `<div class="widget-line">${setBadge(set)} ${escapeText(set.title)} <span class="dim">${Number(set.loaded || 0).toLocaleString()} of ${Number(set.published || 0).toLocaleString()} loaded</span></div>`).join("");
     } }
 ];
-const DASHBOARD_DEFAULT = ["dashboardNext", "dashboardCost", "whatsNew"];
+const DASHBOARD_DEFAULT = ["dashboardNext", "dashboardCost", "dashboardJobs", "whatsNew"];
 
 function dashboardChosen() {
   try { const chosen = JSON.parse(localStorage.getItem("maas.dashboard.widgets") || "null"); if (Array.isArray(chosen)) return chosen.filter(id => DASHBOARD_WIDGETS.some(widget => widget.id === id)); }
