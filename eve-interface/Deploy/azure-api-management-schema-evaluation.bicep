@@ -93,6 +93,19 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               'thumb'
             ]
           }
+          ListThumbsRequest: {
+            type: 'object'
+            properties: {
+              thumb: {
+                type: 'string'
+                enum: [
+                  'down'
+                  'up'
+                ]
+                description: 'down for the answers judged bad, up for the good; down when left out.'
+              }
+            }
+          }
           GetRunDetailRequest: {
             type: 'object'
             properties: {

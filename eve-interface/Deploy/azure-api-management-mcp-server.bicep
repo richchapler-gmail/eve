@@ -267,6 +267,18 @@ module toolSetThumb 'azure-api-management-tool-set-thumb.bicep' = {
   ]
 }
 
+module toolListThumbs 'azure-api-management-tool-list-thumbs.bicep' = {
+  name: '${namePrefix}-mcp-tool-list-thumbs'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaEvaluation
+    toolSetThumb
+  ]
+}
+
 module schemaBenchmark 'azure-api-management-schema-benchmark.bicep' = {
   name: '${namePrefix}-mcp-schema-benchmark'
   params: {
@@ -274,7 +286,7 @@ module schemaBenchmark 'azure-api-management-schema-benchmark.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolSetThumb
+    toolListThumbs
   ]
 }
 
@@ -815,6 +827,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolReadRun
     toolGetRunDetail
     toolSetThumb
+    toolListThumbs
     toolDownloadBenchmark
     toolImportBenchmark
     toolStageBenchmark

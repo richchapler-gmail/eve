@@ -2989,6 +2989,16 @@ public class QuestionSetTests
         Assert.Contains("\"tr-1\", \"q-1\", \"down\", \"user-1\"", Assert.Single(commands), StringComparison.Ordinal);
     }
 
+    // list_thumbs reads the thumbs-down unless asked for up, refuses any other word, and lists nothing when no run holds one.
+    [Fact]
+    public async Task ListThumbsReadsTheDownsUnlessAskedAndRefusesOtherWords()
+    {
+        var none = (await Tools().ListThumbsAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None))!.AsObject();
+        Assert.Equal(("down", 0), (none["thumb"]!.GetValue<string>(), none["answers"]!.AsArray().Count));
+        Assert.IsType<string>((await Tools().ListThumbsAsync(new System.Text.Json.Nodes.JsonObject { ["thumb"] = "none" }, CancellationToken.None))!.GetValue<object>());
+        Assert.Contains("where Thumb == \"down\"", AnswerThumbs.RunsWithQuery(AnswerThumbs.Down), StringComparison.Ordinal);
+    }
+
     // The thumb in force on an answer is the latest row's, and a cleared one reads as none, so the Run tab shows what was last pressed.
     [Fact]
     public void TheLatestThumbOnAnAnswerIsTheOneInForce()
