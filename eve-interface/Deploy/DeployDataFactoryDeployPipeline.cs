@@ -10,22 +10,18 @@ using maas.Data;
 
 namespace maas.Deploy;
 
-// The nightly deploy in Data Factory: GitHub's deploy eve workflow started on main with the token the vault holds, so every scheduled job is the
-// factory's. eve-documentation/DECISIONS.md#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
+// Validate eve in Data Factory: GitHub's deploy eve workflow started on main with the token the vault holds, run by the nightly pipeline so a
+// drift from main is put back. eve-documentation/DECISIONS.md#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
 public sealed class DeployDataFactoryDeployPipeline : IDeployStep
 {
     public const string StepId = "data-factory-deploy-pipeline";
 
     public const string PipelineDescription =
-        "The nightly deploy: reads the GitHub token from the vault as the factory's identity, then starts GitHub's deploy eve workflow on main with it, which deploys everything and writes what it did to Logs.";
+        "Validate eve, run by the nightly pipeline: reads the GitHub token from the vault as the factory's identity, then starts GitHub's deploy eve workflow on main with it, which puts back anything that drifted from main and writes what it did to Logs.";
 
-    public const string TriggerDescription = "Daily at 09:17 UTC, the hour GitHub's own schedule ran it before the factory took it. Created started; a person may stop it and a deploy starts it again.";
-
-    // The workflow and branch the nightly deploy starts, and the hour it ran on GitHub's own schedule before it moved here.
+    // The workflow and branch the nightly validation starts.
     public const string WorkflowFile = "deploy-eve.yml";
     public const string Branch = "main";
-    public const int DeployHourUtc = 9;
-    public const int DeployMinute = 17;
 
     // The secret's name, the instance's prefix and its part, as the Anthropic keys are named.
     public static string TokenSecretNameFor(string prefix) => $"{prefix}-github-actions-token";
@@ -47,7 +43,7 @@ public sealed class DeployDataFactoryDeployPipeline : IDeployStep
 
     public DeployTarget Target => DeployTarget.Permanent;
 
-    public string? PriorStateRead => "the deploy trigger's state and start time and the pipeline as the factory holds it";
+    public string? PriorStateRead => "the pipeline as the factory holds it and whether its retired trigger is still there";
 
     public string? DeployResultKey => "dataFactoryDeployPipelineName";
 
@@ -55,6 +51,7 @@ public sealed class DeployDataFactoryDeployPipeline : IDeployStep
 
     public static string PipelineName(DeployContext context) => $"{context.PermanentPrefix}pipeline_deploy";
 
+    // Its own schedule before the nightly pipeline took it, deleted by the deploy where it is still found.
     public static string TriggerName(DeployContext context) => $"{context.PermanentPrefix}trigger_deploy";
 
     public string? ExpectedName(DeployContext context) => PipelineName(context);
@@ -75,16 +72,6 @@ public sealed class DeployDataFactoryDeployPipeline : IDeployStep
             Branch,
             DeployDataFactoryPipelines.HttpRequestTimeout);
 
-    // The recurrence the manifest declares, at the deploy hour; an existing trigger keeps its start so a redeploy does not move it.
-    public static Dictionary<string, JsonNode?> TriggerParameters(DataFactoryTrigger? existing, DateTimeOffset now) => new()
-    {
-        ["frequency"] = DeployManifest.DeclaredValue(StepId, "trigger.frequency"),
-        ["interval"] = int.Parse(DeployManifest.DeclaredValue(StepId, "trigger.interval"), System.Globalization.CultureInfo.InvariantCulture),
-        ["timeZone"] = DeployManifest.DeclaredValue(StepId, "trigger.timeZone"),
-        ["startTime"] = DataFactoryTriggerRules.DailyStartTime(existing, now, DeployHourUtc, DeployMinute),
-        ["endTime"] = DataFactoryTriggerRules.EndTime(now)
-    };
-
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
         => DeployProbe.GuardAsync(async () =>
         {
@@ -101,8 +88,8 @@ public sealed class DeployDataFactoryDeployPipeline : IDeployStep
                     .Showing($"GET {context.DataFactoryName}/pipelines/{PipelineName(context)} -> 404");
 
             var trigger = await DeployDataFactoryPipelines.ReadTriggerAsync(http, factoryId, TriggerName(context), cancellationToken);
-            return DataFactoryTriggerRules.WithTriggerState(
-                DeployDataFactoryPipelines.Compare(StepId, PipelineName(context), published, trigger, context), TriggerName(context), trigger);
+            return DeployDataFactoryPipelines.WithoutRetiredTrigger(
+                DeployDataFactoryPipelines.Compare(StepId, PipelineName(context), published, null, context), TriggerName(context), trigger);
         });
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
@@ -124,13 +111,12 @@ public sealed class DeployDataFactoryDeployPipeline : IDeployStep
             string content = DataFactoryPipelinePublication.BuildDeployContent(settings);
             log.Detail($"deploy pipeline built: {LogDetail.Plural(content.Length, "char")}, starting {WorkflowFile} on {Branch} with the token in {TokenSecretNameFor(context.PermanentPrefix)}");
 
-            var trigger = await DeployDataFactoryPipelines.WriteWithTriggerAsync(
-                http, factoryId, pipelineName, triggerName, TriggerDescription, content, before => TriggerParameters(before, DateTimeOffset.UtcNow),
-                $"{context.DataFactoryName}-pipeline-deploy", "deploying eve nightly", context, log, cancellationToken);
+            await DeployDataFactoryPipelines.WriteNightlyJobAsync(
+                http, factoryId, pipelineName, triggerName, content, $"{context.DataFactoryName}-pipeline-deploy", context, log, cancellationToken);
 
             // Not proved by a run: a run starts a deploy, which would run this row again.
 
-            var verified = await DeployDataFactoryPipelines.VerifyAsync(http, StepId, factoryId, pipelineName, triggerName, content, context, log, cancellationToken);
+            var verified = await DeployDataFactoryPipelines.VerifyAsync(http, StepId, factoryId, pipelineName, null, content, context, log, cancellationToken);
 
             log.Success($"Deploy pipeline ready: {pipelineName}");
 
@@ -142,7 +128,7 @@ public sealed class DeployDataFactoryDeployPipeline : IDeployStep
                     ["Factory"] = context.DataFactoryName,
                     ["Activities"] = string.Join(", ", DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name)),
                     ["Starts"] = $"{WorkflowFile} on {Branch}",
-                    ["Trigger"] = $"{triggerName}: {trigger?.Describe() ?? "unread"}",
+                    ["Trigger"] = "none of its own: the nightly pipeline runs it",
                     ["Verified"] = string.Join("; ", verified)
                 });
         }

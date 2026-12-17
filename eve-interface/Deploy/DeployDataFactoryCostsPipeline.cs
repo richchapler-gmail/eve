@@ -11,7 +11,7 @@ using maas.Data;
 
 namespace maas.Deploy;
 
-// The costs pipeline in Data Factory and its daily trigger: Azure's cost from Cost Management and Anthropic's from its cost report, each appended to its own table.
+// The costs pipeline in Data Factory, run by the nightly pipeline: Azure's cost from Cost Management and Anthropic's from its cost report, each appended to its own table.
 // The desktop only reads what this writes: eve-documentation/DECISIONS.md#decision-costs-are-captured-by-the-factory-and-only-read-by-the-desktop.
 public sealed class DeployDataFactoryCostsPipeline : IDeployStep
 {
@@ -45,7 +45,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
 
     public DeployTarget Target => DeployTarget.Permanent;
 
-    public string? PriorStateRead => "the costs trigger's state and start time, the pipeline as the factory holds it, whether a past run of it succeeded, and whether the Anthropic admin key is in the vault";
+    public string? PriorStateRead => "the pipeline as the factory holds it, whether its retired trigger is still there, whether a past run of it succeeded, and whether the Anthropic admin key is in the vault";
 
     public string? DeployResultKey => "dataFactoryCostsPipelineName";
 
@@ -53,6 +53,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
 
     public static string PipelineName(DeployContext context) => $"{context.PermanentPrefix}pipeline_costs";
 
+    // The capture's own schedule before the nightly pipeline took it, deleted by the deploy where it is still found.
     public static string TriggerName(DeployContext context) => $"{context.PermanentPrefix}trigger_costs";
 
     public string? ExpectedName(DeployContext context) => PipelineName(context);
@@ -87,18 +88,6 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
             CostCaptureCommands.AppendAnthropicCosts(EveTables.AnthropicCosts, DataFactoryPipelinePublication.QueryAnthropicCostsActivity),
             CostCaptureCommands.DefaultWindowDays);
 
-    public const string TriggerDescription = "The daily cost capture. Created started, because capturing cost daily is a standing decision; a person may stop it and a deploy leaves it stopped.";
-
-    // The recurrence the manifest declares, at the capture hour; an existing trigger keeps its start so a redeploy does not move it.
-    public static Dictionary<string, JsonNode?> TriggerParameters(DataFactoryTrigger? existing, DateTimeOffset now) => new()
-    {
-        ["frequency"] = DeployManifest.DeclaredValue(StepId, "trigger.frequency"),
-        ["interval"] = int.Parse(DeployManifest.DeclaredValue(StepId, "trigger.interval"), System.Globalization.CultureInfo.InvariantCulture),
-        ["timeZone"] = DeployManifest.DeclaredValue(StepId, "trigger.timeZone"),
-        ["startTime"] = DataFactoryTriggerRules.DailyStartTime(existing, now),
-        ["endTime"] = DataFactoryTriggerRules.EndTime(now)
-    };
-
     // ---- what the destination holds -----------------------------------------------------------------
 
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
@@ -118,8 +107,8 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
 
             var trigger = await DeployDataFactoryPipelines.ReadTriggerAsync(http, factoryId, TriggerName(context), cancellationToken);
 
-            return DataFactoryTriggerRules.WithTriggerState(
-                DeployDataFactoryPipelines.Compare(StepId, PipelineName(context), published, trigger, context),
+            return DeployDataFactoryPipelines.WithoutRetiredTrigger(
+                DeployDataFactoryPipelines.Compare(StepId, PipelineName(context), published, null, context),
                 TriggerName(context),
                 trigger);
         });
@@ -147,14 +136,13 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
             string? existing = await DeployDataFactoryPipelines.ReadAsync(http, DeployDataFactoryPipelines.PipelineUri(factoryId, pipelineName), cancellationToken);
             bool definitionChanged = !DataFactoryPipelinePublication.Covers(existing, content);
 
-            var trigger = await DeployDataFactoryPipelines.WriteWithTriggerAsync(
-                http, factoryId, pipelineName, triggerName, TriggerDescription, content, before => TriggerParameters(before, DateTimeOffset.UtcNow),
-                $"{context.DataFactoryName}-pipeline-costs", "capturing cost daily", context, log, cancellationToken);
+            await DeployDataFactoryPipelines.WriteNightlyJobAsync(
+                http, factoryId, pipelineName, triggerName, content, $"{context.DataFactoryName}-pipeline-costs", context, log, cancellationToken);
 
             bool? adminKeySet = await DeployAnthropicAdminKey.IsSetAsync(http, context, cancellationToken);
             await ProveAsync(http, factoryId, pipelineName, definitionChanged, adminKeySet == false, log, cancellationToken);
 
-            var verified = await DeployDataFactoryPipelines.VerifyAsync(http, StepId, factoryId, pipelineName, triggerName, content, context, log, cancellationToken);
+            var verified = await DeployDataFactoryPipelines.VerifyAsync(http, StepId, factoryId, pipelineName, null, content, context, log, cancellationToken);
 
             log.Success($"Costs pipeline ready: {pipelineName}");
 
@@ -165,7 +153,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
                     ["Name"] = pipelineName,
                     ["Factory"] = context.DataFactoryName,
                     ["Activities"] = string.Join(", ", DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name)),
-                    ["Trigger"] = $"{triggerName}: {trigger?.Describe() ?? "unread"}",
+                    ["Trigger"] = "none of its own: the nightly pipeline runs it",
                     ["Anthropic branch"] = adminKeySet switch
                     {
                         true => "the admin key is in the vault",

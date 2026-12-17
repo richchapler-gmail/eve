@@ -627,6 +627,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryFunctionCallPipeline.cs" Link="Deploy\DeployDataFactoryFunctionCallPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryRedoPipeline.cs" Link="Deploy\DeployDataFactoryRedoPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryDeployPipeline.cs" Link="Deploy\DeployDataFactoryDeployPipeline.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryNightlyPipeline.cs" Link="Deploy\DeployDataFactoryNightlyPipeline.cs" />
 
     <!--
       run_turn's stages, linked so a whole turn runs here through InvokeInProcess against fake entry points.

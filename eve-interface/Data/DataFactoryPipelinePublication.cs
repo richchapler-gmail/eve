@@ -19,6 +19,12 @@ public static class DataFactoryPipelinePublication
     public const string UntilActivityType = "Until";
     public const string WaitActivityType = "Wait";
     public const string CommandActivityType = "AzureDataExplorerCommand";
+    public const string ExecutePipelineActivityType = "ExecutePipeline";
+
+    // The nightly pipeline's activities, each running one job's own pipeline: the capture and the redo side by side, then the validation after both.
+    public const string CaptureCostsActivity = "Capture costs";
+    public const string SummarizeOutdatedTurnsActivity = "Summarize outdated turns";
+    public const string ValidateEveActivity = "Validate eve";
 
     public const string LinkedServiceReferenceType = "LinkedServiceReference";
 
@@ -255,6 +261,56 @@ public static class DataFactoryPipelinePublication
             writer.WriteNumber("concurrency", 1);
             writer.WriteEndObject();
         });
+    }
+
+    // The one nightly schedule's pipeline: each job's own pipeline run to completion, the costs and the redo side by side since neither reads
+    // what the other writes, then the validation once both have finished, whatever they did, so a deploy never lands mid-batch.
+    // eve-documentation/DECISIONS.md#decision-one-nightly-trigger-runs-every-nightly-job
+    public static string BuildNightlyContent(DataFactoryNightlySettings nightly)
+    {
+        ArgumentNullException.ThrowIfNull(nightly);
+        return Write(writer =>
+        {
+            writer.WriteStartObject("properties");
+            writer.WriteString("description", nightly.Description);
+            writer.WriteStartArray("activities");
+            WriteExecutePipeline(writer, CaptureCostsActivity, nightly.CostsPipeline, []);
+            WriteExecutePipeline(writer, SummarizeOutdatedTurnsActivity, nightly.RedoPipeline, []);
+            WriteExecutePipeline(writer, ValidateEveActivity, nightly.DeployPipeline, [CaptureCostsActivity, SummarizeOutdatedTurnsActivity]);
+            writer.WriteEndArray();
+            writer.WriteNumber("concurrency", 1);
+            writer.WriteEndObject();
+        });
+    }
+
+    // The factory takes no timeout or retry on an ExecutePipeline activity; each job's own pipeline holds its own.
+    private static void WriteExecutePipeline(Utf8JsonWriter writer, string name, string pipeline, string[] after)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("name", name);
+        writer.WriteString("type", ExecutePipelineActivityType);
+        writer.WriteStartArray("dependsOn");
+        foreach (string activity in after)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("activity", activity);
+            writer.WriteStartArray("dependencyConditions");
+            writer.WriteStringValue(CompletedCondition);
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
+        writer.WriteStartObject("policy");
+        writer.WriteBoolean("secureInput", false);
+        writer.WriteEndObject();
+        writer.WriteStartObject("typeProperties");
+        writer.WriteStartObject("pipeline");
+        writer.WriteString("referenceName", pipeline);
+        writer.WriteString("type", "PipelineReference");
+        writer.WriteEndObject();
+        writer.WriteBoolean("waitOnCompletion", true);
+        writer.WriteEndObject();
+        writer.WriteEndObject();
     }
 
     // One call to prepare_conversation as the factory's identity, which starts the cluster when it is stopped and answers at once when it runs;
@@ -908,6 +964,7 @@ public static class DataFactoryPipelinePublication
         {
             CommandActivityType => Nested(activity, "linkedServiceName", "referenceName"),
             LookupActivityType => Nested(typeProperties, "dataset", "referenceName"),
+            ExecutePipelineActivityType => Nested(typeProperties, "pipeline", "referenceName"),
             _ => null
         };
 
@@ -981,6 +1038,13 @@ public sealed record DataFactoryRedoSettings(
     string AuthenticationResource,
     string HttpRequestTimeout,
     int Most);
+
+// The one nightly schedule's pipeline: the names of the job pipelines it runs.
+public sealed record DataFactoryNightlySettings(
+    string Description,
+    string CostsPipeline,
+    string RedoPipeline,
+    string DeployPipeline);
 
 // The nightly deploy job: the GitHub token read from the vault as the factory, then deploy eve's workflow started on main with it.
 public sealed record DataFactoryDeploySettings(

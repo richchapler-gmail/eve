@@ -220,6 +220,52 @@ internal static class DeployDataFactoryPipelines
     public static async Task<DataFactoryTrigger?> ReadTriggerAsync(HttpClient http, string factoryId, string triggerName, CancellationToken cancellationToken)
         => DataFactoryTrigger.Parse(await ReadAsync(http, TriggerUri(factoryId, triggerName), cancellationToken));
 
+    // A job the nightly pipeline runs: its pipeline written alone, and the schedule it once had of its own stopped and deleted, so the job runs
+    // once a night from one trigger and never twice. eve-documentation/DECISIONS.md#decision-one-nightly-trigger-runs-every-nightly-job
+    public static async Task WriteNightlyJobAsync(
+        HttpClient http,
+        string factoryId,
+        string pipelineName,
+        string retiredTriggerName,
+        string content,
+        string deploymentName,
+        DeployContext context,
+        IDeployStepLog log,
+        CancellationToken cancellationToken)
+    {
+        var pipeline = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.PipelineTemplate),
+            DeployAzureDataFactory.PipelineParameters(context, pipelineName, JsonNode.Parse(content)!["properties"]!.DeepClone()));
+        await ArmTemplateDeployment.DeployAsync(http, context, deploymentName, pipeline, TimeSpan.FromMinutes(15), log, cancellationToken);
+        await RetireTriggerAsync(http, factoryId, retiredTriggerName, log, cancellationToken);
+    }
+
+    // A trigger the nightly pipeline replaced: stopped if it runs, since the factory deletes only a stopped trigger, then deleted; none is nothing to do.
+    public static async Task RetireTriggerAsync(HttpClient http, string factoryId, string triggerName, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        var trigger = await ReadTriggerAsync(http, factoryId, triggerName, cancellationToken);
+        if (trigger is null)
+        {
+            log.Detail($"{triggerName} is gone, so the nightly pipeline is this job's only schedule");
+            return;
+        }
+
+        if (trigger.IsStarted)
+            await SetTriggerAsync(http, factoryId, triggerName, start: false, log, cancellationToken);
+
+        using var response = await http.DeleteAsync(TriggerUri(factoryId, triggerName), cancellationToken);
+        if (!response.IsSuccessStatusCode && (int)response.StatusCode != 404)
+            throw new InvalidOperationException(
+                $"The trigger {triggerName} could not be deleted: {(int)response.StatusCode} {response.ReasonPhrase}: "
+                + DeployArm.Trim(await response.Content.ReadAsStringAsync(cancellationToken)));
+        log.Detail($"{triggerName} deleted: the nightly pipeline runs this job now");
+    }
+
+    // A job's probe: its old trigger still there is a difference Deploy removes, since it would run the job a second time each night.
+    public static DeployStepPresence WithoutRetiredTrigger(DeployStepPresence comparison, string triggerName, DataFactoryTrigger? trigger)
+        => trigger is null || comparison.State != DeployStepPresenceState.Exists
+            ? comparison
+            : DeployStepPresence.Differs($"{comparison.Detail} - {triggerName} is still there, and Deploy retires it to the nightly pipeline") with { Evidence = comparison.Evidence };
+
     // Start and stop are actions, not properties: runtimeState is read-only on the trigger, so the state is asked for and then read back until it holds.
     public static async Task<DataFactoryTrigger?> SetTriggerAsync(
         HttpClient http,
