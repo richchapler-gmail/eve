@@ -135,7 +135,7 @@ public static class TurnSummary
     // no fact. eve-documentation/DECISIONS.md#decision-a-turn-worth-nothing-is-skipped-without-a-model-call
     private static readonly HashSet<string> WorthNothing = new(StringComparer.OrdinalIgnoreCase)
     {
-        "ok", "okay", "k", "kk", "thanks", "thank", "you", "thx", "ty", "yes", "yeah", "yep", "yup", "sure", "cool", "great", "nice",
+        "ok", "okay", "k", "kk", "thanks", "thank", "you", "thx", "ty", "yes", "yeah", "yep", "yup", "no", "nope", "sure", "cool", "great", "nice",
         "good", "fine", "got", "it", "gotcha", "alright", "right", "go", "mbg", "hmm", "mhm", "lol", "agreed", "perfect", "awesome"
     };
 

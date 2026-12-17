@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-17 · Build 1.2026.1217.1048 · A bare okay is not summarized
+### 2026-12-17 · Build 1.2026.1217.1100 · A bare okay is not summarized
 
 The owner: "things like okay are probably horseshit turns too... for the quickness, okay is a horseshit turn", and "in each case, thinking about frugality". TurnSummary.HoldsNothing reads a person's side as worth nothing when it is at most four words, all of them an acknowledgement or a go-ahead (okay, thanks, got it, go and the like); transcribe and redo skip summarizing that side, so no model is called and no chunk reaches recall. The answer's side is still summarized. New DECISIONS section decision-a-turn-worth-nothing-is-skipped-without-a-model-call; the BACKLOG item keeps its model-judged half, a turn Summarize marks as nothing and the nightly job may restore. Tests: 2,764 before, 2,770 after.
 Substrate: unchanged; code up about 15 lines.
