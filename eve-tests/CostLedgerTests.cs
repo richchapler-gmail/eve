@@ -1106,6 +1106,28 @@ public sealed class CostMoneyTests
         Assert.Equal("a note", answer["notes"]![0]!.GetValue<string>());
     }
 
+    // get_cost's jobs are each day's spend by the job that paid, named verb then noun, the biggest first, zero on a day it spent nothing,
+    // an unknown caller shown as stored so a new job is never hidden, and a call no rate prices left out rather than counted as free.
+    [Fact]
+    public void GetCostSplitsEachDaysSpendByJob()
+    {
+        var march = new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.Zero);
+        var today = new DateOnly(2026, 3, 11);
+        var rates = new CostRateTable([new CostRate("claude-sonnet-5", march.AddYears(-1), 1m, 0m, 0m, 0m)]);
+        CostEntry Call(DateTimeOffset when, string caller, string model = "claude-sonnet-5")
+            => new(when, caller, CostChannels.Automated, model, 1_000_000, 0, 0, 0);
+        var analysis = new CostAnalysis(new CostAnalysisInputs(
+            [Call(march, TurnSummary.Caller), Call(march.AddDays(1), TurnSummary.Caller), Call(march.AddDays(1), TurnSummary.Caller),
+             Call(march.AddDays(1), CostCallers.Enrich), Call(march.AddDays(1), "enrich_node"), Call(march.AddDays(1), ResponseJudge.Caller, "unpriced")],
+            rates, [], [], [], []));
+
+        var jobs = CostAnswer.Answer(analysis, today, 2, [])["jobs"]!.AsArray();
+
+        Assert.Equal(["Summarize Transcript", "Enrich Prompt", "enrich_node"], jobs.Select(job => job!["job"]!.GetValue<string>()));
+        Assert.Equal([1m, 2m], jobs[0]!["amounts"]!.AsArray().Select(amount => amount!.GetValue<decimal>()));
+        Assert.Equal([0m, 1m], jobs[1]!["amounts"]!.AsArray().Select(amount => amount!.GetValue<decimal>()));
+    }
+
     // get_cost's range names the span the vendor totals and the per-turn figure cover, and anything it does not name is the month so far.
     [Theory]
     [InlineData("""{"range":"Last7Days"}""", CostRange.Last7Days, "a range named as CostRange names it")]

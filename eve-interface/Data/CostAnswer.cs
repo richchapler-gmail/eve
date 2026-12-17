@@ -38,7 +38,8 @@ public static class CostAnswer
     {
         ArgumentNullException.ThrowIfNull(analysis);
         var rows = new JsonArray();
-        foreach (var date in Enumerable.Range(0, days).Select(back => today.AddDays(back - days + 1)))
+        var dates = Enumerable.Range(0, days).Select(back => today.AddDays(back - days + 1)).ToList();
+        foreach (var date in dates)
         {
             var day = analysis.DayOrEmpty(date);
             decimal? claude = day.Claude.Amount;
@@ -81,6 +82,10 @@ public static class CostAnswer
         {
             ["currency"] = "USD",
             ["days"] = rows,
+            // The ledger's own price of each job's calls, by the same days, so a job's size is read beside the bill.
+            ["jobs"] = new JsonArray(CostJobs.ByDay(analysis.Priced, dates)
+                .Select(job => (JsonNode?)new JsonObject { ["job"] = job.Job, ["amounts"] = new JsonArray(job.Amounts.Select(amount => (JsonNode?)amount).ToArray()) })
+                .ToArray()),
             ["monthToDate"] = Figures(spend.ClaudeMonthToDate, spend.AzureMonthToDate, spend.TotalMonthToDate),
             ["projectedMonth"] = Figures(spend.ClaudeProjected, spend.AzureProjected, spend.TotalProjected),
             ["month"] = new JsonObject { ["daysInMonth"] = spend.DaysInMonth, ["remainingDays"] = spend.RemainingDays },
