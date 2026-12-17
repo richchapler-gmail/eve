@@ -211,6 +211,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-packing-is-proved-by-the-marked-turn](#decision-packing-is-proved-by-the-marked-turn)
 - [decision-eve-mcp-names-the-person-the-gateway-signed-in](#decision-eve-mcp-names-the-person-the-gateway-signed-in)
 - [decision-one-nightly-trigger-runs-every-nightly-job](#decision-one-nightly-trigger-runs-every-nightly-job)
+- [decision-a-turn-worth-nothing-is-skipped-without-a-model-call](#decision-a-turn-worth-nothing-is-skipped-without-a-model-call)
 
 ## decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
 
@@ -233,6 +234,10 @@ When the summary rule improves, memories made under the old rule are neither pur
 ## decision-one-nightly-trigger-runs-every-nightly-job
 
 Every job that runs once a night runs from one schedule: trigger_nightly at 07:47 UTC starts pipeline_nightly, which runs each job's own pipeline by ExecutePipeline, the costs capture and the redo side by side, then Validate eve, the deploy pipeline, once both have completed, whatever they did. A job keeps its own pipeline, proved by its own deploy row, and has no trigger of its own; the deploy deletes the one it had, and the job's row reads DIFFERS while it is still there. A dependency is drawn only where one job reads what another writes or must not overlap it; everything else runs side by side. A schedule that is not nightly keeps its own trigger: the wake every fifteen minutes and the fold every hour. A new nightly job is a new activity in pipeline_nightly, never a new trigger. Undone, each job picks its own hour, a deploy can land mid-batch, and two triggers can run one job twice a night.
+
+## decision-a-turn-worth-nothing-is-skipped-without-a-model-call
+
+A person's side made only of an acknowledgement or a go-ahead, at most four words such as okay, thanks, got it or go (TurnSummary.HoldsNothing), is not summarized: no model is called and no chunk is made, so it never reaches recall. The answer's side is still summarized, since an answer to "okay" can hold what was agreed. Summarizing reads one side alone, so a bare "okay" could only ever come back as no fact or as a line that says nothing; one word more, "okay, the dog is Biscuit", is summarized as any other. Undone, every acknowledgement pays for a model call that finds nothing, or fills recall with lines like "the person said okay".
 
 ## decision-every-answer-carries-its-confidence
 
