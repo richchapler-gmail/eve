@@ -55,4 +55,11 @@ public sealed class EvaluationFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + maas.Data.RunDetail.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, maas.Data.RunDetail.FunctionName, _tools.DetailAsync, context.CancellationToken);
+
+    // MCP tool: a thumb up or down on one answer; an admin's alone, as judging eve's answers is the owner's and eve's.
+    [Function(maas.Data.AnswerThumbs.SetFunctionName)]
+    public Task<IActionResult> SetThumbAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + maas.Data.AnswerThumbs.SetFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, maas.Data.AnswerThumbs.SetFunctionName, _tools.SetThumbAsync, context.CancellationToken, adminOnly: true);
 }

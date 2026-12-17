@@ -254,6 +254,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             projected.Split(',').Select(column => column.Split('=')[0].Trim()));
     }
 
+    // A thumb is written by position, so its append projects Thumbs' columns exactly, by name and in order.
+    [Fact]
+    public void AThumbAppendProjectsTheColumnsThumbsDeclares()
+    {
+        string projected = AnswerThumbs.AppendCommand("tr-1", "q-1", AnswerThumbs.Up, "user-1", DateTimeOffset.UnixEpoch).Split('\n').Last()["| project ".Length..];
+
+        Assert.Equal(GraphSchemaScript.DeclaredTableColumns(EveTables.Thumbs).Select(column => column.Split(':')[0].Trim()),
+            projected.Split(',').Select(column => column.Split('=')[0].Trim()));
+    }
+
     // set_queue_item keeps every field a call leaves out, needs a title and a subject only for a new item, refuses a status or owner
     // it does not know and a change that changes nothing, so an item is never blanked or hidden by a careless call.
     [Theory]

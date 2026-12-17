@@ -209,7 +209,26 @@ public sealed class EvaluationTools
             return RunDetail.Build(runId, trials, []);
         var steps = TrialTable.ReadSteps(await _query(TrialTable.StepsForTrialsQuery(trials.Select(trial => trial.TrialId)), cancellationToken).ConfigureAwait(false));
         var run = RunTable.Group(trials, DateTimeOffset.UtcNow).FirstOrDefault();
-        return RunDetail.Build(runId, trials, run is null ? [] : RunTable.Questions(run, steps));
+        var thumbs = AnswerThumbs.Read(await _query(AnswerThumbs.LatestQuery(trials.Select(trial => trial.TrialId)), cancellationToken).ConfigureAwait(false));
+        var questions = (run is null ? Array.Empty<RunQuestion>() : RunTable.Questions(run, steps))
+            .Select(question => question with
+            {
+                Answers = question.Answers.Select(answer => answer with { Thumb = thumbs.TryGetValue((answer.TrialId, question.QuestionId), out string? thumb) ? thumb : string.Empty }).ToList()
+            })
+            .ToList();
+        return RunDetail.Build(runId, trials, questions);
+    }
+
+    // MCP tool: a thumb up or down on one answer, a trial's answer to one question, or none to clear it; nothing more is asked of the person.
+    public async Task<JsonNode?> SetThumbAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        string? trialId = Text(body, "trialId");
+        string? questionId = Text(body, "questionId");
+        string thumb = (Text(body, "thumb") ?? string.Empty).ToLowerInvariant();
+        if (trialId is null || questionId is null || !AnswerThumbs.IsThumb(thumb))
+            return new JsonObject { ["saved"] = false, ["message"] = "Not saved: name the answer by trialId and questionId, as get_run_detail gives them, and the thumb as up, down or none." };
+        await _command(AnswerThumbs.AppendCommand(trialId, questionId, thumb, Asking(body), _utcNow()), cancellationToken).ConfigureAwait(false);
+        return new JsonObject { ["saved"] = true, ["trialId"] = trialId, ["questionId"] = questionId, ["thumb"] = thumb };
     }
 
     public static string TrialLine(TrialRow trial)

@@ -311,6 +311,8 @@ public sealed record RunAnswer(
     public decimal? JudgeCostUsd { get; init; }
     // What recall packed for the question, so a run's report keeps what Eve was given beside what she answered.
     public string PackedPrompt { get; init; } = string.Empty;
+    // The thumb in force on this answer, up or down, empty when none.
+    public string Thumb { get; init; } = string.Empty;
 
     // The question's own turn, left out of its history when token reduction counts what full context would have sent.
     public string TurnId { get; init; } = string.Empty;

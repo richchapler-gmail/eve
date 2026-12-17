@@ -2972,6 +2972,36 @@ public class QuestionSetTests
         => new((_, _) => Task.FromResult(rows ?? (IReadOnlyList<KustoRow>)[]), (csl, _) => { commands?.Add(csl); return Task.CompletedTask; },
             (_, _) => Task.FromResult<string?>(null), maas.Functions.EvaluationTools.EmbeddedCatalog(), "test-build");
 
+    // A thumb is up, down or none on one answer named by its trial and question; anything else is refused unwritten, so a stray word never
+    // stands as a judgment, and a good one is written once as the person who pressed it.
+    [Fact]
+    public async Task AThumbIsWrittenForOneAnswerAndAnythingElseIsRefused()
+    {
+        var commands = new List<string>();
+        var tools = Tools(commands: commands);
+
+        var refused = (await tools.SetThumbAsync(new System.Text.Json.Nodes.JsonObject { ["trialId"] = "tr-1", ["questionId"] = "q-1", ["thumb"] = "sideways" }, CancellationToken.None))!.AsObject();
+        Assert.False(refused["saved"]!.GetValue<bool>());
+        Assert.Empty(commands);
+
+        var saved = (await tools.SetThumbAsync(new System.Text.Json.Nodes.JsonObject { ["trialId"] = "tr-1", ["questionId"] = "q-1", ["thumb"] = "Down", [NameAskingUser.UserIdField] = "user-1" }, CancellationToken.None))!.AsObject();
+        Assert.Equal("down", saved["thumb"]!.GetValue<string>());
+        Assert.Contains("\"tr-1\", \"q-1\", \"down\", \"user-1\"", Assert.Single(commands), StringComparison.Ordinal);
+    }
+
+    // The thumb in force on an answer is the latest row's, and a cleared one reads as none, so the Run tab shows what was last pressed.
+    [Fact]
+    public void TheLatestThumbOnAnAnswerIsTheOneInForce()
+    {
+        var rows = KustoTable.Read("""
+            [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"TrialId"},{"ColumnName":"QuestionId"},{"ColumnName":"Thumb"}],
+              "Rows":[["tr-1","q-1","up"],["tr-1","q-2","down"]]}]
+            """);
+        var thumbs = AnswerThumbs.Read(rows);
+        Assert.Equal(("up", "down"), (thumbs[("tr-1", "q-1")], thumbs[("tr-1", "q-2")]));
+        Assert.Contains("arg_max(ThumbedAt, Thumb) by TrialId, QuestionId", AnswerThumbs.LatestQuery(["tr-1"]), StringComparison.Ordinal);
+    }
+
     // The function app finds the trial pipeline beside its cluster by the one prefix every permanent resource is named from, and names nothing
     // when the cluster is not one of eve's.
     [Theory]

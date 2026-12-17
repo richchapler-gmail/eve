@@ -313,6 +313,16 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 	Due: string
 )
 
+// A thumb up or down on one evaluation answer, a trial's answer to one question, one row per press and never updated: the latest is in force, none clears it.
+// eve-documentation/DECISIONS.md#decision-an-answer-gets-a-thumb-and-nothing-more
+.create-merge table Thumbs (
+	ThumbedAt: datetime,
+	TrialId: string,
+	QuestionId: string,
+	Thumb: string,
+	ThumbedBy: string
+)
+
 // A run's states, one row per change and never updated: a run is its latest row by RecordedAt. Evaluations holds what is played; Runs, each time it was.
 // eve-documentation/DECISIONS.md#decision-a-run-is-a-row-of-its-own-beside-its-evaluation
 .create-merge table Runs (

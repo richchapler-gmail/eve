@@ -387,6 +387,8 @@ public static class WebInterface
   .answer-card .bubble.sent { align-self: flex-end; background: #eef2f7; color: #1b2738; }
   .answer-card .bubble.reply { align-self: flex-start; background: #fff; color: #111827; border: 1px solid #c3c9d1; }
   .answer-card .who { font-size: 14px; color: #5b6b80; margin-bottom: 2px; } .answer-card .who .memory { margin-left: 6px; }
+  .answer-card .thumbs { float: right; } .answer-card .thumb { background: none; border: 1px solid transparent; border-radius: 6px; font-size: 18px; padding: 0 4px; opacity: .35; cursor: pointer; }
+  .answer-card .thumb:hover { opacity: .8; } .answer-card .thumb.on { opacity: 1; border-color: #8fc3ff; }
   .answer-card .said { white-space: pre-wrap; user-select: text; }
   .answer-card .said.collapsed { max-height: 4.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); }
   .answer-card .more { border-top: 1px solid #e3e8ef; margin-top: 8px; padding-top: 6px; }
@@ -2019,12 +2021,25 @@ async function openRun(runId) {
       + `<div class="head"><span>Question ${question.number}: ${escapeText(question.prompt)}</span><span class="state-badge ${question.missed ? "failed" : "done"}">${question.missed ? "MISSED" : "MATCHED"}</span></div>`
       + (question.answers || []).map(answer => `<div class="answer-card">`
         + (answer.packedPrompt ? `<div class="bubble sent" data-expand><div class="who">Packed Prompt</div><div class="said collapsed">${escapeText(answer.packedPrompt)}</div></div>` : "")
-        + `<div class="bubble reply" data-expand><div class="who">Response <span class="memory">${escapeText(answer.memory)}</span></div><div class="said">${escapeText(answer.response || answer.error || answer.status)}</div>`
+        + `<div class="bubble reply" data-expand><div class="who">Response <span class="memory">${escapeText(answer.memory)}</span>`
+        + `<span class="thumbs" data-trial="${escapeText(answer.trialId || "")}" data-question="${escapeText(question.questionId || "")}">`
+        + ["up", "down"].map(thumb => `<button class="thumb${answer.thumb === thumb ? " on" : ""}" data-thumb="${thumb}" title="Thumb ${thumb}">${thumb === "up" ? "👍" : "👎"}</button>`).join("") + `</span></div>`
+        + `<div class="said">${escapeText(answer.response || answer.error || answer.status)}</div>`
         + `<div class="more" hidden><div class="named"><b>Expected</b> ${escapeText(question.expected)}</div>`
         + `<div class="named"><b>Judges</b> ${escapeText(answer.judges)}</div>`
         + ((answer.criteria || []).length ? `<div class="criteria">${answer.criteria.map(criterion => `<span><b>${escapeText(criterion.criterion)} ${criterion.score}</b></span><span>${escapeText(criterion.reason)}</span>`).join("")}</div>` : "")
         + `</div></div></div>`).join("")
       + `</div>`).join("");
+  // A thumb pressed sets it, pressed again clears it, and the answer neither expands nor collapses for it.
+  $("runContent").querySelectorAll("[data-thumb]").forEach(button => button.onclick = async event => {
+    event.stopPropagation();
+    const holder = button.parentElement, wanted = button.classList.contains("on") ? "none" : button.dataset.thumb;
+    try {
+      const answer = await callTool("set_thumb", { trialId: holder.dataset.trial, questionId: holder.dataset.question, thumb: wanted });
+      if (!answer || answer.saved === false) { $("runStatus").textContent = (answer && answer.message) || "The thumb was not saved"; return; }
+      holder.querySelectorAll("[data-thumb]").forEach(other => other.classList.toggle("on", other.dataset.thumb === wanted));
+    } catch (error) { $("runStatus").textContent = "set_thumb failed: " + error.message; }
+  });
   $("runContent").querySelectorAll("[data-expand]").forEach(bubble => bubble.onclick = () => {
     if (getSelection().toString()) return;
     const more = bubble.querySelector(".more");

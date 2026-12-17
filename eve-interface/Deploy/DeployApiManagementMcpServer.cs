@@ -33,7 +33,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public static IReadOnlyList<string> LexiconToolNames { get; } = [DownloadLexiconToolName, StageLexiconToolName, ImportLexiconToolName];
 
     // eve's evaluation tools; create and run are an admin's or eve's alone, which the function app checks from the same admin header.
-    public static IReadOnlyList<string> EvaluationToolNames { get; } = [maas.Data.EvaluationToolNames.List, maas.Data.EvaluationToolNames.Create, maas.Data.EvaluationToolNames.Run, maas.Data.EvaluationToolNames.Read, maas.Data.RunDetail.FunctionName];
+    public static IReadOnlyList<string> EvaluationToolNames { get; } = [maas.Data.EvaluationToolNames.List, maas.Data.EvaluationToolNames.Create, maas.Data.EvaluationToolNames.Run, maas.Data.EvaluationToolNames.Read, maas.Data.RunDetail.FunctionName, maas.Data.AnswerThumbs.SetFunctionName];
 
     // eve's benchmark tools, an admin's alone as the lexicon tools are, in the order a set is loaded: download, import, stage.
     public static IReadOnlyList<string> BenchmarkToolNames { get; } = [maas.Data.BenchmarkFiles.DownloadFunctionName, maas.Data.BenchmarkFiles.ImportFunctionName, maas.Data.BenchmarkFiles.StageFunctionName];
