@@ -366,6 +366,8 @@ public static class WebInterface
   .evaluation-box > .head button.icon { width: 24px; height: 24px; padding: 0; font-size: 13px; line-height: 22px; text-align: center; }
   .run-card { flex-direction: column; } .run-card .run-body { min-width: 0; width: 100%; }
   .run-card .run-title { display: flex; align-items: center; gap: 8px; } .run-card .run-title .state-badge { background: #fff; }
+  .evaluation-box .head .evaluation-score { margin-left: auto; font-weight: 600; } .evaluation-box .head .evaluation-trend { margin-left: auto; color: #cfe0f5; }
+  .evaluation-box .head .evaluation-trend + .evaluation-score { margin-left: 8px; } .evaluation-box > .head .evaluation-score + .evaluation-buttons { margin-left: 12px; }
   .run-card .run-score { margin-left: auto; font-size: 12px; font-weight: 600; } .run-card .run-title .state-badge { margin-left: 8px; }
   .run-card .run-foot { display: flex; align-items: center; gap: 8px; } .run-card .run-foot button { margin-left: auto; font-size: 11px; padding: 1px 8px; }
   .question-box { margin-bottom: 10px; } .question-box > .head { cursor: default; } .question-box > .head .state-badge { margin-left: auto; background: #fff; }
@@ -433,15 +435,17 @@ public static class WebInterface
   .detail-section { font-weight: 600; margin-top: 6px; border-top: 1px solid var(--panel-line); padding-top: 6px; }
   .history-row { margin: 2px 0; } .history-row .when { color: var(--panel-quiet); }
   .comment { border: 1px solid var(--panel-line); border-radius: 6px; padding: 6px 8px; margin: 4px 0; color: var(--panel-ink); }
-  .comment.approved { border-color: rgba(27, 127, 75, .55); background: rgba(27, 127, 75, .05); }
+  .comment.completed { border-color: rgba(27, 127, 75, .55); background: rgba(27, 127, 75, .05); }
   .comment-head .when { color: var(--panel-quiet); } .comment-text { white-space: pre-wrap; user-select: text; margin-top: 2px; }
   .queue-list .badge.due { background: #e6f0fa; color: #1f4f80; } .queue-list .badge.late { background: #fbe3e3; color: #9b1c1c; }
   .queue-node { position: relative; display: flex; align-items: center; gap: 4px; } .subject-box.queue-node { display: block; }
   .queue-node .grip { font-size: 9px; color: var(--panel-quiet); opacity: 0; cursor: move; user-select: none; } .queue-node:hover > .grip, .subject-head:hover > .grip { opacity: .8; }
+  /* A pill's grip sits outside it, so a pill starts where a box's heading starts under the same parent. */
+  .queue-node > .grip { position: absolute; left: -10px; }
   .queue-node.dragging { opacity: .5; } .head-badges { display: inline-flex; gap: 4px; font-weight: 400; }
   .drop-before { box-shadow: inset 0 3px 0 #2f6fb4; } .drop-after { box-shadow: inset 0 -3px 0 #2f6fb4; } .drop-into { outline: 2px solid #2f6fb4; }
   .comment-box { font: inherit; font-size: 12px; border: 1px solid #c3c9d1; border-radius: 4px; padding: 4px 6px; }
-  .std.approve { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
+  .std.complete { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
   /* The side bar is always arrangeable: each item's faint grip drags it, a page's children sit indented under it and move with it. */
   /* Eve's mark sits white at the foot of the side bar, as wide as it, so every page carries her signature. */
   /* The mark is sized by itself rather than by the side bar, so the side bar is as wide as its words and no wider. */
@@ -1898,6 +1902,7 @@ function drawEvaluations() {
     const open = evaluationOpen.has(evaluation.id);
     return `<div class="bench-group evaluation-box"><div class="head" data-evaluation="${escapeText(evaluation.id)}"><span>${open ? "▾" : "▸"} ${escapeText(evaluation.name)}</span>`
       + `<span class="reference">${escapeText(evaluation.id)} ${escapeText(evaluation.version)} | ${escapeText(evaluation.facts)}</span>`
+      + evaluationScore(runs)
       + `<span class="evaluation-buttons"><button class="icon" title="Edit" aria-label="Edit" data-edit="${escapeText(evaluation.id)}">✎</button><button class="icon" title="Run" aria-label="Run" data-run="${escapeText(evaluation.id)}">▶</button></span></div>`
       + (open ? (runs.length === 0 ? `<div class="facts run-none">No runs yet</div>` : runs.map(run => {
         const finished = run.status === "succeeded" || run.status === "failed" || run.status === "cancelled";
@@ -1918,6 +1923,19 @@ function drawEvaluations() {
   list.querySelectorAll("button[data-edit]").forEach(button => button.onclick = event => { event.stopPropagation(); openEvaluation(button.dataset.edit); });
   list.querySelectorAll("button[data-detail]").forEach(button => button.onclick = event => { event.stopPropagation(); openRun(button.dataset.detail); });
   list.querySelectorAll("[data-evaluation-page]").forEach(button => button.onclick = () => { evaluationPage = Number(button.dataset.evaluationPage); drawEvaluations(); });
+}
+
+// The evaluation's latest Benchmark Score on its own line, and with more than one scored run, its scores over time, oldest at the left.
+function evaluationScore(runs) {
+  const scored = runs.filter(run => run.score && /\d/.test(run.score)).slice().sort((a, b) => a.started.localeCompare(b.started));
+  if (!scored.length) return "";
+  const values = scored.map(run => Math.max(0, Math.min(100, parseFloat(run.score))));
+  const latest = `<span class="evaluation-score" title="Latest Benchmark Score">${escapeText(scored[scored.length - 1].score)}</span>`;
+  if (values.length < 2) return latest;
+  const width = 80, height = 18, step = width / (values.length - 1);
+  const points = values.map((value, index) => `${(index * step).toFixed(1)},${(height - 1 - value / 100 * (height - 2)).toFixed(1)}`).join(" ");
+  return `<svg class="evaluation-trend" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-label="Benchmark Score over ${values.length} runs">`
+    + `<title>${escapeText(scored.map(run => run.started + ": " + run.score).join("\n"))}</title><polyline points="${points}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>` + latest;
 }
 
 function openEvaluationTab(tab) {
@@ -2564,7 +2582,8 @@ const queueSubjectName = text => (text || "").toLowerCase().split(/[\s_-]+/).fil
 const queueSubjectOf = item => queueSubjectName(item.subject) || NO_SUBJECT;
 // Every box is an item: a subject's box is the item whose title reads as the subject, drawn as its heading, pressed open as any item is,
 // and made the first time it is pressed when no such item exists yet; its heading shows the title, never the subject.
-const queueSubjectItem = subject => queueAll.concat(queueDone).find(item => !item.parentId && queueSubjectOf(item) === subject && queueSubjectName(item.title) === subject);
+// Wherever it is moved, so a subject's box dragged under another carries its whole tree with it.
+const queueSubjectItem = subject => queueAll.concat(queueDone).find(item => queueSubjectOf(item) === subject && queueSubjectName(item.title) === subject);
 const queuePretty = subject => subject.split("-").map(word => word ? word[0].toUpperCase() + word.slice(1) : word).join(" ");
 const queueStored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch (error) { return fallback; } };
 const queueStore = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) { /* kept for this visit */ } };
@@ -2635,7 +2654,8 @@ function drawQueueTree(container, items, options) {
     const title = node.item ? node.item.title : queuePretty(node.subject);
     const chosen = node.item && node.item.itemId === queueOpen ? " chosen" : "";
     const grip = options.drag ? `<span class="grip" draggable="true" title="Drag to move">⋮⋮</span>` : "";
-    if (!children.length)
+    const heading = node.item && queueSubjectOf(node.item) !== NO_SUBJECT && queueSubjectItem(queueSubjectOf(node.item)) === node.item;
+    if (!children.length && !heading)
       return `<div class="queue-node" data-node="${escapeText(node.id)}">${grip}<span class="pill${chosen}" data-open="${escapeText(node.id)}" title="${escapeText(node.item ? node.item.description || "" : "Press to make this an item")}">${escapeText(title)} ${node.item ? badgesOf(node.item) : ""}</span></div>`;
     const open = !collapsed.has(node.id) && !(node.subject && collapsed.has(node.subject));
     return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="subject-head${chosen}" data-open="${escapeText(node.id)}" title="${escapeText(node.item ? node.item.description || "" : "Press to make this subject an item")}">${grip}`
@@ -2727,35 +2747,45 @@ async function openQueueDetail(itemId) {
     + field("Status", `<select id="queueStatusPick">${["Open", "Waiting", "Done", "Dropped"].map(status => `<option${status === item.status ? " selected" : ""}>${status}</option>`).join("")}</select>`)
     + `<div id="queueWaitingField">` + field("Waiting On", `<input id="queueWaitingOn" value="${escapeText(item.waitingOn || "")}" placeholder="Why it waits and on whom">`) + `</div>`
     + field("Description", `<textarea id="queueDescription" rows="5">${escapeText(item.description || "")}</textarea>`)
-    + `<div class="detail-buttons"><button class="std accent" id="queueSave"><span class="mdl">&#xE74E;</span>Save</button><span class="dim" id="queueDetailStatus"></span></div>`
+    + `<div class="dim" id="queueDetailStatus"></div>`
     + `<div class="detail-section">Comments</div>`
-    + `<textarea id="queueComment" class="comment-box" rows="3" placeholder="A new comment, or why you approve or drop it"></textarea>`
+    + `<textarea id="queueComment" class="comment-box" rows="3" placeholder="A new comment, or why it is complete or dropped"></textarea>`
     + `<div class="detail-buttons"><button class="std" id="queueCommentSave"><span class="mdl">&#xE8BD;</span>Comment</button>`
-    + `<button class="std approve" id="queueApprove" title="Approve it: marked Done, with your comment as the reason"><span class="mdl">&#xE73E;</span>Approve</button></div>`
+    + `<button class="std complete" id="queueComplete" title="Mark it Done, with your comment as the closing note"><span class="mdl">&#xE73E;</span>Complete</button></div>`
     + `<div id="queueComments" class="dim">Reading its comments</div>`
     + `<div class="detail-section">History</div><div id="queueHistory" class="dim">Reading its history</div>`;
   $("queueDetailClose").onclick = () => { queueOpen = null; showQueueEmpty(); drawQueue(); };
   followTitleWithSubject(item.title);
   // Waiting On is asked only while the item waits; dropping it asks why, and the reason is kept as its comment.
   const showWaiting = () => { $("queueWaitingField").hidden = $("queueStatusPick").value !== "Waiting";
-    $("queueComment").placeholder = $("queueStatusPick").value === "Dropped" ? "Why it was dropped" : "A new comment, or why you approve or drop it"; };
-  $("queueStatusPick").onchange = showWaiting; showWaiting();
-  $("queueSave").onclick = () => {
-    const status = $("queueStatusPick").value, why = $("queueComment").value.trim();
-    const change = { itemId: itemId, title: $("queueTitle").value.trim(), subject: $("queueSubject").value.trim() || queueSubjectName($("queueTitle").value), owner: $("queueOwner").value, due: $("queueDue").value,
+    $("queueComment").placeholder = $("queueStatusPick").value === "Dropped" ? "Why it was dropped" : "A new comment, or why it is complete or dropped"; };
+  // Anything in the pane saves as it is left: one row with every field, and only when something differs from what was last saved.
+  const fields = () => {
+    const status = $("queueStatusPick").value;
+    return { itemId: itemId, title: $("queueTitle").value.trim(), subject: $("queueSubject").value.trim() || queueSubjectName($("queueTitle").value), owner: $("queueOwner").value, due: $("queueDue").value,
       description: $("queueDescription").value, status: status, waitingOn: status === "Waiting" ? $("queueWaitingOn").value : "" };
-    if (status === "Dropped" && item.status !== "Dropped" && why) change.comment = "Dropped: " + why;
-    saveQueueItem(change, true);
   };
-  $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem({ itemId: itemId, comment: comment }, true); };
-  $("queueApprove").onclick = () => saveQueueItem({ itemId: itemId, status: "Done", comment: "Approved" + ($("queueComment").value.trim() ? ": " + $("queueComment").value.trim() : "") }, true);
+  let saved = JSON.stringify(fields());
+  const saveFields = () => {
+    const change = fields(), status = change.status, why = $("queueComment").value.trim();
+    if (JSON.stringify(change) === saved) return;
+    saved = JSON.stringify(change);
+    if (status === "Dropped" && item.status !== "Dropped" && why) change.comment = "Dropped: " + why;
+    saveQueueItem(change, true, status === "Done" || status === "Dropped");
+  };
+  $("queueStatusPick").onchange = () => { showWaiting(); saveFields(); }; showWaiting();
+  ["queueTitle", "queueSubject", "queueDue", "queueOwner", "queueWaitingOn", "queueDescription"].forEach(id => $(id).onchange = saveFields);
+  $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem({ itemId: itemId, comment: comment }, true, true); };
+  $("queueComplete").onclick = () => saveQueueItem({ itemId: itemId, status: "Done", comment: "Completed" + ($("queueComment").value.trim() ? ": " + $("queueComment").value.trim() : "") }, true, true);
   try {
     const history = ((await callTool("get_queue_items", { itemId: itemId })).history || []).slice().reverse();
     if (queueOpen !== itemId) return;
     const comments = history.filter(row => row.comment);
-    $("queueComments").innerHTML = comments.map(row => `<div class="comment${row.comment.startsWith("Approved") ? " approved" : ""}"><div class="comment-head">`
-      + `${row.comment.startsWith("Approved") ? `<span class="state-badge done">APPROVED</span> ` : ""}<b>${escapeText(queueWho(row.savedBy))}</b> <span class="when">${escapeText(new Date(row.savedAt).toLocaleString())}</span></div>`
-      + `<div class="comment-text">${escapeText(row.comment.replace(/^Approved:? ?/, "") || (row.comment.startsWith("Approved") ? "" : row.comment))}</div></div>`).join("") || "No comments yet.";
+    // A closing comment, Completed or the Approved older rows carry, is badged and shows only its words.
+    const closing = /^(Completed|Approved):? ?/;
+    $("queueComments").innerHTML = comments.map(row => `<div class="comment${closing.test(row.comment) ? " completed" : ""}"><div class="comment-head">`
+      + `${closing.test(row.comment) ? `<span class="state-badge done">COMPLETED</span> ` : ""}<b>${escapeText(queueWho(row.savedBy))}</b> <span class="when">${escapeText(new Date(row.savedAt).toLocaleString())}</span></div>`
+      + `<div class="comment-text">${escapeText(row.comment.replace(closing, ""))}</div></div>`).join("") || "No comments yet.";
     $("queueHistory").innerHTML = history.map((row, index) => {
       const before = history[index + 1];
       const changed = before ? ["title", "subject", "owner", "due", "status", "waitingOn", "description", "priority", "parentId"].filter(key => JSON.stringify(row[key]) !== JSON.stringify(before[key])) : [];
@@ -2765,14 +2795,15 @@ async function openQueueDetail(itemId) {
   } catch (error) { $("queueHistory").textContent = "get_queue_items failed: " + error.message; }
 }
 
-async function saveQueueItem(change, fromDetail) {
+// A save from the pane keeps the pane as it is, so the next field is not redrawn under the cursor; one that closes the item reopens it.
+async function saveQueueItem(change, fromDetail, reopen) {
   const line = fromDetail ? $("queueDetailStatus") : $("queueStatus");
   line.textContent = "Saving";
   try {
     const answer = await callTool("set_queue_item", change);
-    line.textContent = answer.saved ? "Saved " + new Date().toLocaleTimeString() : answer.message;
+    line.textContent = answer.saved ? "Saved " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : answer.message;
     await loadQueue();
-    if (answer.saved && fromDetail) openQueueDetail(change.itemId || (answer.item && answer.item.itemId));
+    if (answer.saved && fromDetail && (reopen || !change.itemId)) openQueueDetail(change.itemId || (answer.item && answer.item.itemId));
   } catch (error) {
     line.textContent = "set_queue_item failed: " + error.message;
   }
