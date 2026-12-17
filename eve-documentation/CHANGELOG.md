@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-17 · Build 1.2026.1217.1456 · ⚠️ The MCP server is left standing while its tools are written
+
+The owner: "not doing well... we need to focus on stability until this is usable every time", with every tool past the first eighteen answering 404 during a deploy. The tools that kept answering were exactly the first eighteen in the template's order, so the republish was taking every tool away and writing them back one after another: the write to the MCP server resource itself clears its tools. The template now writes the server only when it does not exist yet; the step reads whether it does and passes mcpServerExists, which stays out of the hash that decides whether to republish. Every tool, operation and policy under it is still written in place. This is unproven until a deploy that changes a tool runs with every tool answering throughout; BACKLOG holds per-tool writes as the next step if not. DECISIONS' gateway section says why. Tests: 2,774 before and after, one gaining an assertion.
+Substrate: unchanged.
+
 ### 2026-12-17 · Build 1.2026.1217.1441 · Dark ink back on every light box
 
 Follows 1.2026.1217.737, which turned the pages white on blue. The owner, of What's New and the Queue: "this look is not a good change" and "same here": every box that keeps a pale ground, a What's New release, a queue item, a pill, a test box, an instruction card and the rest, had inherited the page's white text, so it read white on near-white. One rule now gives each of them, and all they hold, the dark ink, quiet and line colours back, by resetting the page's three colour variables inside them. The owner also: "we need to focus on stability until this is usable every time"; the 404s in the same screenshots were the gateway's tools being republished by 1.2026.1217.1413's deploy, which 1.2026.1217.1427 stops for page changes. Tests: 2,774 before and after.
