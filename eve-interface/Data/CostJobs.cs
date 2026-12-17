@@ -19,7 +19,7 @@ public static class CostJobs
         [ResponseJudge.Caller] = "Judge Response",
         [DevilsAdvocate.Caller] = "Devil's Advocate",
         [ChallengeAssessment.Caller] = "Assess Run",
-        [RunsTable.Caller] = "Note Run",
+        [RunNote.Caller] = "Note Run",
         [CostCallers.Raw] = "Compare Raw",
         [CostCallers.Learn] = "Learn Turn",
         [CostCallers.Extraction] = "Extract Memory"
