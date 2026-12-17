@@ -92,7 +92,7 @@ public static class WebInterface
   /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
      so a new page or chart takes this look without styling of its own. */
   :root { --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: #0f1b2d; --raised: #162741; --line: #23344d;
-          --panel: #fff; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --header: 44px; }
+          --panel: #fff; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --header: 56px; }
   html, body { height: 100%; }
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
   /* The build under eve and acting as under the name share one bottom line. */
@@ -116,6 +116,8 @@ public static class WebInterface
   header .left { display: flex; align-items: flex-end; gap: 12px; }
   header .brand { display: flex; flex-direction: column; line-height: 1.15; }
   header .brand .name { display: flex; align-items: baseline; gap: 10px; }
+  /* eve's goal, under her name, as the owner set it; a goal to argue over time, so it is one line of the page and nothing reads it. */
+  header .brand .motto { font-size: 11px; line-height: 1.3; color: var(--ink-quiet); }
   header .brand button.build { align-self: flex-start; padding: 0; font-size: 10px; line-height: 1.2; color: var(--ink-quiet); }
   /* A navigation group is larger than the items it holds, so a child never reads bigger than its parent. */
   nav .group { font-size: 13px; font-weight: 600; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
@@ -544,7 +546,7 @@ public static class WebInterface
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
-<header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
+<header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><div class="motto">best response at minimum cost</div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="actingMenu" class="popover menu" hidden><button class="link" id="actingMe"></button><br><button class="link" id="actingEve">Eve</button></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>

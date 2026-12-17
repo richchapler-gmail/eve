@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-17 · Build 1.2026.1217.614 · The motto under eve: best response at minimum cost
+
+The owner: "Let's put the goal as a motto right under Eve in the header bar, best response at minimum cost, and even this we should argue over time." The web header shows it under eve, above the build, in the build's quiet colour; the header grows from 44 to 56 pixels to hold the line. CLAUDE.md gains the way of working he set the same hour: a test cycle of one, three or five, a self-evaluation, then ideas discussed and implemented, new ideas done well. Tests: 2,755, unchanged.
+Substrate: unchanged.
+
 ### 2026-12-17 · Build 1.2026.1217.603 · The diagram on the web, read from GitHub
 
 The owner: "I will start working more off of diagrams. Can you surface the drawio diagrams in the interface?", and, of reading the public repository's copy rather than packaging it, "I agree with you". A Diagram page under Manage draws eveDiagram.drawio as committed on main, fetched from GitHub by the browser and drawn by the diagrams.net viewer, with its pages, zoom and layers; Reload reads it again. The repository is the one GitHub's deploy names, so nothing of eve-documentation is packaged. BACKLOG gains the owner's two asks of the day: recall tuning itself nightly on the benchmarks under the standing rubric, and WordNet's is-a relations, proposed. Tests: 2,755, one assertion pair added.
