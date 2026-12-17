@@ -5,6 +5,9 @@ metadata description = 'Eve\'s MCP server in API Management: the function app\'s
 param serviceName string
 param namePrefix string
 param functionAppHost string
+
+@description('true when the MCP server already exists, so its own resource is not written again and its tools stay standing while the rest is')
+param mcpServerExists string = 'false'
 param restApiPolicy string
 param mcpServerPolicy string
 param protectedResourcePolicy string
@@ -40,6 +43,7 @@ module apiMcpServer 'azure-api-management-api-mcp-server.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    exists: mcpServerExists == 'true'
   }
 }
 
