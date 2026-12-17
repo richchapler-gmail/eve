@@ -52,7 +52,9 @@ public static class ChunkRecall
             // Each side numbers its chunks from 1, so the answer's are set past the person's or the two sides would collapse into one.
             $"| extend Written = ingestion_time(), Position = iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position + {AnswerPositions}, Position));",
             $"let Latest = materialize({Chunks.LatestWrite("Mine")}",
-            "| summarize arg_max(Written, Created, Chunk, Embedding, Kind, Author) by TranscriptId, Position);",
+            "| summarize arg_max(Written, Created, Chunk, Embedding, Kind, Author) by TranscriptId, Position",
+            // A question asked before matches a question best and answers nothing, so it never comes back as a memory.
+            $"| where Kind != \"{ChunkKinds.Question}\");",
             // An answer is trusted as far as it was sure: a 0 was "I don't know" and is not recalled; one from before confidence was kept is read from
             // its words, 0 when it said it did not know and Unrated otherwise.
             // eve-documentation/DECISIONS.md#decision-every-answer-carries-its-confidence
