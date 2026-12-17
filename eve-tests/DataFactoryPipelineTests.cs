@@ -55,6 +55,30 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.All(handler.Requests.Skip(1), request => Assert.Equal(HttpMethod.Get, request.Method));
     }
 
+    // A job the nightly pipeline now runs has its old trigger stopped, since the factory deletes only a stopped one, then deleted, so the job
+    // never runs twice a night; a trigger already gone is nothing to do.
+    [Fact]
+    public async Task ARetiredTriggerIsStoppedThenDeletedAndAGoneOneIsLeft()
+    {
+        int reads = 0;
+        var handler = new RecordingHandler((request, _) => request.Method == HttpMethod.Get
+            ? RecordingHandler.Json(HttpStatusCode.OK, ++reads < 2
+                ? "{\"properties\":{\"type\":\"ScheduleTrigger\",\"runtimeState\":\"Started\"}}"
+                : "{\"properties\":{\"type\":\"ScheduleTrigger\",\"runtimeState\":\"Stopped\"}}")
+            : RecordingHandler.Json(HttpStatusCode.OK, "{}"));
+        using var http = new HttpClient(handler);
+
+        await DeployDataFactoryPipelines.RetireTriggerAsync(http, "/factory", "evetrigger_redo", new CapturingLog(), CancellationToken.None);
+
+        Assert.Equal([HttpMethod.Get, HttpMethod.Post, HttpMethod.Get, HttpMethod.Delete], handler.Requests.Select(request => request.Method));
+        Assert.Equal("https://management.azure.com/factory/triggers/evetrigger_redo?api-version=2018-06-01", handler.Requests[3].Uri);
+
+        var gone = new RecordingHandler((_, _) => RecordingHandler.Json(HttpStatusCode.NotFound, "{}"));
+        using var goneHttp = new HttpClient(gone);
+        await DeployDataFactoryPipelines.RetireTriggerAsync(goneHttp, "/factory", "evetrigger_redo", new CapturingLog(), CancellationToken.None);
+        Assert.Single(gone.Requests);
+    }
+
     // A trigger that never reaches the asked state fails the step rather than reporting a clock that is not running.
     [Fact]
     public async Task ATriggerThatNeverStopsFailsTheStep()
@@ -248,15 +272,15 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // The template is sent the manifest's recurrence, so the trigger the factory holds is the one the probe compares against.
     [Fact]
-    public void TheCostsTriggerIsSentTheDeclaredDailyRecurrence()
+    public void TheNightlyTriggerIsSentTheDeclaredDailyRecurrence()
     {
         var now = DateTimeOffset.Parse("2026-10-18T09:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
-        var parameters = DeployDataFactoryCostsPipeline.TriggerParameters(null, now);
+        var parameters = DeployDataFactoryNightlyPipeline.TriggerParameters(null, now);
 
         Assert.Equal("Day", parameters["frequency"]!.GetValue<string>());
         Assert.Equal(1, parameters["interval"]!.GetValue<int>());
         Assert.Equal("UTC", parameters["timeZone"]!.GetValue<string>());
-        Assert.Equal("2026-10-19T06:00:00Z", parameters["startTime"]!.GetValue<string>());
+        Assert.Equal("2026-10-19T07:47:00Z", parameters["startTime"]!.GetValue<string>());
         Assert.Equal("2036-10-18T09:00:00Z", parameters["endTime"]!.GetValue<string>());
     }
 
@@ -270,7 +294,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             .Select(deployment => (deployment.Template, Keys: deployment.Parameters.Keys.ToArray()))
             .Append((DeployAzureDataFactory.PipelineTemplate, DeployAzureDataFactory.PipelineParameters(context, "pipeline", new System.Text.Json.Nodes.JsonObject()).Keys.ToArray()))
             .Append((DeployAzureDataFactory.TriggerTemplate, DeployAzureDataFactory.TriggerParameters(context, "trigger", "pipeline", "description",
-                DeployDataFactoryCostsPipeline.TriggerParameters(null, DateTimeOffset.UtcNow)).Keys.ToArray()))
+                DeployDataFactoryNightlyPipeline.TriggerParameters(null, DateTimeOffset.UtcNow)).Keys.ToArray()))
             .Append((DeployAzureDataFactory.TriggerTemplate, DeployAzureDataFactory.TriggerParameters(context, "trigger", "pipeline", "description",
                 DeployDataFactoryFoldPipeline.TriggerParameters(null, DateTimeOffset.UtcNow)).Keys.ToArray()));
 
@@ -804,6 +828,7 @@ public sealed class ProvingRunGuardTests
             DeployDataFactoryRedoPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
         yield return ("evepipeline_deploy", DataFactoryPipelinePublication.BuildDeployContent(
             DeployDataFactoryDeployPipeline.Settings(DeployContexts.Create(), "owner/repository")));
+        yield return ("evepipeline_nightly", DataFactoryPipelinePublication.BuildNightlyContent(DeployDataFactoryNightlyPipeline.Settings(DeployContexts.Create())));
     }
 
     // The nightly deploy reads the token as the factory and starts deploy eve on main with it, the token never in an output or a tracked file.
@@ -816,8 +841,26 @@ public sealed class ProvingRunGuardTests
         Assert.Contains("https://api.github.com/repos/owner/repository/actions/workflows/deploy-eve.yml/dispatches", content, StringComparison.Ordinal);
         Assert.Contains("\"secureOutput\": true", content, StringComparison.Ordinal);
         Assert.Throws<InvalidOperationException>(() => DeployDataFactoryDeployPipeline.RepositoryOf(_ => null));
-        var parameters = DeployDataFactoryDeployPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(("Day", "2026-12-17T09:17:00Z"), (parameters["frequency"]!.GetValue<string>(), parameters["startTime"]!.GetValue<string>()));
+    }
+
+    // One schedule runs every nightly job: the costs and the redo side by side, since neither reads what the other writes, then Validate eve
+    // once both have finished whatever they did, so a deploy never lands mid-batch and a failed capture still leaves the night validated.
+    [Fact]
+    public void TheNightlyRunsCostsAndRedoSideBySideThenValidatesEve()
+    {
+        string content = DataFactoryPipelinePublication.BuildNightlyContent(DeployDataFactoryNightlyPipeline.Settings(DeployContexts.Create()));
+        var activities = DataFactoryPipelinePublication.ActivitiesIn(content);
+        Assert.Equal(
+            [(DataFactoryPipelinePublication.CaptureCostsActivity, "evepipeline_costs"), (DataFactoryPipelinePublication.SummarizeOutdatedTurnsActivity, "evepipeline_redo"), (DataFactoryPipelinePublication.ValidateEveActivity, "evepipeline_deploy")],
+            activities.Select(activity => (activity.Name!, activity.Reference!)));
+        Assert.All(activities, activity => Assert.Equal(DataFactoryPipelinePublication.ExecutePipelineActivityType, activity.Type));
+
+        using var document = JsonDocument.Parse(content);
+        var dependsOn = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
+            .Select(activity => activity.GetProperty("dependsOn").EnumerateArray()
+                .Select(edge => $"{edge.GetProperty("activity").GetString()}:{edge.GetProperty("dependencyConditions")[0].GetString()}").ToArray())
+            .ToArray();
+        Assert.Equal([[], [], ["Capture costs:Completed", "Summarize outdated turns:Completed"]], dependsOn);
     }
 
     // The wake is one call to prepare_conversation as the factory's identity, every fifteen minutes, so a cluster that stopped itself starts again
@@ -842,8 +885,6 @@ public sealed class ProvingRunGuardTests
         Assert.Equal((DataFactoryPipelinePublication.RedoActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/redo_outdated_turns/invoke", content, StringComparison.Ordinal);
         Assert.Contains($"\"most\": {RedoTurns.MostPerRun}", content, StringComparison.Ordinal);
-        var parameters = DeployDataFactoryRedoPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(("Day", "2026-12-17T07:47:00Z"), (parameters["frequency"]!.GetValue<string>(), parameters["startTime"]!.GetValue<string>()));
     }
 
     private static IEnumerable<string> Strings(JsonElement element)

@@ -106,12 +106,13 @@
     {"id": "role-assignment-data-factory-call-handler", "needsPerson": true, "title": "Role Assignment Data Factory Call Handler", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Call Handler under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Azure Application Registration"], "requiredBy": ["Data Factory Trial Pipeline", "Data Factory Wake Pipeline", "Data Factory Redo Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Call Handler"}},
     {"id": "role-assignment-data-factory-resource-group", "title": "Role Assignment Data Factory Resource Group", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Resource Group under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Azure Resource Group"], "requiredBy": ["Data Factory Costs Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Resource Group"}},
     {"id": "role-assignment-data-factory-key-vault", "title": "Role Assignment Data Factory Key Vault", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Key Vault under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Key Vault"], "requiredBy": ["Data Factory Costs Pipeline", "Data Factory Deploy Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Key Vault"}},
-    {"id": "data-factory-costs-pipeline", "title": "Data Factory Costs Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Costs)", "description": "Deploys the costs pipeline and its daily trigger into the Data Factory from Bicep. Two independent branches: Azure's cost from Cost Management for the resource group into AzureCosts, and Anthropic's cost report, read with the admin key from the Key Vault, into AnthropicCosts. Proved by one real capture of the last week, which costs one Cost Management query. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Resource Group", "Role Assignment Data Factory Key Vault", "AzureCosts", "AnthropicCosts"]},
+    {"id": "data-factory-costs-pipeline", "title": "Data Factory Costs Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Costs)", "description": "Deploys the costs pipeline into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. Two independent branches: Azure's cost from Cost Management for the resource group into AzureCosts, and Anthropic's cost report, read with the admin key from the Key Vault, into AnthropicCosts. Proved by one real capture of the last week, which costs one Cost Management query.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Resource Group", "Role Assignment Data Factory Key Vault", "AzureCosts", "AnthropicCosts"]},
     {"id": "data-factory-fold-pipeline", "title": "Data Factory Fold Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Fold)", "description": "Deploys the fold pipeline and its hourly trigger into the Data Factory from Bicep. One command, as the factory's identity: SilverChunks replaced by what fold_chunks returns, the Bronze chunks written since the last fold joined to the Silver chunk each matches and the rest folded into at most 3 new Silver chunks. Proved by one real fold. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped; the Chunks page's Fold chunks starts a run of the same pipeline.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "fold_chunks", "Chunks", "SilverChunks"]},
     {"id": "data-factory-trial-pipeline", "title": "Data Factory Trial Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Trial)", "description": "Deploys the trial pipeline into the Data Factory from Bicep, with no trigger: the Evaluations tab starts one run of it per trial. An Until loop calls evaluate-start-trial in the function app as the factory's identity until the trial is ready, then a second calls evaluate-run-step, which performs the trial's next step, or finishes it and hands on the next, and says how long to wait, until it says the trial is done. Proved by one run for a run id no Trials row names, which plays nothing.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Call Handler", "Call Handler Code", "Runs", "Trials", "TrialSteps", "Judgments"]},
     {"id": "data-factory-wake-pipeline", "title": "Data Factory Wake Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Wake)", "description": "Deploys the wake pipeline and its trigger every fifteen minutes into the Data Factory from Bicep. One web call, as the factory's identity: prepare_conversation in the function app, which starts Data Explorer when it has stopped itself and answers at once when it runs. Proved by one real call. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
-    {"id": "data-factory-redo-pipeline", "title": "Data Factory Redo Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Redo)", "description": "Deploys the redo pipeline and its daily trigger into the Data Factory from Bicep. One web call, as the factory's identity: redo_outdated_turns in the function app, which summarizes again the newest turns an older summary rule summarized, at most a night's budget. Proved by one real call. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
-    {"id": "data-factory-deploy-pipeline", "title": "Data Factory Deploy Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Deploy)", "description": "Deploys the nightly deploy pipeline and its daily trigger into the Data Factory from Bicep. Two web calls: the GitHub token read from the vault as the factory's identity, then GitHub's deploy eve workflow started on main with it. Not proved by a run, since a run starts a deploy. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Key Vault"]},
+    {"id": "data-factory-redo-pipeline", "title": "Data Factory Redo Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Redo)", "description": "Deploys the redo pipeline into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. One web call, as the factory's identity: redo_outdated_turns in the function app, which summarizes again the newest turns an older summary rule summarized, at most a night's budget. Proved by one real call.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
+    {"id": "data-factory-deploy-pipeline", "title": "Data Factory Deploy Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Deploy)", "description": "Deploys Validate eve, the deploy pipeline, into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. Two web calls: the GitHub token read from the vault as the factory's identity, then GitHub's deploy eve workflow started on main with it. Not proved by a run, since a run starts a deploy.", "alsoRequires": ["Role Assignment Data Factory Key Vault"]},
+    {"id": "data-factory-nightly-pipeline", "title": "Data Factory Nightly Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Nightly)", "description": "Deploys the one nightly schedule into the Data Factory from Bicep: a pipeline that runs the costs and redo pipelines side by side, then Validate eve once both have finished, and its daily trigger at 07:47 UTC. Not proved by a run, since a run validates eve, which starts a deploy; each job is proved by its own row. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Data Factory Costs Pipeline", "Data Factory Redo Pipeline", "Data Factory Deploy Pipeline"]},
     {"id": "role-assignment-you-data-factory", "title": "Role Assignment You Data Factory", "parent": "azure-data-factory", "resourceType": "Role Assignment (You)", "description": "Grants you, the signed-in person, the roles this manifest declares on Data Factory under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Data Factory"}},
     {"id": "azure-api-management", "title": "Azure API Management", "parent": "azure-permanent-resource-group", "resourceType": "API Management Service", "description": "Creates the API Management gateway, Developer tier, the cheapest that carries API Management's MCP server features, from Bicep, with a system-assigned identity it calls the function app as. A new one takes 30 to 40 minutes to create and activate."},
     {"id": "role-assignment-api-management-call-handler", "needsPerson": true, "title": "Role Assignment API Management Call Handler", "parent": "azure-api-management", "resourceType": "Role Assignment (API Management)", "description": "Grants the API Management gateway's managed identity the roles this manifest declares on Call Handler under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Application Registration"], "requiredBy": ["API Management MCP Server"], "roleAssignment": {"grantee": "api-management-identity", "resource": "Call Handler"}},
@@ -685,7 +686,7 @@
         "THE COST CAPTURE, in the Data Factory: eve-documentation/DECISIONS.md#decision-costs-are-captured-by-the-factory-and-only-read-by-the-desktop.",
         "Two branches with no edge between them. Azure: Cost Management's daily pre-tax cost for the resource group by resource and meter, appended to AzureCosts. Anthropic: the admin key read from the vault, the cost report for the same window by description, appended to AnthropicCosts.",
         "Each run re-reads a trailing window of whole days, a week by default; windowDays and windowEndDaysAgo let a person backfill in slices. A branch whose answer runs past one page fails by name rather than append part of a window.",
-        "Its trigger, {permanentPrefix}trigger_costs, runs it daily at 06:00 UTC; the deploy starts it after every write, a stopped one included."
+        "No trigger of its own: {permanentPrefix}pipeline_nightly runs it each night, and the deploy deletes the {permanentPrefix}trigger_costs it once had."
       ],
       "settings": [
         {
@@ -719,46 +720,6 @@
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because the Cost Management query and the admin key read sign in as the factory's managed identity, with no secret in the definition, while Anthropic's cost report takes the admin key in a header and no Azure token at all"
-        },
-        {
-          "path": "trigger.type",
-          "kind": "required",
-          "expected": "ScheduleTrigger",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because only a schedule trigger runs the capture on a clock; a tumbling-window trigger would backfill every missed day at once and spend the tenant's Cost Management quota doing it"
-        },
-        {
-          "path": "trigger.frequency",
-          "kind": "required",
-          "expected": "Day",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because Azure's cost for a day settles within about a day and Cost Management is throttled per tenant, so one capture a day reads everything new and no more"
-        },
-        {
-          "path": "trigger.interval",
-          "kind": "required",
-          "expected": "1",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because the trailing window is sized for a capture every day; a longer interval leaves days that only one capture ever reads"
-        },
-        {
-          "path": "trigger.timeZone",
-          "kind": "required",
-          "expected": "UTC",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because the window is whole UTC days and both APIs bucket days in UTC; a local zone would move the capture an hour twice a year"
-        },
-        {
-          "path": "trigger.pipeline",
-          "kind": "required",
-          "expected": "{permanentPrefix}pipeline_costs",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because this trigger must run the capture and only the capture; a second pipeline on it would run once a day with nothing asked of it"
         }
       ],
       "grants": []
@@ -981,7 +942,7 @@
       "$comment": [
         "REDOING OLD TURNS UNDER THE CURRENT SUMMARY RULE, in the Data Factory: eve-documentation/DECISIONS.md#decision-an-old-turn-is-redone-not-edited.",
         "One WebActivity: redo_outdated_turns in the function app, called as the factory's identity, with the most turns a night may redo.",
-        "Its trigger, {permanentPrefix}trigger_redo, runs it daily at 07:47 UTC, before the nightly deploy. One run at a time."
+        "No trigger of its own: {permanentPrefix}pipeline_nightly runs it each night, beside the cost capture and before Validate eve, and the deploy deletes the {permanentPrefix}trigger_redo it once had. One run at a time."
       ],
       "settings": [
         {
@@ -1007,46 +968,6 @@
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because the function app's Easy Auth accepts only a token, and the factory's identity is the one granted the caller role"
-        },
-        {
-          "path": "trigger.type",
-          "kind": "required",
-          "expected": "ScheduleTrigger",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because only a schedule trigger runs the redo on a clock; a tumbling-window trigger would run every missed night at once after a pause"
-        },
-        {
-          "path": "trigger.frequency",
-          "kind": "required",
-          "expected": "Day",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because the redo is a nightly batch, the model run once a night within a budget"
-        },
-        {
-          "path": "trigger.interval",
-          "kind": "required",
-          "expected": "1",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because once a night spends one night's budget; more often would spend it again"
-        },
-        {
-          "path": "trigger.timeZone",
-          "kind": "required",
-          "expected": "UTC",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because the factory requires the Z suffix on a UTC start, and a local zone would skip or repeat an hour twice a year"
-        },
-        {
-          "path": "trigger.pipeline",
-          "kind": "required",
-          "expected": "{permanentPrefix}pipeline_redo",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because this trigger must run the redo and only the redo"
         }
       ],
       "grants": []
@@ -1059,9 +980,9 @@
       "lifetime": "permanent",
       "costTieOff": "shared",
       "$comment": [
-        "THE NIGHTLY DEPLOY, in the Data Factory, so every scheduled job is the factory's: eve-documentation/DECISIONS.md#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once.",
+        "VALIDATE EVE, in the Data Factory, so every scheduled job is the factory's: eve-documentation/DECISIONS.md#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once.",
         "Two WebActivities: the token {permanentPrefix}-github-actions-token from the vault as the factory's identity, output secure, then GitHub's workflow_dispatch for deploy-eve.yml on main, input secure.",
-        "Its trigger, {permanentPrefix}trigger_deploy, runs it daily at 09:17 UTC."
+        "No trigger of its own: {permanentPrefix}pipeline_nightly runs it each night once the cost capture and the redo have finished, and the deploy deletes the {permanentPrefix}trigger_deploy it once had."
       ],
       "settings": [
         {
@@ -1087,6 +1008,39 @@
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because the vault accepts only the factory's identity, and GitHub accepts only the token read from it, sent as a header"
+        }
+      ],
+      "grants": []
+    },
+
+    {
+      "id": "data-factory-nightly-pipeline",
+      "name": "{permanentPrefix}pipeline_nightly",
+      "type": "Microsoft.DataFactory/factories/pipelines",
+      "apiVersion": "2018-06-01",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "THE ONE NIGHTLY SCHEDULE, in the Data Factory: eve-documentation/DECISIONS.md#decision-one-nightly-trigger-runs-every-nightly-job.",
+        "Three ExecutePipeline activities: {permanentPrefix}pipeline_costs and {permanentPrefix}pipeline_redo side by side, then {permanentPrefix}pipeline_deploy, Validate eve, once both have completed, whatever they did.",
+        "Its trigger, {permanentPrefix}trigger_nightly, runs it daily at 07:47 UTC. One run at a time."
+      ],
+      "settings": [
+        {
+          "path": "activity.names",
+          "kind": "required",
+          "expected": "Capture costs, Summarize outdated turns, Validate eve",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because this is the declaration of what runs each night; a job added beside them runs every night with nothing asking for it"
+        },
+        {
+          "path": "activity.type",
+          "kind": "required",
+          "expected": "ExecutePipeline",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because each job keeps its own pipeline, proved by its own row, and the nightly pipeline only runs them"
         },
         {
           "path": "trigger.type",
@@ -1094,7 +1048,7 @@
           "expected": "ScheduleTrigger",
           "azureDefault": null,
           "converge": true,
-          "reason": "necessary because only a schedule trigger runs the deploy on a clock; a tumbling-window trigger would start every missed night at once after a pause"
+          "reason": "necessary because only a schedule trigger runs the night on a clock; a tumbling-window trigger would run every missed night at once after a pause"
         },
         {
           "path": "trigger.frequency",
@@ -1102,7 +1056,7 @@
           "expected": "Day",
           "azureDefault": null,
           "converge": true,
-          "reason": "necessary because a nightly deploy catches what drifted in Azure since the last merge, and more often would only repeat it"
+          "reason": "necessary because every job it runs is a nightly batch"
         },
         {
           "path": "trigger.interval",
@@ -1110,7 +1064,7 @@
           "expected": "1",
           "azureDefault": null,
           "converge": true,
-          "reason": "necessary because the deploy is nightly"
+          "reason": "necessary because the jobs are nightly; more often would spend a night's budget again"
         },
         {
           "path": "trigger.timeZone",
@@ -1123,10 +1077,10 @@
         {
           "path": "trigger.pipeline",
           "kind": "required",
-          "expected": "{permanentPrefix}pipeline_deploy",
+          "expected": "{permanentPrefix}pipeline_nightly",
           "azureDefault": null,
           "converge": true,
-          "reason": "necessary because this trigger must start the deploy and only the deploy"
+          "reason": "necessary because this is the one schedule, and it must run the nightly pipeline and only that"
         }
       ],
       "grants": []

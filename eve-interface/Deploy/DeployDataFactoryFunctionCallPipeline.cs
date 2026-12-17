@@ -12,8 +12,8 @@ using maas.Providers;
 
 namespace maas.Deploy;
 
-// A Data Factory job that is one call to a function in the function app as the factory's identity, on its own schedule trigger; the wake and
-// the redo are each one, and differ only in the function called, its body and the recurrence.
+// A Data Factory job that is one call to a function in the function app as the factory's identity; the wake runs on its own schedule trigger
+// and the redo is run by the nightly pipeline, and they differ only in the function called, its body and what runs it.
 public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
 {
     private readonly Func<string, TokenCredential> _credentialFactory;
@@ -31,16 +31,21 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
     // What the trigger does, as its log line says it.
     protected abstract string Purpose { get; }
 
-    protected abstract string TriggerDescription { get; }
+    // True for a job the nightly pipeline runs, which has no trigger of its own and retires the one it had.
+    protected virtual bool RunByNightly => false;
+
+    protected virtual string TriggerDescription => string.Empty;
 
     // The pipeline's definition and the address it calls, for the function app on this host with this token audience.
     protected abstract (string Content, string Calls) Build(DeployContext context, string functionAppHost, string clientId);
 
-    protected abstract Dictionary<string, JsonNode?> Recurrence(DataFactoryTrigger? existing, DateTimeOffset now);
+    protected virtual Dictionary<string, JsonNode?> Recurrence(DataFactoryTrigger? existing, DateTimeOffset now) => new();
 
     public DeployTarget Target => DeployTarget.Permanent;
 
-    public string? PriorStateRead => $"the {Job} trigger's state and start time, the pipeline as the factory holds it, and whether a past run of it succeeded";
+    public string? PriorStateRead => RunByNightly
+        ? "the pipeline as the factory holds it, whether its retired trigger is still there, and whether a past run of it succeeded"
+        : $"the {Job} trigger's state and start time, the pipeline as the factory holds it, and whether a past run of it succeeded";
 
     public abstract string? DeployResultKey { get; }
 
@@ -78,8 +83,11 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
                     .Showing($"GET {context.DataFactoryName}/pipelines/{PipelineNameOf(context)} -> 404");
 
             var trigger = await DeployDataFactoryPipelines.ReadTriggerAsync(http, factoryId, TriggerNameOf(context), cancellationToken);
-            return DataFactoryTriggerRules.WithTriggerState(
-                DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, trigger, context), TriggerNameOf(context), trigger);
+            return RunByNightly
+                ? DeployDataFactoryPipelines.WithoutRetiredTrigger(
+                    DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, null, context), TriggerNameOf(context), trigger)
+                : DataFactoryTriggerRules.WithTriggerState(
+                    DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, trigger, context), TriggerNameOf(context), trigger);
         });
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
@@ -108,13 +116,18 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
             string? existing = await DeployDataFactoryPipelines.ReadAsync(http, DeployDataFactoryPipelines.PipelineUri(factoryId, pipelineName), cancellationToken);
             bool definitionChanged = !DataFactoryPipelinePublication.Covers(existing, content);
 
-            var trigger = await DeployDataFactoryPipelines.WriteWithTriggerAsync(
-                http, factoryId, pipelineName, triggerName, TriggerDescription, content, before => Recurrence(before, DateTimeOffset.UtcNow),
-                $"{context.DataFactoryName}-pipeline-{Job}", Purpose, context, log, cancellationToken);
+            DataFactoryTrigger? trigger = null;
+            if (RunByNightly)
+                await DeployDataFactoryPipelines.WriteNightlyJobAsync(
+                    http, factoryId, pipelineName, triggerName, content, $"{context.DataFactoryName}-pipeline-{Job}", context, log, cancellationToken);
+            else
+                trigger = await DeployDataFactoryPipelines.WriteWithTriggerAsync(
+                    http, factoryId, pipelineName, triggerName, TriggerDescription, content, before => Recurrence(before, DateTimeOffset.UtcNow),
+                    $"{context.DataFactoryName}-pipeline-{Job}", Purpose, context, log, cancellationToken);
 
             await ProveAsync(http, factoryId, pipelineName, definitionChanged, log, cancellationToken);
 
-            var verified = await DeployDataFactoryPipelines.VerifyAsync(http, Id, factoryId, pipelineName, triggerName, content, context, log, cancellationToken);
+            var verified = await DeployDataFactoryPipelines.VerifyAsync(http, Id, factoryId, pipelineName, RunByNightly ? null : triggerName, content, context, log, cancellationToken);
 
             log.Success($"{char.ToUpperInvariant(Job[0])}{Job[1..]} pipeline ready: {pipelineName}");
 
@@ -126,7 +139,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
                     ["Factory"] = context.DataFactoryName,
                     ["Activities"] = string.Join(", ", DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name)),
                     ["Calls"] = calls,
-                    ["Trigger"] = $"{triggerName}: {trigger?.Describe() ?? "unread"}",
+                    ["Trigger"] = RunByNightly ? "none of its own: the nightly pipeline runs it" : $"{triggerName}: {trigger?.Describe() ?? "unread"}",
                     ["Verified"] = string.Join("; ", verified)
                 });
         }

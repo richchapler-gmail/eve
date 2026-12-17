@@ -210,6 +210,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-cancel-ends-the-trials-not-started](#decision-cancel-ends-the-trials-not-started)
 - [decision-packing-is-proved-by-the-marked-turn](#decision-packing-is-proved-by-the-marked-turn)
 - [decision-eve-mcp-names-the-person-the-gateway-signed-in](#decision-eve-mcp-names-the-person-the-gateway-signed-in)
+- [decision-one-nightly-trigger-runs-every-nightly-job](#decision-one-nightly-trigger-runs-every-nightly-job)
 
 ## decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
 
@@ -227,7 +228,11 @@ A Dev cluster stops itself when idle, by a policy that cannot be turned off, and
 
 ## decision-an-old-turn-is-redone-not-edited
 
-When the summary rule improves, memories made under the old rule are neither purged nor edited: each old turn is summarized again from its whole transcript under the current rule and its new chunks sent, and recall reads them in place of the old because Chunks keeps only a turn's last summarizing (Chunks.LatestWrite). A turn's rule version is when its summary chunks landed against RedoTurns.RuleSince, so no column marks it; moving RuleSince forward when the rule changes redoes every turn once more. redo_outdated_turns takes the newest first, at most MostPerRun a call, and both sides or neither, since one side sent alone would hide the other side's old chunks. Data Factory runs it nightly, as every scheduled job runs. Undone, an improved rule reaches only new turns, and recall keeps answering from what the old rule wrote.
+When the summary rule improves, memories made under the old rule are neither purged nor edited: each old turn is summarized again from its whole transcript under the current rule and its new chunks sent, and recall reads them in place of the old because Chunks keeps only a turn's last summarizing (Chunks.LatestWrite). A turn's rule version is when its summary chunks landed against RedoTurns.RuleSince, so no column marks it; moving RuleSince forward when the rule changes redoes every turn once more. redo_outdated_turns takes the newest first, at most MostPerRun a call, and both sides or neither, since one side sent alone would hide the other side's old chunks. Data Factory runs it nightly from pipeline_nightly, as every nightly job runs. Undone, an improved rule reaches only new turns, and recall keeps answering from what the old rule wrote.
+
+## decision-one-nightly-trigger-runs-every-nightly-job
+
+Every job that runs once a night runs from one schedule: trigger_nightly at 07:47 UTC starts pipeline_nightly, which runs each job's own pipeline by ExecutePipeline, the costs capture and the redo side by side, then Validate eve, the deploy pipeline, once both have completed, whatever they did. A job keeps its own pipeline, proved by its own deploy row, and has no trigger of its own; the deploy deletes the one it had, and the job's row reads DIFFERS while it is still there. A dependency is drawn only where one job reads what another writes or must not overlap it; everything else runs side by side. A schedule that is not nightly keeps its own trigger: the wake every fifteen minutes and the fold every hour. A new nightly job is a new activity in pipeline_nightly, never a new trigger. Undone, each job picks its own hour, a deploy can land mid-batch, and two triggers can run one job twice a night.
 
 ## decision-every-answer-carries-its-confidence
 
