@@ -150,7 +150,8 @@ public static class AutomatedPersona
 {
     public static string UserIdFor(string trialId) => trialId;
 
-    public const string UserDisplayName = "eve";
+    // The person a benchmark's turns are said by is not eve, or a summary reads the person's own facts as eve's.
+    public const string UserDisplayName = "Tester";
 }
 
 // The step kinds as EvaluationJson spells them, so TrialSteps holds the published spelling.

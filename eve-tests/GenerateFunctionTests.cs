@@ -2152,7 +2152,7 @@ public sealed class RunTurnTests
         var result = await stages.EntryPoints().RunTurnAsync(Probe(TurnMemoryTypes.Persistent) with { Source = "WORKSTATION" }, CancellationToken.None);
 
         var turn = Assert.Single(stages.Recorded);
-        Assert.Equal((CostChannels.Automated, "tr-1", "eve", "turn-1", "c1", "WORKSTATION"),
+        Assert.Equal((CostChannels.Automated, "tr-1", "Tester", "turn-1", "c1", "WORKSTATION"),
             ((string)turn["Channel"]!, (string)turn["UserId"]!, (string)turn["UserDisplayName"]!, (string)turn["TurnId"]!, (string)turn["ConversationId"]!, (string)turn["Source"]!));
         Assert.Equal(("tr-1", 4), ((string)turn["Test"]!["TrialId"]!, (int)turn["Test"]!["StepNumber"]!));
         Assert.Equal("recorded", (string)result["stages"]!["transcribe"]!["outcome"]!);

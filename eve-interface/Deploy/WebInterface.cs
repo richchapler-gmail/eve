@@ -71,7 +71,7 @@ public static class WebInterface
         string page = Template.Replace("__OAUTH__", oauth, StringComparison.Ordinal)
             .Replace("__MCP__", mcp, StringComparison.Ordinal)
             .Replace("__HOME__", home, StringComparison.Ordinal)
-            .Replace("__BUILD__", build.Length == 0 ? "" : "Build: " + build, StringComparison.Ordinal)
+            .Replace("__BUILD__", build, StringComparison.Ordinal)
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
             .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal)
             .Replace("__DIAGRAM__", DiagramUrl(repository), StringComparison.Ordinal);
@@ -97,7 +97,7 @@ public static class WebInterface
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
   /* The build under eve and acting as under the name share one bottom line. */
   header { height: var(--header); box-sizing: border-box; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 16px 5px; border-bottom: 1px solid var(--line); }
-  header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 19px; line-height: 1; }
+  header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: 26px; line-height: 1; }
   header .name { display: flex; align-items: center; gap: 6px; }
   /* One tight line, as Azure's portal: the name at the left, the build under it; at the right who is signed in over whose memory the turn uses,
      the name pressed for Sign Out. */
@@ -116,8 +116,6 @@ public static class WebInterface
   header .left { display: flex; align-items: flex-end; gap: 12px; }
   header .brand { display: flex; flex-direction: column; line-height: 1.15; }
   header .brand .name { display: flex; align-items: baseline; gap: 10px; }
-  /* eve's goal, under her name, as the owner set it; a goal to argue over time, so it is one line of the page and nothing reads it. */
-  header .brand .motto { font-size: 11px; line-height: 1.3; color: var(--ink-quiet); }
   header .brand button.build { align-self: flex-start; padding: 0; font-size: 10px; line-height: 1.2; color: var(--ink-quiet); }
   /* A navigation group is larger than the items it holds, so a child never reads bigger than its parent. */
   nav .group { font-size: 13px; font-weight: 600; color: var(--ink-quiet); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
@@ -136,7 +134,8 @@ public static class WebInterface
   .scroll { overflow: auto; }
   /* The page bar: the desktop's light rounded bar of standard buttons, each a glyph and a word, with the page's status at its right. */
   /* Every dropdown carries its header above it, small, so what it narrows is read before what it is set to. */
-  label.dropdown { display: inline-flex; flex-direction: column; gap: 1px; } label.dropdown > span { font-size: 10px; color: var(--panel-quiet); padding-left: 2px; }
+  /* A dropdown's name sits beside it on the toolbar's one line, so it lines up with the buttons next to it. */
+  label.dropdown { display: inline-flex; align-items: center; gap: 6px; } label.dropdown > span { font-size: 12px; color: var(--panel-quiet); }
   .toolbar { display: flex; gap: 6px; align-items: center; background: #f1f3f6; border: 1px solid var(--panel-line); border-radius: 8px; padding: 5px 6px; }
   .toolbar .status { margin-left: auto; color: var(--panel-quiet); font-size: 12px; }
   /* The standard button, as the desktop's: small type and a silver outline on white, whatever bar it sits on. */
@@ -312,6 +311,7 @@ public static class WebInterface
   .words-body { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 12px; min-height: 0; }
   .words-frame { border: 1px solid #bfd8ee; border-radius: 4px; display: flex; flex-direction: column; min-height: 0; }
   .words-frame .data-table { flex: 1; }
+  .reading { padding: 24px; font-size: 15px; color: var(--panel-quiet); }
   .words-pager { display: flex; align-items: center; padding: 4px 8px; border-top: 1px solid #bfd8ee; font-size: 12px; color: #374151; }
   .words-pager span { flex: 1; text-align: center; }
   .words-pane { overflow-y: auto; display: flex; flex-direction: column; gap: 16px; font-size: 12px; }
@@ -371,10 +371,17 @@ public static class WebInterface
   .run-card .run-score { margin-left: auto; font-size: 12px; font-weight: 600; } .run-card .run-title .state-badge { margin-left: 8px; }
   .run-card .run-foot { display: flex; align-items: center; gap: 8px; } .run-card .run-foot button { margin-left: auto; font-size: 11px; padding: 1px 8px; }
   .question-box { margin-bottom: 10px; } .question-box > .head { cursor: default; } .question-box > .head .state-badge { margin-left: auto; background: #fff; }
-  .answer-card { flex-direction: column; } .answer-card .named { font-size: 12px; line-height: 1.5; margin-bottom: 4px; white-space: pre-wrap; } .answer-card .named b { margin-right: 6px; }
-  .answer-card .criteria { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; font-size: 12px; margin: 4px 0; }
-  .answer-card .packed pre { white-space: pre-wrap; font-size: 11px; max-height: 360px; overflow: auto; background: #24486e; color: #e8eef5; padding: 6px 8px; border-radius: 4px; }
-  .answer-card .packed button { font-size: 11px; padding: 1px 6px; }
+  /* A question's answer as a chat: what was sent on the right, the reply on the left, each pressed to expand. */
+  .answer-card { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+  .answer-card .bubble { max-width: 80%; border-radius: 12px; padding: 8px 12px; cursor: pointer; font-size: 14px; line-height: 1.5; }
+  .answer-card .bubble.sent { align-self: flex-end; background: #eef2f7; color: #1b2738; }
+  .answer-card .bubble.reply { align-self: flex-start; background: #fff; color: #111827; border: 1px solid #c3c9d1; }
+  .answer-card .who { font-size: 12px; color: #5b6b80; margin-bottom: 2px; } .answer-card .who .memory { margin-left: 6px; }
+  .answer-card .said { white-space: pre-wrap; user-select: text; }
+  .answer-card .said.collapsed { max-height: 4.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); }
+  .answer-card .more { border-top: 1px solid #e3e8ef; margin-top: 8px; padding-top: 6px; }
+  .answer-card .named { font-size: 13px; line-height: 1.5; margin-bottom: 4px; white-space: pre-wrap; } .answer-card .named b { margin-right: 6px; }
+  .answer-card .criteria { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; font-size: 13px; margin: 4px 0; }
   #evaluationsDetail[hidden] { display: none; }
   .run-none { font-size: 11px; color: #afc4d8; margin: 4px 0 2px 4px; }
   .state-badge.failed { color: #9b1c1c; background: rgba(155, 28, 28, .1); border-color: rgba(155, 28, 28, .5); }
@@ -542,6 +549,8 @@ public static class WebInterface
   .data-table { height: 100%; }
   /* When the page last read Eve, ghost text at the foot of every page, the same way on each. */
   .updated { display: none; }
+  /* eve's goal under her mark, as the owner set it; a goal to argue over time, so it is one line of the page and nothing reads it. */
+  nav .motto { font-size: 12px; color: #fff; text-align: center; white-space: normal; max-width: 140px; margin: 0 auto 6px; }
   nav #navUpdated { font-size: 10px; color: #fff; text-align: center; margin-bottom: 8px; min-height: 13px; }
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack.min.css">
@@ -550,7 +559,7 @@ public static class WebInterface
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
-<header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><div class="motto">best response at minimum cost</div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
+<header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="actingMenu" class="popover menu" hidden><button class="link" id="actingMe"></button><br><button class="link" id="actingEve">Eve</button></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
@@ -1226,7 +1235,7 @@ const PAGES = [
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "todo"; loadQueue(); },
     children: [["todo", "To Do"], ["pending", "Pending"], ["done", "Done"]] },
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
-  { group: "Manage", name: "Cost", id: "cost", load: loadCost },
+  { group: "Manage", name: "Spend", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
   { group: "Manage", name: "Diagram", id: "diagram", load: loadDiagram },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
@@ -1394,6 +1403,8 @@ function wordsHeading(title, column) {
 async function loadWords() {
   if (!$("wordsPane").innerHTML) drawWordsPane();
   $("wordsStatus").textContent = "Reading get_words";
+  // The table's place says it is reading from the first press, so a slow first read never looks like an empty page.
+  if (!$("wordsTable").table) $("wordsTable").innerHTML = `<div class="reading">Reading words</div>`;
   const args = { search: $("wordsSearch").value.trim(), page: wordsPage, sort: wordsSort, descending: wordsDescending };
   if (wordsTypes.size) args.parts = [...wordsTypes];
   if (wordsLexicons.size) args.lexicons = [...wordsLexicons];
@@ -1401,7 +1412,8 @@ async function loadWords() {
     const answer = await callTool("get_words", args);
     wordsPages = answer.pages || 1;
     const table = $("wordsTable");
-    if (table.table) { table.table.destroy(); table.table = null; table.innerHTML = ""; }
+    if (table.table) { table.table.destroy(); table.table = null; }
+    table.innerHTML = "";
     dataTable(table, [
       { field: "word", width: 140, flex: 0, cellClass: "word-cell", tooltipField: "why", headerComponent: wordsHeading("Word", "Word") },
       { field: "tagName", width: 90, flex: 0, headerComponent: wordsHeading("Tag", "Tag") },
@@ -1944,8 +1956,8 @@ function openEvaluationTab(tab) {
   $("evaluationsRunPart").hidden = tab !== "run";
 }
 
-// The Run tab, as the desktop's: each memory's tally, then each question, misses first, in a box of its own with the response, what was expected,
-// the judges' line, each criterion and its reason, and the Packed Prompt, which expands when pressed.
+// The Run tab reads as a chat: each question, misses first, shows the Packed Prompt the model was sent and then its Response; pressed, the Packed
+// Prompt expands to its whole text and the Response to what was expected, the judges' line and each criterion with its reason.
 async function openRun(runId) {
   runShown = runId; drawEvaluations(); openEvaluationTab("run");
   $("runStatus").textContent = `Reading ${runId}`;
@@ -1959,16 +1971,18 @@ async function openRun(runId) {
   const failed = (detail.trials || []).filter(trial => trial.status === "failed" && trial.reason).map(trial => `<div class="note">${escapeText(trial.memory)}: ${escapeText(trial.reason)}</div>`).join("");
   $("runContent").innerHTML = failed + (detail.questions || []).map(question => `<div class="bench-group question-box">`
       + `<div class="head"><span>Question ${question.number}: ${escapeText(question.prompt)}</span><span class="state-badge ${question.missed ? "failed" : "done"}">${question.missed ? "MISSED" : "MATCHED"}</span></div>`
-      + (question.answers || []).map(answer => `<div class="set-card answer-card"><div class="run-body">`
-        + `<div class="named"><b>Response</b> ${escapeText(answer.response || answer.error || answer.status)}</div>`
-        + `<div class="named"><b>Expected</b> ${escapeText(question.expected)}</div>`
-        + `<div class="named"><b>${escapeText(answer.memory)}</b> ${escapeText(answer.judges)}</div>`
+      + (question.answers || []).map(answer => `<div class="answer-card">`
+        + (answer.packedPrompt ? `<div class="bubble sent" data-expand><div class="who">Packed Prompt</div><div class="said collapsed">${escapeText(answer.packedPrompt)}</div></div>` : "")
+        + `<div class="bubble reply" data-expand><div class="who">Response <span class="memory">${escapeText(answer.memory)}</span></div><div class="said">${escapeText(answer.response || answer.error || answer.status)}</div>`
+        + `<div class="more" hidden><div class="named"><b>Expected</b> ${escapeText(question.expected)}</div>`
+        + `<div class="named"><b>Judges</b> ${escapeText(answer.judges)}</div>`
         + ((answer.criteria || []).length ? `<div class="criteria">${answer.criteria.map(criterion => `<span><b>${escapeText(criterion.criterion)} ${criterion.score}</b></span><span>${escapeText(criterion.reason)}</span>`).join("")}</div>` : "")
-        + (answer.packedPrompt ? `<div class="packed"><button class="quiet" data-packed>▸ Packed Prompt</button><pre hidden>${escapeText(answer.packedPrompt)}</pre></div>` : "")
-        + `</div></div>`).join("")
+        + `</div></div></div>`).join("")
       + `</div>`).join("");
-  $("runContent").querySelectorAll("[data-packed]").forEach(button => button.onclick = () => {
-    const pre = button.nextElementSibling; pre.hidden = !pre.hidden; button.textContent = (pre.hidden ? "▸" : "▾") + " Packed Prompt";
+  $("runContent").querySelectorAll("[data-expand]").forEach(bubble => bubble.onclick = () => {
+    if (getSelection().toString()) return;
+    const more = bubble.querySelector(".more");
+    if (more) more.hidden = !more.hidden; else bubble.querySelector(".said").classList.toggle("collapsed");
   });
 }
 
@@ -2953,7 +2967,7 @@ function drawNav(current) {
       + `<div class="nav-section" data-section="${index}"${section.name && navOpen !== "group:" + section.name ? " hidden" : ""}>${section.items.map(id => item(id, section.name === "")).join("")}</div>`
       + (section.name ? `</div>` : "")).join("")
     + `<div class="nav-tools"><button class="link" id="navAddGroup">+ Group</button><button class="link" id="navReset">Reset</button></div>`
-    + `<img class="nav-mark" src="${EVE_MARK_WHITE}" alt="Eve"><div id="navUpdated">${escapeText((document.querySelector(".page:not([hidden]) [data-updated]") || {}).textContent || "")}</div>`;
+    + `<img class="nav-mark" src="${EVE_MARK_WHITE}" alt="Eve"><div class="motto">best response at minimum cost</div><div id="navUpdated">${escapeText((document.querySelector(".page:not([hidden]) [data-updated]") || {}).textContent || "")}</div>`;
   const collect = () => {
     const next = { sections: [], names: arrangement.names, children: {} };
     $("nav").querySelectorAll(".nav-item").forEach(element => {
