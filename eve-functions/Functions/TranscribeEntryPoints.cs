@@ -360,7 +360,7 @@ public sealed class TranscribeEntryPoints
         var sides = await Task.WhenAll(new[] { ("Prompt", "PromptSummary", TranscriptLanes.UserSummaryAuthor), ("Response", "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Select(async side =>
         {
             string text = side.Item1 == "Prompt" ? SaidOf(row) : JsonKinds.StringOrNull(row[side.Item1]) ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(text))
+            if (string.IsNullOrWhiteSpace(text) || (side.Item1 == "Prompt" && TurnSummary.HoldsNothing(text)))
                 return (side.Item2, Summary: string.Empty, Error: string.Empty, Vector: (JsonNode?)null, Chunks: (IReadOnlyList<ChunkRecord>)[]);
             // Every piece of a long side is summarized, so chunks are made with no cap; a piece with no fact adds nothing, and the first failure is kept.
             var replies = new List<string>();

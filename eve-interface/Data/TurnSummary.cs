@@ -131,6 +131,20 @@ public static class TurnSummary
         return pieces;
     }
 
+    // Words that say nothing alone, an acknowledgement or a go-ahead; a side made only of them is not summarized, so no model is paid to find
+    // no fact. eve-documentation/DECISIONS.md#decision-a-turn-worth-nothing-is-skipped-without-a-model-call
+    private static readonly HashSet<string> WorthNothing = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ok", "okay", "k", "kk", "thanks", "thank", "you", "thx", "ty", "yes", "yeah", "yep", "yup", "sure", "cool", "great", "nice",
+        "good", "fine", "got", "it", "gotcha", "alright", "right", "go", "mbg", "hmm", "mhm", "lol", "agreed", "perfect", "awesome"
+    };
+
+    public static bool HoldsNothing(string? text)
+    {
+        var words = System.Text.RegularExpressions.Regex.Matches(text ?? string.Empty, @"[\p{L}\p{N}']+").Select(match => match.Value).ToArray();
+        return words.Length is > 0 and <= 4 && words.All(WorthNothing.Contains);
+    }
+
     // The model's reply as the summary kept: its facts one to a line, a heading line such as "Salient facts:" left out, and empty when it found no fact.
     public static string Clean(string? reply)
     {

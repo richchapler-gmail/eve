@@ -2913,6 +2913,17 @@ public class QuestionSetTests
     public void ASummaryKeepsItsFactsAndNothingElse(string reply, string kept, string equivalenceClass)
         => Assert.True(kept == TurnSummary.Clean(reply), equivalenceClass);
 
+    // A person's side made only of an acknowledgement or a go-ahead holds no fact, so it is skipped without a model call; one word more is summarized.
+    [Theory]
+    [InlineData("okay", true, "a bare acknowledgement")]
+    [InlineData("Ok, thanks!", true, "two, with punctuation")]
+    [InlineData("Got it.", true, "a phrase of them")]
+    [InlineData("okay, the dog is Biscuit", false, "an acknowledgement that goes on to a fact")]
+    [InlineData("no", true, "a bare no, which alone answers nothing recall could use")]
+    [InlineData("", false, "nothing said, which the empty check already skips")]
+    public void AnAcknowledgementAloneHoldsNothing(string text, bool nothing, string equivalenceClass)
+        => Assert.True(nothing == TurnSummary.HoldsNothing(text), equivalenceClass);
+
     // Each Author TranscriptEntities keeps is named on screen as its lane, the Prompt asking and the Response answering.
     [Theory]
     [InlineData("User", "Prompt", "the asker's words")]
