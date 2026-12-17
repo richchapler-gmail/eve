@@ -415,6 +415,40 @@ public sealed class EvaluationTests
         Assert.Equal(2, PlayedSteps.QuestionCount(evaluation));
     }
 
+    // A personal evaluation asks then judges each written question, with no history to load, and saves and reads back whole.
+    [Fact]
+    public void APersonalEvaluationIsPlayedAsAskAndJudgePerQuestion()
+    {
+        var evaluation = new Evaluation
+        {
+            Id = "tc-mine", Name = "My dogs", Model = "Sonnet", Category = EvaluationCategory.Personal,
+            Personal = new PersonalQuestions { Questions = [new PersonalQuestion { Id = "dogs", Question = " What are my dogs' names? ", Answer = "Moose, XOXO and Blu" }] }
+        };
+
+        var read = EvaluationJson.Read(EvaluationJson.Write(evaluation));
+
+        Assert.Equal(new[] { (EvaluationStepKind.Question, "dogs"), (EvaluationStepKind.Judge, "dogs") }, PlayedSteps.Of(read).Select(step => (step.Kind, step.QuestionId!)));
+        Assert.Equal(1, PlayedSteps.QuestionCount(read));
+        Assert.Equal("What are my dogs' names?", read.Personal!.Questions[0].Question);
+        Assert.Empty(EvaluationValidation.Problems(read));
+    }
+
+    // A personal evaluation needs every question whole and ids apart, and asks one kind of question, not a benchmark's beside its own.
+    [Theory]
+    [InlineData("dogs", "What are my dogs' names?", "", false, "The evaluation needs its answer", "Every personal question needs an id, the question and the answer it should get.")]
+    [InlineData("dogs", "What are my dogs' names?", "Moose", true, "a benchmark beside it", "The evaluation asks a benchmark's questions and personal ones; it may ask one or the other.")]
+    public void APersonalEvaluationIsRefusedWhenItCannotBePlayed(string id, string question, string answer, bool withBenchmark, string equivalenceClass, string problem)
+    {
+        var evaluation = new Evaluation
+        {
+            Id = "tc-mine", Name = "My dogs", Model = "Sonnet",
+            Personal = new PersonalQuestions { Questions = [new PersonalQuestion { Id = id, Question = question, Answer = answer }] },
+            Benchmark = withBenchmark ? new EvaluationBenchmark { Name = "LongMemEval", Flavor = "oracle", QuestionIds = ["q1"] } : null
+        };
+
+        Assert.True(EvaluationValidation.Problems(evaluation).Contains(problem), equivalenceClass);
+    }
+
     // A pause plays as a Wait of that many seconds after each question's Wait until recorded and before it is asked; none plays no Wait.
     [Theory]
     [InlineData(5, true)] // a pause

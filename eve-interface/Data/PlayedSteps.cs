@@ -14,7 +14,9 @@ public static class PlayedSteps
         if (evaluation is null)
             return [];
 
-        return evaluation.Benchmark is { } benchmark ? ForBenchmark(benchmark) : [];
+        return evaluation.Benchmark is { } benchmark ? ForBenchmark(benchmark)
+            : evaluation.Personal is { } personal ? ForPersonal(personal)
+            : [];
     }
 
     // Per question: load its history into memory, wait until the last loaded turn reaches Transcripts, pause for the evaluation's pause where it
@@ -37,6 +39,21 @@ public static class PlayedSteps
             .ToArray();
     }
 
+    // Per question: ask it of the runner's own memory, then judge the answer; there is no history to load, since the memory is already there.
+    public static IReadOnlyList<EvaluationStep> ForPersonal(PersonalQuestions personal)
+    {
+        ArgumentNullException.ThrowIfNull(personal);
+        return (personal.Questions ?? [])
+            .Where(question => !string.IsNullOrWhiteSpace(question.Id))
+            .SelectMany(question => new[]
+            {
+                new EvaluationStep { Kind = EvaluationStepKind.Question, QuestionId = question.Id },
+                new EvaluationStep { Kind = EvaluationStepKind.Judge, QuestionId = question.Id }
+            })
+            .ToArray();
+    }
+
     public static int QuestionCount(Evaluation? evaluation)
-        => (evaluation?.Benchmark?.QuestionIds ?? []).Count(id => !string.IsNullOrWhiteSpace(id));
+        => (evaluation?.Benchmark?.QuestionIds ?? []).Count(id => !string.IsNullOrWhiteSpace(id))
+            + (evaluation?.Personal?.Questions ?? []).Count(question => !string.IsNullOrWhiteSpace(question.Id));
 }

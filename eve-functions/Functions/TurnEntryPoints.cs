@@ -335,7 +335,9 @@ public sealed class TurnEntryPoints
 
         long transcribeStart = timings.Now;
         var transcribed = TranscribeOutcome.SkipUnanswered(completion is not null)
-            ?? await TranscribeClient.RecordBestEffortAsync(_transcribe, record, null, cancellationToken).ConfigureAwait(false);
+            ?? (arguments.Remember
+                ? await TranscribeClient.RecordBestEffortAsync(_transcribe, record, null, cancellationToken).ConfigureAwait(false)
+                : TranscribeOutcome.Skipped("a personal evaluation's question is asked of memory, not added to it"));
         long transcribeMs = timings.Now - transcribeStart;
 
         if (!transcribed.Recorded && !transcribed.IsSkipped)
@@ -470,6 +472,9 @@ public sealed record TurnArguments(
 
     // The turn before this one in its conversation, as its caller knows it; empty for the first turn and for a caller that does not say.
     public string PreviousTurnId { get; init; } = string.Empty;
+
+    // False for a personal evaluation's question, asked of a person's own memory: remembered, it would become a memory of being tested.
+    public bool Remember { get; init; } = true;
 
     public static TurnArguments FromWire(JsonObject body)
     {

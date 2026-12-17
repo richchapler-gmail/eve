@@ -49,6 +49,8 @@ public sealed record Evaluation
     [JsonPropertyOrder(20)] public int? RecallPackedTurns { get; init; }
     [JsonPropertyOrder(21)] public double? RecallEveWeight { get; init; }
     [JsonPropertyOrder(22)] public int? RecallTurnsBefore { get; init; }
+    // Present when the questions are written by hand and asked of the runner's own memory: eve-documentation/DECISIONS.md#decision-a-personal-evaluation-asks-your-own-memory
+    [JsonPropertyOrder(23)] public PersonalQuestions? Personal { get; init; }
     [JsonIgnore] public RecallOverrides Recall => new(RecallSimilarity, RecallPackedTurns, RecallEveWeight, RecallTurnsBefore);
 
     [JsonIgnore] public IReadOnlyList<MemoryParameter> PlayedTrials => EvaluationTrials.Ordered(Trials);
@@ -73,6 +75,19 @@ public sealed record EvaluationBenchmark
     [JsonPropertyOrder(7)] public int? PauseSeconds { get; init; }
     // Whether its contested questions are drawn and played too; absent is no, so every evaluation saved before it leaves them out as it did.
     [JsonPropertyOrder(8)] public bool? IncludeContested { get; init; }
+}
+
+// Questions written by hand, each with the answer it should get, asked as the person who runs the evaluation, of that person's own memory.
+public sealed record PersonalQuestions
+{
+    [JsonPropertyOrder(0)] public IReadOnlyList<PersonalQuestion> Questions { get; init; } = [];
+}
+
+public sealed record PersonalQuestion
+{
+    [JsonPropertyOrder(0)] public string Id { get; init; } = string.Empty;
+    [JsonPropertyOrder(1)] public string Question { get; init; } = string.Empty;
+    [JsonPropertyOrder(2)] public string Answer { get; init; } = string.Empty;
 }
 
 public static class EvaluationTrials
@@ -111,7 +126,10 @@ public enum EvaluationCategory
     Control,
 
     // Questions taken from a published benchmark, whose own types say which memory ability each tests.
-    Benchmark
+    Benchmark,
+
+    // Questions written by hand and asked of the runner's own memory.
+    Personal
 }
 
 // The memory parameters an evaluation is run under, as stored: none (Ephemeral) and Eve's own, persistent, with transcript recall part of Persistent.

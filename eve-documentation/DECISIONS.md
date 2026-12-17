@@ -43,6 +43,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-data-factory-keeps-data-explorer-awake](#decision-data-factory-keeps-data-explorer-awake)
 - [decision-an-old-turn-is-redone-not-edited](#decision-an-old-turn-is-redone-not-edited)
 - [decision-every-answer-carries-its-confidence](#decision-every-answer-carries-its-confidence)
+- [decision-a-personal-evaluation-asks-your-own-memory](#decision-a-personal-evaluation-asks-your-own-memory)
 - [decision-one-embedding-cache-for-every-text](#decision-one-embedding-cache-for-every-text)
 - [decision-learn-is-buried-until-it-comes-back-with-a-purpose](#decision-learn-is-buried-until-it-comes-back-with-a-purpose)
 - [decision-a-turns-entities-are-embedded-as-said](#decision-a-turns-entities-are-embedded-as-said)
@@ -227,6 +228,10 @@ When the summary rule improves, memories made under the old rule are neither pur
 ## decision-every-answer-carries-its-confidence
 
 Every turn sent through send_event carries the chat's confidence in its answer, 0 to 100, required by the tool's schema and kept in the turn's Payload as Confidence. A 0 is "I don't know": the turn is written with Answered false, as decision-a-turn-eve-could-not-answer-is-not-recalled already does for the desktop's [no answer] tag, so the transcripts' recall leaves it out, and the chunk pile drops that answer's chunks. Any other answer's chunks are weighed by their confidence over 100; the person's own chunks are never weighed, since what they said is not less true for a doubtful answer. A turn from before the field is rated from its words at recall, with no data rewritten: 0 when its answer said it did not know (ChunkRecall.DidNotKnow), otherwise ChunkRecall.Unrated, 50, so older answers count less than rated ones. Undone, an answer of "I don't know" is saved as a fact and outranks the turn that held the answer, as "The names of the dogs were never given" did on 2026-12-16.
+
+## decision-a-personal-evaluation-asks-your-own-memory
+
+An evaluation may hold written questions, Personal, each with the answer it should get, in place of a benchmark's; it plays each as Question then Judge, with no history to load, because the memory asked is the real one of the person who started the run (the trial's StartedBy). The question is asked as that person through run_turn with Remember false, so it is answered from memory alone, with none of a chat's own files, and is not transcribed: remembered, every run would add a memory of being tested, and the next run would recall the question instead of the answer. One evaluation asks a benchmark's questions or personal ones, never both. Undone, the only test of eve's own memory on a real question is a chat that also carries project files, so a right answer cannot be credited to memory.
 
 ## How Azure actually behaves
 
