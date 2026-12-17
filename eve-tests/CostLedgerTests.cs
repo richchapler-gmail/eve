@@ -1111,11 +1111,14 @@ public sealed class CostMoneyTests
     [Fact]
     public void GetCostSplitsEachDaysSpendByJob()
     {
+        var march = new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.Zero);
         var today = new DateOnly(2026, 3, 11);
-        var rates = new CostRateTable([Rate("claude-sonnet-5", March.AddYears(-1), 1m, 0m, 0m, 0m)]);
+        var rates = new CostRateTable([new CostRate("claude-sonnet-5", march.AddYears(-1), 1m, 0m, 0m, 0m)]);
+        CostEntry Call(DateTimeOffset when, string caller, string model = "claude-sonnet-5")
+            => new(when, caller, CostChannels.Automated, model, 1_000_000, 0, 0, 0);
         var analysis = new CostAnalysis(new CostAnalysisInputs(
-            [Call(March, caller: TurnSummary.Caller), Call(March.AddDays(1), caller: TurnSummary.Caller), Call(March.AddDays(1), caller: TurnSummary.Caller),
-             Call(March.AddDays(1), caller: CostCallers.Enrich), Call(March.AddDays(1), caller: "enrich_node"), Call(March.AddDays(1), model: "unpriced", caller: ResponseJudge.Caller)],
+            [Call(march, TurnSummary.Caller), Call(march.AddDays(1), TurnSummary.Caller), Call(march.AddDays(1), TurnSummary.Caller),
+             Call(march.AddDays(1), CostCallers.Enrich), Call(march.AddDays(1), "enrich_node"), Call(march.AddDays(1), ResponseJudge.Caller, "unpriced")],
             rates, [], [], [], []));
 
         var jobs = CostAnswer.Answer(analysis, today, 2, [])["jobs"]!.AsArray();
