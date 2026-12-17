@@ -36,11 +36,22 @@ public static class EvaluationValidation
         if (tidy.TimeCapMinutes is <= 0)
             problems.Add("The time cap must be more than 0 minutes, or left blank for none.");
 
-        // Every evaluation asks a benchmark's questions; one saved with written steps before benchmarks has none to play.
-        if (tidy.Benchmark is not { } benchmark)
-            problems.Add("The evaluation names no benchmark, so there is nothing to play.");
-        else if (benchmark.QuestionIds.Count == 0)
-            problems.Add("The evaluation names a benchmark but no questions from it.");
+        // Every evaluation asks a benchmark's questions or the runner's own written ones; one saved with written steps before benchmarks has none to play.
+        if (tidy.Benchmark is { } benchmark)
+        {
+            if (benchmark.QuestionIds.Count == 0)
+                problems.Add("The evaluation names a benchmark but no questions from it.");
+            if (tidy.Personal is not null)
+                problems.Add("The evaluation asks a benchmark's questions and personal ones; it may ask one or the other.");
+        }
+        else if (tidy.Personal is not { } personal)
+            problems.Add("The evaluation names no benchmark and no personal questions, so there is nothing to play.");
+        else if (personal.Questions.Count == 0)
+            problems.Add("The evaluation has personal questions but none written.");
+        else if (personal.Questions.Any(question => string.IsNullOrWhiteSpace(question.Id) || string.IsNullOrWhiteSpace(question.Question) || string.IsNullOrWhiteSpace(question.Answer)))
+            problems.Add("Every personal question needs an id, the question and the answer it should get.");
+        else if (personal.Questions.Select(question => question.Id.Trim()).Distinct(StringComparer.Ordinal).Count() < personal.Questions.Count)
+            problems.Add("Two personal questions share an id.");
 
         return problems;
     }

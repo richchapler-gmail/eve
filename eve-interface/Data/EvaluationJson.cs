@@ -73,6 +73,19 @@ public static class EvaluationJson
                 PauseSeconds = benchmark.PauseSeconds is > 0 ? benchmark.PauseSeconds : null
             }
             : null,
+        Personal = evaluation.Personal is { } personal
+            ? personal with
+            {
+                Questions = (personal.Questions ?? [])
+                    .Select(question => question with
+                    {
+                        Id = question.Id?.Trim() ?? string.Empty,
+                        Question = question.Question?.Trim() ?? string.Empty,
+                        Answer = question.Answer?.Trim() ?? string.Empty
+                    })
+                    .ToArray()
+            }
+            : null,
         Trials = evaluation.Trials is { Count: > 0 } trials ? EvaluationTrials.Ordered(trials) : null
     };
 

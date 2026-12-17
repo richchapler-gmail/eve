@@ -350,6 +350,9 @@ public sealed class TrialEntryPoints
 
         switch (step.Kind)
         {
+            case EvaluationStepKind.Question when step.QuestionId is { Length: > 0 } && evaluation.Personal is not null:
+                return (0, await PersonalQuestionAsync(trial, evaluation, step, started, now, cancellationToken));
+
             case EvaluationStepKind.Question when step.QuestionId is { Length: > 0 }:
                 return (0, await BenchmarkQuestionAsync(trial, evaluation, step, started, now, cancellationToken));
 
@@ -550,6 +553,76 @@ public sealed class TrialEntryPoints
         return finished;
     }
 
+    // A personal question asked as the person who started the trial, of that person's own memory, now, and not remembered.
+    // eve-documentation/DECISIONS.md#decision-a-personal-evaluation-asks-your-own-memory
+    private async Task<TrialStepRow> PersonalQuestionAsync(
+        TrialRow trial, Evaluation evaluation, EvaluationStep step, TrialStepRow started, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        string questionId = step.QuestionId ?? string.Empty;
+        if (evaluation.Personal?.Questions.FirstOrDefault(question => question.Id == questionId) is not { } question)
+            return await FailAsync(started, now, $"the evaluation has no personal question {questionId}", cancellationToken);
+        if (trial.StartedBy.Length == 0)
+            return await FailAsync(started, now, "the trial names no person who started it, so there is no memory to ask", cancellationToken);
+
+        using var source = AppLog.From(trial.Source);
+        var turn = started with
+        {
+            Status = TrialStepStatuses.Started,
+            ConversationId = LongMemEvalHistory.StableId(trial.TrialId, questionId, "question conversation"),
+            SessionId = LongMemEvalHistory.StableId(trial.TrialId, questionId, "question session"),
+            TurnId = _newId(),
+            Prompt = question.Question,
+            ExpectedAnswer = question.Answer,
+            Model = trial.Model
+        };
+        await AppendStepAsync(turn, cancellationToken);
+
+        var arguments = new TurnArguments(
+            turn.Prompt,
+            CostChannels.Automated,
+            turn.ConversationId,
+            turn.SessionId,
+            turn.TurnId,
+            trial.Model,
+            TurnMemoryTypes.Normalize(trial.MemoryType),
+            trial.TimeZone.Length > 0 ? trial.TimeZone : "UTC",
+            trial.StartedBy,
+            string.Empty,
+            new TrialOrigin(trial.TrialId, trial.EvaluationId, trial.EvaluationVersion, turn.StepNumber, turn.Attempt, turn.SessionId))
+        {
+            Source = trial.Source,
+            Recall = evaluation.Recall,
+            Remember = false
+        };
+
+        JsonObject? result = null;
+        string error = string.Empty;
+        try
+        {
+            result = await _pieces.RunTurn(arguments, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            error = "run_turn failed: " + ExceptionText.Of(exception);
+        }
+
+        var finished = TurnRow(turn, step, result, error, _utcNow());
+        var stages = JsonNode.Parse(finished.StagesJson) as JsonObject ?? new JsonObject();
+        stages["benchmark"] = new JsonObject
+        {
+            ["name"] = PersonalName,
+            ["questionId"] = questionId,
+            ["questionType"] = PersonalName,
+            ["isAbstention"] = false
+        };
+        finished = finished with { StagesJson = stages.ToJsonString() };
+        await AppendStepAsync(finished, cancellationToken);
+        return finished;
+    }
+
+    // What a personal question's stages and judgment name as its benchmark and type.
+    public const string PersonalName = "personal";
+
     // The history as one thread: every exchange in order, each session's first prompt opened with the session's date.
     public static IReadOnlyList<ConversationTurn> HistoryThread(IReadOnlyList<LongMemEvalExchange> exchanges)
         => (exchanges ?? [])
@@ -584,7 +657,10 @@ public sealed class TrialEntryPoints
 
         var benchmark = ReadBenchmark(asked.StagesJson);
         // The whole history the question is asked of, so a remembered detail beyond the expected answer reads as grounded; unread, the judge is told so.
-        var read = await _pieces.ReadBenchmarkQuestion(new BenchmarkQuestionRequest(evaluation.Benchmark, questionId), cancellationToken);
+        // A personal question has no history apart from the person's own memory, so the judge reads only the expected answer.
+        var read = evaluation.Benchmark is null
+            ? new BenchmarkQuestionRead(null, string.Empty)
+            : await _pieces.ReadBenchmarkQuestion(new BenchmarkQuestionRequest(evaluation.Benchmark, questionId), cancellationToken);
         string history = read.Question is { } held
             ? ResponseJudge.HistoryText(LongMemEvalHistory.Exchanges(held.Question, held.Turns), maas.Data.SpeakerNames.Of(questionId))
             : string.Empty;

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-17 · Build 1.2026.1217.46 · A personal evaluation asks your own memory a written question
+
+The owner: "The only way to test the dog question using just memory not md would be to build a custom evaluation... Can we provide for that and then you can test it directly?" An evaluation may now hold Personal questions, each written with the answer it should get, in place of a benchmark's. A run plays each as Question then Judge, asked as the person who started it, of that person's own memory, through run_turn with nothing remembered of the asking, so runs never become memories of being tested. create_evaluation and run_evaluation take it as they stand. Not yet: the web editor and Run tab name a personal question by its id rather than its words. Tests: 2,746 before, 2,749 after.
+Substrate: unchanged; code up about 130 lines.
+
 ### 2026-12-17 · Build 1.2026.1217.25 · A question asked before is never recalled as a memory
 
 Follows build 1.2026.1217.3. With "never given" rated 0, eve's recall for "What are my dogs names" came back with the same question asked twice before, "Rich Chapler asked what the names of Rich Chapler's dogs are", at the top: a question matches a question best and answers nothing, so the chunks that name the dogs still lost. The chunk pile now leaves out chunks of kind question. Tests: 2,746, one assertion added.
