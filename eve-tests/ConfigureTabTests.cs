@@ -412,6 +412,25 @@ public sealed class InstructionsTabTests
         if (refusal is null) Assert.Null(refused); else Assert.StartsWith(refusal, refused);
     }
 
+    // An instruction is for everyone or the signed-in person: "me" is that person's user id, "all" is everyone, and left out it keeps what it was for.
+    [Theory]
+    [InlineData("""{"for":"me"}""", "", "a1b2", "a1b2", "only the person signed in")]
+    [InlineData("""{"for":"all"}""", "a1b2", "a1b2", "all", "everyone again")]
+    [InlineData("""{}""", "a1b2", "c3d4", "a1b2", "left out, what it was for before")]
+    [InlineData("""{}""", "", "c3d4", "all", "a new one with none named is everyone's")]
+    [InlineData("""{"for":"me"}""", "", "", "all", "me with nobody signed in is everyone's")]
+    public void AnInstructionIsForEveryoneOrTheSignedInPerson(string body, string before, string userId, string expected, string equivalenceClass)
+        => Assert.True(ConfigureAnswer.For(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), userId, before) == expected, equivalenceClass);
+
+    // The instructions packed for a person are everyone's and their own, and an instruction saved before For existed is everyone's.
+    [Fact]
+    public void APersonIsPackedEveryonesInstructionsAndTheirOwn()
+    {
+        Assert.Equal("get_instructions() | where isempty(For) or For == 'all' or For == \"a1b2\"", InstructionTable.ForQuery("a1b2"));
+        Assert.EndsWith("\"all\"\n]", InstructionTable.AppendCommand(new Instruction("keep-it-short", 1, Now, "a1b2", "Keep it short.", false)).Replace("\r", ""));
+        Assert.Contains("\"a1b2\"\n]", InstructionTable.AppendCommand(new Instruction("roast", 2, Now, "a1b2", "Roast.", false, "a1b2")).Replace("\r", ""));
+    }
+
     // set_enrich_settings writes a row only for a setting that differs from the live one, and refuses the whole change when one is out of bounds.
     [Fact]
     public void SetEnrichSettingsWritesOnlyWhatChangedAndRefusesOutOfBounds()

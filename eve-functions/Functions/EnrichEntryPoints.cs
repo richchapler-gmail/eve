@@ -221,7 +221,7 @@ public sealed class EnrichEntryPoints
         }
 
         var call = System.Diagnostics.Stopwatch.StartNew();
-        var instructionsRead = Timed(call, () => EnrichPrompt.GetInstructionsAsync(kusto, cancellationToken));
+        var instructionsRead = Timed(call, () => EnrichPrompt.GetInstructionsAsync(kusto, userId, cancellationToken));
         var nounsRead = Timed(call, () => EnrichPrompt.ParseNounsAsync(kusto, prompt, cancellationToken));
         var placesRead = Timed(call, () => EnrichPrompt.ParseLocationsAsync(kusto, prompt, cancellationToken));
         var vectorRead = embed is null || string.IsNullOrWhiteSpace(prompt)

@@ -218,8 +218,9 @@ public static class EnrichPrompt
 
     // get_instructions, private, no route and no tool: the instructions in force, in the order packed; a failed read packs none and says why.
     // eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
-    public static Task<(IReadOnlyList<string> Texts, string? Error)> GetInstructionsAsync(QueryRows kusto, CancellationToken cancellationToken)
-        => ReadColumnOrReasonAsync(kusto, maas.Data.InstructionTable.ActiveQuery, "Text", cancellationToken);
+    // Everyone's and the asking person's own; with no person named, everyone's alone.
+    public static Task<(IReadOnlyList<string> Texts, string? Error)> GetInstructionsAsync(QueryRows kusto, string userId, CancellationToken cancellationToken)
+        => ReadColumnOrReasonAsync(kusto, maas.Data.InstructionTable.ForQuery(userId), "Text", cancellationToken);
 
     // parse_nouns, private, no route and no tool: a text's nouns, each once, in the order said; a failed read finds none and says why.
     // eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
@@ -951,7 +952,7 @@ public static class EnrichPrompt
             long instructionsEnded = instructionsStarted;
             var instructionsTask = Task.Run(async () =>
             {
-                var read = await GetInstructionsAsync(kusto, cancellationToken).ConfigureAwait(false);
+                var read = await GetInstructionsAsync(kusto, user, cancellationToken).ConfigureAwait(false);
                 // The person's chosen name leads the instructions, so the chat answers to it; a failed read is eve, never a missing turn.
                 var named = await ReadColumnOrReasonAsync(kusto, maas.Data.AssistantNames.LatestQuery(user), "Name", cancellationToken).ConfigureAwait(false);
                 read = ([maas.Data.AssistantNames.Instruction(maas.Data.AssistantNames.Chosen(named.Values)), .. read.Texts], read.Error);

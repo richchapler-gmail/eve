@@ -13,9 +13,17 @@ public static class InstructionTable
     public const string InForceFunction = "get_instructions";
     public static string ActiveQuery { get; } = $"{InForceFunction}()";
 
+    // An instruction is for everyone or for one person, by the user id signed in when it was saved; one saved before For existed is everyone's.
+    // eve-documentation/DECISIONS.md#decision-an-instruction-is-for-everyone-or-one-person
+    public const string Everyone = "all";
+
+    // The instructions packed for one person: everyone's and that person's own.
+    public static string ForQuery(string userId)
+        => $"{ActiveQuery} | where isempty(For) or For == '{Everyone}' or For == {KustoText.Quote(userId ?? string.Empty)}";
+
     // get_instructions' body: the latest version of every instruction still in force, in the order they were first written, the order they are packed.
     public static string InForceBody { get; } =
-        $"{EveTables.Instructions} | summarize arg_max(Version, *), CreatedAt = min(SavedAt) by Id | where Retired != true | order by CreatedAt asc, Id asc | project Id, Version, SavedAt, SavedBy, Text, Retired, CreatedAt";
+        $"{EveTables.Instructions} | summarize arg_max(Version, *), CreatedAt = min(SavedAt) by Id | where Retired != true | order by CreatedAt asc, Id asc | project Id, Version, SavedAt, SavedBy, Text, Retired, CreatedAt, For";
 
     public static string HighestVersionQuery(string id)
         => $"{EveTables.Instructions} | where Id == {KustoText.Quote(id)} | summarize Version = max(Version)";
@@ -28,9 +36,9 @@ public static class InstructionTable
     {
         string savedAt = $"datetime({instruction.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)})";
         return $@".set-or-append {EveTables.Instructions} <|
-datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: string, Retired: bool)
+datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: string, Retired: bool, For: string)
 [
-    {KustoText.Quote(instruction.Id)}, int({instruction.Version.ToString(CultureInfo.InvariantCulture)}), {savedAt}, {KustoText.Quote(instruction.SavedBy)}, {KustoText.Quote(instruction.Text.Trim())}, {(instruction.Retired ? "true" : "false")}
+    {KustoText.Quote(instruction.Id)}, int({instruction.Version.ToString(CultureInfo.InvariantCulture)}), {savedAt}, {KustoText.Quote(instruction.SavedBy)}, {KustoText.Quote(instruction.Text.Trim())}, {(instruction.Retired ? "true" : "false")}, {KustoText.Quote(instruction.For.Length == 0 ? Everyone : instruction.For)}
 ]";
     }
 
@@ -41,7 +49,8 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
                 row.Time("SavedAt") ?? default,
                 row.Text("SavedBy") ?? string.Empty,
                 row.Text("Text") ?? string.Empty,
-                string.Equals(row.Text("Retired"), "true", StringComparison.OrdinalIgnoreCase)))
+                string.Equals(row.Text("Retired"), "true", StringComparison.OrdinalIgnoreCase),
+                row.Text("For") is { Length: > 0 } scope ? scope : Everyone))
             .Where(instruction => instruction.Id.Length > 0 && !instruction.Retired && instruction.Text.Trim().Length > 0)
             .ToArray();
 
@@ -59,4 +68,4 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 }
 
 // One version of one instruction: its words, who saved it and when, and whether it has been retired.
-public sealed record Instruction(string Id, int Version, DateTimeOffset SavedAt, string SavedBy, string Text, bool Retired);
+public sealed record Instruction(string Id, int Version, DateTimeOffset SavedAt, string SavedBy, string Text, bool Retired, string For = InstructionTable.Everyone);

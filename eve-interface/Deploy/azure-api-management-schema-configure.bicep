@@ -31,6 +31,14 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'boolean'
                 description: 'True to delete the instruction.'
               }
+              for: {
+                type: 'string'
+                enum: [
+                  'me'
+                  'all'
+                ]
+                description: 'Whom it is for: me, only the person signed in; all, everyone. Left out, what it was for before, else everyone.'
+              }
             }
           }
           PurgeDataRequest: {

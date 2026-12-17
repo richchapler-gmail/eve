@@ -333,7 +333,7 @@ public sealed class EnrichFunctionTests
         Task<IReadOnlyList<JsonObject>> Query(string query, CancellationToken token)
         {
             asked.Enqueue(query);
-            if (query == maas.Data.InstructionTable.ActiveQuery)
+            if (query.StartsWith(maas.Data.InstructionTable.ActiveQuery, StringComparison.Ordinal))
                 return Task.FromResult<IReadOnlyList<JsonObject>>([new JsonObject { ["Text"] = "Be brief." }]);
             if (parseFails)
                 throw new InvalidOperationException("Azure Data Explorer answered 503.");
@@ -572,7 +572,7 @@ public sealed class EnrichFunctionTests
             return kusto.QueryAsync(query, token);
         }, userId: User, embed: kusto.EmbedAsync);
 
-        Assert.Contains(maas.Data.InstructionTable.ActiveQuery, asked);
+        Assert.Contains(maas.Data.InstructionTable.ForQuery(User), asked);
         Assert.Contains(asked, query => query.StartsWith("check_cache("));
     }
 
@@ -1784,7 +1784,7 @@ public sealed class EnrichFunctionTests
                     ? [new JsonObject { ["Bar"] = 0.5, ["Cap"] = 5, ["EveWeight"] = 1.0, ["TurnsBefore"] = 2 }]
                 : query.Contains("query_transcript(", StringComparison.Ordinal) ? Copy(Pile)
                 : query.Contains("| project TurnId, Timestamp, ConversationId", StringComparison.Ordinal) ? Copy(Said)
-                : query == maas.Data.InstructionTable.ActiveQuery ? Copy(Instructions)
+                : query.StartsWith(maas.Data.InstructionTable.ActiveQuery, StringComparison.Ordinal) ? Copy(Instructions)
                 : [];
             return Task.FromResult(rows);
         }

@@ -244,15 +244,16 @@
 	SavedAt: datetime,
 	SavedBy: string,
 	Text: string,
-	Retired: bool
+	Retired: bool,
+	For: string
 )
 
 // The first instruction, seeded only for an Id with no row yet, so a version the owner saves on the tab is never undone by a
 // redeploy.
 .set-or-append Instructions <|
-datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: string, Retired: bool)
+datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: string, Retired: bool, For: string)
 [
-	"no-closing-question", 1, datetime(2026-10-24T00:00:00Z), "seed", "End the answer once it is answered. Do not close with a question, an offer, or an invitation to say more.", false
+	"no-closing-question", 1, datetime(2026-10-24T00:00:00Z), "seed", "End the answer once it is answered. Do not close with a question, an offer, or an invitation to say more.", false, "all"
 ]
 | where Id !in ((Instructions | distinct Id))
 
