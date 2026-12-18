@@ -478,7 +478,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             var parameters = TemplateParameters(context, host, clientId, usersGroupId);
             parameters[McpServerExistsParameter] = serverExists ? "true" : "false";
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), parameters);
-            await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
             await WriteNamedValueAsync(http, context, PublishedName(context), published, cancellationToken);
             await PublishPageAsync(http, context, log, cancellationToken);
 
@@ -515,6 +515,6 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             ["namePrefix"] = context.PermanentPrefix,
             ["webInterfacePagePolicy"] = WebInterface.PagePolicy(context, _build() ?? "", _whatsNew())
         });
-        await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-web-interface-page", page, TimeSpan.FromMinutes(5), log, cancellationToken);
+        await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-web-interface-page", page, TimeSpan.FromMinutes(5), log, cancellationToken);
     }
 }

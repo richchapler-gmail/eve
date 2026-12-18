@@ -19,7 +19,7 @@ public static class DataExplorerDatabase
         CancellationToken cancellationToken)
     {
         using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromSeconds(30), cancellationToken);
-        string uri = $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{context.PermanentResourceGroupName}" +
+        string uri = $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{context.ParentResourceGroupName}" +
                      $"/providers/Microsoft.Kusto/clusters/{DeployAzureDataExplorer.ClusterName(context)}?api-version={ClusterApiVersion}";
 
         using var response = await http.GetAsync(uri, cancellationToken);

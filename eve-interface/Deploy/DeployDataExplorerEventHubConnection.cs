@@ -34,7 +34,7 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
     public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(120);
 
     private static string ClusterPath(DeployContext context)
-        => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{context.PermanentResourceGroupName}" +
+        => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{context.ParentResourceGroupName}" +
            $"/providers/Microsoft.Kusto/clusters/{DeployAzureDataExplorer.ClusterName(context)}";
 
     private static string DataConnectionUri(DeployContext context)
@@ -91,7 +91,7 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
             ["tableName"] = DataExplorerTables.RecordsTable,
             ["mappingRuleName"] = DataExplorerTables.RecordsMapping,
             ["dataFormat"] = "MULTIJSON",
-            ["managedIdentityResourceId"] = $"/subscriptions/{context.SubscriptionId}/resourceGroups/{context.PermanentResourceGroupName}/providers/Microsoft.Kusto/clusters/{DeployAzureDataExplorer.ClusterName(context)}"
+            ["managedIdentityResourceId"] = $"/subscriptions/{context.SubscriptionId}/resourceGroups/{context.ParentResourceGroupName}/providers/Microsoft.Kusto/clusters/{DeployAzureDataExplorer.ClusterName(context)}"
         };
 
         return expected
@@ -113,7 +113,7 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context));
-            await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-{DataConnectionName}", body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-{DataConnectionName}", body, TimeSpan.FromMinutes(15), log, cancellationToken);
 
             string summary = $"{DataConnectionName} reads {DeployAzureEventHub.EventHubName} into {DataExplorerTables.RecordsTable}";
             log.Success(summary);

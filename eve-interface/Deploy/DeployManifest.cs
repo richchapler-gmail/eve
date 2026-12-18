@@ -351,6 +351,7 @@ public static class DeployManifest
             return value;
 
         string resolved = value
+            .Replace("{parentPrefix}", context.ParentPrefix, StringComparison.Ordinal)
             .Replace("{permanentPrefix}", context.PermanentPrefix, StringComparison.Ordinal)
             .Replace("{appRegistrationPrefix}", context.AppRegistrationPrefix, StringComparison.Ordinal)
             .Replace("{foundryAccountPrefix}", context.FoundryAccountPrefix, StringComparison.Ordinal)
@@ -413,7 +414,14 @@ public static class DeployManifest
         string name = Resolve(Text(element, "name"), context);
         string type = Text(element, "type");
 
-        // Every resource is declared permanent, so the id is always in the one permanent resource group.
-        return $"/subscriptions/{context.SubscriptionId}/resourceGroups/{context.PermanentResourceGroupName}/providers/{type}/{name}";
+        // Every resource is in the instance's own group, but for the shared parents and what sits under them, which are in theirs.
+        string group = IsUnderParents(type) ? context.ParentResourceGroupName : context.PermanentResourceGroupName;
+        return $"/subscriptions/{context.SubscriptionId}/resourceGroups/{group}/providers/{type}/{name}";
     }
+
+    // The three hourly-billed parents a test instance shares, and everything under them. eve-documentation/DECISIONS.md#decision-a-test-instance-shares-prods-billed-parents
+    public static bool IsUnderParents(string type)
+        => type.StartsWith("Microsoft.ApiManagement/service", StringComparison.OrdinalIgnoreCase)
+           || type.StartsWith("Microsoft.EventHub/namespaces", StringComparison.OrdinalIgnoreCase)
+           || type.StartsWith("Microsoft.Kusto/clusters", StringComparison.OrdinalIgnoreCase);
 }

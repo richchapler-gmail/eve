@@ -42,7 +42,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
 
     public string? ExpectedName(DeployContext context) => ClusterName(context);
 
-    public static string ClusterName(DeployContext context) => $"{context.PermanentPrefix}{AzureResourceCodes.DataExplorerCluster}";
+    public static string ClusterName(DeployContext context) => $"{context.ParentPrefix}{AzureResourceCodes.DataExplorerCluster}";
 
     public static string DatabaseName(DeployContext context) => $"{context.PermanentPrefix}{AzureResourceCodes.DataExplorerDatabase}";
 
@@ -51,7 +51,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
 
     // The ARM id the Prepare function reads and starts the cluster by, written to the function app as a setting.
     public static string ClusterResourceId(DeployContext context)
-        => $"/subscriptions/{context.SubscriptionId}/resourceGroups/{context.PermanentResourceGroupName}" +
+        => $"/subscriptions/{context.SubscriptionId}/resourceGroups/{context.ParentResourceGroupName}" +
            $"/providers/Microsoft.Kusto/clusters/{ClusterName(context)}";
 
     private static string ClusterPath(DeployContext context) => DeployArm.BaseUri + ClusterResourceId(context);
@@ -169,7 +169,10 @@ public sealed class DeployAzureDataExplorer : IDeployStep
         {
             // Started first as well as after, because a stopped cluster refuses the template's changes.
             await StartIfStoppedAsync(context, credential, log, cancellationToken);
-            string queryUri = await DeployTemplateAsync(context, credential, log, cancellationToken);
+            // A shared cluster is prod's and left as it is; a test instance writes only its own database on it.
+            string queryUri = context.SharesParents
+                ? $"https://{ClusterName(context)}.{context.Location}.kusto.windows.net"
+                : await DeployTemplateAsync(context, credential, log, cancellationToken);
             string database = DatabaseName(context);
             await DeployDatabaseAsync(context, credential, log, cancellationToken);
             await StartIfStoppedAsync(context, credential, log, cancellationToken);
@@ -209,7 +212,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
         // One stable name, so re-running replaces the same deployment record rather than adding one per run.
         string deploymentName = ClusterName(context);
         string deploymentUri =
-            $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourcegroups/{context.PermanentResourceGroupName}" +
+            $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourcegroups/{context.ParentResourceGroupName}" +
             $"/providers/Microsoft.Resources/deployments/{deploymentName}?api-version={DeploymentApiVersion}";
 
         var body = DeploymentBody(ReadTemplate(), ClusterName(context), context.Location);
@@ -251,7 +254,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
     {
         using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
         var body = DatabaseDeploymentBody(ReadDatabaseTemplate(), ClusterName(context), context.Location, DatabaseName(context));
-        await ArmTemplateDeployment.DeployAsync(http, context, $"{ClusterName(context)}-{DatabaseName(context)}", body, TimeSpan.FromMinutes(10), log, cancellationToken);
+        await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{ClusterName(context)}-{DatabaseName(context)}", body, TimeSpan.FromMinutes(10), log, cancellationToken);
     }
 
     // Auto-stop, or anything else, may have parked the cluster, and an ARM deployment does not wake it, so Deploy does.
