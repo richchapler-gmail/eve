@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-18 · Build 1.2026.1218.737 · Two simple diagrams first
+
+The owner asked of each diagram, "what question does this answer... i would rather see a simple diagram to start rather than all this text... User x prompts, etc." eveDiagram.drawio opens with two new pages, each one plain drawing of one question with its detail in hover tips: One prompt, what happens to one prompt in five boxes (You prompt, eve recalls, Claude answers, eve records, the graph learns), and One call, what happens when a chat calls eve, four parties with the calls numbered in order. The prompted and mcp pages stay behind them as the detail. Proven to draw in the diagrams.net viewer in the browser before writing. Tests: 2,777 before and after.
+Substrate: unchanged.
+
 ### 2026-12-18 · Build 1.2026.1218.726 · Documentation under Manage
 
 The owner asked, "could you also surface readme's etc as Documentation". The Rules page becomes Documentation: a tab a file, Rules (CLAUDE.md), Decisions, Changelog, Backlog, Report Card and each folder's README, each read from main on GitHub as the diagram is, so nothing is packaged, with a search that keeps the lines holding a word and marks them. Found: since the white panels came back, a rule's name and its code were drawn in light blue and pale yellow on white; they are dark blue and brown again. CLAUDE.md names the Rules tab where it named the Rules page. BACKLOG loses the Documentation item. Also carried: the BACKLOG and DECISIONS entries from the owner's asks after 1.2026.1218.659, among them every scheduled job being the factory's but the memory graph. Tests: 2,777 before and after.
