@@ -1105,6 +1105,12 @@ public sealed class DeployNamingAndCascadeTests
             (test.PermanentResourceGroupName, test.CallHandlerName, test.KeyVaultName, DeployAzureDataExplorer.DatabaseName(test)));
         Assert.Contains("/resourceGroups/everg/providers/Microsoft.ApiManagement/service/eveapim", DeployAzureApiManagement.ServiceResourceId(test), StringComparison.Ordinal);
         Assert.Contains("/resourceGroups/everg/providers/Microsoft.ApiManagement/service/apis/eveapim/evetest-mcp", DeployManifest.ArmIdFor(DeployApiManagementMcpServer.StepId, test), StringComparison.Ordinal);
+
+        // On the shared gateway the test instance's REST and well-known APIs take paths of their own; prod's keep theirs.
+        Assert.Equal(("false", "true"),
+            (DeployApiManagementMcpServer.TemplateParameters(prod, "host", "client", "group")["sharesGateway"],
+             DeployApiManagementMcpServer.TemplateParameters(test, "host", "client", "group")["sharesGateway"]));
+        Assert.Equal("https://eveapim.azure-api.net/.well-known/oauth-protected-resource/evetest-mcp/mcp", DeployApiManagementMcpServer.ProtectedResourceUrl(test));
     }
 
     // A row for the instance GitHub deploys answers under its own id and hands its work that instance's context, probe and run alike.

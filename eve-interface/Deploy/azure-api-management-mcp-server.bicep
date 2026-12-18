@@ -8,6 +8,11 @@ param functionAppHost string
 
 @description('true when the MCP server already exists, so its own resource is not written again and its tools stay standing while the rest is')
 param mcpServerExists string = 'false'
+
+@description('true for an instance sharing another\'s gateway: its REST API and its two well-known APIs take paths of their own, since two APIs cannot share one')
+param sharesGateway string
+
+var shared = sharesGateway == 'true'
 param restApiPolicy string
 param mcpServerPolicy string
 param protectedResourcePolicy string
@@ -23,6 +28,7 @@ module apiRest 'azure-api-management-api-rest.bicep' = {
     serviceName: serviceName
     namePrefix: namePrefix
     functionAppHost: functionAppHost
+    apiPath: shared ? '${namePrefix}-functions' : 'functions'
   }
 }
 
@@ -872,6 +878,7 @@ module apiProtectedResource 'azure-api-management-api-protected-resource.bicep' 
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    apiPath: shared ? '.well-known/oauth-protected-resource/${namePrefix}-mcp' : '.well-known/oauth-protected-resource'
   }
 }
 
@@ -881,6 +888,7 @@ module operationProtectedResource 'azure-api-management-operation-protected-reso
     serviceName: serviceName
     namePrefix: namePrefix
     protectedResourcePolicy: protectedResourcePolicy
+    urlTemplate: shared ? '/mcp' : '/${namePrefix}-mcp/mcp'
   }
   dependsOn: [
     apiProtectedResource
@@ -960,6 +968,7 @@ module apiOauthMetadata 'azure-api-management-api-oauth-metadata.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    apiPath: shared ? '.well-known/oauth-authorization-server/${namePrefix}-oauth' : '.well-known/oauth-authorization-server'
   }
 }
 
@@ -969,6 +978,7 @@ module operationOauthMetadata 'azure-api-management-operation-oauth-metadata.bic
     serviceName: serviceName
     namePrefix: namePrefix
     oauthMetadataPolicy: oauthMetadataPolicy
+    urlTemplate: shared ? '/' : '/${namePrefix}-oauth'
   }
   dependsOn: [
     apiOauthMetadata

@@ -3,7 +3,9 @@ param serviceName string
 param namePrefix string
 param protectedResourcePolicy string
 
-var mcpServerName = '${namePrefix}-mcp'
+@description('Under the owning instance\'s path, the server\'s own; under a sharing instance\'s, which already names it, the rest of it')
+param urlTemplate string = '/${namePrefix}-mcp/mcp'
+
 var protectedResourceApiName = '${namePrefix}-oauth-protected-resource'
 var protectedResourceOperationName = '${namePrefix}-mcp-protected-resource'
 
@@ -13,7 +15,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
     displayName: 'Eve MCP protected resource metadata'
     description: 'The sign-in Eve MCP asks for.'
     method: 'GET'
-    urlTemplate: '/${mcpServerName}/mcp'
+    urlTemplate: urlTemplate
     responses: [
       {
         statusCode: 200
