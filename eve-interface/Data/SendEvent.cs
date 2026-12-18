@@ -49,6 +49,15 @@ public sealed class SendEvent : IAsyncDisposable
     // The benchmark tools' hub, read by run_benchmark_job, on the same namespace and connection for the same reason.
     public const string BenchmarkJobsHubName = "benchmark-jobs";
 
+    // The app settings that name each hub, which the triggers read as %setting% so one build serves any instance.
+    public const string RecordsHubSetting = "EVENT_HUB_NAME";
+    public const string LexiconJobsHubSetting = "LEXICON_JOBS_HUB_NAME";
+    public const string BenchmarkJobsHubSetting = "BENCHMARK_JOBS_HUB_NAME";
+
+    // A hub's name in an instance: as it is for the instance that owns the namespace, its own prefix before it for one sharing it.
+    // eve-documentation/DECISIONS.md#decision-a-test-instance-shares-prods-billed-parents
+    public static string HubIn(string hub, string? sharingPrefix) => string.IsNullOrWhiteSpace(sharingPrefix) ? hub : $"{sharingPrefix.Trim()}-{hub}";
+
     // One row as the bytes of one event, its kind stamped so its table's update policy takes it.
     public static byte[] Encode(object row, string kind)
         => Encoding.UTF8.GetBytes(Stamp(JsonSerializer.SerializeToNode(row, SerializerOptions), kind)?.ToJsonString() ?? "{}");

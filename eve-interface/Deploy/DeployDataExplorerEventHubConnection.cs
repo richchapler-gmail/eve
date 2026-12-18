@@ -77,7 +77,7 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
             string? failures = kusto is null ? null : await kusto.TryShowAsync(".show ingestion failures | where FailedOn > ago(1d) | count", cancellationToken);
             evidence.Add($"ingestion failures in the last day: {(failures is null ? "unreadable" : DataExplorerTables.ReadCell(failures, "Count"))}");
 
-            return DeployStepPresence.Exists($"{DataConnectionName} reads {DeployAzureEventHub.EventHubName} into {DataExplorerTables.RecordsTable}").Showing([.. evidence]);
+            return DeployStepPresence.Exists($"{DataConnectionName} reads {DeployAzureEventHub.RecordsHub(context)} into {DataExplorerTables.RecordsTable}").Showing([.. evidence]);
         });
 
     public static IReadOnlyList<string> DataConnectionDifferences(string body, DeployContext context)
@@ -115,7 +115,7 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context));
             await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-{DataConnectionName}", body, TimeSpan.FromMinutes(15), log, cancellationToken);
 
-            string summary = $"{DataConnectionName} reads {DeployAzureEventHub.EventHubName} into {DataExplorerTables.RecordsTable}";
+            string summary = $"{DataConnectionName} reads {DeployAzureEventHub.RecordsHub(context)} into {DataExplorerTables.RecordsTable}";
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string>
             {

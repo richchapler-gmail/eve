@@ -45,7 +45,7 @@ public sealed class LexiconFunctions
     // Private, run by an MCP tool: one step from the lexicon-jobs hub, as long as it takes, which host.json bounds at two hours.
     [Function(LoadLexicon.RunJobFunctionName)]
     public Task RunJobAsync(
-        [EventHubTrigger(maas.Data.SendEvent.LexiconJobsHubName, Connection = maas.Data.SendEvent.EmbedTurnConnection, IsBatched = false)] string message,
+        [EventHubTrigger("%" + maas.Data.SendEvent.LexiconJobsHubSetting + "%", Connection = maas.Data.SendEvent.EmbedTurnConnection, IsBatched = false)] string message,
         FunctionContext context)
         => _load.RunAsync(message, context.CancellationToken);
 

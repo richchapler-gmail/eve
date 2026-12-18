@@ -18,6 +18,8 @@ public static class FunctionAppSettingRemoval
         "AzureWebJobsStorage__credential",
         "EVENT_HUB_NAMESPACE",
         "EVENT_HUB_NAME",
+        maas.Data.SendEvent.LexiconJobsHubSetting,
+        maas.Data.SendEvent.BenchmarkJobsHubSetting,
         EmbedTurnNamespaceSetting,
         FunctionAppSettingNames.KustoQueryUri,
         FunctionAppSettingNames.KustoDatabase,

@@ -1111,6 +1111,10 @@ public sealed class DeployNamingAndCascadeTests
             (DeployApiManagementMcpServer.TemplateParameters(prod, "host", "client", "group")["sharesGateway"],
              DeployApiManagementMcpServer.TemplateParameters(test, "host", "client", "group")["sharesGateway"]));
         Assert.Equal("https://eveapim.azure-api.net/.well-known/oauth-protected-resource/evetest-mcp/mcp", DeployApiManagementMcpServer.ProtectedResourceUrl(test));
+
+        // On the shared namespace the test instance's hubs carry its prefix, so it never reads or writes prod's; prod's names are as before.
+        Assert.Equal(("records", "lexicon-jobs", "benchmark-jobs"), (DeployAzureEventHub.RecordsHub(prod), DeployAzureEventHub.LexiconJobsHub(prod), DeployAzureEventHub.BenchmarkJobsHub(prod)));
+        Assert.Equal(("evetest-records", "evetest-lexicon-jobs", "evetest-benchmark-jobs"), (DeployAzureEventHub.RecordsHub(test), DeployAzureEventHub.LexiconJobsHub(test), DeployAzureEventHub.BenchmarkJobsHub(test)));
     }
 
     // A row for the instance GitHub deploys answers under its own id and hands its work that instance's context, probe and run alike.

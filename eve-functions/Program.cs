@@ -106,13 +106,13 @@ public static class Program
         services.AddSingleton(provider =>
         {
             var log = provider.GetRequiredService<AppLog>();
-            return LoadLexicon.Over(Store(LoadLexicon.ContainerName), Jobs(SendEvent.LexiconJobsHubName), provider.GetRequiredService<DataExplorerCalls>(),
+            return LoadLexicon.Over(Store(LoadLexicon.ContainerName), Jobs(Environment.GetEnvironmentVariable(SendEvent.LexiconJobsHubSetting) ?? SendEvent.LexiconJobsHubName), provider.GetRequiredService<DataExplorerCalls>(),
                 line => log.Info(line, LogTypes.Import), line => log.Error(line, LogTypes.Import));
         });
         services.AddSingleton(provider =>
         {
             var log = provider.GetRequiredService<AppLog>();
-            return new LoadBenchmark(Store(BenchmarkFiles.ContainerName), Jobs(SendEvent.BenchmarkJobsHubName), provider.GetRequiredService<DataExplorerCalls>(),
+            return new LoadBenchmark(Store(BenchmarkFiles.ContainerName), Jobs(Environment.GetEnvironmentVariable(SendEvent.BenchmarkJobsHubSetting) ?? SendEvent.BenchmarkJobsHubName), provider.GetRequiredService<DataExplorerCalls>(),
                 line => log.Info(line, LogTypes.Import), line => log.Error(line, LogTypes.Import));
         });
 
