@@ -1197,10 +1197,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("const DIAGRAM_URL = \"https://raw.githubusercontent.com/someone/eve/main/eve-documentation/eveDiagram.drawio\";",
             WebInterface.Page("o", "m", "h", "1", null, "someone/eve"), StringComparison.Ordinal);
         Assert.Contains("const DIAGRAM_URL = \"\";", WebInterface.Page("o", "m", "h"), StringComparison.Ordinal);
-        // The Rules page reads main's CLAUDE.md from the same repository, and has no address when none is named.
-        Assert.Contains("const RULES_URL = \"https://raw.githubusercontent.com/someone/eve/main/CLAUDE.md\";",
+        // The Documentation page reads main's Markdown from the same repository, and has no address when none is named.
+        Assert.Contains("const DOCUMENTATION_URL = \"https://raw.githubusercontent.com/someone/eve/main/\";",
             WebInterface.Page("o", "m", "h", "1", null, "someone/eve"), StringComparison.Ordinal);
-        Assert.Contains("const RULES_URL = \"\";", WebInterface.Page("o", "m", "h"), StringComparison.Ordinal);
+        Assert.Contains("const DOCUMENTATION_URL = \"\";", WebInterface.Page("o", "m", "h"), StringComparison.Ordinal);
     }
 
     // What the gateway last took is compared before republishing: a new build or What's New leaves it equal, so the tools are not taken away;

@@ -211,6 +211,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-packing-is-proved-by-the-marked-turn](#decision-packing-is-proved-by-the-marked-turn)
 - [decision-eve-mcp-names-the-person-the-gateway-signed-in](#decision-eve-mcp-names-the-person-the-gateway-signed-in)
 - [decision-one-nightly-trigger-runs-every-nightly-job](#decision-one-nightly-trigger-runs-every-nightly-job)
+- [decision-every-scheduled-job-is-the-factorys-but-the-memory-graph](#decision-every-scheduled-job-is-the-factorys-but-the-memory-graph)
 - [decision-a-turn-worth-nothing-is-skipped-without-a-model-call](#decision-a-turn-worth-nothing-is-skipped-without-a-model-call)
 - [decision-an-answer-gets-a-thumb-and-nothing-more](#decision-an-answer-gets-a-thumb-and-nothing-more)
 - [decision-a-test-instance-shares-prods-billed-parents](#decision-a-test-instance-shares-prods-billed-parents)
@@ -232,6 +233,10 @@ A Dev cluster stops itself when idle, by a policy that cannot be turned off, and
 ## decision-an-old-turn-is-redone-not-edited
 
 When the summary rule improves, memories made under the old rule are neither purged nor edited: each old turn is summarized again from its whole transcript under the current rule and its new chunks sent, and recall reads them in place of the old because Chunks keeps only a turn's last summarizing (Chunks.LatestWrite). A turn's rule version is when its summary chunks landed against RedoTurns.RuleSince, so no column marks it; moving RuleSince forward when the rule changes redoes every turn once more. redo_outdated_turns takes the newest first, at most MostPerRun a call, and both sides or neither, since one side sent alone would hide the other side's old chunks. Data Factory runs it nightly from pipeline_nightly, as every nightly job runs. Undone, an improved rule reaches only new turns, and recall keeps answering from what the old rule wrote.
+
+## decision-every-scheduled-job-is-the-factorys-but-the-memory-graph
+
+Every job that runs on a schedule, a stall check, a fold, a summary or a theme search, is a Data Factory pipeline, model independent and run by the factory's identity, never a Claude scheduled task or a session poking itself. The one exception is tending the memory graph's Markdown files in the owner's Claude project, which only Claude can read and write. Undone, a job depends on one vendor's session being alive and costs a model call each time it wakes.
 
 ## decision-one-nightly-trigger-runs-every-nightly-job
 
