@@ -323,6 +323,7 @@ public static class WebInterface
   .rules { padding: 8px 16px; font-size: 16px; line-height: 1.55; }
   .rules .rule-heading { margin: 18px 0 6px; color: var(--panel-ink); } .rules .rule-heading.level-1 { font-size: 24px; } .rules .rule-heading.level-2 { font-size: 20px; } .rules .rule-heading.level-3 { font-size: 18px; }
   .rules .rule { margin: 6px 0; padding-left: 14px; border-left: 3px solid var(--panel-line); } .rules .rule.sub { margin-left: 22px; }
+  .description-view { padding: 4px 6px; font-size: 14px; line-height: 1.45; cursor: text; min-height: 40px; border: .5px solid #000; border-radius: 4px; }
   .rules .rule-name { color: #1f5fa8; } .rules code { font-size: 15px; color: #8a4b00; } .rules .match { background: #fff1a8; }
   .reading { padding: 24px; font-size: 15px; color: var(--panel-quiet); }
   .words-pager { display: flex; align-items: center; padding: 4px 8px; border-top: 1px solid var(--panel-line); font-size: 14px; color: var(--panel-quiet); }
@@ -733,7 +734,7 @@ public static class WebInterface
           </div></div>
       </div>
       <div class="page-part fill" id="opChunks" hidden>
-        <div class="summary-line"><span id="chunksSummary"></span><button id="chunksFold" class="standard" title="Run the hourly fold now: the Bronze chunks written since the last fold join the Silver they match, and at most 3 new Silver chunks are made">Fold chunks</button></div>
+        <div class="summary-line"><span id="chunksSummary"></span></div>
         <div class="panel fill" id="chunksTable"></div>
         <div class="table-footer"><span class="status" id="chunksStatus"></span><button id="chunksNewer" class="quiet">‹ Newer</button><button id="chunksOlder" class="quiet">Older ›</button></div>
       </div>
@@ -1298,12 +1299,13 @@ const DOCUMENTATION = [["Rules", "CLAUDE.md"], ["Decisions", "eve-documentation/
   ["eve-interface", "eve-interface/README.md"], ["eve-functions", "eve-functions/README.md"], ["eve-deploy", "eve-deploy/README.md"],
   ["eve-service", "eve-service/README.md"], ["eve-tests", "eve-tests/README.md"], ["maas-plugin", "maas-plugin/README.md"]];
 let documentationTab = 0, documentationText = "";
-function drawDocumentation() {
-  const search = $("documentationSearch").value.trim().toLowerCase();
-  const inline = text => escapeText(text).replace(/\*\*(.+?)\*\*/g, `<span class="rule-name">$1</span>`).replace(/`([^`]+)`/g, `<code>$1</code>`);
+// The one Markdown drawing, for Documentation and a queue item's description alike: headings, bullets, a name in colour and code; a search,
+// when given, keeps the headings and the lines that hold it, and marks those lines.
+function markdownHtml(text, search) {
+  search = (search || "").toLowerCase();
+  const inline = part => escapeText(part).replace(/\*\*(.+?)\*\*/g, `<span class="rule-name">$1</span>`).replace(/`([^`]+)`/g, `<code>$1</code>`);
   const mark = (line, html) => search && line.toLowerCase().includes(search) ? html.replace(/^<div class="/, `<div class="match `) : html;
-  const lines = documentationText.split("\n").filter(line => !search || line.toLowerCase().includes(search) || /^#{1,3}\s/.test(line));
-  $("rulesView").innerHTML = lines.map(line => {
+  return (text || "").split("\n").filter(line => !search || line.toLowerCase().includes(search) || /^#{1,3}\s/.test(line)).map(line => {
     const heading = line.match(/^(#{1,3})\s+(.*)$/);
     if (heading) return mark(line, `<div class="rule-heading level-${heading[1].length}">${inline(heading[2])}</div>`);
     const bullet = line.match(/^(\s*)[-*]\s+(.*)$/);
@@ -1311,6 +1313,8 @@ function drawDocumentation() {
     return line.trim() ? mark(line, `<div class="rule-text">${inline(line)}</div>`) : "";
   }).join("");
 }
+
+function drawDocumentation() { $("rulesView").innerHTML = markdownHtml(documentationText, $("documentationSearch").value.trim()); }
 async function loadRules() {
   if (!DOCUMENTATION_URL) { $("rulesStatus").textContent = "No repository named at deploy, so there is nothing to read"; return; }
   $("documentationTabs").innerHTML = DOCUMENTATION.map(([name], index) => `<button data-index="${index}"${index === documentationTab ? ` class="current"` : ""}>${escapeText(name)}</button>`).join("");
@@ -2438,13 +2442,6 @@ async function loadChunks() {
   } catch (error) { $("chunksStatus").textContent = "get_chunks failed: " + error.message; }
 }
 
-async function foldChunks() {
-  $("chunksFold").disabled = true;
-  $("chunksSummary").textContent = "Folding chunks";
-  try { $("chunksSummary").textContent = (await callTool("start_chunk_fold", {})).message; }
-  catch (error) { $("chunksSummary").textContent = "Folding chunks failed: " + error.message; }
-  finally { $("chunksFold").disabled = false; }
-}
 
 let cachePage = 0, cacheMore = false, cacheSearch = "";
 
@@ -2860,7 +2857,7 @@ async function openQueueDetail(itemId) {
     + field("Owner", `<select id="queueOwner"><option value="Eve"${item.owner === "Eve" ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${item.owner !== "Eve" ? " selected" : ""}>${escapeText(queueMe())}</option></select>`) + `</div>`
     + field("Status", `<select id="queueStatusPick">${["Open", "Waiting", "Done", "Dropped"].map(status => `<option${status === item.status ? " selected" : ""}>${status}</option>`).join("")}</select>`)
     + `<div id="queueWaitingField">` + field("Waiting On", `<input id="queueWaitingOn" value="${escapeText(item.waitingOn || "")}" placeholder="Why it waits and on whom">`) + `</div>`
-    + field("Description", `<textarea id="queueDescription" rows="5">${escapeText(item.description || "")}</textarea>`)
+    + field("Description", `<div id="queueDescriptionView" class="rules description-view" title="Press to edit; written in Markdown"></div><textarea id="queueDescription" rows="8" hidden>${escapeText(item.description || "")}</textarea>`)
     + `<div class="dim" id="queueDetailStatus"></div>`
     + `<div class="detail-section">Comments</div>`
     + `<textarea id="queueComment" class="comment-box" rows="3" placeholder="A new comment, or why it is complete or dropped"></textarea>`
@@ -2889,6 +2886,11 @@ async function openQueueDetail(itemId) {
   };
   $("queueStatusPick").onchange = () => { showWaiting(); saveFields(); }; showWaiting();
   ["queueTitle", "queueSubject", "queueDue", "queueOwner", "queueWaitingOn", "queueDescription"].forEach(id => $(id).onchange = saveFields);
+  // The description reads formatted, from its Markdown; pressed, it opens as text, and leaving it shows it formatted again.
+  const showDescription = () => { $("queueDescriptionView").innerHTML = markdownHtml($("queueDescription").value) || `<div class="dim">No description; press to write one.</div>`; $("queueDescriptionView").hidden = false; $("queueDescription").hidden = true; };
+  $("queueDescriptionView").onclick = () => { $("queueDescriptionView").hidden = true; $("queueDescription").hidden = false; $("queueDescription").focus(); };
+  $("queueDescription").addEventListener("blur", showDescription);
+  showDescription();
   $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem({ itemId: itemId, comment: comment }, true, true); };
   // Save keeps what the fields say, Status included; a comment typed goes with it, so finishing an item is choosing Done and pressing Save.
   $("queueSave").onclick = () => { const change = fields(), comment = $("queueComment").value.trim(); if (comment) change.comment = change.status === "Done" ? "Completed: " + comment : change.status === "Dropped" ? "Dropped: " + comment : comment; saved = JSON.stringify(fields()); saveQueueItem(change, true, true); };
@@ -3186,7 +3188,6 @@ $("graphCollapse").onclick = $("graphSideName").onclick = () => {
   const collapsed = $("opGraph").classList.toggle("collapsed");
   try { localStorage.setItem("maas.graph.collapsed", String(collapsed)); } catch (error) { /* the choice lasts the visit */ }
 };
-$("chunksFold").onclick = foldChunks;
 $("chunksNewer").onclick = () => { if (chunksPage > 0) { chunksPage--; loadChunks(); } };
 $("chunksOlder").onclick = () => { if (chunksMore) { chunksPage++; loadChunks(); } };
 $("cacheNewer").onclick = () => { if (cachePage > 0) { cachePage--; loadCache(); } };
