@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-18 · Build 1.2026.1218.804 · ⚠️ Nightly, what eve does on her own
+
+The owner asked, "nightly job would be a great diagram... or better an interactive page... it could show status of the latest job, etc. and then i could answer with the one page... what do we do nightly without asking you". A new MCP tool, get_nightly, admin only, reads the Data Factory as the function app's own identity, whose Data Factory Contributor role already covers it: for each scheduled pipeline, the nightly one and the wake one, its trigger's state and next time, its latest run in the last three days, and that run's steps in order with their result, time taken and first line of any error. NightlyRuns shapes the factory's answers and is tested on recorded shapes. Manage gains Nightly, a card a schedule, drawn from it. Big, alone: a new function and tool on the gateway. Tests: 2,777 before, 2,778 after.
+Substrate: Azure +1 function, +1 MCP tool; code +1 file.
+
 ### 2026-12-18 · Build 1.2026.1218.750 · A formatted description, and no Fold chunks button
 
 The owner asked "can we make description formattable?": a queue item's description reads formatted from its Markdown, headings, bullets, a name in colour and code, and opens as text when pressed, back to formatted when left. The Markdown drawing is one function, markdownHtml, which the Documentation page now draws through too, so there is one copy. And "propose 5 silver chunks instead of a manual button": the Chunks page's Fold chunks button is gone, since the fold is paused and a press could run the same out-of-memory fold that paused it; start_chunk_fold, the tool behind it, stays until the owner's word, and the fold's move into the nightly job waits on the queue item fold_chunks: unpause into the nightly job, but whose Bronze. Tests: 2,777 before and after.

@@ -17,10 +17,12 @@ public sealed class OperationalTools
     private readonly Func<string, CancellationToken, Task<string>> _text;
     private readonly Func<CancellationToken, Task<string?>> _startFold;
     private readonly Func<DateTimeOffset> _now;
+    private readonly Func<CancellationToken, Task<JsonNode?>> _readNightly;
 
     public OperationalTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task<string>>? text = null,
-        Func<CancellationToken, Task<string?>>? startFold = null, Func<DateTimeOffset>? now = null)
+        Func<CancellationToken, Task<string?>>? startFold = null, Func<DateTimeOffset>? now = null, Func<CancellationToken, Task<JsonNode?>>? readNightly = null)
     {
+        _readNightly = readNightly ?? (_ => Task.FromResult<JsonNode?>(new JsonObject { ["message"] = "no factory is known to the function app" }));
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _text = text ?? ((_, _) => Task.FromResult("{}"));
         _startFold = startFold ?? (_ => Task.FromResult<string?>("no fold pipeline is known to the function app"));
@@ -109,6 +111,9 @@ public sealed class OperationalTools
             ? new JsonObject { ["started"] = true, ["message"] = $"Folding chunks: started, at most {ChunkFolding.NewPerRun} new Silver, Refresh in a minute" }
             : new JsonObject { ["started"] = false, ["message"] = "Folding chunks failed: " + refusal };
     }
+
+    // MCP tool: what eve does on a schedule without being asked, each scheduled pipeline's latest run with its steps and its next run.
+    public Task<JsonNode?> GetNightlyAsync(JsonObject body, CancellationToken cancellationToken) => _readNightly(cancellationToken);
 
     // Only the person asking's own turns, as the desktop shows only the person it acts as.
     public async Task<JsonNode?> GetTranscriptsAsync(JsonObject body, CancellationToken cancellationToken)

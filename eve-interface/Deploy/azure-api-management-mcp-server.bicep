@@ -795,6 +795,18 @@ module toolGetLogs 'azure-api-management-tool-get-logs.bicep' = {
   ]
 }
 
+module toolGetNightly 'azure-api-management-tool-get-nightly.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-nightly'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolGetLogs
+  ]
+}
+
 module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
   name: '${namePrefix}-mcp-tool-set-contest'
   params: {
@@ -803,7 +815,7 @@ module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
   }
   dependsOn: [
     schemaOperational
-    toolGetLogs
+    toolGetNightly
   ]
 }
 
@@ -868,6 +880,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolGetGraphSelection
     toolStartChunkFold
     toolGetLogs
+    toolGetNightly
     toolSetContest
     toolAddQuestionSetVersion
   ]

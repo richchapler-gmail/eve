@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using System.Threading;
 using System;
@@ -255,6 +256,25 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var comparison = DeployStepPresence.Differs("evepipeline_costs - activity.names differs");
 
         Assert.Same(comparison, DataFactoryTriggerRules.WithTriggerState(comparison, "evetrigger_costs", trigger));
+    }
+
+    // get_nightly reads the newest run, its steps in the order they ran, and the trigger's next time from its recurrence.
+    [Fact]
+    public void TheNightlyPageReadsTheLatestRunItsStepsAndTheNextTime()
+    {
+        var runs = JsonNode.Parse("""{"value":[{"runId":"a","status":"Succeeded","runStart":"2026-12-17T07:47:00Z","durationInMs":61000},{"runId":"b","status":"Failed","runStart":"2026-12-18T07:47:00Z","durationInMs":125000,"message":"Validate eve failed\nmore"}]}""");
+        var latest = NightlyRuns.Run(NightlyRuns.LatestRun(runs)!);
+        Assert.Equal(("b", "Failed", 125L, "Validate eve failed"), ((string?)latest["runId"], (string?)latest["status"], (long?)latest["seconds"], (string?)latest["message"]));
+        Assert.Null(NightlyRuns.LatestRun(JsonNode.Parse("""{"value":[]}""")));
+
+        var steps = NightlyRuns.Steps(JsonNode.Parse("""{"value":[{"activityName":"Validate eve","status":"Failed","activityRunStart":"2026-12-18T07:50:00Z","durationInMs":3000,"error":{"message":"deploy failed"}},{"activityName":"Capture costs","status":"Succeeded","activityRunStart":"2026-12-18T07:47:05Z","durationInMs":90000}]}"""));
+        Assert.Equal(["Capture costs", "Validate eve"], steps.Select(step => (string?)step!["name"]).ToArray());
+        Assert.Equal("deploy failed", (string?)steps[1]!["error"]);
+
+        var daily = JsonNode.Parse("""{"properties":{"runtimeState":"Started","typeProperties":{"recurrence":{"frequency":"Day","interval":1,"startTime":"2026-12-10T07:47:00Z"}}}}""");
+        Assert.Equal(DateTimeOffset.Parse("2026-12-19T07:47:00Z"), NightlyRuns.NextRun(daily, DateTimeOffset.Parse("2026-12-18T09:00:00Z")));
+        Assert.Equal("Started", NightlyRuns.TriggerState(daily));
+        Assert.Null(NightlyRuns.NextRun(JsonNode.Parse("{}"), DateTimeOffset.UtcNow));
     }
 
     // A test instance runs no schedule, so its stopped trigger is what Deploy wants and the row is confirmed.

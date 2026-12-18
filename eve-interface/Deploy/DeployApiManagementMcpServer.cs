@@ -66,7 +66,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public static IReadOnlyList<string> OperationalToolNames { get; } = [maas.Data.OperationalAnswer.GetTranscriptsFunctionName, maas.Data.OperationalAnswer.GetChunksFunctionName,
         maas.Data.OperationalAnswer.GetCacheFunctionName, maas.Data.OperationalAnswer.GetGraphFunctionName, maas.Data.TranscriptTurnView.FunctionName,
         maas.Data.GraphDrawing.GetDrawingFunctionName, maas.Data.GraphDrawing.GetSelectionFunctionName, maas.Data.OperationalAnswer.StartChunkFoldFunctionName,
-        maas.Data.LogsPage.FunctionName];
+        maas.Data.LogsPage.FunctionName, maas.Data.NightlyRuns.FunctionName];
 
     // The name each person's assistant goes by, read and chosen by that person alone, so no admin list guards it.
     public static IReadOnlyList<string> AssistantNameToolNames { get; } = [maas.Data.AssistantNames.GetFunctionName, maas.Data.AssistantNames.SetFunctionName];

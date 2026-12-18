@@ -323,6 +323,8 @@ public static class WebInterface
   .rules { padding: 8px 16px; font-size: 16px; line-height: 1.55; }
   .rules .rule-heading { margin: 18px 0 6px; color: var(--panel-ink); } .rules .rule-heading.level-1 { font-size: 24px; } .rules .rule-heading.level-2 { font-size: 20px; } .rules .rule-heading.level-3 { font-size: 18px; }
   .rules .rule { margin: 6px 0; padding-left: 14px; border-left: 3px solid var(--panel-line); } .rules .rule.sub { margin-left: 22px; }
+  .nightly-card { margin: 0 0 10px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; } .nightly-head { display: flex; gap: 12px; align-items: baseline; }
+  .nightly-name { font-size: 16px; } .nightly-step { margin-left: 18px; } .nightly-error { color: #b42318; margin-left: 18px; font-size: 14px; }
   .description-view { padding: 4px 6px; font-size: 14px; line-height: 1.45; cursor: text; min-height: 40px; border: .5px solid #000; border-radius: 4px; }
   .rules .rule-name { color: #1f5fa8; } .rules code { font-size: 15px; color: #8a4b00; } .rules .match { background: #fff1a8; }
   .reading { padding: 24px; font-size: 15px; color: var(--panel-quiet); }
@@ -743,6 +745,11 @@ public static class WebInterface
         <div class="table-footer"><span class="status" id="cacheStatus"></span><button id="cacheNewer" class="quiet">‹ Newer</button><button id="cacheOlder" class="quiet">Older ›</button></div>
         <div class="test-box"><div class="test-title">Test: check_cache</div><div class="test-row"><input id="cacheCheckText" placeholder="A text, such as a noun or a place"><button id="cacheCheck" class="accent">✓ Check</button></div><div id="cacheCheckResult"></div></div>
       </div>
+      <div class="updated" data-updated></div>
+    </section>
+    <section id="page-nightly" class="page" hidden>
+      <div class="toolbar"><span class="status" id="nightlyStatus"></span><button class="quiet at-right" id="nightlyRefresh" title="Read the factory's runs again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="fill scroll" id="nightlyView"></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-documentation" class="page" hidden>
@@ -1284,12 +1291,35 @@ const PAGES = [
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Spend", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
+  { group: "Manage", name: "Nightly", id: "nightly", load: loadNightly },
   { group: "Manage", name: "Diagram", id: "diagram", load: loadDiagram },
   { group: "Manage", name: "Documentation", id: "documentation", load: loadRules },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Evaluate", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks },
   { group: "Evaluate", name: "Metadata", id: "metadata", load: loadMetadata }
 ];
+
+// What eve does on a schedule without being asked, from get_nightly: each scheduled pipeline, when it runs next, and its latest run's steps
+// in order, each with its result and time taken, so one page answers what ran last night and whether it worked.
+const elapsedClock = seconds => seconds == null ? "" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+async function loadNightly() {
+  $("nightlyStatus").textContent = "Reading get_nightly";
+  try {
+    const answer = await callTool("get_nightly", {});
+    const when = iso => iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+    $("nightlyView").innerHTML = answer.message ? `<div class="note">${escapeText(answer.message)}</div>` : (answer.schedules || []).map(schedule => {
+      const latest = schedule.latest;
+      const steps = latest ? (latest.steps || []).map(step => `<div class="nightly-step">${runBadge((step.status || "").toLowerCase())} <span>${escapeText(step.name)}</span> <span class="dim">elapsed ${elapsedClock(step.seconds)}</span>${step.error ? `<div class="nightly-error">${escapeText(step.error)}</div>` : ""}</div>`).join("") : "";
+      return `<div class="card nightly-card"><div class="nightly-head"><span class="nightly-name">${escapeText(schedule.pipeline)}</span><span class="dim">${escapeText(schedule.purpose || "")}</span></div>`
+        + `<div class="dim">Next: ${escapeText(when(schedule.next) || "not scheduled")} | Trigger: ${escapeText(schedule.triggerState || "unread")}</div>`
+        + (schedule.error ? `<div class="nightly-error">${escapeText(schedule.error)}</div>`
+          : latest ? `<div class="nightly-run">${runBadge((latest.status || "").toLowerCase())} Last run: ${escapeText(when(latest.start))}, elapsed ${elapsedClock(latest.seconds)}${latest.message ? `<div class="nightly-error">${escapeText(latest.message)}</div>` : ""}</div>${steps}`
+          : `<div class="dim">No run in the last three days.</div>`) + `</div>`;
+    }).join("");
+    $("nightlyStatus").textContent = "";
+    markUpdated($("nightlyStatus"));
+  } catch (error) { $("nightlyStatus").textContent = "get_nightly failed: " + error.message; }
+}
 
 // The repository's Markdown as committed on main, a tab a file: the rules eve is built by first, then the records, then each folder's README,
 // drawn as headings and lines; a name stands out in colour, not bold, and the search marks the lines that hold it.
@@ -3170,6 +3200,7 @@ $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker"
 $("logsCopy").onclick = () => copyLogs(false);
 $("diagramReload").onclick = () => loadDiagram();
 $("rulesReload").onclick = () => loadRules();
+$("nightlyRefresh").onclick = () => loadNightly();
 $("documentationSearch").oninput = () => drawDocumentation();
 $("logsCopyErrors").onclick = () => copyLogs(true);
 $("logsNewer").onclick = () => { if (logsCursors.length) { logsCursors.pop(); loadLogs(); } };
