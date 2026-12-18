@@ -117,24 +117,26 @@ public static class WebInterface
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
   .shell { display: grid; grid-template-columns: max-content 1fr; gap: 16px; height: 100%; }
   /* As narrow as its words, so a page has the rest of the width. */
-  nav { white-space: nowrap; padding: 0 12px; display: flex; flex-direction: column; min-height: 100%; box-sizing: border-box; }
+  #nav { white-space: nowrap; padding: 0 12px; display: flex; flex-direction: column; min-height: 100%; box-sizing: border-box; }
   header .left { display: flex; align-items: flex-end; gap: 12px; }
   header .brand { display: flex; flex-direction: column; line-height: 1.15; }
   header .brand .name { display: flex; align-items: baseline; gap: 10px; }
   header .brand button.build { align-self: flex-start; padding: 0; font-size: 12px; line-height: 1.2; color: var(--ink-quiet); }
   /* A navigation group is larger than the items it holds, so a child never reads bigger than its parent. */
-  nav .group { font-size: 16px; font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
+  #nav .group { font-size: 16px; font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
   /* A page with no group, the Dashboard, sits at a group's level and in its type, so the side bar reads as one list of levels. */
-  nav a.top { font-size: 16px; font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; padding: 4px 0; margin: 4px 0; border-radius: 0; }
-  nav a.top:hover { background: transparent; color: var(--ink); }
-  nav a.top.current { background: transparent; color: var(--ink); font-weight: 400; }
-  nav a { display: block; color: var(--ink); text-decoration: none; padding: 5px 10px; border-radius: 6px; font-size: 15px; }
-  nav a:hover { background: var(--raised); }
-  nav a.current { background: #23446e; }
+  #nav a.top { font-size: 16px; font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; padding: 4px 0; margin: 4px 0; border-radius: 0; }
+  #nav a.top:hover { background: transparent; color: var(--ink); }
+  #nav a.top.current { background: transparent; color: var(--ink); font-weight: 400; }
+  #nav a { display: block; color: var(--ink); text-decoration: none; padding: 5px 10px; border-radius: 6px; font-size: 15px; }
+  #nav a:hover { background: var(--raised); }
+  #nav a.current { background: #23446e; }
   /* A page fills the window below the header and never scrolls past it; a part that can grow, a table, scrolls inside its own panel. */
   /* A page is the desktop's canvas: white and rounded, its page bar at the top, the way every desktop page is laid out. */
   .page { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; box-sizing: border-box; background: var(--panel); color: var(--panel-ink); border-radius: 8px; padding: 10px; }
   .page[hidden] { display: none; }
+  /* A page is never wider than the shell gives it, so a wide child, a diagram or a table, scrolls inside it instead of stretching it. */
+  .shell > .page { min-width: 0; }
   .fill { flex: 1; min-height: 0; }
   .scroll { overflow: auto; }
   /* The page bar: the desktop's light rounded bar of standard buttons, each a glyph and a word, with the page's status at its right. */
@@ -175,7 +177,7 @@ public static class WebInterface
   .release { cursor: copy; border: 1px solid var(--panel-line); border-radius: 10px; background: #e7ecf3; padding: 5px 10px; margin: 0 0 6px; }
   .release:hover { border-color: #23446e; }
   /* The build at the left and when at the right of one row, both on its bottom. */
-  .release .release-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
+  .release .release-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0 8px; }
   .release .item-title { margin-top: 0; font-size: 14px; font-weight: 400; } .release .item-date { font-size: 10px; padding-bottom: 2px; white-space: nowrap; }
   .release ul.item-bullets { list-style: none; padding-left: 0; } .release ul.item-bullets li:not(:only-child)::before { content: "- "; }
   .release .copied { font-size: 13px; font-weight: 400; color: #2e7d32; }
@@ -428,7 +430,9 @@ public static class WebInterface
   .question-set-detail .stratum { font-size: 16px; font-weight: 400; color: var(--panel-ink); margin: 10px 0 2px; }
   .question-set-detail .item { font-size: 14px; color: var(--panel-quiet); margin: 1px 0 1px 12px; user-select: text; }
   /* The dashboard's own: the list Add Widget opens, each offer a line with its Add, and the ✕ on a widget's title that takes it off. */
-  .widget-picker { background: #fff; border: 1px solid #c3c9d1; border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-width: 520px; font-size: 14px; }
+  /* Add Widget sits at the foot of the dashboard and its picker floats above it, so opening it moves nothing. */
+  #page-dashboard { position: relative; }
+  .widget-picker { position: absolute; bottom: 64px; left: 10px; z-index: 30; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); background: #fff; border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-width: 520px; font-size: 14px; }
   .widget-picker[hidden] { display: none; }
   .widget-offer { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
   .widget-remove { margin-left: 6px; background: transparent; border: 0; color: var(--panel-quiet); font-size: 14px; cursor: pointer; padding: 0 2px; }
@@ -436,12 +440,11 @@ public static class WebInterface
   .widget-line { font-size: 14px; margin: 2px 0; } .widget-line .dim, .widget-line.dim, .widget-offer .dim { color: var(--panel-quiet); }
   /* The Queue: a box per subject that expands and collapses, and the details pane beside the list, the bar between them dragged to size it. */
   .subject-box { margin-bottom: 8px; }
-  .subject-head { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 400; color: var(--panel-ink); cursor: pointer; padding: 4px 6px; border-radius: 6px; background: #eef2f7; }
+  .subject-head { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 400; color: var(--panel-ink); cursor: pointer; padding: 3px 10px; border-radius: 999px; background: #f1f3f6; }
   .subject-head .chevron { margin-left: auto; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: 12px; color: var(--panel-quiet); padding: 2px 4px; }
-  .subject-head .subject-title:hover { text-decoration: underline; } .subject-head.chosen { outline: 2px solid var(--navy, #1b2a44); }
+  .subject-head .subject-title:hover { text-decoration: underline; } .subject-head.chosen, .pill.chosen { background: #cfe3ff; }
   .detail-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .subject-head .count { font-weight: 400; color: var(--panel-quiet); font-size: 13px; }
   .subject-body { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 0 10px; }
-  .queue-row .pill.chosen { outline: 2px solid #23446e; }
   .queue-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
   .splitter { cursor: col-resize; width: 6px; background: transparent; border-left: 1px solid var(--panel-line); margin-left: 4px; }
   .splitter[hidden] { display: none; } .splitter:hover { background: #dbe3ee; }
@@ -468,28 +471,28 @@ public static class WebInterface
   /* The side bar is always arrangeable: each item's faint grip drags it, a page's children sit indented under it and move with it. */
   /* Eve's mark sits white at the foot of the side bar, as wide as it, so every page carries her signature. */
   /* The mark is sized by itself rather than by the side bar, so the side bar is as wide as its words and no wider. */
-  nav .nav-mark { display: block; width: 120px; max-width: 100%; margin: auto auto 4px; padding-top: 24px; opacity: .9; }
+  #nav .nav-mark { display: block; width: 120px; max-width: 100%; margin: auto auto 4px; padding-top: 24px; opacity: .9; }
   .nav-tools { margin-top: 14px; display: flex; gap: 10px; } .nav-tools button { font-size: 13px; color: var(--ink-quiet); }
   .nav-section { min-height: 6px; }
   .nav-item { position: relative; } .nav-item.dragging { opacity: .5; }
   .nav-item .grip { position: absolute; left: -12px; top: 5px; font-size: 11px; color: #a9bdd3; opacity: .6; cursor: move; user-select: none; }
   .nav-item:hover > .grip { opacity: 1; color: #fff; }
   /* A group moves by its grip as a page does, and a page inside a group sits as a child does under its page, so every level lines up. */
-  nav .group { position: relative; } nav .group > .grip { position: absolute; left: -12px; top: 3px; font-size: 11px; color: #a9bdd3; opacity: .6; cursor: move; user-select: none; } nav .group:hover > .grip { opacity: 1; color: #fff; } nav .group.dragging { opacity: .5; }
+  #nav .group { position: relative; } #nav .group > .grip { position: absolute; left: -12px; top: 3px; font-size: 11px; color: #a9bdd3; opacity: .6; cursor: move; user-select: none; } #nav .group:hover > .grip { opacity: 1; color: #fff; } #nav .group.dragging { opacity: .5; }
   .nav-item.in-group > .grip { left: 2px; top: 6px; opacity: .45; } .nav-item.in-group > a { padding-left: 12px; }
   .nav-child { position: relative; } .nav-child .grip { left: 2px; top: 4px; opacity: .45; } .nav-child:hover .grip { opacity: 1; color: #fff; } .nav-child.dragging { opacity: .5; }
-  nav a.child { padding: 3px 10px 3px 12px; font-size: 14px; }
+  #nav a.child { padding: 3px 10px 3px 12px; font-size: 14px; }
   /* A group or a page with tabs is a box, as the desktop draws them: its name pressed expands or collapses it, its chevron at the right says which,
      its grip at the left moves it; collapsed until opened, and only one open at a time, so the side bar stays one short list. */
-  nav .nav-box { position: relative; border: 1px solid rgba(255, 255, 255, .22); border-radius: 6px; margin: 6px 0; padding: 2px 6px 4px; }
-  nav .nav-box.open { border-color: rgba(255, 255, 255, .45); }
-  nav .nav-box > .grip, nav .nav-box > .group > .grip { position: absolute; left: 2px; top: 9px; font-size: 11px; color: #a9bdd3; opacity: 0; cursor: move; user-select: none; }
-  nav .nav-box:hover > .grip, nav .nav-box:hover > .group > .grip { opacity: .8; }
+  #nav .nav-box { position: relative; border: 1px solid rgba(255, 255, 255, .22); border-radius: 6px; margin: 6px 0; padding: 2px 6px 4px; }
+  #nav .nav-box.open { border-color: rgba(255, 255, 255, .45); }
+  #nav .nav-box > .grip, #nav .nav-box > .group > .grip { position: absolute; left: 2px; top: 9px; font-size: 11px; color: #a9bdd3; opacity: 0; cursor: move; user-select: none; }
+  #nav .nav-box:hover > .grip, #nav .nav-box:hover > .group > .grip { opacity: .8; }
   /* A grip stands one gap from its word at every level, so a group's name starts past its grip as a child's does. */
-  nav .nav-box .group, nav .nav-box > a.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0; padding: 5px 4px 5px 18px; cursor: pointer; }
-  nav .chevron { font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: 12px; color: #a9bdd3; }
+  #nav .nav-box .group, #nav .nav-box > a.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0; padding: 5px 4px 5px 18px; cursor: pointer; }
+  #nav .chevron { font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: 12px; color: #a9bdd3; }
   /* Settings sits at the foot of the side bar, as an app's settings do, rather than beside who is signed in. */
-  nav [contenteditable="true"] { outline: 1px dashed rgba(255, 255, 255, .35); border-radius: 3px; }
+  #nav [contenteditable="true"] { outline: 1px dashed rgba(255, 255, 255, .35); border-radius: 3px; }
   /* Configure as the desktop drew it: Packing's blue box of six callouts, and Instructions' add box over a card per instruction. */
   .lead { font-size: 14px; color: var(--panel-quiet); }
   .blue-box { background: #1f4466; border-radius: 6px; padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
@@ -518,7 +521,7 @@ public static class WebInterface
   /* A pill is one thing that can be pressed or dragged: a word, a queue item. */
   .pill-area { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 4px; }
   .pill-area.over, .pill.over { outline: 2px solid #23446e; outline-offset: 2px; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--panel-line); border-radius: 999px; background: #f1f3f6; font-size: 14px; cursor: grab; user-select: none; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--panel-line); border-radius: 999px; background: #f1f3f6; font-size: 15px; cursor: grab; user-select: none; }
   .pill:hover { border-color: #23446e; }
   .pill .quiet { color: var(--panel-quiet); font-size: 13px; }
   /* The queue reads as nested pills, a child under its parent by a step and a line, an item's dependencies named on it. */
@@ -526,8 +529,7 @@ public static class WebInterface
   .queue-row { border-left: 1px solid var(--panel-line); }
   .queue-row.top { border-left: 0; }
   .queue-row .pill { max-width: 100%; white-space: normal; }
-  .queue-row .pill.parent { font-weight: 400; background: #e7ecf3; font-size: 15px; }
-  .queue-row:not(.top) .pill:not(.parent) { font-size: 13px; }
+  .queue-row .pill.parent { font-weight: 400; background: #e7ecf3; }
   /* What an item's state is shows as small boxes inside its pill, as a noun's parts do on the desktop; one waiting on another sits greyed under it. */
   .pill .badge { display: inline-block; border: 1px solid var(--panel-line); background: #fff; border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 400; color: var(--panel-quiet); line-height: 16px; }
   .pill .badge.status { color: #8a5a00; border-color: #e7c873; background: #fff8e1; }
@@ -562,8 +564,8 @@ public static class WebInterface
   /* When the page last read Eve, ghost text at the foot of every page, the same way on each. */
   .updated { display: none; }
   /* eve's goal under her mark, as the owner set it; a goal to argue over time, so it is one line of the page and nothing reads it. */
-  nav .motto { font-size: 14px; color: #fff; text-align: center; white-space: normal; max-width: 140px; margin: 0 auto 6px; }
-  nav #navUpdated { font-size: 12px; color: #fff; text-align: center; margin-bottom: 8px; min-height: 13px; }
+  #nav .motto { font-size: 14px; color: #fff; text-align: center; white-space: normal; max-width: 140px; margin: 0 auto 6px; }
+  #nav #navUpdated { font-size: 12px; color: #fff; text-align: center; margin-bottom: 8px; min-height: 13px; }
   /* A light box on the blue page takes the dark ink back, for itself and all it holds, so white text never sits on a pale ground. */
   .release, .test-box, .tier-Bronze, .tier-Silver, .tier-Gold, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .location-pill,
   .exclusion-area.excluded, .exclusion-area.proposed, .log-detail, .badge-hang, .contest-box, .qs-row, .widget-picker, .subject-head, .white-box,
@@ -575,7 +577,9 @@ public static class WebInterface
   #diagramView { min-width: 0; min-height: 0; overflow: auto; background: #fff; }
   #diagramView .mxgraph { width: 100%; max-width: 100%; }
   /* The standard pill's edge, the thinnest black line, on every pill and the badge inside one, so pills read alike on every page. */
-  .pill, .tpill, .tpill .kindbox, .pill .badge, .location-pill, .exclusion-pill, .tier-pill { border: .5px solid #000; }
+  .pill, .tpill, .tpill .kindbox, .pill .badge, .location-pill, .exclusion-pill, .tier-pill, .subject-head { border: .5px solid #000; }
+  /* The same line outlines every box, panel, widget, card, button and field. */
+  .panel, .card, .toolbar, .release, .widget-picker, .grid-stack-item-content, .set-detail, .test-box, .white-box, button.std, .toolbar button, .toolbar select, .toolbar input, .detail-field input, .detail-field select, .detail-field textarea, .comment-box { border: .5px solid #000; }
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack.min.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
@@ -594,14 +598,15 @@ public static class WebInterface
   <div id="signedIn" class="shell" hidden>
     <nav id="nav"></nav>
     <section id="page-dashboard" class="page" hidden>
-      <div class="toolbar"><button id="dashboardAdd" class="quiet"><span class="mdl">&#xE710;</span> Add Widget</button><span class="status" id="dashboardStatus"></span></div>
-      <div class="widget-picker" id="widgetPicker" hidden></div>
       <div class="grid-stack fill" id="dashboard"></div>
+      <div class="widget-picker" id="widgetPicker" hidden></div>
+      <div class="toolbar"><button id="dashboardAdd" class="quiet"><span class="mdl">&#xE710;</span> Add Widget</button><span class="status" id="dashboardStatus"></span></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-queue" class="page" hidden>
       <div class="toolbar">
         <button id="queueAdd" class="quiet"><span class="mdl">&#xE710;</span> Add</button>
+        <button id="queueRefresh" class="quiet" title="Read the queue again"><span class="mdl">&#xE72C;</span> Refresh</button>
         <span class="status" id="queueStatus"></span>
         <label class="dropdown"><span>Sort</span><select id="queueSort" class="filter"><option value="">priority</option><option value="due">due date</option><option value="changed">last changed</option></select></label>
         <label class="dropdown"><span>Time</span><select id="queueTimeFilter" class="filter"><option value="">all</option><option value="1">today</option><option value="7">last 7 days</option><option value="30">last 30 days</option></select></label>
@@ -2007,13 +2012,13 @@ function drawEvaluations() {
   list.querySelectorAll("[data-evaluation-page]").forEach(button => button.onclick = () => { evaluationPage = Number(button.dataset.evaluationPage); drawEvaluations(); });
 }
 
-// The evaluation's latest Score on its own line, and with more than one scored run, its scores over time, oldest at the left.
+// The evaluation's latest Score, and its scores over time, oldest at the left, only when they moved: a flat line reads as a stray mark.
 function evaluationScore(runs) {
   const scored = runs.filter(run => run.score && /\d/.test(run.score)).slice().sort((a, b) => a.started.localeCompare(b.started));
   if (!scored.length) return "";
   const values = scored.map(run => Math.max(0, Math.min(100, parseFloat(run.score))));
   const latest = `<span class="evaluation-score" title="Latest Score">${escapeText(scored[scored.length - 1].score)}</span>`;
-  if (values.length < 2) return latest;
+  if (values.length < 2 || values.every(value => value === values[0])) return latest;
   const width = 80, height = 18, step = width / (values.length - 1);
   const points = values.map((value, index) => `${(index * step).toFixed(1)},${(height - 1 - value / 100 * (height - 2)).toFixed(1)}`).join(" ");
   return `<svg class="evaluation-trend" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-label="Score over ${values.length} runs">`
@@ -2599,10 +2604,9 @@ const DASHBOARD_WIDGETS = [
         .sort((a, b) => a.priority - b.priority || (a.due || "9999").localeCompare(b.due || "9999"))
         .slice(0, 3);
       const list = $("dashboardNext");
-      list.innerHTML = next.length
-        ? next.map(item => `<div class="widget-line" data-next="${escapeText(item.itemId)}" style="cursor:pointer"><b>${escapeText(item.title)}</b>${item.due ? ` <span class="dim">due ${escapeText(item.due)}</span>` : ""}</div>`).join("")
-        : `<div class="note">Nothing open.</div>`;
-      list.querySelectorAll("[data-next]").forEach(line => line.onclick = () => { queueOpenAfterLoad = line.dataset.next; location.hash = "#queue/todo"; });
+      list.innerHTML = `<div class="dim">Highest in the queue first, then soonest due</div><div class="queue-list">`
+        + (next.length ? next.map(item => `<div class="queue-node">${queuePill(item)}</div>`).join("") : `<div class="note">Nothing open.</div>`) + `</div>`;
+      list.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => { queueOpenAfterLoad = pill.dataset.open; location.hash = "#queue/todo"; });
     } },
   { id: "dashboardErrors", title: "Errors", about: "Every error Logs holds over the range chosen", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
@@ -2616,8 +2620,6 @@ const DASHBOARD_WIDGETS = [
       const rows = (await callTool("get_logs", { range: range, levels: "ERROR", offsetMinutes: -new Date().getTimezoneOffset() })).rows || [];
       $("dashboardErrors").innerHTML = rows.length ? rows.map(row => `<div class="widget-line"><span class="dim">${escapeText(logWhen(row))}</span> ${escapeText(row.type)} · ${escapeText(logMessage(row))}</div>`).join("") : `<div class="note">No errors in the ${escapeText(range.toLowerCase())}.</div>`;
     } },
-  { id: "dashboardTurn", title: "Latest Turn", about: "The newest turn recorded for you, whole, as Memory's Transcripts draws it", body: "fill scroll", position: { w: 12, h: 6 },
-    draw: async () => drawTurn((await callTool("get_transcript_turn", { page: 0 })).turn, $("dashboardTurn")) },
   { id: "dashboardBenchmarks", title: "Benchmarks", about: "Each set and where it stands, from Benchmarks", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
       const sets = (await callTool("list_benchmarks", {})).benchmarks || [];
@@ -2702,27 +2704,22 @@ function drawQueueFilter() {
   $("queueSubjectFilter").value = subjects.includes(chosen) ? chosen : "";
 }
 
-// The Queue as one tree of items: an item hangs under its parent, else under the first open item it waits on, else under its subject's item;
-// a subject with no item yet is drawn as one, made the first time it is pressed or dropped on. An item with children is a box that expands
-// and collapses from its chevron; every row has the waffle as its handle, dropped on the top of a row to go before it, the bottom to go after,
-// the middle to go under it.
-function queueParent(item, byId) {
-  if (item.parentId && byId.has(item.parentId)) return item.parentId;
-  const blocker = (item.waitsOn || []).find(id => byId.has(id));
-  if (blocker) return blocker;
-  const subject = queueSubjectOf(item);
-  if (subject === NO_SUBJECT) return "";
-  const own = queueSubjectItem(subject);
-  if (own === item) return "";
-  return own && byId.has(own.itemId) ? own.itemId : "subject:" + subject;
-}
+// The Queue is one ragged tree: an item hangs under its parent, and nothing else places it. A top-level item with no children floats, and the
+// floating ones are drawn together under Unsorted, a heading that is no record. Any row drags by itself, dropped on its top to go before
+// a row, its bottom to go after, its middle to go under it.
+const QUEUE_UNSORTED = "unsorted";
+const queueParent = (item, byId) => item.parentId && byId.has(item.parentId) ? item.parentId : "";
 
 function queueNodes(items) {
   items = items || queueItems;
   const byId = new Map(items.map(item => [item.itemId, item]));
   const nodes = items.map(item => ({ id: item.itemId, item: item, parent: queueParent(item, byId) }));
-  [...new Set(nodes.map(node => node.parent).filter(parent => parent.startsWith("subject:")))].forEach(id =>
-    nodes.push({ id: id, item: null, subject: id.slice(8), parent: "" }));
+  const parents = new Set(nodes.map(node => node.parent));
+  const floating = nodes.filter(node => !node.parent && !parents.has(node.id));
+  if (floating.length) {
+    floating.forEach(node => node.parent = QUEUE_UNSORTED);
+    nodes.push({ id: QUEUE_UNSORTED, item: null, title: "Unsorted", parent: "" });
+  }
   return nodes;
 }
 
@@ -2732,53 +2729,53 @@ function queueSorted(nodes) {
   return nodes.sort((a, b) => order(rank(a), rank(b)) || (a.subject || "").localeCompare(b.subject || ""));
 }
 
-function drawQueue() { drawQueueTree($("queueRows"), queueItems, { open: id => openQueueDetail(id), add: subject => addQueueItem({ title: queuePretty(subject), subject: subject }), drag: true }); }
+function drawQueue() { drawQueueTree($("queueRows"), queueItems, { open: id => openQueueDetail(id), drag: true }); }
+
+// An item's badges and its pill, one drawing wherever an item shows: the Queue, its widget and Next Three.
+function queueBadges(item) {
+  const badge = (text, kind, title) => `<span class="badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
+  const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
+  const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
+  const dueBadge = item.due ? badge("Due " + new Date(item.due + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" }), late ? "late" : "due", "Due " + item.due) : "";
+  return [dueBadge, badge(queueOwnerName(item.owner), "", "Owner"), item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
+    item.savedAt ? badge(new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""].join("");
+}
+const queuePill = (item, chosen, attributes) =>
+  `<span class="pill${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${queueBadges(item)}</span>`;
 
 // The one drawing of the queue's tree, on the Queue page and in the Dashboard's Queue widget alike; the page drags and opens in its pane,
 // the widget opens the page.
 function drawQueueTree(container, items, options) {
   const nodes = queueNodes(items);
-  const all = new Set(queueAll.map(item => item.itemId));
-  const collapsed = new Set(queueStored("maas.queue.collapsed", []));
-  const badge = (text, kind, title) => `<span class="badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
-  const badgesOf = item => {
-    const pending = (item.waitsOn || []).some(id => all.has(id));
-    const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
-    const dueBadge = item.due ? badge("Due " + new Date(item.due + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" }), late ? "late" : "due", "Due " + item.due) : "";
-    return [dueBadge, badge(queueOwnerName(item.owner), "", "Owner"), item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
-      item.savedAt ? badge(new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""].join("");
-  };
+  // Every row with children starts collapsed and opens as it is pressed open, remembered in this browser.
+  const expanded = new Set(queueStored("maas.queue.expanded", []));
   const draw = node => {
     const children = queueSorted(nodes.filter(child => child.parent === node.id));
-    const title = node.item ? node.item.title : queuePretty(node.subject);
+    const title = node.item ? node.item.title : node.title;
     const chosen = node.item && node.item.itemId === queueOpen ? " chosen" : "";
-    const grip = options.drag ? `<span class="grip" draggable="true" title="Drag to move">⋮⋮</span>` : "";
-    const heading = node.item && queueSubjectOf(node.item) !== NO_SUBJECT && queueSubjectItem(queueSubjectOf(node.item)) === node.item;
-    if (!children.length && !heading)
-      return `<div class="queue-node" data-node="${escapeText(node.id)}">${grip}<span class="pill${chosen}" data-open="${escapeText(node.id)}" title="${escapeText(node.item ? node.item.description || "" : "Press to make this an item")}">${escapeText(title)} ${node.item ? badgesOf(node.item) : ""}</span></div>`;
-    const open = !collapsed.has(node.id) && !(node.subject && collapsed.has(node.subject));
-    return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="subject-head${chosen}" data-open="${escapeText(node.id)}" title="${escapeText(node.item ? node.item.description || "" : "Press to make this subject an item")}">${grip}`
-      + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${badgesOf(node.item)}</span>` : ""}<span class="chevron" data-toggle="${escapeText(node.id)}" title="${open ? "Collapse" : "Expand"}">${open ? "&#xE70E;" : "&#xE70D;"}</span></div>`
+    const drag = options.drag && node.item ? ` draggable="true"` : "";
+    if (!children.length && node.item)
+      return `<div class="queue-node" data-node="${escapeText(node.id)}">${queuePill(node.item, chosen, drag)}</div>`;
+    const open = expanded.has(node.id);
+    return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="subject-head${chosen}"${drag}${node.item ? ` data-open="${escapeText(node.id)}"` : ` data-toggle="${escapeText(node.id)}"`} title="${escapeText(node.item ? node.item.description || "" : "")}">`
+      + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}<span class="chevron" data-toggle="${escapeText(node.id)}" title="${open ? "Collapse" : "Expand"}">${open ? "&#xE70E;" : "&#xE70D;"}</span></div>`
       + (open ? `<div class="subject-body">${children.map(draw).join("")}</div>` : "") + `</div>`;
   };
   container.innerHTML = queueSorted(nodes.filter(node => !node.parent)).map(draw).join("") || "Nothing open.";
-  container.querySelectorAll("[data-toggle]").forEach(chevron => chevron.onclick = event => {
+  container.querySelectorAll("[data-toggle]").forEach(toggle => toggle.onclick = event => {
     event.stopPropagation();
-    const now = new Set(queueStored("maas.queue.collapsed", []));
-    const id = chevron.dataset.toggle, subject = id.startsWith("subject:") ? id.slice(8) : "";
-    if (now.has(id) || now.has(subject)) { now.delete(id); now.delete(subject); } else now.add(id);
-    queueStore("maas.queue.collapsed", [...now]);
+    const now = new Set(queueStored("maas.queue.expanded", []));
+    const id = toggle.dataset.toggle;
+    if (now.has(id)) now.delete(id); else now.add(id);
+    queueStore("maas.queue.expanded", [...now]);
     drawQueueTree(container, items, options);
   });
-  container.querySelectorAll("[data-open]").forEach(row => row.onclick = () => {
-    const id = row.dataset.open;
-    if (id.startsWith("subject:")) options.add(id.slice(8)); else options.open(id);
-  });
+  container.querySelectorAll("[data-open]").forEach(row => row.onclick = () => options.open(row.dataset.open));
   if (!options.drag) return;
   container.querySelectorAll(".queue-node").forEach(element => {
     const row = element.querySelector(":scope > .subject-head, :scope > .pill");
-    const grip = element.querySelector(":scope > .grip, :scope > .subject-head > .grip");
-    grip.ondragstart = event => { event.stopPropagation(); event.dataTransfer.setData("text/plain", element.dataset.node); element.classList.add("dragging"); };
+    const grip = row;
+    if (row.getAttribute("draggable") === "true") grip.ondragstart = event => { event.stopPropagation(); event.dataTransfer.setData("text/plain", element.dataset.node); element.classList.add("dragging"); };
     grip.ondragend = () => { element.classList.remove("dragging"); container.querySelectorAll(".drop-before, .drop-after, .drop-into").forEach(each => each.classList.remove("drop-before", "drop-after", "drop-into")); };
     const zone = event => { const box = row.getBoundingClientRect(); const at = (event.clientY - box.top) / box.height; return at < .3 ? "before" : at > .7 ? "after" : "into"; };
     row.ondragover = event => { event.preventDefault(); event.stopPropagation(); row.classList.remove("drop-before", "drop-after", "drop-into"); row.classList.add("drop-" + zone(event)); };
@@ -2796,7 +2793,7 @@ async function dropQueueNode(movedId, targetId, zone) {
   const node = id => nodes.find(each => each.id === id);
   const target = node(targetId);
   if (!target || !node(movedId)) return;
-  const newParent = zone === "into" ? targetId : target.parent;
+  const newParent = (zone === "into" ? targetId : target.parent) === QUEUE_UNSORTED ? "" : (zone === "into" ? targetId : target.parent);
   for (let parent = newParent; parent; parent = (node(parent) || {}).parent) if (parent === movedId) return;
   const materialize = async id => {
     if (!id.startsWith("subject:")) return id;
@@ -2840,7 +2837,7 @@ async function openQueueDetail(itemId) {
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
   $("queueDetail").innerHTML = `<div class="detail-head"><span class="detail-title">${escapeText(item.title)}</span><button class="std small" id="queueDetailClose" title="Close the details"><span class="mdl">&#xE711;</span></button></div>`
     + field("Title", `<input id="queueTitle" value="${escapeText(item.title)}">`)
-    + field("Subject", `<input id="queueSubject" value="${escapeText(item.subject || "")}" placeholder="Lowercase and hyphenated, such as web-interface">`)
+    + `<input id="queueSubject" type="hidden" value="${escapeText(item.subject || "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date" value="${escapeText(item.due || "")}">`)
     + field("Owner", `<select id="queueOwner"><option value="Eve"${item.owner === "Eve" ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${item.owner !== "Eve" ? " selected" : ""}>${escapeText(queueMe())}</option></select>`) + `</div>`
     + field("Status", `<select id="queueStatusPick">${["Open", "Waiting", "Done", "Dropped"].map(status => `<option${status === item.status ? " selected" : ""}>${status}</option>`).join("")}</select>`)
@@ -2850,7 +2847,7 @@ async function openQueueDetail(itemId) {
     + `<div class="detail-section">Comments</div>`
     + `<textarea id="queueComment" class="comment-box" rows="3" placeholder="A new comment, or why it is complete or dropped"></textarea>`
     + `<div class="detail-buttons"><button class="std" id="queueCommentSave"><span class="mdl">&#xE8BD;</span>Comment</button>`
-    + `<button class="std complete" id="queueComplete" title="Mark it Done, with your comment as the closing note"><span class="mdl">&#xE73E;</span>Complete</button></div>`
+    + `<button class="std complete" id="queueSave" title="Save every field as it stands, with the comment if there is one"><span class="mdl">&#xE74E;</span>Save</button></div>`
     + `<div id="queueComments" class="dim">Reading its comments</div>`
     + `<div class="detail-section">History</div><div id="queueHistory" class="dim">Reading its history</div>`;
   $("queueDetailClose").onclick = () => { queueOpen = null; showQueueEmpty(); drawQueue(); };
@@ -2875,7 +2872,8 @@ async function openQueueDetail(itemId) {
   $("queueStatusPick").onchange = () => { showWaiting(); saveFields(); }; showWaiting();
   ["queueTitle", "queueSubject", "queueDue", "queueOwner", "queueWaitingOn", "queueDescription"].forEach(id => $(id).onchange = saveFields);
   $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem({ itemId: itemId, comment: comment }, true, true); };
-  $("queueComplete").onclick = () => saveQueueItem({ itemId: itemId, status: "Done", comment: "Completed" + ($("queueComment").value.trim() ? ": " + $("queueComment").value.trim() : "") }, true, true);
+  // Save keeps what the fields say, Status included; a comment typed goes with it, so finishing an item is choosing Done and pressing Save.
+  $("queueSave").onclick = () => { const change = fields(), comment = $("queueComment").value.trim(); if (comment) change.comment = change.status === "Done" ? "Completed: " + comment : change.status === "Dropped" ? "Dropped: " + comment : comment; saved = JSON.stringify(fields()); saveQueueItem(change, true, true); };
   try {
     const history = ((await callTool("get_queue_items", { itemId: itemId })).history || []).slice().reverse();
     if (queueOpen !== itemId) return;
@@ -2957,7 +2955,7 @@ function addQueueItem(prefill) {
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
   $("queueDetail").innerHTML = `<div class="detail-head" id="queueNew"><span class="detail-title">New Item</span><button class="std small" id="queueDetailClose" title="Close without adding"><span class="mdl">&#xE711;</span></button></div>`
     + field("Title", `<input id="queueTitle" placeholder="What the item is" value="${escapeText(prefill ? prefill.title : "")}">`)
-    + field("Subject", `<input id="queueSubject" value="${escapeText(chosen && chosen !== NO_SUBJECT ? chosen : "")}" placeholder="Lowercase and hyphenated, such as web-interface">`)
+    + `<input id="queueSubject" type="hidden" value="${escapeText(chosen && chosen !== NO_SUBJECT ? chosen : "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date">`)
     + field("Owner", `<select id="queueOwner"><option value="Eve"${actingEve() ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${actingEve() ? "" : " selected"}>${escapeText(queueMe())}</option></select>`) + `</div>`
     + field("Description", `<textarea id="queueDescription" rows="5"></textarea>`)
@@ -3217,6 +3215,7 @@ $("queueTimeFilter").onchange = showQueueFiltered;
 $("queueSort").onchange = showQueueFiltered;
 $("queueSplitter").onmousedown = dragQueueSplitter;
 $("queueAdd").onclick = () => addQueueItem();
+$("queueRefresh").onclick = () => loadQueue();
 $("copy").onclick = copyCost;
 
 (async () => {
