@@ -230,8 +230,8 @@ public static class WebInterface
   .tpill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; box-sizing: border-box; background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: 9px; padding: 0 7px; font-size: 13px; line-height: 15px; color: #000; white-space: nowrap; }
   .tpill.half { max-width: 50%; }
   .tpill .words { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .tpill.kind { background: #fff; padding: 1px 2px 1px 7px; }
-  .tpill .kindbox { background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: 7px; padding: 0 5px 1px; font-size: 12px; color: #6b7280; line-height: 13px; }
+  .tpill.kind { background: #fff; padding: 2px 2px 2px 7px; }
+  .tpill .kindbox { background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: 7px; padding: 0 5px; font-size: 11px; color: #6b7280; line-height: 13px; }
   .tpill b { font-weight: 400; }
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
   .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: #23446e; border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
@@ -529,7 +529,7 @@ public static class WebInterface
   .queue-row .pill.parent { font-weight: 400; background: #e7ecf3; font-size: 15px; }
   .queue-row:not(.top) .pill:not(.parent) { font-size: 13px; }
   /* What an item's state is shows as small boxes inside its pill, as a noun's parts do on the desktop; one waiting on another sits greyed under it. */
-  .pill .badge { display: inline-block; border: 1px solid var(--panel-line); background: #fff; border-radius: 4px; padding: 0 5px; font-size: 12px; font-weight: 400; color: var(--panel-quiet); line-height: 16px; }
+  .pill .badge { display: inline-block; border: 1px solid var(--panel-line); background: #fff; border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 400; color: var(--panel-quiet); line-height: 16px; }
   .pill .badge.status { color: #8a5a00; border-color: #e7c873; background: #fff8e1; }
   .pill.pending { opacity: .55; background: #eceff3; }
   /* A dialog over the page, its text boxes and buttons in the page's own light look so every word reads. */
