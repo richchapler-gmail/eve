@@ -222,12 +222,16 @@ public sealed class DeployTreeEdgeTests
     {
         var roles = DeployManifest.Steps().Where(step => step.RoleAssignment is not null).ToArray();
 
-        // A row for the instance GitHub deploys is the desktop's row of the same work, named for that instance.
+        // A row for the instance GitHub deploys is the desktop's row of the same work, named for that instance; a test instance's row is its
+        // GitHub Deploy twin's, named for the test instance.
+        string Expected(DeployManifestStep step)
+            => step.Instance == DeployManifestStep.TestDeployInstance
+                ? Expected(DeployStepCatalog.TwinOf(step, DeployManifest.Steps())).Replace("github-deploy", "test-deploy", StringComparison.Ordinal)
+                : (step.Instance is null ? "" : "github-deploy-") +
+                  new DeployRoleAssignment(_ => null!, RoleAssignmentGrantee.ForKey(step.RoleAssignment!.Grantee, () => null), step.RoleAssignment.Resource).Id;
+
         Assert.NotEmpty(roles);
-        Assert.All(roles, step => Assert.Equal(
-            step.Id,
-            (step.Instance is null ? "" : "github-deploy-") +
-            new DeployRoleAssignment(_ => null!, RoleAssignmentGrantee.ForKey(step.RoleAssignment!.Grantee, () => null), step.RoleAssignment.Resource).Id));
+        Assert.All(roles, step => Assert.Equal(step.Id, Expected(step)));
     }
 
     // The desktop and eve-deploy share one order: a row starts only after what it depends on finishes, and one whose dependency failed is reported, not run.
