@@ -10,7 +10,7 @@ param functionAppHost string
 param mcpServerExists string = 'false'
 
 @description('true for an instance sharing another\'s gateway: its REST API and its two well-known APIs take paths of their own, since two APIs cannot share one')
-param sharesGateway string = 'false'
+param sharesGateway string
 
 var shared = sharesGateway == 'true'
 param restApiPolicy string

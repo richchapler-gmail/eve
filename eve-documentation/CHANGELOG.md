@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-18 · Build 1.2026.1218.139 · ⚠️ The gateway's shared paths given per instance
+### 2026-12-18 · Build 1.2026.1218.150 · ⚠️ The gateway's shared paths given per instance
 
 Follows 1.2026.1218.120, the first stage of evetest, which found that the gateway has three paths a second instance would write over: the REST API's functions and the two well-known OAuth APIs. The MCP server's template takes sharesGateway; for a sharing instance the REST API's path is {prefix}-functions, and the two well-known APIs take the instance's own server or issuer inside their paths, as RFC 9728 and RFC 8414 allow, so its metadata answers at the very addresses its clients already ask. Prod passes false and every path is as before; its first deploy republishes the tools once, standing, since the template changed. DECISIONS' test-instance section says how. Tests: 2,775 before and after, one gaining assertions.
 Substrate: unchanged.
