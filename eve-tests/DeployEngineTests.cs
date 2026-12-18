@@ -1134,6 +1134,26 @@ public sealed class DeployNamingAndCascadeTests
         Assert.Null(row.DeployResultKey);
     }
 
+    // A test instance's row does its GitHub Deploy twin's work against the test instance, sharing prod's parents; a twin that runs as the desktop
+    // and reads the GitHub deploy's names itself, as the group's row does, keeps the desktop's own prefix, so its identity is still prod's.
+    [Fact]
+    public async Task ATestDeployRowRunsItsTwinsWorkAgainstTheTestInstance()
+    {
+        var work = new ContextRecordingStep();
+        var desktop = DeployContexts.Create() with { PermanentPrefix = "eve", GitHubDeployPrefix = "eve", GitHubDeployDeclaredResourceGroupName = "everg", TestDeployDeclaredResourceGroupName = "evetestrg" };
+        var instance = DeployInstanceStep.ForTestDeploy("test-deploy-eve-users", work, asInstance: true);
+        var group = DeployInstanceStep.ForTestDeploy("role-assignment-test-deploy-resource-group", work, asInstance: false);
+
+        await instance.RunAsync(desktop, new CapturingLog(), default);
+        await group.RunAsync(desktop, new CapturingLog(), default);
+
+        Assert.Equal(new[] { "evetest", "eve" }, work.Prefixes.ToArray());
+        Assert.Equal(("evetestrg", "eveapim"), (desktop.AsTestDeploy().ForGitHubDeploy().PermanentResourceGroupName, DeployAzureApiManagement.ServiceName(desktop.AsTestDeploy().ForGitHubDeploy())));
+        Assert.Equal("evetestrg", desktop.AsTestDeploy().GitHubDeployResourceGroupName);
+        Assert.Equal("github-deploy-eve-users", DeployStepCatalog.TwinOf(DeployManifest.Steps().Single(step => step.Id == "test-deploy-eve-users"), DeployManifest.Steps()).Id);
+        Assert.Equal("repo:o@1/r@2:environment:test", DeployGitHubDeployIdentity.TestSubject(DeployGitHubDeployIdentity.Subject("o/r", 1, 2)));
+    }
+
     private sealed class ContextRecordingStep : IDeployStep
     {
         public List<string> Prefixes { get; } = [];

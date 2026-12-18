@@ -51,6 +51,26 @@ public sealed record DeployContext(
     public string GitHubDeployResourceGroupName
         => GitHubDeployDeclaredResourceGroupName ?? AzureResourceNaming.Compose(AzureResourceKind.ResourceGroup, GitHubDeployPrefix);
 
+    // The test instance a dated branch deploys to, read from appsettings.json's testDeploy, so the desktop can make for it what only a person can,
+    // as it does for the GitHub deploy's. eve-documentation/DECISIONS.md#decision-a-test-instance-shares-prods-billed-parents
+    public string TestDeployPrefix { get; init; } = "evetest";
+    public string? TestDeployStorageAccountName { get; init; }
+    public string? TestDeployDeclaredResourceGroupName { get; init; }
+    public string? TestDeploySharedParentsPrefix { get; init; }
+    public string? TestDeploySharedParentsResourceGroupName { get; init; }
+
+    // This context with the test instance in the GitHub deploy's place, so a GitHub Deploy row's work run against it makes the test instance's
+    // piece; its parents are the instance it shares, prod's unless testDeploy names another.
+    public DeployContext AsTestDeploy()
+        => this with
+        {
+            GitHubDeployPrefix = TestDeployPrefix,
+            GitHubDeployStorageAccountName = TestDeployStorageAccountName,
+            GitHubDeployDeclaredResourceGroupName = TestDeployDeclaredResourceGroupName,
+            SharedParentsPrefix = TestDeploySharedParentsPrefix ?? GitHubDeployPrefix,
+            SharedParentsResourceGroupName = TestDeploySharedParentsResourceGroupName ?? GitHubDeployResourceGroupName
+        };
+
     // The registration's client id and the Eve Users group's id when the caller knows them without the directory, as GitHub's run does from its group's tags;
     // null means each step asks the directory as the person it signs in as.
     public string? ApplicationClientId { get; init; }

@@ -565,12 +565,14 @@ public static class WebInterface
   nav .motto { font-size: 14px; color: #fff; text-align: center; white-space: normal; max-width: 140px; margin: 0 auto 6px; }
   nav #navUpdated { font-size: 12px; color: #fff; text-align: center; margin-bottom: 8px; min-height: 13px; }
   /* A light box on the blue page takes the dark ink back, for itself and all it holds, so white text never sits on a pale ground. */
-  .release, .test-box, .tier-Bronze, .tier-Silver, .tier-Gold, .turn .value, .tpill, .timeline, .turn .when, .hf-pop, tr.chosen td, .location-pill,
+  .release, .test-box, .tier-Bronze, .tier-Silver, .tier-Gold, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .location-pill,
   .exclusion-area.excluded, .exclusion-area.proposed, .log-detail, .badge-hang, .contest-box, .qs-row, .widget-picker, .subject-head, .white-box,
   .callout, .add-box, .instruction-card, .set-detail .qs-row, .press-overlay div, .answer-card .bubble {
     --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #c3c9d1; color: var(--panel-ink);
   }
   .qs-row.set.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; }
+  /* The standard pill's edge, the thinnest black line, on every pill and the badge inside one, so pills read alike on every page. */
+  .pill, .tpill, .tpill .kindbox, .pill .badge, .location-pill, .exclusion-pill, .tier-pill { border: .5px solid #000; }
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack.min.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>

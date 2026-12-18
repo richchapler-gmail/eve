@@ -22,6 +22,10 @@ public sealed class DeployInstanceStep : IDeployStep
     public static DeployInstanceStep ForGitHubDeploy(string id, IDeployStep inner)
         => new(id, inner, context => context.ForGitHubDeploy());
 
+    // The test instance's row runs the GitHub deploy's work with the test instance in its place.
+    public static DeployInstanceStep ForTestDeploy(string id, IDeployStep inner, bool asInstance)
+        => new(id, inner, context => asInstance ? context.AsTestDeploy().ForGitHubDeploy() : context.AsTestDeploy());
+
     public string Id { get; }
 
     public DeployStepKind Kind => _inner.Kind;
