@@ -3,6 +3,7 @@
 Work not yet started, most important first. The sections run in priority order, and so do the items inside each one. The GitHub project board is out of the agent's reach, so this file is the list. An item leaves it in the round that does it, and that round's changelog entry says so.
 
 ## Next, in order
+- **The queue item's Status dropdown and Save (2026-12-18)**: "i marked this complete, but it is not... i wanted to save the change of ownership to you. Can we have a status dropdown and a Save button rather than a Complete button."
 - **The queue opens at its top level, with Unsorted (2026-12-18)**: "why is Personal not showing on queue? I would like for the queue to start at top level of the leaves... and then expand as i want... and we should have an unsorted top level for the things that are floating... not an actual record, just a distinction to make it consistent".
 - **Quick Summary, then Summary (2026-12-18)**: "we should name the summary that is event-based Quick Summary and then when it's been part of the scheduled run it would change to Summary... nice visual distinction".
 - **Does Summary earn its keep (2026-12-18)**: "chunks are so good now... does Summary even provide any value?" To talk through, summarize_turn first: its chunks are what recall reads, so the question is whether the prose summary beside them is read by anything.
