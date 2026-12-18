@@ -160,9 +160,11 @@ internal static class DeployDataFactoryPipelines
         bool startTrigger = true)
     {
         var before = await ReadTriggerAsync(http, factoryId, triggerName, cancellationToken);
+        bool paused = !startTrigger;
+        startTrigger = startTrigger && context.RunsSchedules;
 
         log.Detail(!startTrigger
-            ? $"{triggerName} is left STOPPED: {standingDecision} is paused"
+            ? $"{triggerName} is left STOPPED: {(paused ? $"{standingDecision} is paused" : "a test instance runs no schedule")}"
             : before is null
             ? $"there is no {triggerName} yet, so one is created and STARTED: {standingDecision} is a standing decision"
             : $"{triggerName} reads {before.RuntimeState ?? "state unknown"} and is STARTED after the write: {standingDecision} is a standing decision");
@@ -526,9 +528,9 @@ public static class DataFactoryTriggerRules
 
     // A pipeline that matches its manifest is not confirmed while its schedule is stopped, because Deploy starts the trigger.
     // eve-documentation/DECISIONS.md#decision-a-probe-reports-what-it-saw-and-never-guesses
-    public static DeployStepPresence WithTriggerState(DeployStepPresence comparison, string triggerName, DataFactoryTrigger? trigger)
+    public static DeployStepPresence WithTriggerState(DeployStepPresence comparison, string triggerName, DataFactoryTrigger? trigger, bool runsSchedules = true)
     {
-        if (comparison.State != DeployStepPresenceState.Exists || trigger is null || trigger.IsStarted)
+        if (!runsSchedules || comparison.State != DeployStepPresenceState.Exists || trigger is null || trigger.IsStarted)
             return comparison;
 
         string state = trigger.RuntimeState ?? "in no state the factory reported";

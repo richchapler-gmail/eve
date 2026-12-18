@@ -1,11 +1,11 @@
-# Deploy All without the desktop: eve-deploy runs the manifest's rows against the instance GitHub deploys, eve, on every merge to main and on demand;
-# the nightly run is started by Data Factory's pipeline_deploy, since every scheduled job is the factory's.
+# Deploy All without the desktop: eve-deploy runs the manifest's rows against eve on every merge to main and on demand, and against the test
+# instance, evetest, on every push to a dated branch; the nightly run is started by Data Factory's pipeline_deploy, since every scheduled job is the factory's.
 # eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
 name: deploy eve
 
 on:
   push:
-    branches: [main]
+    branches: [main, '20*']
     paths-ignore:
       - 'eve-documentation/**'
       - '**/*.md'
@@ -23,13 +23,15 @@ permissions:
   id-token: write
   contents: read
 
-# One run at a time, and none cancelled midway, since a row stopped halfway through a create leaves Azure to finish it unwatched.
+# One run at a time for each instance, and none cancelled midway, since a row stopped halfway through a create leaves Azure to finish it unwatched;
+# a branch's run never waits in prod's queue, where a newer pending run would cancel prod's.
 concurrency:
-  group: deploy-eve
+  group: ${{ github.ref == 'refs/heads/main' && 'deploy-eve' || 'deploy-evetest' }}
   cancel-in-progress: false
 
 jobs:
   deploy-eve:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
@@ -83,3 +85,33 @@ jobs:
           name: eve-deploy-run
           path: ${{ runner.temp }}/deploy/
           if-no-files-found: ignore
+
+  # A dated branch deploys to evetest through the test environment, which the deploy identity trusts beside main; until the person has pressed
+  # the desktop's Test Deploy rows, eve-deploy finds evetestrg untagged and passes without deploying.
+  deploy-evetest:
+    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: test
+    timeout-minutes: 150
+    env:
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      EVE_DEPLOY_INSTANCE: test
+      TZ: America/Chicago
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v5
+        if: env.AZURE_CLIENT_ID != ''
+        with:
+          fetch-depth: 200
+      - uses: actions/setup-dotnet@v5
+        if: env.AZURE_CLIENT_ID != ''
+        with:
+          dotnet-version: 8.0.x
+      - uses: ./.github/actions/deploy-instance
+        if: env.AZURE_CLIENT_ID != ''
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}

@@ -1,0 +1,43 @@
+# Deploy All for one instance, the steps every deploy job runs once the repository is checked out and .NET is set up.
+# The prod job moves onto it once the test job has proven it; eve-documentation/DECISIONS.md#decision-a-test-instance-shares-prods-billed-parents
+name: deploy an instance
+description: Builds eve-deploy, signs in as the workflow's identity, checks the names, deploys every row, checks health and keeps the run.
+inputs:
+  client-id:
+    required: true
+  tenant-id:
+    required: true
+  subscription-id:
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: build eve-deploy
+      shell: bash
+      run: dotnet build eve-deploy/eve-deploy.csproj -c Release -nologo -v quiet
+    - uses: azure/login@v2
+      with:
+        client-id: ${{ inputs.client-id }}
+        tenant-id: ${{ inputs.tenant-id }}
+        subscription-id: ${{ inputs.subscription-id }}
+    - name: check the names
+      shell: bash
+      run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- names
+    - name: deploy every row
+      shell: bash
+      run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- all "$RUNNER_TEMP/deploy"
+    - name: check its health
+      if: always()
+      shell: bash
+      run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- health
+    - name: write the summary
+      if: always()
+      shell: bash
+      run: cat "$RUNNER_TEMP/deploy/eve-deploy-run.md" >> "$GITHUB_STEP_SUMMARY" || true
+    - name: keep the run's rows
+      if: always()
+      uses: actions/upload-artifact@v6
+      with:
+        name: eve-deploy-run
+        path: ${{ runner.temp }}/deploy/
+        if-no-files-found: ignore

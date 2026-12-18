@@ -83,6 +83,9 @@ public sealed record DeployContext(
 
     public bool SharesParents => !string.IsNullOrWhiteSpace(SharedParentsPrefix);
 
+    // A test instance starts no trigger, so it runs no job and costs nothing until a person asks it something.
+    public bool RunsSchedules => !SharesParents;
+
     // The prefix and group the three parents are named from and found in: the sharing instance's when this one shares, otherwise its own.
     public string ParentPrefix => SharesParents ? SharedParentsPrefix!.Trim() : PermanentPrefix;
     public string ParentResourceGroupName => SharesParents && !string.IsNullOrWhiteSpace(SharedParentsResourceGroupName) ? SharedParentsResourceGroupName!.Trim() : PermanentResourceGroupName;

@@ -87,7 +87,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
                 ? DeployDataFactoryPipelines.WithoutRetiredTrigger(
                     DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, null, context), TriggerNameOf(context), trigger)
                 : DataFactoryTriggerRules.WithTriggerState(
-                    DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, trigger, context), TriggerNameOf(context), trigger);
+                    DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, trigger, context), TriggerNameOf(context), trigger, context.RunsSchedules);
         });
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)

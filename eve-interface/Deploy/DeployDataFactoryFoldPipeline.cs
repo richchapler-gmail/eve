@@ -86,7 +86,7 @@ public sealed class DeployDataFactoryFoldPipeline : IDeployStep
             var trigger = await DeployDataFactoryPipelines.ReadTriggerAsync(http, factoryId, TriggerName(context), cancellationToken);
 
             var compared = DeployDataFactoryPipelines.Compare(StepId, PipelineName(context), published, trigger, context);
-            return ChunkFolding.Paused ? compared : DataFactoryTriggerRules.WithTriggerState(compared, TriggerName(context), trigger);
+            return ChunkFolding.Paused ? compared : DataFactoryTriggerRules.WithTriggerState(compared, TriggerName(context), trigger, context.RunsSchedules);
         });
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
