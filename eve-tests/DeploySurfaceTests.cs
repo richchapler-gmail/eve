@@ -740,7 +740,7 @@ public class DeploySurfaceTests
 
     // A wait's time comes off its first line to stand by the spinner, the words staying on the left.
     [Theory]
-    [InlineData("Testing 12 so far: elapsed 0:03s\nTrialTests.AFinishedRun", "Testing 12 so far\nTrialTests.AFinishedRun", "0:03")] // the time on the first line, the latest test under it
+    [InlineData("Testing 12 so far: elapsed 0:03\nTrialTests.AFinishedRun", "Testing 12 so far\nTrialTests.AFinishedRun", "0:03")] // the time on the first line, the latest test under it
     [InlineData("Checking the function app · 1:02:03", "Checking the function app", "1:02:03")] // over an hour
     [InlineData("Starting the function app…", "Starting the function app…", "")] // no time to take
     public void APopupsTimeStandsByItsSpinner(string text, string words, string time)

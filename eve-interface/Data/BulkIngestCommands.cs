@@ -101,7 +101,7 @@ public static class BulkIngestCommands
         _ => OperationOutcome.Failed
     };
 
-    private static string Clock(TimeSpan elapsed) => $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}s";
+    private static string Clock(TimeSpan elapsed) => ElapsedClock.Text(elapsed);
 }
 
 public enum OperationOutcome

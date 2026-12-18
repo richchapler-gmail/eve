@@ -157,7 +157,7 @@ public sealed partial class MainWindow
             try
             {
                 StartLookingForUpdates();
-                await CheckForUpdatesAsync();
+                await CheckForUpdatesAsync(asked: false);
             }
             catch (Exception ex) { _log.Error("Update: the look for a newer build could not start: " + ex.Message, LogTypes.Update); }
         });

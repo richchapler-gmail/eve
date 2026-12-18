@@ -768,15 +768,15 @@ public sealed class DeployProvenanceTests
 
     // A bulk command's wait says its state in words, Data Explorer's own status where it gives one, and the time waited.
     [Theory]
-    [InlineData("Scheduled", "", 492, "reading x: Scheduled, waiting for Data Explorer to start it, elapsed 8:12s")] // queued, no status
-    [InlineData("InProgress", "Ingesting 3 of 5 blobs.", 65, "reading x: Running, Ingesting 3 of 5 blobs, elapsed 1:05s")]           // running, its status kept
+    [InlineData("Scheduled", "", 492, "reading x: Scheduled, waiting for Data Explorer to start it, elapsed 8:12")] // queued, no status
+    [InlineData("InProgress", "Ingesting 3 of 5 blobs.", 65, "reading x: Running, Ingesting 3 of 5 blobs, elapsed 1:05")]           // running, its status kept
     public void A_bulk_wait_says_what_it_waits_on(string state, string status, int seconds, string expected)
         => Assert.Equal(expected, BulkIngestCommands.WaitLine("reading x", state, status, TimeSpan.FromSeconds(seconds)));
 
     // A throttle says when the load is sent again and how many tries are left, so a long wait reads as progress and not as stuck.
     [Fact]
     public void A_throttle_says_when_it_sends_again()
-        => Assert.Equal("reading x: Throttled at Data Explorer's ingestion limit, sending again in 30s, attempt 3 of 11, elapsed 1:05s",
+        => Assert.Equal("reading x: Throttled at Data Explorer's ingestion limit, sending again in 30s, attempt 3 of 11, elapsed 1:05",
             BulkIngestCommands.ThrottledLine("reading x", 2, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(65)));
 
     // A file from this machine goes to the storage the cluster lends: its ingest endpoint, a lent container, and the file inside it signed by the container's signature.
