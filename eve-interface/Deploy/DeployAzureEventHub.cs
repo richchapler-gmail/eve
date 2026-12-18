@@ -45,7 +45,13 @@ public sealed class DeployAzureEventHub : IDeployStep
 
     public static string NamespaceResourceId(DeployContext context) => DeployManifest.ArmIdFor(StepId, context);
 
-    public static string EventHubResourceId(DeployContext context) => $"{NamespaceResourceId(context)}/eventhubs/{EventHubName}";
+    public static string EventHubResourceId(DeployContext context) => $"{NamespaceResourceId(context)}/eventhubs/{RecordsHub(context)}";
+
+    // Each hub's name in this instance: prod's as declared, a sharing instance's with its own prefix before it, so it never reads or writes prod's.
+    public static string RecordsHub(DeployContext context) => maas.Data.SendEvent.HubIn(EventHubName, Sharing(context));
+    public static string LexiconJobsHub(DeployContext context) => maas.Data.SendEvent.HubIn(LexiconJobsHubName, Sharing(context));
+    public static string BenchmarkJobsHub(DeployContext context) => maas.Data.SendEvent.HubIn(BenchmarkJobsHubName, Sharing(context));
+    private static string? Sharing(DeployContext context) => context.SharesParents ? context.PermanentPrefix : null;
 
     public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(60);
 
@@ -75,11 +81,11 @@ public sealed class DeployAzureEventHub : IDeployStep
             // The hub and the consumer group, compared with what the template declares for them.
             foreach (var (type, path) in new[]
             {
-                ("Microsoft.EventHub/namespaces/eventhubs", $"/eventhubs/{EventHubName}"),
-                ("Microsoft.EventHub/namespaces/eventhubs/consumergroups", $"/eventhubs/{EventHubName}/consumergroups/{ConsumerGroupName}"),
-                ("Microsoft.EventHub/namespaces/eventhubs/consumergroups", $"/eventhubs/{EventHubName}/consumergroups/{EmbedTurnConsumerGroupName}"),
-                ("Microsoft.EventHub/namespaces/eventhubs", $"/eventhubs/{LexiconJobsHubName}"),
-                ("Microsoft.EventHub/namespaces/eventhubs", $"/eventhubs/{BenchmarkJobsHubName}")
+                ("Microsoft.EventHub/namespaces/eventhubs", $"/eventhubs/{RecordsHub(context)}"),
+                ("Microsoft.EventHub/namespaces/eventhubs/consumergroups", $"/eventhubs/{RecordsHub(context)}/consumergroups/{ConsumerGroupName}"),
+                ("Microsoft.EventHub/namespaces/eventhubs/consumergroups", $"/eventhubs/{RecordsHub(context)}/consumergroups/{EmbedTurnConsumerGroupName}"),
+                ("Microsoft.EventHub/namespaces/eventhubs", $"/eventhubs/{LexiconJobsHub(context)}"),
+                ("Microsoft.EventHub/namespaces/eventhubs", $"/eventhubs/{BenchmarkJobsHub(context)}")
             })
             {
                 using var child = await http.GetAsync($"{DeployArm.BaseUri}{NamespaceResourceId(context)}{path}?api-version={ApiVersion}", cancellationToken);
@@ -93,7 +99,7 @@ public sealed class DeployAzureEventHub : IDeployStep
                     return DeployStepPresence.Differs($"{path}: {string.Join("; ", differences)}").Showing([.. evidence]);
             }
 
-            return DeployStepPresence.Exists($"{FullyQualifiedNamespace(context)}/{EventHubName}, consumer groups {ConsumerGroupName} and {EmbedTurnConsumerGroupName}, {LexiconJobsHubName} and {BenchmarkJobsHubName}").Showing([.. evidence]);
+            return DeployStepPresence.Exists($"{FullyQualifiedNamespace(context)}/{RecordsHub(context)}, consumer groups {ConsumerGroupName} and {EmbedTurnConsumerGroupName}, {LexiconJobsHub(context)} and {BenchmarkJobsHub(context)}").Showing([.. evidence]);
         });
 
     // Each property the template declares for a resource type that the live resource does not carry, named with both values.
@@ -124,10 +130,10 @@ public sealed class DeployAzureEventHub : IDeployStep
         {
             (NamespaceTemplate, ns, new() { ["namespaceName"] = ns, ["location"] = context.Location })
         };
-        foreach (string hub in new[] { EventHubName, LexiconJobsHubName, BenchmarkJobsHubName })
+        foreach (string hub in new[] { RecordsHub(context), LexiconJobsHub(context), BenchmarkJobsHub(context) })
             deployments.Add((HubTemplate, $"{ns}-{hub}", new() { ["namespaceName"] = ns, ["eventHubName"] = hub }));
         foreach (string group in new[] { ConsumerGroupName, EmbedTurnConsumerGroupName })
-            deployments.Add((ConsumerGroupTemplate, $"{ns}-{EventHubName}-{group}", new() { ["namespaceName"] = ns, ["eventHubName"] = EventHubName, ["consumerGroupName"] = group }));
+            deployments.Add((ConsumerGroupTemplate, $"{ns}-{RecordsHub(context)}-{group}", new() { ["namespaceName"] = ns, ["eventHubName"] = RecordsHub(context), ["consumerGroupName"] = group }));
         return deployments;
     }
 
@@ -147,7 +153,7 @@ public sealed class DeployAzureEventHub : IDeployStep
                 await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, deploymentName, body, TimeSpan.FromMinutes(15), log, cancellationToken);
             }
 
-            string summary = $"{FullyQualifiedNamespace(context)}/{EventHubName} is ready";
+            string summary = $"{FullyQualifiedNamespace(context)}/{RecordsHub(context)} is ready";
             log.Success(summary);
             return DeployStepResult.Ok(summary, Outputs(context));
         }
@@ -167,7 +173,7 @@ public sealed class DeployAzureEventHub : IDeployStep
     {
         ["Name"] = NamespaceName(context),
         ["Namespace"] = FullyQualifiedNamespace(context),
-        ["Event hub"] = EventHubName,
+        ["Event hub"] = RecordsHub(context),
         ["Consumer groups"] = $"{ConsumerGroupName}, {EmbedTurnConsumerGroupName}"
     };
 }

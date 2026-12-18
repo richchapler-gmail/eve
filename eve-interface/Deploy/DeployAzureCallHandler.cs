@@ -553,9 +553,13 @@ public sealed class DeployAzureCallHandler : IDeployStep
 
             settings.Add(new AppServiceNameValuePair
             {
-                Name = "EVENT_HUB_NAME",
+                Name = maas.Data.SendEvent.RecordsHubSetting,
                 Value = eventHub.Value.EventHubName
             });
+
+            // The job hubs' names, which run_lexicon_job's and run_benchmark_job's triggers read as %setting%, so a sharing instance reads its own.
+            settings.Add(new AppServiceNameValuePair { Name = maas.Data.SendEvent.LexiconJobsHubSetting, Value = DeployAzureEventHub.LexiconJobsHub(context) });
+            settings.Add(new AppServiceNameValuePair { Name = maas.Data.SendEvent.BenchmarkJobsHubSetting, Value = DeployAzureEventHub.BenchmarkJobsHub(context) });
 
             // embed_turn's trigger connects by this prefix as the app's own identity, which holds Azure Event Hubs Data Receiver on the hub.
             settings.Add(new AppServiceNameValuePair
@@ -759,7 +763,7 @@ public sealed class DeployAzureCallHandler : IDeployStep
         CancellationToken cancellationToken)
     {
         log.Detail($"Narration reaches Logs through {DeployAzureEventHub.FullyQualifiedNamespace(context)}, sent under the app's own managed identity.");
-        return Task.FromResult<(string Namespace, string EventHubName)?>((DeployAzureEventHub.FullyQualifiedNamespace(context), DeployAzureEventHub.EventHubName));
+        return Task.FromResult<(string Namespace, string EventHubName)?>((DeployAzureEventHub.FullyQualifiedNamespace(context), DeployAzureEventHub.RecordsHub(context)));
     }
 }
 

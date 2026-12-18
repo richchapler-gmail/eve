@@ -38,7 +38,7 @@ public sealed class TranscribeFunctions
     // eve-documentation/DECISIONS.md#decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub
     [Function(EmbedTurnFunctionName)]
     public async Task EmbedTurnAsync(
-        [EventHubTrigger(maas.Data.SendEvent.RecordsHubName, Connection = maas.Data.SendEvent.EmbedTurnConnection, ConsumerGroup = maas.Data.SendEvent.EmbedTurnConsumerGroup, IsBatched = true)] string[] records,
+        [EventHubTrigger("%" + maas.Data.SendEvent.RecordsHubSetting + "%", Connection = maas.Data.SendEvent.EmbedTurnConnection, ConsumerGroup = maas.Data.SendEvent.EmbedTurnConsumerGroup, IsBatched = true)] string[] records,
         FunctionContext context)
     {
         var results = await _entryPoints.EmbedTurnsAsync(records, context.CancellationToken).ConfigureAwait(false);

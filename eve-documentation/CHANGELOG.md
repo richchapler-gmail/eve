@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-18 · Build 1.2026.1218.204 · ⚠️ Each instance's own event hubs
+
+The third stage of evetest, after the shared parents (1.2026.1218.120) and the gateway's paths. On prod's shared Event Hub namespace a sharing instance's three hubs carry its prefix, evetest-records, evetest-lexicon-jobs and evetest-benchmark-jobs, through SendEvent.HubIn. The function app's three Event Hub triggers, embed_turn's, run_lexicon_job's and run_benchmark_job's, now read their hub's name from its app setting as %setting% (EVENT_HUB_NAME, LEXICON_JOBS_HUB_NAME, BENCHMARK_JOBS_HUB_NAME), and the job senders read the same settings, so one build serves either instance; the Call Handler row writes the two new settings before the code row deploys. Prod's hubs and every value it writes are as before. Tests: 2,775 before and after, one gaining assertions.
+Substrate: Azure +2 app settings on the function app.
+
 ### 2026-12-18 · Build 1.2026.1218.150 · ⚠️ The gateway's shared paths given per instance
 
 Follows 1.2026.1218.120, the first stage of evetest, which found that the gateway has three paths a second instance would write over: the REST API's functions and the two well-known OAuth APIs. The MCP server's template takes sharesGateway; for a sharing instance the REST API's path is {prefix}-functions, and the two well-known APIs take the instance's own server or issuer inside their paths, as RFC 9728 and RFC 8414 allow, so its metadata answers at the very addresses its clients already ask. Prod passes false and every path is as before; its first deploy republishes the tools once, standing, since the template changed. DECISIONS' test-instance section says how. Tests: 2,775 before and after, one gaining assertions.
