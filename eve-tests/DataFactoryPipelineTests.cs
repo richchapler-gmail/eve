@@ -257,6 +257,18 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Same(comparison, DataFactoryTriggerRules.WithTriggerState(comparison, "evetrigger_costs", trigger));
     }
 
+    // A test instance runs no schedule, so its stopped trigger is what Deploy wants and the row is confirmed.
+    [Fact]
+    public void ATestInstancesStoppedScheduleIsConfirmed()
+    {
+        var trigger = new DataFactoryTrigger("Stopped", "ScheduleTrigger", "Day", 1, "UTC", null, "evetestpipeline_nightly");
+        var comparison = DeployStepPresence.Exists("evetestpipeline_nightly");
+        var test = DeployContexts.Create() with { PermanentPrefix = "evetest", SharedParentsPrefix = "eve" };
+
+        Assert.False(test.RunsSchedules);
+        Assert.Same(comparison, DataFactoryTriggerRules.WithTriggerState(comparison, "evetesttrigger_nightly", trigger, test.RunsSchedules));
+    }
+
     // The capture runs at the capture hour, never at a start already past, and an existing start is not moved.
     [Theory]
     [InlineData(null, "2026-10-18T03:00:00Z", "2026-10-18T06:00:00Z")] // before today's capture hour: today

@@ -82,7 +82,7 @@ public sealed class DeployDataFactoryNightlyPipeline : IDeployStep
 
             var trigger = await DeployDataFactoryPipelines.ReadTriggerAsync(http, factoryId, TriggerName(context), cancellationToken);
             return DataFactoryTriggerRules.WithTriggerState(
-                DeployDataFactoryPipelines.Compare(StepId, PipelineName(context), published, trigger, context), TriggerName(context), trigger);
+                DeployDataFactoryPipelines.Compare(StepId, PipelineName(context), published, trigger, context), TriggerName(context), trigger, context.RunsSchedules);
         });
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)

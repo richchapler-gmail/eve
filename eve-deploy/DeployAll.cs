@@ -29,6 +29,8 @@ public static class DeployAll
 
         string objectId = await SignedInObjectIdAsync(credential);
         var (context, administrator) = await ContextAsync(credential, tenant, subscription);
+        if (WaitsOnThePerson(context))
+            return 0;
         var only = (Environment.GetEnvironmentVariable("EVE_DEPLOY_ONLY") ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
 
@@ -136,7 +138,7 @@ public static class DeployAll
     {
         var credential = Credential(Required("AZURE_TENANT_ID"));
         var (context, _) = await ContextAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
-        return await CheckHealth.RunAsync(credential, context);
+        return WaitsOnThePerson(context) ? 0 : await CheckHealth.RunAsync(credential, context);
     }
 
     // The instance's globally unique names, each asked of DNS, before anything is made under one a stranger holds.
@@ -191,6 +193,8 @@ public static class DeployAll
         var naming = DeployNaming.ReadFromAppSettings(out _);
         var desktop = DeployContextBuilder.Compose(tenant, subscription, GenerateTimestamp.Generate(), naming, signedInUser: null,
             storageAccountName: null, new ConfigureSettingsStore(_ => null, (_, _) => { }));
+        if (string.Equals(Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE"), "test", StringComparison.OrdinalIgnoreCase))
+            desktop = desktop.AsTestDeploy();
 
         string prefix = Environment.GetEnvironmentVariable("EVE_DEPLOY_PREFIX") is { Length: > 0 } named ? named.Trim() : desktop.GitHubDeployPrefix;
         string? storage = Environment.GetEnvironmentVariable("EVE_DEPLOY_STORAGE") is { Length: > 0 } stored ? stored.Trim() : desktop.GitHubDeployStorageAccountName;
@@ -222,6 +226,15 @@ public static class DeployAll
             PublisherName = Tag(DeployGitHubDeployResourceGroup.PublisherNameTag) ?? context.PublisherName,
             PublisherEmail = Tag(DeployGitHubDeployResourceGroup.PublisherEmailTag) ?? context.PublisherEmail
         }, Tag(DeployGitHubDeployResourceGroup.AdministratorTag));
+    }
+
+    // A test instance whose group the person has not made and tagged yet is left alone, so a branch's run passes until the Test Deploy rows are pressed.
+    public static bool WaitsOnThePerson(DeployContext context)
+    {
+        if (!context.SharesParents || context.ApplicationClientId is not null)
+            return false;
+        Console.WriteLine($"::notice::{context.PermanentResourceGroupName} is not made and tagged yet, so nothing is deployed; press the desktop's Test Deploy rows");
+        return true;
     }
 
     // The object id of whoever the workflow signed in as, read from the token's oid claim, since a service principal has no Graph read of itself.
