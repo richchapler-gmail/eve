@@ -66,9 +66,10 @@ public static class WebInterface
     public static string DiagramUrl(string repository)
         => repository.Length == 0 ? string.Empty : $"https://raw.githubusercontent.com/{repository}/main/eve-documentation/eveDiagram.drawio";
 
-    // The rules eve is built by, CLAUDE.md as committed on main, read from the same repository as the diagram so the Rules page is never packaged.
-    public static string RulesUrl(string repository)
-        => repository.Length == 0 ? string.Empty : $"https://raw.githubusercontent.com/{repository}/main/CLAUDE.md";
+    // Where the Documentation page reads the repository's Markdown, CLAUDE.md, the records and every README, as committed on main, so nothing
+    // of it is packaged. eve-documentation/DECISIONS.md#decision-the-diagram-is-read-from-github-not-packaged
+    public static string DocumentationUrl(string repository)
+        => repository.Length == 0 ? string.Empty : $"https://raw.githubusercontent.com/{repository}/main/";
 
     public static string Page(string oauth, string mcp, string home, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null, string repository = "")
     {
@@ -79,7 +80,7 @@ public static class WebInterface
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
             .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal)
             .Replace("__DIAGRAM__", DiagramUrl(repository), StringComparison.Ordinal)
-            .Replace("__RULES__", RulesUrl(repository), StringComparison.Ordinal);
+            .Replace("__DOCUMENTATION__", DocumentationUrl(repository), StringComparison.Ordinal);
         if (page.Contains("{{", StringComparison.Ordinal) || page.Contains("@(", StringComparison.Ordinal) || page.Contains("@{", StringComparison.Ordinal))
             throw new InvalidOperationException("The web interface page holds text the gateway's policy would read as a named value or an expression.");
         return page;
@@ -322,7 +323,7 @@ public static class WebInterface
   .rules { padding: 8px 16px; font-size: 16px; line-height: 1.55; }
   .rules .rule-heading { margin: 18px 0 6px; color: var(--panel-ink); } .rules .rule-heading.level-1 { font-size: 24px; } .rules .rule-heading.level-2 { font-size: 20px; } .rules .rule-heading.level-3 { font-size: 18px; }
   .rules .rule { margin: 6px 0; padding-left: 14px; border-left: 3px solid var(--panel-line); } .rules .rule.sub { margin-left: 22px; }
-  .rules .rule-name { color: #8fc3ff; } .rules code { font-size: 15px; color: #ffe08a; }
+  .rules .rule-name { color: #1f5fa8; } .rules code { font-size: 15px; color: #8a4b00; } .rules .match { background: #fff1a8; }
   .reading { padding: 24px; font-size: 15px; color: var(--panel-quiet); }
   .words-pager { display: flex; align-items: center; padding: 4px 8px; border-top: 1px solid var(--panel-line); font-size: 14px; color: var(--panel-quiet); }
   .words-pager span { flex: 1; text-align: center; }
@@ -743,8 +744,9 @@ public static class WebInterface
       </div>
       <div class="updated" data-updated></div>
     </section>
-    <section id="page-rules" class="page" hidden>
-      <div class="toolbar"><span class="status" id="rulesStatus"></span><button class="quiet at-right" id="rulesReload" title="Read the rules from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
+    <section id="page-documentation" class="page" hidden>
+      <div class="tabs" id="documentationTabs"></div>
+      <div class="toolbar"><input id="documentationSearch" placeholder="Search this page" style="width: 260px"><span class="status" id="rulesStatus"></span><button class="quiet at-right" id="rulesReload" title="Read it from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
       <div class="fill scroll rules" id="rulesView"></div>
     </section>
     <section id="page-diagram" class="page" hidden>
@@ -1282,31 +1284,47 @@ const PAGES = [
   { group: "Manage", name: "Spend", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
   { group: "Manage", name: "Diagram", id: "diagram", load: loadDiagram },
-  { group: "Manage", name: "Rules", id: "rules", load: loadRules },
+  { group: "Manage", name: "Documentation", id: "documentation", load: loadRules },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Evaluate", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks },
   { group: "Evaluate", name: "Metadata", id: "metadata", load: loadMetadata }
 ];
 
-// CLAUDE.md as committed on main, the rules eve is built by, drawn as headings and lines; a rule's own name stands out in colour, not bold.
-const RULES_URL = "__RULES__";
+// The repository's Markdown as committed on main, a tab a file: the rules eve is built by first, then the records, then each folder's README,
+// drawn as headings and lines; a name stands out in colour, not bold, and the search marks the lines that hold it.
+const DOCUMENTATION_URL = "__DOCUMENTATION__";
+const DOCUMENTATION = [["Rules", "CLAUDE.md"], ["Decisions", "eve-documentation/DECISIONS.md"], ["Changelog", "eve-documentation/CHANGELOG.md"],
+  ["Backlog", "eve-documentation/BACKLOG.md"], ["Report Card", "eve-documentation/REPORTCARD.md"], ["Read Me", "README.md"],
+  ["eve-interface", "eve-interface/README.md"], ["eve-functions", "eve-functions/README.md"], ["eve-deploy", "eve-deploy/README.md"],
+  ["eve-service", "eve-service/README.md"], ["eve-tests", "eve-tests/README.md"], ["maas-plugin", "maas-plugin/README.md"]];
+let documentationTab = 0, documentationText = "";
+function drawDocumentation() {
+  const search = $("documentationSearch").value.trim().toLowerCase();
+  const inline = text => escapeText(text).replace(/\*\*(.+?)\*\*/g, `<span class="rule-name">$1</span>`).replace(/`([^`]+)`/g, `<code>$1</code>`);
+  const mark = (line, html) => search && line.toLowerCase().includes(search) ? html.replace(/^<div class="/, `<div class="match `) : html;
+  const lines = documentationText.split("\n").filter(line => !search || line.toLowerCase().includes(search) || /^#{1,3}\s/.test(line));
+  $("rulesView").innerHTML = lines.map(line => {
+    const heading = line.match(/^(#{1,3})\s+(.*)$/);
+    if (heading) return mark(line, `<div class="rule-heading level-${heading[1].length}">${inline(heading[2])}</div>`);
+    const bullet = line.match(/^(\s*)[-*]\s+(.*)$/);
+    if (bullet) return mark(line, `<div class="rule${bullet[1].length ? " sub" : ""}">${inline(bullet[2])}</div>`);
+    return line.trim() ? mark(line, `<div class="rule-text">${inline(line)}</div>`) : "";
+  }).join("");
+}
 async function loadRules() {
-  if (!RULES_URL) { $("rulesStatus").textContent = "No repository named at deploy, so there are no rules to read"; return; }
-  $("rulesStatus").textContent = "Reading CLAUDE.md from GitHub";
+  if (!DOCUMENTATION_URL) { $("rulesStatus").textContent = "No repository named at deploy, so there is nothing to read"; return; }
+  $("documentationTabs").innerHTML = DOCUMENTATION.map(([name], index) => `<button data-index="${index}"${index === documentationTab ? ` class="current"` : ""}>${escapeText(name)}</button>`).join("");
+  $("documentationTabs").querySelectorAll("button").forEach(button => button.onclick = () => { documentationTab = Number(button.dataset.index); loadRules(); });
+  const [name, path] = DOCUMENTATION[documentationTab];
+  $("rulesStatus").textContent = `Reading ${path} from GitHub`;
   try {
-    const response = await fetch(RULES_URL, { cache: "no-store" });
+    const response = await fetch(DOCUMENTATION_URL + path, { cache: "no-store" });
     if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-    const inline = text => escapeText(text).replace(/\*\*(.+?)\*\*/g, `<span class="rule-name">$1</span>`).replace(/`([^`]+)`/g, `<code>$1</code>`);
-    $("rulesView").innerHTML = (await response.text()).split("\n").map(line => {
-      const heading = line.match(/^(#{1,3})\s+(.*)$/);
-      if (heading) return `<div class="rule-heading level-${heading[1].length}">${inline(heading[2])}</div>`;
-      const bullet = line.match(/^(\s*)[-*]\s+(.*)$/);
-      if (bullet) return `<div class="rule${bullet[1].length ? " sub" : ""}">${inline(bullet[2])}</div>`;
-      return line.trim() ? `<div class="rule-text">${inline(line)}</div>` : "";
-    }).join("");
-    $("rulesStatus").textContent = "CLAUDE.md from main";
+    documentationText = await response.text();
+    drawDocumentation();
+    $("rulesStatus").textContent = `${path} from main`;
     markUpdated($("rulesStatus"));
-  } catch (error) { $("rulesStatus").textContent = "The rules could not be read: " + error.message; }
+  } catch (error) { $("rulesStatus").textContent = `${name} could not be read: ` + error.message; }
 }
 
 // eveDiagram.drawio as committed on main, read from GitHub and drawn by the diagrams.net viewer, every page of it, so the diagram is never packaged.
@@ -3150,6 +3168,7 @@ $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker"
 $("logsCopy").onclick = () => copyLogs(false);
 $("diagramReload").onclick = () => loadDiagram();
 $("rulesReload").onclick = () => loadRules();
+$("documentationSearch").oninput = () => drawDocumentation();
 $("logsCopyErrors").onclick = () => copyLogs(true);
 $("logsNewer").onclick = () => { if (logsCursors.length) { logsCursors.pop(); loadLogs(); } };
 $("logsOlder").onclick = () => { if (logsMore && logsOldest) { logsCursors.push(logsOldest); loadLogs(); } };
