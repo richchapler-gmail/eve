@@ -2323,9 +2323,9 @@ public sealed class TrialTests
 
     // A playing run says each step in words, with how long it has gone on or how long the next has been waited for.
     [Theory]
-    [InlineData("question", """{"benchmark":{"questionId":"conv-41_q026"}}""", false, "", "asking conv-41_q026, step 4, elapsed 0:12s")] // a question under way names its question
-    [InlineData("loadHistory", "", false, "", "loading history, step 4, elapsed 0:12s")] // a step with no question
-    [InlineData("judge", """{"benchmark":{"questionId":"conv-41_q026"}}""", true, "", "judging conv-41_q026 done, step 4, next waited for 0:12s")] // finished, the next not begun
+    [InlineData("question", """{"benchmark":{"questionId":"conv-41_q026"}}""", false, "", "asking conv-41_q026, step 4, elapsed 0:12")] // a question under way names its question
+    [InlineData("loadHistory", "", false, "", "loading history, step 4, elapsed 0:12")] // a step with no question
+    [InlineData("judge", """{"benchmark":{"questionId":"conv-41_q026"}}""", true, "", "judging conv-41_q026 done, step 4, next waited for 0:12")] // finished, the next not begun
     [InlineData("question", "", true, "Data Explorer did not answer", "asking failed, step 4, Data Explorer did not answer")] // a step that failed says why
     public void APlayingRunSaysWhatEachStepIsDoing(string kind, string stages, bool finished, string error, string expected)
     {
@@ -2345,7 +2345,7 @@ public sealed class TrialTests
             ["tr-1"] = [new TrialStepRow { TrialId = "tr-1", StepNumber = 2, Kind = "question", StartedAt = at.AddSeconds(30) }, new TrialStepRow { TrialId = "tr-1", StepNumber = 1, Kind = "loadHistory", StartedAt = at, EndedAt = at.AddSeconds(30) }]
         };
 
-        Assert.Equal(["Persistent: loading history done, step 1, next waited for 0:12s", "Persistent: asking, step 2, elapsed 0:12s"], RunTable.StepLines(run, steps, at.AddSeconds(42)));
+        Assert.Equal(["Persistent: loading history done, step 1, next waited for 0:12", "Persistent: asking, step 2, elapsed 0:12"], RunTable.StepLines(run, steps, at.AddSeconds(42)));
     }
 
     // Run puts the memory and whether it matched beside the average under the criteria, and the judge's own line too while there is no score.

@@ -79,8 +79,8 @@ public static class FetchFile
     // "perltqa_en_v2.json: 3.2 of 6.5 MB, 49%, elapsed 0:30s", by the status rules.
     public static string ProgressLine(string name, long written, long? length, TimeSpan elapsed)
         => length is > 0
-            ? $"{name}: {Megabytes(written)} of {Megabytes(length.Value)} MB, {100 * written / length.Value}%, elapsed {(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}s"
-            : $"{name}: {Megabytes(written)} MB, elapsed {(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}s";
+            ? $"{name}: {Megabytes(written)} of {Megabytes(length.Value)} MB, {100 * written / length.Value}%, elapsed {maas.Data.ElapsedClock.Text(elapsed)}"
+            : $"{name}: {Megabytes(written)} MB, elapsed {maas.Data.ElapsedClock.Text(elapsed)}";
 
     private static string Megabytes(long bytes) => (bytes / (double)(1 << 20)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
 

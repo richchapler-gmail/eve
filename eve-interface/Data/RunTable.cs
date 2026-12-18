@@ -197,12 +197,7 @@ public static class RunTable
         return $"{doing} done, {number}, next waited for {Elapsed(now - ended)}";
     }
 
-    // "2:56s", minutes and seconds as the status rules write time taken.
-    private static string Elapsed(TimeSpan duration)
-    {
-        var whole = TimeSpan.FromSeconds(Math.Max(0, Math.Floor(duration.TotalSeconds)));
-        return string.Create(CultureInfo.InvariantCulture, $"{(int)whole.TotalMinutes}:{whole.Seconds:00}s");
-    }
+    private static string Elapsed(TimeSpan duration) => ElapsedClock.Text(duration);
 
     // A retried question keeps only its last attempt, so each question is answered once per trial.
     private static IReadOnlyList<TrialStepRow> LastAttempts(IEnumerable<TrialStepRow> rows)

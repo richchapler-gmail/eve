@@ -122,9 +122,16 @@ public sealed partial class MainWindow
             _autoUpdateTimer.Interval = TimeSpan.FromSeconds(1);
             _autoUpdateTimer.Tick += AutoUpdateTick;
         }
-        // Nothing waits on the owner while the bar counts down, so it is blue and offers nothing to press; closing it still puts the build off.
+        // The bar counts down blue, and Update Later and Update Now stay beside the count, so the owner can put the build off or take it at once.
         SetPendingBarInProgress(true);
-        PendingWorkButton.Visibility = PendingWorkNowButton.Visibility = Visibility.Collapsed;
+        if (work.Kind == PendingKind.Update)
+        {
+            PendingWorkButton.Content = PendingWork.UpdateLater;
+            AutomationProperties.SetName(PendingWorkButton, PendingWork.UpdateLater);
+            PendingWorkButton.Visibility = PendingWorkNowButton.Visibility = Visibility.Visible;
+        }
+        else
+            PendingWorkButton.Visibility = PendingWorkNowButton.Visibility = Visibility.Collapsed;
         _autoUpdateTimer.Start();
         AutoUpdateTick(null, null);
     }
@@ -199,9 +206,9 @@ public sealed partial class MainWindow
 
     private async void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e) => await CheckForUpdatesAsync();
 
-    // The same look the timer makes, now, shown as it runs: the icon turns, the status bar says it is looking, then the bar offers what it finds
-    // or the status bar says eve is current. Opening eve, from the tray's Check for Updates or anywhere else, runs it too.
-    public async Task CheckForUpdatesAsync()
+    // The timer's look, now and shown as it runs; a look the owner asked for, by the tray, the button or opening eve again, installs what it finds
+    // at once, while the one at sign-in (asked false) counts its minute.
+    public async Task CheckForUpdatesAsync(bool asked = true)
     {
         if (!CheckForUpdatesButton.IsEnabled)
             return;
@@ -220,9 +227,13 @@ public sealed partial class MainWindow
         spin.Children.Add(turn);
         spin.Begin();
         string? found = null;
+        bool install = false;
         try
         {
-            if (await ShowPendingWorkAsync(look: true) != PendingKind.Update)
+            // A look the owner asked for installs what it finds at once; the minute's wait is for a build offered unasked.
+            if (await ShowPendingWorkAsync(look: true) == PendingKind.Update)
+                install = asked;
+            else
             {
                 var running = Windows.ApplicationModel.Package.Current.Id.Version;
                 found = $"Update: {running.Major}.{running.Minor}.{running.Build}.{running.Revision} is the newest on {(_lastOffer?.Branch is { Length: > 0 } branch ? branch : ChosenUpdateTrack().ToString())}";
@@ -241,6 +252,8 @@ public sealed partial class MainWindow
                 ReportUpdate(found);
             CheckForUpdatesButton.IsEnabled = true;
         }
+        if (install)
+            PendingWorkNowButton_Click(this, new RoutedEventArgs());
     }
 
     // Visual Studio's own copy is the development loop and updates by Run, so only the installed package updates itself.
@@ -367,7 +380,7 @@ public sealed partial class MainWindow
         _updatingTimer.Start();
         TimeSpan elapsed = DateTimeOffset.Now - _updatingSince.Value;
         PendingWorkTitle.Text = work.Title;
-        PendingWorkMessage.Text = $"{work.Message}: elapsed {(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}s";
+        PendingWorkMessage.Text = $"{work.Message}: elapsed {maas.Data.ElapsedClock.Text(elapsed)}";
         ToolTipService.SetToolTip(PendingWorkMessage, null);
         PendingWorkButton.Visibility = PendingWorkNowButton.Visibility = Visibility.Collapsed;
         SetPendingBarInProgress(true);
@@ -484,7 +497,7 @@ public sealed partial class MainWindow
             string done = await Task.Run(() => maas.Service.EveServiceInstall.InstallAsync(root, tenant, subscription, CancellationToken.None, ServiceWebInterface(), build,
                 Windows.ApplicationModel.Package.Current.Id.FamilyName + "!App"));
             LocalSetting.Write(ServiceInstalledBuildSetting, build);
-            _log.Info($"Service: build {build}: {done}, elapsed {(int)clock.Elapsed.TotalMinutes}:{clock.Elapsed.Seconds:00}s", maas.Data.LogTypes.Update);
+            _log.Info($"Service: build {build}: {done}, elapsed {maas.Data.ElapsedClock.Text(clock.Elapsed)}", maas.Data.LogTypes.Update);
         }
         catch (Exception ex)
         {

@@ -87,13 +87,13 @@ public sealed class LogsTabTests
     [Theory]
     [InlineData("All tests pass: 2,705 of 2,705.", "All tests pass: 2,705 of 2,705.", "")] // the verdict while it is news
     [InlineData("All tests pass: 2,705 of 2,705.", "", "All tests pass: 2,705 of 2,705.")] // the verdict once the news fades
-    [InlineData("1–50 of 2,705", "Building eve-tests: elapsed 1:17s", "1–50 of 2,705")] // a page line beside other news
+    [InlineData("1–50 of 2,705", "Building eve-tests: elapsed 1:17", "1–50 of 2,705")] // a page line beside other news
     public void ThePagesLineIsNotSaidTwice(string pageLine, string statusLine, string shown)
         => Assert.Equal(shown, FooterStatus.PageLineShown(pageLine, statusLine));
 
     // The footer is one left-aligned line, the run's news first and the page's own line after it.
     [Theory]
-    [InlineData("Building eve-tests: elapsed 1:17s", "1–50 of 2,705", "Building eve-tests: elapsed 1:17s | 1–50 of 2,705")] // both, the run's first
+    [InlineData("Building eve-tests: elapsed 1:17", "1–50 of 2,705", "Building eve-tests: elapsed 1:17 | 1–50 of 2,705")] // both, the run's first
     [InlineData("", "1–50 of 2,705", "1–50 of 2,705")] // nothing running, the page's line alone
     [InlineData("Reading older Logs", "", "Reading older Logs")] // a page with nothing to count
     [InlineData("All tests pass: 2,705 of 2,705.", "All tests pass: 2,705 of 2,705.", "All tests pass: 2,705 of 2,705.")] // the same words said once

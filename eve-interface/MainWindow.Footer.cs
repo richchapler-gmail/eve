@@ -99,7 +99,7 @@ public sealed partial class MainWindow
     private void CompleteFooterActivity(int id)
     {
         if (_loggedFooterActivities.Remove(id, out var logged))
-            _log.Info($"{logged.Activity}: done, elapsed {(int)logged.Clock.Elapsed.TotalMinutes}:{logged.Clock.Elapsed.Seconds:00}s", LogTypes.Windows);
+            _log.Info($"{logged.Activity}: done, elapsed {maas.Data.ElapsedClock.Text(logged.Clock.Elapsed)}", LogTypes.Windows);
         _footerProgress.Complete(id);
         RenderFooterActivityStatus();
     }

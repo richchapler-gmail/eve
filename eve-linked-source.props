@@ -368,6 +368,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AzurePortalLinks.cs" Link="Deploy\AzurePortalLinks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BenchmarkFiles.cs" Link="Testing\BenchmarkFiles.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BulkIngestCommands.cs" Link="Deploy\BulkIngestCommands.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ElapsedClock.cs" Link="Data\ElapsedClock.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\EmbeddingFunction.cs" Link="Deploy\EmbeddingFunction.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\TranscriptsVectorEncoding.cs" Link="Deploy\TranscriptsVectorEncoding.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerClient.cs" Link="Deploy\DataExplorerClient.cs" />

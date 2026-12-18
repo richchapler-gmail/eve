@@ -1464,8 +1464,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
     // A download says how far it has got in megabytes and as a share where the size is known, by the status rules.
     [Theory]
-    [InlineData(3_355_443, 6_815_744L, 30, "f.json: 3.2 of 6.5 MB, 49%, elapsed 0:30s")] // size known
-    [InlineData(3_355_443, null, 90, "f.json: 3.2 MB, elapsed 1:30s")]                    // size not named by the source
+    [InlineData(3_355_443, 6_815_744L, 30, "f.json: 3.2 of 6.5 MB, 49%, elapsed 0:30")] // size known
+    [InlineData(3_355_443, null, 90, "f.json: 3.2 MB, elapsed 1:30")]                    // size not named by the source
     public void A_download_says_how_far_it_has_got(long written, long? length, int seconds, string expected)
         => Assert.Equal(expected, FetchFile.ProgressLine("f.json", written, length, TimeSpan.FromSeconds(seconds)));
 
