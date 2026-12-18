@@ -18,6 +18,7 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
 {
     public const string StepId = "github-deploy-identity";
     public const string CredentialName = "main";
+    public const string TestCredentialName = "test";
     public const string Issuer = "https://token.actions.githubusercontent.com";
 
     private const string TemplateResource = "eve.Deploy.github-deploy-identity.json";
@@ -54,6 +55,9 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
         string[] parts = repository.Split('/');
         return $"repo:{parts[0]}@{ownerId}/{parts[1]}@{repositoryId}:ref:refs/heads/main";
     }
+
+    // The test environment a dated branch deploys through, named the same way, so no branch name needs trusting.
+    public static string TestSubject(string mainSubject) => mainSubject.Replace(":ref:refs/heads/main", ":environment:test", StringComparison.Ordinal);
 
     // The ids from GitHub's public description of the repository, {"id":…,"owner":{"id":…}}.
     public static string SubjectFromRepositoryJson(string repository, string json)
@@ -109,7 +113,8 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
     {
         ["identityName"] = IdentityName(context),
         ["location"] = context.Location,
-        ["subject"] = subject
+        ["subject"] = subject,
+        ["testSubject"] = TestSubject(subject)
     };
 
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
@@ -149,7 +154,13 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
             if (!string.Equals(trusted, subject, StringComparison.Ordinal))
                 return DeployStepPresence.Differs($"{IdentityName(context)} trusts {trusted}, expected {subject}").Showing([.. evidence]);
 
-            return DeployStepPresence.Exists($"{IdentityName(context)} trusts {repository} main, client id {clientId}").Showing([.. evidence]);
+            using var testResponse = await http.GetAsync($"{DeployArm.BaseUri}{IdentityResourceId(context)}/federatedIdentityCredentials/{TestCredentialName}?api-version={ApiVersion}", cancellationToken);
+            evidence.Add($"GET federatedIdentityCredentials/{TestCredentialName} -> {(int)testResponse.StatusCode}");
+            string trustedTest = testResponse.IsSuccessStatusCode ? SubjectIn(await testResponse.Content.ReadAsStringAsync(cancellationToken)) ?? "nothing" : "nothing";
+            if (!string.Equals(trustedTest, TestSubject(subject), StringComparison.Ordinal))
+                return DeployStepPresence.Differs($"{IdentityName(context)} does not trust the test environment yet").Showing([.. evidence]);
+
+            return DeployStepPresence.Exists($"{IdentityName(context)} trusts {repository} main and test, client id {clientId}").Showing([.. evidence]);
         });
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
@@ -174,7 +185,7 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
             string? clientId = ClientIdIn(await identity.Content.ReadAsStringAsync(cancellationToken));
 
             // GitHub cannot be reached from here, so its secret is the owner's to set; eve-deploy/README.md says where.
-            string summary = $"{IdentityName(context)} trusts {repository} main; set the GitHub secret AZURE_CLIENT_ID to {clientId}";
+            string summary = $"{IdentityName(context)} trusts {repository} main and test; set the GitHub secret AZURE_CLIENT_ID to {clientId}";
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string>
             {

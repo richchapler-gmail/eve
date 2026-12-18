@@ -90,6 +90,11 @@ public static class DeployContextBuilder
             GitHubDeployPrefix = GitHubDeployText(declared, "permanentPrefix") ?? "eve",
             GitHubDeployStorageAccountName = GitHubDeployText(declared, "storageAccountName"),
             GitHubDeployDeclaredResourceGroupName = GitHubDeployText(declared, "resourceGroup"),
+            TestDeployPrefix = TestDeployText(declared, "permanentPrefix") ?? "evetest",
+            TestDeployStorageAccountName = TestDeployText(declared, "storageAccountName"),
+            TestDeployDeclaredResourceGroupName = TestDeployText(declared, "resourceGroup"),
+            TestDeploySharedParentsPrefix = TestDeployText(declared, "sharedParentsPrefix"),
+            TestDeploySharedParentsResourceGroupName = TestDeployText(declared, "sharedParentsResourceGroup"),
             CopyFrom = CopyFromSettings(declared),
 
             ModelRates = configure.ModelRatesFor(catalog.Models),
@@ -103,6 +108,10 @@ public static class DeployContextBuilder
     // One value of appsettings.json's gitHubDeploy, the instance GitHub deploys; null when the file names none.
     public static string? GitHubDeployText(System.Text.Json.Nodes.JsonObject declared, string key)
         => declared["gitHubDeploy"] is System.Text.Json.Nodes.JsonObject target ? DeclaredSettings.Text(target, key) : null;
+
+    // One value of appsettings.json's testDeploy, the instance a dated branch deploys to; null when the file names none.
+    public static string? TestDeployText(System.Text.Json.Nodes.JsonObject declared, string key)
+        => declared["testDeploy"] is System.Text.Json.Nodes.JsonObject target ? DeclaredSettings.Text(target, key) : null;
 
     // appsettings.json's copyFrom, the instance this one replaces; null when it names no prefix.
     public static CopySource? CopyFromSettings(System.Text.Json.Nodes.JsonObject declared)

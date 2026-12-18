@@ -50,6 +50,7 @@ public sealed record DeployManifestStep(
     bool NeedsPerson = false)
 {
     public const string GitHubDeployInstance = "gitHubDeploy";
+    public const string TestDeployInstance = "testDeploy";
 
     public static string? Join(IReadOnlyList<string> titles) => titles.Count == 0 ? null : string.Join(", ", titles);
 }
