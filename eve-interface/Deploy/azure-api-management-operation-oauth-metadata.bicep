@@ -3,7 +3,9 @@ param serviceName string
 param namePrefix string
 param oauthMetadataPolicy string
 
-var oauthApiName = '${namePrefix}-oauth'
+@description('Under the owning instance\'s path, the issuer\'s own; under a sharing instance\'s, which already names it, nothing more')
+param urlTemplate string = '/${namePrefix}-oauth'
+
 var oauthMetadataApiName = '${namePrefix}-oauth-authorization-server'
 var oauthMetadataOperationName = '${namePrefix}-oauth-metadata'
 
@@ -12,7 +14,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
   properties: {
     displayName: 'Eve Sign-In Metadata'
     method: 'GET'
-    urlTemplate: '/${oauthApiName}'
+    urlTemplate: urlTemplate
     responses: []
   }
 }
