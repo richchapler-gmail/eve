@@ -213,6 +213,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-one-nightly-trigger-runs-every-nightly-job](#decision-one-nightly-trigger-runs-every-nightly-job)
 - [decision-a-turn-worth-nothing-is-skipped-without-a-model-call](#decision-a-turn-worth-nothing-is-skipped-without-a-model-call)
 - [decision-an-answer-gets-a-thumb-and-nothing-more](#decision-an-answer-gets-a-thumb-and-nothing-more)
+- [decision-a-test-instance-shares-prods-billed-parents](#decision-a-test-instance-shares-prods-billed-parents)
 
 ## decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
 
@@ -243,6 +244,10 @@ A person's side made only of an acknowledgement or a go-ahead, at most four word
 ## decision-an-answer-gets-a-thumb-and-nothing-more
 
 An evaluation answer, one trial's answer to one question, takes a thumb up or down and nothing more: no score, no reason, no scale, since a scale asks the person to calibrate and a reason asks them to write, and either is a reason not to press. set_thumb writes a row to Thumbs, straight to the cluster since the Run tab reads it back at once; the latest row on an answer is in force, and none clears it. The thumbs are read together for what the answers pressed down share, which is the judges' work done by the person or by eve reviewing a run, not a replacement for them. Undone, a bad answer is noticed in a chat and forgotten, and nothing collects the bad ones to show what they have in common.
+
+## decision-a-test-instance-shares-prods-billed-parents
+
+eve is prod and evetest is the test instance, in a resource group of its own in the same subscription, holding only what costs nothing idle. The three parents billed by the hour whether used or not, the gateway (API Management Developer), the Event Hub namespace (Standard) and the Data Explorer cluster, are prod's, shared: a context with SharedParentsPrefix names and finds them by that prefix and in SharedParentsResourceGroupName, through ParentPrefix and ParentResourceGroupName, while everything else, its database, its hubs, its APIs, its function app, vault, storage and factory, is named by its own prefix in its own group. The rows that make the parents leave a shared one as it is and write only the test instance's children under it; a test instance exports nothing. Prod shares nothing, so every name it composes is as before. Undone, a test instance either pays for a second gateway, namespace and cluster, or writes over prod's. Still to settle before evetest deploys: the gateway's singletons, the REST API's path functions and the two well-known OAuth paths, which a second instance on the same gateway would write over prod's.
 
 ## decision-every-answer-carries-its-confidence
 

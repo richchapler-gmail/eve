@@ -30,7 +30,7 @@ public sealed class DeployAzureApiManagement : IDeployStep
 
     public string? ExpectedName(DeployContext context) => ServiceName(context);
 
-    public static string ServiceName(DeployContext context) => $"{context.PermanentPrefix}{AzureResourceCodes.ApiManagement}";
+    public static string ServiceName(DeployContext context) => $"{context.ParentPrefix}{AzureResourceCodes.ApiManagement}";
 
     public static string GatewayUrl(DeployContext context) => $"https://{ServiceName(context)}.azure-api.net";
 
@@ -98,10 +98,17 @@ public sealed class DeployAzureApiManagement : IDeployStep
             var credential = _credentialFactory(context.TenantId);
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
+            // A shared gateway is prod's, billed by the hour whether used or not; a test instance writes only its own APIs under it.
+            if (context.SharesParents)
+            {
+                log.Detail($"{ServiceName(context)} is shared from {context.ParentPrefix} and left as it is");
+                return DeployStepResult.Ok($"{GatewayUrl(context)} is shared", Outputs(context));
+            }
+
             // A new API Management service takes far longer to create than anything else in the deployment, so this row waits longest.
             log.Detail($"A new {ServiceName(context)} takes 30 to 40 minutes to create and activate; a run that finds it already there is quick.");
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context));
-            await ArmTemplateDeployment.DeployAsync(http, context, ServiceName(context), body, TimeSpan.FromMinutes(90), log, cancellationToken);
+            await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, ServiceName(context), body, TimeSpan.FromMinutes(90), log, cancellationToken);
 
             string summary = $"{GatewayUrl(context)} is ready";
             log.Success(summary);

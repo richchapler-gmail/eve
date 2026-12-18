@@ -35,7 +35,7 @@ public sealed class DeployDataExplorerSchema : IDeployStep
     public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(60);
 
     private static string ScriptUri(DeployContext context)
-        => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{context.PermanentResourceGroupName}" +
+        => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{context.ParentResourceGroupName}" +
            $"/providers/Microsoft.Kusto/clusters/{DeployAzureDataExplorer.ClusterName(context)}/databases/{DeployAzureDataExplorer.DatabaseName(context)}" +
            $"/scripts/{DataExplorerSchemaScript.ScriptName(context)}?api-version={ClusterApiVersion}";
 
@@ -93,7 +93,7 @@ public sealed class DeployDataExplorerSchema : IDeployStep
             log.Step($"Applying {LogDetail.Plural(commands.Count, "command")} as one database script, {LogDetail.Plural(content.Length, "char")}, tag {tag}");
 
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, content));
-            await ArmTemplateDeployment.DeployAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-{DataExplorerSchemaScript.ScriptName(context)}", body, TimeSpan.FromMinutes(20), log, cancellationToken);
+            await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-{DataExplorerSchemaScript.ScriptName(context)}", body, TimeSpan.FromMinutes(20), log, cancellationToken);
 
             string summary = $"{DataExplorerSchemaScript.ScriptName(context)} applied, tag {tag}";
             log.Success(summary);

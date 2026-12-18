@@ -91,6 +91,9 @@ public sealed class DeployDataExplorerExport : IDeployStep
         => DeployProbe.GuardAsync(async () =>
         {
             context.Validate();
+            // A test instance's data is its own and never kept, so it exports nothing and needs no endpoint on the shared cluster.
+            if (context.SharesParents)
+                return DeployStepPresence.Exists("a test instance exports nothing");
             var credential = _credentialFactory(context.TenantId);
             var located = await DataExplorerDatabase.LocateAsync(credential, context, cancellationToken);
             if (located is null)
@@ -106,6 +109,8 @@ public sealed class DeployDataExplorerExport : IDeployStep
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
         context.Validate();
+        if (context.SharesParents)
+            return DeployStepResult.Ok("a test instance exports nothing", new Dictionary<string, string>());
         try
         {
             if (string.IsNullOrWhiteSpace(context.CallHandlerStorageName))

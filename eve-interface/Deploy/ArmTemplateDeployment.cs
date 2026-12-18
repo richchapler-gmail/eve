@@ -72,6 +72,17 @@ public static class ArmTemplateDeployment
         CancellationToken cancellationToken)
         => DeployAsync(http, context.SubscriptionId, context.PermanentResourceGroupName, deploymentName, body, timeout, log, cancellationToken);
 
+    // Into the group the shared parents live in, for a template that writes under the gateway, the Event Hub namespace or the cluster.
+    public static Task DeployUnderParentsAsync(
+        HttpClient http,
+        DeployContext context,
+        string deploymentName,
+        JsonObject body,
+        TimeSpan timeout,
+        IDeployStepLog log,
+        CancellationToken cancellationToken)
+        => DeployAsync(http, context.SubscriptionId, context.ParentResourceGroupName, deploymentName, body, timeout, log, cancellationToken);
+
     // Into a named group, for a template scoped to a resource outside the instance's own group, as a grant on another instance's group is.
     public static Task DeployAsync(
         HttpClient http,

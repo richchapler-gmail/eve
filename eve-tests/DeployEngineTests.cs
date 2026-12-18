@@ -1087,6 +1087,26 @@ public sealed class DeployNamingAndCascadeTests
             (renamed.PermanentResourceGroupName, renamed.KeyVaultName, renamed.CallHandlerName, renamed.ApplicationRegistrationName, DeployEveUsers.Name(renamed)));
     }
 
+    // A test instance names and finds the three hourly-billed parents by prod's prefix and group, and everything of its own by its own, so it
+    // costs nothing idle; prod, sharing nothing, names both from its own prefix exactly as before.
+    [Fact]
+    public void ATestInstanceFindsTheSharedParentsUnderProdAndKeepsTheRestItsOwn()
+    {
+        var prod = DeployContexts.Create() with { PermanentPrefix = "eve", DeclaredResourceGroupName = "everg" };
+        var test = prod with { PermanentPrefix = "evetest", DeclaredResourceGroupName = "evetestrg", SharedParentsPrefix = "eve", SharedParentsResourceGroupName = "everg" };
+
+        Assert.False(prod.SharesParents);
+        Assert.Equal(("eveapim", "eveevhns", "evedec", "everg"),
+            (DeployAzureApiManagement.ServiceName(prod), DeployAzureEventHub.NamespaceName(prod), DeployAzureDataExplorer.ClusterName(prod), prod.ParentResourceGroupName));
+        Assert.True(test.SharesParents);
+        Assert.Equal(("eveapim", "eveevhns", "evedec", "everg"),
+            (DeployAzureApiManagement.ServiceName(test), DeployAzureEventHub.NamespaceName(test), DeployAzureDataExplorer.ClusterName(test), test.ParentResourceGroupName));
+        Assert.Equal(("evetestrg", "evetestfunc", "evetestkv", "evetestdedb"),
+            (test.PermanentResourceGroupName, test.CallHandlerName, test.KeyVaultName, DeployAzureDataExplorer.DatabaseName(test)));
+        Assert.Contains("/resourceGroups/everg/providers/Microsoft.ApiManagement/service/eveapim", DeployAzureApiManagement.ServiceResourceId(test), StringComparison.Ordinal);
+        Assert.Contains("/resourceGroups/everg/providers/Microsoft.ApiManagement/service/apis/eveapim/evetest-mcp", DeployManifest.ArmIdFor(DeployApiManagementMcpServer.StepId, test), StringComparison.Ordinal);
+    }
+
     // A row for the instance GitHub deploys answers under its own id and hands its work that instance's context, probe and run alike.
     [Fact]
     public async Task AnInstanceRowRunsItsWorkAgainstTheGitHubDeployInstance()

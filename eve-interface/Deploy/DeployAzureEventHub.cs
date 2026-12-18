@@ -39,7 +39,7 @@ public sealed class DeployAzureEventHub : IDeployStep
 
     public string? ExpectedName(DeployContext context) => NamespaceName(context);
 
-    public static string NamespaceName(DeployContext context) => $"{context.PermanentPrefix}{AzureResourceCodes.EventHubsNamespace}";
+    public static string NamespaceName(DeployContext context) => $"{context.ParentPrefix}{AzureResourceCodes.EventHubsNamespace}";
 
     public static string FullyQualifiedNamespace(DeployContext context) => $"{NamespaceName(context)}.servicebus.windows.net";
 
@@ -140,10 +140,11 @@ public sealed class DeployAzureEventHub : IDeployStep
             var credential = _credentialFactory(context.TenantId);
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
-            foreach (var (template, deploymentName, parameters) in Deployments(context))
+            // A shared namespace is prod's; a test instance writes only its own hubs and consumer groups under it.
+            foreach (var (template, deploymentName, parameters) in Deployments(context).Where(deployment => !context.SharesParents || deployment.Template != NamespaceTemplate))
             {
                 var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(template), parameters);
-                await ArmTemplateDeployment.DeployAsync(http, context, deploymentName, body, TimeSpan.FromMinutes(15), log, cancellationToken);
+                await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, deploymentName, body, TimeSpan.FromMinutes(15), log, cancellationToken);
             }
 
             string summary = $"{FullyQualifiedNamespace(context)}/{EventHubName} is ready";

@@ -56,6 +56,17 @@ public sealed record DeployContext(
     public string? ApplicationClientId { get; init; }
     public string? EveUsersGroupId { get; init; }
 
+    // The instance whose hourly-billed parents this one shares, the gateway, the Event Hub namespace and the Data Explorer cluster, and the group
+    // they live in; null when this instance owns its own, as prod does. eve-documentation/DECISIONS.md#decision-a-test-instance-shares-prods-billed-parents
+    public string? SharedParentsPrefix { get; init; }
+    public string? SharedParentsResourceGroupName { get; init; }
+
+    public bool SharesParents => !string.IsNullOrWhiteSpace(SharedParentsPrefix);
+
+    // The prefix and group the three parents are named from and found in: the sharing instance's when this one shares, otherwise its own.
+    public string ParentPrefix => SharesParents ? SharedParentsPrefix!.Trim() : PermanentPrefix;
+    public string ParentResourceGroupName => SharesParents && !string.IsNullOrWhiteSpace(SharedParentsResourceGroupName) ? SharedParentsResourceGroupName!.Trim() : PermanentResourceGroupName;
+
     // This context aimed at the GitHub deploy's instance: every name composes from its prefix, and its group and storage are the ones declared for it.
     public DeployContext ForGitHubDeploy()
         => this with { PermanentPrefix = GitHubDeployPrefix, DeclaredStorageAccountName = GitHubDeployStorageAccountName, DeclaredResourceGroupName = GitHubDeployResourceGroupName };
