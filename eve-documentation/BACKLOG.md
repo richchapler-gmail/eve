@@ -3,6 +3,7 @@
 Work not yet started, most important first. The sections run in priority order, and so do the items inside each one. The GitHub project board is out of the agent's reach, so this file is the list. An item leaves it in the round that does it, and that round's changelog entry says so.
 
 ## Next, in order
+- **A queue group is its item, renamed in place; the subject is eve's (2026-12-18)**: "I'm trying to make an Richie (R3) group from other groups and keeps making new shit... a rename should just rename an item... even a changed id should just roll through... maybe Id shouldn't even show... it can be something you manage... why would i need to curate it". The queue groups by subject and by parent at once, so a subject typed on an item makes a new group; one grouping, by parent, with the subject set by eve and off the form.
 - **A queue pill drags from anywhere on it (2026-12-18)**: "can i pick up the pill and not just by the waffle? anywhere i click hold and drag it should move".
 - **The queue item's Status dropdown and Save (2026-12-18)**: "i marked this complete, but it is not... i wanted to save the change of ownership to you. Can we have a status dropdown and a Save button rather than a Complete button."
 - **The queue opens at its top level, with Unsorted (2026-12-18)**: "why is Personal not showing on queue? I would like for the queue to start at top level of the leaves... and then expand as i want... and we should have an unsorted top level for the things that are floating... not an actual record, just a distinction to make it consistent".
