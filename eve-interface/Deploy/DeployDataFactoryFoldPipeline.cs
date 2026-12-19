@@ -18,8 +18,8 @@ public sealed class DeployDataFactoryFoldPipeline : IDeployStep
     public const string StepId = "data-factory-fold-pipeline";
 
     public static readonly string PipelineDescription =
-        $"Folds chunks hourly: the Bronze chunks written since the last fold join the Silver chunk they match, and the rest fold into at most {ChunkFolding.NewPerRun} new Silver chunks a run, "
-        + "by replacing SilverChunks with what fold_chunks returns. One run at a time; the Chunks page's Fold chunks starts a run of this same pipeline.";
+        $"Folds chunks hourly: up to {ChunkFolding.MostReadPerRun} of a person's Bronze chunks written since the last fold join the Silver chunk they match or make one with another chunk of theirs, "
+        + "by replacing SilverChunks with what fold_chunks returns. One run at a time.";
 
     private readonly Func<string, TokenCredential> _credentialFactory;
 
@@ -105,7 +105,7 @@ public sealed class DeployDataFactoryFoldPipeline : IDeployStep
             await DeployDataFactoryPipelines.RequireFactoryAsync(http, credential, context, cancellationToken);
 
             string content = DataFactoryPipelinePublication.BuildFoldContent(Settings(context));
-            log.Detail($"fold pipeline built: {LogDetail.Plural(content.Length, "char")}, one command, at most {ChunkFolding.NewPerRun} new Silver chunks a run");
+            log.Detail($"fold pipeline built: {LogDetail.Plural(content.Length, "char")}, one command, at most {ChunkFolding.MostReadPerRun} Bronze chunks read a run");
 
             string? existing = await DeployDataFactoryPipelines.ReadAsync(http, DeployDataFactoryPipelines.PipelineUri(factoryId, pipelineName), cancellationToken);
             bool definitionChanged = !DataFactoryPipelinePublication.Covers(existing, content);

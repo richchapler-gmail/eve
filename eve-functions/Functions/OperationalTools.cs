@@ -103,12 +103,12 @@ public sealed class OperationalTools
         catch (InvalidOperationException) { return detail; }
     }
 
-    // The fold pipeline run now, as its hourly trigger would, at most ChunkFolding.NewPerRun new Silver chunks.
+    // The fold pipeline run now, as its hourly trigger would, reading at most ChunkFolding.MostReadPerRun of a person's Bronze chunks.
     public async Task<JsonNode?> StartChunkFoldAsync(JsonObject body, CancellationToken cancellationToken)
     {
         string? refusal = await _startFold(cancellationToken).ConfigureAwait(false);
         return refusal is null
-            ? new JsonObject { ["started"] = true, ["message"] = $"Folding chunks: started, at most {ChunkFolding.NewPerRun} new Silver, Refresh in a minute" }
+            ? new JsonObject { ["started"] = true, ["message"] = $"Folding chunks: started, at most {ChunkFolding.MostReadPerRun} Bronze read, Refresh in a minute" }
             : new JsonObject { ["started"] = false, ["message"] = "Folding chunks failed: " + refusal };
     }
 
