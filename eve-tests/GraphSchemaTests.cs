@@ -1182,6 +1182,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Throws<InvalidOperationException>(() => WebInterface.Page("https://gateway/{{secret}}", "m", "h"));
     }
 
+    // Every font on the web interface is one of the five named sizes, so the Magnification Slider resizes all of it; a size in pixels would not
+    // follow. The Graph tab's frame is the desktop's page, sized by its own app, so it is left out.
+    [Fact]
+    public void EveryWebInterfaceFontIsOneOfTheFiveSizes()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+        string[] sizes = ["extra-small", "small", "medium", "large", "extra-large"];
+
+        var named = System.Text.RegularExpressions.Regex.Matches(page, @"font-size: ?([^;""}]+)").Select(match => match.Groups[1].Value.Trim()).ToList();
+        Assert.NotEmpty(named);
+        Assert.All(named, size => Assert.True(size == "1em" || sizes.Any(name => size == $"var(--font-{name})"), $"font-size {size}"));
+        Assert.All(sizes, name => Assert.Contains($"--font-{name}: calc(", page, StringComparison.Ordinal));
+    }
+
     // The gateway step's lineage holds the web interface's page, so a change to the page alone redeploys the gateway, which it did not when the
     // lineage was the step's own file; the build is shown on the page but left out of the lineage, so a new build alone does not redeploy it.
     [Fact]
