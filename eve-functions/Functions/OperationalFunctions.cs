@@ -70,6 +70,12 @@ public sealed class OperationalFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NightlyRuns.FunctionName, _operational.GetNightlyAsync, context.CancellationToken, adminOnly: true);
 
+    [Function(ConceptFolding.FunctionName)]
+    public Task<IActionResult> ProposeConceptsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ConceptFolding.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ConceptFolding.FunctionName, _operational.ProposeConceptsAsync, context.CancellationToken, adminOnly: true);
+
     [Function(OperationalAnswer.StartChunkFoldFunctionName)]
     public Task<IActionResult> StartChunkFoldAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + OperationalAnswer.StartChunkFoldFunctionName + "/invoke")] HttpRequest request,

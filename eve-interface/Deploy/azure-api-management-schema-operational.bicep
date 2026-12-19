@@ -135,6 +135,15 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             type: 'object'
             properties: {}
           }
+          ProposeConceptsRequest: {
+            type: 'object'
+            properties: {
+              noun: {
+                type: 'string'
+                description: 'The noun whose chunks are read, such as a dog\'s name; left out, the person\'s most named noun with no concepts yet.'
+              }
+            }
+          }
           GetLogsRequest: {
             type: 'object'
             properties: {

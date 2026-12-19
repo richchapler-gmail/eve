@@ -512,6 +512,31 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkFolding.Body));
     }
 
+    // Haiku's reply is read for the concepts two or more statements stand behind: a concept of one, a number past the list and a statement a second
+    // concept names again are each left out, and words around the JSON do not lose it.
+    [Fact]
+    public void AProposedConceptKeepsOnlyWhatTwoOrMoreRealStatementsSay()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var statements = new List<ConceptFolding.Statement>
+        {
+            new("t1", "user", 0, "fact", "Rex is a beagle.", day),
+            new("t2", "user", 0, "fact", "Rex is a four year old beagle.", day.AddDays(3)),
+            new("t3", "user", 1, "opinion", "Rex is stubborn.", day.AddDays(5)),
+        };
+        string reply = "Here you go: {\"concepts\":[{\"concept\":\"Rex is a four year old beagle.\",\"kind\":\"fact\",\"statements\":[1,2]},"
+            + "{\"concept\":\"Rex is stubborn.\",\"kind\":\"opinion\",\"statements\":[3]},{\"concept\":\"Rex is a dog.\",\"kind\":\"fact\",\"statements\":[2,9]}]} done";
+
+        var rows = ConceptFolding.Rows("u1", " Rex ", statements, ConceptFolding.Parse(reply), day.AddDays(6));
+
+        var row = Assert.Single(rows);
+        Assert.Equal(("Rex is a four year old beagle.", "fact", 2L, "rex"), (row.Chunk, row.Kind, row.Count, row.Noun));
+        Assert.Equal((day, day.AddDays(3)), (row.FirstSaid, row.LastSaid));
+        Assert.Equal(["t1|user|0", "t2|user|0"], row.ChunkKeys);
+        Assert.Empty(ConceptFolding.Parse("no json here"));
+        Assert.StartsWith("Noun: Rex\n1. [fact] Rex is a beagle.\n", ConceptFolding.Prompt("Rex", statements));
+    }
+
     // A benchmark's batch of thousands ran the fold out of memory, and a Silver chunk of one Bronze only copied it: the fold reads a few of a
     // person's chunks and never a trial user's, keeps a Silver chunk only for two or more, and the Chunks page lists only those.
     [Fact]
@@ -523,7 +548,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"not(UserId startswith \"{TrialRequests.TrialIdPrefix}\")", body);
         Assert.Contains($"where Count >= {ChunkFolding.FewestFolded}", body);
         Assert.Equal(2, ChunkFolding.FewestFolded);
-        Assert.Contains($"SilverChunks | where Count >= {ChunkFolding.FewestFolded} |", ChunkTiers.CountQuery);
+        Assert.Contains($"where Count >= {ChunkFolding.FewestFolded} | project Tier = 'Silver'", ChunkTiers.CountQuery);
     }
 
     // The hourly trigger keeps the start it has, so a redeploy does not move it, and a new one starts on the next whole hour.
