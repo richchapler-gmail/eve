@@ -135,6 +135,15 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             type: 'object'
             properties: {}
           }
+          DistillChunksRequest: {
+            type: 'object'
+            properties: {
+              subject: {
+                type: 'string'
+                description: 'The subject whose chunks are read, such as a dog\'s name; left out, the person\'s most named subject with no Gold yet.'
+              }
+            }
+          }
           GetLogsRequest: {
             type: 'object'
             properties: {

@@ -65,6 +65,22 @@
 	Folded: datetime
 )
 
+// Gold, Distilled Chunks: an atomic fact two or more of a person's chunks about one subject support, how many and when, every turn and chunk
+// behind it; appended through the Event Hub, a subject's rows with the newest Distilled are its current Gold, older ones its history.
+.create-merge table GoldChunks (
+	UserId: string,
+	Subject: string,
+	Chunk: string,
+	Kind: string,
+	Count: long,
+	FirstSaid: datetime,
+	LastSaid: datetime,
+	TranscriptIds: dynamic,
+	ChunkKeys: dynamic,
+	Model: string,
+	Distilled: datetime
+)
+
 // What enrich_prompt packed for each prompt, kept for the record and shown beside the turn that prompt became.
 .create-merge table PackedPrompts (
 	UserId: string,

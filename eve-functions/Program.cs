@@ -261,8 +261,29 @@ public static class Program
         };
         services.AddSingleton(provider => new OperationalTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TextQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
             token => EvaluationTools.StartFoldAsync(http, credential, settings.DataExplorerClusterId, token),
-            readNightly: token => EvaluationTools.ReadNightlyAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token)));
+            readNightly: token => EvaluationTools.ReadNightlyAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
+            distill: DistillThrough(provider),
+            sendRecords: provider.GetRequiredService<SendEvent>().SendAsync));
     }
+
+    // Gold distilled through fnGenerate on Haiku, so the call writes its own Costs row under the Caller distill-chunks.
+    static Func<string, string, CancellationToken, Task<(string Text, string Error)>> DistillThrough(IServiceProvider provider)
+        => async (instruction, prompt, token) =>
+        {
+            try
+            {
+                var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
+                    Prompt: prompt, Interpretation: string.Empty, Context: string.Empty, Model: ChunkDistilling.Model, MaxTokens: ChunkDistilling.MaxTokens,
+                    Instruction: instruction, Caller: ChunkDistilling.Caller, Channel: CostChannels.Automated, TurnId: null), token).ConfigureAwait(false);
+                if (!JsonKinds.IsTruthy(output["ok"]))
+                    return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the distilling model call failed");
+                return (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty);
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
+            {
+                return (string.Empty, ExceptionText.Of(error));
+            }
+        };
 
     // The vault client is built on first read, so a missing vault setting fails the call that needs the key and not the app's start.
     private static Func<CancellationToken, Task<string>> CreateKeyVaultSecretReader(FunctionSettings settings, TokenCredential credential)

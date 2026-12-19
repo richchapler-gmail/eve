@@ -38,6 +38,9 @@ public static class EveTables
     // Silver chunks: each set of near-identical Bronze chunks folded into one, how often and when it was said, and every turn behind it.
     public const string SilverChunks = "SilverChunks";
 
+    // Gold, Distilled Chunks: the atomic facts a person's chunks about one subject support, appended, a subject's newest distillation current.
+    public const string GoldChunks = "GoldChunks";
+
     // One row per verb occurrence with the nearest noun on either side in its sentence.
     public const string Edges = "Edges";
     // The update policy functions that fill Nodes and Edges, named here so a purge in the function app runs the same rule.

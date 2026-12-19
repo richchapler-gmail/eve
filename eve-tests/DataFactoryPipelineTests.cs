@@ -268,7 +268,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Null(NightlyRuns.LatestRun(JsonNode.Parse("""{"value":[]}""")));
 
         var steps = NightlyRuns.Steps(JsonNode.Parse("""{"value":[{"activityName":"Validate eve","status":"Failed","activityRunStart":"2026-12-18T07:50:00Z","durationInMs":3000,"error":{"message":"deploy failed"}},{"activityName":"Capture costs","status":"Succeeded","activityRunStart":"2026-12-18T07:47:05Z","durationInMs":90000}]}"""));
-        Assert.Equal(["Capture costs", "Validate eve"], steps.Select(step => (string?)step!["name"]).ToArray());
+        Assert.Equal(["Capture costs", "Validate eve"], steps.Select(step => (string)step!["name"]!).ToArray());
         Assert.Equal("deploy failed", (string?)steps[1]!["error"]);
 
         var daily = JsonNode.Parse("""{"properties":{"runtimeState":"Started","typeProperties":{"recurrence":{"frequency":"Day","interval":1,"startTime":"2026-12-10T07:47:00Z"}}}}""");
@@ -512,6 +512,31 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkFolding.Body));
     }
 
+    // Haiku's reply is read for the facts two or more statements support: a fact of one and a number past the list are left out, a statement
+    // split into two facts stands behind both, and words around the JSON do not lose it.
+    [Fact]
+    public void ADistilledChunkKeepsOnlyWhatTwoOrMoreRealStatementsSupport()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var statements = new List<ChunkDistilling.Statement>
+        {
+            new("t1", "user", 0, "fact", "Rex is a beagle.", day),
+            new("t2", "user", 0, "fact", "Rex is a four year old beagle born in March.", day.AddDays(3)),
+            new("t3", "user", 1, "fact", "Rex was born in March.", day.AddDays(5)),
+        };
+        string reply = "Here: {\"facts\":[{\"fact\":\"Rex is a beagle.\",\"kind\":\"fact\",\"statements\":[1,2]},"
+            + "{\"fact\":\"Rex was born in March.\",\"kind\":\"fact\",\"statements\":[2,3]},{\"fact\":\"Rex is stubborn.\",\"kind\":\"opinion\",\"statements\":[3,9]}]} done";
+
+        var rows = ChunkDistilling.Rows("u1", " Rex ", statements, ChunkDistilling.Parse(reply), day.AddDays(6));
+
+        Assert.Equal(["Rex is a beagle.", "Rex was born in March."], rows.Select(row => row.Chunk));
+        Assert.Equal(("rex", 2L, day, day.AddDays(3)), (rows[0].Subject, rows[0].Count, rows[0].FirstSaid, rows[0].LastSaid));
+        Assert.Equal(["t2|user|0", "t3|user|1"], rows[1].ChunkKeys);
+        Assert.Empty(ChunkDistilling.Parse("no json here"));
+        Assert.StartsWith("Subject: Rex\n1. [fact] Rex is a beagle.\n", ChunkDistilling.Prompt("Rex", statements));
+        Assert.Contains("GoldChunks", ChunkTiers.CountQuery);
+    }
+
     // A benchmark's batch of thousands ran the fold out of memory, and a Silver chunk of one Bronze only copied it: the fold reads a few of a
     // person's chunks and never a trial user's, keeps a Silver chunk only for two or more, and the Chunks page lists only those.
     [Fact]
@@ -523,7 +548,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"not(UserId startswith \"{TrialRequests.TrialIdPrefix}\")", body);
         Assert.Contains($"where Count >= {ChunkFolding.FewestFolded}", body);
         Assert.Equal(2, ChunkFolding.FewestFolded);
-        Assert.Contains($"SilverChunks | where Count >= {ChunkFolding.FewestFolded} |", ChunkTiers.CountQuery);
+        Assert.Contains($"where Count >= {ChunkFolding.FewestFolded} | project Tier = 'Silver'", ChunkTiers.CountQuery);
     }
 
     // The hourly trigger keeps the start it has, so a redeploy does not move it, and a new one starts on the next whole hour.
