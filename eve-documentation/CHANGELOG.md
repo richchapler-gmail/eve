@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-19 · Build 1.2026.1219.1323 · Widget headings bold and largest, and Add Widget one big button
+
+Taken by the hourly nudge from eve's queue, two Dashboard items that waited on the font sizes of 1.2026.1219.1222. "Heading should be the largest font... current size +1pt, bold": every widget's heading is now Large and bold, a step above the Medium item titles it holds. "could Add Widget become a big standalone button in the bottom right rather than taking up the whole footer?": the footer bar is gone, Add Widget is one big accent button floating in the Dashboard's bottom right, its picker opening above it, so the grid has the page's whole height. Both queue items leave the queue with this round. Tests 2,781 before, 2,782 after.
+Substrate: unchanged.
+
 ### 2026-12-19 · Build 1.2026.1219.1222 · Five font sizes and a Magnification Slider, on the web
 
 Taken by the hourly nudge from eve's queue, Font sizes and a Magnification Slider. The owner asked for every font in "t-shirt" sizes, "then a font slider at the top so i can adjust all bigger if i want to or smaller", and settled it: five sizes, both apps, a slider per app "starting in the middle (default) and I can make it two steps smaller or bigger". Every one of the web interface's 157 font sizes is now one of five, Extra Small 11, Small 13, Medium 14, Large 16 and Extra Large 24 pixels at the default, each a multiple of the slider's setting: 0.8, 0.9, 1, 1.15 or 1.3. The slider sits in the header beside the name, this browser remembers it, and a chart, which draws on a canvas, is drawn again when the slider is let go. Sizes moved to the nearest of the five, so 12 and 15 pixel text is a pixel smaller, a 20 pixel figure and the 26 pixel name are 24, and the Documentation tab's three heading levels are Extra Large, Large and Medium. The desktop's half stays in BACKLOG. Tests 2,780 before, 2,781 after.
