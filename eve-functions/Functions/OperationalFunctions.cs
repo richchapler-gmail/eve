@@ -64,6 +64,12 @@ public sealed class OperationalFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, GraphDrawing.GetSelectionFunctionName, _operational.GetGraphSelectionAsync, context.CancellationToken, adminOnly: true);
 
+    [Function(NightlyRuns.FunctionName)]
+    public Task<IActionResult> GetNightlyAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NightlyRuns.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NightlyRuns.FunctionName, _operational.GetNightlyAsync, context.CancellationToken, adminOnly: true);
+
     [Function(OperationalAnswer.StartChunkFoldFunctionName)]
     public Task<IActionResult> StartChunkFoldAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + OperationalAnswer.StartChunkFoldFunctionName + "/invoke")] HttpRequest request,

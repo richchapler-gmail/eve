@@ -131,6 +131,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             type: 'object'
             properties: {}
           }
+          GetNightlyRequest: {
+            type: 'object'
+            properties: {}
+          }
           GetLogsRequest: {
             type: 'object'
             properties: {

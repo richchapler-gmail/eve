@@ -331,6 +331,53 @@ public sealed class EvaluationTools
             : $"{(int)response.StatusCode} {JsonKinds.Truncate(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false), 300)}";
     }
 
+    // Each scheduled pipeline's latest run, its steps and its trigger's next time, read as the function app's own identity, which Data Factory
+    // Contributor already grants for createRun; a pipeline or trigger that cannot be read says why in its place.
+    public static async Task<JsonNode?> ReadNightlyAsync(HttpClient http, TokenCredential credential, string? clusterId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (TrialPipeline(clusterId) is not { } pipeline)
+            return new JsonObject { ["message"] = $"the function app's {FunctionSettings.DataExplorerClusterIdSetting} names no cluster, so the factory cannot be found" };
+        string prefix = pipeline.PipelineName[..^"pipeline_trial".Length];
+        var token = (await credential.GetTokenAsync(new TokenRequestContext([PrepareEntryPoints.ArmScope]), cancellationToken).ConfigureAwait(false)).Token;
+        async Task<(JsonNode? Node, string? Error)> Send(HttpMethod method, string uri, JsonObject? body)
+        {
+            using var request = new HttpRequestMessage(method, uri);
+            if (body is not null)
+                request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(TimeSpan.FromSeconds(30));
+            using var response = await http.SendAsync(request, deadline.Token).ConfigureAwait(false);
+            string text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            return response.IsSuccessStatusCode ? (JsonNode.Parse(text), null) : (null, $"{(int)response.StatusCode} {JsonKinds.Truncate(text, 200)}");
+        }
+        var schedules = new JsonArray();
+        foreach (var (suffix, triggerSuffix, purpose) in NightlyRuns.Scheduled)
+        {
+            string name = prefix + suffix;
+            var item = new JsonObject { ["pipeline"] = name, ["purpose"] = purpose };
+            var (trigger, triggerError) = await Send(HttpMethod.Get, NightlyRuns.TriggerUri(pipeline.FactoryId, prefix + triggerSuffix, DataFactoryApiVersion), null).ConfigureAwait(false);
+            item["trigger"] = prefix + triggerSuffix;
+            item["triggerState"] = triggerError ?? NightlyRuns.TriggerState(trigger);
+            item["next"] = NightlyRuns.NextRun(trigger, now)?.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            var (runs, runsError) = await Send(HttpMethod.Post, NightlyRuns.QueryRunsUri(pipeline.FactoryId, DataFactoryApiVersion), NightlyRuns.QueryRunsBody(name, now)).ConfigureAwait(false);
+            if (runsError is not null)
+                item["error"] = runsError;
+            else if (NightlyRuns.LatestRun(runs) is { } latest)
+            {
+                var run = NightlyRuns.Run(latest);
+                var started = DateTimeOffset.TryParse((string?)run["start"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : now - NightlyRuns.Window;
+                var (steps, stepsError) = await Send(HttpMethod.Post, NightlyRuns.QueryActivitiesUri(pipeline.FactoryId, (string)run["runId"]!, DataFactoryApiVersion), NightlyRuns.QueryActivitiesBody(started, now)).ConfigureAwait(false);
+                run["steps"] = stepsError is null ? NightlyRuns.Steps(steps) : new JsonArray();
+                if (stepsError is not null)
+                    run["stepsError"] = stepsError;
+                item["latest"] = run;
+            }
+            schedules.Add(item);
+        }
+        return new JsonObject { ["schedules"] = schedules };
+    }
+
     // The model catalog the desktop reads from the deploy manifest, embedded in the function app, so both resolve a family to the same model.
     public const string ManifestResource = "maas.deploy-manifest.json";
 
