@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-19 · Build 1.2026.1219.1424 · Corners: one roundness, and a Corners Slider, on the web
+
+Taken by the hourly nudge from eve's queue, Corners: one roundness, "pills, boxes and buttons from square to round by one setting". Every one of the web interface's 81 rounded corners, which ran across thirteen radii from 2 to 999 pixels, is now one variable, 6 pixels at the default, set by a Corners Slider beside the Magnification Slider in the header: five positions, 0, 3, 6, 10 and 16 pixels, kept in this browser. Pills, which were fully round, now take the same 6 pixels at the default and come back round at the slider's right end; a deliberate square and a dot's circle are left as they are. The two sliders now share one helper. One test added, 2,782 before and 2,783 after; not built here, GitHub's build and test is the check. The page was rendered in Chromium: no script errors, the slider moves every corner and survives a reload.
+Substrate: unchanged.
+
 ### 2026-12-19 · Build 1.2026.1219.1323 · Widget headings bold and largest, and Add Widget one big button
 
 Taken by the hourly nudge from eve's queue, two Dashboard items that waited on the font sizes of 1.2026.1219.1222. "Heading should be the largest font... current size +1pt, bold": every widget's heading is now Large and bold, a step above the Medium item titles it holds. "could Add Widget become a big standalone button in the bottom right rather than taking up the whole footer?": the footer bar is gone, Add Widget is one big accent button floating in the Dashboard's bottom right, its picker opening above it, so the grid has the page's whole height. Both queue items leave the queue with this round. Tests 2,781 before, 2,782 after.

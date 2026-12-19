@@ -1196,6 +1196,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(sizes, name => Assert.Contains($"--font-{name}: calc(", page, StringComparison.Ordinal));
     }
 
+    // Every rounded corner on the web interface is the one radius the Corners Slider sets, so pills, boxes and buttons go from square to
+    // round together; a radius in pixels would not follow. Zero, a deliberate square, and 50%, a dot's circle, are not corners to round.
+    [Fact]
+    public void EveryWebInterfaceCornerIsTheOneRadius()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        var radii = System.Text.RegularExpressions.Regex.Matches(page, @"border-radius: ?([^;""}]+)").Select(match => match.Groups[1].Value.Trim()).ToList();
+        Assert.NotEmpty(radii);
+        Assert.All(radii, radius => Assert.All(radius.Split(' '), part => Assert.True(part is "0" or "50%" or "var(--corner-radius)", $"border-radius {radius}")));
+        Assert.Contains("--corner-radius: 6px;", page, StringComparison.Ordinal);
+        Assert.Contains("id=\"corners\"", page, StringComparison.Ordinal);
+    }
+
     // A widget's heading is the largest text in it, bold and a size above the item titles it holds, so it reads first on every widget.
     [Fact]
     public void AWidgetHeadingIsLargeAndBold()
