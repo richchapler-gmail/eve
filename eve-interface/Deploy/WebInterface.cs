@@ -175,8 +175,8 @@ public static class WebInterface
   /* A dashboard: gridstack.js's grid of widgets, which the owner can move and resize, each widget a panel with its title; every dashboard is
      built through addWidgets, so they are all alike. */
   .grid-stack-item-content.panel { inset: 5px; }
-  /* A widget reads header, then item title, then date, then bullets, each a step smaller, set here once for every widget and list. */
-  .widget .panel-title { display: flex; justify-content: space-between; font-size: var(--font-medium); font-weight: 400; color: var(--panel-ink); border-bottom: 1px solid var(--panel-line); padding-bottom: 5px; margin-bottom: 8px; }
+  /* A widget's heading is the largest text in it and bold, a step above what it holds, set here once for every widget. */
+  .widget .panel-title { display: flex; justify-content: space-between; font-size: var(--font-large); font-weight: 700; color: var(--panel-ink); border-bottom: 1px solid var(--panel-line); padding-bottom: 5px; margin-bottom: 8px; }
   .item-title { font-size: var(--font-medium); font-weight: 400; margin-top: 10px; }
   .item-title:first-child { margin-top: 0; }
   .item-date { font-size: var(--font-medium); color: var(--panel-quiet); }
@@ -440,9 +440,12 @@ public static class WebInterface
   .question-set-detail .stratum { font-size: var(--font-large); font-weight: 400; color: var(--panel-ink); margin: 10px 0 2px; }
   .question-set-detail .item { font-size: var(--font-medium); color: var(--panel-quiet); margin: 1px 0 1px 12px; user-select: text; }
   /* The dashboard's own: the list Add Widget opens, each offer a line with its Add, and the ✕ on a widget's title that takes it off. */
-  /* Add Widget sits at the foot of the dashboard and its picker floats above it, so opening it moves nothing. */
+  /* Add Widget is one big button floating in the dashboard's bottom right, its picker above it, so the grid has the page's whole height. */
   #page-dashboard { position: relative; }
-  .widget-picker { position: absolute; bottom: 64px; left: 10px; z-index: 30; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); background: #fff; border-radius: var(--corner-radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-width: 520px; font-size: var(--font-medium); }
+  .dashboard-add { position: absolute; right: 18px; bottom: 18px; z-index: 30; display: flex; align-items: center; gap: 10px; }
+  .dashboard-add .status { color: var(--panel-quiet); font-size: var(--font-medium); }
+  .dashboard-add button.std { height: auto; padding: 10px 18px; font-size: var(--font-large); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
+  .widget-picker { position: absolute; bottom: 72px; right: 18px; z-index: 30; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); background: #fff; border-radius: var(--corner-radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-width: 520px; font-size: var(--font-medium); }
   .widget-picker[hidden] { display: none; }
   .widget-offer { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
   .widget-remove { margin-left: 6px; background: transparent; border: 0; color: var(--panel-quiet); font-size: var(--font-medium); cursor: pointer; padding: 0 2px; }
@@ -610,7 +613,7 @@ public static class WebInterface
     <section id="page-dashboard" class="page" hidden>
       <div class="grid-stack fill" id="dashboard"></div>
       <div class="widget-picker" id="widgetPicker" hidden></div>
-      <div class="toolbar"><button id="dashboardAdd" class="quiet"><span class="mdl">&#xE710;</span> Add Widget</button><span class="status" id="dashboardStatus"></span></div>
+      <div class="dashboard-add"><span class="status" id="dashboardStatus"></span><button id="dashboardAdd" class="std accent"><span class="mdl">&#xE710;</span>Add Widget</button></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-queue" class="page" hidden>

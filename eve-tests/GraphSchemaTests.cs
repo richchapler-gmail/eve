@@ -1210,6 +1210,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("id=\"corners\"", page, StringComparison.Ordinal);
     }
 
+    // A widget's heading is the largest text in it, bold and a size above the item titles it holds, so it reads first on every widget.
+    [Fact]
+    public void AWidgetHeadingIsLargeAndBold()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+        string Rule(string selector) => System.Text.RegularExpressions.Regex.Match(page, System.Text.RegularExpressions.Regex.Escape(selector) + @" \{([^}]*)\}").Groups[1].Value;
+
+        Assert.Contains("font-size: var(--font-large)", Rule(".widget .panel-title"), StringComparison.Ordinal);
+        Assert.Contains("font-weight: 700", Rule(".widget .panel-title"), StringComparison.Ordinal);
+        Assert.Contains("font-size: var(--font-medium)", Rule(".item-title"), StringComparison.Ordinal);
+    }
+
     // The gateway step's lineage holds the web interface's page, so a change to the page alone redeploys the gateway, which it did not when the
     // lineage was the step's own file; the build is shown on the page but left out of the lineage, so a new build alone does not redeploy it.
     [Fact]
