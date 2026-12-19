@@ -1196,8 +1196,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(sizes, name => Assert.Contains($"--font-{name}: calc(", page, StringComparison.Ordinal));
     }
 
-    // Every rounded corner on the web interface is the one radius the Corners Slider sets, so pills, boxes and buttons go from square to
-    // round together; a radius in pixels would not follow. Zero, a deliberate square, and 50%, a dot's circle, are not corners to round.
+    // Every rounded corner on the web interface is the one radius, so pills, boxes and buttons share one roundness; a radius in pixels would
+    // drift from it. Zero, a deliberate square, and 50%, a dot's circle, are not corners to round.
     [Fact]
     public void EveryWebInterfaceCornerIsTheOneRadius()
     {
@@ -1207,7 +1207,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.NotEmpty(radii);
         Assert.All(radii, radius => Assert.All(radius.Split(' '), part => Assert.True(part is "0" or "50%" or "var(--corner-radius)", $"border-radius {radius}")));
         Assert.Contains("--corner-radius: 6px;", page, StringComparison.Ordinal);
-        Assert.Contains("id=\"corners\"", page, StringComparison.Ordinal);
+    }
+
+    // Zoom sits at the centre of the page's foot, so the one slider the page has is found in one place on every page.
+    [Fact]
+    public void TheZoomSliderIsInThePageFoot()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+        var foot = System.Text.RegularExpressions.Regex.Match(page, "<footer class=\"page-foot\">(.*?)</footer>");
+
+        Assert.True(foot.Success);
+        Assert.Contains("Zoom", foot.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Contains("id=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
     }
 
     // A widget's heading is the largest text in it, bold and a size above the item titles it holds, so it reads first on every widget.

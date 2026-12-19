@@ -99,11 +99,11 @@ public static class WebInterface
      so a new page or chart takes this look without styling of its own. */
   :root { --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: #0f1b2d; --raised: #162741; --line: #23344d;
           --panel: #fff; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --control-ink: #1b2738; --header: 56px;
-          /* Every font is one of five sizes, each a multiple of the Magnification Slider's setting, so one slider resizes every page. */
+          /* Every font is one of five sizes, each a multiple of the Zoom slider's setting, so one slider resizes every page. */
           --magnification: 1; --font-extra-small: calc(11px * var(--magnification)); --font-small: calc(13px * var(--magnification));
           --font-medium: calc(14px * var(--magnification)); --font-large: calc(16px * var(--magnification)); --font-extra-large: calc(24px * var(--magnification));
-          /* Every rounded corner, pill, box and button alike, is this one radius, set by the Corners Slider from square to round. */
-          --corner-radius: 6px; }
+          /* Every rounded corner, pill, box and button alike, is this one radius, so they go from square to round together. */
+          --corner-radius: 6px; --footer: 28px; }
   html, body { height: 100%; }
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
   /* The build under eve and acting as under the name share one bottom line. */
@@ -112,13 +112,16 @@ public static class WebInterface
   header .name { display: flex; align-items: center; gap: 6px; }
   /* One tight line, as Azure's portal: the name at the left, the build under it; at the right who is signed in over whose memory the turn uses,
      the name pressed for Sign Out. */
-  main { height: calc(100% - var(--header)); box-sizing: border-box; padding: 14px 16px; }
+  main { height: calc(100% - var(--header) - var(--footer)); box-sizing: border-box; padding: 14px 16px; }
   .corner { display: flex; align-items: flex-end; gap: 14px; font-size: var(--font-small); color: var(--ink-quiet); }
   .corner .who { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
   .corner button.person { font-size: var(--font-medium); color: #fff; }
   .corner #acting { font-size: var(--font-extra-small); color: var(--ink-quiet); }
   .corner #acting:hover { color: #fff; }
-  .corner input.magnification, .corner input.corners { width: 72px; margin: 0 0 3px; accent-color: #2f6fb3; cursor: pointer; }
+  /* The page's foot holds Zoom at its centre, out of the way of who is signed in. */
+  footer.page-foot { height: var(--footer); box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-top: 1px solid var(--line); }
+  footer.page-foot label { display: flex; align-items: center; gap: 8px; font-size: var(--font-small); color: var(--ink-quiet); }
+  footer.page-foot input.magnification { width: 96px; margin: 0; accent-color: #2f6fb3; cursor: pointer; }
   .popover.menu { width: auto; padding: 8px 14px; }
   .popover.menu button.link { color: var(--panel-ink); font-size: var(--font-medium); }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
@@ -492,9 +495,10 @@ public static class WebInterface
   .nav-item:hover > .grip { opacity: 1; color: #fff; }
   /* A group moves by its grip as a page does, and a page inside a group sits as a child does under its page, so every level lines up. */
   #nav .group { position: relative; } #nav .group > .grip { position: absolute; left: -12px; top: 3px; font-size: var(--font-extra-small); color: #a9bdd3; opacity: .6; cursor: move; user-select: none; } #nav .group:hover > .grip { opacity: 1; color: #fff; } #nav .group.dragging { opacity: .5; }
-  .nav-item.in-group > .grip { left: 2px; top: 6px; opacity: .45; } .nav-item.in-group > a { padding-left: 12px; }
+  /* A page in a group, and a tab under its page, start a step in from the group's name, past their grip. */
+  .nav-item.in-group > .grip { left: 2px; top: 6px; opacity: .45; } #nav .nav-item.in-group > a { padding-left: 26px; }
   .nav-child { position: relative; } .nav-child .grip { left: 2px; top: 4px; opacity: .45; } .nav-child:hover .grip { opacity: 1; color: #fff; } .nav-child.dragging { opacity: .5; }
-  #nav a.child { padding: 3px 10px 3px 12px; font-size: var(--font-medium); }
+  #nav a.child { padding: 3px 10px 3px 26px; font-size: var(--font-medium); }
   /* A group or a page with tabs is a box, as the desktop draws them: its name pressed expands or collapses it, its chevron at the right says which,
      its grip at the left moves it; collapsed until opened, and only one open at a time, so the side bar stays one short list. */
   #nav .nav-box { position: relative; border: 1px solid rgba(255, 255, 255, .22); border-radius: var(--corner-radius); margin: 6px 0; padding: 2px 6px 4px; }
@@ -600,7 +604,7 @@ public static class WebInterface
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
-<header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><input type="range" class="magnification" id="magnification" min="-2" max="2" step="1" value="0" title="Magnification" aria-label="Magnification"><input type="range" class="corners" id="corners" min="-2" max="2" step="1" value="0" title="Corners" aria-label="Corners"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
+<header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="actingMenu" class="popover menu" hidden><button class="link" id="actingMe"></button><br><button class="link" id="actingEve">Eve</button></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
@@ -805,6 +809,7 @@ public static class WebInterface
     </section>
   </div>
 </main>
+<footer class="page-foot"><label>Zoom<input type="range" class="magnification" id="magnification" min="-2" max="2" step="1" value="0" aria-label="Zoom"></label></footer>
 <script>
 const OAUTH = "__OAUTH__";
 const MCP = "__MCP__";
@@ -964,18 +969,15 @@ async function callTool(name, args) {
 const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6" };
 // One colour per job, in order of size, so the biggest job is always the same orange as the vendor that bills it.
 const JOB_COLORS = ["#EB6834", "#2A78D6", "#3FB68B", "#E8B93C", "#A66BD3", "#E0607E", "#5BC0DE", "#9AA5B1"];
-// The header's sliders, Magnification and Corners: five positions each, two steps either side of the default in the middle, each setting one
-// variable of the page's style and kept in this browser alone.
+// The Zoom slider: five positions, two steps either side of the default in the middle, setting the Magnification every font is a multiple of
+// and kept in this browser alone.
 const MAGNIFICATIONS = { "-2": 0.8, "-1": 0.9, "0": 1, "1": 1.15, "2": 1.3 };
-const CORNER_RADII = { "-2": "0px", "-1": "3px", "0": "6px", "1": "10px", "2": "16px" };
-function applySlider(id, variable, positions, step) {
-  const kept = positions[String(step)] !== undefined ? String(step) : "0";
-  document.documentElement.style.setProperty(variable, String(positions[kept]));
-  $(id).value = kept;
+function applyMagnification(step) {
+  const kept = MAGNIFICATIONS[String(step)] !== undefined ? String(step) : "0";
+  document.documentElement.style.setProperty("--magnification", String(MAGNIFICATIONS[kept]));
+  $("magnification").value = kept;
   return kept;
 }
-const applyMagnification = step => applySlider("magnification", "--magnification", MAGNIFICATIONS, step);
-const applyCorners = step => applySlider("corners", "--corner-radius", CORNER_RADII, step);
 // One of the five font sizes in pixels as the page sets it now, for what draws on a canvas rather than through a style.
 function fontPixels(name) {
   let probe = $("fontProbe");
@@ -983,7 +985,7 @@ function fontPixels(name) {
   probe.style.fontSize = `var(--font-${name})`;
   return parseFloat(getComputedStyle(probe).fontSize) || 11;
 }
-// A chart's labels are the Extra Small font, read from the page's own size so they follow the Magnification Slider.
+// A chart's labels are the Extra Small font, read from the page's own size so they follow the Zoom slider.
 const CHART_FONT = { family: "Segoe UI, system-ui, sans-serif", get size() { return fontPixels("extra-small"); } };
 // A day as Dec 9, read in UTC since the dates are UTC days.
 const shortDate = day => new Date(String(day).slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -3226,8 +3228,7 @@ function keepSlider(id, apply) {
   try { apply(localStorage.getItem("eve." + id) || "0"); } catch (error) { apply("0"); }
 }
 keepSlider("magnification", applyMagnification);
-keepSlider("corners", applyCorners);
-// Charts draw on canvases, which do not follow a style, so the page is drawn again once the Magnification Slider is let go.
+// Charts draw on canvases, which do not follow a style, so the page is drawn again once the Zoom slider is let go.
 $("magnification").onchange = () => { if (token()) openPage(); };
 $("refresh").onclick = loadCost;
 $("range").onchange = loadCost;
