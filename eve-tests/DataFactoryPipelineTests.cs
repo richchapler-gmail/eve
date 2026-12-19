@@ -268,7 +268,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Null(NightlyRuns.LatestRun(JsonNode.Parse("""{"value":[]}""")));
 
         var steps = NightlyRuns.Steps(JsonNode.Parse("""{"value":[{"activityName":"Validate eve","status":"Failed","activityRunStart":"2026-12-18T07:50:00Z","durationInMs":3000,"error":{"message":"deploy failed"}},{"activityName":"Capture costs","status":"Succeeded","activityRunStart":"2026-12-18T07:47:05Z","durationInMs":90000}]}"""));
-        Assert.Equal(["Capture costs", "Validate eve"], steps.Select(step => (string?)step!["name"]).ToArray());
+        Assert.Equal(["Capture costs", "Validate eve"], steps.Select(step => (string)step!["name"]!).ToArray());
         Assert.Equal("deploy failed", (string?)steps[1]!["error"]);
 
         var daily = JsonNode.Parse("""{"properties":{"runtimeState":"Started","typeProperties":{"recurrence":{"frequency":"Day","interval":1,"startTime":"2026-12-10T07:47:00Z"}}}}""");

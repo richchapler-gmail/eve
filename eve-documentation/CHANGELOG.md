@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-19 · Build 1.2026.1219.639 · ⚠️ Gold, Distilled Chunks, by subject
+### 2026-12-19 · Build 1.2026.1219.649 · ⚠️ Gold, Distilled Chunks, by subject
 
 Follows 1.2026.1219.247, which paused the near-identical fold after it ran Data Explorer out of memory. The owner asked to "hand haiku a page of chunks and say propose common concepts rather than trying to match", the page chosen by a shared subject, to "make silver chunks temporal... stop using Dx like sql... use event hub", and set the tiers: "Bronze=Real-Time Chunk, Silver=Re-Chunk, Gold=Distiled Chunk", Gold "usually aggregated", "no compound chunks... atomic chunks", "a chunk must be able to say what it is talking about". A new admin MCP tool, distill_chunks, reads up to 200 of the person's chunks about one subject, given or their most named one with no Gold yet, has Haiku write the atomic facts two or more of them support, and appends each to a new table, GoldChunks, through the Event Hub, with its subject, count, dates, turns and the chunk keys behind it; a subject's newest distillation is its current Gold. The Chunks page's Gold tier shows it. No schedule: it runs when asked, to look at one result first. Tests 2,779 before, 2,780 after.
 Substrate: Azure +1 function, +1 MCP tool; Data Explorer +1 table, +1 update policy; code +1 file.
