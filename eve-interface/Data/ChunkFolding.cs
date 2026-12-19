@@ -9,8 +9,8 @@ public static class ChunkFolding
 {
     public const string FunctionName = "fold_chunks";
 
-    // Restarted on the owner's word with a small read, so a run's cost is seen before it grows.
-    public static readonly bool Paused = false;
+    // Paused again: comparing 50 new chunks with a person's whole history ran Data Explorer out of memory on its first run, 1.2026.1219.227.
+    public static readonly bool Paused = true;
 
     public const double SameBar = 0.95;
 

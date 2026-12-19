@@ -523,7 +523,6 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"not(UserId startswith \"{TrialRequests.TrialIdPrefix}\")", body);
         Assert.Contains($"where Count >= {ChunkFolding.FewestFolded}", body);
         Assert.Equal(2, ChunkFolding.FewestFolded);
-        Assert.False(ChunkFolding.Paused);
         Assert.Contains($"SilverChunks | where Count >= {ChunkFolding.FewestFolded} |", ChunkTiers.CountQuery);
     }
 
