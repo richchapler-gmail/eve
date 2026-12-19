@@ -51,8 +51,8 @@
 	Kind: string
 )
 
-// Silver chunks: a concept two or more of a person's Bronze chunks say, how many and when, every turn and chunk behind it and the noun it was
-// proposed for; appended, a noun's newest Folded is its current set. Rows with no Noun are the near-identical folds of fold_chunks before.
+// Silver chunks: each set of near-identical chunks folded into one by fold_chunks, its newest words, how many times and when it was said, and
+// every turn behind it; Folded is the ingestion time of the newest Bronze it has taken in, the mark the next hourly fold starts after.
 .create-merge table SilverChunks (
 	UserId: string,
 	Chunk: string,
@@ -62,10 +62,23 @@
 	FirstSaid: datetime,
 	LastSaid: datetime,
 	TranscriptIds: dynamic,
-	Folded: datetime,
-	Noun: string,
+	Folded: datetime
+)
+
+// Gold, Distilled Chunks: an atomic fact two or more of a person's chunks about one subject support, how many and when, every turn and chunk
+// behind it; appended through the Event Hub, a subject's rows with the newest Distilled are its current Gold, older ones its history.
+.create-merge table GoldChunks (
+	UserId: string,
+	Subject: string,
+	Chunk: string,
+	Kind: string,
+	Count: long,
+	FirstSaid: datetime,
+	LastSaid: datetime,
+	TranscriptIds: dynamic,
 	ChunkKeys: dynamic,
-	Model: string
+	Model: string,
+	Distilled: datetime
 )
 
 // What enrich_prompt packed for each prompt, kept for the record and shown beside the turn that prompt became.

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -23,7 +23,7 @@ public static class CostJobs
         [CostCallers.Raw] = "Compare Raw",
         [CostCallers.Learn] = "Learn Turn",
         [CostCallers.Extraction] = "Extract Memory",
-        [ConceptFolding.Caller] = "Propose Concepts"
+        [ChunkDistilling.Caller] = "Distill Chunks"
     };
 
     // A caller with no name here is shown as it is stored, so a new job is never hidden, only unnamed.

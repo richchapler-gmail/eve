@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -18,14 +18,14 @@ public sealed class OperationalTools
     private readonly Func<CancellationToken, Task<string?>> _startFold;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<CancellationToken, Task<JsonNode?>> _readNightly;
-    private readonly Func<string, string, CancellationToken, Task<(string Text, string Error)>> _propose;
+    private readonly Func<string, string, CancellationToken, Task<(string Text, string Error)>> _distill;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
 
     public OperationalTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task<string>>? text = null,
         Func<CancellationToken, Task<string?>>? startFold = null, Func<DateTimeOffset>? now = null, Func<CancellationToken, Task<JsonNode?>>? readNightly = null,
-        Func<string, string, CancellationToken, Task<(string Text, string Error)>>? propose = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendRecords = null)
+        Func<string, string, CancellationToken, Task<(string Text, string Error)>>? distill = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendRecords = null)
     {
-        _propose = propose ?? ((_, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
+        _distill = distill ?? ((_, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
         _sendRecords = sendRecords ?? ((_, _) => Task.CompletedTask);
         _readNightly = readNightly ?? (_ => Task.FromResult<JsonNode?>(new JsonObject { ["message"] = "no factory is known to the function app" }));
         _query = query ?? throw new ArgumentNullException(nameof(query));
@@ -120,42 +120,43 @@ public sealed class OperationalTools
     // MCP tool: what eve does on a schedule without being asked, each scheduled pipeline's latest run with its steps and its next run.
     public Task<JsonNode?> GetNightlyAsync(JsonObject body, CancellationToken cancellationToken) => _readNightly(cancellationToken);
 
-    // MCP tool: the person asking's chunks that name one noun, the one asked or their most named one with no concept yet, handed to Haiku, and
-    // each concept two or more of them share appended to SilverChunks through the Event Hub.
-    public async Task<JsonNode?> ProposeConceptsAsync(JsonObject body, CancellationToken cancellationToken)
+    // MCP tool: the person asking's chunks about one subject, the one asked or their most named one with no Gold yet, handed to Haiku, and each
+    // atomic fact two or more of them support appended to GoldChunks through the Event Hub.
+    public async Task<JsonNode?> DistillChunksAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so no chunks are read." };
-        string noun = GraphDrawing.Text(body, ConceptFolding.NounField).Trim();
-        if (noun.Length == 0)
-            noun = (await _query(ConceptFolding.PickQuery(userId), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Noun")).FirstOrDefault() ?? string.Empty;
-        if (noun.Length == 0)
-            return new JsonObject { ["message"] = "Every noun already has concepts, so nothing was proposed." };
+        string subject = GraphDrawing.Text(body, ChunkDistilling.SubjectField).Trim();
+        if (subject.Length == 0)
+            subject = (await _query(ChunkDistilling.PickQuery(userId), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Subject")).FirstOrDefault() ?? string.Empty;
+        if (subject.Length == 0)
+            return new JsonObject { ["message"] = "Every subject already has Gold, so nothing was distilled." };
 
-        var statements = (await _query(ConceptFolding.ChunksQuery(userId, noun), cancellationToken).ConfigureAwait(false))
-            .Select(row => new ConceptFolding.Statement(row.Text("TranscriptId") ?? string.Empty, row.Text("Author") ?? string.Empty, row.Int("Position"),
+        var statements = (await _query(ChunkDistilling.ChunksQuery(userId, subject), cancellationToken).ConfigureAwait(false))
+            .Select(row => new ChunkDistilling.Statement(row.Text("TranscriptId") ?? string.Empty, row.Text("Author") ?? string.Empty, row.Int("Position"),
                 row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty, (row.Time("Created") ?? DateTimeOffset.MinValue).UtcDateTime))
             .ToList();
         if (statements.Count < ChunkFolding.FewestFolded)
-            return new JsonObject { ["noun"] = noun, ["read"] = statements.Count, ["message"] = $"Fewer than {ChunkFolding.FewestFolded} chunks name {noun}, so nothing was proposed." };
+            return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = $"Fewer than {ChunkFolding.FewestFolded} chunks name {subject}, so nothing was distilled." };
 
-        var (text, error) = await _propose(ConceptFolding.Instruction, ConceptFolding.Prompt(noun, statements), cancellationToken).ConfigureAwait(false);
+        var (text, error) = await _distill(ChunkDistilling.Instruction, ChunkDistilling.Prompt(subject, statements), cancellationToken).ConfigureAwait(false);
         if (error.Length > 0)
-            return new JsonObject { ["noun"] = noun, ["read"] = statements.Count, ["message"] = "Proposing concepts failed: " + error };
+            return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = "Distilling failed: " + error };
 
-        var rows = ConceptFolding.Rows(userId, noun, statements, ConceptFolding.Parse(text), _now().UtcDateTime);
+        var rows = ChunkDistilling.Rows(userId, subject, statements, ChunkDistilling.Parse(text), _now().UtcDateTime);
         if (rows.Count > 0)
-            await _sendRecords(rows.Select(row => SendEvent.Encode(row, SendEvent.SilverChunkKind)).ToList(), cancellationToken).ConfigureAwait(false);
+            await _sendRecords(rows.Select(row => SendEvent.Encode(row, SendEvent.GoldChunkKind)).ToList(), cancellationToken).ConfigureAwait(false);
+        var byKey = statements.ToDictionary(statement => statement.Key, statement => statement.Chunk, StringComparer.Ordinal);
         return new JsonObject
         {
-            ["noun"] = noun,
+            ["subject"] = subject,
             ["read"] = statements.Count,
-            ["concepts"] = new JsonArray(rows.Select(row => (JsonNode)new JsonObject
+            ["gold"] = new JsonArray(rows.Select(row => (JsonNode)new JsonObject
             {
-                ["concept"] = row.Chunk,
+                ["chunk"] = row.Chunk,
                 ["kind"] = row.Kind,
                 ["count"] = row.Count,
-                ["statements"] = new JsonArray(row.ChunkKeys.Select(key => (JsonNode)JsonValue.Create(statements.First(statement => statement.Key == key).Chunk)!).ToArray())
+                ["bronze"] = new JsonArray(row.ChunkKeys.Select(key => (JsonNode)JsonValue.Create(byKey.GetValueOrDefault(key, key))!).ToArray())
             }).ToArray())
         };
     }

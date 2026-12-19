@@ -36,7 +36,7 @@ public sealed class SendEvent : IAsyncDisposable
     public const string PackedPromptKind = "packedprompt";
     public const string ChunkKind = "chunk";
     public const string SummaryKind = "summary";
-    public const string SilverChunkKind = "silverchunk";
+    public const string GoldChunkKind = "goldchunk";
 
     // embed_turn's own reading of the hub, beside Data Explorer's, and the setting prefix its trigger connects by, EmbedTurnRecords__fullyQualifiedNamespace,
     // so it reads as the function app's identity with no key; Deploy All declares both.

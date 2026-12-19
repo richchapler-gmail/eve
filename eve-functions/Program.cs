@@ -262,21 +262,21 @@ public static class Program
         services.AddSingleton(provider => new OperationalTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TextQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
             token => EvaluationTools.StartFoldAsync(http, credential, settings.DataExplorerClusterId, token),
             readNightly: token => EvaluationTools.ReadNightlyAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
-            propose: ProposeThrough(provider),
+            distill: DistillThrough(provider),
             sendRecords: provider.GetRequiredService<SendEvent>().SendAsync));
     }
 
-    // Concepts proposed through fnGenerate on Haiku, so the call writes its own Costs row under the Caller propose-concepts.
-    static Func<string, string, CancellationToken, Task<(string Text, string Error)>> ProposeThrough(IServiceProvider provider)
+    // Gold distilled through fnGenerate on Haiku, so the call writes its own Costs row under the Caller distill-chunks.
+    static Func<string, string, CancellationToken, Task<(string Text, string Error)>> DistillThrough(IServiceProvider provider)
         => async (instruction, prompt, token) =>
         {
             try
             {
                 var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
-                    Prompt: prompt, Interpretation: string.Empty, Context: string.Empty, Model: ConceptFolding.Model, MaxTokens: ConceptFolding.MaxTokens,
-                    Instruction: instruction, Caller: ConceptFolding.Caller, Channel: CostChannels.Automated, TurnId: null), token).ConfigureAwait(false);
+                    Prompt: prompt, Interpretation: string.Empty, Context: string.Empty, Model: ChunkDistilling.Model, MaxTokens: ChunkDistilling.MaxTokens,
+                    Instruction: instruction, Caller: ChunkDistilling.Caller, Channel: CostChannels.Automated, TurnId: null), token).ConfigureAwait(false);
                 if (!JsonKinds.IsTruthy(output["ok"]))
-                    return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the concepts' model call failed");
+                    return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the distilling model call failed");
                 return (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty);
             }
             catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)

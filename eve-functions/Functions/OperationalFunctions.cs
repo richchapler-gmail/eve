@@ -1,4 +1,4 @@
-using System.Threading.Tasks;
+﻿using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
@@ -70,11 +70,11 @@ public sealed class OperationalFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NightlyRuns.FunctionName, _operational.GetNightlyAsync, context.CancellationToken, adminOnly: true);
 
-    [Function(ConceptFolding.FunctionName)]
-    public Task<IActionResult> ProposeConceptsAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ConceptFolding.FunctionName + "/invoke")] HttpRequest request,
+    [Function(ChunkDistilling.FunctionName)]
+    public Task<IActionResult> DistillChunksAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ChunkDistilling.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ConceptFolding.FunctionName, _operational.ProposeConceptsAsync, context.CancellationToken, adminOnly: true);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ChunkDistilling.FunctionName, _operational.DistillChunksAsync, context.CancellationToken, adminOnly: true);
 
     [Function(OperationalAnswer.StartChunkFoldFunctionName)]
     public Task<IActionResult> StartChunkFoldAsync(

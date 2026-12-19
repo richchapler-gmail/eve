@@ -135,12 +135,12 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             type: 'object'
             properties: {}
           }
-          ProposeConceptsRequest: {
+          DistillChunksRequest: {
             type: 'object'
             properties: {
-              noun: {
+              subject: {
                 type: 'string'
-                description: 'The noun whose chunks are read, such as a dog\'s name; left out, the person\'s most named noun with no concepts yet.'
+                description: 'The subject whose chunks are read, such as a dog\'s name; left out, the person\'s most named subject with no Gold yet.'
               }
             }
           }
