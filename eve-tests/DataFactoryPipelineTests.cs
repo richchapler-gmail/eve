@@ -512,6 +512,21 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkFolding.Body));
     }
 
+    // A benchmark's batch of thousands ran the fold out of memory, and a Silver chunk of one Bronze only copied it: the fold reads a few of a
+    // person's chunks and never a trial user's, keeps a Silver chunk only for two or more, and the Chunks page lists only those.
+    [Fact]
+    public void TheFoldReadsAFewOfAPersonsChunksAndKeepsOnlyWhatFoldedTwoOrMore()
+    {
+        string body = ChunkFolding.Body;
+
+        Assert.Contains($"top {ChunkFolding.MostReadPerRun} by Written asc", body);
+        Assert.Contains($"not(UserId startswith \"{TrialRequests.TrialIdPrefix}\")", body);
+        Assert.Contains($"where Count >= {ChunkFolding.FewestFolded}", body);
+        Assert.Equal(2, ChunkFolding.FewestFolded);
+        Assert.False(ChunkFolding.Paused);
+        Assert.Contains($"SilverChunks | where Count >= {ChunkFolding.FewestFolded} |", ChunkTiers.CountQuery);
+    }
+
     // The hourly trigger keeps the start it has, so a redeploy does not move it, and a new one starts on the next whole hour.
     [Theory]
     [InlineData(null, "2026-12-09T21:14:30Z", "2026-12-09T22:00:00Z")] // a new trigger: the next whole hour
