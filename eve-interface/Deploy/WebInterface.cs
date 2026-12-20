@@ -461,7 +461,7 @@ public static class WebInterface
   .subject-box { margin-bottom: 8px; }
   .subject-head { display: flex; align-items: center; gap: 8px; font-size: var(--font-medium); font-weight: 400; color: var(--panel-ink); cursor: pointer; padding: 3px 10px; border-radius: var(--corner-radius); background: #f1f3f6; }
   .subject-head .chevron { margin-left: auto; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-extra-small); color: var(--panel-quiet); padding: 2px 4px; }
-  .subject-head .subject-title:hover { text-decoration: underline; } .subject-head.chosen, .pill.chosen { background: #cfe3ff; }
+  .subject-head .subject-title:hover { text-decoration: underline; } .subject-head.top .subject-title { font-size: var(--font-large); } .subject-head.chosen, .pill.chosen { background: #cfe3ff; }
   .detail-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .subject-head .count { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-small); }
   .subject-body { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 0 10px; }
   .queue-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
@@ -635,6 +635,7 @@ public static class WebInterface
         <label class="dropdown"><span>Sort</span><select id="queueSort" class="filter"><option value="">priority</option><option value="due">due date</option><option value="changed">last changed</option></select></label>
         <label class="dropdown"><span>Time</span><select id="queueTimeFilter" class="filter"><option value="">all</option><option value="1">today</option><option value="7">last 7 days</option><option value="30">last 30 days</option></select></label>
         <label class="dropdown"><span>Subject</span><select id="queueSubjectFilter" class="filter"></select></label>
+        <label class="dropdown"><span>Who</span><select id="queueWhoFilter" class="filter"></select></label>
       </div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
       <div class="updated" data-updated></div>
@@ -2844,8 +2845,8 @@ async function loadDashboard() {
 // collapses; an item pressed opens in the details pane at the right, whose width is dragged by the bar between them, its fields saved and its
 // history read there; dragged onto another, an item takes that one's position and parent; a child sits under its parent, indented.
 let queueAll = [], queueDone = [], queueItems = [], queueOpen = null, queueYou = "";
-// The Queue as a protocol's own page: its states, To Do, Pending and Done, are its children in the side bar, and whose queue shows is whom the
-// person is acting as in the header, themselves or Eve, so each empties their own.
+// The Queue as a protocol's own page: its states, To Do, Pending and Done, are its children in the side bar. Who filters it to Eve, the person or
+// Both, grouped under each, so no item carries an owner pill; it starts as whom the person is acting as, so each empties their own.
 const queueMe = () => (tokenClaims().email || tokenClaims().name || "Me").split("@")[0];
 const queueOwnerName = owner => owner === "Eve" ? "Eve" : owner === queueYou || owner === "Owner" ? queueMe() : owner;
 // Who said or saved a thing, by name: the signed-in person's sign-in id reads as their name from the token; another id stays as it is.
@@ -2880,7 +2881,14 @@ const queueOrder = () => {
   return (a, b) => a.priority - b.priority;
 };
 
+const QUEUE_BOTH = "both";
+const queueIsEve = item => item.owner === "Eve";
 function drawQueueFilter() {
+  const who = $("queueWhoFilter");
+  if (!who.options.length) {
+    who.innerHTML = `<option value="Eve">Eve</option><option value="me">${escapeText(queueMe())}</option><option value="${QUEUE_BOTH}">Both</option>`;
+    who.value = actingEve() ? "Eve" : "me";
+  }
   const subjects = [...new Set(queueAll.map(queueSubjectOf))].sort((a, b) => a === NO_SUBJECT ? 1 : b === NO_SUBJECT ? -1 : a.localeCompare(b));
   const chosen = $("queueSubjectFilter").value;
   $("queueSubjectFilter").innerHTML = `<option value="">all</option>` + subjects.map(subject => `<option>${escapeText(subject)}</option>`).join("");
@@ -2912,7 +2920,24 @@ function queueSorted(nodes) {
   return nodes.sort((a, b) => order(rank(a), rank(b)) || (a.subject || "").localeCompare(b.subject || ""));
 }
 
-function drawQueue() { drawQueueTree($("queueRows"), queueItems, { open: id => openQueueDetail(id), drag: true }); }
+// Who set to Both groups the tree under Eve and the person, each a collapsed group of its own.
+function drawQueue() {
+  const options = { open: id => openQueueDetail(id), drag: true };
+  if ($("queueWhoFilter").value !== QUEUE_BOTH) { drawQueueTree($("queueRows"), queueItems, options); return; }
+  const groups = [["who:eve", "Eve", queueItems.filter(queueIsEve)], ["who:me", queueMe(), queueItems.filter(item => !queueIsEve(item))]].filter(group => group[2].length);
+  const expanded = new Set(queueStored("maas.queue.expanded", []));
+  $("queueRows").innerHTML = groups.map(([id, name]) => `<div class="subject-box queue-node"><div class="subject-head top" data-who="${id}"><span class="subject-title">${escapeText(name)}</span>`
+    + `<span class="chevron" title="${expanded.has(id) ? "Collapse" : "Expand"}">${expanded.has(id) ? "&#xE70E;" : "&#xE70D;"}</span></div>${expanded.has(id) ? `<div class="subject-body queue-list" data-who-body="${id}"></div>` : ""}</div>`).join("") || "Nothing open.";
+  groups.forEach(([id, , items]) => { const body = $("queueRows").querySelector(`[data-who-body="${id}"]`); if (body) drawQueueTree(body, items, options); });
+  $("queueRows").querySelectorAll("[data-who]").forEach(head => head.onclick = () => { toggleQueueExpanded(head.dataset.who); drawQueue(); });
+}
+
+// A group's open state, kept in this browser: toggled when its pill is pressed, opened when an item is dropped or added into it.
+function toggleQueueExpanded(id, open) {
+  const now = new Set(queueStored("maas.queue.expanded", []));
+  if (open === true || (open === undefined && !now.has(id))) now.add(id); else now.delete(id);
+  queueStore("maas.queue.expanded", [...now]);
+}
 
 // An item's badges and its pill, one drawing wherever an item shows: the Queue, its widget and Next Three.
 function queueBadges(item) {
@@ -2920,8 +2945,8 @@ function queueBadges(item) {
   const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
   const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
   const dueBadge = item.due ? badge("Due " + new Date(item.due + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" }), late ? "late" : "due", "Due " + item.due) : "";
-  return [dueBadge, badge(queueOwnerName(item.owner), "", "Owner"), item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
-    item.savedAt ? badge(new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""].join("");
+  return [dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
+    item.savedAt ? badge("Changed " + new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""].join("");
 }
 const queuePill = (item, chosen, attributes) =>
   `<span class="pill${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${queueBadges(item)}</span>`;
@@ -2940,20 +2965,20 @@ function drawQueueTree(container, items, options) {
     if (!children.length && node.item)
       return `<div class="queue-node" data-node="${escapeText(node.id)}">${queuePill(node.item, chosen, drag)}</div>`;
     const open = expanded.has(node.id);
-    return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="subject-head${chosen}"${drag}${node.item ? ` data-open="${escapeText(node.id)}"` : ` data-toggle="${escapeText(node.id)}"`} title="${escapeText(node.item ? node.item.description || "" : "")}">`
-      + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}<span class="chevron" data-toggle="${escapeText(node.id)}" title="${open ? "Collapse" : "Expand"}">${open ? "&#xE70E;" : "&#xE70D;"}</span></div>`
+    const top = node.parent ? "" : " top";
+    return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="subject-head${top}${chosen}"${drag} data-toggle="${escapeText(node.id)}"${node.item ? ` data-open="${escapeText(node.id)}"` : ""} title="${escapeText(node.item ? node.item.description || "" : "")}">`
+      + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}<span class="chevron" title="${open ? "Collapse" : "Expand"}">${open ? "&#xE70E;" : "&#xE70D;"}</span></div>`
       + (open ? `<div class="subject-body">${children.map(draw).join("")}</div>` : "") + `</div>`;
   };
   container.innerHTML = queueSorted(nodes.filter(node => !node.parent)).map(draw).join("") || "Nothing open.";
-  container.querySelectorAll("[data-toggle]").forEach(toggle => toggle.onclick = event => {
+  // A group's pill pressed anywhere expands or collapses it; on the page it also opens the group in the details pane.
+  container.querySelectorAll("[data-toggle]").forEach(head => head.onclick = event => {
     event.stopPropagation();
-    const now = new Set(queueStored("maas.queue.expanded", []));
-    const id = toggle.dataset.toggle;
-    if (now.has(id)) now.delete(id); else now.add(id);
-    queueStore("maas.queue.expanded", [...now]);
+    toggleQueueExpanded(head.dataset.toggle);
     drawQueueTree(container, items, options);
+    if (options.drag && head.dataset.open) options.open(head.dataset.open);
   });
-  container.querySelectorAll("[data-open]").forEach(row => row.onclick = () => options.open(row.dataset.open));
+  container.querySelectorAll(".pill[data-open]").forEach(row => row.onclick = () => options.open(row.dataset.open));
   if (!options.drag) return;
   container.querySelectorAll(".queue-node").forEach(element => {
     const row = element.querySelector(":scope > .subject-head, :scope > .pill");
@@ -2997,6 +3022,7 @@ async function dropQueueNode(movedId, targetId, zone) {
     const neighbour = zone === "before" ? (index > 0 ? siblings[index - 1].priority : here - 2) : (index >= 0 && index + 1 < siblings.length ? siblings[index + 1].priority : here + 2);
     priority = (here + neighbour) / 2;
   }
+  if (zone === "into" && parentItemId) toggleQueueExpanded(parentItemId, true);
   saveQueueItem({ itemId: movedItemId, priority: priority, parentId: parentItemId });
 }
 
@@ -3101,8 +3127,9 @@ function showQueueFiltered() {
   // Time narrows to what changed in the last day, week or month, by when each item was last saved.
   const days = Number($("queueTimeFilter").value || 0);
   const since = days ? Date.now() - days * 86400000 : 0;
+  const who = $("queueWhoFilter").value;
   queueItems = pool.filter(item => (!subject || queueSubjectOf(item) === subject) && (!since || new Date(item.savedAt).getTime() >= since)
-    && (actingEve() ? item.owner === "Eve" : item.owner !== "Eve"));
+    && (who === QUEUE_BOTH || (who === "Eve") === queueIsEve(item)));
   drawQueue();
 }
 
@@ -3135,13 +3162,16 @@ function followTitleWithSubject(originalTitle) {
   $("queueTitle").addEventListener("input", () => { if (!own) $("queueSubject").value = queueSubjectName($("queueTitle").value); });
 }
 
+// With a group chosen, the new item goes inside it, and the group opens to show it.
 function addQueueItem(prefill) {
+  const group = queueOpen && queueAll.some(item => item.parentId === queueOpen) ? queueAll.find(item => item.itemId === queueOpen) : null;
   queueOpen = null;
   drawQueue();
   showQueueDetail();
   const chosen = prefill ? prefill.subject : $("queueSubjectFilter").value;
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
   $("queueDetail").innerHTML = `<div class="detail-head" id="queueNew"><span class="detail-title">New Item</span><button class="std small" id="queueDetailClose" title="Close without adding"><span class="mdl">&#xE711;</span></button></div>`
+    + (group ? `<div class="dim">Inside ${escapeText(group.title)}</div>` : "")
     + field("Title", `<input id="queueTitle" placeholder="What the item is" value="${escapeText(prefill ? prefill.title : "")}">`)
     + `<input id="queueSubject" type="hidden" value="${escapeText(chosen && chosen !== NO_SUBJECT ? chosen : "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date">`)
@@ -3155,7 +3185,9 @@ function addQueueItem(prefill) {
     const title = $("queueTitle").value.trim(), subject = $("queueSubject").value.trim() || queueSubjectName(title);
     if (!title || !subject) { $("queueDetailStatus").textContent = "A title and a two-word subject are needed"; return; }
     const last = queueAll.reduce((highest, item) => Math.max(highest, item.priority), 0);
-    saveQueueItem({ title: title, subject: subject, owner: $("queueOwner").value, due: $("queueDue").value, description: $("queueDescription").value, priority: last + 1 }, true);
+    const change = { title: title, subject: subject, owner: $("queueOwner").value, due: $("queueDue").value, description: $("queueDescription").value, priority: last + 1 };
+    if (group) { change.parentId = group.itemId; toggleQueueExpanded(group.itemId, true); }
+    saveQueueItem(change, true);
   };
 }
 
@@ -3324,6 +3356,7 @@ const chooseActing = eve => {
   sessionStorage.setItem("maas.actingEve", eve ? "1" : "0");
   $("actingMenu").hidden = true;
   $("acting").textContent = actingAs();
+  if ($("queueWhoFilter").options.length) $("queueWhoFilter").value = eve ? "Eve" : "me";
   if (location.hash.startsWith("#queue")) { queueOpen = null; showQueueEmpty(); showQueueFiltered(); }
 };
 $("actingMe").onclick = () => chooseActing(false);
@@ -3409,6 +3442,7 @@ $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 $("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));
 $("queueSubjectFilter").onchange = showQueueFiltered;
 $("queueTimeFilter").onchange = showQueueFiltered;
+$("queueWhoFilter").onchange = showQueueFiltered;
 $("queueSort").onchange = showQueueFiltered;
 $("queueSplitter").onmousedown = dragQueueSplitter;
 $("queueAdd").onclick = () => addQueueItem();
