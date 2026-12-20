@@ -36,7 +36,7 @@ public sealed class Tray : ApplicationContext
         _icon.MouseMove += (_, _) => _icon.Text = HoverText();
     }
 
-    public static string HoverText() => ServiceState.Status(ServiceState.Installed, ServiceState.Available, ServiceState.Jobs());
+    public static string HoverText() => ServiceState.Status(ServiceState.Installed, ServiceState.Available);
 
     private static void CopyError()
     {

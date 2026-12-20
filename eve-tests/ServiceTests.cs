@@ -65,19 +65,12 @@ public sealed class ServiceTests
         => Assert.Equal(repository, EveServiceInstall.RepositoryFromRemote(remote));
 
     // The settings the desktop writes are the ones the service's Program reads to register Deploy Person Rows.
-    // The hover once said only "Deploy Person Rows failed", so the reason was nowhere the owner could read it; it now says why, by the status
-    // standard, and a newer build reads Update rather than Available.
+    // The hover says only the build and whether it is current; a failed job's reason ran off its 127 characters, so it stays on Copy Error.
     [Theory]
-    [InlineData("nothing newer", false, "eve 1.2026.1220.226 | Current")] // up to date, nothing failed
-    [InlineData("Build 1.2026.1220.300, installing", false, "eve 1.2026.1220.226 | Update: 1.2026.1220.300, installing")] // a newer build on main
-    [InlineData("nothing newer", true, "eve 1.2026.1220.226 | Current | Deploy Person Rows failed: eve-deploy person exited 1: az login needed")] // a failed job says why
-    public void TheHoverSaysTheBuildAndWhyAJobFailed(string available, bool failed, string expected)
-    {
-        var jobs = new[] { new JobResult("Update Self", true, ""), new JobResult("Deploy Person Rows", !failed, failed ? "eve-deploy person exited 1: az login needed" : "") };
-
-        Assert.Equal(expected, ServiceState.Status("1.2026.1220.226", available, jobs));
-        Assert.Equal(127, ServiceState.Status("1", "nothing newer", [new JobResult("Job", false, new string('x', 300))]).Length);
-    }
+    [InlineData("nothing newer", "eve 1.2026.1220.226 | Current")]                                                // up to date
+    [InlineData("Build 1.2026.1220.300, installing", "eve 1.2026.1220.226 | Update: 1.2026.1220.300, installing")] // a newer build on main
+    public void TheHoverSaysOnlyTheBuildAndWhetherItIsCurrent(string available, string expected)
+        => Assert.Equal(expected, ServiceState.Status("1.2026.1220.226", available));
 
     // A crash of eve-deploy person once showed only its stack trace's last frame, "at Program.<Main>", so the reason was the exception's line.
     [Theory]
