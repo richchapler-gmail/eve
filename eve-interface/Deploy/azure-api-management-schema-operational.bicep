@@ -48,6 +48,20 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 ]
                 description: 'Only chunks of this tier; All when left out.'
               }
+              sourceKeys: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'A row\'s SourceKeys, to read the Bronze chunks behind it instead of a page.'
+              }
+              sourceTurnIds: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'A row\'s SourceTurnIds, to read the person asking\'s turns behind it instead of a page.'
+              }
             }
           }
           GetCacheRequest: {

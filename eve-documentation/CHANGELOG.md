@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-19 · Build 1.2026.1219.2223 · Chunks: press Sources to open them
+
+Taken by the hourly nudge from eve's queue, the second half of "clicking it opens the source chunks and turns themselves, so every Gold ties back to what it came from". get_chunks gives each row its SourceKeys and SourceTurnIds, a Gold's ChunkKeys and TranscriptIds, a Silver's TranscriptIds and a Bronze's own turn, and given those back it reads the Bronze chunks and the person asking's turns behind the row, at most 100 of each, instead of a page; the gateway's GetChunksRequest gains sourceKeys and sourceTurnIds. On the Chunks page the Sources cell is pressed to open a Sources popover listing them. A Silver row lists its turns only, since Silver keeps no Bronze keys. Follows up #366, merged this run, which counted the sources. Tests 2,789 before, 2,794 after; not built here, GitHub's build and test is the check.
+Substrate: unchanged.
+
 ### 2026-12-19 · Build 1.2026.1219.2124 · Chunks: Sources and Turn Range
 
 Taken by the hourly nudge from eve's queue, "\"Folded\" is not a good term... I think you mean \"Silver: 10 | Bronze: 50\" and Sources", "turns is also a source count thing", "maybe Last Turn should be Turn Range". The Chunks page's Folded and Turns columns become one Sources column, "Bronze: 50 | Turns: 5", and Last Turn becomes Turn Range, the first to the last turn's day; get_chunks gives SourceBronze, SourceTurns, FirstTurn and LastTurn from every tier. No Gold has a Silver source, since distill_chunks reads Bronze, so Sources names no Silver. Opening a row's sources themselves is left on the queue as its own item. Follows up #365, merged this run. Tests 2,788 before, 2,789 after; not built here, GitHub's build and test is the check.

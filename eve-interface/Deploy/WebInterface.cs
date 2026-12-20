@@ -307,6 +307,7 @@ public static class WebInterface
   .hf-pop .hf-list label { display: flex; gap: 6px; align-items: center; } .hf-pop .hf-list input { width: auto; }
   .node-menu .hf-option { font-size: var(--font-medium); padding: 3px 8px; cursor: pointer; border-radius: var(--corner-radius); } .node-menu .hf-option:hover { background: #eef2f7; }
   .data-table .dim { color: #555; }
+  .data-table .link-cell { color: #2f6fb3; cursor: pointer; }
   .data-table .mono { font-family: Consolas, monospace; }
   /* A list beside the one row it opens, read as the tool writes it. */
   .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; min-height: 0; }
@@ -578,6 +579,9 @@ public static class WebInterface
   #notes { font-size: var(--font-medium); color: var(--panel-quiet); margin: 0; }
   .popover { position: fixed; top: 52px; right: 24px; width: 380px; max-height: 70vh; overflow: auto; z-index: 10; background: #fff; color: var(--control-ink); border: 1px solid var(--panel-line); border-radius: var(--corner-radius); padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
   .popover .panel-title button.link { color: var(--panel-quiet); }
+  .popover.sources { width: 560px; }
+  .popover.sources .dim { color: var(--panel-quiet); }
+  .popover.sources .source { padding: 6px 0; border-top: 1px solid var(--panel-line); white-space: pre-wrap; }
   /* A table: AG Grid Community, every table on the web drawn through dataTable, its headings its filters as the desktop's HeaderFilter is. */
   .data-table { height: 100%; }
   /* When the page last read Eve, ghost text at the foot of every page, the same way on each. */
@@ -609,6 +613,7 @@ public static class WebInterface
 <header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="actingMenu" class="popover menu" hidden><button class="link" id="actingMe"></button><br><button class="link" id="actingEve">Eve</button></div>
+<div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><button class="link" id="chunkSourcesClose">Close</button></div><div id="chunkSourcesList"></div></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
 <main>
   <div id="signedOut" hidden>
@@ -2569,7 +2574,7 @@ async function loadChunks() {
       { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a turn's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
       { field: "Kind", width: 90, flex: 0, cellClass: "dim" },
       { field: "Chunk", flex: 1, tooltipField: "Chunk", headerComponent: headerFilter({ title: "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } }) },
-      { field: "Sources", width: 170, flex: 0, headerTooltip: "The Bronze chunks and turns behind it; a Bronze chunk comes from one turn", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data) },
+      { field: "Sources", width: 170, flex: 0, cellClass: "link-cell", headerTooltip: "The Bronze chunks and turns behind it; press to open them", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data), onCellClicked: params => openChunkSources(params.data) },
       { field: "TurnRange", headerName: "Turn Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last turn behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
     ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
     const rows = (answer.rows || []).length;
@@ -2580,6 +2585,24 @@ async function loadChunks() {
   } catch (error) { $("chunksStatus").textContent = "get_chunks failed: " + error.message; }
 }
 
+
+// A row's sources, read through get_chunks with the keys and turn ids the row gave, so every Gold ties back to the words it came from.
+async function openChunkSources(row) {
+  const list = $("chunkSourcesList");
+  list.textContent = "Reading get_chunks";
+  $("chunkSourcesPopover").hidden = false;
+  try {
+    const answer = await callTool("get_chunks", { sourceKeys: row.SourceKeys || [], sourceTurnIds: row.SourceTurnIds || [] });
+    const chunks = answer.chunks || [], turns = answer.turns || [];
+    const section = (title, count, total, items) => `<div class="panel-title"><span>${title}: ${count < total ? `${count} of ${total}` : count}</span></div>` + items.join("");
+    list.innerHTML = (chunks.length ? section("Bronze", chunks.length, Number(row.SourceBronze || 0), chunks.map(chunk =>
+        `<div class="source"><span class="dim">${escapeText(stamp(chunk.Created))} | ${escapeText(whoName(chunk.Who))} | ${escapeText(chunk.Kind || "")}</span><br>${escapeText(chunk.Chunk || "")}</div>`)) : "")
+      + section("Turns", turns.length, Number(row.SourceTurns || 0), turns.map(turn =>
+        `<div class="source"><span class="dim">${escapeText(stamp(turn.Timestamp))}</span><br><b>Prompt:</b> ${escapeText(turn.Prompt || "")}<br><b>Response:</b> ${escapeText(turn.Response || "")}</div>`));
+  } catch (error) { list.textContent = "get_chunks failed: " + error.message; }
+}
+
+$("chunkSourcesClose").onclick = () => { $("chunkSourcesPopover").hidden = true; };
 
 let cachePage = 0, cacheMore = false, cacheSearch = "";
 

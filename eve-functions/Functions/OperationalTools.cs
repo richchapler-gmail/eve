@@ -171,16 +171,35 @@ public sealed class OperationalTools
             OperationalAnswer.Page(body), OperationalAnswer.TranscriptColumns, ["Timestamp"]);
     }
 
+    // With sourceKeys or sourceTurnIds, a row's sources instead of a page: the Bronze chunks it names and the person asking's turns behind it.
     public async Task<JsonNode?> GetChunksAsync(JsonObject body, CancellationToken cancellationToken)
     {
+        var keys = OperationalAnswer.Strings(body, "sourceKeys");
+        var turnIds = OperationalAnswer.Strings(body, "sourceTurnIds");
+        if (keys.Count > 0 || turnIds.Count > 0)
+            return await GetChunkSourcesAsync(keys, turnIds, Person(body), cancellationToken).ConfigureAwait(false);
         var page = _query(OperationalAnswer.ChunksQuery(body), cancellationToken);
         var counts = _query(ChunkTiers.CountQuery, cancellationToken);
-        var answer = OperationalAnswer.Rows(await page.ConfigureAwait(false), OperationalAnswer.Page(body), OperationalAnswer.ChunkColumns, ["FirstTurn", "LastTurn"]);
+        var answer = OperationalAnswer.Rows(await page.ConfigureAwait(false), OperationalAnswer.Page(body), OperationalAnswer.ChunkColumns, ["FirstTurn", "LastTurn"], OperationalAnswer.ChunkListColumns);
         var tiers = new JsonObject();
         foreach (var row in await counts.ConfigureAwait(false))
             tiers[row.Text("Tier") ?? string.Empty] = row.Int("Chunks");
         answer["tiers"] = tiers;
         return answer;
+    }
+
+    private async Task<JsonNode?> GetChunkSourcesAsync(IReadOnlyList<string> keys, IReadOnlyList<string> turnIds, string? userId, CancellationToken cancellationToken)
+    {
+        string? chunksQuery = ChunkTiers.SourceChunksQuery(keys);
+        string? turnsQuery = userId is null ? null : ChunkTiers.SourceTurnsQuery(turnIds, userId);
+        var chunks = chunksQuery is null ? Task.FromResult<IReadOnlyList<KustoRow>>([]) : _query(chunksQuery, cancellationToken);
+        var turns = turnsQuery is null ? Task.FromResult<IReadOnlyList<KustoRow>>([]) : _query(turnsQuery, cancellationToken);
+        return new JsonObject
+        {
+            ["chunks"] = OperationalAnswer.Rows(await chunks.ConfigureAwait(false), 0, ["Who", "Kind", "Chunk", "Created"], ["Created"])["rows"]!.DeepClone(),
+            ["turns"] = OperationalAnswer.Rows(await turns.ConfigureAwait(false), 0, ["Timestamp", "Prompt", "Response"], ["Timestamp"])["rows"]!.DeepClone(),
+            ["shown"] = ChunkTiers.MostSourcesShown,
+        };
     }
 
     // A page of the cache, and with check named, whether check_cache holds that text, the Cache page's test of the read enrich_prompt makes.
