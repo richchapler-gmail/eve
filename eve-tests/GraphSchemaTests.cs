@@ -1232,6 +1232,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("callTool(\"get_transcripts\", { page: page, search: ACTIVITY_PREFIX })", page, StringComparison.Ordinal);
     }
 
+    // The Chunks page groups by Tier, Gold first, each collapsed until pressed, so the few Gold chunks are found without paging through the Bronze.
+    [Fact]
+    public void TheChunksPageGroupsRowsByTierCollapsed()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("const CHUNK_TIERS = [\"Gold\", \"Silver\", \"Bronze\"];", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tier-group-body fill\" id=\"chunksGroupBody\" hidden>", page, StringComparison.Ordinal);
+        Assert.Contains("head.onclick = () => { chunksTier = open ? \"\" : tier; chunksPage = 0; loadChunks(); };", page, StringComparison.Ordinal);
+    }
+
     // A widget's heading is the largest text in it, bold and a size above the item titles it holds, so it reads first on every widget.
     [Fact]
     public void AWidgetHeadingIsLargeAndBold()
