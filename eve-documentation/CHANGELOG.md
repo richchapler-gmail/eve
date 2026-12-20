@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.730 · Deploy Person Rows runs in the service's clone
+
+A follow-up on the same branch as the two entries below. Once the owner's Azure CLI sign-in was renewed, Deploy Person Rows failed on "deploy-manifest.json was not found": eve-service started eve-deploy in its install folder, and eve-deploy finds the manifest, appsettings.json and the repository's origin by walking up from where it runs, which only a clone holds. It now runs in the clone of main the service already keeps beside its install to build from. Tests 2,806 before, 2,807 after (PersonRowsRunInTheServicesCloneOfMain).
+Substrate: unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.726 · A popover goes away
 
 A follow-up on the same branch as the entry below. "once this pops up it won't go away": the Chunks page's Sources popover stayed over every page after it, its Close a grey word run into its title. Every popover, Sources and What's New, now closes when the page changes, on Escape, or when anything outside it is pressed, and Sources' Close is the standard close button at its right. Tests 2,806 before, 2,806 after.

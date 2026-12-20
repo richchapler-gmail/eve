@@ -86,6 +86,21 @@ public sealed class ServiceTests
     public void APersonRowsFailureSaysWhy(string output, string reason)
         => Assert.Equal(reason, DeployPersonRows.Reason(output));
 
+    // eve-deploy person once ran in the install folder, where deploy-manifest.json is not, and crashed; it runs in the service's clone of main.
+    [Fact]
+    public void PersonRowsRunInTheServicesCloneOfMain()
+    {
+        string install = Directory.CreateTempSubdirectory("eve-install").FullName;
+        try
+        {
+            string executable = Path.Combine(install, "deploy", "eve-deploy.exe");
+            Assert.Null(DeployPersonRows.CloneOf(executable)); // no clone beside the install
+            Directory.CreateDirectory(Path.Combine(install, "source", ".git"));
+            Assert.Equal(Path.Combine(install, "source"), DeployPersonRows.CloneOf(executable)); // the clone UpdateSelf keeps
+        }
+        finally { Directory.Delete(install, recursive: true); }
+    }
+
     [Fact]
     public void TheServicesSettingsNameWhatItsJobNeeds()
     {

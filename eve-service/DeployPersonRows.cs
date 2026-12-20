@@ -26,6 +26,10 @@ public sealed class DeployPersonRows(string deployExecutable, string tenantId, s
 
         // No window: eve-deploy is a console program, and started from the tray's WinExe without this it opens a terminal on the owner's screen.
         var start = new ProcessStartInfo(deployExecutable, ["person", "none"]) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        // eve-deploy finds deploy-manifest.json, appsettings.json and the repository's origin by walking up from its working directory, so it runs
+        // in the clone of main the service builds from, never in its install folder, which holds none of them.
+        if (CloneOf(deployExecutable) is { } clone)
+            start.WorkingDirectory = clone;
         start.Environment["AZURE_TENANT_ID"] = tenantId;
         start.Environment["AZURE_SUBSCRIPTION_ID"] = subscriptionId;
         using var process = Process.Start(start) ?? throw new InvalidOperationException($"{deployExecutable} could not be started.");
@@ -37,6 +41,13 @@ public sealed class DeployPersonRows(string deployExecutable, string tenantId, s
         _lastSucceeded = now();
         _lastCommit = mainCommit;
     }
+
+    // The clone UpdateSelf keeps beside the install, source beside the deploy folder; null where there is none, as on a desktop's own build.
+    public static string? CloneOf(string deployExecutable)
+        => Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(deployExecutable))) is { } install
+            && Path.Combine(install, "source") is var clone && Directory.Exists(Path.Combine(clone, ".git"))
+                ? clone
+                : null;
 
     // A crash ends its output with a stack trace, so the line that says why is the exception's own, not the last.
     public static string? Reason(string text)
