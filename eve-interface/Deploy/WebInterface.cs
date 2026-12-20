@@ -177,7 +177,6 @@ public static class WebInterface
   .panels { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
   /* A dashboard: gridstack.js's grid of widgets, which the owner can move and resize, each widget a panel with its title; every dashboard is
      built through addWidgets, so they are all alike. */
-  .grid-stack-item-content.panel { inset: 5px; }
   /* A widget's heading is the largest text in it and bold, a step above what it holds, set here once for every widget. */
   .widget .panel-title { display: flex; justify-content: space-between; font-size: var(--font-large); font-weight: 700; color: var(--panel-ink); border-bottom: 1px solid var(--panel-line); padding-bottom: 5px; margin-bottom: 8px; }
   .item-title { font-size: var(--font-medium); font-weight: 400; margin-top: 10px; }
@@ -225,7 +224,7 @@ public static class WebInterface
   .test-row input { flex: 1; border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 3px 6px; font-size: var(--font-medium); }
   .test-row button.accent { background: #23446e; color: #fff; border-color: #23446e; }
   .tier-pill { display: inline-block; border-radius: var(--corner-radius); padding: 0 7px; font-size: var(--font-small); line-height: 16px; color: #000; }
-  .tier-groups { display: flex; flex-direction: column; gap: 6px; } .tier-group-body { display: flex; flex-direction: column; } .tier-group-body[hidden] { display: none; }
+  .tier-groups { display: flex; flex-direction: column; gap: 6px; } .tier-groups > .subject-head { font-size: var(--font-large); } .tier-groups > .subject-head .count { margin-left: auto; } .tier-groups > .subject-head .tier-pill { font-size: inherit; line-height: 1.4; } .tier-group-body { display: flex; flex-direction: column; } .tier-group-body[hidden] { display: none; }
   .tier-Bronze { background: #f1d8c2; } .tier-Silver { background: #e2e5ea; } .tier-Gold { background: #f6e7a8; }
   .turn { position: relative; margin: 2px 3px 14px; padding: 6px 10px 14px; background: #1f4466; border-radius: var(--corner-radius); }
   .turn .headline { text-align: right; font-size: var(--font-large); line-height: 22px; font-weight: 400; color: #fff; }
@@ -250,8 +249,7 @@ public static class WebInterface
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
   /* Packed Prompt's parts in a pastel by what each is, named by the legend above them, so an instruction never reads as a memory. */
   .tpill.packed-instruction, .packed-legend .packed-instruction { background: #dbe8f7; } .tpill.packed-chunk, .packed-legend .packed-chunk { background: #dcefdc; }
-  .tpill.packed-conversation, .packed-legend .packed-conversation { background: #ece0f5; } .turn .value .text.packed-prompt, .packed-legend .packed-prompt { background: #fdf3d0; }
-  .turn .value .text.packed-prompt { border-radius: var(--corner-radius); padding: 0 4px; }
+  .tpill.packed-conversation, .packed-legend .packed-conversation { background: #ece0f5; } .tpill.packed-prompt, .packed-legend .packed-prompt { background: #fdf3d0; }
   .packed-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: var(--font-extra-small); color: #374151; }
   .packed-legend i { display: inline-block; width: 10px; height: 10px; border: .5px solid #000; border-radius: var(--corner-radius); margin-right: 4px; vertical-align: -1px; }
   .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: #23446e; border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
@@ -277,8 +275,6 @@ public static class WebInterface
   .turn .footer { display: flex; flex-wrap: wrap; gap: 3px 4px; margin: 6px 0 0 120px; }
   .turn .when { position: absolute; right: -5px; bottom: -5px; background: #fff; border-radius: var(--corner-radius); }
   .turn .when span { display: inline-block; font-size: var(--font-small); padding: 0 6px 1px; border-radius: var(--corner-radius); color: #3e6a93; background: rgba(62, 106, 147, 0.12); border: 1px solid rgba(62, 106, 147, 0.55); }
-  .press-overlay { position: fixed; inset: 0; background: rgba(15, 27, 45, .35); display: flex; align-items: center; justify-content: center; z-index: 60; }
-  .press-overlay div { background: #fff; color: #000; max-width: min(900px, 80vw); max-height: 80vh; overflow: auto; padding: 14px 16px; border-radius: var(--corner-radius); font-size: var(--font-medium); line-height: 17px; white-space: pre-wrap; user-select: text; }
   .graph-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; background: #0b1622; border-radius: var(--corner-radius); padding: 12px; }
   .graph-page.collapsed { grid-template-columns: minmax(0, 1fr) 40px; }
   .graph-stage { position: relative; min-height: 0; }
@@ -598,7 +594,7 @@ public static class WebInterface
   /* A light box on the blue page takes the dark ink back, for itself and all it holds, so white text never sits on a pale ground. */
   .release, .test-box, .tier-Bronze, .tier-Silver, .tier-Gold, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .location-pill,
   .exclusion-area.excluded, .exclusion-area.proposed, .log-detail, .badge-hang, .contest-box, .qs-row, .widget-picker, .subject-head, .white-box,
-  .callout, .add-box, .instruction-card, .set-detail .qs-row, .press-overlay div, .answer-card .bubble {
+  .callout, .add-box, .instruction-card, .set-detail .qs-row, .answer-card .bubble {
     --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #c3c9d1; color: var(--panel-ink);
   }
   .qs-row.set.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; }
@@ -1559,7 +1555,7 @@ function addWidgets(element, key, widgets) {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (error) { saved = {}; }
   const rows = 6;
-  const grid = GridStack.init({ column: 12, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 0, float: false }, element);
+  const grid = GridStack.init({ column: 12, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 5, float: false }, element); // 5 a side, the 10 between panels everywhere
   grid.removeAll();
   widgets.forEach(widget => {
     const position = saved[widget.id] || widget.position;
@@ -2301,15 +2297,6 @@ function loadOperational() {
 }
 
 // A box pressed shows its whole text over the page, as the desktop's boxes did; pressed again, or anywhere, it goes.
-function showWhole(text) {
-  if (!text) return;
-  const back = document.createElement("div");
-  back.className = "press-overlay";
-  back.innerHTML = `<div>${escapeText(text)}</div>`;
-  back.onclick = () => back.remove();
-  document.body.appendChild(back);
-}
-
 const boldMarkdown = text => escapeText(text).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
 const turnWhen = iso => new Date(iso).toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).replace(" at ", " ");
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
@@ -2322,8 +2309,8 @@ document.addEventListener("click", async event => {
 });
 
 // One labelled section: its label at the left on the blue, its white box at the right, the whole of it shown when the box is pressed.
-function turnSection(label, sub, inner, whole) {
-  return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value" data-whole="${escapeText(whole || "")}">${inner}</div>`;
+function turnSection(label, sub, inner) {
+  return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value">${inner}</div>`;
 }
 
 function turnSide(side, label, response) {
@@ -2336,10 +2323,10 @@ function turnSide(side, label, response) {
   const chunks = (side.chunksSpinning ? `<div class="spin"></div>` : "") + (side.chunks.length
     ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, chunk.tip, false, true)).join("")}</div>`
     : `<div class="text one ${side.chunksTextWritten ? "packed" : "missing"}">${escapeText(side.chunksText)}</div>${side.chunksVector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.chunksVector)}</div>` : ""}`);
-  return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`, side.text)
-    + turnSection("└ Words and Locations", true, entities, side.entities.map(entity => entity.line).join("\n") || "No nouns or locations found")
-    + turnSection("└ Summary", true, summary, side.summary)
-    + turnSection(side.chunksLabel, true, chunks, side.chunks.map(chunk => `${chunk.kind}  ${chunk.chunk}`).join("\n") || side.chunksText);
+  return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`)
+    + turnSection("└ Words and Locations", true, entities)
+    + turnSection("└ Summary", true, summary)
+    + turnSection(side.chunksLabel, true, chunks);
 }
 
 function turnScores(why) {
@@ -2397,19 +2384,18 @@ function drawTurn(turn, host) {
   const packedInner = `<div class="stack">${roles.length ? `<div class="packed-legend">${roles.map(role => `<span><i class="packed-${role}"></i>${PACKED_ROLE_NAMES[role]}</span>`).join("")}</div>` : ""}`
     + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map(text => textPill(text, true, "instruction")).join("")}</div>` : ""}`
     + `${packed.memories.length ? `<div class="pills">${packed.memories.map(memory => kindPill(memory.chunk, memory.kind, memory.tip, false, false, memoryRole(memory))).join("")}</div>` : ""}`
-    + `${packed.text.trim() ? `<div class="text ${packed.has ? "packed packed-prompt" : "missing"}">${boldMarkdown(packed.text)}</div>` : ""}</div>`;
+    + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
   const why = turn.why;
   const whyInner = `<div class="stack"><div class="text ${why.written ? "packed" : "missing"}">${escapeText(why.brief)}</div>${turnScores(why)}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
   into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
     + `<div class="sections">${turnSide(turn.prompt, "Prompt", false)}`
-    + turnSection("Packed Prompt", false, packedInner, packed.text)
-    + turnSection("└ Why", true, whyInner, why.brief + (why.scores.length ? "\n\n" + why.scores.map(score => `${score.name}  ${score.tier ? score.tier + " " : ""}${score.kind}: ${score.pulled}  ${score.numbers}`).join("\n") : ""))
+    + turnSection("Packed Prompt", false, packedInner)
+    + turnSection("└ Why", true, whyInner)
     + turnSide(turn.response, "Response", true)
     + lanes + turnTimeline(turn.timeline) + `</div>`
     + (turn.footer.length ? `<div class="footer">${turn.footer.map(part => `<span class="tpill"><b>${escapeText(part.header)}</b>: ${escapeText(part.value)}</span>`).join("")}</div>` : "")
     + `<div class="when" title="When this turn was said"><span>◷ ${escapeText(turnWhen(turn.timestamp))}</span></div></div>`;
-  into.querySelectorAll(".value").forEach(box => box.onclick = () => { if (!String(window.getSelection())) showWhole(box.dataset.whole); });
 }
 
 async function loadTurn(quiet) {
@@ -2567,7 +2553,7 @@ function drawChunkTiers(counts) {
     const open = chunksTier === tier, head = document.createElement("div");
     head.className = "subject-head" + (open ? " chosen" : "");
     head.dataset.tier = tier;
-    head.innerHTML = `<span class="tier-pill tier-${tier}">${tier}</span><span class="count">${Number((counts || {})[tier] || 0).toLocaleString()}</span><span class="chevron">${open ? "&#xE70E;" : "&#xE70D;"}</span>`;
+    head.innerHTML = `<span class="tier-pill tier-${tier}">${tier}</span><span class="count">${Number((counts || {})[tier] || 0).toLocaleString()}</span>`;
     head.onclick = () => { chunksTier = open ? "" : tier; chunksPage = 0; loadChunks(); };
     holder.appendChild(head);
   });
@@ -2783,7 +2769,7 @@ const DASHBOARD_WIDGETS = [
       drawQueueTree($("dashboardQueue"), items, { open: openOnPage, add: () => { location.hash = "#queue/todo"; }, drag: false });
     } },
   // The three things to do next: open items of whom you act as with nothing open beneath them, most important first, then soonest due, undated last.
-  { id: "dashboardNext", title: "Next Three", about: "Your three most important open items, then by date due, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
+  { id: "dashboardNext", title: "Queue", about: "Your three most important open items, then by date due, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => {
       const answer = await callTool("get_queue_items", {});
       queueYou = answer.you || queueYou;
@@ -2793,7 +2779,7 @@ const DASHBOARD_WIDGETS = [
         .sort((a, b) => a.priority - b.priority || (a.due || "9999").localeCompare(b.due || "9999"))
         .slice(0, 3);
       const list = $("dashboardNext");
-      list.innerHTML = `<div class="dim">Highest in the queue first, then soonest due</div><div class="queue-list">`
+      list.innerHTML = `<div class="queue-list">`
         + (next.length ? next.map(item => `<div class="queue-node">${queuePill(item)}</div>`).join("") : `<div class="note">Nothing open.</div>`) + `</div>`;
       list.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => { queueOpenAfterLoad = pill.dataset.open; location.hash = "#queue/todo"; });
     } },

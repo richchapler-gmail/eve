@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.316 · Widgets spaced, Queue named, no popup, the prompt a pill
+
+From the owner's look at the web app: "there should be spacing between the widgets... standard spacing": the dashboard's grid leaves 5 a side, the 10 between panels everywhere, where gridstack's own margin of 0 had overridden the panels' inset. "Next Three should be Queue... i've already told you this", and its "Highest in the queue first" line "isn't required": both done. "clicking still give this weird popup": pressing a turn's section no longer opens its whole text over the page; pills still copy on press. "Amazing result is the original prompt... it should be in a pill": the Packed Prompt's own words are a pill of the standard class, in the prompt colour. The Chunks page's tiers "can be large font... we don't need the carrot... count can move to the right in large as well": done. Tests 2,802 before, 2,802 after.
+Substrate: unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.304 · The tray says why a job failed
 
 The owner asked whether the GitHub test credential could be codified so he would only fill in the entity: it already is, the GitHub Deploy Identity step writes it, but that step runs as him through eve-service, whose Deploy Person Rows job has failed for days while the tray's hover said only "Deploy Person Rows failed". The hover now says why, cut to the 127 characters Windows shows, and reads by the status standard: "eve 1.2026.1220.226 | Current", "Update: <build>" when main is newer, and "<job> failed: <reason>"; a Copy Error item in the tray's menu, shown only when a job has failed, copies each failure whole. Tests one theory of three named cases added.
