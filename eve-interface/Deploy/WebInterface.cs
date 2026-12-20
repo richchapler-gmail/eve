@@ -248,6 +248,12 @@ public static class WebInterface
   .tpill .kindbox { background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: var(--corner-radius); padding: 0 5px; font-size: var(--font-extra-small); color: #6b7280; line-height: 13px; }
   .tpill b { font-weight: 400; }
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
+  /* Packed Prompt's parts in a pastel by what each is, named by the legend above them, so an instruction never reads as a memory. */
+  .tpill.packed-instruction, .packed-legend .packed-instruction { background: #dbe8f7; } .tpill.packed-chunk, .packed-legend .packed-chunk { background: #dcefdc; }
+  .tpill.packed-conversation, .packed-legend .packed-conversation { background: #ece0f5; } .turn .value .text.packed-prompt, .packed-legend .packed-prompt { background: #fdf3d0; }
+  .turn .value .text.packed-prompt { border-radius: var(--corner-radius); padding: 0 4px; }
+  .packed-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: var(--font-extra-small); color: #374151; }
+  .packed-legend i { display: inline-block; width: 10px; height: 10px; border: .5px solid #000; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
   .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: #23446e; border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: 8px; align-items: center; font-size: var(--font-small); line-height: 15px; }
@@ -2307,8 +2313,8 @@ function showWhole(text) {
 const boldMarkdown = text => escapeText(text).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
 const turnWhen = iso => new Date(iso).toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).replace(" at ", " ");
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
-const textPill = (text, half) => `<span class="tpill${half ? " half" : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
-const kindPill = (words, kind, tip, bold, half) => `<span class="tpill kind${half ? " half" : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="kindbox">${escapeText(kind)}</span></span>`;
+const textPill = (text, half, role) => `<span class="tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
+const kindPill = (words, kind, tip, bold, half, role) => `<span class="tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="kindbox">${escapeText(kind)}</span></span>`;
 document.addEventListener("click", async event => {
   const pill = event.target.closest && event.target.closest(".tpill[data-copy]");
   if (!pill) return;
@@ -2374,6 +2380,9 @@ function turnTimeline(timeline) {
   return `<div class="timeline">${parts}</div>`;
 }
 
+// The legend's words for each part of a Packed Prompt, in the order the parts are drawn.
+const PACKED_ROLE_NAMES = { instruction: "Instruction", chunk: "Chunk", conversation: "Conversation", prompt: "Prompt" };
+
 let turnPage = 0, turnMore = false, turnShown = null, turnSummaryWritten = false, turnTimer = null;
 
 // Into Memory's Transcripts by default, or into any widget that shows a turn.
@@ -2383,9 +2392,12 @@ function drawTurn(turn, host) {
   if (!turn) { into.innerHTML = `<div class="note">No turns recorded${!host && $("turnSearch").value.trim() ? " that hold that" : ""}.</div>`; return; }
   turnSummaryWritten = turn.summaryWritten;
   const packed = turn.packed;
-  const packedInner = `<div class="stack">${packed.instructions.length ? `<div class="pills">${packed.instructions.map(text => textPill(text, true)).join("")}</div>` : ""}`
-    + `${packed.memories.length ? `<div class="pills">${packed.memories.map(memory => kindPill(memory.chunk, memory.kind, memory.tip)).join("")}</div>` : ""}`
-    + `${packed.text.trim() ? `<div class="text ${packed.has ? "packed" : "missing"}">${boldMarkdown(packed.text)}</div>` : ""}</div>`;
+  const memoryRole = memory => memory.kind === "conversation" ? "conversation" : "chunk";
+  const roles = [packed.instructions.length && "instruction", ...new Set(packed.memories.map(memoryRole)), packed.has && packed.text.trim() && "prompt"].filter(Boolean);
+  const packedInner = `<div class="stack">${roles.length ? `<div class="packed-legend">${roles.map(role => `<span><i class="packed-${role}"></i>${PACKED_ROLE_NAMES[role]}</span>`).join("")}</div>` : ""}`
+    + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map(text => textPill(text, true, "instruction")).join("")}</div>` : ""}`
+    + `${packed.memories.length ? `<div class="pills">${packed.memories.map(memory => kindPill(memory.chunk, memory.kind, memory.tip, false, false, memoryRole(memory))).join("")}</div>` : ""}`
+    + `${packed.text.trim() ? `<div class="text ${packed.has ? "packed packed-prompt" : "missing"}">${boldMarkdown(packed.text)}</div>` : ""}</div>`;
   const why = turn.why;
   const whyInner = `<div class="stack"><div class="text ${why.written ? "packed" : "missing"}">${escapeText(why.brief)}</div>${turnScores(why)}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;

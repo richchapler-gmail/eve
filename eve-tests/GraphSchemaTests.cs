@@ -1270,6 +1270,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("if (group) { change.parentId = group.itemId; toggleQueueExpanded(group.itemId, true); }", page, StringComparison.Ordinal);
     }
 
+    // Packed Prompt's parts each wear a pastel by what they are, instruction, chunk, conversation or the prompt, with a legend naming each.
+    [Fact]
+    public void ThePackedPromptColoursEachPartByWhatItIsWithALegend()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("const PACKED_ROLE_NAMES = { instruction: \"Instruction\", chunk: \"Chunk\", conversation: \"Conversation\", prompt: \"Prompt\" };", page, StringComparison.Ordinal);
+        Assert.Contains("textPill(text, true, \"instruction\")", page, StringComparison.Ordinal);
+        Assert.Contains("kindPill(memory.chunk, memory.kind, memory.tip, false, false, memoryRole(memory))", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"packed-legend\">", page, StringComparison.Ordinal);
+        Assert.Contains(".tpill.packed-instruction,", page, StringComparison.Ordinal);
+    }
+
     // A widget's heading is the largest text in it, bold and a size above the item titles it holds, so it reads first on every widget.
     [Fact]
     public void AWidgetHeadingIsLargeAndBold()
