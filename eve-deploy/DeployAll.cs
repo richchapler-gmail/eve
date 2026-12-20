@@ -14,7 +14,7 @@ namespace maas.DeployFromGitHub;
 
 // Deploy All: the manifest's rows in their order, built by DeployStepCatalog and ordered by DeployScheduler,
 // against the instance GitHub deploys, signed in as the workflow's identity. Rows only a person can run are left to a run as the person, eve-service's,
-// which runs those rows alone signed in through the Azure CLI, and each run counts the other's rows done.
+// which runs those rows alone signed in as the owner on his device, and each run counts the other's rows done.
 // eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
 public static class DeployAll
 {
@@ -35,7 +35,7 @@ public static class DeployAll
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
 
         // Only the prefix reaches the log: the run's log is public, and the ids in the context are not.
-        Console.WriteLine($"Deploying the instance {context.PermanentPrefix} into resource group {context.PermanentResourceGroupName}, {context.Location}, as {(asPerson ? "the person signed in to the Azure CLI" : "the workflow's identity")}");
+        Console.WriteLine($"Deploying the instance {context.PermanentPrefix} into resource group {context.PermanentResourceGroupName}, {context.Location}, as {(asPerson ? "the person signed in on this device" : "the workflow's identity")}");
 
         var services = new DeployStepServices(_ => credential, () => objectId, () => context, () => FoundryModels())
         {
@@ -164,7 +164,7 @@ public static class DeployAll
     }
 
     // In a workflow, a fresh GitHub token for every Entra sign-in, since the one azure/login was handed expires in minutes and a run takes an hour;
-    // elsewhere, whoever the Azure CLI is signed in as.
+    // elsewhere, whoever signed in on this device through the tray's Sign In, then whoever the Azure CLI is signed in as.
     internal static TokenCredential Credential(string tenant)
     {
         string? requestUrl = Environment.GetEnvironmentVariable("ACTIONS_ID_TOKEN_REQUEST_URL");
@@ -172,7 +172,10 @@ public static class DeployAll
         string? clientId = Environment.GetEnvironmentVariable("AZURE_CLIENT_ID");
 
         if (string.IsNullOrEmpty(requestUrl) || string.IsNullOrEmpty(requestToken) || string.IsNullOrEmpty(clientId))
-            return new AzureCliCredential(new AzureCliCredentialOptions { TenantId = tenant, ProcessTimeout = TimeSpan.FromMinutes(2) });
+        {
+            var azureCli = new AzureCliCredential(new AzureCliCredentialOptions { TenantId = tenant, ProcessTimeout = TimeSpan.FromMinutes(2) });
+            return maas.Azure.PersonSignIn.Silent(tenant) is { } person ? new ChainedTokenCredential(person, azureCli) : azureCli;
+        }
 
         return new ClientAssertionCredential(tenant, clientId, async cancellationToken =>
         {

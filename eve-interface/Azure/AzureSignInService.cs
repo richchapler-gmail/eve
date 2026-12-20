@@ -21,11 +21,7 @@ public sealed class AzureAuthService
     private readonly string[] _managementScopes = ["https://management.azure.com/.default"];
     private readonly Dictionary<string, SignInOnceCredential> _interactiveCredentials = new(StringComparer.OrdinalIgnoreCase);
 
-    // Every call the desktop makes is made as the signed-in person, through the Azure CLI public client, which the
-    // application registration pre-authorizes for its scope: eve-documentation/DECISIONS.md#decision-callers-sign-in-as-themselves.
-    private const string FoundryInteractiveClientId = ApplicationApiExposure.DesktopSignInClientId;
     private const string FoundryScope = "https://ai.azure.com/.default";
-    private const string FoundryTokenCacheName = "eve-foundry";
 
     // The person's credential, null until someone has signed in; nothing in the desktop signs in as an application.
     public TokenCredential? Credential { get; private set; }
@@ -92,7 +88,7 @@ public sealed class AzureAuthService
 
         AuthenticationRecord? authenticationRecord = string.IsNullOrWhiteSpace(foundryTenantId)
             ? null
-            : LoadAuthenticationRecord(TenantRecordPath(foundryTenantId));
+            : PersonSignIn.LoadRecord(PersonSignIn.RecordPath(foundryTenantId));
 
         switch (StartupAuthenticationPolicy.Decide(foundryTenantId, authenticationRecord is not null, allowInteractive))
         {
@@ -189,12 +185,12 @@ public sealed class AzureAuthService
         if (_interactiveCredentials.TryGetValue(tenantId, out var existing))
             return existing;
 
-        string recordPath = TenantRecordPath(tenantId);
-        var record = LoadAuthenticationRecord(recordPath);
+        string recordPath = PersonSignIn.RecordPath(tenantId);
+        var record = PersonSignIn.LoadRecord(recordPath);
 
         // Never prompts by itself; SignInOnceCredential decides when the one prompt happens.
-        var inner = new InteractiveBrowserCredential(SignInOptions(tenantId, record, disableAutomaticAuthentication: true));
-        var credential = new SignInOnceCredential(inner, saved => SaveAuthenticationRecord(recordPath, saved)).WithRecord(record);
+        var inner = new InteractiveBrowserCredential(PersonSignIn.Options(tenantId, record, disableAutomaticAuthentication: true));
+        var credential = new SignInOnceCredential(inner, saved => PersonSignIn.SaveRecord(recordPath, saved)).WithRecord(record);
 
         _interactiveCredentials[tenantId] = credential;
         return credential;
@@ -223,59 +219,14 @@ public sealed class AzureAuthService
         if (_interactiveCredentials.TryGetValue(tenantId, out var cached))
             return cached;
 
-        var record = LoadAuthenticationRecord(TenantRecordPath(tenantId));
+        var record = PersonSignIn.LoadRecord(PersonSignIn.RecordPath(tenantId));
 
         // No record means nobody has ever signed in for this tenant on this machine. There is no
         // silent path to invent, so the caller falls back to whatever else it has.
         if (record == null)
             return null;
 
-        return new InteractiveBrowserCredential(SignInOptions(tenantId, record, disableAutomaticAuthentication: true));
-    }
-
-    // Through the browser alone: eve-documentation/DECISIONS.md#platform-the-windows-account-broker-cannot-always-add-an-account.
-    private static InteractiveBrowserCredentialOptions SignInOptions(string tenantId, AuthenticationRecord? record, bool disableAutomaticAuthentication)
-    {
-        var options = new InteractiveBrowserCredentialOptions();
-
-        options.TenantId = tenantId;
-        options.ClientId = FoundryInteractiveClientId;
-        options.TokenCachePersistenceOptions = new TokenCachePersistenceOptions { Name = FoundryTokenCacheName };
-        options.AuthenticationRecord = record;
-        options.DisableAutomaticAuthentication = disableAutomaticAuthentication;
-        return options;
-    }
-
-    private static string GetAuthenticationRecordPath(string fileName)
-    {
-        string directory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "eve");
-
-        Directory.CreateDirectory(directory);
-        return Path.Combine(directory, fileName);
-    }
-
-    private static AuthenticationRecord? LoadAuthenticationRecord(string path)
-    {
-        try
-        {
-            if (!File.Exists(path))
-                return null;
-
-            using var stream = File.OpenRead(path);
-            return AuthenticationRecord.Deserialize(stream);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static void SaveAuthenticationRecord(string path, AuthenticationRecord record)
-    {
-        using var stream = File.Create(path);
-        record.Serialize(stream);
+        return new InteractiveBrowserCredential(PersonSignIn.Options(tenantId, record, disableAutomaticAuthentication: true));
     }
 
     // Forgets who signed in, so the next start asks again; the token cache is left, since without a record nothing reads it silently.
@@ -283,7 +234,7 @@ public sealed class AzureAuthService
     {
         if (!string.IsNullOrWhiteSpace(FoundryTenantId))
         {
-            string path = TenantRecordPath(FoundryTenantId);
+            string path = PersonSignIn.RecordPath(FoundryTenantId);
             if (File.Exists(path))
                 File.Delete(path);
         }
@@ -292,10 +243,6 @@ public sealed class AzureAuthService
         FoundryCredential = null;
         FoundrySignedInUser = null;
     }
-
-    // One record per tenant, shared by startup, Deploy and the silent probes, so whoever signs in once is who every path finds.
-    private static string TenantRecordPath(string tenantId)
-        => GetAuthenticationRecordPath($"azure-auth-record-{tenantId.Trim()}.json");
 
     // Re-reads appsettings.json and eve-deploy.result.json from disk, so the app sees a deployment that just ran.
     public void ReloadConfig()

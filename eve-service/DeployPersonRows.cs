@@ -1,9 +1,7 @@
-﻿using System.Diagnostics;
-
-namespace maas.Service;
+﻿namespace maas.Service;
 
 // Deploy All's rows only a person can run, the app registration, the users group, GitHub's identity and its grants and the keys, run as the owner
-// signed in to the Azure CLI on this device, since GitHub's identity cannot make itself; it writes its rows to Logs as GitHub's run does.
+// signed in on this device through the tray's Sign In, since GitHub's identity cannot make itself; it writes its rows to Logs as GitHub's run does.
 // It runs when GitHub does, on a new commit to main and nightly, so these rows deploy with the rest.
 public sealed class DeployPersonRows(string deployExecutable, string tenantId, string subscriptionId, string repository, Func<DateTimeOffset> now) : IServiceJob
 {
@@ -24,16 +22,9 @@ public sealed class DeployPersonRows(string deployExecutable, string tenantId, s
         if (!IsDue(_lastCommit, mainCommit, _lastSucceeded, now()))
             return;
 
-        // No window: eve-deploy is a console program, and started from the tray's WinExe without this it opens a terminal on the owner's screen.
-        var start = new ProcessStartInfo(deployExecutable, ["person", "none"]) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-        start.Environment["AZURE_TENANT_ID"] = tenantId;
-        start.Environment["AZURE_SUBSCRIPTION_ID"] = subscriptionId;
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{deployExecutable} could not be started.");
-        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var error = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"eve-deploy person exited {process.ExitCode}: {Reason(await error) ?? Reason(await output)}");
+        var finished = await RunDeploy.RunAsync(deployExecutable, tenantId, subscriptionId, ["person", "none"], cancellationToken);
+        if (finished.ExitCode != 0)
+            throw new InvalidOperationException($"eve-deploy person exited {finished.ExitCode}: {Reason(finished.Error) ?? Reason(finished.Output)}");
         _lastSucceeded = now();
         _lastCommit = mainCommit;
     }
