@@ -16,7 +16,8 @@ public static class ChunkTiers
     public static readonly IReadOnlyList<string> Choices = [Everyone, Bronze, Silver, Gold];
 
     // Each chunk's latest write, as recall reads it, beside the Silver table where it exists. Who is whose words the chunk reads: the person, eve,
-    // or both for a turn's summary; Silver keeps no author yet, so it reads the person. Folded is how many Bronze chunks a row stands for.
+    // or both for a turn's summary; Silver keeps no author yet, so it reads the person; Gold reads the authors in its ChunkKeys. Folded is how
+    // many Bronze chunks a row stands for.
     private static string Union => string.Join("\n",
         "union isfuzzy=true",
         $"({EveTables.Chunks} | where isnotempty(Chunk) | extend Written = ingestion_time()",
@@ -24,7 +25,9 @@ public static class ChunkTiers
         $"  | extend Who = case(Author == '{TranscriptLanes.EveSummaryAuthor}', 'eve', Author == '{TranscriptLanes.TurnSummaryAuthor}', 'both', UserId)",
         $"  | project Tier = '{Bronze}', Who, Kind, Chunk, Folded = tolong(1), LastTurn = Created, Turns = tolong(1)),",
         $"({EveTables.SilverChunks} | where Count >= {ChunkFolding.FewestFolded} | project Tier = '{Silver}', Who = UserId, Kind, Chunk, Folded = tolong(Count), LastTurn = LastSaid, Turns = tolong(array_length(TranscriptIds))),",
-        $"({ChunkDistilling.CurrentQuery} | project Tier = '{Gold}', Who = UserId, Kind, Chunk, Folded = tolong(Count), LastTurn = LastSaid, Turns = tolong(array_length(TranscriptIds)))");
+        $"({ChunkDistilling.CurrentQuery} | mv-apply ChunkKey = ChunkKeys to typeof(string) on (summarize Authors = make_set(tostring(split(ChunkKey, '|')[1])))",
+        $"  | extend Who = case(array_length(Authors) == 1 and tostring(Authors[0]) == '{TranscriptLanes.EveSummaryAuthor}', 'eve', set_has_element(Authors, '{TranscriptLanes.TurnSummaryAuthor}') or set_has_element(Authors, '{TranscriptLanes.EveSummaryAuthor}'), 'both', UserId)",
+        $"  | project Tier = '{Gold}', Who, Kind, Chunk, Folded = tolong(Count), LastTurn = LastSaid, Turns = tolong(array_length(TranscriptIds)))");
 
     public static string PageQuery(int skip, int take, string search, string tier = Everyone)
     {

@@ -20,11 +20,12 @@ public static class ChunkDistilling
 
     // The owner's rule for every chunking step: "concise, maintaining fidelity, not over-asserting or adding new shit", one fact a chunk.
     public const string Instruction =
-        "You are given numbered statements from one person's past conversations, all about one subject. Write the facts two or more statements support, "
+        "You are given numbered statements from one person's past conversations with eve, all about one subject, each marked with who said it: "
+        + "the person, eve, or both for a turn's summary. Write the facts two or more statements of one speaker support, "
         + "each as a short atomic sentence: one fact, naming its subject, never he, she, it or that. Split a statement holding two facts into two. "
         + "Say no more than the statements say and add nothing. Prefer a lasting fact to one that ages (a birth date, not an age). Where statements "
         + "disagree over time, write how often each holds rather than choosing one. A statement may support more than one fact. Leave out what only "
-        + "one statement says. Reply with JSON alone: {\"facts\":[{\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"statements\":[1,2]}]}";
+        + "one statement says. Never join statements of different speakers in one fact: what eve advised stays eve's. Reply with JSON alone: {\"facts\":[{\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"statements\":[1,2]}]}";
 
     // A person's subject that the most of their turns name and that has no Gold yet, so a run with no subject given picks it.
     public static string PickQuery(string userId)
@@ -64,9 +65,17 @@ public static class ChunkDistilling
     {
         var text = new StringBuilder($"Subject: {subject.Trim()}\n");
         for (int index = 0; index < statements.Count; index++)
-            text.Append(CultureInfo.InvariantCulture, $"{index + 1}. [{statements[index].Kind}] {statements[index].Chunk.Trim()}\n");
+            text.Append(CultureInfo.InvariantCulture, $"{index + 1}. [{Speaker(statements[index].Author)}, {statements[index].Kind}] {statements[index].Chunk.Trim()}\n");
         return text.ToString();
     }
+
+    // Whose words a chunk reads, as the Chunks page's Who names them: eve's summary is eve's, a turn's summary both sides', anything else the person's.
+    public static string Speaker(string author) => author switch
+    {
+        TranscriptLanes.EveSummaryAuthor => "eve",
+        TranscriptLanes.TurnSummaryAuthor => "both",
+        _ => "person",
+    };
 
     // The model's JSON, read from its first brace to its last so a stray word around it does not lose the answer.
     public static IReadOnlyList<Distillate> Parse(string response)
@@ -97,14 +106,15 @@ public static class ChunkDistilling
     public sealed record GoldRow(string UserId, string Subject, string Chunk, string Kind, long Count, DateTime FirstSaid, DateTime LastSaid,
         IReadOnlyList<string> TranscriptIds, IReadOnlyList<string> ChunkKeys, string Model, DateTime Distilled);
 
-    // Each fact two or more real statements stand behind, one row a fact; a statement may stand behind several facts, since a compound one is split.
+    // Each fact two or more real statements of one speaker stand behind, one row a fact; a statement may stand behind several facts, since a
+    // compound one is split, and a fact the model joined across speakers is dropped, so eve's advice is never filed as the person's words.
     public static IReadOnlyList<GoldRow> Rows(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled)
     {
         var rows = new List<GoldRow>();
         foreach (var distillate in distillates)
         {
             var behind = distillate.Statements.Where(number => number <= statements.Count).Select(number => statements[number - 1]).ToList();
-            if (behind.Count < ChunkFolding.FewestFolded)
+            if (behind.Count < ChunkFolding.FewestFolded || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1)
                 continue;
             string kind = distillate.Kind.Length > 0 ? distillate.Kind : behind[^1].Kind;
             rows.Add(new GoldRow(userId, subject.Trim().ToLowerInvariant(), distillate.Fact, kind, behind.Count, behind.Min(statement => statement.Created),
