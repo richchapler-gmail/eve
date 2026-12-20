@@ -226,8 +226,11 @@ public static class WebInterface
   .test-row input { flex: 1; border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 3px 6px; font-size: var(--font-medium); }
   .test-row button.accent { background: #23446e; color: #fff; border-color: #23446e; }
   .tier-pill { display: inline-block; border-radius: var(--corner-radius); padding: 0 7px; font-size: var(--font-small); line-height: 16px; color: #000; }
-  .tier-groups { display: flex; flex-direction: column; gap: 6px; } .tier-groups > .subject-head { font-size: var(--font-large); } .tier-groups > .subject-head .count { margin-left: auto; } .tier-groups > .subject-head .tier-pill { font-size: var(--font-large); line-height: 1.4; } .tier-group-body { display: flex; flex-direction: column; } .tier-group-body[hidden] { display: none; }
-  .tier-Bronze { background: #f1d8c2; } .tier-Silver { background: #e2e5ea; } .tier-Gold { background: #f6e7a8; }
+  .chunk-funnel { display: flex; align-items: center; gap: 10px; height: 76px; flex: 0 0 auto; margin-bottom: 10px; }
+  .chunk-funnel .stage { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; font-size: var(--font-large); cursor: pointer; border: .5px solid #000; border-radius: var(--corner-radius); color: #000; }
+  .chunk-funnel .stage.chosen { outline: 2px solid #23446e; outline-offset: 1px; } .chunk-funnel .arrow { font-size: var(--font-large); color: var(--panel-ink); }
+  .chunk-table { display: flex; flex-direction: column; } .chunk-table[hidden] { display: none; }
+  .tier-Transcripts { background: #fdf3d0; } .tier-Bronze { background: #f1d8c2; } .tier-Silver { background: #e2e5ea; } .tier-Gold { background: #f6e7a8; }
   .turn { position: relative; margin: 2px 3px 14px; padding: 6px 10px 14px; background: #1f4466; border-radius: var(--corner-radius); }
   .turn .headline { text-align: right; font-size: var(--font-large); line-height: 22px; font-weight: 400; color: #fff; }
   .turn .sections { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: 8px; row-gap: 4px; }
@@ -762,9 +765,8 @@ public static class WebInterface
           </div></div>
       </div>
       <div class="page-part fill" id="opChunks" hidden>
-        <div class="tier-groups fill" id="chunksTiers">
-          <div class="tier-group-body fill" id="chunksGroupBody" hidden><div class="panel fill" id="chunksTable"></div></div>
-        </div>
+        <div class="chunk-funnel" id="chunksFunnel"></div>
+        <div class="chunk-table fill" id="chunksTableFrame" hidden><div class="panel fill" id="chunksTable"></div></div>
         <div class="table-footer"><span class="status" id="chunksStatus"></span><button id="chunksNewer" class="quiet">‹ Newer</button><button id="chunksOlder" class="quiet">Older ›</button></div>
       </div>
       <div class="page-part fill" id="opCache" hidden>
@@ -2546,45 +2548,67 @@ const stamp = iso => { if (!iso) return ""; const at = new Date(iso), two = n =>
 let chunksPage = 0, chunksMore = false, chunksTier = "", chunksSearch = "";
 const chunkSources = row => [Number(row.SourceBronze || 0) ? `Bronze: ${Number(row.SourceBronze).toLocaleString()}` : "", `Turns: ${Number(row.SourceTurns || 0).toLocaleString()}`].filter(Boolean).join(" | ");
 const turnRange = (first, last) => { const from = stamp(first).slice(0, 10), to = stamp(last).slice(0, 10); return !from || from === to ? to : `${from} to ${to}`; };
-const CHUNK_TIERS = ["Gold", "Silver", "Bronze"];
+const CHUNK_STAGES = ["Transcripts", "Bronze", "Silver", "Gold"];
+let chunkCounts = {};
 
-// Tiers are groups, collapsed until pressed and one open at a time, so 22 Gold are not lost under 23,330 Bronze; the table sits under the open one.
-function drawChunkTiers(counts) {
-  const holder = $("chunksTiers"), body = $("chunksGroupBody");
-  holder.querySelectorAll(":scope > .subject-head").forEach(head => head.remove());
-  CHUNK_TIERS.forEach(tier => {
-    const open = chunksTier === tier, head = document.createElement("div");
-    head.className = "subject-head" + (open ? " chosen" : "");
-    head.dataset.tier = tier;
-    head.innerHTML = `<span class="tier-pill tier-${tier}">${tier}</span><span class="count">${Number((counts || {})[tier] || 0).toLocaleString()}</span>`;
-    head.onclick = () => { chunksTier = open ? "" : tier; chunksPage = 0; loadChunks(); };
-    holder.appendChild(head);
+// One horizontal funnel, each stage narrower than the one it is made from; pressing a stage fills the one framed table below, pressed again empties it.
+function drawChunkFunnel() {
+  const holder = $("chunksFunnel");
+  holder.innerHTML = "";
+  CHUNK_STAGES.forEach((stage, index) => {
+    if (index) holder.insertAdjacentHTML("beforeend", `<span class="arrow">»</span>`);
+    const box = document.createElement("div");
+    box.className = `stage tier-${stage}` + (chunksTier === stage ? " chosen" : "");
+    box.style.height = `${100 - index * 15}%`;
+    box.innerHTML = `<span>${stage}</span><span class="count">${Number(chunkCounts[stage] || 0).toLocaleString()}</span>`;
+    box.onclick = () => { chunksTier = chunksTier === stage ? "" : stage; chunksPage = 0; chunksSearch = ""; loadChunks(); };
+    holder.appendChild(box);
   });
-  const openHead = holder.querySelector(":scope > .subject-head.chosen");
-  holder.insertBefore(body, openHead ? openHead.nextSibling : null);
-  body.hidden = !chunksTier;
+  $("chunksTableFrame").hidden = !chunksTier;
+}
+
+const searchHeader = () => headerFilter({ title: chunksTier === "Transcripts" ? "Prompt" : "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } });
+
+// Transcripts is the person's turns as get_transcripts pages them; the counts stay as get_chunks last gave them.
+async function loadChunkTranscripts() {
+  const answer = await callTool("get_transcripts", { page: chunksPage, search: chunksSearch });
+  if (answer.message) return answer;
+  dataTable($("chunksTable"), [
+    { field: "Timestamp", width: 150, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value) },
+    { field: "Prompt", flex: 1, tooltipField: "Prompt", headerComponent: searchHeader() },
+    { field: "Response", flex: 1, tooltipField: "Response" }
+  ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
+  return answer;
+}
+
+async function loadChunkTier() {
+  const answer = await callTool("get_chunks", { page: chunksPage, search: chunksSearch, tier: chunksTier || "All" });
+  if (answer.message) return answer;
+  chunkCounts = answer.tiers || {};
+  dataTable($("chunksTable"), [
+    { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a turn's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
+    { field: "Kind", width: 90, flex: 0, cellClass: "dim" },
+    { field: "Chunk", flex: 1, tooltipField: "Chunk", headerComponent: searchHeader() },
+    { field: "Sources", width: 170, flex: 0, cellClass: "link-cell", headerTooltip: "The Bronze chunks and turns behind it; press to open them", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data), onCellClicked: params => openChunkSources(params.data) },
+    { field: "TurnRange", headerName: "Turn Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last turn behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
+  ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
+  return answer;
 }
 
 async function loadChunks() {
-  $("chunksStatus").textContent = "Reading get_chunks";
+  const tool = chunksTier === "Transcripts" ? "get_transcripts" : "get_chunks";
+  $("chunksStatus").textContent = `Reading ${tool}`;
   try {
-    const answer = await callTool("get_chunks", { page: chunksPage, search: chunksSearch, tier: chunksTier || "All" });
+    const answer = chunksTier === "Transcripts" ? await loadChunkTranscripts() : await loadChunkTier();
     if (answer.message) { $("chunksStatus").textContent = answer.message; return; }
     chunksMore = !!answer.more;
-    drawChunkTiers(answer.tiers);
-    dataTable($("chunksTable"), [
-      { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a turn's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
-      { field: "Kind", width: 90, flex: 0, cellClass: "dim" },
-      { field: "Chunk", flex: 1, tooltipField: "Chunk", headerComponent: headerFilter({ title: "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } }) },
-      { field: "Sources", width: 170, flex: 0, cellClass: "link-cell", headerTooltip: "The Bronze chunks and turns behind it; press to open them", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data), onCellClicked: params => openChunkSources(params.data) },
-      { field: "TurnRange", headerName: "Turn Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last turn behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
-    ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
+    drawChunkFunnel();
     const rows = (answer.rows || []).length;
-    $("chunksStatus").textContent = !chunksTier ? "Choose a tier" : [rows ? `Rows ${chunksPage * 50 + 1}–${chunksPage * 50 + rows}` : "No rows",
+    $("chunksStatus").textContent = !chunksTier ? "Choose a stage" : [rows ? `Rows ${chunksPage * 50 + 1}–${chunksPage * 50 + rows}` : "No rows",
       chunksSearch ? `Search: ${chunksSearch}` : ""].filter(Boolean).join(" | ");
     $("chunksNewer").disabled = !chunksTier || chunksPage === 0; $("chunksOlder").disabled = !chunksTier || !chunksMore;
     markUpdated($("chunksStatus"));
-  } catch (error) { $("chunksStatus").textContent = "get_chunks failed: " + error.message; }
+  } catch (error) { $("chunksStatus").textContent = `${tool} failed: ` + error.message; }
 }
 
 

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.423 · The Chunks page is a funnel, Transcripts to Gold
+
+Taken by the hourly nudge from eve's queue, "even better if this could show horizontally the funnel... from Transcripts >> Bronze >> Silver >> Gold... when you click on any of the items, it populates a framed table below": the stacked tier rows are gone, and the Chunks page opens on one horizontal funnel, each stage narrower than the one before with its count; pressing a stage fills one framed table below, pressed again empties it. Transcripts reads the person's turns through get_transcripts; get_chunks now counts every turn, by ExchangeId, beside its tiers, so Deploy All is needed for that count to show; until then Transcripts reads 0. Follows up #373, merged before this run. Tests 2,804 before, 2,805 after (TheChunkCountsStartTheFunnelWithTranscripts; the tier-groups page test rewritten to the funnel); not built here, GitHub's build and test is the check.
+Substrate: Code about 40 lines more in the web page and 6 in ChunkTiers, bought by the Transcripts stage; Azure and Data Explorer unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.337 · A crash of Deploy Person Rows says why
 
 A follow-up on the same branch, fixing what 1.2026.1220.304 shipped: the tray's Copy Error gave "eve-deploy person exited -532462766: at Program.<Main>(String[] args)", the last frame of a crash's stack trace, since the service quoted output's last line. It now quotes the exception's own line when eve-deploy crashes, otherwise the last line that is not a stack frame. This job runs the GitHub Deploy Identity row that adds the test environment's trust, so branch deploys to evetest wait on reading this reason. Tests 2,802 before, 2,804 after (APersonRowsFailureSaysWhy, two named cases).
