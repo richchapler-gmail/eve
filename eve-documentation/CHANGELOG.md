@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-19 · Build 1.2026.1219.1924 · Who shows a name, not a sign-in id
+
+Taken by the hourly nudge from eve's queue, "who should actually say who, not a guid." The web interface's Who now reads the signed-in person's sign-in id as the name on their token, with the id on hover; eve reads Eve and a turn's summary Both, and any other id stays as it is, since the page knows no one else's name. One helper, whoName, draws the Chunks page's Who column and the Queue's history, which had its own copy and showed the address before the @. Web interface only. Tests 2,786 before, 2,787 after; not built here, GitHub's build and test is the check.
+Substrate: unchanged.
+
 ### 2026-12-19 · Build 1.2026.1219.1724 · Activity page under Manage
 
 Taken by the hourly nudge from eve's queue, "track your own activity on a chart so we can see when you are busy and when you are not over time... put it under Manage". A new Activity page under Manage reads every turn a scheduled task recorded with send_event through get_transcripts, up to four pages of fifty, and charts the last 24 hours by hour, each run Worked or Idle, Idle being a run that answered "Nothing to do"; beneath, a table of every run, its task, outcome and what happened. Web interface only, no new tool. Pull requests opened and merged are read from each run's words, not counted on their own; that would need a tool over GitHub, left on the queue item. Tests 2,784 before, 2,785 after.
