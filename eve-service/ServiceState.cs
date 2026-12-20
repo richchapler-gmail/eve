@@ -30,6 +30,19 @@ public static class ServiceState
         }
     }
 
+    // The hover's words by the status standard: the build, Current or the newer build waiting, and each failed job with why, cut to the 127
+    // characters Windows shows, since a hover that said only "failed" left the reason nowhere the owner could read it.
+    public static string Status(string installed, string available, IEnumerable<JobResult> jobs)
+    {
+        string newer = available == NothingNewer ? "Current"
+            : available.StartsWith("Build ", StringComparison.Ordinal) ? "Update: " + available["Build ".Length..]
+            : available;
+        var parts = new List<string> { $"eve {installed}", newer };
+        parts.AddRange(jobs.Where(job => !job.Succeeded).Select(job => $"{job.Name} failed: {job.Detail}"));
+        string text = string.Join(" | ", parts);
+        return text.Length <= 127 ? text : text[..127];
+    }
+
     public static IReadOnlyList<JobResult> Jobs()
     {
         lock (Gate)
