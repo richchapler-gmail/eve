@@ -237,7 +237,7 @@ When the summary rule improves, memories made under the old rule are neither pur
 
 ## decision-every-scheduled-job-is-the-factorys-but-the-memory-graph
 
-Every job that runs on a schedule, a stall check, a fold, a summary or a theme search, is a Data Factory pipeline, model independent and run by the factory's identity, never a Claude scheduled task or a session poking itself. The one exception is tending the memory graph's Markdown files in the owner's Claude project, which only Claude can read and write. Undone, a job depends on one vendor's session being alive and costs a model call each time it wakes.
+Every job that runs on a schedule, a stall check, a fold, a summary or a theme search, is a Data Factory pipeline, model independent and run by the factory's identity, never a Claude scheduled task or a session poking itself. There are two exceptions, both Claude scheduled tasks: tending the memory graph's Markdown files in the owner's Claude project, which only Claude can read and write, and the Hourly Nudge, which takes eve's next queue item and builds it, work only a coding session can do. Each one's schedule, connectors and prompt are kept as an item in eve's queue, rewritten whenever the task changes, so it can be rebuilt; not in a tracked file, since both prompts quote the owner. Undone, a job depends on one vendor's session being alive and costs a model call each time it wakes.
 
 ## decision-one-nightly-trigger-runs-every-nightly-job
 
