@@ -485,7 +485,7 @@ public static class WebInterface
   .queue-node .grip { font-size: var(--font-extra-small); color: var(--panel-quiet); opacity: 0; cursor: move; user-select: none; } .queue-node:hover > .grip, .subject-head:hover > .grip { opacity: .8; }
   /* A pill's grip sits outside it, so a pill starts where a box's heading starts under the same parent. */
   .queue-node > .grip { position: absolute; left: -10px; }
-  .queue-node.dragging { opacity: .5; } .head-badges { display: inline-flex; gap: 4px; font-weight: 400; margin-left: auto; }
+  .queue-node.dragging { opacity: .5; } #queueRows { min-height: 100%; } .queue-list.drop-top { outline: 2px dashed var(--panel-quiet); outline-offset: -2px; } .head-badges { display: inline-flex; gap: 4px; font-weight: 400; margin-left: auto; }
   .drop-before { box-shadow: inset 0 3px 0 #2f6fb4; } .drop-after { box-shadow: inset 0 -3px 0 #2f6fb4; } .drop-into { outline: 2px solid #2f6fb4; }
   .comment-box { font: inherit; font-size: var(--font-medium); border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 4px 6px; }
   .std.complete { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
@@ -2986,6 +2986,11 @@ function drawQueueTree(container, items, options) {
     row.ondrop = event => { event.preventDefault(); event.stopPropagation(); row.classList.remove("drop-before", "drop-after", "drop-into");
       dropQueueNode(event.dataTransfer.getData("text/plain"), element.dataset.node, zone(event)); };
   });
+  if (options.drag) {
+    container.ondragover = event => { event.preventDefault(); container.classList.add("drop-top"); };
+    container.ondragleave = event => { if (event.target === container) container.classList.remove("drop-top"); };
+    container.ondrop = event => { event.preventDefault(); container.classList.remove("drop-top"); dropQueueNode(event.dataTransfer.getData("text/plain"), null, "top"); };
+  }
 }
 
 // A row dragged near or past a scrolling panel's top or bottom scrolls the panel, so a parent out of sight can still be reached.
@@ -3003,6 +3008,8 @@ async function dropQueueNode(movedId, targetId, zone) {
   if (!movedId || movedId === targetId) return;
   const nodes = queueNodes();
   const node = id => nodes.find(each => each.id === id);
+  // Dropped on the list's open space, an item leaves its parent for the top level, where it shows with the newest.
+  if (zone === "top") { const moved = node(movedId); if (moved && moved.item && moved.parent) saveQueueItem({ itemId: movedId, parentId: "" }); return; }
   const target = node(targetId);
   if (!target || !node(movedId)) return;
   const newParent = zone === "into" ? targetId : target.parent;
