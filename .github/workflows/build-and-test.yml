@@ -12,6 +12,8 @@ on:
 
 permissions:
   contents: read
+  # A branch reads main's runs to find its last green build.
+  actions: read
   # On main the run signs in as eve's GitHub identity to write its verdict to Logs.
   id-token: write
 
@@ -25,6 +27,22 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # On a branch, the newest main commit whose build and test passed and that the branch contains; test.ps1 builds only the projects changed since it.
+      # main itself builds everything, since its verdict is the one written to Logs.
+      - name: find main's last green build
+        if: github.ref != 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $shas = gh api "repos/${{ github.repository }}/actions/workflows/build-and-test.yml/runs?branch=main&event=push&status=success&per_page=20" --jq '.workflow_runs[].head_sha'
+          foreach ($sha in $shas) {
+            git merge-base --is-ancestor $sha HEAD 2>$null
+            if ($LASTEXITCODE -eq 0) { "EVE_BUILD_SINCE=$sha" >> $env:GITHUB_ENV; Write-Host "since $sha"; break }
+          }
+          exit 0
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 8.0.x
