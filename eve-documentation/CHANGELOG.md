@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.633 · The Pill, finished: one class, one size, its width named
+
+"Finish pill primitive", following #376, which gave six pill classes one shape but left them six classes in six sizes. Now .pill alone sets every pill's shape, padding, border, type and size, one legible size on every page; tpill, location-pill, exclusion-pill, subject-head, badge and kindbox are variants beside it that set colour and behaviour only, and every pill's markup carries pill. A pill inside a pill is the same class nested, a size smaller. Every pill names its width, pill-fit or pill-full. Hover lights only a pill that opens or drags, and only a draggable pill shows the grab hand. Transcript pills grow from the small size to the medium one with the rest. The unused tier-pill rule is gone. Tests 2,808 before, 2,808 after.
+Substrate: unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.622 · The drop line and centred toolbar icons, merged over one pill shape
 
 A follow-up on #375's branch, by the hourly nudge, after #376 merged first and left it in conflict. #376's one pill shape, pill-full, already makes every queue item fill its row, so the entry at 1.2026.1220.524 below is carried only for its other two asks: an open group on the Queue page ends in a drop line that takes a row as its last child, and a toolbar button's icon sits centred on its words. Its own row-filling rule and head-badges wrapper are dropped for #376's. Tests 2,804 before, 2,805 after (AnOpenGroupEndsInADropLineAndToolbarIconsAreCentred, the 524 test renamed and trimmed to the drop line and the toolbar); not built here, GitHub's build and test is the check.
