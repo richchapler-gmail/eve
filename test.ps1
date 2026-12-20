@@ -5,17 +5,47 @@
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 
+# Folders names every folder whose source the project compiles, its own and the ones it links; eve-tests is always built, since the tests run from it.
 $projects = @(
-	@{ Name = 'eve-interface'; Path = 'eve-interface\eve-interface.csproj'; Args = @('-p:Platform=x64') },
-	@{ Name = 'eve-functions';     Path = 'eve-functions\eve-functions.csproj';         Args = @() },
-	@{ Name = 'eve-deploy';        Path = 'eve-deploy\eve-deploy.csproj';               Args = @() },
-	@{ Name = 'eve-service';       Path = 'eve-service\eve-service.csproj';             Args = @() },
-	@{ Name = 'eve-tests';         Path = 'eve-tests\eve-tests.csproj';                 Args = @() }
+	@{ Name = 'eve-interface'; Path = 'eve-interface\eve-interface.csproj'; Args = @('-p:Platform=x64'); Folders = @('eve-interface') },
+	@{ Name = 'eve-functions';     Path = 'eve-functions\eve-functions.csproj';         Args = @(); Folders = @('eve-functions', 'eve-interface') },
+	@{ Name = 'eve-deploy';        Path = 'eve-deploy\eve-deploy.csproj';               Args = @(); Folders = @('eve-deploy', 'eve-functions', 'eve-interface') },
+	@{ Name = 'eve-service';       Path = 'eve-service\eve-service.csproj';             Args = @(); Folders = @('eve-service', 'eve-interface') },
+	@{ Name = 'eve-tests';         Path = 'eve-tests\eve-tests.csproj';                 Args = @(); Folders = @() }
 )
+
+# Given EVE_BUILD_SINCE, a commit whose builds all passed, a project none of whose folders changed since is not built again; a change outside the
+# project folders, or a commit git cannot read, builds everything. eve-documentation/DECISIONS.md#decision-a-branch-builds-only-what-changed-since-mains-last-green-build
+if ($env:EVE_BUILD_SINCE) {
+	$changed = @(git -C $root diff --name-only $env:EVE_BUILD_SINCE HEAD 2>$null)
+
+	if ($LASTEXITCODE -eq 0) {
+		$changed = @($changed | Where-Object { $_ -and -not $_.StartsWith('eve-documentation/') -and -not $_.EndsWith('.md') })
+
+		# Every round bumps the build number in the manifest, which alone compiles nothing differently.
+		$manifest = 'eve-interface/Package.appxmanifest'
+		$manifestLines = @(git -C $root diff -U0 $env:EVE_BUILD_SINCE HEAD -- $manifest | Where-Object { $_ -match '^[+-](?![+-])' })
+
+		if (@($manifestLines | Where-Object { $_ -notmatch '^[+-]\s*Version="[\d.]+"\s*/?>?\s*$' }).Count -eq 0) {
+			$changed = @($changed | Where-Object { $_ -ne $manifest })
+		}
+		$projectFolders = $projects | ForEach-Object { $_.Name }
+		$outside = @($changed | Where-Object { $projectFolders -notcontains $_.Split('/')[0] })
+
+		if ($outside.Count -eq 0) {
+			$projects = @($projects | Where-Object {
+				$folders = $_.Folders
+				$_.Name -eq 'eve-tests' -or @($changed | Where-Object { $folders -contains $_.Split('/')[0] }).Count -gt 0
+			})
+		}
+	}
+
+	Write-Host "changed since $($env:EVE_BUILD_SINCE): building $(($projects | ForEach-Object { $_.Name }) -join ', ')" -ForegroundColor Cyan
+}
 
 $buildWatch = [Diagnostics.Stopwatch]::StartNew()
 
-# All five build at the same time, each in its own process, since none references another; eve-tests links the source rather than
+# The projects build at the same time, each in its own process, since none references another; eve-tests links the source rather than
 # referencing a project. Each output is printed whole when its build ends, so two builds' lines never interleave.
 $jobs = foreach ($project in $projects) {
 	Write-Host "build $($project.Name)" -ForegroundColor Cyan

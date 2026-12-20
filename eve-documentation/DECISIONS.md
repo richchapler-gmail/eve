@@ -178,6 +178,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-what-every-channel-does-runs-once-in-the-function-app](#decision-what-every-channel-does-runs-once-in-the-function-app)
 - [decision-every-record-names-its-source-as-it-identifies-itself](#decision-every-record-names-its-source-as-it-identifies-itself)
 - [decision-each-project-builds-on-its-own-before-the-tests](#decision-each-project-builds-on-its-own-before-the-tests)
+- [decision-a-branch-builds-only-what-changed-since-mains-last-green-build](#decision-a-branch-builds-only-what-changed-since-mains-last-green-build)
 - [decision-a-failed-turn-is-not-recorded](#decision-a-failed-turn-is-not-recorded)
 - [decision-the-cost-dashboard-shows-only-what-the-vendors-report](#decision-the-cost-dashboard-shows-only-what-the-vendors-report)
 - [decision-the-anthropic-key-is-reread-on-a-timer-not-only-on-refusal](#decision-the-anthropic-key-is-reread-on-a-timer-not-only-on-refusal)
@@ -407,6 +408,12 @@ Transcripts holds it in Payload.Source; Logs holds it in its own Source column, 
 ## decision-each-project-builds-on-its-own-before-the-tests
 
 test.ps1 builds eve-interface and eve-functions each on its own before eve-tests runs. eve-functions shares the desktop's source by linking it, not referencing it: eve-interface is a WinUI net8.0-windows app on x64 and ARM64, eve-functions is an AnyCPU Linux target, so a ProjectReference cannot work either way. eve-tests links the same files into its own context with its own packages and usings, so a file the link set misses can compile clean there and fail in its own project, which has been found inside Deploy All more than once. Building each project first catches it once per run, at a fraction of what tests that shelled out to dotnet build cost. Dropping the separate builds brings back missing-using failures found only at deploy time. The five builds run at the same time, each its own dotnet process, since no project references another; running them one after another cost minutes and caught nothing more.
+
+---
+
+## decision-a-branch-builds-only-what-changed-since-mains-last-green-build
+
+On a branch, GitHub's build and test finds the newest main commit whose build and test passed and that the branch contains, and test.ps1 builds again only the projects whose own folder, or a folder whose source they link, changed since it: eve-functions, eve-deploy and eve-service link eve-interface, and eve-deploy links eve-functions. eve-tests is always built, since the tests run from it. A change anywhere outside the five project folders, a props file or the workflow included, builds everything, and so does a commit git cannot read; documentation and Markdown are not counted, and neither is the manifest when only its Version line changed, since every round bumps it. main always builds everything, since its verdict is the one written to Logs. Adding a link to another project's folder without adding that folder to the project's Folders in test.ps1 lets a branch skip a build that would have failed, which main then finds after the merge.
 
 ---
 
