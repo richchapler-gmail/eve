@@ -327,9 +327,9 @@ public static class TranscribeTurn
             + $"send {Ms(steps["sendMs"])} ms ({bytes.ToString("N0", CultureInfo.InvariantCulture)} bytes)";
 
     // A transcribe row in Logs for the turn the row records, as the Event Hub carries it to fnLogsFromEventHub.
-    public static byte[] TimingsRecord(JsonObject row, string? channel, string message, long durationMs)
+    public static byte[] TimingsRecord(JsonObject row, string? channel, string message, long durationMs, string level = maas.Data.LogLevels.Info)
         => maas.Data.SendEvent.Encode(new maas.Data.LogCapture(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, maas.Data.LogTypes.Transcribe,
-            string.Empty, string.Empty, maas.Data.LogLevels.Info, JsonKinds.StringOrNull(row["ConversationId"]) ?? string.Empty, string.Empty, message, string.Empty,
+            string.Empty, string.Empty, level, JsonKinds.StringOrNull(row["ConversationId"]) ?? string.Empty, string.Empty, message, string.Empty,
             durationMs, channel ?? string.Empty, JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty, maas.Diagnostics.AppLog.CurrentSource),
             maas.Data.SendEvent.LogKind);
 

@@ -528,11 +528,11 @@ public sealed class TranscribeEntryPoints
         {
             var result = await EntityVectors.RunAsync([turnId], null, EntityVectorsWait, CancellationToken.None).ConfigureAwait(false);
             await WriteTimingsAsync(row, channel, EmbedEntityVectors.TimingsLine(result),
-                JsonKinds.TryReadInteger(result["totalMs"], out long total) ? total : 0, CancellationToken.None).ConfigureAwait(false);
+                JsonKinds.TryReadInteger(result["totalMs"], out long total) ? total : 0, CancellationToken.None, EmbedEntityVectors.TimingsLevel(result)).ConfigureAwait(false);
         }
         catch (Exception error)
         {
-            await WriteTimingsAsync(row, channel, $"Embedding entity texts failed: {ExceptionText.Of(error)}", 0, CancellationToken.None).ConfigureAwait(false);
+            await WriteTimingsAsync(row, channel, $"Embedding entity texts failed: {ExceptionText.Of(error)}", 0, CancellationToken.None, maas.Data.LogLevels.Error).ConfigureAwait(false);
         }
     }
 
@@ -565,12 +565,12 @@ public sealed class TranscribeEntryPoints
             : $"send_event takes only kind {SendEvent.TranscriptKind}, not {(body["kind"] is null ? "nothing" : body["kind"]!.ToJsonString())}";
     }
 
-    // One transcribe row in Logs for a turn, its message and duration given; never throws, since the turn is already recorded.
-    public async Task<JsonObject> WriteTimingsAsync(JsonObject row, string? channel, string message, long durationMs, CancellationToken cancellationToken)
+    // One transcribe row in Logs for a turn, its message, duration and level given; never throws, since the turn is already recorded.
+    public async Task<JsonObject> WriteTimingsAsync(JsonObject row, string? channel, string message, long durationMs, CancellationToken cancellationToken, string level = maas.Data.LogLevels.Info)
     {
         try
         {
-            await _send(TranscribeTurn.TimingsRecord(row, channel, message, durationMs), cancellationToken).ConfigureAwait(false);
+            await _send(TranscribeTurn.TimingsRecord(row, channel, message, durationMs, level), cancellationToken).ConfigureAwait(false);
             return new JsonObject { ["written"] = true };
         }
         catch (Exception error)
