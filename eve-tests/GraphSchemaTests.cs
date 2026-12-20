@@ -1243,6 +1243,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("head.onclick = () => { chunksTier = open ? \"\" : tier; chunksPage = 0; loadChunks(); };", page, StringComparison.Ordinal);
     }
 
+    // Who reads as a name: the signed-in person's sign-in id shows as the name on their token, the id only on hover, and the queue's history uses the same helper.
+    [Fact]
+    public void WhoShowsTheSignedInPersonsNameNotTheirSignInId()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("return id === claims.oid || (queueYou && id === queueYou) ? claims.name || queueMe() : id;", page, StringComparison.Ordinal);
+        Assert.Contains("tooltipField: \"Who\", valueFormatter: cell => whoName(cell.value) },", page, StringComparison.Ordinal);
+        Assert.Contains("const queueWho = whoName;", page, StringComparison.Ordinal);
+    }
+
     // A widget's heading is the largest text in it, bold and a size above the item titles it holds, so it reads first on every widget.
     [Fact]
     public void AWidgetHeadingIsLargeAndBold()

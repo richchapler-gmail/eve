@@ -2564,7 +2564,7 @@ async function loadChunks() {
     chunksMore = !!answer.more;
     drawChunkTiers(answer.tiers);
     dataTable($("chunksTable"), [
-      { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a turn's summary", tooltipField: "Who" },
+      { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a turn's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
       { field: "Kind", width: 90, flex: 0, cellClass: "dim" },
       { field: "Chunk", flex: 1, tooltipField: "Chunk", headerComponent: headerFilter({ title: "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } }) },
       { field: "Folded", width: 60, flex: 0, headerTooltip: "How many Bronze chunks this one stands for; a Bronze chunk is one", valueFormatter: cell => Number(cell.value || 0).toLocaleString() },
@@ -2824,7 +2824,14 @@ let queueAll = [], queueDone = [], queueItems = [], queueOpen = null, queueYou =
 // person is acting as in the header, themselves or Eve, so each empties their own.
 const queueMe = () => (tokenClaims().email || tokenClaims().name || "Me").split("@")[0];
 const queueOwnerName = owner => owner === "Eve" ? "Eve" : owner === queueYou || owner === "Owner" ? queueMe() : owner;
-const queueWho = savedBy => !savedBy || savedBy.toLowerCase() === "eve" ? "Eve" : savedBy === queueYou ? queueMe() : savedBy;
+// Who said or saved a thing, by name: the signed-in person's sign-in id reads as their name from the token; another id stays as it is.
+function whoName(id) {
+  if (!id || id.toLowerCase() === "eve") return "Eve";
+  if (id === "both") return "Both";
+  const claims = tokenClaims();
+  return id === claims.oid || (queueYou && id === queueYou) ? claims.name || queueMe() : id;
+}
+const queueWho = whoName;
 let queueState = "todo";
 // An item pressed in the Dashboard's Queue widget, opened once the Queue page has read the queue.
 let queueOpenAfterLoad = null;
