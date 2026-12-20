@@ -264,7 +264,8 @@ public static class DataFactoryPipelinePublication
     }
 
     // The one nightly schedule's pipeline: each job's own pipeline run to completion, the costs and the redo side by side since neither reads
-    // what the other writes, then the validation once both have finished, whatever they did, so a deploy never lands mid-batch.
+    // what the other writes, then the validation once both have finished, whatever they did, so a deploy never lands mid-batch; the redo is
+    // left out while it is paused.
     // eve-documentation/DECISIONS.md#decision-one-nightly-trigger-runs-every-nightly-job
     public static string BuildNightlyContent(DataFactoryNightlySettings nightly)
     {
@@ -275,8 +276,10 @@ public static class DataFactoryPipelinePublication
             writer.WriteString("description", nightly.Description);
             writer.WriteStartArray("activities");
             WriteExecutePipeline(writer, CaptureCostsActivity, nightly.CostsPipeline, []);
-            WriteExecutePipeline(writer, SummarizeOutdatedTurnsActivity, nightly.RedoPipeline, []);
-            WriteExecutePipeline(writer, ValidateEveActivity, nightly.DeployPipeline, [CaptureCostsActivity, SummarizeOutdatedTurnsActivity]);
+            if (!nightly.RedoPaused)
+                WriteExecutePipeline(writer, SummarizeOutdatedTurnsActivity, nightly.RedoPipeline, []);
+            WriteExecutePipeline(writer, ValidateEveActivity, nightly.DeployPipeline,
+                nightly.RedoPaused ? new[] { CaptureCostsActivity } : new[] { CaptureCostsActivity, SummarizeOutdatedTurnsActivity });
             writer.WriteEndArray();
             writer.WriteNumber("concurrency", 1);
             writer.WriteEndObject();
@@ -1039,12 +1042,13 @@ public sealed record DataFactoryRedoSettings(
     string HttpRequestTimeout,
     int Most);
 
-// The one nightly schedule's pipeline: the names of the job pipelines it runs.
+// The one nightly schedule's pipeline: the names of the job pipelines it runs, and whether the redo is left out while paused.
 public sealed record DataFactoryNightlySettings(
     string Description,
     string CostsPipeline,
     string RedoPipeline,
-    string DeployPipeline);
+    string DeployPipeline,
+    bool RedoPaused = false);
 
 // The nightly deploy job: the GitHub token read from the vault as the factory, then deploy eve's workflow started on main with it.
 public sealed record DataFactoryDeploySettings(

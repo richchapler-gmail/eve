@@ -9,6 +9,10 @@ public static class RedoTurns
 {
     public const string FunctionName = "redo_outdated_turns";
 
+    // Paused while summaries are retired: each call pays a model to summarize again turns whose chunks recall already reads.
+    // eve-documentation/DECISIONS.md#decision-the-redo-is-paused-while-summaries-are-retired
+    public static readonly bool Paused = true;
+
     // When the current summary rule took effect; a turn whose newest summary chunk landed before it was made under an older rule.
     // Moved forward whenever the summary rule changes, so the batch redoes every turn once more.
     public static readonly DateTimeOffset RuleSince = new(2026, 12, 16, 13, 30, 0, TimeSpan.Zero);
