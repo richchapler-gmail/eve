@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.556 · A pill inside a pill is the same class, nested
+
+A follow-up on the same branch as the entry below. "Pill could use the same class and then just be nested": a Queue item's badges are now pills of the pill class inside their pill, and a transcript pill's kind box a .tpill inside its .tpill, each keeping its smaller density; a nested pill neither grabs nor lights on hover. Tests 2,804 before, 2,804 after.
+Substrate: unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.555 · One pill shape, its width fit or full
 
 "Are pills a standard class?" They were not: six classes drew pills, .pill, .tpill, .subject-head, .location-pill, .exclusion-pill and .tier-pill, sharing only a border. "Can we make it a standard class and style with parameter width fit or full": one rule now gives all six the same shape, inline flex, centred, the one gap, the one corner, never wider than their row, and they differ only in colour and density. Width is the one parameter: pill-fit, as wide as the words and the default, or pill-full, filling the row with its badges at the right edge. The Queue's items and group heads are pill-full, so "some pills full horizontal length and others just what fits" is settled on full length. Queue items q-13d1f35943 and q-1ec5e80b82 are done here. Tests 2,804 before, 2,804 after.

@@ -225,8 +225,8 @@ public static class WebInterface
   .test-row { display: flex; gap: 8px; }
   .test-row input { flex: 1; border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 3px 6px; font-size: var(--font-medium); }
   .test-row button.accent { background: #23446e; color: #fff; border-color: #23446e; }
-  /* Every pill is one shape: these six classes share it and differ only in colour and density. Its one parameter is width, pill-fit as wide
-     as its words, the default, or pill-full filling its row. */
+  /* Every pill is one shape: these six classes share it and differ only in colour and density, and a pill inside a pill, a badge or a kind
+     box, is the same class nested. Its one parameter is width, pill-fit as wide as its words, the default, or pill-full filling its row. */
   .pill, .tpill, .location-pill, .exclusion-pill, .tier-pill, .subject-head { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: 100%; border-radius: var(--corner-radius); }
   .tier-pill { border-radius: var(--corner-radius); padding: 0 7px; font-size: var(--font-small); line-height: 16px; color: #000; }
   .chunk-funnel { display: flex; align-items: center; gap: 10px; height: 76px; flex: 0 0 auto; margin-bottom: 10px; }
@@ -552,7 +552,7 @@ public static class WebInterface
   .pill-area { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 4px; }
   .pill-area.over, .pill.over { outline: 2px solid #23446e; outline-offset: 2px; }
   .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--panel-line); border-radius: var(--corner-radius); background: #f1f3f6; font-size: var(--font-medium); cursor: grab; user-select: none; }
-  .pill:hover { border-color: #23446e; }
+  .pill:hover { border-color: #23446e; } .pill .pill { cursor: inherit; } .pill .pill:hover { border-color: #000; }
   .pill .quiet { color: var(--panel-quiet); font-size: var(--font-small); }
   /* The queue reads as nested pills, a child under its parent by a step and a line, an item's dependencies named on it. */
   .queue-list { display: flex; flex-direction: column; gap: 4px; }
@@ -2310,7 +2310,7 @@ const boldMarkdown = text => escapeText(text).replace(/\*\*([^*]+)\*\*/g, "<b>$1
 const turnWhen = iso => new Date(iso).toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).replace(" at ", " ");
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
 const textPill = (text, half, role) => `<span class="tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
-const kindPill = (words, kind, tip, bold, half, role) => `<span class="tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="kindbox">${escapeText(kind)}</span></span>`;
+const kindPill = (words, kind, tip, bold, half, role) => `<span class="tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="tpill kindbox">${escapeText(kind)}</span></span>`;
 document.addEventListener("click", async event => {
   const pill = event.target.closest && event.target.closest(".tpill[data-copy]");
   if (!pill) return;
@@ -2343,9 +2343,9 @@ function turnScores(why) {
     const equation = score.equation ? `<div class="equation">${score.equation.labelled
       ? `<b>Words (W) </b>${escapeText(score.equation.words)}<b>  |  Meaning (M) </b>${escapeText(score.equation.meaning)}<b>  |  Score (S) </b>${escapeText(score.equation.formula)}`
       : escapeText(score.equation.words)}<span class="total">${escapeText(score.equation.score)}</span></div>` : "";
-    const tier = score.tier ? `<span class="kindbox tier-${escapeText(score.tier)}">${escapeText(score.tier)}</span>` : "";
+    const tier = score.tier ? `<span class="tpill kindbox tier-${escapeText(score.tier)}">${escapeText(score.tier)}</span>` : "";
     return `<div class="score"><span>${escapeText(score.name)}</span><div class="bar"><span style="width:${score.share * 100}%"></span></div>`
-      + `<span class="tpill kind"><span class="words">${escapeText(score.pulled)}</span><span class="kindbox">${escapeText(score.kind)}</span>${tier}</span>`
+      + `<span class="tpill kind"><span class="words">${escapeText(score.pulled)}</span><span class="tpill kindbox">${escapeText(score.kind)}</span>${tier}</span>`
       + `<span class="numbers">${escapeText(score.numbers)}</span>${equation}</div>`;
   }).join("");
 }
@@ -2965,7 +2965,7 @@ function toggleQueueExpanded(id, open) {
 
 // An item's badges and its pill, one drawing wherever an item shows: the Queue, its widget and Next Three.
 function queueBadges(item) {
-  const badge = (text, kind, title) => `<span class="badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
+  const badge = (text, kind, title) => `<span class="pill badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
   const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
   const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
   const dueBadge = item.due ? badge("Due " + new Date(item.due + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" }), late ? "late" : "due", "Due " + item.due) : "";
