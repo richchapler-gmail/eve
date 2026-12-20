@@ -138,4 +138,18 @@ public sealed class ServiceTests
     [InlineData("0123456789abcdef0123456789abcdef01234567\trefs/heads/other\n", null, "another branch only")]
     public void Mains_commit_is_read_from_ls_remote(string answer, string? commit, string equivalenceClass)
         => Assert.True(commit == GitHubMain.CommitOf(answer), equivalenceClass);
+
+    // A failure reaches Logs once per reason: written when new or changed, not again on every pass it repeats, and never for a success.
+    [Theory]
+    [InlineData(null, false, "sign-in expired", true)]                 // first failure since the job last succeeded
+    [InlineData("sign-in expired", false, "sign-in expired", false)]   // the same failure on the next pass
+    [InlineData("sign-in expired", false, "file not found", true)]     // the reason changed
+    [InlineData(null, true, "", false)]                                // the job succeeded
+    public void AFailureIsSentToLogsOncePerReason(string? written, bool succeeded, string detail, bool sent)
+        => Assert.Equal(sent, SendFailureToLogs.IsNew(written, new JobResult("Deploy Person Rows", succeeded, detail)));
+
+    // The row names the job and gives its whole reason, read in Logs as the tray's hover once showed it.
+    [Fact]
+    public void AFailuresRowNamesTheJobAndItsReason()
+        => Assert.Equal("Update failed: dotnet publish exited 1: NU1101", SendFailureToLogs.Message(new JobResult("Update", false, "dotnet publish exited 1: NU1101")));
 }

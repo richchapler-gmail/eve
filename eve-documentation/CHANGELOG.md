@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.1134 · A failed service job is written to Logs
+
+Taken by the hourly nudge from eve's queue, q-d5a3dd0742 and q-72d0abb011, following 1.2026.1220.1026, which cut the tray's hover to eve, the build and Current and left a failure's reason on Copy Error alone. Now when a job of eve-service fails, Deploy Person Rows or Update, the service runs `eve-deploy service-failure`, which writes one ERROR row of the new Type service to eve's Logs with the job and its whole reason, signed in as the person rows are; it writes once per new reason, not every five minutes while the failure repeats. Found: a failure that is itself the Azure CLI sign-in going stale cannot reach Logs either, since the row is sent with the same sign-in; Tray Sign In, q-5dfc253f50, is what closes that. Why the service did not update itself on 2026-12-19 is still unknown; from this build its Update failures are read in Logs. Tests 2,808 before, 2,813 after.
+Substrate: Code +4 lines in eve-interface, the Service log type; Azure and Data Explorer unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.1026 · The tray's hover says only eve, the build and Current
 
 Taken by the hourly nudge from eve's queue, q-d5a3dd0742: "eve and build number makes sense (current) would be fine... error messages are too much". ServiceState.Status no longer takes the jobs: the hover reads "eve <build> | Current" or the update waiting, and a failed job's reason stays on Copy Error and in the service's error log. Found: the service writes its failures to its own log, not to eve's Logs, so the item's "goes to Logs as an ERROR row" is not done here and is left on the item. Tests 2,809 before, 2,808 after: the hover's three cases became two, since a failure no longer shows. Not built here; GitHub's build and test is the check.

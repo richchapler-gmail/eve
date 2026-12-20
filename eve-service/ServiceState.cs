@@ -31,7 +31,7 @@ public static class ServiceState
     }
 
     // The hover's words by the status standard: the build and Current or the newer build waiting, nothing more, since a failure's reason ran
-    // off the 127 characters Windows shows; Copy Error and the service's error log hold it whole.
+    // off the 127 characters Windows shows; Copy Error, the service's error log and eve's Logs hold it whole.
     public static string Status(string installed, string available)
     {
         string newer = available == NothingNewer ? "Current"

@@ -3,8 +3,9 @@ using Microsoft.Extensions.Logging;
 
 namespace maas.Service;
 
-// The service's loop: a pass over every job, then a wait; each pass's results are kept for the tray to show.
-public sealed class RunJobs(IEnumerable<IServiceJob> jobs, ILogger<RunJobs> logger) : BackgroundService
+// The service's loop: a pass over every job, then a wait; each pass's results are kept for the tray and a failure sent to Logs where the device
+// names eve-deploy.
+public sealed class RunJobs(IEnumerable<IServiceJob> jobs, IEnumerable<SendFailureToLogs> failureLogs, ILogger<RunJobs> logger) : BackgroundService
 {
     public static readonly TimeSpan PassInterval = TimeSpan.FromMinutes(5);
 
@@ -25,6 +26,11 @@ public sealed class RunJobs(IEnumerable<IServiceJob> jobs, ILogger<RunJobs> logg
                     logger.LogInformation("{Job}: done", result.Name);
                 else
                     logger.LogError("{Job}: failed: {Detail}", result.Name, result.Detail);
+            }
+            foreach (var failureLog in failureLogs)
+            {
+                try { await failureLog.SendAsync(results, stoppingToken); }
+                catch (Exception exception) when (exception is not OperationCanceledException) { logger.LogError("Send to Logs failed: {Detail}", exception.Message); }
             }
             await Wake.WaitAsync(PassInterval, stoppingToken);
         }

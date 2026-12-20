@@ -23,7 +23,10 @@ if (builder.Configuration["Eve:DeployExecutable"] is { Length: > 0 } deployExecu
     && builder.Configuration["Eve:TenantId"] is { Length: > 0 } tenantId
     && builder.Configuration["Eve:SubscriptionId"] is { Length: > 0 } subscriptionId
     && builder.Configuration["Eve:Repository"] is { Length: > 0 } repository)
+{
     builder.Services.AddSingleton<IServiceJob>(new DeployPersonRows(deployExecutable, tenantId, subscriptionId, repository, () => DateTimeOffset.UtcNow));
+    builder.Services.AddSingleton(new SendFailureToLogs(deployExecutable, tenantId, subscriptionId));
+}
 // Last in the pass, since an update ends this copy once the new one is built.
 if (builder.Configuration["Eve:Repository"] is { Length: > 0 } followed)
     builder.Services.AddSingleton<IServiceJob>(new UpdateSelf(followed, Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) ?? AppContext.BaseDirectory));
