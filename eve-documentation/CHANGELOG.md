@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.319 · The Queue's groups open from their pill, Last Modified at the right
+
+A follow-up on the same branch as the entry below. On the Queue, "same rule here... clicking on the parent pill expands and contracts... we don't need a carrot... Last Modified: blah can go on the right (replace Changed)": the chevrons on the Queue's groups and on Eve and the person under Who are gone, since pressing the pill already expands and collapses it; the date badge reads "Last Modified: Dec 19" and a group's badges sit at its right edge. Tests 2,802 before, 2,802 after.
+Substrate: unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.316 · Widgets spaced, Queue named, no popup, the prompt a pill
 
 From the owner's look at the web app: "there should be spacing between the widgets... standard spacing": the dashboard's grid leaves 5 a side, the 10 between panels everywhere, where gridstack's own margin of 0 had overridden the panels' inset. "Next Three should be Queue... i've already told you this", and its "Highest in the queue first" line "isn't required": both done. "clicking still give this weird popup": pressing a turn's section no longer opens its whole text over the page; pills still copy on press. "Amazing result is the original prompt... it should be in a pill": the Packed Prompt's own words are a pill of the standard class, in the prompt colour. The Chunks page's tiers "can be large font... we don't need the carrot... count can move to the right in large as well": done. Tests 2,802 before, 2,802 after.

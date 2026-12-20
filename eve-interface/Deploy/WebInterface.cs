@@ -485,7 +485,7 @@ public static class WebInterface
   .queue-node .grip { font-size: var(--font-extra-small); color: var(--panel-quiet); opacity: 0; cursor: move; user-select: none; } .queue-node:hover > .grip, .subject-head:hover > .grip { opacity: .8; }
   /* A pill's grip sits outside it, so a pill starts where a box's heading starts under the same parent. */
   .queue-node > .grip { position: absolute; left: -10px; }
-  .queue-node.dragging { opacity: .5; } .head-badges { display: inline-flex; gap: 4px; font-weight: 400; }
+  .queue-node.dragging { opacity: .5; } .head-badges { display: inline-flex; gap: 4px; font-weight: 400; margin-left: auto; }
   .drop-before { box-shadow: inset 0 3px 0 #2f6fb4; } .drop-after { box-shadow: inset 0 -3px 0 #2f6fb4; } .drop-into { outline: 2px solid #2f6fb4; }
   .comment-box { font: inherit; font-size: var(--font-medium); border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 4px 6px; }
   .std.complete { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
@@ -2924,8 +2924,8 @@ function drawQueue() {
   if ($("queueWhoFilter").value !== QUEUE_BOTH) { drawQueueTree($("queueRows"), queueItems, options); return; }
   const groups = [["who:eve", "Eve", queueItems.filter(queueIsEve)], ["who:me", queueMe(), queueItems.filter(item => !queueIsEve(item))]].filter(group => group[2].length);
   const expanded = new Set(queueStored("maas.queue.expanded", []));
-  $("queueRows").innerHTML = groups.map(([id, name]) => `<div class="subject-box queue-node"><div class="subject-head top" data-who="${id}"><span class="subject-title">${escapeText(name)}</span>`
-    + `<span class="chevron" title="${expanded.has(id) ? "Collapse" : "Expand"}">${expanded.has(id) ? "&#xE70E;" : "&#xE70D;"}</span></div>${expanded.has(id) ? `<div class="subject-body queue-list" data-who-body="${id}"></div>` : ""}</div>`).join("") || "Nothing open.";
+  $("queueRows").innerHTML = groups.map(([id, name]) => `<div class="subject-box queue-node"><div class="subject-head top" data-who="${id}"><span class="subject-title">${escapeText(name)}</span></div>`
+    + `${expanded.has(id) ? `<div class="subject-body queue-list" data-who-body="${id}"></div>` : ""}</div>`).join("") || "Nothing open.";
   groups.forEach(([id, , items]) => { const body = $("queueRows").querySelector(`[data-who-body="${id}"]`); if (body) drawQueueTree(body, items, options); });
   $("queueRows").querySelectorAll("[data-who]").forEach(head => head.onclick = () => { toggleQueueExpanded(head.dataset.who); drawQueue(); });
 }
@@ -2944,7 +2944,7 @@ function queueBadges(item) {
   const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
   const dueBadge = item.due ? badge("Due " + new Date(item.due + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" }), late ? "late" : "due", "Due " + item.due) : "";
   return [dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
-    item.savedAt ? badge("Changed " + new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""].join("");
+    item.savedAt ? badge("Last Modified: " + new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last Modified: " + new Date(item.savedAt).toLocaleString()) : ""].join("");
 }
 const queuePill = (item, chosen, attributes) =>
   `<span class="pill${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${queueBadges(item)}</span>`;
@@ -2965,7 +2965,7 @@ function drawQueueTree(container, items, options) {
     const open = expanded.has(node.id);
     const top = node.parent ? "" : " top";
     return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="subject-head${top}${chosen}"${drag} data-toggle="${escapeText(node.id)}"${node.item ? ` data-open="${escapeText(node.id)}"` : ""} title="${escapeText(node.item ? node.item.description || "" : "")}">`
-      + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}<span class="chevron" title="${open ? "Collapse" : "Expand"}">${open ? "&#xE70E;" : "&#xE70D;"}</span></div>`
+      + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}</div>`
       + (open ? `<div class="subject-body">${children.map(draw).join("")}</div>` : "") + `</div>`;
   };
   container.innerHTML = queueSorted(nodes.filter(node => !node.parent)).map(draw).join("") || "Nothing open.";
