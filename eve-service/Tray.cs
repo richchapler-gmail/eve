@@ -24,20 +24,25 @@ public sealed class Tray : ApplicationContext
         if (!string.IsNullOrWhiteSpace(webInterface))
             menu.Items.Add("Open Web App", null, (_, _) => OpenWebInterface());
         menu.Items.Add("Check for Updates", null, (_, _) => CheckForUpdates());
+        var copyError = new ToolStripMenuItem("Copy Error", null, (_, _) => CopyError());
+        menu.Items.Add(copyError);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => Exit());
+        // Copy Error shows only when a job has failed, and copies each failure whole, since the hover is cut at 127 characters.
+        menu.Opening += (_, _) => copyError.Visible = ServiceState.Jobs().Any(job => !job.Succeeded);
         _icon = new NotifyIcon { Icon = LoadIcon(), Text = "eve", ContextMenuStrip = menu, Visible = true };
         _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenDesktopApp(); };
         // Hovered, the icon says the build and anything that failed, read as the pointer arrives rather than on a timer.
         _icon.MouseMove += (_, _) => _icon.Text = HoverText();
     }
 
-    // A notification icon's text is cut at 127 characters by Windows, so it is cut here first.
-    public static string HoverText()
+    public static string HoverText() => ServiceState.Status(ServiceState.Installed, ServiceState.Available, ServiceState.Jobs());
+
+    private static void CopyError()
     {
-        string failed = string.Join(", ", ServiceState.Jobs().Where(job => !job.Succeeded).Select(job => job.Name + " failed"));
-        string text = $"eve {ServiceState.Installed} | Available: {ServiceState.Available}" + (failed.Length > 0 ? " | " + failed : "");
-        return text.Length <= 127 ? text : text[..127];
+        string errors = string.Join(Environment.NewLine, ServiceState.Jobs().Where(job => !job.Succeeded).Select(job => $"{job.Name} failed: {job.Detail}"));
+        if (errors.Length > 0)
+            Clipboard.SetText(errors);
     }
 
     private static Icon LoadIcon()
