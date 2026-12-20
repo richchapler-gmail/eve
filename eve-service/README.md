@@ -1,6 +1,6 @@
 ﻿# eve-service
 
-eve's service on a device, the desktop app's successor: it runs the jobs that need that device, keeps itself current from main, and shows itself as the eve icon in the notification area. Pressed, the icon opens the desktop app; hovered, it says the build, what main offers and any job that failed; right-pressed, a menu: Open Desktop App, Open Web App, Check for Updates, which opens the desktop app and looks for the service's own update beside it, and Exit. One copy runs per sign-in, and the first ends any older one. It runs as the owner's own Windows account, started at his sign-in by the scheduled task eve, since its deploy job signs in through his Azure CLI.
+eve's service on a device, the desktop app's successor: it runs the jobs that need that device, keeps itself current from main, and shows itself as the eve icon in the notification area. Pressed, the icon opens the desktop app; hovered, it says the build and what main offers, a failure's reason left to Copy Error; right-pressed, a menu: Open Desktop App, Open Web App, Check for Updates, which opens the desktop app and looks for the service's own update beside it, and Exit. One copy runs per sign-in, and the first ends any older one. It runs as the owner's own Windows account, started at his sign-in by the scheduled task eve, since its deploy job signs in through his Azure CLI.
 
 - **Program.cs**: hosts the jobs and runs the tray on a thread of its own
 - **RunJobs.cs**: the loop, a pass over every job every five minutes or at once when Check for Updates is pressed

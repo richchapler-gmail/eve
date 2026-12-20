@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.1026 · The tray's hover says only eve, the build and Current
+
+Taken by the hourly nudge from eve's queue, q-d5a3dd0742: "eve and build number makes sense (current) would be fine... error messages are too much". ServiceState.Status no longer takes the jobs: the hover reads "eve <build> | Current" or the update waiting, and a failed job's reason stays on Copy Error and in the service's error log. Found: the service writes its failures to its own log, not to eve's Logs, so the item's "goes to Logs as an ERROR row" is not done here and is left on the item. Tests 2,809 before, 2,808 after: the hover's three cases became two, since a failure no longer shows. Not built here; GitHub's build and test is the check.
+Substrate: Code a few lines fewer; Azure and Data Explorer unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.926 · Every turn is chunked on Haiku, not Sonnet
 
 Taken by the hourly nudge from eve's queue, q-e3ef9bb67e, following 1.2026.1220.836, which paused the nightly redo: the owner's "change summarize to haiku" and "fine for eve chunking... same medallion... use haiku". deploy-manifest.json's summaryFamilies now names Haiku for summarize as well as restate, and TurnSummary's fallback is Haiku, so Deploy All writes MAAS_SUMMARIZE_MODEL as claude-haiku-5-5 and each live turn's chunks cost about a twentieth of what they did. Found: the December trial's known cost stands, Haiku answering no fact on about one turn in eight where Sonnet found a preference, opinion or question. DECISIONS' section is now decision-every-summary-job-runs-on-haiku; the diagram's embed_turn boxes say Haiku. Taken before the queue's step 2, dropping the prose restatement, since it is the larger saving and the smaller change. Tests 2,809 before, 2,809 after, three cases changed to Haiku.
