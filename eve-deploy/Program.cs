@@ -12,6 +12,9 @@ if (args is ["person", string personFolder])
 // test-report writes GitHub's test run on main, and the governance audits, to Logs as Type test.
 if (args is ["test-report", string resultsFolder])
     return await TestReport.RunAsync(resultsFolder);
+// service-failure writes one eve-service job's failure to Logs as Type service, run by the service on the device it failed on.
+if (args is ["service-failure", string failure])
+    return await SendServiceFailure.RunAsync(failure);
 if (args is ["names"])
     return await DeployAll.CheckNamesAsync();
 if (args is ["health"])
@@ -27,6 +30,7 @@ static int Usage()
 {
     Console.Error.WriteLine("eve-deploy all <folder or none>");
     Console.Error.WriteLine("eve-deploy person <folder or none>");
+    Console.Error.WriteLine("eve-deploy service-failure \"<job> failed: <reason>\"");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");
     Console.Error.WriteLine("eve-deploy copy-data <prefix to copy from> [rows taken in after, UTC]");

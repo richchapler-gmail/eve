@@ -44,6 +44,9 @@ public static class LogTypes
     // ONE UPDATE PRESSED: what Update pulled, built and installed, or why not, so Logs shows what happened after the button.
     public const string Update = "update";
 
+    // A job of eve-service on a device that failed, written once per new reason, so its whole reason is read in Logs rather than copied from the tray.
+    public const string Service = "service";
+
     // A benchmark or lexicon loaded into Data Explorer or purged from it, step by step, so Logs shows where an import got to and why it stopped.
     public const string Import = "import";
 
@@ -97,6 +100,7 @@ public static class LogTypes
         Function,
         Test,
         Update,
+        Service,
         Import,
         Deploy,
         Probe,
