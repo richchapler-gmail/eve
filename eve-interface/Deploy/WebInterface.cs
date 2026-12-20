@@ -3449,6 +3449,13 @@ $("range").onchange = loadCost;
 $("logsRefresh").onclick = refreshLogs;
 document.querySelectorAll("#logsViews button").forEach(button => button.onclick = () => setLogsView(button.dataset.view));
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
+// Every popover, each with the button that opens it, closes on Escape, on a press outside both and on a page change, so none stays open on its own;
+// the press is read on pointerdown, before the click that may open another, such as a row opening its Sources.
+const POPOVERS = [["personMenu", "person"], ["actingMenu", "acting"], ["chunkSourcesPopover", null], ["whatsNewPopover", "buildLink"], ["widgetPicker", "dashboardAdd"]];
+const closePopovers = keep => POPOVERS.forEach(([id, opener]) => { if (!keep || !keep(id, opener)) $(id).hidden = true; });
+document.addEventListener("pointerdown", event => closePopovers((id, opener) => $(id).contains(event.target) || (opener && $(opener).contains(event.target))));
+document.addEventListener("keydown", event => { if (event.key === "Escape") closePopovers(); });
+window.addEventListener("hashchange", () => closePopovers());
 $("logsCopy").onclick = () => copyLogs(false);
 $("diagramReload").onclick = () => loadDiagram();
 $("rulesReload").onclick = () => loadRules();
