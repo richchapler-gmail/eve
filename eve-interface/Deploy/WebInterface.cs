@@ -592,7 +592,7 @@ public static class WebInterface
   table.tree textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; }
   #notes { font-size: var(--font-medium); color: var(--panel-quiet); margin: 0; }
   .popover { position: fixed; top: 52px; right: 24px; width: 380px; max-height: 70vh; overflow: auto; z-index: 10; background: #fff; color: var(--control-ink); border: 1px solid var(--panel-line); border-radius: var(--corner-radius); padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
-  .popover .panel-title button.link { color: var(--panel-quiet); }
+  .popover .panel-title { display: flex; align-items: center; justify-content: space-between; } .popover .panel-title button.link { color: var(--panel-quiet); }
   .popover.sources { width: 560px; }
   .popover.sources .dim { color: var(--panel-quiet); }
   .popover.sources .source { padding: 6px 0; border-top: 1px solid var(--panel-line); white-space: pre-wrap; }
@@ -626,7 +626,7 @@ public static class WebInterface
 <header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="actingMenu" class="popover menu" hidden><button class="link" id="actingMe"></button><br><button class="link" id="actingEve">Eve</button></div>
-<div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><button class="link" id="chunkSourcesClose">Close</button></div><div id="chunkSourcesList"></div></div>
+<div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><button class="std small" id="chunkSourcesClose" title="Close"><span class="mdl">&#xE711;</span></button></div><div id="chunkSourcesList"></div></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
 <main>
   <div id="signedOut" hidden>
@@ -2634,6 +2634,11 @@ async function openChunkSources(row) {
 }
 
 $("chunkSourcesClose").onclick = () => { $("chunkSourcesPopover").hidden = true; };
+// A popover goes when the page changes, on Escape, or when anything outside it is pressed, so one never stays over a page it was not for.
+const closePopovers = () => document.querySelectorAll(".popover").forEach(popover => popover.hidden = true);
+window.addEventListener("hashchange", closePopovers);
+document.addEventListener("keydown", event => { if (event.key === "Escape") closePopovers(); });
+document.addEventListener("mousedown", event => { if (!event.target.closest(".popover")) closePopovers(); });
 
 let cachePage = 0, cacheMore = false, cacheSearch = "";
 
