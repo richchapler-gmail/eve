@@ -225,7 +225,10 @@ public static class WebInterface
   .test-row { display: flex; gap: 8px; }
   .test-row input { flex: 1; border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 3px 6px; font-size: var(--font-medium); }
   .test-row button.accent { background: #23446e; color: #fff; border-color: #23446e; }
-  .tier-pill { display: inline-block; border-radius: var(--corner-radius); padding: 0 7px; font-size: var(--font-small); line-height: 16px; color: #000; }
+  /* Every pill is one shape: these six classes share it and differ only in colour and density. Its one parameter is width, pill-fit as wide
+     as its words, the default, or pill-full filling its row. */
+  .pill, .tpill, .location-pill, .exclusion-pill, .tier-pill, .subject-head { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: 100%; border-radius: var(--corner-radius); }
+  .tier-pill { border-radius: var(--corner-radius); padding: 0 7px; font-size: var(--font-small); line-height: 16px; color: #000; }
   .chunk-funnel { display: flex; align-items: center; gap: 10px; height: 76px; flex: 0 0 auto; margin-bottom: 10px; }
   .chunk-funnel .stage { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; font-size: var(--font-large); cursor: pointer; border: .5px solid #000; border-radius: var(--corner-radius); color: #000; }
   .chunk-funnel .stage.chosen { outline: 2px solid #23446e; outline-offset: 1px; } .chunk-funnel .arrow { font-size: var(--font-large); color: var(--panel-ink); }
@@ -609,6 +612,7 @@ public static class WebInterface
   #diagramView .mxgraph { width: 100%; max-width: 100%; }
   /* The standard pill's edge, the thinnest black line, on every pill and the badge inside one, so pills read alike on every page. */
   .pill, .tpill, .tpill .kindbox, .pill .badge, .location-pill, .exclusion-pill, .tier-pill, .subject-head { border: .5px solid #000; }
+  .pill-fit { display: inline-flex; width: auto; } .pill-full { display: flex; width: 100%; } .pill-full > .badge:first-of-type { margin-left: auto; }
   /* The same line outlines every box, panel, widget, card, button and field. */
   .panel, .card, .toolbar, .release, .widget-picker, .grid-stack-item-content, .set-detail, .test-box, .white-box, button.std, .toolbar button, .toolbar select, .toolbar input, .detail-field input, .detail-field select, .detail-field textarea, .comment-box { border: .5px solid #000; }
 </style>
@@ -2946,7 +2950,7 @@ function drawQueue() {
   if ($("queueWhoFilter").value !== QUEUE_BOTH) { drawQueueTree($("queueRows"), queueItems, options); return; }
   const groups = [["who:eve", "Eve", queueItems.filter(queueIsEve)], ["who:me", queueMe(), queueItems.filter(item => !queueIsEve(item))]].filter(group => group[2].length);
   const expanded = new Set(queueStored("maas.queue.expanded", []));
-  $("queueRows").innerHTML = groups.map(([id, name]) => `<div class="subject-box queue-node"><div class="subject-head top" data-who="${id}"><span class="subject-title">${escapeText(name)}</span></div>`
+  $("queueRows").innerHTML = groups.map(([id, name]) => `<div class="subject-box queue-node"><div class="subject-head pill-full top" data-who="${id}"><span class="subject-title">${escapeText(name)}</span></div>`
     + `${expanded.has(id) ? `<div class="subject-body queue-list" data-who-body="${id}"></div>` : ""}</div>`).join("") || "Nothing open.";
   groups.forEach(([id, , items]) => { const body = $("queueRows").querySelector(`[data-who-body="${id}"]`); if (body) drawQueueTree(body, items, options); });
   $("queueRows").querySelectorAll("[data-who]").forEach(head => head.onclick = () => { toggleQueueExpanded(head.dataset.who); drawQueue(); });
@@ -2969,7 +2973,7 @@ function queueBadges(item) {
     item.savedAt ? badge("Last Modified: " + new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last Modified: " + new Date(item.savedAt).toLocaleString()) : ""].join("");
 }
 const queuePill = (item, chosen, attributes) =>
-  `<span class="pill${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${queueBadges(item)}</span>`;
+  `<span class="pill pill-full${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${queueBadges(item)}</span>`;
 
 // The one drawing of the queue's tree, on the Queue page and in the Dashboard's Queue widget alike; the page drags and opens in its pane,
 // the widget opens the page.
@@ -2986,7 +2990,7 @@ function drawQueueTree(container, items, options) {
       return `<div class="queue-node" data-node="${escapeText(node.id)}">${queuePill(node.item, chosen, drag)}</div>`;
     const open = expanded.has(node.id);
     const top = node.parent ? "" : " top";
-    return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="subject-head${top}${chosen}"${drag} data-toggle="${escapeText(node.id)}"${node.item ? ` data-open="${escapeText(node.id)}"` : ""} title="${escapeText(node.item ? node.item.description || "" : "")}">`
+    return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="subject-head pill-full${top}${chosen}"${drag} data-toggle="${escapeText(node.id)}"${node.item ? ` data-open="${escapeText(node.id)}"` : ""} title="${escapeText(node.item ? node.item.description || "" : "")}">`
       + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}</div>`
       + (open ? `<div class="subject-body">${children.map(draw).join("")}</div>` : "") + `</div>`;
   };

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.555 · One pill shape, its width fit or full
+
+"Are pills a standard class?" They were not: six classes drew pills, .pill, .tpill, .subject-head, .location-pill, .exclusion-pill and .tier-pill, sharing only a border. "Can we make it a standard class and style with parameter width fit or full": one rule now gives all six the same shape, inline flex, centred, the one gap, the one corner, never wider than their row, and they differ only in colour and density. Width is the one parameter: pill-fit, as wide as the words and the default, or pill-full, filling the row with its badges at the right edge. The Queue's items and group heads are pill-full, so "some pills full horizontal length and others just what fits" is settled on full length. Queue items q-13d1f35943 and q-1ec5e80b82 are done here. Tests 2,804 before, 2,804 after.
+Substrate: unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.423 · The Chunks page is a funnel, Transcripts to Gold
 
 Taken by the hourly nudge from eve's queue, "even better if this could show horizontally the funnel... from Transcripts >> Bronze >> Silver >> Gold... when you click on any of the items, it populates a framed table below": the stacked tier rows are gone, and the Chunks page opens on one horizontal funnel, each stage narrower than the one before with its count; pressing a stage fills one framed table below, pressed again empties it. Transcripts reads the person's turns through get_transcripts; get_chunks now counts every turn, by ExchangeId, beside its tiers, so Deploy All is needed for that count to show; until then Transcripts reads 0. Follows up #373, merged before this run. Tests 2,804 before, 2,805 after (TheChunkCountsStartTheFunnelWithTranscripts; the tier-groups page test rewritten to the funnel); not built here, GitHub's build and test is the check.
