@@ -75,12 +75,12 @@ public sealed class AnsweringModelTests
     public void ADefaultFamilyTheCatalogDoesNotHoldIsRefused()
         => Assert.Throws<InvalidOperationException>(() => TwoSonnets("Mistral"));
 
-    // The manifest moves restating to Haiku and keeps chunking on Sonnet, each resolved to its family's newest, so Deploy All writes those two ids.
+    // The manifest runs restating and chunking on Haiku, the cheapest family, resolved to its newest, so Deploy All writes that id for both.
     [Fact]
-    public void TheManifestRestatesOnHaikuAndSummarizesOnSonnet()
+    public void TheManifestRestatesAndSummarizesOnHaiku()
     {
         var catalog = DeployManifest.Catalog();
-        Assert.Equal((catalog.Newest("Haiku").Model, catalog.Newest("Sonnet").Model), (catalog.RestateModel, catalog.SummarizeModel));
+        Assert.Equal((catalog.Newest("Haiku").Model, catalog.Newest("Haiku").Model), (catalog.RestateModel, catalog.SummarizeModel));
     }
 
     // A summary job's family is read like a seat's: unnamed runs the default family, any case is the family, and one the catalog lacks stops the deploy.

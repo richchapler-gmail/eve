@@ -9,8 +9,8 @@ namespace maas.Data;
 public static class TurnSummary
 {
     // The models each job runs on when the function app has no setting naming one; deploy-manifest.json's summaryFamilies is what Deploy All
-    // writes. eve-documentation/DECISIONS.md#decision-restatements-run-on-haiku-and-chunks-on-sonnet
-    public const string SummarizeModel = "claude-sonnet-5-5";
+    // writes. eve-documentation/DECISIONS.md#decision-every-summary-job-runs-on-haiku
+    public const string SummarizeModel = "claude-haiku-5-5";
     public const string RestateModel = "claude-haiku-5-5";
 
     // Each job's Costs row Caller, so what chunking and restating spend, and on which model, read apart from each other and from the answers.

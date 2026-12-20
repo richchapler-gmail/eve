@@ -202,7 +202,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-noun-counts-as-much-as-the-lexicons-agree](#decision-a-noun-counts-as-much-as-the-lexicons-agree)
 - [decision-every-turn-is-restated-as-one-summary](#decision-every-turn-is-restated-as-one-summary)
 - [decision-a-turns-memory-is-its-atomic-chunks](#decision-a-turns-memory-is-its-atomic-chunks)
-- [decision-restatements-run-on-haiku-and-chunks-on-sonnet](#decision-restatements-run-on-haiku-and-chunks-on-sonnet)
+- [decision-every-summary-job-runs-on-haiku](#decision-every-summary-job-runs-on-haiku)
 - [decision-the-packed-prompt-packs-memories-in-list-order](#decision-the-packed-prompt-packs-memories-in-list-order)
 - [decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table](#decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table)
 - [decision-packing-caps-recalled-turns-in-merge-order](#decision-packing-caps-recalled-turns-in-merge-order)
@@ -3549,22 +3549,21 @@ Retired on 2026-12-16 for decision-a-turns-memory-is-its-atomic-chunks: the one-
 
 A turn's memory is its chunks: one model call per side, the person's and the answer's, each line one who, one verb and one what, the person named as they signed in. Nothing restates the turn as a whole, because a line that holds two things is retrieved for either and answers neither. Recall reads the answer's chunks beside the person's, since the restatement was the only way an answer's facts reached it. The restate model, its setting and its code are left dormant until their own pull request removes them with the setting. Undone, a compound line returns and recall matches a question to half of it.
 
-## decision-restatements-run-on-haiku-and-chunks-on-sonnet
+## decision-every-summary-job-runs-on-haiku
 
-The two summary jobs run on different models. Restate, the one-line "Asked: … Answered: …", runs on Haiku. Summarize, which breaks each side
-into fact, opinion, preference, plan and question lines, stays on Sonnet. The choice is `summaryFamilies` in deploy-manifest.json, a family per
-job, resolved to its newest model at Deploy All and written to the function app as `MAAS_RESTATE_MODEL` and `MAAS_SUMMARIZE_MODEL`, so moving a
-job is a one-word change in the repository. TurnSummary's two ids are the fallback only while a setting is unset, as on the run before the first
-Deploy All that writes them. Each job writes its own Costs Caller, `restate` or `summarize`, with the model it ran on, so the Costs page shows
-what each job spends. The web Configure page's Packing tab shows each job's model under the sliders.
+Both summary jobs run on Haiku: Restate, the one-line "Asked: … Answered: …", and Summarize, which breaks each side into fact, opinion,
+preference, plan and question lines. The choice is `summaryFamilies` in deploy-manifest.json, a family per job, resolved to its newest model at
+Deploy All and written to the function app as `MAAS_RESTATE_MODEL` and `MAAS_SUMMARIZE_MODEL`, so moving a job is a one-word change in the
+repository. TurnSummary's two ids are the fallback only while a setting is unset. Each job writes its own Costs Caller, `restate` or
+`summarize`, with the model it ran on, so the Costs page shows what each job spends. The web Configure page's Packing tab shows each job's model.
 
-Why: a one-day trial in December 2026 asked both models every summary and logged the answers side by side. Over 200 rows, Haiku's 66
-restatements matched Sonnet's, often more tightly. On 16 of its 134 extractions, though, Haiku answered NONE where Sonnet found the person's
-preferences, opinions and questions, and it filed instructions as plans where Sonnet filed facts. Haiku costs a twentieth of Sonnet per token.
+Why: chunking every live turn on Sonnet was most of eve's model spend, and Haiku costs a twentieth of Sonnet per token. The cost is known: a
+one-day trial in December 2026 found Haiku answered NONE on 16 of 134 extractions where Sonnet found the person's preferences, opinions and
+questions, and filed instructions as plans where Sonnet filed facts; the owner chose Haiku knowing it.
 
-What breaks if undone: chunking on Haiku drops about one in eight turns' preferences and opinions from recall, the memories the owner most
-expects kept. A model id put back into code instead of the manifest stops being configurable and drifts from what Model Rates prices. A
-summary cached for a benchmark turn is keyed by the job's model, so a changed family asks again rather than reusing the other model's answer.
+What breaks if undone: putting chunking back on Sonnet multiplies the per-turn summary cost about twentyfold. A model id put back into code
+instead of the manifest stops being configurable and drifts from what Model Rates prices. A summary cached for a benchmark turn is keyed by the
+job's model, so a changed family asks again rather than reusing the other model's answer.
 
 ## decision-the-packed-prompt-packs-memories-in-list-order
 
