@@ -103,7 +103,9 @@ public static class WebInterface
           --magnification: 1; --font-extra-small: calc(11px * var(--magnification)); --font-small: calc(13px * var(--magnification));
           --font-medium: calc(14px * var(--magnification)); --font-large: calc(16px * var(--magnification)); --font-extra-large: calc(24px * var(--magnification));
           /* Every rounded corner, pill, box and button alike, is this one radius, so they go from square to round together. */
-          --corner-radius: 6px; --footer: 28px; }
+          --corner-radius: 6px; --footer: 28px;
+          /* A badge inside a pill sits this far from the pill's top, bottom and right edge alike, on every pill. */
+          --pill-inset: 3px; }
   html, body { height: 100%; }
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
   /* The build under eve and acting as under the name share one bottom line. */
@@ -243,7 +245,7 @@ public static class WebInterface
   .tpill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; box-sizing: border-box; background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: var(--corner-radius); padding: 0 7px; font-size: var(--font-small); line-height: 15px; color: #000; white-space: nowrap; }
   .tpill.half { max-width: 50%; }
   .tpill .words { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .tpill.kind { background: #fff; padding: 2px 2px 2px 7px; }
+  .tpill.kind { background: #fff; padding: var(--pill-inset) var(--pill-inset) var(--pill-inset) 7px; }
   .tpill .kindbox { background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: var(--corner-radius); padding: 0 5px; font-size: var(--font-extra-small); color: #6b7280; line-height: 13px; }
   .tpill b { font-weight: 400; }
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
@@ -553,6 +555,7 @@ public static class WebInterface
   .queue-row .pill { max-width: 100%; white-space: normal; }
   .queue-row .pill.parent { font-weight: 400; background: #e7ecf3; }
   /* What an item's state is shows as small boxes inside its pill, as a noun's parts do on the desktop; one waiting on another sits greyed under it. */
+  .pill:has(> .badge:last-child), .subject-head:has(> .head-badges:last-child) { padding-right: var(--pill-inset); }
   .pill .badge { display: inline-block; border: 1px solid var(--panel-line); background: #fff; border-radius: var(--corner-radius); padding: 0 5px; font-size: var(--font-extra-small); font-weight: 400; color: var(--panel-quiet); line-height: 16px; }
   .pill .badge.status { color: #8a5a00; border-color: #e7c873; background: #fff8e1; }
   .pill.pending { opacity: .55; background: #eceff3; }

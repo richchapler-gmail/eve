@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.333 · One inset for a badge inside a pill
+
+A follow-up on the same branch as the six entries below. "right hand gap on sub-pill is bigger than top and bottom gap... should be based on standard gap class and style": a new --pill-inset of 3 pixels sets how far a badge sits from its pill's top, bottom and right edge, on the Queue's pills, its groups' heads and the transcript pills that carry a kind box alike. Tests 2,802 before, 2,802 after.
+Substrate: unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.326 · Drop a queue item on open space to bring it to the top level
 
 A follow-up on the same branch as the five entries below. "i need a way to drop an item to the top level": a row dropped on the Queue list's open space, outside any row, leaves its parent and shows at the top level with the newest; the list fills its panel so there is always open space below the rows, and a dashed outline shows where it will land. Tests 2,802 before, 2,802 after.
