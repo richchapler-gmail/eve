@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.822 · A Primitives page, the Pill shown working
+
+Taken by the hourly nudge from eve's queue, q-12591900bf: "Can we add a primitive page in the interface that demonstrates functionality for each primitive?" A Primitives page under Manage draws the Pill with the functions the pages call, textPill, kindPill, queuePill and drawQueueTree, never a copy: width fit and full, nested, chosen, pending, draggable, pressed to copy, and a group that expands and collapses. Its examples are invented and never saved, and its tree does not drag, since a drop there writes to the real queue. Found: the location and exclusion pills are drawn inside their pages' own functions, so they cannot be shown here until each is one function. Tests 2,807 before, 2,808 after (ThePrimitivesPageDrawsThePillWithThePagesOwnFunctions); not built here, GitHub's build and test is the check, and the page was drawn in a headless browser.
+Substrate: Code about 25 lines more in the web page, bought by the page; Azure and Data Explorer unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.807 · A branch deploy that cannot sign in no longer mails the owner
 
 "tons of run failed messages from git hub": every one was deploy-evetest on a dated branch, failing to sign in because the deploy identity does not yet trust the test environment (AADSTS700213), a known gap tracked in the queue and fixed by the service's next Deploy Person Rows. Until then the job is continue-on-error, so a branch's run ends green and GitHub sends no failure mail; build and test still fails a run as before. The setting is removed once a branch deploy signs in. Tests 2,807 before, 2,807 after.

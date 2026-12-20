@@ -1283,6 +1283,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("align-items: center", Rule(".toolbar button, .toolbar button.quiet, .dialog button.secondary"), StringComparison.Ordinal);
     }
 
+    // The Primitives page draws each Primitive with the functions the pages call, and its queue tree never drags, since a drop writes to the real queue.
+    [Fact]
+    public void ThePrimitivesPageDrawsThePillWithThePagesOwnFunctions()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("{ group: \"Manage\", name: \"Primitives\", id: \"primitives\", load: loadPrimitives }", page, StringComparison.Ordinal);
+        Assert.Contains("<section id=\"page-primitives\" class=\"page\" hidden>", page, StringComparison.Ordinal);
+        Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
+        Assert.Contains("queuePill(example(\"primitive-example-chosen\", \"A chosen pill\"), \" chosen\")", page, StringComparison.Ordinal);
+    }
+
     // Packed Prompt's parts each wear a pastel by what they are, instruction, chunk, conversation or the prompt, with a legend naming each.
     [Fact]
     public void ThePackedPromptColoursEachPartByWhatItIsWithALegend()
