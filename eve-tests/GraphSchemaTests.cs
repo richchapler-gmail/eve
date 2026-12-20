@@ -1221,6 +1221,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("id=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
     }
 
+    // Activity sits under Manage and reads eve's scheduled runs through get_transcripts, the MCP tool, so the page and a chat see the same runs.
+    [Fact]
+    public void TheActivityPageIsUnderManageAndReadsScheduledRuns()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("<section id=\"page-activity\"", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Manage\", name: \"Activity\", id: \"activity\", load: loadActivity }", page, StringComparison.Ordinal);
+        Assert.Contains("callTool(\"get_transcripts\", { page: page, search: ACTIVITY_PREFIX })", page, StringComparison.Ordinal);
+    }
+
     // A widget's heading is the largest text in it, bold and a size above the item titles it holds, so it reads first on every widget.
     [Fact]
     public void AWidgetHeadingIsLargeAndBold()

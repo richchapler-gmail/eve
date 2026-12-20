@@ -195,6 +195,7 @@ public static class WebInterface
   /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
   .chart { flex: 1; min-height: 0; position: relative; }
   .chart canvas { position: absolute; inset: 0; }
+  .activity-chart { height: 220px; flex: none; margin-bottom: 10px; }
   .swatch { display: inline-block; width: 7px; height: 7px; border-radius: var(--corner-radius); margin-right: 4px; }
   /* A table: headings that stay while its rows scroll, a row with rows beneath it expanding when pressed and collapsing when pressed again. */
   table.tree { width: 100%; border-collapse: collapse; font-size: var(--font-medium); }
@@ -765,6 +766,12 @@ public static class WebInterface
       <div class="fill scroll" id="nightlyView"></div>
       <div class="updated" data-updated></div>
     </section>
+    <section id="page-activity" class="page" hidden>
+      <div class="toolbar"><span class="status" id="activityStatus"></span><button class="quiet at-right" id="activityRefresh" title="Read the scheduled runs again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="panel activity-chart"><div class="panel-title">Last 24 Hours</div><div class="chart" id="activityChart"></div></div>
+      <div class="panel fill" id="activityTable"></div>
+      <div class="updated" data-updated></div>
+    </section>
     <section id="page-documentation" class="page" hidden>
       <div class="tabs" id="documentationTabs"></div>
       <div class="toolbar"><input id="documentationSearch" placeholder="Search this page" style="width: 260px"><span class="status" id="rulesStatus"></span><button class="quiet at-right" id="rulesReload" title="Read it from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
@@ -1323,6 +1330,7 @@ const PAGES = [
   { group: "Manage", name: "Spend", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
   { group: "Manage", name: "Nightly", id: "nightly", load: loadNightly },
+  { group: "Manage", name: "Activity", id: "activity", load: loadActivity },
   { group: "Manage", name: "Diagram", id: "diagram", load: loadDiagram },
   { group: "Manage", name: "Documentation", id: "documentation", load: loadRules },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
@@ -1333,6 +1341,56 @@ const PAGES = [
 // What eve does on a schedule without being asked, from get_nightly: each scheduled pipeline, when it runs next, and its latest run's steps
 // in order, each with its result and time taken, so one page answers what ran last night and whether it worked.
 const elapsedClock = seconds => seconds == null ? "" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+// eve's own work by the hour, read from the turns each scheduled task records with send_event, so idle hours and stalls show at a glance.
+// A run that answers "Nothing to do" is Idle and any other Worked, since that opening is the one the Hourly Nudge gives when it finds no work.
+const ACTIVITY_PREFIX = "(scheduled task: ";
+const ACTIVITY_PAGES = 4;
+
+function activityRuns(rows) {
+  return rows.filter(row => (row.Prompt || "").startsWith(ACTIVITY_PREFIX)).map(row => ({
+    When: row.Timestamp,
+    Task: row.Prompt.slice(ACTIVITY_PREFIX.length).split(")")[0],
+    Outcome: /^\s*nothing to do/i.test(row.Response || "") ? "Idle" : "Worked",
+    Response: row.Response || ""
+  }));
+}
+
+function activityHours(runs, now) {
+  const hours = [...Array(24)].map((_, index) => new Date(now.getTime() - (23 - index) * 3600000));
+  const count = (outcome, hour) => runs.filter(run => run.Outcome === outcome && new Date(run.When) <= hour && new Date(run.When) > new Date(hour.getTime() - 3600000)).length;
+  return {
+    labels: hours.map(hour => hour.toLocaleTimeString([], { hour: "numeric" })),
+    worked: hours.map(hour => count("Worked", hour)),
+    idle: hours.map(hour => count("Idle", hour))
+  };
+}
+
+async function loadActivity() {
+  $("activityStatus").textContent = "Reading get_transcripts";
+  try {
+    let rows = [];
+    for (let page = 0; page < ACTIVITY_PAGES; page++) {
+      const answer = await callTool("get_transcripts", { page: page, search: ACTIVITY_PREFIX });
+      rows = rows.concat(answer.rows || []);
+      if (!answer.more) break;
+    }
+    const runs = activityRuns(rows), hours = activityHours(runs, new Date());
+    stackedBarChart($("activityChart"), hours.labels, [
+      { name: "Worked", color: JOB_COLORS[2], values: hours.worked },
+      { name: "Idle", color: JOB_COLORS[7], values: hours.idle }
+    ], value => String(value));
+    dataTable($("activityTable"), [
+      { field: "When", width: 150, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value) },
+      { field: "Task", width: 140, flex: 0 },
+      { field: "Outcome", width: 100, flex: 0 },
+      { field: "Response", headerName: "What Happened", flex: 1, tooltipField: "Response" }
+    ], runs);
+    const worked = runs.filter(run => run.Outcome === "Worked").length;
+    $("activityStatus").textContent = runs.length ? `Runs: ${runs.length} | Worked: ${worked} | Idle: ${runs.length - worked}` : "No scheduled runs recorded";
+    markUpdated($("activityStatus"));
+  } catch (error) { $("activityStatus").textContent = "get_transcripts failed: " + error.message; }
+}
+
 async function loadNightly() {
   $("nightlyStatus").textContent = "Reading get_nightly";
   try {
@@ -3239,6 +3297,7 @@ $("logsCopy").onclick = () => copyLogs(false);
 $("diagramReload").onclick = () => loadDiagram();
 $("rulesReload").onclick = () => loadRules();
 $("nightlyRefresh").onclick = () => loadNightly();
+$("activityRefresh").onclick = () => loadActivity();
 $("documentationSearch").oninput = () => drawDocumentation();
 $("logsCopyErrors").onclick = () => copyLogs(true);
 $("logsNewer").onclick = () => { if (logsCursors.length) { logsCursors.pop(); loadLogs(); } };

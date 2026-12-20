@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-19 · Build 1.2026.1219.1724 · Activity page under Manage
+
+Taken by the hourly nudge from eve's queue, "track your own activity on a chart so we can see when you are busy and when you are not over time... put it under Manage". A new Activity page under Manage reads every turn a scheduled task recorded with send_event through get_transcripts, up to four pages of fifty, and charts the last 24 hours by hour, each run Worked or Idle, Idle being a run that answered "Nothing to do"; beneath, a table of every run, its task, outcome and what happened. Web interface only, no new tool. Pull requests opened and merged are read from each run's words, not counted on their own; that would need a tool over GitHub, left on the queue item. Tests 2,784 before, 2,785 after.
+Substrate: unchanged.
+
 ### 2026-12-19 · Build 1.2026.1219.1622 · Side bar indent, Zoom in the foot, and no Corners Slider
 
 Taken by the hourly nudge from eve's queue, three small web interface items. "indent on navigation is still wrong... that seems like an easy one why wasn't it fixed?": the side bar's rule for a page inside a group lost to the general link rule, which names the side bar by id, so its indent never applied; pages in a group and tabs under a page now start 8 pixels in from the group's name, past their drag grip, measured in Chromium at 61 pixels against the name's 53 where they sat at 45 and 47. The Evaluate and Queue groups drawing over each other, found on the same screen earlier, did not reproduce. "Magnification slider should have a header Zoom and it can exist in the footer (center)": the slider is labelled Zoom and sits at the centre of a new foot under every page. The Corners Slider is gone at the owner's word, every corner fixed at the 6 pixel default. Tests 2,783 before, 2,784 after; not built here, GitHub's build and test is the check.
