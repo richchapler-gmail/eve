@@ -42,7 +42,7 @@ public static class OperationalAnswer
 
     public static string ChunksQuery(JsonObject body) => ChunkTiers.PageQuery(Page(body) * PageSize, PageSize, Search(body), Tier(body));
 
-    public static readonly IReadOnlyList<string> ChunkColumns = ["Tier", "Who", "Kind", "Chunk", "Folded", "Turns", "LastTurn"];
+    public static readonly IReadOnlyList<string> ChunkColumns = ["Tier", "Who", "Kind", "Chunk", "SourceBronze", "SourceTurns", "FirstTurn", "LastTurn"];
 
     public static string CacheQuery(JsonObject body) => TextCache.NewestQuery(Page(body) * PageSize, PageSize, Search(body));
 

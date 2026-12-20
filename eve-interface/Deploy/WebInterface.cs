@@ -2537,6 +2537,8 @@ function openHeaderFilter(anchor, spec, redraw) {
 
 const stamp = iso => { if (!iso) return ""; const at = new Date(iso), two = n => String(n).padStart(2, "0"); return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`; };
 let chunksPage = 0, chunksMore = false, chunksTier = "", chunksSearch = "";
+const chunkSources = row => [Number(row.SourceBronze || 0) ? `Bronze: ${Number(row.SourceBronze).toLocaleString()}` : "", `Turns: ${Number(row.SourceTurns || 0).toLocaleString()}`].filter(Boolean).join(" | ");
+const turnRange = (first, last) => { const from = stamp(first).slice(0, 10), to = stamp(last).slice(0, 10); return !from || from === to ? to : `${from} to ${to}`; };
 const CHUNK_TIERS = ["Gold", "Silver", "Bronze"];
 
 // Tiers are groups, collapsed until pressed and one open at a time, so 22 Gold are not lost under 23,330 Bronze; the table sits under the open one.
@@ -2567,9 +2569,8 @@ async function loadChunks() {
       { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a turn's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
       { field: "Kind", width: 90, flex: 0, cellClass: "dim" },
       { field: "Chunk", flex: 1, tooltipField: "Chunk", headerComponent: headerFilter({ title: "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } }) },
-      { field: "Folded", width: 60, flex: 0, headerTooltip: "How many Bronze chunks this one stands for; a Bronze chunk is one", valueFormatter: cell => Number(cell.value || 0).toLocaleString() },
-      { field: "LastTurn", headerName: "Last Turn", width: 140, flex: 0, cellClass: "dim", headerTooltip: "When the newest turn behind it happened", valueFormatter: cell => stamp(cell.value) },
-      { field: "Turns", width: 50, flex: 0, cellClass: "dim", headerTooltip: "How many turns it came from", valueFormatter: cell => Number(cell.value || 0).toLocaleString() }
+      { field: "Sources", width: 170, flex: 0, headerTooltip: "The Bronze chunks and turns behind it; a Bronze chunk comes from one turn", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data) },
+      { field: "TurnRange", headerName: "Turn Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last turn behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
     ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
     const rows = (answer.rows || []).length;
     $("chunksStatus").textContent = !chunksTier ? "Choose a tier" : [rows ? `Rows ${chunksPage * 50 + 1}–${chunksPage * 50 + rows}` : "No rows",

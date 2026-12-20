@@ -576,6 +576,19 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"where Count >= {ChunkFolding.FewestFolded} | project Tier = 'Silver'", ChunkTiers.CountQuery);
     }
 
+    // The Chunks page's Sources and Turn Range read the same columns from every tier, so a tier that left one out would show blank, not fail.
+    [Fact]
+    public void EveryChunkTierGivesItsSourcesAndTurnRange()
+    {
+        string query = ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Everyone);
+
+        foreach (string column in new[] { "SourceBronze", "SourceTurns", "FirstTurn", "LastTurn" })
+        {
+            Assert.Contains(column, OperationalAnswer.ChunkColumns);
+            Assert.Equal(3, query.Split($"{column} = ").Length - 1);
+        }
+    }
+
     // The hourly trigger keeps the start it has, so a redeploy does not move it, and a new one starts on the next whole hour.
     [Theory]
     [InlineData(null, "2026-12-09T21:14:30Z", "2026-12-09T22:00:00Z")] // a new trigger: the next whole hour

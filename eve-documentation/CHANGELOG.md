@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-19 · Build 1.2026.1219.2124 · Chunks: Sources and Turn Range
+
+Taken by the hourly nudge from eve's queue, "\"Folded\" is not a good term... I think you mean \"Silver: 10 | Bronze: 50\" and Sources", "turns is also a source count thing", "maybe Last Turn should be Turn Range". The Chunks page's Folded and Turns columns become one Sources column, "Bronze: 50 | Turns: 5", and Last Turn becomes Turn Range, the first to the last turn's day; get_chunks gives SourceBronze, SourceTurns, FirstTurn and LastTurn from every tier. No Gold has a Silver source, since distill_chunks reads Bronze, so Sources names no Silver. Opening a row's sources themselves is left on the queue as its own item. Follows up #365, merged this run. Tests 2,788 before, 2,789 after; not built here, GitHub's build and test is the check.
+Substrate: unchanged.
+
 ### 2026-12-19 · Build 1.2026.1219.2024 · Distillation keeps the speaker
 
 Taken by the hourly nudge from eve's queue, "\"The owner blah\" is obviously eve not me": the first Gold filed eve's own advice, the "The owner should..." plans and the training opinions, under the owner. distill_chunks now marks each statement it hands Haiku with its speaker, the person, eve or both, tells it never to join different speakers in one fact, and drops any fact it joins anyway, so eve's advice stays a fact of eve's. The Chunks page reads a Gold's Who from the authors in its ChunkKeys rather than its UserId, so the 22 Gold already written read eve where eve said them, with no table column and no data changed. Not built here; GitHub's build and test is the check. Tests 2,787 before, 2,788 after.
