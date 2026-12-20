@@ -22,14 +22,15 @@ public static class OperationalAnswer
     public static string Tier(JsonObject body)
         => body["tier"] is JsonValue value && value.TryGetValue(out string? text) && ChunkTiers.Choices.Contains(text) ? text! : ChunkTiers.Everyone;
 
-    // A page's rows, one past the page read so More can be said without counting, each row the columns named, times as UTC text.
-    public static JsonObject Rows(IReadOnlyList<KustoRow> rows, int page, IReadOnlyList<string> columns, IReadOnlyList<string> times)
+    // A page's rows, one past the page read so More can be said without counting, each row the columns named, times as UTC text and lists as arrays.
+    public static JsonObject Rows(IReadOnlyList<KustoRow> rows, int page, IReadOnlyList<string> columns, IReadOnlyList<string> times, IReadOnlyList<string>? lists = null)
     {
         var shown = rows.Take(PageSize).Select(row =>
         {
             var item = new JsonObject();
             foreach (string column in columns)
-                item[column] = times.Contains(column) ? row.Time(column)?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) : row.Text(column);
+                item[column] = lists?.Contains(column) == true ? new JsonArray(row.Strings(column).Select(text => (JsonNode?)JsonValue.Create(text)).ToArray())
+                    : times.Contains(column) ? row.Time(column)?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) : row.Text(column);
             return (JsonNode?)item;
         }).ToArray();
         return new JsonObject { ["rows"] = new JsonArray(shown), ["page"] = page, ["more"] = rows.Count > PageSize };
@@ -42,7 +43,13 @@ public static class OperationalAnswer
 
     public static string ChunksQuery(JsonObject body) => ChunkTiers.PageQuery(Page(body) * PageSize, PageSize, Search(body), Tier(body));
 
-    public static readonly IReadOnlyList<string> ChunkColumns = ["Tier", "Who", "Kind", "Chunk", "SourceBronze", "SourceTurns", "FirstTurn", "LastTurn"];
+    public static readonly IReadOnlyList<string> ChunkColumns = ["Tier", "Who", "Kind", "Chunk", "SourceBronze", "SourceTurns", "FirstTurn", "LastTurn", "SourceKeys", "SourceTurnIds"];
+
+    public static readonly IReadOnlyList<string> ChunkListColumns = ["SourceKeys", "SourceTurnIds"];
+
+    // The sources a press on a Chunks row asks for: its SourceKeys and SourceTurnIds sent back as the row gave them.
+    public static IReadOnlyList<string> Strings(JsonObject body, string field)
+        => body[field] is JsonArray list ? list.Select(item => item is JsonValue value && value.TryGetValue(out string? text) ? text.Trim() : string.Empty).Where(text => text.Length > 0).ToList() : [];
 
     public static string CacheQuery(JsonObject body) => TextCache.NewestQuery(Page(body) * PageSize, PageSize, Search(body));
 

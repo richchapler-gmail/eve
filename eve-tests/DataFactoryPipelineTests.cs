@@ -582,11 +582,51 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         string query = ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Everyone);
 
-        foreach (string column in new[] { "SourceBronze", "SourceTurns", "FirstTurn", "LastTurn" })
+        foreach (string column in new[] { "SourceBronze", "SourceTurns", "FirstTurn", "LastTurn", "SourceKeys", "SourceTurnIds" })
         {
             Assert.Contains(column, OperationalAnswer.ChunkColumns);
             Assert.Equal(3, query.Split($"{column} = ").Length - 1);
         }
+    }
+
+    // Pressing Sources sends back the lists a row gave, so they must arrive as arrays, not as the JSON text Data Explorer wrote them as.
+    [Fact]
+    public void AChunkRowGivesItsSourcesAsLists()
+    {
+        var rows = KustoTable.Read("""[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Chunk","ColumnType":"string"},{"ColumnName":"SourceKeys","ColumnType":"dynamic"},{"ColumnName":"SourceTurnIds","ColumnType":"dynamic"}],"Rows":[["A test chunk",["t1|Person|0","t2|Person|1"],["t1","t2"]]]}]""");
+
+        var row = (JsonObject)OperationalAnswer.Rows(rows, 0, ["Chunk", "SourceKeys", "SourceTurnIds"], [], OperationalAnswer.ChunkListColumns)["rows"]![0]!;
+
+        Assert.Equal(new[] { "t1|Person|0", "t2|Person|1" }, ((JsonArray)row["SourceKeys"]!).Select(key => (string)key!));
+        Assert.Equal(new[] { "t1", "t2" }, OperationalAnswer.Strings(new JsonObject { ["sourceTurnIds"] = row["SourceTurnIds"]!.DeepClone() }, "sourceTurnIds"));
+    }
+
+    // A row's sources are read only for what it names: nothing named asks nothing, and a key's text reaches the query quoted, never as KQL.
+    [Theory]
+    [InlineData(new string[0], false)] // a Silver row: no Bronze keys
+    [InlineData(new[] { "no separator" }, false)] // not a key ChunkDistilling wrote
+    [InlineData(new[] { "t1|Person|0" }, true)] // one key
+    public void ASourcesPressReadsOnlyTheKeysItNames(string[] keys, bool asks)
+    {
+        string? query = ChunkTiers.SourceChunksQuery(keys);
+
+        Assert.Equal(asks, query is not null);
+        if (query is not null)
+            Assert.Contains(KustoText.Quote(keys[0]), query);
+    }
+
+    // The turns behind a row are only the person asking's, as get_transcripts reads only theirs, and at most MostSourcesShown of them.
+    [Fact]
+    public void ASourcesPressReadsOnlyTheAskersTurnsAndNoMoreThanItShows()
+    {
+        var ids = Enumerable.Range(0, ChunkTiers.MostSourcesShown + 5).Select(index => $"turn{index}").ToList();
+
+        string query = ChunkTiers.SourceTurnsQuery(ids, "person-a")!;
+
+        Assert.Contains(TranscriptUser.Is(KustoText.Quote("person-a")), query);
+        Assert.Contains(KustoText.Quote($"turn{ChunkTiers.MostSourcesShown - 1}"), query);
+        Assert.DoesNotContain(KustoText.Quote($"turn{ChunkTiers.MostSourcesShown}"), query);
+        Assert.Null(ChunkTiers.SourceTurnsQuery([], "person-a"));
     }
 
     // The hourly trigger keeps the start it has, so a redeploy does not move it, and a new one starts on the next whole hour.
