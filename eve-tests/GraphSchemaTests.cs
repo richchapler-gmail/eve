@@ -1278,7 +1278,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
         string Rule(string selector) => System.Text.RegularExpressions.Regex.Match(page, System.Text.RegularExpressions.Regex.Escape(selector) + @" \{([^}]*)\}").Groups[1].Value;
 
-        Assert.Contains("<div class=\"queue-drop-line\" data-drop-into=\"${escapeText(node.id)}\"", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"pill pill-full queue-drop-line\" data-drop-into=\"${escapeText(node.id)}\"", page, StringComparison.Ordinal);
         Assert.Contains("dropQueueNode(event.dataTransfer.getData(\"text/plain\"), line.dataset.dropInto, \"into\");", page, StringComparison.Ordinal);
         Assert.Contains("align-items: center", Rule(".toolbar button, .toolbar button.quiet, .dialog button.secondary"), StringComparison.Ordinal);
     }

@@ -496,10 +496,11 @@ public static class WebInterface
   .queue-node .grip { font-size: var(--font-extra-small); color: var(--panel-quiet); opacity: 0; cursor: move; user-select: none; } .queue-node:hover > .grip, .subject-head:hover > .grip { opacity: .8; }
   /* A pill's grip sits outside it, so a pill starts where a box's heading starts under the same parent. */
   .queue-node > .grip { position: absolute; left: -10px; }
-  .queue-node.dragging { opacity: .5; } #queueRows { min-height: 100%; } .queue-list.drop-top { outline: 2px dashed var(--panel-quiet); outline-offset: -2px; } .head-badges { display: inline-flex; gap: 4px; font-weight: 400; margin-left: auto; }
+  .queue-node.dragging { opacity: .5; } #queueRows { min-height: 100%; } .queue-list.drop-top { outline: 1px dashed #000; outline-offset: -1px; } .head-badges { display: inline-flex; gap: 4px; font-weight: 400; margin-left: auto; }
   .drop-before { box-shadow: inset 0 3px 0 var(--drop-mark); } .drop-after { box-shadow: inset 0 -3px 0 var(--drop-mark); } .drop-into { outline: 2px solid var(--drop-mark); }
-  /* An open group ends in a line to drop a last child on. */
-  .queue-drop-line { height: 6px; border-top: 1px dashed var(--panel-line); margin-top: 2px; } .queue-drop-line.drop-line-over { border-top: 3px solid var(--drop-mark); }
+  /* An open group ends in an empty dashed pill to drop a last child on, shown only while a row is dragged. */
+  .queue-drop-line { display: none; border-style: dashed; background: transparent; color: var(--panel-quiet); } #queueRows:has(.dragging) .queue-drop-line { display: flex; }
+  .queue-drop-line.drop-line-over { border-color: var(--drop-mark); background: #eef5fc; }
   .comment-box { font: inherit; font-size: var(--font-medium); border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 4px 6px; }
   .std.complete { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
   /* The side bar is always arrangeable: each item's faint grip drags it, a page's children sit indented under it and move with it. */
@@ -2992,7 +2993,7 @@ function drawQueueTree(container, items, options) {
     const top = node.parent ? "" : " top";
     return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="pill pill-full subject-head${top}${chosen}"${drag} data-toggle="${escapeText(node.id)}"${node.item ? ` data-open="${escapeText(node.id)}"` : ""} title="${escapeText(node.item ? node.item.description || "" : "")}">`
       + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}</div>`
-      + (open ? `<div class="subject-body">${children.map(draw).join("")}${options.drag && node.item ? `<div class="queue-drop-line" data-drop-into="${escapeText(node.id)}" title="Drop here to make it this group's last child"></div>` : ""}</div>` : "") + `</div>`;
+      + (open ? `<div class="subject-body">${children.map(draw).join("")}${options.drag && node.item ? `<div class="pill pill-full queue-drop-line" data-drop-into="${escapeText(node.id)}" title="Drop here to make it this group's last child">Drop into ${escapeText(title)}</div>` : ""}</div>` : "") + `</div>`;
   };
   const top = nodes.filter(node => !node.parent);
   const floating = top.filter(node => node.floating).sort((a, b) => b.item.savedAt.localeCompare(a.item.savedAt));
