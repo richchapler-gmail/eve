@@ -123,6 +123,37 @@ public sealed class ServiceTests
         Assert.True(waits >= 0 && waits < moves && moves < records && records < starts);
     }
 
+    // Every move in the swap has a way out that skips recording the build, so a swap that half failed is built again rather than called current.
+    [Fact]
+    public void A_failed_move_records_nothing_and_leaves_a_reason()
+    {
+        var lines = UpdateSelf.SwapScript(@"C:\repos\eve-installed", 42, "def456", "1.2026.1215.800").Split('\n').Select(line => line.Trim()).ToList();
+        var moves = lines.Where(line => line.StartsWith("move ")).ToList();
+        Assert.Equal(3, moves.Count);
+        Assert.All(moves, move => Assert.Contains("|| (", move));
+        Assert.All(moves, move => Assert.Contains(UpdateSelf.FailureFile + "\" echo", move));
+        Assert.All(moves, move => Assert.EndsWith("goto start)", move));
+        Assert.True(lines.IndexOf(":start") > lines.FindIndex(line => line.EndsWith("echo def456")));
+    }
+
+    // A reason the swap left is reported once and then removed, so the pass after it builds again; no note is no failure.
+    [Fact]
+    public void A_stopped_update_is_reported_once()
+    {
+        string folder = Directory.CreateTempSubdirectory("eve-update-").FullName;
+        try
+        {
+            Assert.Null(UpdateSelf.TakeLastFailure(folder));
+            File.WriteAllText(Path.Combine(folder, UpdateSelf.FailureFile), "the deploy folder could not be cleared \r\n");
+            Assert.Equal("the deploy folder could not be cleared", UpdateSelf.TakeLastFailure(folder));
+            Assert.Null(UpdateSelf.TakeLastFailure(folder));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     // The build main offers is read from its manifest's Identity, not from any other Version in it.
     [Theory]
     [InlineData("<Identity Name=\"x\" Version=\"1.2026.1215.800\" />", "1.2026.1215.800")] // on one line

@@ -8,12 +8,15 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
 {
     public const string CommitFile = "installed-commit.txt";
     public const string BuildFile = "installed-build.txt";
+    public const string FailureFile = "update-failed.txt";
     public const string TaskName = "eve";
 
     public string Name => "Update";
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
+        if (TakeLastFailure(installFolder) is { } failure)
+            throw new InvalidOperationException($"the last update stopped: {failure}");
         string installed = ReadOr(Path.Combine(installFolder, BuildFile), "unknown");
         string? main = await GitHubMain.CommitAsync(repository, cancellationToken);
         if (main is null)
@@ -56,21 +59,37 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
     public static bool IsBehind(string installedCommit, string mainCommit)
         => !string.Equals(installedCommit.Trim(), mainCommit.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    // Waits for this process to end, swaps the published folders in, records what is installed and starts the new copy itself.
+    // Waits for this process to end, swaps the published folders in, records what is installed and starts the new copy itself. A move that fails,
+    // or one that lands inside a folder it could not clear, records nothing and leaves a reason, so the next pass reports it and builds again.
     // See eve-documentation/DECISIONS.md#platform-a-scheduled-task-ignores-a-run-asked-for-by-its-own-child
     public static string SwapScript(string folder, int processId, string commit, string build) => $"""
         @echo off
         :wait
         tasklist /FI "PID eq {processId}" | find "{processId}" >nul && (timeout /t 1 /nobreak >nul & goto wait)
+        del "{folder}\{FailureFile}" 2>nul
         rmdir /s /q "{folder}\service.old" 2>nul
-        move "{folder}\service" "{folder}\service.old" >nul
-        move "{folder}\staging\service" "{folder}\service" >nul
+        if exist "{folder}\service.old" (>"{folder}\{FailureFile}" echo service.old could not be cleared & goto start)
+        move "{folder}\service" "{folder}\service.old" >nul || (>"{folder}\{FailureFile}" echo the running service folder could not be moved aside & goto start)
+        move "{folder}\staging\service" "{folder}\service" >nul || (move "{folder}\service.old" "{folder}\service" >nul & >"{folder}\{FailureFile}" echo the new service could not be moved in & goto start)
         rmdir /s /q "{folder}\deploy" 2>nul
-        move "{folder}\staging\deploy" "{folder}\deploy" >nul
+        if exist "{folder}\deploy" (>"{folder}\{FailureFile}" echo the deploy folder could not be cleared & goto start)
+        move "{folder}\staging\deploy" "{folder}\deploy" >nul || (>"{folder}\{FailureFile}" echo the new eve-deploy could not be moved in & goto start)
         >"{folder}\{CommitFile}" echo {commit}
         >"{folder}\{BuildFile}" echo {build}
+        :start
         start "" /D "{folder}\service" "{folder}\service\eve-service.exe"
         """;
+
+    // The reason the last swap left, taken once: read and removed, so it is reported on one pass and the next builds again.
+    public static string? TakeLastFailure(string folder)
+    {
+        string path = Path.Combine(folder, FailureFile);
+        if (!File.Exists(path))
+            return null;
+        string reason = File.ReadAllText(path).Trim();
+        File.Delete(path);
+        return reason.Length > 0 ? reason : "no reason was written";
+    }
 
     private static string ReadOr(string path, string fallback)
         => File.Exists(path) ? File.ReadAllText(path).Trim() : fallback;
