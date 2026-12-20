@@ -105,7 +105,7 @@ public static class WebInterface
           /* Every rounded corner, pill, box and button alike, is this one radius, so they go from square to round together. */
           --corner-radius: 6px; --footer: 28px;
           /* A badge inside a pill sits this far from the pill's top, bottom and right edge alike, on every pill. */
-          --pill-inset: 3px; }
+          --pill-inset: 3px; --drop-mark: #2f6fb4; }
   html, body { height: 100%; }
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
   /* The build under eve and acting as under the name share one bottom line. */
@@ -157,10 +157,10 @@ public static class WebInterface
   label.dropdown { display: inline-flex; align-items: center; gap: 6px; } label.dropdown > span { font-size: var(--font-medium); color: var(--panel-quiet); }
   .toolbar { display: flex; gap: 6px; align-items: center; background: #f1f3f6; border: 1px solid var(--panel-line); border-radius: var(--corner-radius); padding: 5px 6px; }
   .toolbar .status { margin-left: auto; color: var(--panel-quiet); font-size: var(--font-medium); }
-  /* The standard button, as the desktop's: small type and a silver outline on white, whatever bar it sits on. */
-  .toolbar button, .toolbar button.quiet, .dialog button.secondary { background: #fff; color: var(--control-ink); border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 3px 9px; font-size: var(--font-small); }
+  /* The standard button, as the desktop's: small type and a silver outline on white, whatever bar it sits on, its icon centred on its words. */
+  .toolbar button, .toolbar button.quiet, .dialog button.secondary { background: #fff; color: var(--control-ink); border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 3px 9px; font-size: var(--font-small); display: inline-flex; align-items: center; gap: 5px; }
   .toolbar button:hover { border-color: #8f98a3; }
-  .toolbar button .glyph { margin-right: 5px; color: var(--panel-quiet); }
+  .toolbar button .glyph { color: var(--panel-quiet); }
   button { background: #2f6fb3; color: #fff; border: 0; border-radius: var(--corner-radius); padding: 6px 12px; font-size: var(--font-medium); cursor: pointer; }
   button.quiet { background: transparent; border: 1px solid #3a5272; }
   button.link { background: transparent; border: 0; padding: 0; font-size: var(--font-medium); color: #c8d6e8; }
@@ -494,7 +494,9 @@ public static class WebInterface
   /* A pill's grip sits outside it, so a pill starts where a box's heading starts under the same parent. */
   .queue-node > .grip { position: absolute; left: -10px; }
   .queue-node.dragging { opacity: .5; } #queueRows { min-height: 100%; } .queue-list.drop-top { outline: 2px dashed var(--panel-quiet); outline-offset: -2px; } .head-badges { display: inline-flex; gap: 4px; font-weight: 400; margin-left: auto; }
-  .drop-before { box-shadow: inset 0 3px 0 #2f6fb4; } .drop-after { box-shadow: inset 0 -3px 0 #2f6fb4; } .drop-into { outline: 2px solid #2f6fb4; }
+  .drop-before { box-shadow: inset 0 3px 0 var(--drop-mark); } .drop-after { box-shadow: inset 0 -3px 0 var(--drop-mark); } .drop-into { outline: 2px solid var(--drop-mark); }
+  /* An open group ends in a line to drop a last child on. */
+  .queue-drop-line { height: 6px; border-top: 1px dashed var(--panel-line); margin-top: 2px; } .queue-drop-line.drop-line-over { border-top: 3px solid var(--drop-mark); }
   .comment-box { font: inherit; font-size: var(--font-medium); border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 4px 6px; }
   .std.complete { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
   /* The side bar is always arrangeable: each item's faint grip drags it, a page's children sit indented under it and move with it. */
@@ -641,8 +643,8 @@ public static class WebInterface
     </section>
     <section id="page-queue" class="page" hidden>
       <div class="toolbar">
-        <button id="queueAdd" class="quiet"><span class="mdl">&#xE710;</span> Add</button>
-        <button id="queueRefresh" class="quiet" title="Read the queue again"><span class="mdl">&#xE72C;</span> Refresh</button>
+        <button id="queueAdd" class="quiet"><span class="mdl">&#xE710;</span>Add</button>
+        <button id="queueRefresh" class="quiet" title="Read the queue again"><span class="mdl">&#xE72C;</span>Refresh</button>
         <span class="status" id="queueStatus"></span>
         <label class="dropdown"><span>Sort</span><select id="queueSort" class="filter"><option value="">priority</option><option value="due">due date</option><option value="changed">last changed</option></select></label>
         <label class="dropdown"><span>Time</span><select id="queueTimeFilter" class="filter"><option value="">all</option><option value="1">today</option><option value="7">last 7 days</option><option value="30">last 30 days</option></select></label>
@@ -2992,7 +2994,7 @@ function drawQueueTree(container, items, options) {
     const top = node.parent ? "" : " top";
     return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="subject-head pill-full${top}${chosen}"${drag} data-toggle="${escapeText(node.id)}"${node.item ? ` data-open="${escapeText(node.id)}"` : ""} title="${escapeText(node.item ? node.item.description || "" : "")}">`
       + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}</div>`
-      + (open ? `<div class="subject-body">${children.map(draw).join("")}</div>` : "") + `</div>`;
+      + (open ? `<div class="subject-body">${children.map(draw).join("")}${options.drag && node.item ? `<div class="queue-drop-line" data-drop-into="${escapeText(node.id)}" title="Drop here to make it this group's last child"></div>` : ""}</div>` : "") + `</div>`;
   };
   const top = nodes.filter(node => !node.parent);
   const floating = top.filter(node => node.floating).sort((a, b) => b.item.savedAt.localeCompare(a.item.savedAt));
@@ -3010,12 +3012,18 @@ function drawQueueTree(container, items, options) {
     const row = element.querySelector(":scope > .subject-head, :scope > .pill");
     const grip = row;
     if (row.getAttribute("draggable") === "true") grip.ondragstart = event => { event.stopPropagation(); event.dataTransfer.setData("text/plain", element.dataset.node); element.classList.add("dragging"); };
-    grip.ondragend = () => { element.classList.remove("dragging"); container.querySelectorAll(".drop-before, .drop-after, .drop-into").forEach(each => each.classList.remove("drop-before", "drop-after", "drop-into")); };
+    grip.ondragend = () => { element.classList.remove("dragging"); container.querySelectorAll(".drop-before, .drop-after, .drop-into, .drop-line-over").forEach(each => each.classList.remove("drop-before", "drop-after", "drop-into", "drop-line-over")); };
     const zone = event => { const box = row.getBoundingClientRect(); const at = (event.clientY - box.top) / box.height; return at < .3 ? "before" : at > .7 ? "after" : "into"; };
     row.ondragover = event => { event.preventDefault(); event.stopPropagation(); row.classList.remove("drop-before", "drop-after", "drop-into"); row.classList.add("drop-" + zone(event)); };
     row.ondragleave = () => row.classList.remove("drop-before", "drop-after", "drop-into");
     row.ondrop = event => { event.preventDefault(); event.stopPropagation(); row.classList.remove("drop-before", "drop-after", "drop-into");
       dropQueueNode(event.dataTransfer.getData("text/plain"), element.dataset.node, zone(event)); };
+  });
+  // A row dropped on a group's drop line goes in as its last child, so a long group takes an item without scrolling back to its head.
+  container.querySelectorAll("[data-drop-into]").forEach(line => {
+    line.ondragover = event => { event.preventDefault(); event.stopPropagation(); line.classList.add("drop-line-over"); };
+    line.ondragleave = () => line.classList.remove("drop-line-over");
+    line.ondrop = event => { event.preventDefault(); event.stopPropagation(); line.classList.remove("drop-line-over"); dropQueueNode(event.dataTransfer.getData("text/plain"), line.dataset.dropInto, "into"); };
   });
   if (options.drag) {
     container.ondragover = event => { event.preventDefault(); container.classList.add("drop-top"); };

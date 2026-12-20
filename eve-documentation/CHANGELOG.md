@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.622 · The drop line and centred toolbar icons, merged over one pill shape
+
+A follow-up on #375's branch, by the hourly nudge, after #376 merged first and left it in conflict. #376's one pill shape, pill-full, already makes every queue item fill its row, so the entry at 1.2026.1220.524 below is carried only for its other two asks: an open group on the Queue page ends in a drop line that takes a row as its last child, and a toolbar button's icon sits centred on its words. Its own row-filling rule and head-badges wrapper are dropped for #376's. Tests 2,804 before, 2,805 after (AnOpenGroupEndsInADropLineAndToolbarIconsAreCentred, the 524 test renamed and trimmed to the drop line and the toolbar); not built here, GitHub's build and test is the check.
+Substrate: Code about 10 lines more in the web page, bought by the drop line; Azure and Data Explorer unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.556 · A pill inside a pill is the same class, nested
 
 A follow-up on the same branch as the entry below. "Pill could use the same class and then just be nested": a Queue item's badges are now pills of the pill class inside their pill, and a transcript pill's kind box a .tpill inside its .tpill, each keeping its smaller density; a nested pill neither grabs nor lights on hover. Tests 2,804 before, 2,804 after.
@@ -11,6 +16,11 @@ Substrate: unchanged.
 
 "Are pills a standard class?" They were not: six classes drew pills, .pill, .tpill, .subject-head, .location-pill, .exclusion-pill and .tier-pill, sharing only a border. "Can we make it a standard class and style with parameter width fit or full": one rule now gives all six the same shape, inline flex, centred, the one gap, the one corner, never wider than their row, and they differ only in colour and density. Width is the one parameter: pill-fit, as wide as the words and the default, or pill-full, filling the row with its badges at the right edge. The Queue's items and group heads are pill-full, so "some pills full horizontal length and others just what fits" is settled on full length. Queue items q-13d1f35943 and q-1ec5e80b82 are done here. Tests 2,804 before, 2,804 after.
 Substrate: unchanged.
+
+### 2026-12-20 · Build 1.2026.1220.524 · Queue items fill their row, a drop line ends each open group, toolbar icons centred
+
+Taken by the hourly nudge from eve's queue, three small asks on the Queue page. "I think we should standardize on full length": every item now fills its row with its badges at the right edge, as a group's head already did, on the Queue, its widget and Next Three alike. "can we put a drop line under the last child in a group so that I have a place to drop an item without having to find the parent?": an open group on the Queue page ends in a thin dashed line, and a row dropped on it becomes the group's last child. "the + on the Add button is oddly aligned... this should be based on the standard button class and style": the toolbar's standard button now centres its icon on its words with one gap, so Add, Refresh and every toolbar button with an icon line up the same way; the drop marker's blue is one setting, --drop-mark, where it was written three times. Tests 2,805 before, 2,806 after (QueueItemsFillTheirRowAndAnOpenGroupEndsInADropLine); not built here, GitHub's build and test is the check.
+Substrate: Code about 12 lines more in the web page, bought by the drop line; Azure and Data Explorer unchanged.
 
 ### 2026-12-20 · Build 1.2026.1220.423 · The Chunks page is a funnel, Transcripts to Gold
 
