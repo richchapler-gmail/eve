@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.122 · An entity embedding that fails is logged as ERROR
+
+Taken by the hourly nudge from eve's queue, "Failures in transcribe logged as INFO": "Embedding entity texts failed at query ... Name or service not known" was written to Logs at INFO five times on 2026-12-16, so the Errors filter missed the outage. A live turn's embed_entity_vectors row in Logs is now ERROR when the call failed or threw, WARN when texts were refused, and INFO only when clean; one helper, EmbedEntityVectors.TimingsLevel, decides, and TranscribeTurn.TimingsRecord takes the level. Function app code, so it reaches Azure at the next Deploy All. Follows up #369, merged this run. Tests 2,796 before, 2,799 after; not built here, GitHub's build and test is the check.
+Substrate: Code about 10 lines more in the function app, bought by the level helper; Azure and Data Explorer unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.23 · Transcripts: Packed Prompt in pastels, with a legend
 
 Taken by the hourly nudge from eve's queue, "it's not clear in the packed prompt which things are instructions and which things are chunks... maybe we could color code items with pastels and a legend?" On the Transcripts page each part of the Packed Prompt wears a pastel by what it is: instructions blue, recalled chunks green, recalled conversations lavender and the prompt itself pale yellow, with a legend at the top of the box naming only the parts that turn holds. Chunks are coloured as chunks, not by tier, since a packed memory carries its kind but not its tier. The colours are set once in the page's style, ready to move into the chart palette and colour roles when those items land. Follows up #368, merged this run. Tests 2,795 before, 2,796 after; not built here, GitHub's build and test is the check.

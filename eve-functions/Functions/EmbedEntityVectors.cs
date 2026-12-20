@@ -158,6 +158,12 @@ public sealed class EmbedEntityVectors
               + ((result["refused"] as JsonArray)?.Count is int count and > 0 ? $"; {count} refused, the first {result["refused"]![0]}" : string.Empty)
             : $"Embedding entity texts failed at {result["failure"]?["step"]} after {result["totalMs"]} ms: {result["failure"]?["message"]}";
 
+    // A failure is ERROR and texts refused WARN, so the Errors filter and a watched-jobs widget see an outage; a clean call stays INFO.
+    public static string TimingsLevel(JsonObject result)
+        => result["ok"]?.GetValue<bool>() != true ? maas.Data.LogLevels.Error
+            : (result["refused"] as JsonArray)?.Count > 0 ? maas.Data.LogLevels.Warn
+            : maas.Data.LogLevels.Info;
+
     private static JsonObject Done(int asked, int embedded, IReadOnlyList<string> refused, long landedMs, long queriedMs, long embeddedMs, Stopwatch clock)
     {
         long total = clock.ElapsedMilliseconds;

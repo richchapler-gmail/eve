@@ -1036,6 +1036,20 @@ public sealed class TranscribeFunctionTests
         Assert.Empty(sent);
     }
 
+    // An entity embedding's Logs row is ERROR when it failed and WARN when texts were refused, so an Errors filter sees an outage that INFO hid.
+    [Theory]
+    [InlineData("""{"ok":false,"failure":{"step":"query","message":"Name or service not known"},"totalMs":5}""", "ERROR", "a failed call")]
+    [InlineData("""{"ok":true,"refused":["dog: Foundry answered 400"]}""", "WARN", "a call with texts refused")]
+    [InlineData("""{"ok":true,"refused":[]}""", "INFO", "a clean call")]
+    public void An_entity_embedding_is_logged_at_the_level_of_its_outcome(string result, string level, string equivalenceClass)
+    {
+        string chosen = EmbedEntityVectors.TimingsLevel(JsonNode.Parse(result)!.AsObject());
+        var record = JsonNode.Parse(TranscribeTurn.TimingsRecord(ATurn(), null, "line", 0, chosen))!;
+
+        Assert.True(level == chosen, equivalenceClass);
+        Assert.Equal(level, record["Level"]!.GetValue<string>());
+    }
+
     // Named turns are asked for by id, a user by its turns, and neither asks for every text, so one function serves a turn, a trial and a backfill.
     [Theory]
     [InlineData(new[] { "d0881f" }, "user-1", "TranscriptId in (dynamic([\"d0881f\"]))", "turn ids win over a user")]
