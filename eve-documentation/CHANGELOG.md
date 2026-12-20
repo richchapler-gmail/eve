@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.337 · A crash of Deploy Person Rows says why
+
+A follow-up on the same branch, fixing what 1.2026.1220.304 shipped: the tray's Copy Error gave "eve-deploy person exited -532462766: at Program.<Main>(String[] args)", the last frame of a crash's stack trace, since the service quoted output's last line. It now quotes the exception's own line when eve-deploy crashes, otherwise the last line that is not a stack frame. This job runs the GitHub Deploy Identity row that adds the test environment's trust, so branch deploys to evetest wait on reading this reason. Tests 2,802 before, 2,804 after (APersonRowsFailureSaysWhy, two named cases).
+Substrate: unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.333 · One inset for a badge inside a pill
 
 A follow-up on the same branch as the six entries below. "right hand gap on sub-pill is bigger than top and bottom gap... should be based on standard gap class and style": a new --pill-inset of 3 pixels sets how far a badge sits from its pill's top, bottom and right edge, on the Queue's pills, its groups' heads and the transcript pills that carry a kind box alike. Tests 2,802 before, 2,802 after.

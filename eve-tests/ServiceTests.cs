@@ -79,6 +79,13 @@ public sealed class ServiceTests
         Assert.Equal(127, ServiceState.Status("1", "nothing newer", [new JobResult("Job", false, new string('x', 300))]).Length);
     }
 
+    // A crash of eve-deploy person once showed only its stack trace's last frame, "at Program.<Main>", so the reason was the exception's line.
+    [Theory]
+    [InlineData("Unhandled exception. Azure.Identity.CredentialUnavailableException: Please run 'az login'.\n   at Program.<Main>(String[] args)", "Azure.Identity.CredentialUnavailableException: Please run 'az login'.")] // a crash
+    [InlineData("Deploying\nrow Users Group failed: forbidden\n", "row Users Group failed: forbidden")] // an ordinary failure, its last line
+    public void APersonRowsFailureSaysWhy(string output, string reason)
+        => Assert.Equal(reason, DeployPersonRows.Reason(output));
+
     [Fact]
     public void TheServicesSettingsNameWhatItsJobNeeds()
     {
