@@ -225,10 +225,13 @@ public static class WebInterface
   .test-row { display: flex; gap: 8px; }
   .test-row input { flex: 1; border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 3px 6px; font-size: var(--font-medium); }
   .test-row button.accent { background: #23446e; color: #fff; border-color: #23446e; }
-  /* Every pill is one shape: these six classes share it and differ only in colour and density, and a pill inside a pill, a badge or a kind
-     box, is the same class nested. Its one parameter is width, pill-fit as wide as its words, the default, or pill-full filling its row. */
-  .pill, .tpill, .location-pill, .exclusion-pill, .tier-pill, .subject-head { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: 100%; border-radius: var(--corner-radius); }
-  .tier-pill { border-radius: var(--corner-radius); padding: 0 7px; font-size: var(--font-small); line-height: 16px; color: #000; }
+  /* The Pill, eve's first Primitive: .pill alone gives every pill its shape, size and type, one legible size on every page. What a pill is for
+     is a variant class beside it, tpill, location-pill, exclusion-pill, subject-head, badge or kindbox, setting colour and behaviour only. A pill
+     inside a pill is the same class nested, a size smaller. Width is its one parameter: pill-fit as wide as its words, or pill-full filling its row. */
+  .pill { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: 100%; padding: 3px 10px; border: .5px solid #000; border-radius: var(--corner-radius); background: #f1f3f6; color: var(--panel-ink); font-size: var(--font-medium); font-weight: 400; line-height: 1.3; }
+  .pill .pill { gap: 4px; padding: 0 5px; background: #fff; color: var(--panel-quiet); font-size: var(--font-extra-small); line-height: 16px; cursor: inherit; }
+  .pill-fit { display: inline-flex; width: auto; } .pill-full { display: flex; width: 100%; } .pill-full > .badge:first-of-type { margin-left: auto; }
+  .pill[draggable="true"] { cursor: grab; user-select: none; } .pill[data-open]:hover, .pill[draggable="true"]:hover { border-color: #23446e; }
   .chunk-funnel { display: flex; align-items: center; gap: 10px; height: 76px; flex: 0 0 auto; margin-bottom: 10px; }
   .chunk-funnel .stage { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; font-size: var(--font-large); cursor: pointer; border: .5px solid #000; border-radius: var(--corner-radius); color: #000; }
   .chunk-funnel .stage.chosen { outline: 2px solid #23446e; outline-offset: 1px; } .chunk-funnel .arrow { font-size: var(--font-large); color: var(--panel-ink); }
@@ -248,11 +251,11 @@ public static class WebInterface
   .turn .vector { font-family: Consolas, monospace; font-size: var(--font-extra-small); color: #6b7280; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
   .turn .pills { display: flex; flex-wrap: wrap; gap: 3px 4px; margin: 1px 0; flex: 1; min-width: 0; }
   .turn .stack { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
-  .tpill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; box-sizing: border-box; background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: var(--corner-radius); padding: 0 7px; font-size: var(--font-small); line-height: 15px; color: #000; white-space: nowrap; }
+  .tpill { background: #f2f2f2; color: #000; white-space: nowrap; }
   .tpill.half { max-width: 50%; }
   .tpill .words { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .tpill.kind { background: #fff; padding: var(--pill-inset) var(--pill-inset) var(--pill-inset) 7px; }
-  .tpill .kindbox { background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: var(--corner-radius); padding: 0 5px; font-size: var(--font-extra-small); color: #6b7280; line-height: 13px; }
+  .tpill.kind { background: #fff; padding: var(--pill-inset) var(--pill-inset) var(--pill-inset) 10px; }
+  .pill .kindbox { background: #f2f2f2; color: #6b7280; }
   .tpill b { font-weight: 400; }
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
   /* Packed Prompt's parts in a pastel by what each is, named by the legend above them, so an instruction never reads as a memory. */
@@ -360,7 +363,7 @@ public static class WebInterface
   .quiet-line { color: var(--panel-quiet); }
   .location-lines { display: flex; flex-direction: column; gap: 6px; }
   .location-line { display: flex; flex-wrap: wrap; gap: 6px; }
-  .location-pill { background: #eef5fc; border: .5px solid #000; border-radius: var(--corner-radius); padding: 3px 10px; font-size: var(--font-small); color: #0f4c93; cursor: pointer; }
+  .location-pill { background: #eef5fc; color: #0f4c93; cursor: pointer; }
   .location-pill.leaf { cursor: default; }
   .location-pill.chosen { background: #132f4c; color: #fff; }
   .exclusion-add { display: grid; grid-template-columns: 220px 1fr auto; gap: 8px; }
@@ -371,7 +374,7 @@ public static class WebInterface
   .exclusion-area.excluded { background: #fdf2f2; border: 1px solid #e8b4b4; }
   .exclusion-area.proposed { background: #f3f7fb; border: 1px solid #bfd8ee; }
   .exclusion-area.over { outline: 2px solid #23446e; outline-offset: 2px; }
-  .exclusion-pill { border-radius: var(--corner-radius); padding: 2px 9px; font-size: var(--font-small); cursor: grab; user-select: none; }
+  .exclusion-pill { cursor: grab; user-select: none; }
   .excluded .exclusion-pill { background: #b42318; border: 1px solid #912018; color: #fff; }
   .proposed .exclusion-pill { background: #fff; border: 1px solid #bfd8ee; color: #0f4c93; }
   .exclusion-area .empty { font-size: var(--font-medium); color: var(--panel-quiet); }
@@ -469,7 +472,7 @@ public static class WebInterface
   .widget-line { font-size: var(--font-medium); margin: 2px 0; } .widget-line .dim, .widget-line.dim, .widget-offer .dim { color: var(--panel-quiet); }
   /* The Queue: a box per subject that expands and collapses, and the details pane beside the list, the bar between them dragged to size it. */
   .subject-box { margin-bottom: 8px; }
-  .subject-head { display: flex; align-items: center; gap: 8px; font-size: var(--font-medium); font-weight: 400; color: var(--panel-ink); cursor: pointer; padding: 3px 10px; border-radius: var(--corner-radius); background: #f1f3f6; }
+  .subject-head { display: flex; gap: 8px; cursor: pointer; }
   .subject-head .chevron { margin-left: auto; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-extra-small); color: var(--panel-quiet); padding: 2px 4px; }
   .subject-head .subject-title:hover { text-decoration: underline; } .subject-head.top .subject-title { font-size: var(--font-large); } .subject-head.chosen, .pill.chosen { background: #cfe3ff; }
   .detail-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .subject-head .count { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-small); }
@@ -553,8 +556,6 @@ public static class WebInterface
   /* A pill is one thing that can be pressed or dragged: a word, a queue item. */
   .pill-area { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 4px; }
   .pill-area.over, .pill.over { outline: 2px solid #23446e; outline-offset: 2px; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--panel-line); border-radius: var(--corner-radius); background: #f1f3f6; font-size: var(--font-medium); cursor: grab; user-select: none; }
-  .pill:hover { border-color: #23446e; } .pill .pill { cursor: inherit; } .pill .pill:hover { border-color: #000; }
   .pill .quiet { color: var(--panel-quiet); font-size: var(--font-small); }
   /* The queue reads as nested pills, a child under its parent by a step and a line, an item's dependencies named on it. */
   .queue-list { display: flex; flex-direction: column; gap: 4px; }
@@ -564,7 +565,6 @@ public static class WebInterface
   .queue-row .pill.parent { font-weight: 400; background: #e7ecf3; }
   /* What an item's state is shows as small boxes inside its pill, as a noun's parts do on the desktop; one waiting on another sits greyed under it. */
   .pill:has(> .badge:last-child), .subject-head:has(> .head-badges:last-child) { padding-right: var(--pill-inset); }
-  .pill .badge { display: inline-block; border: 1px solid var(--panel-line); background: #fff; border-radius: var(--corner-radius); padding: 0 5px; font-size: var(--font-extra-small); font-weight: 400; color: var(--panel-quiet); line-height: 16px; }
   .pill .badge.status { color: #8a5a00; border-color: #e7c873; background: #fff8e1; }
   .pill.pending { opacity: .55; background: #eceff3; }
   /* A dialog over the page, its text boxes and buttons in the page's own light look so every word reads. */
@@ -613,8 +613,6 @@ public static class WebInterface
   #diagramView { min-width: 0; min-height: 0; overflow: auto; background: #fff; }
   #diagramView .mxgraph { width: 100%; max-width: 100%; }
   /* The standard pill's edge, the thinnest black line, on every pill and the badge inside one, so pills read alike on every page. */
-  .pill, .tpill, .tpill .kindbox, .pill .badge, .location-pill, .exclusion-pill, .tier-pill, .subject-head { border: .5px solid #000; }
-  .pill-fit { display: inline-flex; width: auto; } .pill-full { display: flex; width: 100%; } .pill-full > .badge:first-of-type { margin-left: auto; }
   /* The same line outlines every box, panel, widget, card, button and field. */
   .panel, .card, .toolbar, .release, .widget-picker, .grid-stack-item-content, .set-detail, .test-box, .white-box, button.std, .toolbar button, .toolbar select, .toolbar input, .detail-field input, .detail-field select, .detail-field textarea, .comment-box { border: .5px solid #000; }
 </style>
@@ -1716,7 +1714,7 @@ function showLocationLevel(places, level) {
   places.forEach(place => {
     const pill = document.createElement("span");
     const holds = place.holds || [];
-    pill.className = "location-pill" + (holds.length ? "" : " leaf");
+    pill.className = "pill pill-fit location-pill" + (holds.length ? "" : " leaf");
     pill.textContent = holds.length ? place.name + " ›" : place.name;
     if (holds.length) pill.onclick = () => { line.querySelectorAll(".chosen").forEach(other => other.classList.remove("chosen")); pill.classList.add("chosen"); showLocationLevel(holds, level + 1); };
     line.appendChild(pill);
@@ -1740,7 +1738,7 @@ async function loadLocations() {
 let exclusionsShown = { excluded: [], proposed: [] };
 
 function exclusionPills(element, words, excluded) {
-  element.innerHTML = words.length ? words.map(word => `<span class="exclusion-pill" draggable="true" data-word="${escapeText(word.word)}" title="${escapeText(
+  element.innerHTML = words.length ? words.map(word => `<span class="pill pill-fit exclusion-pill" draggable="true" data-word="${escapeText(word.word)}" title="${escapeText(
     excluded ? `${word.by ? "Excluded by " + word.by : "Excluded"}${word.at ? " " + stamp(word.at) : ""}${word.because ? ": " + word.because : ""}` : word.because || "")}">${escapeText(word.word)}</span>`).join("")
     : `<span class="empty">${excluded ? "Drag a proposed word here, or press it, to exclude it." : "Nothing proposed."}</span>`;
   element.querySelectorAll(".exclusion-pill").forEach(pill => {
@@ -2311,8 +2309,8 @@ function loadOperational() {
 const boldMarkdown = text => escapeText(text).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
 const turnWhen = iso => new Date(iso).toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).replace(" at ", " ");
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
-const textPill = (text, half, role) => `<span class="tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
-const kindPill = (words, kind, tip, bold, half, role) => `<span class="tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="tpill kindbox">${escapeText(kind)}</span></span>`;
+const textPill = (text, half, role) => `<span class="pill pill-fit tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
+const kindPill = (words, kind, tip, bold, half, role) => `<span class="pill pill-fit tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="pill kindbox">${escapeText(kind)}</span></span>`;
 document.addEventListener("click", async event => {
   const pill = event.target.closest && event.target.closest(".tpill[data-copy]");
   if (!pill) return;
@@ -2345,9 +2343,9 @@ function turnScores(why) {
     const equation = score.equation ? `<div class="equation">${score.equation.labelled
       ? `<b>Words (W) </b>${escapeText(score.equation.words)}<b>  |  Meaning (M) </b>${escapeText(score.equation.meaning)}<b>  |  Score (S) </b>${escapeText(score.equation.formula)}`
       : escapeText(score.equation.words)}<span class="total">${escapeText(score.equation.score)}</span></div>` : "";
-    const tier = score.tier ? `<span class="tpill kindbox tier-${escapeText(score.tier)}">${escapeText(score.tier)}</span>` : "";
+    const tier = score.tier ? `<span class="pill kindbox tier-${escapeText(score.tier)}">${escapeText(score.tier)}</span>` : "";
     return `<div class="score"><span>${escapeText(score.name)}</span><div class="bar"><span style="width:${score.share * 100}%"></span></div>`
-      + `<span class="tpill kind"><span class="words">${escapeText(score.pulled)}</span><span class="tpill kindbox">${escapeText(score.kind)}</span>${tier}</span>`
+      + `<span class="pill pill-fit tpill kind"><span class="words">${escapeText(score.pulled)}</span><span class="pill kindbox">${escapeText(score.kind)}</span>${tier}</span>`
       + `<span class="numbers">${escapeText(score.numbers)}</span>${equation}</div>`;
   }).join("");
 }
@@ -2405,7 +2403,7 @@ function drawTurn(turn, host) {
     + turnSection("└ Why", true, whyInner)
     + turnSide(turn.response, "Response", true)
     + lanes + turnTimeline(turn.timeline) + `</div>`
-    + (turn.footer.length ? `<div class="footer">${turn.footer.map(part => `<span class="tpill"><b>${escapeText(part.header)}</b>: ${escapeText(part.value)}</span>`).join("")}</div>` : "")
+    + (turn.footer.length ? `<div class="footer">${turn.footer.map(part => `<span class="pill pill-fit tpill"><b>${escapeText(part.header)}</b>: ${escapeText(part.value)}</span>`).join("")}</div>` : "")
     + `<div class="when" title="When this turn was said"><span>◷ ${escapeText(turnWhen(turn.timestamp))}</span></div></div>`;
 }
 
@@ -2952,7 +2950,7 @@ function drawQueue() {
   if ($("queueWhoFilter").value !== QUEUE_BOTH) { drawQueueTree($("queueRows"), queueItems, options); return; }
   const groups = [["who:eve", "Eve", queueItems.filter(queueIsEve)], ["who:me", queueMe(), queueItems.filter(item => !queueIsEve(item))]].filter(group => group[2].length);
   const expanded = new Set(queueStored("maas.queue.expanded", []));
-  $("queueRows").innerHTML = groups.map(([id, name]) => `<div class="subject-box queue-node"><div class="subject-head pill-full top" data-who="${id}"><span class="subject-title">${escapeText(name)}</span></div>`
+  $("queueRows").innerHTML = groups.map(([id, name]) => `<div class="subject-box queue-node"><div class="pill pill-full subject-head top" data-who="${id}"><span class="subject-title">${escapeText(name)}</span></div>`
     + `${expanded.has(id) ? `<div class="subject-body queue-list" data-who-body="${id}"></div>` : ""}</div>`).join("") || "Nothing open.";
   groups.forEach(([id, , items]) => { const body = $("queueRows").querySelector(`[data-who-body="${id}"]`); if (body) drawQueueTree(body, items, options); });
   $("queueRows").querySelectorAll("[data-who]").forEach(head => head.onclick = () => { toggleQueueExpanded(head.dataset.who); drawQueue(); });
@@ -2992,7 +2990,7 @@ function drawQueueTree(container, items, options) {
       return `<div class="queue-node" data-node="${escapeText(node.id)}">${queuePill(node.item, chosen, drag)}</div>`;
     const open = expanded.has(node.id);
     const top = node.parent ? "" : " top";
-    return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="subject-head pill-full${top}${chosen}"${drag} data-toggle="${escapeText(node.id)}"${node.item ? ` data-open="${escapeText(node.id)}"` : ""} title="${escapeText(node.item ? node.item.description || "" : "")}">`
+    return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="pill pill-full subject-head${top}${chosen}"${drag} data-toggle="${escapeText(node.id)}"${node.item ? ` data-open="${escapeText(node.id)}"` : ""} title="${escapeText(node.item ? node.item.description || "" : "")}">`
       + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}</div>`
       + (open ? `<div class="subject-body">${children.map(draw).join("")}${options.drag && node.item ? `<div class="queue-drop-line" data-drop-into="${escapeText(node.id)}" title="Drop here to make it this group's last child"></div>` : ""}</div>` : "") + `</div>`;
   };
@@ -3006,7 +3004,7 @@ function drawQueueTree(container, items, options) {
     drawQueueTree(container, items, options);
     if (options.drag && head.dataset.open) options.open(head.dataset.open);
   });
-  container.querySelectorAll(".pill[data-open]").forEach(row => row.onclick = () => options.open(row.dataset.open));
+  container.querySelectorAll(".pill[data-open]:not(.subject-head)").forEach(row => row.onclick = () => options.open(row.dataset.open));
   if (!options.drag) return;
   container.querySelectorAll(".queue-node").forEach(element => {
     const row = element.querySelector(":scope > .subject-head, :scope > .pill");
