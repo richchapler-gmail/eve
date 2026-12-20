@@ -696,7 +696,7 @@ public static class EnrichSteps
     public const string PackPrompt = "pack prompt";
     public const string ParsePrompt = "parse prompt";
     public const string EmbedWords = "embed words";
-    public const string FindPlaces = "find places";
+    public const string FindLocations = "find locations";
     public const string QueryTranscripts = "query transcripts";
     public const string ReadTurns = "read turns";
     public const string ReadSettings = "read settings";

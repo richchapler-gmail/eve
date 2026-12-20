@@ -31,13 +31,13 @@ public static class EnrichPrompt
     // The reads enrich_prompt makes before ranking, each its own step so each says when it ran and how long it took.
     public const string StepParse = "parse prompt";
     public const string StepEmbedWords = "embed words";
-    public const string StepPlaces = "find places";
+    public const string StepLocations = "find locations";
     public const string StepQueryTranscripts = "query transcripts";
     public const string StepQueryChunks = "query chunks";
     public const string StepSaid = "read turns";
     public const string StepSettings = "read settings";
     public const string StepInstructions = "read instructions";
-    public static readonly IReadOnlyList<string> Steps = [StepEmbed, StepQuery, StepSimilar, StepEnrich, StepParse, StepEmbedWords, StepQueryTranscripts, StepPlaces, StepSaid, StepSettings, StepInstructions];
+    public static readonly IReadOnlyList<string> Steps = [StepEmbed, StepQuery, StepSimilar, StepEnrich, StepParse, StepEmbedWords, StepQueryTranscripts, StepLocations, StepSaid, StepSettings, StepInstructions];
 
     // Without a user there is no memory to read, and reading everyone's would leak one user's turns into another's prompt.
     public const string NoUserMessage = "No user was named, so there is no memory to recall.";
@@ -798,7 +798,7 @@ public static class EnrichPrompt
         var wordsRead = terms.Count == 0 ? Task.FromResult<IReadOnlyList<maas.Data.PromptWord>>([])
             : EmbedWordsAsync(terms.Select(term => (term.Noun, term.Kind)).ToList(), kusto, embed, send, clock, cancellationToken);
         var placesRead = promptPlaces.Count == 0 ? Task.FromResult<IReadOnlyList<JsonObject>>([])
-            : Read(StepPlaces, maas.Data.RecallQueries.Places(promptPlaces, userId, currentTurnId), "Finding the turns in the prompt's places",
+            : Read(StepLocations, maas.Data.RecallQueries.Places(promptPlaces, userId, currentTurnId), "Finding the turns in the prompt's locations",
                 rows => new JsonObject { ["rows"] = rows.Count });
 
         var settingsRow = (await settingsRead.ConfigureAwait(false)).FirstOrDefault() ?? new JsonObject();

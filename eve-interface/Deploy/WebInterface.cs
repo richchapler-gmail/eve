@@ -771,7 +771,7 @@ public static class WebInterface
       <div class="page-part fill" id="opCache" hidden>
         <div class="panel fill" id="cacheTable"></div>
         <div class="table-footer"><span class="status" id="cacheStatus"></span><button id="cacheNewer" class="quiet">‹ Newer</button><button id="cacheOlder" class="quiet">Older ›</button></div>
-        <div class="test-box"><div class="test-title">Test: check_cache</div><div class="test-row"><input id="cacheCheckText" placeholder="A text, such as a noun or a place"><button id="cacheCheck" class="accent">✓ Check</button></div><div id="cacheCheckResult"></div></div>
+        <div class="test-box"><div class="test-title">Test: check_cache</div><div class="test-row"><input id="cacheCheckText" placeholder="A text, such as a noun or a location"><button id="cacheCheck" class="accent">✓ Check</button></div><div id="cacheCheckResult"></div></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -1724,10 +1724,10 @@ async function loadLocations() {
     const locations = answer.locations || [];
     $("locationsTree").innerHTML = "";
     const count = countPlaces(locations);
-    $("locationsStatus").textContent = count ? `${count.toLocaleString()} places GeoNames holds; press a place for what it holds.` : "GeoNames is not imported; once it is, every place it holds is listed here.";
+    $("locationsStatus").textContent = count ? `${count.toLocaleString()} locations GeoNames holds; press a location for what it holds.` : "GeoNames is not imported; once it is, every place it holds is listed here.";
     showLocationLevel(locations, 0);
     markUpdated($("locationsStatus"));
-  } catch (error) { $("locationsStatus").textContent = "The places could not be read: " + error.message; }
+  } catch (error) { $("locationsStatus").textContent = "The locations could not be read: " + error.message; }
 }
 
 let exclusionsShown = { excluded: [], proposed: [] };
@@ -1794,7 +1794,7 @@ function openConfigureTab(tab) {
 
 // Purge: the kinds ticked, emptied for whom Whose names, one purge_data call each; for one person Transcripts goes last, since their other rows are
 // found through them, and for everyone first. Costs are everyone's, so they are offered only for everyone. The first press arms it, the second runs it.
-const PURGE_KINDS = [["transcripts", "Transcripts", "every past turn: what was said and what it ran on"], ["graph", "Graph", "the nouns, links and places taken from past turns"],
+const PURGE_KINDS = [["transcripts", "Transcripts", "every past turn: what was said and what it ran on"], ["graph", "Graph", "the nouns, links and locations taken from past turns"],
   ["logs", "Logs", "the record of what went wrong"], ["costs", "Costs", "what each turn cost, everyone's only"]];
 let purgeArmed = false;
 

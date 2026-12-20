@@ -191,9 +191,9 @@ public sealed class EnrichEntryPoints
 
     private static readonly (string Key, string Label)[] ShownLines =
     [
-        ("nouns", "nouns"), ("locations", "places"), ("turns", "turns"), ("embedding", "vector"),
+        ("nouns", "nouns"), ("locations", "locations"), ("turns", "turns"), ("embedding", "vector"),
         ("recallError", "recall failed"), ("instructionError", "instructions not read"), ("nounError", "nouns not read"),
-        ("locationError", "places not read"), ("embeddingError", "vector not made"), ("cacheError", "cache"), ("packedPromptError", "packed prompt not kept"),
+        ("locationError", "locations not read"), ("embeddingError", "vector not made"), ("cacheError", "cache"), ("packedPromptError", "packed prompt not kept"),
     ];
 
     public const string GetInstructionsStep = "get_instructions";

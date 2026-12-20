@@ -181,7 +181,7 @@ public static class RankTurns
             string matchedBy = meaning is null ? string.Empty
                 : $"{meaning.Best.Match} {meaning.Best.Noun}{(meaning.Best.Matched.Length > 0 ? " to " + meaning.Best.Matched : string.Empty)}{(meaning.Hits > 1 ? $", {meaning.Hits} hits: {string.Join(", ", meaning.HitWords)}" : string.Empty)}";
             string similarity = meaning is null ? string.Empty : Text(meaning.Best.Similarity);
-            string pickedFor = place.Length > 0 ? $"the place {place}, which the prompt names" : $"meaning {similarity} by {matchedBy}, at or over the bar {Text(settings.Bar)}";
+            string pickedFor = place.Length > 0 ? $"the location {place}, which the prompt names" : $"meaning {similarity} by {matchedBy}, at or over the bar {Text(settings.Bar)}";
             string reason = outcome switch
             {
                 PackOutcome.TurnBefore => $"{(hop == 1 ? "the turn before " : $"{hop} turns before ")}{precedes}, packed with it so it reads with what led to it",

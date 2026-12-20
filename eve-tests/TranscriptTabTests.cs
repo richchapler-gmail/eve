@@ -224,13 +224,13 @@ public sealed class TranscriptTabTests
     public void A_summary_half_is_a_pill_per_fact(string half, string expected)
         => Assert.Equal(expected, string.Join("|", maas.Data.TranscriptPlaceholders.SummaryFacts(half)));
 
-    // A turn's nouns and places read as pills, nouns before places, each saying whether its vector was cached, made for the turn, or missing.
+    // A turn's nouns and locations read as pills, nouns before locations, each saying whether its vector was cached, made for the turn, or missing.
     [Theory]
     [InlineData("""[{"Entity":"Ohio","Kind":"Location","Cache":"embedded"},{"Entity":"squirrel","Kind":"Noun","Cache":"missing"},{"Entity":"backyard","Kind":"Noun","Cache":"cached"}]""",
-        "noun backyard, cached|noun squirrel, missing|place Ohio, embedded")] // nouns first, alphabetical, then places
-    [InlineData("", "")] // a turn with no nouns or places
+        "noun backyard, cached|noun squirrel, missing|location Ohio, embedded")] // nouns first, alphabetical, then locations
+    [InlineData("", "")] // a turn with no nouns or locations
     [InlineData("not json", "")] // a cell that cannot be read
-    public void A_turns_nouns_and_places_say_whether_their_vectors_were_cached(string json, string expected)
+    public void A_turns_nouns_and_locations_say_whether_their_vectors_were_cached(string json, string expected)
         => Assert.Equal(expected, string.Join("|", maas.Data.TranscriptEntities.ReadShown(json).Select(entity => $"{entity.Kind} {entity.Entity}, {entity.Cache}")));
 
     // An entity's hover says it is about its vector, with the vector's first three numbers and where it stood.
