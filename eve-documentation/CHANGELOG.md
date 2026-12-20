@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.1522 · The five builds before the tests run at once, and packages are kept between runs
+
+Taken by the hourly nudge from eve's queue, q-f8cd815a54, first by the owner's word, "make speed a top priority for now". Measured on main's run of 2026-12-20 20:36 UTC: test.ps1 spent 10 minutes 23 seconds, all but 16 seconds of it building eve-interface, eve-functions, eve-deploy, eve-service and eve-tests one after another, each restoring its packages from nothing. Now test.ps1 starts all five builds at once, each still its own dotnet build as DECISIONS' decision-each-project-builds-on-its-own-before-the-tests requires, prints each one's output whole with its elapsed time, and stops before the tests if any fails; GitHub's build and test keeps the NuGet packages between runs in a cache keyed by the project and props files. Left on the item: building only what changed since main's last green build. Not built here, since this session has no Windows or NuGet; this pull request's own run is the measurement against 10:23. Tests 2,819 before and after.
+Substrate: Azure, Data Explorer and code unchanged; test.ps1 and the workflow are outside the count.
+
 ### 2026-12-20 · Build 1.2026.1220.1422 · The Hourly Nudge is the second scheduled job outside Data Factory
 
 Taken by the hourly nudge from eve's queue, q-adbf23ba86, the part left over after each Claude scheduled task's schedule, connectors and prompt went into eve's queue as q-c10b1d8000 and q-c1afa7170e. DECISIONS' decision-every-scheduled-job-is-the-factorys-but-the-memory-graph now names the Hourly Nudge as the second exception, says why only a coding session can do its work, and says where each task's record is kept and why not in a tracked file. BACKLOG loses the hourly stall check in Data Factory, which the Hourly Nudge replaced, as q-eb79f6b441 said. Documentation only; nothing Deploy All publishes changed. Tests 2,819 before and after.
