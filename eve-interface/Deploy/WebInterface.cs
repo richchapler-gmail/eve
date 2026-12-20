@@ -471,7 +471,7 @@ public static class WebInterface
   .splitter[hidden] { display: none; } .splitter:hover { background: #dbe3ee; }
   .queue-detail { display: flex; flex-direction: column; gap: 8px; font-size: var(--font-medium); }
   .queue-detail[hidden] { display: none; }
-  .detail-head { display: flex; align-items: flex-start; gap: 8px; } .detail-title { flex: 1; font-size: var(--font-large); font-weight: 400; }
+  .detail-head { display: flex; align-items: flex-start; gap: 8px; } .detail-title { flex: 1; font-size: var(--font-large); font-weight: 400; } input.detail-title { font-size: var(--font-extra-large); min-width: 0; }
   .detail-field { display: flex; flex-direction: column; gap: 2px; } .detail-field span { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-small); }
   .detail-field input, .detail-field select, .detail-field textarea { font: inherit; font-size: var(--font-medium); border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 4px 6px; }
   .detail-buttons { display: flex; gap: 8px; align-items: center; }
@@ -3048,8 +3048,7 @@ async function openQueueDetail(itemId) {
   drawQueue();
   showQueueDetail();
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
-  $("queueDetail").innerHTML = `<div class="detail-head"><span class="detail-title">${escapeText(item.title)}</span><button class="std small" id="queueDetailClose" title="Close the details"><span class="mdl">&#xE711;</span></button></div>`
-    + field("Title", `<input id="queueTitle" value="${escapeText(item.title)}">`)
+  $("queueDetail").innerHTML = `<div class="detail-head"><input id="queueTitle" class="detail-title" title="Title" value="${escapeText(item.title)}"><button class="std small" id="queueDetailClose" title="Close the details"><span class="mdl">&#xE711;</span></button></div>`
     + `<input id="queueSubject" type="hidden" value="${escapeText(item.subject || "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date" value="${escapeText(item.due || "")}">`)
     + field("Owner", `<select id="queueOwner"><option value="Eve"${item.owner === "Eve" ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${item.owner !== "Eve" ? " selected" : ""}>${escapeText(queueMe())}</option></select>`) + `</div>`
@@ -3174,9 +3173,8 @@ function addQueueItem(prefill) {
   showQueueDetail();
   const chosen = prefill ? prefill.subject : $("queueSubjectFilter").value;
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
-  $("queueDetail").innerHTML = `<div class="detail-head" id="queueNew"><span class="detail-title">New Item</span><button class="std small" id="queueDetailClose" title="Close without adding"><span class="mdl">&#xE711;</span></button></div>`
+  $("queueDetail").innerHTML = `<div class="detail-head" id="queueNew"><input id="queueTitle" class="detail-title" title="Title" placeholder="New Item: what it is" value="${escapeText(prefill ? prefill.title : "")}"><button class="std small" id="queueDetailClose" title="Close without adding"><span class="mdl">&#xE711;</span></button></div>`
     + (group ? `<div class="dim">Inside ${escapeText(group.title)}</div>` : "")
-    + field("Title", `<input id="queueTitle" placeholder="What the item is" value="${escapeText(prefill ? prefill.title : "")}">`)
     + `<input id="queueSubject" type="hidden" value="${escapeText(chosen && chosen !== NO_SUBJECT ? chosen : "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date">`)
     + field("Owner", `<select id="queueOwner"><option value="Eve"${actingEve() ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${actingEve() ? "" : " selected"}>${escapeText(queueMe())}</option></select>`) + `</div>`
