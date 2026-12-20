@@ -175,7 +175,7 @@ public sealed class OperationalTools
     {
         var page = _query(OperationalAnswer.ChunksQuery(body), cancellationToken);
         var counts = _query(ChunkTiers.CountQuery, cancellationToken);
-        var answer = OperationalAnswer.Rows(await page.ConfigureAwait(false), OperationalAnswer.Page(body), OperationalAnswer.ChunkColumns, ["LastTurn"]);
+        var answer = OperationalAnswer.Rows(await page.ConfigureAwait(false), OperationalAnswer.Page(body), OperationalAnswer.ChunkColumns, ["FirstTurn", "LastTurn"]);
         var tiers = new JsonObject();
         foreach (var row in await counts.ConfigureAwait(false))
             tiers[row.Text("Tier") ?? string.Empty] = row.Int("Chunks");
