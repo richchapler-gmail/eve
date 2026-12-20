@@ -197,6 +197,7 @@ public static class WebInterface
   .chart { flex: 1; min-height: 0; position: relative; }
   .chart canvas { position: absolute; inset: 0; }
   .activity-chart { height: 220px; flex: none; margin-bottom: 10px; }
+  #primitivesView .panel { margin-bottom: 10px; }
   .swatch { display: inline-block; width: 7px; height: 7px; border-radius: var(--corner-radius); margin-right: 4px; }
   /* A table: headings that stay while its rows scroll, a row with rows beneath it expanding when pressed and collapsing when pressed again. */
   table.tree { width: 100%; border-collapse: collapse; font-size: var(--font-medium); }
@@ -797,6 +798,10 @@ public static class WebInterface
       <div class="toolbar"><input id="documentationSearch" placeholder="Search this page" style="width: 260px"><span class="status" id="rulesStatus"></span><button class="quiet at-right" id="rulesReload" title="Read it from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
       <div class="fill scroll rules" id="rulesView"></div>
     </section>
+    <section id="page-primitives" class="page" hidden>
+      <div class="toolbar"><span class="status" id="primitivesStatus"></span></div>
+      <div class="fill scroll" id="primitivesView"></div>
+    </section>
     <section id="page-diagram" class="page" hidden>
       <div class="toolbar"><span class="status" id="diagramStatus"></span><button class="quiet at-right" id="diagramReload" title="Read the diagram from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
       <div class="tabs" id="diagramTabs"></div>
@@ -1352,6 +1357,7 @@ const PAGES = [
   { group: "Manage", name: "Nightly", id: "nightly", load: loadNightly },
   { group: "Manage", name: "Activity", id: "activity", load: loadActivity },
   { group: "Manage", name: "Diagram", id: "diagram", load: loadDiagram },
+  { group: "Manage", name: "Primitives", id: "primitives", load: loadPrimitives },
   { group: "Manage", name: "Documentation", id: "documentation", load: loadRules },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Evaluate", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks },
@@ -3029,6 +3035,27 @@ function drawQueueTree(container, items, options) {
     container.ondragleave = event => { if (event.target === container) container.classList.remove("drop-top"); };
     container.ondrop = event => { event.preventDefault(); container.classList.remove("drop-top"); dropQueueNode(event.dataTransfer.getData("text/plain"), null, "top"); };
   }
+}
+
+// Each Primitive drawn by the functions its pages call, every variant side by side and live, so what shows here is what the pages show.
+// The examples are invented and never saved; the queue tree is drawn without drag, since a drop there writes to the real queue.
+function loadPrimitives() {
+  const today = new Date().toISOString();
+  const example = (itemId, title, more) => Object.assign({ itemId: itemId, title: title, description: "An example item, never saved", status: "Open", savedAt: today }, more || {});
+  const group = example("primitive-example-group", "A group with children");
+  const items = [group, example("primitive-example-child-one", "A child", { parentId: group.itemId }),
+    example("primitive-example-child-two", "A child that waits", { parentId: group.itemId, status: "Waiting", waitingOn: "An example reason" })];
+  const section = (title, note, inner) => `<div class="panel"><div class="panel-title">${escapeText(title)}: ${escapeText(note)}</div><div class="pill-area">${inner}</div></div>`;
+  $("primitivesView").innerHTML = `<h3>The Pill</h3>`
+    + section("Width fit", "as wide as its words, pressed to copy them", textPill("A pill as wide as its words") + textPill("Another"))
+    + section("Nested", "a pill inside a pill is the same class, a size smaller", kindPill("A word", "noun", "An example kind", false) + kindPill("A bold word", "location", "", true))
+    + section("Width full", "filling its row, its badges at the right edge", queuePill(example("primitive-example-full", "A pill that fills its row", { due: today.slice(0, 10) })))
+    + section("Chosen", "the one pressed", queuePill(example("primitive-example-chosen", "A chosen pill"), " chosen"))
+    + section("Pending", "waiting on something not yet done", queuePill(example("primitive-example-pending", "A pending pill"), " pending"))
+    + section("Draggable", "the grab hand and the hover outline", queuePill(example("primitive-example-drag", "A pill that drags"), "", ` draggable="true"`))
+    + `<div class="panel"><div class="panel-title">Expand and collapse: a group's pill pressed expands it, pressed again collapses it</div><div id="primitivesTree"></div></div>`;
+  drawQueueTree($("primitivesTree"), items, { drag: false, open: () => { } });
+  $("primitivesStatus").textContent = "Examples only: nothing here is saved";
 }
 
 // A row dragged near or past a scrolling panel's top or bottom scrolls the panel, so a parent out of sight can still be reached.

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.729 · A Primitives page, the Pill shown working
+
+Taken by the hourly nudge from eve's queue, q-12591900bf: "Can we add a primitive page in the interface that demonstrates functionality for each primitive?" A Primitives page under Manage draws the Pill with the functions the pages call, textPill, kindPill, queuePill and drawQueueTree, never a copy: width fit and full, nested, chosen, pending, draggable, pressed to copy, and a group that expands and collapses. Its examples are invented and never saved, and its tree does not drag, since a drop there writes to the real queue. Found: the location and exclusion pills are drawn inside their pages' own functions, so they cannot be shown here until each is one function. Tests 2,806 before, 2,807 after (ThePrimitivesPageDrawsThePillWithThePagesOwnFunctions); not built here, GitHub's build and test is the check, and the page was drawn in a headless browser.
+Substrate: Code about 25 lines more in the web page, bought by the page; Azure and Data Explorer unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.713 · The Queue's drop places are thin dashed pills
 
 "let's make the drop area a thinner black line dashed box" and "the dashed line looks weird? placement is wrong... it should be a pill... and it's too thick of a line": the line under each open group's last child, from #375, is now an empty Pill, full width and dashed, reading "Drop into" the group, placed where the group's children sit and shown only while a row is dragged; the outline around the list for a drop to the top level is one black dashed pixel instead of two grey. Also restated: #377's entry gave its test count as 2,808 where the run counted 2,806. Tests 2,806 before, 2,806 after.
