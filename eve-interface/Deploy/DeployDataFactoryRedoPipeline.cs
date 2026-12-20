@@ -30,6 +30,8 @@ public sealed class DeployDataFactoryRedoPipeline : DeployDataFactoryFunctionCal
 
     protected override bool RunByNightly => true;
 
+    protected override bool Paused => RedoTurns.Paused;
+
     public override string? DeployResultKey => "dataFactoryRedoPipelineName";
 
     public static string PipelineName(DeployContext context) => $"{context.PermanentPrefix}pipeline_redo";

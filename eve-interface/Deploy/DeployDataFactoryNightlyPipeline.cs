@@ -53,7 +53,8 @@ public sealed class DeployDataFactoryNightlyPipeline : IDeployStep
             PipelineDescription,
             DeployDataFactoryCostsPipeline.PipelineName(context),
             DeployDataFactoryRedoPipeline.PipelineName(context),
-            DeployDataFactoryDeployPipeline.PipelineName(context));
+            DeployDataFactoryDeployPipeline.PipelineName(context),
+            RedoTurns.Paused);
 
     // The recurrence the manifest declares, at the nightly hour; an existing trigger keeps its start so a redeploy does not move it.
     public static Dictionary<string, JsonNode?> TriggerParameters(DataFactoryTrigger? existing, DateTimeOffset now) => new()
@@ -102,7 +103,9 @@ public sealed class DeployDataFactoryNightlyPipeline : IDeployStep
 
             var settings = Settings(context);
             string content = DataFactoryPipelinePublication.BuildNightlyContent(settings);
-            log.Detail($"nightly pipeline built: {settings.CostsPipeline} and {settings.RedoPipeline} side by side, then {settings.DeployPipeline}");
+            log.Detail(settings.RedoPaused
+                ? $"nightly pipeline built: {settings.CostsPipeline}, then {settings.DeployPipeline}; {settings.RedoPipeline} is paused, so the night leaves it out"
+                : $"nightly pipeline built: {settings.CostsPipeline} and {settings.RedoPipeline} side by side, then {settings.DeployPipeline}");
 
             var trigger = await DeployDataFactoryPipelines.WriteWithTriggerAsync(
                 http, factoryId, pipelineName, triggerName, TriggerDescription, content, before => TriggerParameters(before, DateTimeOffset.UtcNow),

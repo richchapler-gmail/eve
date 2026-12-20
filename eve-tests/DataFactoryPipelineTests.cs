@@ -1008,19 +1008,34 @@ public sealed class ProvingRunGuardTests
     [Fact]
     public void TheNightlyRunsCostsAndRedoSideBySideThenValidatesEve()
     {
-        string content = DataFactoryPipelinePublication.BuildNightlyContent(DeployDataFactoryNightlyPipeline.Settings(DeployContexts.Create()));
+        string content = DataFactoryPipelinePublication.BuildNightlyContent(DeployDataFactoryNightlyPipeline.Settings(DeployContexts.Create()) with { RedoPaused = false });
         var activities = DataFactoryPipelinePublication.ActivitiesIn(content);
         Assert.Equal(
             [(DataFactoryPipelinePublication.CaptureCostsActivity, "evepipeline_costs"), (DataFactoryPipelinePublication.SummarizeOutdatedTurnsActivity, "evepipeline_redo"), (DataFactoryPipelinePublication.ValidateEveActivity, "evepipeline_deploy")],
             activities.Select(activity => (activity.Name!, activity.Reference!)));
         Assert.All(activities, activity => Assert.Equal(DataFactoryPipelinePublication.ExecutePipelineActivityType, activity.Type));
+        Assert.Equal([[], [], ["Capture costs:Completed", "Summarize outdated turns:Completed"]], DependsOn(content));
+    }
 
+    // While summaries are retired the redo is paused: the night runs the costs, then Validate eve after them alone, and pays no model to
+    // summarize old turns again.
+    [Fact]
+    public void ThePausedRedoIsLeftOutOfTheNight()
+    {
+        string content = DataFactoryPipelinePublication.BuildNightlyContent(DeployDataFactoryNightlyPipeline.Settings(DeployContexts.Create()) with { RedoPaused = true });
+        Assert.Equal(
+            [(DataFactoryPipelinePublication.CaptureCostsActivity, "evepipeline_costs"), (DataFactoryPipelinePublication.ValidateEveActivity, "evepipeline_deploy")],
+            DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => (activity.Name!, activity.Reference!)));
+        Assert.Equal([[], ["Capture costs:Completed"]], DependsOn(content));
+    }
+
+    private static string[][] DependsOn(string content)
+    {
         using var document = JsonDocument.Parse(content);
-        var dependsOn = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
+        return document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
             .Select(activity => activity.GetProperty("dependsOn").EnumerateArray()
                 .Select(edge => $"{edge.GetProperty("activity").GetString()}:{edge.GetProperty("dependencyConditions")[0].GetString()}").ToArray())
             .ToArray();
-        Assert.Equal([[], [], ["Capture costs:Completed", "Summarize outdated turns:Completed"]], dependsOn);
     }
 
     // The wake is one call to prepare_conversation as the factory's identity, every fifteen minutes, so a cluster that stopped itself starts again

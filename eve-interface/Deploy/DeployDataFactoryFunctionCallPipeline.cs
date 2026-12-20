@@ -34,6 +34,9 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
     // True for a job the nightly pipeline runs, which has no trigger of its own and retires the one it had.
     protected virtual bool RunByNightly => false;
 
+    // True while the job is paused: its pipeline is still written, but no run proves it, since a run is the work the pause stops.
+    protected virtual bool Paused => false;
+
     protected virtual string TriggerDescription => string.Empty;
 
     // The pipeline's definition and the address it calls, for the function app on this host with this token audience.
@@ -125,7 +128,10 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
                     http, factoryId, pipelineName, triggerName, TriggerDescription, content, before => Recurrence(before, DateTimeOffset.UtcNow),
                     $"{context.DataFactoryName}-pipeline-{Job}", Purpose, context, log, cancellationToken);
 
-            await ProveAsync(http, factoryId, pipelineName, definitionChanged, log, cancellationToken);
+            if (Paused)
+                log.Detail($"the {Job} is paused, so no run proves it and the nightly pipeline leaves it out");
+            else
+                await ProveAsync(http, factoryId, pipelineName, definitionChanged, log, cancellationToken);
 
             var verified = await DeployDataFactoryPipelines.VerifyAsync(http, Id, factoryId, pipelineName, RunByNightly ? null : triggerName, content, context, log, cancellationToken);
 
