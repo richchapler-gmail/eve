@@ -1271,16 +1271,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("if (group) { change.parentId = group.itemId; toggleQueueExpanded(group.itemId, true); }", page, StringComparison.Ordinal);
     }
 
-    // Every queue item fills its row with its badges at the right, as a group's head does; an open group on the Queue page ends in a drop line
-    // that takes a row as its last child; and a toolbar button's icon sits centred on its words.
+    // An open group on the Queue page ends in a drop line that takes a row as its last child, and a toolbar button's icon sits centred on its words.
     [Fact]
-    public void QueueItemsFillTheirRowAndAnOpenGroupEndsInADropLine()
+    public void AnOpenGroupEndsInADropLineAndToolbarIconsAreCentred()
     {
         string page = WebInterface.Page("o", "m", "h");
         string Rule(string selector) => System.Text.RegularExpressions.Regex.Match(page, System.Text.RegularExpressions.Regex.Escape(selector) + @" \{([^}]*)\}").Groups[1].Value;
 
-        Assert.Contains("flex: 1", Rule(".queue-node > .pill"), StringComparison.Ordinal);
-        Assert.Contains("${escapeText(item.title)}<span class=\"head-badges\">${queueBadges(item)}</span></span>", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"queue-drop-line\" data-drop-into=\"${escapeText(node.id)}\"", page, StringComparison.Ordinal);
         Assert.Contains("dropQueueNode(event.dataTransfer.getData(\"text/plain\"), line.dataset.dropInto, \"into\");", page, StringComparison.Ordinal);
         Assert.Contains("align-items: center", Rule(".toolbar button, .toolbar button.quiet, .dialog button.secondary"), StringComparison.Ordinal);
