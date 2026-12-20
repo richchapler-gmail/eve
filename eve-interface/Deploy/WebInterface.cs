@@ -225,6 +225,7 @@ public static class WebInterface
   .test-row input { flex: 1; border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 3px 6px; font-size: var(--font-medium); }
   .test-row button.accent { background: #23446e; color: #fff; border-color: #23446e; }
   .tier-pill { display: inline-block; border-radius: var(--corner-radius); padding: 0 7px; font-size: var(--font-small); line-height: 16px; color: #000; }
+  .tier-groups { display: flex; flex-direction: column; gap: 6px; } .tier-group-body { display: flex; flex-direction: column; } .tier-group-body[hidden] { display: none; }
   .tier-Bronze { background: #f1d8c2; } .tier-Silver { background: #e2e5ea; } .tier-Gold { background: #f6e7a8; }
   .turn { position: relative; margin: 2px 3px 14px; padding: 6px 10px 14px; background: #1f4466; border-radius: var(--corner-radius); }
   .turn .headline { text-align: right; font-size: var(--font-large); line-height: 22px; font-weight: 400; color: #fff; }
@@ -750,8 +751,9 @@ public static class WebInterface
           </div></div>
       </div>
       <div class="page-part fill" id="opChunks" hidden>
-        <div class="summary-line"><span id="chunksSummary"></span></div>
-        <div class="panel fill" id="chunksTable"></div>
+        <div class="tier-groups fill" id="chunksTiers">
+          <div class="tier-group-body fill" id="chunksGroupBody" hidden><div class="panel fill" id="chunksTable"></div></div>
+        </div>
         <div class="table-footer"><span class="status" id="chunksStatus"></span><button id="chunksNewer" class="quiet">‹ Newer</button><button id="chunksOlder" class="quiet">Older ›</button></div>
       </div>
       <div class="page-part fill" id="opCache" hidden>
@@ -2535,6 +2537,24 @@ function openHeaderFilter(anchor, spec, redraw) {
 
 const stamp = iso => { if (!iso) return ""; const at = new Date(iso), two = n => String(n).padStart(2, "0"); return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`; };
 let chunksPage = 0, chunksMore = false, chunksTier = "", chunksSearch = "";
+const CHUNK_TIERS = ["Gold", "Silver", "Bronze"];
+
+// Tiers are groups, collapsed until pressed and one open at a time, so 22 Gold are not lost under 23,330 Bronze; the table sits under the open one.
+function drawChunkTiers(counts) {
+  const holder = $("chunksTiers"), body = $("chunksGroupBody");
+  holder.querySelectorAll(":scope > .subject-head").forEach(head => head.remove());
+  CHUNK_TIERS.forEach(tier => {
+    const open = chunksTier === tier, head = document.createElement("div");
+    head.className = "subject-head" + (open ? " chosen" : "");
+    head.dataset.tier = tier;
+    head.innerHTML = `<span class="tier-pill tier-${tier}">${tier}</span><span class="count">${Number((counts || {})[tier] || 0).toLocaleString()}</span><span class="chevron">${open ? "&#xE70E;" : "&#xE70D;"}</span>`;
+    head.onclick = () => { chunksTier = open ? "" : tier; chunksPage = 0; loadChunks(); };
+    holder.appendChild(head);
+  });
+  const openHead = holder.querySelector(":scope > .subject-head.chosen");
+  holder.insertBefore(body, openHead ? openHead.nextSibling : null);
+  body.hidden = !chunksTier;
+}
 
 async function loadChunks() {
   $("chunksStatus").textContent = "Reading get_chunks";
@@ -2542,9 +2562,8 @@ async function loadChunks() {
     const answer = await callTool("get_chunks", { page: chunksPage, search: chunksSearch, tier: chunksTier || "All" });
     if (answer.message) { $("chunksStatus").textContent = answer.message; return; }
     chunksMore = !!answer.more;
+    drawChunkTiers(answer.tiers);
     dataTable($("chunksTable"), [
-      { field: "Tier", width: 90, flex: 0, headerComponent: headerFilter({ title: "Tier", choices: ["All", "Bronze", "Silver", "Gold"], value: () => chunksTier, apply: value => { chunksTier = value === "All" ? "" : value; chunksPage = 0; loadChunks(); } }),
-        cellRenderer: cell => `<span class="tier-pill tier-${escapeText(cell.value)}">${escapeText(cell.value)}</span>` },
       { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a turn's summary", tooltipField: "Who" },
       { field: "Kind", width: 90, flex: 0, cellClass: "dim" },
       { field: "Chunk", flex: 1, tooltipField: "Chunk", headerComponent: headerFilter({ title: "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } }) },
@@ -2553,10 +2572,9 @@ async function loadChunks() {
       { field: "Turns", width: 50, flex: 0, cellClass: "dim", headerTooltip: "How many turns it came from", valueFormatter: cell => Number(cell.value || 0).toLocaleString() }
     ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
     const rows = (answer.rows || []).length;
-    $("chunksStatus").textContent = [rows ? `Rows ${chunksPage * 50 + 1}–${chunksPage * 50 + rows}` : "No rows",
-      ["Bronze", "Silver", "Gold"].map(tier => `${tier} ${Number((answer.tiers || {})[tier] || 0).toLocaleString()}`).join(" | "),
+    $("chunksStatus").textContent = !chunksTier ? "Choose a tier" : [rows ? `Rows ${chunksPage * 50 + 1}–${chunksPage * 50 + rows}` : "No rows",
       chunksSearch ? `Search: ${chunksSearch}` : ""].filter(Boolean).join(" | ");
-    $("chunksNewer").disabled = chunksPage === 0; $("chunksOlder").disabled = !chunksMore;
+    $("chunksNewer").disabled = !chunksTier || chunksPage === 0; $("chunksOlder").disabled = !chunksTier || !chunksMore;
     markUpdated($("chunksStatus"));
   } catch (error) { $("chunksStatus").textContent = "get_chunks failed: " + error.message; }
 }
