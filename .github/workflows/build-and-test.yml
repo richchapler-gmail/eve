@@ -28,6 +28,12 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 8.0.x
+      # Packages are kept between runs, since a fresh runner restored every project's from nothing; a changed project or props file makes a new key.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '*.props') }}
+          restore-keys: nuget-${{ runner.os }}-
       - name: test.ps1
         shell: pwsh
         run: ./test.ps1 --logger "trx;LogFileName=eve-tests.trx" --results-directory TestResults

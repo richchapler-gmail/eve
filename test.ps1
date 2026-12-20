@@ -9,29 +9,44 @@ $projects = @(
 	@{ Name = 'eve-interface'; Path = 'eve-interface\eve-interface.csproj'; Args = @('-p:Platform=x64') },
 	@{ Name = 'eve-functions';     Path = 'eve-functions\eve-functions.csproj';         Args = @() },
 	@{ Name = 'eve-deploy';        Path = 'eve-deploy\eve-deploy.csproj';               Args = @() },
-	@{ Name = 'eve-service';       Path = 'eve-service\eve-service.csproj';             Args = @() }
+	@{ Name = 'eve-service';       Path = 'eve-service\eve-service.csproj';             Args = @() },
+	@{ Name = 'eve-tests';         Path = 'eve-tests\eve-tests.csproj';                 Args = @() }
 )
 
 $buildWatch = [Diagnostics.Stopwatch]::StartNew()
 
-foreach ($project in $projects) {
-	$path = Join-Path $root $project.Path
+# All five build at the same time, each in its own process, since none references another; eve-tests links the source rather than
+# referencing a project. Each output is printed whole when its build ends, so two builds' lines never interleave.
+$jobs = foreach ($project in $projects) {
 	Write-Host "build $($project.Name)" -ForegroundColor Cyan
 
-	& dotnet build $path --nologo -v quiet -c Debug @($project.Args)
-
-	if ($LASTEXITCODE -ne 0) {
-		Write-Host "$($project.Name) does not compile. Nothing is tested until it does." -ForegroundColor Red
-		exit $LASTEXITCODE
+	Start-Job -Name $project.Name -ArgumentList (Join-Path $root $project.Path), $project.Args -ScriptBlock {
+		param($path, $buildArgs)
+		$watch = [Diagnostics.Stopwatch]::StartNew()
+		$output = & dotnet build $path --nologo -v quiet -c Debug @($buildArgs) 2>&1 | Out-String
+		[pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output; Seconds = $watch.Elapsed.TotalSeconds }
 	}
 }
 
-Write-Host "build eve-tests" -ForegroundColor Cyan
-& dotnet build (Join-Path $root 'eve-tests\eve-tests.csproj') --nologo -v quiet -c Debug
+$failed = @()
 
-if ($LASTEXITCODE -ne 0) {
-	Write-Host "eve-tests does not compile. Nothing is tested until it does." -ForegroundColor Red
-	exit $LASTEXITCODE
+foreach ($job in $jobs) {
+	$result = Receive-Job -Job $job -Wait -AutoRemoveJob
+
+	if ($result -and $result.Output -and $result.Output.Trim()) { Write-Host $result.Output.TrimEnd() }
+
+	if (-not $result -or $result.ExitCode -ne 0) {
+		$failed += $job.Name
+		Write-Host "$($job.Name) does not compile" -ForegroundColor Red
+	}
+	else {
+		Write-Host ("{0} built: elapsed {1:N1}s" -f $job.Name, $result.Seconds) -ForegroundColor Green
+	}
+}
+
+if ($failed.Count -gt 0) {
+	Write-Host "$($failed -join ', ') does not compile. Nothing is tested until it does." -ForegroundColor Red
+	exit 1
 }
 
 $buildWatch.Stop()
