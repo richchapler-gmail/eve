@@ -1,14 +1,16 @@
 ﻿# eve-service
 
-eve's service on a device, the desktop app's successor: it runs the jobs that need that device, keeps itself current from main, and shows itself as the eve icon in the notification area. Pressed, the icon opens the desktop app; hovered, it says the build and what main offers, a failure's reason left to Copy Error and eve's Logs; right-pressed, a menu: Open Desktop App, Open Web App, Check for Updates, which opens the desktop app and looks for the service's own update beside it, and Exit. One copy runs per sign-in, and the first ends any older one. It runs as the owner's own Windows account, started at his sign-in by the scheduled task eve, since its deploy job signs in through his Azure CLI.
+eve's service on a device, the desktop app's successor: it runs the jobs that need that device, keeps itself current from main, and shows itself as the eve icon in the notification area. Pressed, the icon opens the desktop app; hovered, it says the build and what main offers, a failure's reason left to Copy Error and eve's Logs; right-pressed, a menu: Open Desktop App, Open Web App, Check for Updates, which opens the desktop app and looks for the service's own update beside it, Sign In, which reads Sign In needed while a job failed for want of one, and Exit. One copy runs per sign-in, and the first ends any older one. It runs as the owner's own Windows account, started at his sign-in by the scheduled task eve, since its deploy job signs in as him: through the tray's Sign In, a browser sign-in kept in Windows' token cache, or failing that his Azure CLI.
 
 - **Program.cs**: hosts the jobs and runs the tray on a thread of its own
 - **RunJobs.cs**: the loop, a pass over every job every five minutes or at once when Check for Updates is pressed
 - **ServiceJob.cs**: a job, and RunPass, one pass over them all
 - **ServiceState.cs**: what the tray's hover shows, written by the jobs
-- **Tray.cs**: the notification-area icon: pressed, it opens the desktop app; its menu opens the desktop app or the web app, checks for updates, or exits
+- **Tray.cs**: the notification-area icon: pressed, it opens the desktop app; its menu opens the desktop app or the web app, checks for updates, signs in, or exits
 - **GitHubMain.cs**: main's newest commit, read with `git ls-remote`, and the build its manifest names
 - **DeployPersonRows.cs**: runs `eve-deploy person`, Deploy All's rows only a person can run, when GitHub's deploy does: on a new commit to main and nightly
+- **SignIn.cs**: the tray's Sign In, which runs `eve-deploy sign-in`, and whether a failure asks for it
+- **RunDeploy.cs**: eve-deploy run with the device's tenant and subscription and no window, for the person rows, Logs and Sign In
 - **SendFailureToLogs.cs**: a failed job's whole reason, sent to eve's Logs as an ERROR row of Type service by `eve-deploy service-failure`, once each time the reason is new
 - **UpdateSelf.cs**: when main moves past the commit the service was built from, builds main in a clone of its own (`source` beside the install), and hands the swap to `update-eve-service.cmd`, which waits for the service to end, puts the new folders in, records `installed-commit.txt` and `installed-build.txt`, and starts the new copy itself
 

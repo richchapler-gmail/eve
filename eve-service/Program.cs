@@ -26,6 +26,7 @@ if (builder.Configuration["Eve:DeployExecutable"] is { Length: > 0 } deployExecu
 {
     builder.Services.AddSingleton<IServiceJob>(new DeployPersonRows(deployExecutable, tenantId, subscriptionId, repository, () => DateTimeOffset.UtcNow));
     builder.Services.AddSingleton(new SendFailureToLogs(deployExecutable, tenantId, subscriptionId));
+    builder.Services.AddSingleton(new SignIn(deployExecutable, tenantId));
 }
 // Last in the pass, since an update ends this copy once the new one is built.
 if (builder.Configuration["Eve:Repository"] is { Length: > 0 } followed)
@@ -35,10 +36,11 @@ var host = builder.Build();
 
 // The tray runs on a thread of its own in the single-threaded apartment Windows Forms needs, beside the host; Exit there stops the host.
 var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
+var signIn = host.Services.GetService<SignIn>();
 var tray = new Thread(() =>
 {
     System.Windows.Forms.Application.EnableVisualStyles();
-    System.Windows.Forms.Application.Run(new Tray(builder.Configuration["Eve:WebInterface"], builder.Configuration["Eve:DesktopApp"], lifetime.StopApplication));
+    System.Windows.Forms.Application.Run(new Tray(builder.Configuration["Eve:WebInterface"], builder.Configuration["Eve:DesktopApp"], signIn, lifetime.StopApplication));
 }) { IsBackground = true };
 tray.SetApartmentState(ApartmentState.STA);
 tray.Start();

@@ -152,4 +152,12 @@ public sealed class ServiceTests
     [Fact]
     public void AFailuresRowNamesTheJobAndItsReason()
         => Assert.Equal("Update failed: dotnet publish exited 1: NU1101", SendFailureToLogs.Message(new JobResult("Update", false, "dotnet publish exited 1: NU1101")));
+
+    // The tray offers Sign In needed only while a job failed because eve-deploy had no sign-in, not for any other failure.
+    [Theory]
+    [InlineData(false, "eve-deploy person exited 3: Sign In needed: AADSTS135010", true)] // the sign-in expired
+    [InlineData(false, "eve-deploy person exited 1: NU1101", false)]                      // another failure
+    [InlineData(true, "", false)]                                                         // the job succeeded
+    public void SignInIsNeededOnlyForAMissingSignIn(bool succeeded, string detail, bool needed)
+        => Assert.Equal(needed ? "Sign In needed" : "Sign In", SignIn.MenuText(SignIn.IsNeeded([new JobResult("Deploy Person Rows", succeeded, detail)])));
 }

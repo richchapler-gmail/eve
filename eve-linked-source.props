@@ -402,6 +402,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\WindowPlacement.cs" Link="WindowPlacement.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Azure\StartupAuthenticationPolicy.cs" Link="Azure\StartupAuthenticationPolicy.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Azure\SignInOnceCredential.cs" Link="Azure\SignInOnceCredential.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Azure\PersonSignIn.cs" Link="Azure\PersonSignIn.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Azure\EveAccess.cs" Link="Azure\EveAccess.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Azure\DeploymentUserCredentialPolicy.cs" Link="Azure\DeploymentUserCredentialPolicy.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\KustoDatabasePrincipals.cs" Link="Deploy\KustoDatabasePrincipals.cs" />

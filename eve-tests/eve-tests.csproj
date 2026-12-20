@@ -49,6 +49,8 @@
     <Compile Include="..\eve-service\ServiceState.cs" Link="Service\ServiceState.cs" />
     <Compile Include="..\eve-service\UpdateSelf.cs" Link="Service\UpdateSelf.cs" />
     <Compile Include="..\eve-service\SendFailureToLogs.cs" Link="Service\SendFailureToLogs.cs" />
+    <Compile Include="..\eve-service\RunDeploy.cs" Link="Service\RunDeploy.cs" />
+    <Compile Include="..\eve-service\SignIn.cs" Link="Service\SignIn.cs" />
     <Compile Include="..\eve-interface\Service\EveServiceInstall.cs" Link="Service\EveServiceInstall.cs" />
   </ItemGroup>
 

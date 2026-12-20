@@ -115,4 +115,9 @@ public sealed class EveAccessTests
                 : Task.FromResult(record);
         }
     }
+
+    // Where nobody has signed in on this device, eve-deploy has no silent sign-in and goes on to the Azure CLI rather than opening a browser.
+    [Fact]
+    public void NobodySignedInHereMeansNoSilentSignIn()
+        => Assert.Null(PersonSignIn.Silent(Guid.NewGuid().ToString()));
 }

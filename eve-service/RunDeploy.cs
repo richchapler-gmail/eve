@@ -1,0 +1,23 @@
+using System.Diagnostics;
+
+namespace maas.Service;
+
+// eve-deploy run by the service with the device's tenant and subscription, as the person rows, a failure sent to Logs and the tray's Sign In each do.
+public static class RunDeploy
+{
+    public sealed record Finished(int ExitCode, string Output, string Error);
+
+    public static async Task<Finished> RunAsync(string deployExecutable, string tenantId, string? subscriptionId, IEnumerable<string> arguments, CancellationToken cancellationToken)
+    {
+        // No window: eve-deploy is a console program, and started from the tray's WinExe without this it opens a terminal on the owner's screen.
+        var start = new ProcessStartInfo(deployExecutable, arguments) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        start.Environment["AZURE_TENANT_ID"] = tenantId;
+        if (subscriptionId is not null)
+            start.Environment["AZURE_SUBSCRIPTION_ID"] = subscriptionId;
+        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{deployExecutable} could not be started.");
+        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var error = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        return new Finished(process.ExitCode, await output, await error);
+    }
+}

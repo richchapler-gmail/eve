@@ -1,35 +1,58 @@
+using Azure.Identity;
 using maas;
 using maas.Deploy;
 using maas.DeployFromGitHub;
 
-// all runs Deploy All headless against the instance GitHub deploys; web-interface writes the page's policy for the workflow to put to the gateway.
-// Both run the same code the desktop's Deploy All runs. eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
-if (args is ["all", string runFolder])
-    return await DeployAll.RunAsync(runFolder == "none" ? null : runFolder);
-// person runs only the rows a person must run, signed in as whoever the Azure CLI is signed in as; eve-service runs it on the owner's device.
-if (args is ["person", string personFolder])
-    return await DeployAll.RunAsync(personFolder == "none" ? null : personFolder, asPerson: true);
-// test-report writes GitHub's test run on main, and the governance audits, to Logs as Type test.
-if (args is ["test-report", string resultsFolder])
-    return await TestReport.RunAsync(resultsFolder);
-// service-failure writes one eve-service job's failure to Logs as Type service, run by the service on the device it failed on.
-if (args is ["service-failure", string failure])
-    return await SendServiceFailure.RunAsync(failure);
-if (args is ["names"])
-    return await DeployAll.CheckNamesAsync();
-if (args is ["health"])
-    return await DeployAll.CheckHealthAsync();
-if (args is ["copy-data", string fromPrefix])
-    return await CopyData.RunAsync(fromPrefix, null);
-if (args is ["copy-data", string deltaPrefix, string since])
-    return await CopyData.RunAsync(deltaPrefix, DateTime.Parse(since, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal));
+// A sign-in on the owner's device that is missing or expired says so in the words the tray looks for, so he is offered Sign In, not a terminal.
+const string SignInNeeded = "Sign In needed";
+try
+{
+    return await RunAsync(args);
+}
+catch (AuthenticationFailedException exception) when (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") is null)
+{
+    Console.Error.WriteLine($"{SignInNeeded}: {exception.Message.Split('\n')[0].Trim()}");
+    return 3;
+}
 
-return Usage();
+static async Task<int> RunAsync(string[] args)
+{
+    // all runs Deploy All headless against the instance GitHub deploys; web-interface writes the page's policy for the workflow to put to the gateway.
+    // Both run the same code the desktop's Deploy All runs. eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
+    if (args is ["all", string runFolder])
+        return await DeployAll.RunAsync(runFolder == "none" ? null : runFolder);
+    // person runs only the rows a person must run, signed in as the owner on his device; eve-service runs it there.
+    if (args is ["person", string personFolder])
+        return await DeployAll.RunAsync(personFolder == "none" ? null : personFolder, asPerson: true);
+    // test-report writes GitHub's test run on main, and the governance audits, to Logs as Type test.
+    if (args is ["test-report", string resultsFolder])
+        return await TestReport.RunAsync(resultsFolder);
+    // service-failure writes one eve-service job's failure to Logs as Type service, run by the service on the device it failed on.
+    if (args is ["service-failure", string failure])
+        return await SendServiceFailure.RunAsync(failure);
+    // sign-in opens the browser sign-in the person rows and service-failure then use silently; the tray's Sign In runs it.
+    if (args is ["sign-in"])
+    {
+        await maas.Azure.PersonSignIn.SignInAsync(DeployAll.Required("AZURE_TENANT_ID"), CancellationToken.None);
+        return 0;
+    }
+    if (args is ["names"])
+        return await DeployAll.CheckNamesAsync();
+    if (args is ["health"])
+        return await DeployAll.CheckHealthAsync();
+    if (args is ["copy-data", string fromPrefix])
+        return await CopyData.RunAsync(fromPrefix, null);
+    if (args is ["copy-data", string deltaPrefix, string since])
+        return await CopyData.RunAsync(deltaPrefix, DateTime.Parse(since, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal));
+
+    return Usage();
+}
 
 static int Usage()
 {
     Console.Error.WriteLine("eve-deploy all <folder or none>");
     Console.Error.WriteLine("eve-deploy person <folder or none>");
+    Console.Error.WriteLine("eve-deploy sign-in");
     Console.Error.WriteLine("eve-deploy service-failure \"<job> failed: <reason>\"");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");
