@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 
 namespace maas.Service;
 
@@ -33,10 +33,17 @@ public sealed class DeployPersonRows(string deployExecutable, string tenantId, s
         var error = process.StandardError.ReadToEndAsync(cancellationToken);
         await process.WaitForExitAsync(cancellationToken);
         if (process.ExitCode != 0)
-            throw new InvalidOperationException($"eve-deploy person exited {process.ExitCode}: {LastLine(await error) ?? LastLine(await output)}");
+            throw new InvalidOperationException($"eve-deploy person exited {process.ExitCode}: {Reason(await error) ?? Reason(await output)}");
         _lastSucceeded = now();
         _lastCommit = mainCommit;
     }
 
-    private static string? LastLine(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
+    // A crash ends its output with a stack trace, so the line that says why is the exception's own, not the last.
+    public static string? Reason(string text)
+    {
+        string[] lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return lines.FirstOrDefault(line => line.StartsWith("Unhandled exception.", StringComparison.Ordinal)) is { } crash
+            ? crash["Unhandled exception.".Length..].Trim()
+            : lines.LastOrDefault(line => !line.StartsWith("at ", StringComparison.Ordinal)) ?? lines.LastOrDefault();
+    }
 }

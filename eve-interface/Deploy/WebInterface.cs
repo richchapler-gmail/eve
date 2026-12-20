@@ -103,7 +103,9 @@ public static class WebInterface
           --magnification: 1; --font-extra-small: calc(11px * var(--magnification)); --font-small: calc(13px * var(--magnification));
           --font-medium: calc(14px * var(--magnification)); --font-large: calc(16px * var(--magnification)); --font-extra-large: calc(24px * var(--magnification));
           /* Every rounded corner, pill, box and button alike, is this one radius, so they go from square to round together. */
-          --corner-radius: 6px; --footer: 28px; }
+          --corner-radius: 6px; --footer: 28px;
+          /* A badge inside a pill sits this far from the pill's top, bottom and right edge alike, on every pill. */
+          --pill-inset: 3px; }
   html, body { height: 100%; }
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
   /* The build under eve and acting as under the name share one bottom line. */
@@ -177,7 +179,6 @@ public static class WebInterface
   .panels { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
   /* A dashboard: gridstack.js's grid of widgets, which the owner can move and resize, each widget a panel with its title; every dashboard is
      built through addWidgets, so they are all alike. */
-  .grid-stack-item-content.panel { inset: 5px; }
   /* A widget's heading is the largest text in it and bold, a step above what it holds, set here once for every widget. */
   .widget .panel-title { display: flex; justify-content: space-between; font-size: var(--font-large); font-weight: 700; color: var(--panel-ink); border-bottom: 1px solid var(--panel-line); padding-bottom: 5px; margin-bottom: 8px; }
   .item-title { font-size: var(--font-medium); font-weight: 400; margin-top: 10px; }
@@ -225,7 +226,7 @@ public static class WebInterface
   .test-row input { flex: 1; border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 3px 6px; font-size: var(--font-medium); }
   .test-row button.accent { background: #23446e; color: #fff; border-color: #23446e; }
   .tier-pill { display: inline-block; border-radius: var(--corner-radius); padding: 0 7px; font-size: var(--font-small); line-height: 16px; color: #000; }
-  .tier-groups { display: flex; flex-direction: column; gap: 6px; } .tier-group-body { display: flex; flex-direction: column; } .tier-group-body[hidden] { display: none; }
+  .tier-groups { display: flex; flex-direction: column; gap: 6px; } .tier-groups > .subject-head { font-size: var(--font-large); } .tier-groups > .subject-head .count { margin-left: auto; } .tier-groups > .subject-head .tier-pill { font-size: var(--font-large); line-height: 1.4; } .tier-group-body { display: flex; flex-direction: column; } .tier-group-body[hidden] { display: none; }
   .tier-Bronze { background: #f1d8c2; } .tier-Silver { background: #e2e5ea; } .tier-Gold { background: #f6e7a8; }
   .turn { position: relative; margin: 2px 3px 14px; padding: 6px 10px 14px; background: #1f4466; border-radius: var(--corner-radius); }
   .turn .headline { text-align: right; font-size: var(--font-large); line-height: 22px; font-weight: 400; color: #fff; }
@@ -244,14 +245,13 @@ public static class WebInterface
   .tpill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; box-sizing: border-box; background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: var(--corner-radius); padding: 0 7px; font-size: var(--font-small); line-height: 15px; color: #000; white-space: nowrap; }
   .tpill.half { max-width: 50%; }
   .tpill .words { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .tpill.kind { background: #fff; padding: 2px 2px 2px 7px; }
+  .tpill.kind { background: #fff; padding: var(--pill-inset) var(--pill-inset) var(--pill-inset) 7px; }
   .tpill .kindbox { background: #f2f2f2; border: 1px solid #d0d0d0; border-radius: var(--corner-radius); padding: 0 5px; font-size: var(--font-extra-small); color: #6b7280; line-height: 13px; }
   .tpill b { font-weight: 400; }
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
   /* Packed Prompt's parts in a pastel by what each is, named by the legend above them, so an instruction never reads as a memory. */
   .tpill.packed-instruction, .packed-legend .packed-instruction { background: #dbe8f7; } .tpill.packed-chunk, .packed-legend .packed-chunk { background: #dcefdc; }
-  .tpill.packed-conversation, .packed-legend .packed-conversation { background: #ece0f5; } .turn .value .text.packed-prompt, .packed-legend .packed-prompt { background: #fdf3d0; }
-  .turn .value .text.packed-prompt { border-radius: var(--corner-radius); padding: 0 4px; }
+  .tpill.packed-conversation, .packed-legend .packed-conversation { background: #ece0f5; } .tpill.packed-prompt, .packed-legend .packed-prompt { background: #fdf3d0; }
   .packed-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: var(--font-extra-small); color: #374151; }
   .packed-legend i { display: inline-block; width: 10px; height: 10px; border: .5px solid #000; border-radius: var(--corner-radius); margin-right: 4px; vertical-align: -1px; }
   .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: #23446e; border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
@@ -277,8 +277,6 @@ public static class WebInterface
   .turn .footer { display: flex; flex-wrap: wrap; gap: 3px 4px; margin: 6px 0 0 120px; }
   .turn .when { position: absolute; right: -5px; bottom: -5px; background: #fff; border-radius: var(--corner-radius); }
   .turn .when span { display: inline-block; font-size: var(--font-small); padding: 0 6px 1px; border-radius: var(--corner-radius); color: #3e6a93; background: rgba(62, 106, 147, 0.12); border: 1px solid rgba(62, 106, 147, 0.55); }
-  .press-overlay { position: fixed; inset: 0; background: rgba(15, 27, 45, .35); display: flex; align-items: center; justify-content: center; z-index: 60; }
-  .press-overlay div { background: #fff; color: #000; max-width: min(900px, 80vw); max-height: 80vh; overflow: auto; padding: 14px 16px; border-radius: var(--corner-radius); font-size: var(--font-medium); line-height: 17px; white-space: pre-wrap; user-select: text; }
   .graph-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; background: #0b1622; border-radius: var(--corner-radius); padding: 12px; }
   .graph-page.collapsed { grid-template-columns: minmax(0, 1fr) 40px; }
   .graph-stage { position: relative; min-height: 0; }
@@ -475,7 +473,7 @@ public static class WebInterface
   .splitter[hidden] { display: none; } .splitter:hover { background: #dbe3ee; }
   .queue-detail { display: flex; flex-direction: column; gap: 8px; font-size: var(--font-medium); }
   .queue-detail[hidden] { display: none; }
-  .detail-head { display: flex; align-items: flex-start; gap: 8px; } .detail-title { flex: 1; font-size: var(--font-large); font-weight: 400; }
+  .detail-head { display: flex; align-items: flex-start; gap: 8px; } .detail-title { flex: 1; font-size: var(--font-large); font-weight: 400; } input.detail-title { font-size: var(--font-extra-large); min-width: 0; }
   .detail-field { display: flex; flex-direction: column; gap: 2px; } .detail-field span { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-small); }
   .detail-field input, .detail-field select, .detail-field textarea { font: inherit; font-size: var(--font-medium); border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 4px 6px; }
   .detail-buttons { display: flex; gap: 8px; align-items: center; }
@@ -489,7 +487,7 @@ public static class WebInterface
   .queue-node .grip { font-size: var(--font-extra-small); color: var(--panel-quiet); opacity: 0; cursor: move; user-select: none; } .queue-node:hover > .grip, .subject-head:hover > .grip { opacity: .8; }
   /* A pill's grip sits outside it, so a pill starts where a box's heading starts under the same parent. */
   .queue-node > .grip { position: absolute; left: -10px; }
-  .queue-node.dragging { opacity: .5; } .head-badges { display: inline-flex; gap: 4px; font-weight: 400; }
+  .queue-node.dragging { opacity: .5; } #queueRows { min-height: 100%; } .queue-list.drop-top { outline: 2px dashed var(--panel-quiet); outline-offset: -2px; } .head-badges { display: inline-flex; gap: 4px; font-weight: 400; margin-left: auto; }
   .drop-before { box-shadow: inset 0 3px 0 #2f6fb4; } .drop-after { box-shadow: inset 0 -3px 0 #2f6fb4; } .drop-into { outline: 2px solid #2f6fb4; }
   .comment-box { font: inherit; font-size: var(--font-medium); border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 4px 6px; }
   .std.complete { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
@@ -557,6 +555,7 @@ public static class WebInterface
   .queue-row .pill { max-width: 100%; white-space: normal; }
   .queue-row .pill.parent { font-weight: 400; background: #e7ecf3; }
   /* What an item's state is shows as small boxes inside its pill, as a noun's parts do on the desktop; one waiting on another sits greyed under it. */
+  .pill:has(> .badge:last-child), .subject-head:has(> .head-badges:last-child) { padding-right: var(--pill-inset); }
   .pill .badge { display: inline-block; border: 1px solid var(--panel-line); background: #fff; border-radius: var(--corner-radius); padding: 0 5px; font-size: var(--font-extra-small); font-weight: 400; color: var(--panel-quiet); line-height: 16px; }
   .pill .badge.status { color: #8a5a00; border-color: #e7c873; background: #fff8e1; }
   .pill.pending { opacity: .55; background: #eceff3; }
@@ -598,7 +597,7 @@ public static class WebInterface
   /* A light box on the blue page takes the dark ink back, for itself and all it holds, so white text never sits on a pale ground. */
   .release, .test-box, .tier-Bronze, .tier-Silver, .tier-Gold, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .location-pill,
   .exclusion-area.excluded, .exclusion-area.proposed, .log-detail, .badge-hang, .contest-box, .qs-row, .widget-picker, .subject-head, .white-box,
-  .callout, .add-box, .instruction-card, .set-detail .qs-row, .press-overlay div, .answer-card .bubble {
+  .callout, .add-box, .instruction-card, .set-detail .qs-row, .answer-card .bubble {
     --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #c3c9d1; color: var(--panel-ink);
   }
   .qs-row.set.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; }
@@ -1559,7 +1558,7 @@ function addWidgets(element, key, widgets) {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (error) { saved = {}; }
   const rows = 6;
-  const grid = GridStack.init({ column: 12, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 0, float: false }, element);
+  const grid = GridStack.init({ column: 12, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 5, float: false }, element); // 5 a side, the 10 between panels everywhere
   grid.removeAll();
   widgets.forEach(widget => {
     const position = saved[widget.id] || widget.position;
@@ -2301,15 +2300,6 @@ function loadOperational() {
 }
 
 // A box pressed shows its whole text over the page, as the desktop's boxes did; pressed again, or anywhere, it goes.
-function showWhole(text) {
-  if (!text) return;
-  const back = document.createElement("div");
-  back.className = "press-overlay";
-  back.innerHTML = `<div>${escapeText(text)}</div>`;
-  back.onclick = () => back.remove();
-  document.body.appendChild(back);
-}
-
 const boldMarkdown = text => escapeText(text).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
 const turnWhen = iso => new Date(iso).toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).replace(" at ", " ");
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
@@ -2322,8 +2312,8 @@ document.addEventListener("click", async event => {
 });
 
 // One labelled section: its label at the left on the blue, its white box at the right, the whole of it shown when the box is pressed.
-function turnSection(label, sub, inner, whole) {
-  return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value" data-whole="${escapeText(whole || "")}">${inner}</div>`;
+function turnSection(label, sub, inner) {
+  return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value">${inner}</div>`;
 }
 
 function turnSide(side, label, response) {
@@ -2336,10 +2326,10 @@ function turnSide(side, label, response) {
   const chunks = (side.chunksSpinning ? `<div class="spin"></div>` : "") + (side.chunks.length
     ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, chunk.tip, false, true)).join("")}</div>`
     : `<div class="text one ${side.chunksTextWritten ? "packed" : "missing"}">${escapeText(side.chunksText)}</div>${side.chunksVector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.chunksVector)}</div>` : ""}`);
-  return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`, side.text)
-    + turnSection("└ Words and Locations", true, entities, side.entities.map(entity => entity.line).join("\n") || "No nouns or locations found")
-    + turnSection("└ Summary", true, summary, side.summary)
-    + turnSection(side.chunksLabel, true, chunks, side.chunks.map(chunk => `${chunk.kind}  ${chunk.chunk}`).join("\n") || side.chunksText);
+  return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`)
+    + turnSection("└ Words and Locations", true, entities)
+    + turnSection("└ Summary", true, summary)
+    + turnSection(side.chunksLabel, true, chunks);
 }
 
 function turnScores(why) {
@@ -2397,19 +2387,18 @@ function drawTurn(turn, host) {
   const packedInner = `<div class="stack">${roles.length ? `<div class="packed-legend">${roles.map(role => `<span><i class="packed-${role}"></i>${PACKED_ROLE_NAMES[role]}</span>`).join("")}</div>` : ""}`
     + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map(text => textPill(text, true, "instruction")).join("")}</div>` : ""}`
     + `${packed.memories.length ? `<div class="pills">${packed.memories.map(memory => kindPill(memory.chunk, memory.kind, memory.tip, false, false, memoryRole(memory))).join("")}</div>` : ""}`
-    + `${packed.text.trim() ? `<div class="text ${packed.has ? "packed packed-prompt" : "missing"}">${boldMarkdown(packed.text)}</div>` : ""}</div>`;
+    + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
   const why = turn.why;
   const whyInner = `<div class="stack"><div class="text ${why.written ? "packed" : "missing"}">${escapeText(why.brief)}</div>${turnScores(why)}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
   into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
     + `<div class="sections">${turnSide(turn.prompt, "Prompt", false)}`
-    + turnSection("Packed Prompt", false, packedInner, packed.text)
-    + turnSection("└ Why", true, whyInner, why.brief + (why.scores.length ? "\n\n" + why.scores.map(score => `${score.name}  ${score.tier ? score.tier + " " : ""}${score.kind}: ${score.pulled}  ${score.numbers}`).join("\n") : ""))
+    + turnSection("Packed Prompt", false, packedInner)
+    + turnSection("└ Why", true, whyInner)
     + turnSide(turn.response, "Response", true)
     + lanes + turnTimeline(turn.timeline) + `</div>`
     + (turn.footer.length ? `<div class="footer">${turn.footer.map(part => `<span class="tpill"><b>${escapeText(part.header)}</b>: ${escapeText(part.value)}</span>`).join("")}</div>` : "")
     + `<div class="when" title="When this turn was said"><span>◷ ${escapeText(turnWhen(turn.timestamp))}</span></div></div>`;
-  into.querySelectorAll(".value").forEach(box => box.onclick = () => { if (!String(window.getSelection())) showWhole(box.dataset.whole); });
 }
 
 async function loadTurn(quiet) {
@@ -2567,7 +2556,7 @@ function drawChunkTiers(counts) {
     const open = chunksTier === tier, head = document.createElement("div");
     head.className = "subject-head" + (open ? " chosen" : "");
     head.dataset.tier = tier;
-    head.innerHTML = `<span class="tier-pill tier-${tier}">${tier}</span><span class="count">${Number((counts || {})[tier] || 0).toLocaleString()}</span><span class="chevron">${open ? "&#xE70E;" : "&#xE70D;"}</span>`;
+    head.innerHTML = `<span class="tier-pill tier-${tier}">${tier}</span><span class="count">${Number((counts || {})[tier] || 0).toLocaleString()}</span>`;
     head.onclick = () => { chunksTier = open ? "" : tier; chunksPage = 0; loadChunks(); };
     holder.appendChild(head);
   });
@@ -2783,7 +2772,7 @@ const DASHBOARD_WIDGETS = [
       drawQueueTree($("dashboardQueue"), items, { open: openOnPage, add: () => { location.hash = "#queue/todo"; }, drag: false });
     } },
   // The three things to do next: open items of whom you act as with nothing open beneath them, most important first, then soonest due, undated last.
-  { id: "dashboardNext", title: "Next Three", about: "Your three most important open items, then by date due, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
+  { id: "dashboardNext", title: "Queue", about: "Your three most important open items, then by date due, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => {
       const answer = await callTool("get_queue_items", {});
       queueYou = answer.you || queueYou;
@@ -2793,7 +2782,7 @@ const DASHBOARD_WIDGETS = [
         .sort((a, b) => a.priority - b.priority || (a.due || "9999").localeCompare(b.due || "9999"))
         .slice(0, 3);
       const list = $("dashboardNext");
-      list.innerHTML = `<div class="dim">Highest in the queue first, then soonest due</div><div class="queue-list">`
+      list.innerHTML = `<div class="queue-list">`
         + (next.length ? next.map(item => `<div class="queue-node">${queuePill(item)}</div>`).join("") : `<div class="note">Nothing open.</div>`) + `</div>`;
       list.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => { queueOpenAfterLoad = pill.dataset.open; location.hash = "#queue/todo"; });
     } },
@@ -2907,10 +2896,9 @@ function drawQueueFilter() {
   $("queueSubjectFilter").value = subjects.includes(chosen) ? chosen : "";
 }
 
-// The Queue is one ragged tree: an item hangs under its parent, and nothing else places it. A top-level item with no children floats, and the
-// floating ones are drawn together under Unsorted, a heading that is no record. Any row drags by itself, dropped on its top to go before
-// a row, its bottom to go after, its middle to go under it.
-const QUEUE_UNSORTED = "unsorted";
+// The Queue is one ragged tree: an item hangs under its parent, and nothing else places it. A top-level item with no children floats at the
+// top, newest first, so a new item or group is seen at once. Any row drags by itself, dropped on its top to go before a row, its bottom to go
+// after, its middle to go under it.
 const queueParent = (item, byId) => item.parentId && byId.has(item.parentId) ? item.parentId : "";
 
 function queueNodes(items) {
@@ -2918,11 +2906,7 @@ function queueNodes(items) {
   const byId = new Map(items.map(item => [item.itemId, item]));
   const nodes = items.map(item => ({ id: item.itemId, item: item, parent: queueParent(item, byId) }));
   const parents = new Set(nodes.map(node => node.parent));
-  const floating = nodes.filter(node => !node.parent && !parents.has(node.id));
-  if (floating.length) {
-    floating.forEach(node => node.parent = QUEUE_UNSORTED);
-    nodes.push({ id: QUEUE_UNSORTED, item: null, title: "Unsorted", parent: "" });
-  }
+  nodes.forEach(node => node.floating = !node.parent && !parents.has(node.id));
   return nodes;
 }
 
@@ -2938,8 +2922,8 @@ function drawQueue() {
   if ($("queueWhoFilter").value !== QUEUE_BOTH) { drawQueueTree($("queueRows"), queueItems, options); return; }
   const groups = [["who:eve", "Eve", queueItems.filter(queueIsEve)], ["who:me", queueMe(), queueItems.filter(item => !queueIsEve(item))]].filter(group => group[2].length);
   const expanded = new Set(queueStored("maas.queue.expanded", []));
-  $("queueRows").innerHTML = groups.map(([id, name]) => `<div class="subject-box queue-node"><div class="subject-head top" data-who="${id}"><span class="subject-title">${escapeText(name)}</span>`
-    + `<span class="chevron" title="${expanded.has(id) ? "Collapse" : "Expand"}">${expanded.has(id) ? "&#xE70E;" : "&#xE70D;"}</span></div>${expanded.has(id) ? `<div class="subject-body queue-list" data-who-body="${id}"></div>` : ""}</div>`).join("") || "Nothing open.";
+  $("queueRows").innerHTML = groups.map(([id, name]) => `<div class="subject-box queue-node"><div class="subject-head top" data-who="${id}"><span class="subject-title">${escapeText(name)}</span></div>`
+    + `${expanded.has(id) ? `<div class="subject-body queue-list" data-who-body="${id}"></div>` : ""}</div>`).join("") || "Nothing open.";
   groups.forEach(([id, , items]) => { const body = $("queueRows").querySelector(`[data-who-body="${id}"]`); if (body) drawQueueTree(body, items, options); });
   $("queueRows").querySelectorAll("[data-who]").forEach(head => head.onclick = () => { toggleQueueExpanded(head.dataset.who); drawQueue(); });
 }
@@ -2958,7 +2942,7 @@ function queueBadges(item) {
   const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
   const dueBadge = item.due ? badge("Due " + new Date(item.due + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" }), late ? "late" : "due", "Due " + item.due) : "";
   return [dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
-    item.savedAt ? badge("Changed " + new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last changed " + new Date(item.savedAt).toLocaleString()) : ""].join("");
+    item.savedAt ? badge("Last Modified: " + new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last Modified: " + new Date(item.savedAt).toLocaleString()) : ""].join("");
 }
 const queuePill = (item, chosen, attributes) =>
   `<span class="pill${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${queueBadges(item)}</span>`;
@@ -2979,10 +2963,12 @@ function drawQueueTree(container, items, options) {
     const open = expanded.has(node.id);
     const top = node.parent ? "" : " top";
     return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="subject-head${top}${chosen}"${drag} data-toggle="${escapeText(node.id)}"${node.item ? ` data-open="${escapeText(node.id)}"` : ""} title="${escapeText(node.item ? node.item.description || "" : "")}">`
-      + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}<span class="chevron" title="${open ? "Collapse" : "Expand"}">${open ? "&#xE70E;" : "&#xE70D;"}</span></div>`
+      + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}</div>`
       + (open ? `<div class="subject-body">${children.map(draw).join("")}</div>` : "") + `</div>`;
   };
-  container.innerHTML = queueSorted(nodes.filter(node => !node.parent)).map(draw).join("") || "Nothing open.";
+  const top = nodes.filter(node => !node.parent);
+  const floating = top.filter(node => node.floating).sort((a, b) => b.item.savedAt.localeCompare(a.item.savedAt));
+  container.innerHTML = floating.concat(queueSorted(top.filter(node => !node.floating))).map(draw).join("") || "Nothing open.";
   // A group's pill pressed anywhere expands or collapses it; on the page it also opens the group in the details pane.
   container.querySelectorAll("[data-toggle]").forEach(head => head.onclick = event => {
     event.stopPropagation();
@@ -3003,7 +2989,21 @@ function drawQueueTree(container, items, options) {
     row.ondrop = event => { event.preventDefault(); event.stopPropagation(); row.classList.remove("drop-before", "drop-after", "drop-into");
       dropQueueNode(event.dataTransfer.getData("text/plain"), element.dataset.node, zone(event)); };
   });
+  if (options.drag) {
+    container.ondragover = event => { event.preventDefault(); container.classList.add("drop-top"); };
+    container.ondragleave = event => { if (event.target === container) container.classList.remove("drop-top"); };
+    container.ondrop = event => { event.preventDefault(); container.classList.remove("drop-top"); dropQueueNode(event.dataTransfer.getData("text/plain"), null, "top"); };
+  }
 }
+
+// A row dragged near or past a scrolling panel's top or bottom scrolls the panel, so a parent out of sight can still be reached.
+document.addEventListener("dragover", event => {
+  const scroller = (document.querySelector(".dragging") || { closest: () => null }).closest(".scroll");
+  if (!scroller) return;
+  const box = scroller.getBoundingClientRect(), edge = 40;
+  if (event.clientY < box.top + edge) scroller.scrollTop -= Math.min(25, box.top + edge - event.clientY);
+  else if (event.clientY > box.bottom - edge) scroller.scrollTop += Math.min(25, event.clientY - box.bottom + edge);
+}, true);
 
 // A dropped row moves before or after another, as its sibling under the same parent, or into it, as its last child; only the moved item gets a
 // new row. A subject drawn without an item becomes one first; an item can never go under itself or its own children.
@@ -3011,9 +3011,11 @@ async function dropQueueNode(movedId, targetId, zone) {
   if (!movedId || movedId === targetId) return;
   const nodes = queueNodes();
   const node = id => nodes.find(each => each.id === id);
+  // Dropped on the list's open space, an item leaves its parent for the top level, where it shows with the newest.
+  if (zone === "top") { const moved = node(movedId); if (moved && moved.item && moved.parent) saveQueueItem({ itemId: movedId, parentId: "" }); return; }
   const target = node(targetId);
   if (!target || !node(movedId)) return;
-  const newParent = (zone === "into" ? targetId : target.parent) === QUEUE_UNSORTED ? "" : (zone === "into" ? targetId : target.parent);
+  const newParent = zone === "into" ? targetId : target.parent;
   for (let parent = newParent; parent; parent = (node(parent) || {}).parent) if (parent === movedId) return;
   const materialize = async id => {
     if (!id.startsWith("subject:")) return id;
@@ -3056,8 +3058,7 @@ async function openQueueDetail(itemId) {
   drawQueue();
   showQueueDetail();
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
-  $("queueDetail").innerHTML = `<div class="detail-head"><span class="detail-title">${escapeText(item.title)}</span><button class="std small" id="queueDetailClose" title="Close the details"><span class="mdl">&#xE711;</span></button></div>`
-    + field("Title", `<input id="queueTitle" value="${escapeText(item.title)}">`)
+  $("queueDetail").innerHTML = `<div class="detail-head"><input id="queueTitle" class="detail-title" title="Title" value="${escapeText(item.title)}"><button class="std small" id="queueDetailClose" title="Close the details"><span class="mdl">&#xE711;</span></button></div>`
     + `<input id="queueSubject" type="hidden" value="${escapeText(item.subject || "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date" value="${escapeText(item.due || "")}">`)
     + field("Owner", `<select id="queueOwner"><option value="Eve"${item.owner === "Eve" ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${item.owner !== "Eve" ? " selected" : ""}>${escapeText(queueMe())}</option></select>`) + `</div>`
@@ -3182,9 +3183,8 @@ function addQueueItem(prefill) {
   showQueueDetail();
   const chosen = prefill ? prefill.subject : $("queueSubjectFilter").value;
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
-  $("queueDetail").innerHTML = `<div class="detail-head" id="queueNew"><span class="detail-title">New Item</span><button class="std small" id="queueDetailClose" title="Close without adding"><span class="mdl">&#xE711;</span></button></div>`
+  $("queueDetail").innerHTML = `<div class="detail-head" id="queueNew"><input id="queueTitle" class="detail-title" title="Title" placeholder="New Item: what it is" value="${escapeText(prefill ? prefill.title : "")}"><button class="std small" id="queueDetailClose" title="Close without adding"><span class="mdl">&#xE711;</span></button></div>`
     + (group ? `<div class="dim">Inside ${escapeText(group.title)}</div>` : "")
-    + field("Title", `<input id="queueTitle" placeholder="What the item is" value="${escapeText(prefill ? prefill.title : "")}">`)
     + `<input id="queueSubject" type="hidden" value="${escapeText(chosen && chosen !== NO_SUBJECT ? chosen : "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date">`)
     + field("Owner", `<select id="queueOwner"><option value="Eve"${actingEve() ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${actingEve() ? "" : " selected"}>${escapeText(queueMe())}</option></select>`) + `</div>`

@@ -2,6 +2,46 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.337 · A crash of Deploy Person Rows says why
+
+A follow-up on the same branch, fixing what 1.2026.1220.304 shipped: the tray's Copy Error gave "eve-deploy person exited -532462766: at Program.<Main>(String[] args)", the last frame of a crash's stack trace, since the service quoted output's last line. It now quotes the exception's own line when eve-deploy crashes, otherwise the last line that is not a stack frame. This job runs the GitHub Deploy Identity row that adds the test environment's trust, so branch deploys to evetest wait on reading this reason. Tests 2,802 before, 2,804 after (APersonRowsFailureSaysWhy, two named cases).
+Substrate: unchanged.
+
+### 2026-12-20 · Build 1.2026.1220.333 · One inset for a badge inside a pill
+
+A follow-up on the same branch as the six entries below. "right hand gap on sub-pill is bigger than top and bottom gap... should be based on standard gap class and style": a new --pill-inset of 3 pixels sets how far a badge sits from its pill's top, bottom and right edge, on the Queue's pills, its groups' heads and the transcript pills that carry a kind box alike. Tests 2,802 before, 2,802 after.
+Substrate: unchanged.
+
+### 2026-12-20 · Build 1.2026.1220.326 · Drop a queue item on open space to bring it to the top level
+
+A follow-up on the same branch as the five entries below. "i need a way to drop an item to the top level": a row dropped on the Queue list's open space, outside any row, leaves its parent and shows at the top level with the newest; the list fills its panel so there is always open space below the rows, and a dashed outline shows where it will land. Tests 2,802 before, 2,802 after.
+Substrate: unchanged.
+
+### 2026-12-20 · Build 1.2026.1220.325 · A queue item's title is its heading
+
+A follow-up on the same branch as the four entries below. "we don't need it to show Richie (R3) and then title Richie (R3)... the editable title can be x-large and eliminate the duplicate": the details pane's heading is now the editable title itself, at the extra-large font, and the separate Title field is gone, for an item opened and for a new one. Tests 2,802 before, 2,802 after.
+Substrate: unchanged.
+
+### 2026-12-20 · Build 1.2026.1220.323 · A drag scrolls the panel it is in
+
+A follow-up on the same branch as the three entries below. "if i drag Medical above the frame i want it to scroll the frame up... because i'm trying to give it a parent that i cannot see without scrolling": a row dragged within 40 pixels of a scrolling panel's top or bottom, or past it, scrolls that panel, faster the further out it goes. One listener on the page serves every scrolling panel with a drag in it. Tests 2,802 before, 2,802 after.
+Substrate: unchanged.
+
+### 2026-12-20 · Build 1.2026.1220.322 · No Unsorted on the Queue: new items at the top
+
+A follow-up on the same branch as the two entries below. A group just added on the Queue vanished into the collapsed Unsorted heading, since it had no parent and nothing under it yet; "it should be at the same level as unsorted... perhaps we need to get rid of unsorted and just show everything not already ordered... anything new at the top". Unsorted is gone: an item with no parent and no children sits at the top level above the groups, newest first, and a drop no longer has an Unsorted heading to translate. The Always Show checkbox queued a moment earlier is overtaken and closed. Tests 2,802 before, 2,802 after.
+Substrate: unchanged.
+
+### 2026-12-20 · Build 1.2026.1220.319 · The Queue's groups open from their pill, Last Modified at the right
+
+A follow-up on the same branch as the entry below. On the Queue, "same rule here... clicking on the parent pill expands and contracts... we don't need a carrot... Last Modified: blah can go on the right (replace Changed)": the chevrons on the Queue's groups and on Eve and the person under Who are gone, since pressing the pill already expands and collapses it; the date badge reads "Last Modified: Dec 19" and a group's badges sit at its right edge. Tests 2,802 before, 2,802 after.
+Substrate: unchanged.
+
+### 2026-12-20 · Build 1.2026.1220.316 · Widgets spaced, Queue named, no popup, the prompt a pill
+
+From the owner's look at the web app: "there should be spacing between the widgets... standard spacing": the dashboard's grid leaves 5 a side, the 10 between panels everywhere, where gridstack's own margin of 0 had overridden the panels' inset. "Next Three should be Queue... i've already told you this", and its "Highest in the queue first" line "isn't required": both done. "clicking still give this weird popup": pressing a turn's section no longer opens its whole text over the page; pills still copy on press. "Amazing result is the original prompt... it should be in a pill": the Packed Prompt's own words are a pill of the standard class, in the prompt colour. The Chunks page's tiers "can be large font... we don't need the carrot... count can move to the right in large as well": done. Tests 2,802 before, 2,802 after.
+Substrate: unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.304 · The tray says why a job failed
 
 The owner asked whether the GitHub test credential could be codified so he would only fill in the entity: it already is, the GitHub Deploy Identity step writes it, but that step runs as him through eve-service, whose Deploy Person Rows job has failed for days while the tray's hover said only "Deploy Person Rows failed". The hover now says why, cut to the 127 characters Windows shows, and reads by the status standard: "eve 1.2026.1220.226 | Current", "Update: <build>" when main is newer, and "<job> failed: <reason>"; a Copy Error item in the tray's menu, shown only when a job has failed, copies each failure whole. Tests one theory of three named cases added.

@@ -1264,7 +1264,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("<select id=\"queueWhoFilter\" class=\"filter\">", page, StringComparison.Ordinal);
         Assert.Contains("&& (who === QUEUE_BOTH || (who === \"Eve\") === queueIsEve(item)));", page, StringComparison.Ordinal);
         Assert.DoesNotContain("badge(queueOwnerName(item.owner), \"\", \"Owner\")", page, StringComparison.Ordinal);
-        Assert.Contains("badge(\"Changed \" + new Date(item.savedAt)", page, StringComparison.Ordinal);
+        Assert.Contains("badge(\"Last Modified: \" + new Date(item.savedAt)", page, StringComparison.Ordinal);
         Assert.Contains("toggleQueueExpanded(head.dataset.toggle);", page, StringComparison.Ordinal);
         Assert.Contains("if (zone === \"into\" && parentItemId) toggleQueueExpanded(parentItemId, true);", page, StringComparison.Ordinal);
         Assert.Contains("if (group) { change.parentId = group.itemId; toggleQueueExpanded(group.itemId, true); }", page, StringComparison.Ordinal);
