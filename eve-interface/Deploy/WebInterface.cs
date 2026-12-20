@@ -226,7 +226,7 @@ public static class WebInterface
   .test-row input { flex: 1; border: 1px solid #c3c9d1; border-radius: var(--corner-radius); padding: 3px 6px; font-size: var(--font-medium); }
   .test-row button.accent { background: #23446e; color: #fff; border-color: #23446e; }
   .tier-pill { display: inline-block; border-radius: var(--corner-radius); padding: 0 7px; font-size: var(--font-small); line-height: 16px; color: #000; }
-  .tier-groups { display: flex; flex-direction: column; gap: 6px; } .tier-groups > .subject-head { font-size: var(--font-large); } .tier-groups > .subject-head .count { margin-left: auto; } .tier-groups > .subject-head .tier-pill { font-size: inherit; line-height: 1.4; } .tier-group-body { display: flex; flex-direction: column; } .tier-group-body[hidden] { display: none; }
+  .tier-groups { display: flex; flex-direction: column; gap: 6px; } .tier-groups > .subject-head { font-size: var(--font-large); } .tier-groups > .subject-head .count { margin-left: auto; } .tier-groups > .subject-head .tier-pill { font-size: var(--font-large); line-height: 1.4; } .tier-group-body { display: flex; flex-direction: column; } .tier-group-body[hidden] { display: none; }
   .tier-Bronze { background: #f1d8c2; } .tier-Silver { background: #e2e5ea; } .tier-Gold { background: #f6e7a8; }
   .turn { position: relative; margin: 2px 3px 14px; padding: 6px 10px 14px; background: #1f4466; border-radius: var(--corner-radius); }
   .turn .headline { text-align: right; font-size: var(--font-large); line-height: 22px; font-weight: 400; color: #fff; }
