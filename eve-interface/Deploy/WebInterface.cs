@@ -253,7 +253,7 @@ public static class WebInterface
   .tpill.packed-conversation, .packed-legend .packed-conversation { background: #ece0f5; } .turn .value .text.packed-prompt, .packed-legend .packed-prompt { background: #fdf3d0; }
   .turn .value .text.packed-prompt { border-radius: var(--corner-radius); padding: 0 4px; }
   .packed-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: var(--font-extra-small); color: #374151; }
-  .packed-legend i { display: inline-block; width: 10px; height: 10px; border: .5px solid #000; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .packed-legend i { display: inline-block; width: 10px; height: 10px; border: .5px solid #000; border-radius: var(--corner-radius); margin-right: 4px; vertical-align: -1px; }
   .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: #23446e; border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: 8px; align-items: center; font-size: var(--font-small); line-height: 15px; }
