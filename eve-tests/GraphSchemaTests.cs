@@ -1232,15 +1232,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("callTool(\"get_transcripts\", { page: page, search: ACTIVITY_PREFIX })", page, StringComparison.Ordinal);
     }
 
-    // The Chunks page groups by Tier, Gold first, each collapsed until pressed, so the few Gold chunks are found without paging through the Bronze.
+    // The Chunks page is one horizontal funnel, Transcripts to Gold, and a pressed stage fills the one framed table below, Transcripts from get_transcripts.
     [Fact]
-    public void TheChunksPageGroupsRowsByTierCollapsed()
+    public void TheChunksPageIsAFunnelFromTranscriptsToGold()
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("const CHUNK_TIERS = [\"Gold\", \"Silver\", \"Bronze\"];", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tier-group-body fill\" id=\"chunksGroupBody\" hidden>", page, StringComparison.Ordinal);
-        Assert.Contains("head.onclick = () => { chunksTier = open ? \"\" : tier; chunksPage = 0; loadChunks(); };", page, StringComparison.Ordinal);
+        Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"chunk-table fill\" id=\"chunksTableFrame\" hidden>", page, StringComparison.Ordinal);
+        Assert.Contains("box.onclick = () => { chunksTier = chunksTier === stage ? \"\" : stage;", page, StringComparison.Ordinal);
+        Assert.Contains("callTool(\"get_transcripts\", { page: chunksPage, search: chunksSearch })", page, StringComparison.Ordinal);
     }
 
     // Who reads as a name: the signed-in person's sign-in id shows as the name on their token, the id only on hover, and the queue's history uses the same helper.

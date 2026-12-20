@@ -576,6 +576,17 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"where Count >= {ChunkFolding.FewestFolded} | project Tier = 'Silver'", ChunkTiers.CountQuery);
     }
 
+    // The Chunks page's funnel starts at Transcripts, so get_chunks counts the turns beside the tiers, each turn once by its ExchangeId.
+    [Fact]
+    public void TheChunkCountsStartTheFunnelWithTranscripts()
+    {
+        string query = ChunkTiers.CountQuery;
+
+        Assert.StartsWith("let ChunkRows = union isfuzzy=true", query);
+        Assert.Contains("(ChunkRows | summarize Chunks = count() by Tier)", query);
+        Assert.Contains($"{EveTables.Transcripts} | where Role != '{TranscriptRoles.Feedback}' | summarize Chunks = count_distinct(ExchangeId) | extend Tier = '{ChunkTiers.Transcripts}'", query);
+    }
+
     // The Chunks page's Sources and Turn Range read the same columns from every tier, so a tier that left one out would show blank, not fail.
     [Fact]
     public void EveryChunkTierGivesItsSourcesAndTurnRange()

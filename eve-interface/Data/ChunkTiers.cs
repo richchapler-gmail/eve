@@ -12,6 +12,9 @@ public static class ChunkTiers
     public const string Silver = "Silver";
     public const string Gold = "Gold";
 
+    // The funnel's first stage, the turns the tiers are made from; counted beside them but never a tier get_chunks pages.
+    public const string Transcripts = "Transcripts";
+
     public const string Everyone = "All";
     public static readonly IReadOnlyList<string> Choices = [Everyone, Bronze, Silver, Gold];
 
@@ -71,5 +74,9 @@ public static class ChunkTiers
         return $"{Union}{filter}\n| order by LastTurn desc, Tier asc\n| serialize Row = row_number()\n| where Row > {skip.ToString(CultureInfo.InvariantCulture)}\n| take {(take + 1).ToString(CultureInfo.InvariantCulture)}";
     }
 
-    public static string CountQuery => $"{Union}\n| summarize Chunks = count() by Tier";
+    // Every tier's count and, as the funnel's first stage, every turn's, counted as TranscriptPageQuery groups a turn, by ExchangeId.
+    public static string CountQuery => string.Join("\n",
+        $"let ChunkRows = {Union};",
+        "union (ChunkRows | summarize Chunks = count() by Tier),",
+        $"({EveTables.Transcripts} | where Role != '{TranscriptRoles.Feedback}' | summarize Chunks = count_distinct(ExchangeId) | extend Tier = '{Transcripts}')");
 }
