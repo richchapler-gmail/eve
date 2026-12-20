@@ -2988,6 +2988,15 @@ function drawQueueTree(container, items, options) {
   });
 }
 
+// A row dragged near or past a scrolling panel's top or bottom scrolls the panel, so a parent out of sight can still be reached.
+document.addEventListener("dragover", event => {
+  const scroller = (document.querySelector(".dragging") || { closest: () => null }).closest(".scroll");
+  if (!scroller) return;
+  const box = scroller.getBoundingClientRect(), edge = 40;
+  if (event.clientY < box.top + edge) scroller.scrollTop -= Math.min(25, box.top + edge - event.clientY);
+  else if (event.clientY > box.bottom - edge) scroller.scrollTop += Math.min(25, event.clientY - box.bottom + edge);
+}, true);
+
 // A dropped row moves before or after another, as its sibling under the same parent, or into it, as its last child; only the moved item gets a
 // new row. A subject drawn without an item becomes one first; an item can never go under itself or its own children.
 async function dropQueueNode(movedId, targetId, zone) {
