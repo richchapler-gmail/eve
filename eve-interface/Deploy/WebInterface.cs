@@ -2893,10 +2893,9 @@ function drawQueueFilter() {
   $("queueSubjectFilter").value = subjects.includes(chosen) ? chosen : "";
 }
 
-// The Queue is one ragged tree: an item hangs under its parent, and nothing else places it. A top-level item with no children floats, and the
-// floating ones are drawn together under Unsorted, a heading that is no record. Any row drags by itself, dropped on its top to go before
-// a row, its bottom to go after, its middle to go under it.
-const QUEUE_UNSORTED = "unsorted";
+// The Queue is one ragged tree: an item hangs under its parent, and nothing else places it. A top-level item with no children floats at the
+// top, newest first, so a new item or group is seen at once. Any row drags by itself, dropped on its top to go before a row, its bottom to go
+// after, its middle to go under it.
 const queueParent = (item, byId) => item.parentId && byId.has(item.parentId) ? item.parentId : "";
 
 function queueNodes(items) {
@@ -2904,11 +2903,7 @@ function queueNodes(items) {
   const byId = new Map(items.map(item => [item.itemId, item]));
   const nodes = items.map(item => ({ id: item.itemId, item: item, parent: queueParent(item, byId) }));
   const parents = new Set(nodes.map(node => node.parent));
-  const floating = nodes.filter(node => !node.parent && !parents.has(node.id));
-  if (floating.length) {
-    floating.forEach(node => node.parent = QUEUE_UNSORTED);
-    nodes.push({ id: QUEUE_UNSORTED, item: null, title: "Unsorted", parent: "" });
-  }
+  nodes.forEach(node => node.floating = !node.parent && !parents.has(node.id));
   return nodes;
 }
 
@@ -2968,7 +2963,9 @@ function drawQueueTree(container, items, options) {
       + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}</div>`
       + (open ? `<div class="subject-body">${children.map(draw).join("")}</div>` : "") + `</div>`;
   };
-  container.innerHTML = queueSorted(nodes.filter(node => !node.parent)).map(draw).join("") || "Nothing open.";
+  const top = nodes.filter(node => !node.parent);
+  const floating = top.filter(node => node.floating).sort((a, b) => b.item.savedAt.localeCompare(a.item.savedAt));
+  container.innerHTML = floating.concat(queueSorted(top.filter(node => !node.floating))).map(draw).join("") || "Nothing open.";
   // A group's pill pressed anywhere expands or collapses it; on the page it also opens the group in the details pane.
   container.querySelectorAll("[data-toggle]").forEach(head => head.onclick = event => {
     event.stopPropagation();
@@ -2999,7 +2996,7 @@ async function dropQueueNode(movedId, targetId, zone) {
   const node = id => nodes.find(each => each.id === id);
   const target = node(targetId);
   if (!target || !node(movedId)) return;
-  const newParent = (zone === "into" ? targetId : target.parent) === QUEUE_UNSORTED ? "" : (zone === "into" ? targetId : target.parent);
+  const newParent = zone === "into" ? targetId : target.parent;
   for (let parent = newParent; parent; parent = (node(parent) || {}).parent) if (parent === movedId) return;
   const materialize = async id => {
     if (!id.startsWith("subject:")) return id;

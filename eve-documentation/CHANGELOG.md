@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.322 · No Unsorted on the Queue: new items at the top
+
+A follow-up on the same branch as the two entries below. A group just added on the Queue vanished into the collapsed Unsorted heading, since it had no parent and nothing under it yet; "it should be at the same level as unsorted... perhaps we need to get rid of unsorted and just show everything not already ordered... anything new at the top". Unsorted is gone: an item with no parent and no children sits at the top level above the groups, newest first, and a drop no longer has an Unsorted heading to translate. The Always Show checkbox queued a moment earlier is overtaken and closed. Tests 2,802 before, 2,802 after.
+Substrate: unchanged.
+
 ### 2026-12-20 · Build 1.2026.1220.319 · The Queue's groups open from their pill, Last Modified at the right
 
 A follow-up on the same branch as the entry below. On the Queue, "same rule here... clicking on the parent pill expands and contracts... we don't need a carrot... Last Modified: blah can go on the right (replace Changed)": the chevrons on the Queue's groups and on Eve and the person under Who are gone, since pressing the pill already expands and collapses it; the date badge reads "Last Modified: Dec 19" and a group's badges sit at its right edge. Tests 2,802 before, 2,802 after.
