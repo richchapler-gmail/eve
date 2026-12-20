@@ -1013,7 +1013,7 @@ public sealed class EnrichFunctionTests
     public void The_step_names_are_the_ones_the_client_reads()
         => Assert.Equal(
             [EnrichSteps.EmbedPrompt, EnrichSteps.RecallTurns, EnrichSteps.RecallSimilarTurns, EnrichSteps.PackPrompt, EnrichSteps.ParsePrompt, EnrichSteps.EmbedWords,
-             EnrichSteps.QueryTranscripts, EnrichSteps.FindPlaces, EnrichSteps.ReadTurns, EnrichSteps.ReadSettings, EnrichSteps.ReadInstructions],
+             EnrichSteps.QueryTranscripts, EnrichSteps.FindLocations, EnrichSteps.ReadTurns, EnrichSteps.ReadSettings, EnrichSteps.ReadInstructions],
             EnrichPrompt.Steps.ToArray());
 
     // ---- the entry point: Data Explorer, the findings, the logs outcome ----

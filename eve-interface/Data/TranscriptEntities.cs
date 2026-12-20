@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace maas.Data;
 
-// A noun or place as the Transcript page shows it: the words and its kind, where its vector stood only on hover, since a cache says how fast
+// A noun or location as the Transcript page shows it: the words and its kind, where its vector stood only on hover, since a cache says how fast
 // recall was, not whether it was right.
 public sealed record EntityShown(string Kind, string Entity, string Cache, string VectorStart = "")
 {
@@ -48,7 +48,7 @@ public static class TranscriptEntities
                     VectorStart: item["VectorStart"]?.ToString() ?? string.Empty))
                 .Where(item => item.Entity.Length > 0)
                 .OrderBy(item => item.Kind == LocationKind ? 1 : 0).ThenBy(item => item.Entity, System.StringComparer.OrdinalIgnoreCase)
-                .Select(item => new EntityShown(item.Kind == LocationKind ? "place" : "noun", item.Entity, item.Cache, item.VectorStart))
+                .Select(item => new EntityShown(item.Kind == LocationKind ? "location" : "noun", item.Entity, item.Cache, item.VectorStart))
                 .ToArray();
         }
         catch (System.Text.Json.JsonException)
