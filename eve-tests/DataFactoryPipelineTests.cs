@@ -533,8 +533,33 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(("rex", 2L, day, day.AddDays(3)), (rows[0].Subject, rows[0].Count, rows[0].FirstSaid, rows[0].LastSaid));
         Assert.Equal(["t2|user|0", "t3|user|1"], rows[1].ChunkKeys);
         Assert.Empty(ChunkDistilling.Parse("no json here"));
-        Assert.StartsWith("Subject: Rex\n1. [fact] Rex is a beagle.\n", ChunkDistilling.Prompt("Rex", statements));
+        Assert.StartsWith("Subject: Rex\n1. [person, fact] Rex is a beagle.\n", ChunkDistilling.Prompt("Rex", statements));
         Assert.Contains("GoldChunks", ChunkTiers.CountQuery);
+    }
+
+    // The first Gold filed eve's own advice under the owner: each statement is marked with its speaker, a fact the model joins across speakers is
+    // dropped, eve's advice stays a fact of eve's, and the Chunks page reads Gold's Who from the authors of the chunks behind it.
+    [Fact]
+    public void ADistilledChunkNeverJoinsEvesWordsToThePersons()
+    {
+        var day = new DateTime(2026, 12, 9, 0, 0, 0, DateTimeKind.Utc);
+        var statements = new List<ChunkDistilling.Statement>
+        {
+            new("t1", TranscriptLanes.UserSummaryAuthor, 0, "fact", "Rex pulls on the leash.", day),
+            new("t1", TranscriptLanes.EveSummaryAuthor, 0, "plan", "The owner should use short training sessions.", day),
+            new("t2", TranscriptLanes.EveSummaryAuthor, 0, "plan", "Short, upbeat training sessions work best for Rex.", day.AddDays(1)),
+            new("t2", TranscriptLanes.UserSummaryAuthor, 0, "fact", "Rex pulls hard on walks.", day.AddDays(1)),
+        };
+        string reply = "{\"facts\":[{\"fact\":\"Rex pulls on the leash.\",\"kind\":\"fact\",\"statements\":[1,4]},"
+            + "{\"fact\":\"Short training sessions suit Rex.\",\"kind\":\"plan\",\"statements\":[2,3]},"
+            + "{\"fact\":\"Rex needs short training sessions.\",\"kind\":\"plan\",\"statements\":[1,2]}]}";
+
+        var rows = ChunkDistilling.Rows("u1", "Rex", statements, ChunkDistilling.Parse(reply), day.AddDays(2));
+
+        Assert.Equal(["Rex pulls on the leash.", "Short training sessions suit Rex."], rows.Select(row => row.Chunk));
+        Assert.Equal(["eve", "both", "person"], new[] { TranscriptLanes.EveSummaryAuthor, TranscriptLanes.TurnSummaryAuthor, TranscriptLanes.UserSummaryAuthor }.Select(ChunkDistilling.Speaker));
+        Assert.Contains("2. [eve, plan] The owner should use short training sessions.", ChunkDistilling.Prompt("Rex", statements));
+        Assert.Contains($"tostring(Authors[0]) == '{TranscriptLanes.EveSummaryAuthor}', 'eve'", ChunkTiers.CountQuery);
     }
 
     // A benchmark's batch of thousands ran the fold out of memory, and a Silver chunk of one Bronze only copied it: the fold reads a few of a
