@@ -191,9 +191,9 @@ public sealed class TranscribeFunctionTests
     // Each summary job runs on the model its setting names, TurnSummary's when unset, and writes its own Caller, so the Costs page reads the two apart.
     [Theory]
     [InlineData(true, null, "claude-haiku-5-5", "restate")] // restating with no setting runs Haiku
-    [InlineData(false, null, "claude-sonnet-5-5", "summarize")] // chunking with no setting runs Sonnet
+    [InlineData(false, null, "claude-haiku-5-5", "summarize")] // chunking with no setting runs Haiku
     [InlineData(true, "claude-sonnet-5-5", "claude-sonnet-5-5", "restate")] // a setting moves restating back
-    [InlineData(false, "claude-opus-5-5", "claude-opus-5-5", "summarize")] // a setting moves chunking to another model
+    [InlineData(false, "claude-sonnet-5-5", "claude-sonnet-5-5", "summarize")] // a setting moves chunking back
     public void A_summary_job_runs_on_its_settings_model(bool restate, string? setting, string model, string caller)
     {
         string instruction = restate ? maas.Data.TurnSummary.RestateInstruction : maas.Data.TurnSummary.Instruction;
@@ -207,7 +207,7 @@ public sealed class TranscribeFunctionTests
     public void The_packing_answer_names_each_summary_jobs_model()
     {
         var models = maas.Data.ConfigureAnswer.EnrichSettings([], maas.Data.ConfigureAnswer.SummaryModels(null, "claude-sonnet-5-5"))["models"]!.AsArray();
-        Assert.Equal(["Restate claude-sonnet-5-5", "Summarize claude-sonnet-5-5"], models.Select(model => $"{model!["job"]} {model["model"]}").ToArray());
+        Assert.Equal(["Restate claude-sonnet-5-5", "Summarize claude-haiku-5-5"], models.Select(model => $"{model!["job"]} {model["model"]}").ToArray());
     }
 
     // Only a benchmark's invented turns are kept, so the cache never holds a person's own words.
