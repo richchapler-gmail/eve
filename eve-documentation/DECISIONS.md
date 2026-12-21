@@ -4508,6 +4508,36 @@ Chunks have three tiers above the Transcript, the raw record kept forever: Bronz
 
 What breaks if undone: matching chunk to chunk on a cosine bar kept "is a husky" and "is a six-year-old husky" apart; comparing new chunks with a person's whole history on vectors ran Data Explorer out of memory twice; a random page of chunks rarely puts two that say the same thing together, so the page is chosen by subject; one sentence keeping every detail made compound chunks, so Gold is one fact a chunk; replacing a table with .set-or-replace treated Data Explorer as a database to update, where appending keeps every distillation and its time. The near-identical fold_chunks, its pipeline and start_chunk_fold are approved for deletion in their own pull request.
 
+## decision-silver-is-a-bronze-chunk-made-to-stand-alone
+
+Silver is Re-Chunk, ChunkRechunking: Haiku reads each Bronze chunk beside the two turns before its own and rewrites it as one short sentence that stands alone, its subject named in full and only a date, number or name those turns hold added. It follows the medallion's Silver layer, the matched, conformed view of each entity (Databricks, "What is a medallion architecture?", databricks.com/glossary/medallion-architecture; Microsoft Learn, "What is the medallion lakehouse architecture?", learn.microsoft.com/azure/databricks/lakehouse/medallion). Conformed subjects: every fact carries one canonical subject, lower case with no article, so "she", "the dog" and "Rex" become rex. Every fact kept once: a fact said once survives into Silver enriched, as the layer keeps a validated, non-aggregated row per record; chunks that say the same fact share one SilverId and make one row listing every Bronze chunk, so repeats are counted; facts that disagree stay separate rows. A Bronze chunk no fact cites, an okay or a greeting, passes without becoming Silver; Bronze itself is never judged. Since 1.2026.1221.623 ChunkRechunking builds and gates the rows; the table, the nightly run and the Event Hub route follow in a pull request of their own, a big change, and until then SilverChunks is still the paused fold's.
+
+What breaks if undone: a Silver row copied from a single Bronze, as the near-identical fold made, adds nothing a reader can use; a subject spelled three ways splits one entity's facts three ways and Gold aggregates none of them; dropping a fact said once loses most of what a person says.
+
+## decision-a-silver-fact-is-versioned-not-overwritten
+
+A Silver fact's rows share its SilverId, a hash of the person, subject and words; each row is a version, appended through the Event Hub, the newest Rechunked current. A version carries ValidFrom, the earliest turn behind it, and ValidTo with IsCurrent, which end it when a later fact replaces it, as a slowly changing dimension of type 2 keeps history in the Silver layer. A late turn that says a fact Silver already holds reopens it: ChunkRechunking.Revise writes a new version listing every Bronze chunk behind both, and writes nothing when its chunks are already behind the current version.
+
+What breaks if undone: overwriting a fact loses what was true then, which the dated question "how old was Rex last year" needs; a second row for a fact said again double-counts it in Gold.
+
+## decision-silver-is-gated-and-quarantined
+
+Checks sit between layers, not inside them: a fact enters Silver only if it names a subject, says it in its own words, holds one sentence, joins no two speakers and has a Bronze chunk behind it. One that fails goes to the quarantine with its reason, ChunkRechunking's NoSubject, NoBronze, MixedSpeakers, SubjectUnnamed or MoreThanOneFact, so a bad reply from the model is seen and counted rather than silently dropped or silently kept.
+
+What breaks if undone: a gate inside Bronze would judge what was said before anything could be made of it; with no quarantine a model that starts writing "she" instead of the name loses facts with no trace.
+
+## decision-silver-is-incremental-and-rebuildable-from-bronze
+
+Each Re-Chunk run reads only the Bronze written since the last one, and Silver can be rebuilt from Bronze at any time, since Bronze and the Transcript beneath it are never changed. Gold is made from Silver alone, never from Bronze, so the order is fixed: Transcript, Bronze, Silver, Gold.
+
+What breaks if undone: reading every Bronze chunk each night costs a model call per chunk per night forever; a Silver that cannot be rebuilt makes every change to the instruction a one-way door.
+
+## decision-gold-aggregates-current-silver-and-history-stays-in-silver
+
+Gold, distill_chunks, reads a subject's current Silver facts only and aggregates them, how often, how many, since when, small and fast to read; the history of each fact, its earlier versions and their dates, lives in Silver. Each run re-reads a subject's Gold with its newest Silver and polishes it, appending a new version. Until Re-Chunk writes Silver, distill_chunks still reads Bronze, and its 22 rows made that way are replaced, by the owner's yes, once Gold can be made from Silver.
+
+What breaks if undone: Gold carrying history grows like Silver and stops being the short view read first; Gold made from Bronze aggregates chunks that do not yet name their subject.
+
 ## decision-silver-chunks-fold-hourly-a-few-at-a-time-in-the-data-factory
 
 PAUSED again since 1.2026.1219.247: its first run, 1.2026.1219.227, ran Data Explorer out of memory comparing 50 new chunks with the person's whole history on 256 numbers each; ChunkFolding.Paused leaves the trigger stopped and Deploy All runs no fold until the comparison is made smaller. Silver chunks are made by `{prefix}pipeline_fold` in the Data Factory, run hourly by `{prefix}trigger_fold`, one run at a time. Its one command is `.set-or-replace SilverChunks <| fold_chunks()`. A run reads at most ChunkFolding.MostReadPerRun, 50, of a person's Bronze chunks ingested after the newest Folded in SilverChunks, oldest first; a trial user's chunks, whose id starts `tr-`, are passed over unread. Each is compared, on the short vector, with that person's Silver and with their older Bronze of the same kind: the same words or a cosine of 0.95 or more to a Silver chunk adds to its Count, LastSaid and TranscriptIds; near another chunk of theirs, new or old, not already in a Silver chunk, makes a new Silver chunk of the whole group, in its newest words. A chunk said once stays Bronze alone, since a Silver chunk of one Bronze only copied it: Silver holds two or more (ChunkFolding.FewestFolded), and a run drops any older Silver row that holds fewer. The run writes one row with no person whose Folded is where it read to, so the next run starts there even when nothing folded. The fold calls no model; its cost is Data Explorer time, a run's new chunks times that person's history on 256 numbers each.

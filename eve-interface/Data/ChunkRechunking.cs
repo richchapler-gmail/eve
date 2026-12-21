@@ -1,0 +1,192 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace maas.Data;
+
+// Silver, Re-Chunk: Haiku reads each Bronze chunk beside the two turns before its own and rewrites it to stand alone, its subject named and only a
+// detail those turns hold added; a row that fails a gate is quarantined with its reason. eve-documentation/DECISIONS.md#decision-silver-is-a-bronze-chunk-made-to-stand-alone
+public static class ChunkRechunking
+{
+    public const string FunctionName = "rechunk_chunks";
+    public const string Caller = "rechunk-chunks";
+    public const string Model = TurnSummary.RestateModel;
+    public const int MostChunksPerCall = 40;
+    public const int TurnsBefore = 2;
+    public const int MostCharactersPerTurn = 600;
+    public const int MaxTokens = 4000;
+
+    // Every chunking step is concise, faithful, never over-asserting or adding anything new, one fact a chunk.
+    public const string Instruction =
+        "You are given numbered chunks from one person's conversations with eve, each marked with who said it (the person, eve, or both for a "
+        + "turn's summary), its kind and the day it was said, and beneath it up to two turns that came before it. Rewrite each chunk worth keeping "
+        + "as one short sentence that stands alone: name its subject in full, never he, she, it, they or that, using the turns before it to tell who "
+        + "or what is meant; add a date, number or name only when those turns say it; say nothing stronger than was said and add nothing else. "
+        + "One fact a sentence: split a chunk holding two. Leave out a chunk worth nothing on its own, such as a greeting, an okay or a passing remark. "
+        + "Where chunks say the same fact, write it once and list them all; where they disagree, write each as its own fact. Never join chunks of "
+        + "different speakers. Give each fact its subject, the one person, animal, place or thing it is about, by its plainest name, and say whether "
+        + "it is lasting or true only when it was said. Reply with JSON alone: "
+        + "{\"facts\":[{\"subject\":\"...\",\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"lasting\":true,\"chunks\":[1,2]}]}";
+
+    public sealed record PriorTurn(string Prompt, string Response, DateTime Said);
+
+    public sealed record Bronze(string TranscriptId, string Author, int Position, string Kind, string Chunk, DateTime Created, IReadOnlyList<PriorTurn> Before)
+    {
+        public string Key => $"{TranscriptId}|{Author}|{Position.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    public sealed record Refinement(string Subject, string Fact, string Kind, bool Lasting, IReadOnlyList<int> Chunks);
+
+    // A Silver fact's versions share its SilverId; the newest Rechunked is current, and ValidTo ends a version a later fact replaced.
+    public sealed record SilverRow(string UserId, string SilverId, string Subject, string Chunk, string Kind, bool Lasting, long Count,
+        IReadOnlyList<string> BronzeKeys, IReadOnlyList<string> TranscriptIds, DateTime ValidFrom, DateTime? ValidTo, bool IsCurrent, string Model, DateTime Rechunked);
+
+    public sealed record Quarantined(string UserId, string Subject, string Chunk, IReadOnlyList<string> BronzeKeys, string Reason, DateTime Rechunked);
+
+    // What one call made: the Silver rows, what failed a gate, and the Bronze no fact cited, worth nothing alone and so never Silver.
+    public sealed record Outcome(IReadOnlyList<SilverRow> Rows, IReadOnlyList<Quarantined> Quarantine, IReadOnlyList<string> Passed);
+
+    public const string NoSubject = "names no subject";
+    public const string NoBronze = "has no Bronze chunk behind it";
+    public const string MixedSpeakers = "joins different speakers";
+    public const string SubjectUnnamed = "does not name its subject in its words";
+    public const string MoreThanOneFact = "holds more than one sentence";
+
+    public static string Prompt(IReadOnlyList<Bronze> chunks)
+    {
+        var text = new StringBuilder();
+        for (int index = 0; index < chunks.Count; index++)
+        {
+            var chunk = chunks[index];
+            text.Append(CultureInfo.InvariantCulture, $"{index + 1}. [{ChunkDistilling.Speaker(chunk.Author)}, {chunk.Kind}, said {Day(chunk.Created)}] {chunk.Chunk.Trim()}\n");
+            foreach (var turn in chunk.Before.OrderBy(turn => turn.Said).TakeLast(TurnsBefore))
+                text.Append(CultureInfo.InvariantCulture, $"   Turn before, {Day(turn.Said)}: person: {Cut(turn.Prompt)} | eve: {Cut(turn.Response)}\n");
+        }
+        return text.ToString();
+    }
+
+    public static IReadOnlyList<Refinement> Parse(string response)
+    {
+        var refinements = new List<Refinement>();
+        foreach (var item in ChunkDistilling.Facts(response))
+        {
+            string fact = ChunkDistilling.Text(item["fact"]);
+            bool lasting = item["lasting"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out bool flag) && flag;
+            if (fact.Length > 0)
+                refinements.Add(new Refinement(ChunkDistilling.Text(item["subject"]), fact, ChunkDistilling.Text(item["kind"]), lasting, ChunkDistilling.Numbers(item["chunks"])));
+        }
+        return refinements;
+    }
+
+    // The gates between Bronze and Silver: a fact enters Silver only with a subject it names, one sentence, one speaker and a Bronze chunk behind it;
+    // one that fails is quarantined with its reason rather than lost, and facts that say the same thing become one row listing every chunk.
+    public static Outcome Gate(string userId, IReadOnlyList<Bronze> chunks, IReadOnlyList<Refinement> refinements, DateTime rechunked)
+    {
+        var made = new List<SilverRow>();
+        var quarantine = new List<Quarantined>();
+        foreach (var refinement in refinements)
+        {
+            var behind = refinement.Chunks.Where(number => number <= chunks.Count).Select(number => chunks[number - 1]).ToList();
+            string subject = Subject(refinement.Subject);
+            string fact = refinement.Fact.Trim();
+            string? reason = subject.Length == 0 ? NoSubject
+                : behind.Count == 0 ? NoBronze
+                : behind.Select(chunk => ChunkDistilling.Speaker(chunk.Author)).Distinct().Count() > 1 ? MixedSpeakers
+                : !Words(fact).Contains(subject, StringComparison.Ordinal) ? SubjectUnnamed
+                : Sentences(fact) > 1 ? MoreThanOneFact
+                : null;
+            if (reason is not null)
+            {
+                quarantine.Add(new Quarantined(userId, subject, fact, behind.Select(chunk => chunk.Key).ToList(), reason, rechunked));
+                continue;
+            }
+            string kind = refinement.Kind.Length > 0 ? refinement.Kind : behind[^1].Kind;
+            made.Add(Row(userId, subject, fact, kind, refinement.Lasting, behind.Select(chunk => (chunk.Key, chunk.TranscriptId, chunk.Created)), rechunked));
+        }
+        var rows = made.GroupBy(row => row.SilverId, StringComparer.Ordinal).Select(same => Joined(same.First(), same.Skip(1))).ToList();
+        var cited = refinements.SelectMany(refinement => refinement.Chunks).Where(number => number <= chunks.Count).ToHashSet();
+        var passed = chunks.Where((_, index) => !cited.Contains(index + 1)).Select(chunk => chunk.Key).ToList();
+        return new Outcome(rows, quarantine, passed);
+    }
+
+    // A late turn that says a fact Silver already holds reopens it: the new version lists every Bronze chunk behind both and keeps the earliest
+    // ValidFrom; a fact whose chunks are all already behind its current version writes nothing.
+    public static IReadOnlyList<SilverRow> Revise(IReadOnlyList<SilverRow> current, IReadOnlyList<SilverRow> made)
+    {
+        var byId = current.GroupBy(row => row.SilverId, StringComparer.Ordinal).ToDictionary(same => same.Key, same => same.MaxBy(row => row.Rechunked)!, StringComparer.Ordinal);
+        var written = new List<SilverRow>();
+        foreach (var row in made)
+        {
+            if (!byId.TryGetValue(row.SilverId, out var held))
+                written.Add(row);
+            else if (row.BronzeKeys.Except(held.BronzeKeys, StringComparer.Ordinal).Any())
+                written.Add(Joined(row, [held]));
+        }
+        return written;
+    }
+
+    // One subject for one thing however it was said: lower case, single spaces, no leading article or trailing stop, so "The Snow." is snow.
+    public static string Subject(string said)
+    {
+        string subject = Words(said).TrimEnd('.', ',', ';', ':', '!', '?').Trim();
+        foreach (string article in new[] { "the ", "a ", "an " })
+            if (subject.StartsWith(article, StringComparison.Ordinal))
+                return subject[article.Length..].Trim();
+        return subject;
+    }
+
+    // The same person, subject and words make the same id, so a fact said again is a new version of its row and never a second row.
+    public static string SilverIdOf(string userId, string subject, string fact)
+    {
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{userId}|{subject}|{Words(fact).TrimEnd('.', '!', '?').Trim()}"));
+        return Convert.ToHexString(hash, 0, 8).ToLowerInvariant();
+    }
+
+    private static SilverRow Row(string userId, string subject, string fact, string kind, bool lasting, IEnumerable<(string Key, string TranscriptId, DateTime Created)> behind, DateTime rechunked)
+    {
+        var sources = behind.ToList();
+        return new SilverRow(userId, SilverIdOf(userId, subject, fact), subject, fact, kind, lasting, sources.Count, sources.Select(source => source.Key).ToList(),
+            sources.Select(source => source.TranscriptId).Distinct(StringComparer.Ordinal).ToList(), sources.Min(source => source.Created), null, true, Model, rechunked);
+    }
+
+    private static SilverRow Joined(SilverRow first, IEnumerable<SilverRow> others)
+    {
+        var all = others.Prepend(first).ToList();
+        var keys = all.SelectMany(row => row.BronzeKeys).Distinct(StringComparer.Ordinal).ToList();
+        return first with
+        {
+            Count = keys.Count,
+            BronzeKeys = keys,
+            TranscriptIds = all.SelectMany(row => row.TranscriptIds).Distinct(StringComparer.Ordinal).ToList(),
+            ValidFrom = all.Min(row => row.ValidFrom),
+            Lasting = all.Any(row => row.Lasting),
+        };
+    }
+
+    private static string Words(string text) => string.Join(' ', text.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private static int Sentences(string fact)
+    {
+        string body = fact.TrimEnd('.', '!', '?').Trim();
+        return 1 + new[] { ". ", "! ", "? ", "; " }.Sum(stop => CountOf(body, stop));
+    }
+
+    private static int CountOf(string text, string part)
+    {
+        int count = 0;
+        for (int at = text.IndexOf(part, StringComparison.Ordinal); at >= 0; at = text.IndexOf(part, at + part.Length, StringComparison.Ordinal))
+            count++;
+        return count;
+    }
+
+    private static string Day(DateTime when) => when.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string Cut(string text)
+    {
+        string line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return line.Length <= MostCharactersPerTurn ? line : line[..MostCharactersPerTurn] + "...";
+    }
+}
