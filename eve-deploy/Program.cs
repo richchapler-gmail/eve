@@ -36,6 +36,10 @@ static async Task<int> RunAsync(string[] args)
         await maas.Azure.PersonSignIn.SignInAsync(DeployAll.Required("AZURE_TENANT_ID"), CancellationToken.None);
         return 0;
     }
+    // update-desktop installs the desktop's newer build, a branch under test included, from the clone beside eve-installed; eve-service runs it
+    // while the desktop is closed.
+    if (args is ["update-desktop"])
+        return await UpdateDesktop.RunAsync();
     if (args is ["names"])
         return await DeployAll.CheckNamesAsync();
     if (args is ["health"])
@@ -54,6 +58,7 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy person <folder or none>");
     Console.Error.WriteLine("eve-deploy sign-in");
     Console.Error.WriteLine("eve-deploy service-failure \"<job> failed: <reason>\"");
+    Console.Error.WriteLine("eve-deploy update-desktop");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");
     Console.Error.WriteLine("eve-deploy copy-data <prefix to copy from> [rows taken in after, UTC]");

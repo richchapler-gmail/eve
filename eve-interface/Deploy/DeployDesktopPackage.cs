@@ -65,6 +65,11 @@ public static class DesktopPackage
     public static string SourceVersion(string repositoryRoot)
         => ManifestVersion(XDocument.Load(Path.Combine(repositoryRoot, "eve-interface", "Package.appxmanifest")));
 
+    // The package's identity, which Windows lists the installed build under.
+    public static string IdentityName(string repositoryRoot)
+        => XDocument.Load(Path.Combine(repositoryRoot, "eve-interface", "Package.appxmanifest")).Root?.Elements().FirstOrDefault(element => element.Name.LocalName == "Identity")?.Attribute("Name")?.Value
+           ?? throw new InvalidOperationException("Package.appxmanifest has no Identity Name.");
+
     public static string ManifestVersion(XDocument manifest)
         => manifest.Root?.Elements().FirstOrDefault(element => element.Name.LocalName == "Identity")?.Attribute("Version")?.Value
            ?? throw new InvalidOperationException("Package.appxmanifest has no Identity Version.");
