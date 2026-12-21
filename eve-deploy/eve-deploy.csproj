@@ -10,4 +10,9 @@
   </PropertyGroup>
 
   <Import Project="..\eve-linked-source.props" />
+
+  <!-- eve-tests reaches the linked source through this assembly rather than compiling it again. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="eve-tests" />
+  </ItemGroup>
 </Project>

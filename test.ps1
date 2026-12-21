@@ -5,11 +5,11 @@
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 
-# Folders names every folder whose source the project compiles, its own and the ones it links; eve-tests is always built, since the tests run from it.
+# Folders names every folder whose source the project compiles, its own and the ones it links; eve-tests is always built, since the tests run from it,
+# and builds eve-deploy, which it references, so eve-deploy is not a build of its own here.
 $projects = @(
 	@{ Name = 'eve-interface'; Path = 'eve-interface\eve-interface.csproj'; Args = @('-p:Platform=x64'); Folders = @('eve-interface') },
 	@{ Name = 'eve-functions';     Path = 'eve-functions\eve-functions.csproj';         Args = @(); Folders = @('eve-functions', 'eve-interface') },
-	@{ Name = 'eve-deploy';        Path = 'eve-deploy\eve-deploy.csproj';               Args = @(); Folders = @('eve-deploy', 'eve-functions', 'eve-interface') },
 	@{ Name = 'eve-service';       Path = 'eve-service\eve-service.csproj';             Args = @(); Folders = @('eve-service', 'eve-interface') },
 	@{ Name = 'eve-tests';         Path = 'eve-tests\eve-tests.csproj';                 Args = @(); Folders = @() }
 )
@@ -45,8 +45,8 @@ if ($env:EVE_BUILD_SINCE) {
 
 $buildWatch = [Diagnostics.Stopwatch]::StartNew()
 
-# The projects build at the same time, each in its own process, since none references another; eve-tests links the source rather than
-# referencing a project. Each output is printed whole when its build ends, so two builds' lines never interleave.
+# The projects build at the same time, each in its own process, since none references another listed here; eve-tests references eve-deploy,
+# which no other job builds. Each output is printed whole when its build ends, so two builds' lines never interleave.
 $jobs = foreach ($project in $projects) {
 	Write-Host "build $($project.Name)" -ForegroundColor Cyan
 
