@@ -51,8 +51,8 @@
 	Kind: string
 )
 
-// Silver chunks: each set of near-identical chunks folded into one by fold_chunks, its newest words, how many times and when it was said, and
-// every turn behind it; Folded is the ingestion time of the newest Bronze it has taken in, the mark the next hourly fold starts after.
+// Silver, Re-Chunk: each Bronze chunk rechunk_chunks made to stand alone, appended through the Event Hub, a SilverId's newest Rechunked its current
+// version; the paused fold's rows, with no SilverId, stay until it is deleted. eve-documentation/DECISIONS.md#decision-silver-is-a-bronze-chunk-made-to-stand-alone
 .create-merge table SilverChunks (
 	UserId: string,
 	Chunk: string,
@@ -62,7 +62,27 @@
 	FirstSaid: datetime,
 	LastSaid: datetime,
 	TranscriptIds: dynamic,
-	Folded: datetime
+	Folded: datetime,
+	SilverId: string,
+	Subject: string,
+	Lasting: bool,
+	BronzeKeys: dynamic,
+	ValidFrom: datetime,
+	ValidTo: datetime,
+	IsCurrent: bool,
+	Model: string,
+	Rechunked: datetime
+)
+
+// What rechunk_chunks would not let into Silver, each with the gate it failed, kept rather than lost so a gate that is wrong can be seen.
+.create-merge table SilverQuarantine (
+	UserId: string,
+	Subject: string,
+	Chunk: string,
+	BronzeKeys: dynamic,
+	TranscriptIds: dynamic,
+	Reason: string,
+	Rechunked: datetime
 )
 
 // Gold, Distilled Chunks: an atomic fact two or more of a person's chunks about one subject support, how many and when, every turn and chunk

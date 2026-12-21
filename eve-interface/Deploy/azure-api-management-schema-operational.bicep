@@ -1,4 +1,4 @@
-// A request schema on Eve Functions, operational, which the operations that name it read their body by.
+﻿// A request schema on Eve Functions, operational, which the operations that name it read their body by.
 param serviceName string
 param namePrefix string
 
@@ -146,6 +146,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             properties: {}
           }
           GetNightlyRequest: {
+            type: 'object'
+            properties: {}
+          }
+          RechunkChunksRequest: {
             type: 'object'
             properties: {}
           }

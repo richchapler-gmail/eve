@@ -171,6 +171,7 @@ public sealed class PurgeMemoryTests
                 ".delete table TurnConfigurations records <| TurnConfigurations | where TurnId in (\"turn-1\", \"turn-2\")",
                 ".delete table Chunks records <| Chunks | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table SilverChunks records <| SilverChunks | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
+                ".delete table SilverQuarantine records <| SilverQuarantine | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table GoldChunks records <| GoldChunks | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table Nodes records <| Nodes | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table Edges records <| Edges | where TranscriptId in (\"turn-1\", \"turn-2\")",
@@ -184,7 +185,7 @@ public sealed class PurgeMemoryTests
     // Graph alone for one user prunes the view after its rows go; Transcripts alone leaves the graph and the view as they are.
     [Theory]
     [InlineData("graph", "Nodes,Edges,TranscriptEntities,NodeFirstAndLastSeen")] // the graph and its entities; the vectors are shared by text, so they stay
-    [InlineData("transcripts", "EventHubRecords,TurnConfigurations,Chunks,SilverChunks,GoldChunks,Transcripts")] // the turns, their chunks and the Silver and Gold chunks made from them, and nothing of the graph
+    [InlineData("transcripts", "EventHubRecords,TurnConfigurations,Chunks,SilverChunks,SilverQuarantine,GoldChunks,Transcripts")] // the turns, their chunks, the Silver, quarantined and Gold chunks made from them, and nothing of the graph
     public async Task AUsersGraphAndTranscriptsGoApart(string kind, string tables)
     {
         var group = kind == "graph" ? maas.Purge.PurgeRecordedData.Graph : maas.Purge.PurgeRecordedData.Transcripts;

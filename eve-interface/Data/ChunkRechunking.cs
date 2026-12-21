@@ -19,6 +19,12 @@ public static class ChunkRechunking
     public const int MostCharactersPerTurn = 600;
     public const int MaxTokens = 4000;
 
+    // Whole turns are read at a time, oldest first, so a turn's chunks are never split between two calls; six turns keep a call near forty chunks.
+    public const int MostTurnsPerCall = 6;
+
+    // The row that says how far a person's Bronze has been read, since a chunk worth nothing alone leaves no Silver row to show it was read.
+    public const string ReadThroughId = "read-through";
+
     // Every chunking step is concise, faithful, never over-asserting or adding anything new, one fact a chunk.
     public const string Instruction =
         "You are given numbered chunks from one person's conversations with eve, each marked with who said it (the person, eve, or both for a "
@@ -44,7 +50,7 @@ public static class ChunkRechunking
     public sealed record SilverRow(string UserId, string SilverId, string Subject, string Chunk, string Kind, bool Lasting, long Count,
         IReadOnlyList<string> BronzeKeys, IReadOnlyList<string> TranscriptIds, DateTime ValidFrom, DateTime? ValidTo, bool IsCurrent, string Model, DateTime Rechunked);
 
-    public sealed record Quarantined(string UserId, string Subject, string Chunk, IReadOnlyList<string> BronzeKeys, string Reason, DateTime Rechunked);
+    public sealed record Quarantined(string UserId, string Subject, string Chunk, IReadOnlyList<string> BronzeKeys, IReadOnlyList<string> TranscriptIds, string Reason, DateTime Rechunked);
 
     // What one call made: the Silver rows, what failed a gate, and the Bronze no fact cited, worth nothing alone and so never Silver.
     public sealed record Outcome(IReadOnlyList<SilverRow> Rows, IReadOnlyList<Quarantined> Quarantine, IReadOnlyList<string> Passed);
@@ -54,6 +60,53 @@ public static class ChunkRechunking
     public const string MixedSpeakers = "joins different speakers";
     public const string SubjectUnnamed = "does not name its subject in its words";
     public const string MoreThanOneFact = "holds more than one sentence";
+
+    // The person's Bronze written after their read-through mark, each chunk as recall reads it, its latest write, in whole turns, oldest first.
+    public static string BronzeQuery(string userId)
+        => string.Join("\n",
+            $"let Since = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
+            $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | extend Written = ingestion_time()",
+            "  | summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
+            "  | where Created > Since;",
+            $"let Turns = Latest | summarize by Created | top {MostTurnsPerCall.ToString(CultureInfo.InvariantCulture)} by Created asc;",
+            "Latest | where Created in (Turns)",
+            "| order by Created asc, TranscriptId asc, Author asc, Position asc",
+            "| project TranscriptId, Author, Position, Kind, Chunk, Created");
+
+    // Each chunk's own turn and when it was said, Row own, and the person's exchanges from the two before the earliest through the latest, Row turn.
+    public static string TurnsQuery(string userId, IReadOnlyList<string> transcriptIds)
+        => string.Join("\n",
+            $"let Own = {EveTables.Transcripts} | where TranscriptId in ({string.Join(", ", transcriptIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))}) | summarize At = min(Timestamp) by TranscriptId;",
+            "let Earliest = toscalar(Own | summarize min(At));",
+            "let Newest = toscalar(Own | summarize max(At));",
+            $"let Exchanges = {EveTables.Transcripts} | where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))} and Timestamp <= Newest",
+            "  | summarize arg_min(Timestamp, Prompt, Response) by ExchangeId;",
+            "union (Own | project Row = 'own', TranscriptId, Timestamp = At, Prompt = '', Response = ''),",
+            $"  (Exchanges | where Timestamp < Earliest | top {TurnsBefore.ToString(CultureInfo.InvariantCulture)} by Timestamp desc | project Row = 'turn', TranscriptId = '', Timestamp, Prompt, Response),",
+            "  (Exchanges | where Timestamp >= Earliest | project Row = 'turn', TranscriptId = '', Timestamp, Prompt, Response)");
+
+    // Each Silver fact's current version, its newest Rechunked, for the ids a call made, so Revise can reopen what Silver already holds.
+    public static string CurrentQuery(string userId, IReadOnlyList<string> silverIds)
+        => string.Join("\n",
+            $"{EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId in ({string.Join(", ", silverIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))})",
+            "| summarize arg_max(Rechunked, *) by SilverId",
+            "| project SilverId, Subject, Chunk, Kind, Lasting, BronzeKeys, TranscriptIds, ValidFrom, Rechunked");
+
+    // Each chunk given the turns said before its own, at most TurnsBefore of them, so Haiku can tell who or what a pronoun means.
+    public static IReadOnlyList<Bronze> WithTurnsBefore(IReadOnlyList<Bronze> chunks, IReadOnlyDictionary<string, DateTime> ownTurn, IReadOnlyList<PriorTurn> turns)
+        => chunks.Select(chunk =>
+        {
+            DateTime said = ownTurn.TryGetValue(chunk.TranscriptId, out var at) ? at : chunk.Created;
+            return chunk with { Before = turns.Where(turn => turn.Said < said).OrderBy(turn => turn.Said).TakeLast(TurnsBefore).ToList() };
+        }).ToList();
+
+    // The mark the next call starts after: the newest Bronze this call read, written as a Silver row of no subject that no reader counts.
+    public static SilverRow ReadThrough(string userId, IReadOnlyList<Bronze> chunks, DateTime rechunked)
+        => new(userId, ReadThroughId, string.Empty, string.Empty, string.Empty, false, 0, [], [], chunks.Max(chunk => chunk.Created), null, false, Model, rechunked);
+
+    // Silver's current facts, a version each SilverId's newest, the read-through marks and the fold's old rows left out.
+    public static string CurrentRows
+        => $"{EveTables.SilverChunks} | where isnotempty(SilverId) and SilverId != '{ReadThroughId}' | summarize arg_max(Rechunked, *) by SilverId";
 
     public static string Prompt(IReadOnlyList<Bronze> chunks)
     {
@@ -100,7 +153,8 @@ public static class ChunkRechunking
                 : null;
             if (reason is not null)
             {
-                quarantine.Add(new Quarantined(userId, subject, fact, behind.Select(chunk => chunk.Key).ToList(), reason, rechunked));
+                quarantine.Add(new Quarantined(userId, subject, fact, behind.Select(chunk => chunk.Key).ToList(),
+                    behind.Select(chunk => chunk.TranscriptId).Distinct(StringComparer.Ordinal).ToList(), reason, rechunked));
                 continue;
             }
             string kind = refinement.Kind.Length > 0 ? refinement.Kind : behind[^1].Kind;

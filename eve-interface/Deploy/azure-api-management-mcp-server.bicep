@@ -1,4 +1,4 @@
-// Eve MCP in the gateway, composed of one file per API, policy, schema, tool and operation, each a module deployed once what it needs exists.
+﻿// Eve MCP in the gateway, composed of one file per API, policy, schema, tool and operation, each a module deployed once what it needs exists.
 // eve-documentation/DECISIONS.md#decision-infrastructure-is-bicep-one-file-per-resource
 metadata description = 'Eve\'s MCP server in API Management: the function app\'s functions as REST operations, called as the gateway\'s own identity with the channel and the signed-in person named, an MCP server that offers each operation as a tool of the same name and admits only a person signed in with Entra, and the protected resource metadata that tells Claude where to sign in. Writes under one API run one after another, because API Management refuses a write to an API another write has just changed (PreconditionFailed, Resource was modified since last retrieval).'
 
@@ -819,6 +819,18 @@ module toolDistillChunks 'azure-api-management-tool-distill-chunks.bicep' = {
   ]
 }
 
+module toolRechunkChunks 'azure-api-management-tool-rechunk-chunks.bicep' = {
+  name: '${namePrefix}-mcp-tool-rechunk-chunks'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolDistillChunks
+  ]
+}
+
 module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
   name: '${namePrefix}-mcp-tool-set-contest'
   params: {
@@ -827,7 +839,7 @@ module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
   }
   dependsOn: [
     schemaOperational
-    toolDistillChunks
+    toolRechunkChunks
   ]
 }
 
@@ -894,6 +906,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolGetLogs
     toolGetNightly
     toolDistillChunks
+    toolRechunkChunks
     toolSetContest
     toolAddQuestionSetVersion
   ]

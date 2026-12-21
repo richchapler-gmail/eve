@@ -9,7 +9,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // MCP tools: get_transcripts, the turns recorded for the person asking, a page at a time, and get_transcript_turn, one of them whole as the
-// Transcripts page draws it; get_chunks, the chunks recall reads with their tiers, and start_chunk_fold, the fold run now; get_cache, the texts
+// Transcripts page draws it; get_chunks, the chunks recall reads with their tiers, rechunk_chunks, Silver made now; get_cache, the texts
 // the embedding cache holds; get_graph, the graph's nodes most named first; get_graph_drawing and get_graph_selection, the drawn graph.
 public sealed class OperationalTools
 {
@@ -19,12 +19,15 @@ public sealed class OperationalTools
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<CancellationToken, Task<JsonNode?>> _readNightly;
     private readonly Func<string, string, CancellationToken, Task<(string Text, string Error)>> _distill;
+    private readonly Func<string, string, CancellationToken, Task<(string Text, string Error)>> _rechunk;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
 
     public OperationalTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task<string>>? text = null,
         Func<CancellationToken, Task<string?>>? startFold = null, Func<DateTimeOffset>? now = null, Func<CancellationToken, Task<JsonNode?>>? readNightly = null,
-        Func<string, string, CancellationToken, Task<(string Text, string Error)>>? distill = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendRecords = null)
+        Func<string, string, CancellationToken, Task<(string Text, string Error)>>? distill = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendRecords = null,
+        Func<string, string, CancellationToken, Task<(string Text, string Error)>>? rechunk = null)
     {
+        _rechunk = rechunk ?? ((_, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
         _distill = distill ?? ((_, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
         _sendRecords = sendRecords ?? ((_, _) => Task.CompletedTask);
         _readNightly = readNightly ?? (_ => Task.FromResult<JsonNode?>(new JsonObject { ["message"] = "no factory is known to the function app" }));
@@ -111,6 +114,9 @@ public sealed class OperationalTools
     // The fold pipeline run now, as its hourly trigger would, reading at most ChunkFolding.MostReadPerRun of a person's Bronze chunks.
     public async Task<JsonNode?> StartChunkFoldAsync(JsonObject body, CancellationToken cancellationToken)
     {
+        // The fold replaces SilverChunks whole, which would wipe every row Re-Chunk appends, so while it is paused it is never started by hand either.
+        if (ChunkFolding.Paused)
+            return new JsonObject { ["started"] = false, ["message"] = "Folding chunks paused: Re-Chunk makes Silver now" };
         string? refusal = await _startFold(cancellationToken).ConfigureAwait(false);
         return refusal is null
             ? new JsonObject { ["started"] = true, ["message"] = $"Folding chunks: started, at most {ChunkFolding.MostReadPerRun} Bronze read, Refresh in a minute" }
@@ -158,6 +164,66 @@ public sealed class OperationalTools
                 ["count"] = row.Count,
                 ["bronze"] = new JsonArray(row.ChunkKeys.Select(key => (JsonNode)JsonValue.Create(byKey.GetValueOrDefault(key, key))!).ToArray())
             }).ToArray())
+        };
+    }
+
+    // MCP tool: the person asking's next Bronze chunks, in whole turns after their read-through mark, handed to Haiku beside the two turns before
+    // each, gated, and appended to SilverChunks through the Event Hub with what failed a gate to SilverQuarantine.
+    public async Task<JsonNode?> RechunkChunksAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Person(body) is not { } userId)
+            return new JsonObject { ["message"] = "No person was named, so no chunks are read." };
+        var read = (await _query(ChunkRechunking.BronzeQuery(userId), cancellationToken).ConfigureAwait(false))
+            .Select(row => new ChunkRechunking.Bronze(row.Text("TranscriptId") ?? string.Empty, row.Text("Author") ?? string.Empty, row.Int("Position"),
+                row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty, (row.Time("Created") ?? DateTimeOffset.MinValue).UtcDateTime, []))
+            .ToList();
+        if (read.Count == 0)
+            return new JsonObject { ["read"] = 0, ["message"] = "Every Bronze chunk is already rechunked, so nothing was read." };
+
+        var own = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+        var turns = new List<ChunkRechunking.PriorTurn>();
+        foreach (var row in await _query(ChunkRechunking.TurnsQuery(userId, read.Select(chunk => chunk.TranscriptId).ToList()), cancellationToken).ConfigureAwait(false))
+        {
+            DateTime said = (row.Time("Timestamp") ?? DateTimeOffset.MinValue).UtcDateTime;
+            if (row.Text("Row") == "own")
+                own[row.Text("TranscriptId") ?? string.Empty] = said;
+            else
+                turns.Add(new ChunkRechunking.PriorTurn(row.Text("Prompt") ?? string.Empty, row.Text("Response") ?? string.Empty, said));
+        }
+        var chunks = ChunkRechunking.WithTurnsBefore(read, own, turns);
+
+        var (text, error) = await _rechunk(ChunkRechunking.Instruction, ChunkRechunking.Prompt(chunks), cancellationToken).ConfigureAwait(false);
+        if (error.Length > 0)
+            return new JsonObject { ["read"] = chunks.Count, ["message"] = "Re-Chunk failed: " + error };
+
+        DateTime rechunked = _now().UtcDateTime;
+        var outcome = ChunkRechunking.Gate(userId, chunks, ChunkRechunking.Parse(text), rechunked);
+        IReadOnlyList<ChunkRechunking.SilverRow> current = outcome.Rows.Count == 0 ? [] : (await _query(ChunkRechunking.CurrentQuery(userId, outcome.Rows.Select(row => row.SilverId).ToList()), cancellationToken).ConfigureAwait(false))
+            .Select(row => new ChunkRechunking.SilverRow(userId, row.Text("SilverId") ?? string.Empty, row.Text("Subject") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
+                row.Text("Kind") ?? string.Empty, row.Flag("Lasting"), 0, row.Strings("BronzeKeys"), row.Strings("TranscriptIds"),
+                (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, null, true, ChunkRechunking.Model, (row.Time("Rechunked") ?? DateTimeOffset.MinValue).UtcDateTime))
+            .ToList();
+        var written = ChunkRechunking.Revise(current, outcome.Rows);
+
+        var records = written.Select(row => SendEvent.Encode(row, SendEvent.SilverChunkKind))
+            .Concat(outcome.Quarantine.Select(row => SendEvent.Encode(row, SendEvent.SilverQuarantineKind)))
+            .Append(SendEvent.Encode(ChunkRechunking.ReadThrough(userId, chunks, rechunked), SendEvent.SilverChunkKind))
+            .ToList();
+        await _sendRecords(records, cancellationToken).ConfigureAwait(false);
+        return new JsonObject
+        {
+            ["read"] = chunks.Count,
+            ["silver"] = new JsonArray(written.Select(row => (JsonNode)new JsonObject
+            {
+                ["subject"] = row.Subject,
+                ["chunk"] = row.Chunk,
+                ["kind"] = row.Kind,
+                ["lasting"] = row.Lasting,
+                ["count"] = row.Count,
+            }).ToArray()),
+            ["quarantined"] = new JsonArray(outcome.Quarantine.Select(row => (JsonNode)new JsonObject { ["chunk"] = row.Chunk, ["reason"] = row.Reason }).ToArray()),
+            ["passed"] = outcome.Passed.Count,
+            ["message"] = $"Re-Chunk: {chunks.Count} Bronze read, {written.Count} Silver written, {outcome.Quarantine.Count} quarantined",
         };
     }
 

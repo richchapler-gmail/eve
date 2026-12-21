@@ -70,6 +70,12 @@ public sealed class OperationalFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NightlyRuns.FunctionName, _operational.GetNightlyAsync, context.CancellationToken, adminOnly: true);
 
+    [Function(ChunkRechunking.FunctionName)]
+    public Task<IActionResult> RechunkChunksAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ChunkRechunking.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ChunkRechunking.FunctionName, _operational.RechunkChunksAsync, context.CancellationToken, adminOnly: true);
+
     [Function(ChunkDistilling.FunctionName)]
     public Task<IActionResult> DistillChunksAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ChunkDistilling.FunctionName + "/invoke")] HttpRequest request,
