@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-21 · Build 1.2026.1221.427 · Margins between elements are small, medium or large too
+
+Taken by the hourly nudge from eve's queue, q-99ee15abf2's second part, after 1.2026.1221.233 made every gap on the web small, medium or large. The style sheet's margins between elements were written in eleven pixel sizes from 4 to 18; now 53 of them are --gap-small, --gap-medium or --gap-large by the same rule, up to 6px small, 8 to 12px medium, 14px and over large, so Spacing moves them with the gaps. Some spacing shifts by a few pixels, the largest a heading's 18px top margin becoming 16px. Left as they are: nudges under 4px, which align rather than space, left margins of 10px or more, which indent, and the turn timeline's 13px lane offset, which lines labels up with bars. Padding inside elements, the desktop's XAML and the Primitives page stay on the item. Tests 2,849, EveryWebInterfaceGapIsOneOfThree now also holding every top, bottom and right margin in the style sheet. Deploy All publishes the page.
+Substrate: Azure and Data Explorer unchanged; code the same length in eve-interface, eleven margin sizes made three.
+
 ### 2026-12-21 · Build 1.2026.1221.422 · Documentation and Diagram switch tabs the one way
 
 Taken by the hourly nudge from eve's queue, q-965a30fc3a's last part, after 1.2026.1221.323 made five tab switchers one showTab and one wireTabs. Documentation and Diagram built their tab bars by index with their own marking and onclick loops; now each draws its buttons with data-tab and switches through showTab and wireTabs, so all seven tab bars on the web mark the pressed tab one way, and the item is done. Nothing a person sees changes. Tests 2,849, the same case now counting seven bars and no tab read by index. The page's script passes node's syntax check here; this pull request's run builds it. Deploy All publishes the page.

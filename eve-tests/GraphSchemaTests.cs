@@ -1239,6 +1239,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(gaps.Count >= 100);
         Assert.All(gaps, gap => Assert.All(gap.Split(' '), part => Assert.True(part is "0" or "var(--gap-small)" or "var(--gap-medium)" or "var(--gap-large)", $"gap {gap}")));
         Assert.Contains("--gap-small: calc(4px * var(--spacing));", page, StringComparison.Ordinal);
+
+        // A margin between stacked elements is a gap too; a nudge under 4px aligns rather than spaces, and a left margin of 10px or more indents.
+        string styles = page[page.IndexOf("<style>", StringComparison.Ordinal)..page.IndexOf("</style>", StringComparison.Ordinal)];
+        var margins = System.Text.RegularExpressions.Regex.Matches(styles, @"margin-(?:top|bottom|right): ?(\d+)px").Select(match => int.Parse(match.Groups[1].Value)).ToList();
+        Assert.All(margins, margin => Assert.True(margin < 4, $"margin {margin}px"));
     }
 
     // The accent, the control line and the two inks are each named once in :root, so a colour changes in one place; a literal beside its
