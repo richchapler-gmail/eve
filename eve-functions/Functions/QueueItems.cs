@@ -8,7 +8,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// MCP tool: get_queue_items, the queue's items, eve's and the owner's, each as its latest row, or one item's whole history; and MCP tool:
+// MCP tool: get_queue_items, the queue's items, eve's and the owner's, each as its latest row, What's Next, In Flight, or one item's whole history; and MCP tool:
 // set_queue_item, a new item or a change to one, appended as a new row so nothing about an item is ever lost; and MCP tool: enter_queue_asks,
 // the queue manager's one turn, each ask the person made in it entered on its item or as a new one.
 public sealed class QueueItems
@@ -92,6 +92,20 @@ public sealed class QueueItems
             string asking = Text(body, NameAskingUser.UserIdField) ?? "";
             var all = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
             return new JsonObject { ["you"] = asking, ["items"] = new JsonArray(QueueTable.Next(all, next).Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
+        }
+
+        if (body["inFlight"] is JsonValue flag && flag.TryGetValue(out bool inFlight) && inFlight)
+        {
+            string asking = Text(body, NameAskingUser.UserIdField) ?? "";
+            var all = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
+            var progress = await _query(QueueTable.ProgressHistoryQuery(), cancellationToken).ConfigureAwait(false);
+            return new JsonObject { ["you"] = asking, ["now"] = _now().ToString("o"), ["items"] = new JsonArray(QueueTable.InFlight(all, progress).Select(working =>
+            {
+                var json = QueueTable.Json(working.Item with { Owner = QueueTable.OwnerFor(working.Item.Owner, asking) });
+                json["since"] = working.Since.ToString("o");
+                json["usualMinutes"] = working.UsualMinutes is double usual ? (JsonNode?)Math.Round(usual, 1) : null;
+                return (JsonNode?)json;
+            }).ToArray()) };
         }
 
         // Owner, the value before sign-ins were named, is read as the person asking, so their queue holds what was theirs before.

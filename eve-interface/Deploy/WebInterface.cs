@@ -1378,7 +1378,7 @@ const PAGES = [
   { group: "", name: "Memory", id: "memory", load: loadOperational, open: child => openOperationalTab(child || "transcripts"),
     children: [["transcripts", "Transcripts"], ["graph", "Graph"], ["chunks", "Chunks"], ["cache", "Cache"]] },
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "todo"; loadQueue(); },
-    children: [["next", "What's Next"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
+    children: [["next", "What's Next"], ["inflight", "In Flight"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Spend", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
@@ -2816,6 +2816,8 @@ const DASHBOARD_WIDGETS = [
   { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawWhatsNew() },
   { id: "dashboardNext", title: "What's Next", about: "The three items eve takes up next, in the order she builds them, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => drawWhatsNext($("dashboardNext")) },
+  { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
+    draw: async () => drawInFlight($("dashboardInFlight")) },
   { id: "dashboardQueue", title: "Queue", about: "The open items of whom you are acting as, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
       const answer = await callTool("get_queue_items", {});
@@ -2843,7 +2845,7 @@ const DASHBOARD_WIDGETS = [
       $("dashboardBenchmarks").innerHTML = sets.map(set => `<div class="widget-line">${setBadge(set)} ${escapeText(set.title)} <span class="dim">${Number(set.loaded || 0).toLocaleString()} of ${Number(set.published || 0).toLocaleString()} loaded</span></div>`).join("");
     } }
 ];
-const DASHBOARD_DEFAULT = ["dashboardNext", "dashboardCost", "dashboardJobs", "whatsNew"];
+const DASHBOARD_DEFAULT = ["dashboardNext", "dashboardInFlight", "dashboardCost", "dashboardJobs", "whatsNew"];
 
 function dashboardChosen() {
   try { const chosen = JSON.parse(localStorage.getItem("maas.dashboard.widgets") || "null"); if (Array.isArray(chosen)) return chosen.filter(id => DASHBOARD_WIDGETS.some(widget => widget.id === id)); }
@@ -2958,7 +2960,9 @@ function queueSorted(nodes) {
 // Who set to Both groups the tree under Eve and the person, each a collapsed group of its own.
 function drawQueue() {
   // What's Next is its own list, in the order eve builds it, so its tab draws that and not the tree; the rest are filters over the whole queue.
-  $("queueNext").hidden = queueState === "next";
+  delete $("queueRows").dataset.inFlight;
+  $("queueNext").hidden = queueState === "next" || queueState === "inflight";
+  if (queueState === "inflight") { drawInFlight($("queueRows")).catch(error => { $("queueRows").innerHTML = `<div class="note">In Flight failed: ${escapeText(error.message)}</div>`; }); return; }
   if (queueState === "next") { drawWhatsNext($("queueRows"), 100).catch(error => { $("queueRows").innerHTML = `<div class="note">What's Next failed: ${escapeText(error.message)}</div>`; }); return; }
   const options = { open: id => openQueueDetail(id), drag: true };
   if ($("queueWhoFilter").value !== QUEUE_BOTH) { drawQueueTree($("queueRows"), queueItems, options); return; }
@@ -2986,7 +2990,8 @@ function queueBadges(item, options) {
   const approved = item.approved ? badge("Approved", "approved", "The owner said yes to this item") : "";
   // What's Next says where each item stands now, as the run working on it last wrote.
   const progress = options && options.quiet && item.progress ? badge(item.progress, "progress", "Where it stands now") : "";
-  return [progress, approved, dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
+  const time = options && options.inFlight ? inFlightBadge(item.since, item.usualMinutes) : "";
+  return [progress, time, approved, dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
     item.savedAt && !(options && options.quiet) ? badge("Last Modified: " + formatDate(item.savedAt), "", "Last Modified: " + formatWhen(item.savedAt)) : ""].join("");
 }
 const queuePill = (item, chosen, attributes, options) =>
@@ -3251,6 +3256,46 @@ async function drawWhatsNext(element, count) {
     queueOpenAfterLoad = pill.dataset.open; location.hash = "#queue/todo";
   });
 }
+
+// In Flight, on the Dashboard and as the Queue's tab: what eve is at work on now, each item as get_queue_items gives it, and each scheduled
+// pipeline running now as get_nightly gives it; each says how long it has run and, from how long such work took before, how long it has left.
+async function drawInFlight(element) {
+  element.dataset.inFlight = "drawing";
+  const [answer, nightly] = await Promise.all([callTool("get_queue_items", { inFlight: true }), callTool("get_nightly", {}).catch(() => ({ schedules: [] }))]);
+  const running = (nightly.schedules || []).filter(schedule => schedule.latest && ["InProgress", "Queued"].includes(schedule.latest.status));
+  const lines = (answer.items || []).map(item => `<div class="queue-node">${queuePill(item, "", "", { quiet: true, inFlight: true })}</div>`)
+    .concat(running.map(schedule => `<div class="queue-node"><span class="pill pill-full" title="${escapeText(schedule.purpose || "")}">${escapeText(schedule.pipeline)} `
+      + `<span class="pill badge progress">${escapeText(schedule.latest.status === "Queued" ? "Queued" : "Running")}</span>${inFlightBadge(schedule.latest.start, null)}</span></div>`));
+  // A tab changed while the lists were read takes the mark away, so a late answer never draws over the tab now showing.
+  if (!element.dataset.inFlight) return;
+  element.innerHTML = `<div class="queue-list">${lines.join("") || `<div class="note">Nothing in flight.</div>`}</div>`;
+  element.querySelectorAll(".in-flight-time").forEach(badge => badge.textContent = inFlightTimeText(badge));
+  element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => {
+    if (location.hash.startsWith("#queue")) { openQueueDetail(pill.dataset.open); return; }
+    queueOpenAfterLoad = pill.dataset.open; location.hash = "#queue/todo";
+  });
+}
+
+// How long a line has run, and how long it has left or that it runs past its usual time; the one ticker below keeps it current.
+function inFlightBadge(since, usualMinutes) {
+  if (!since) return "";
+  return `<span class="pill badge in-flight-time" data-since="${escapeText(since)}" data-usual="${usualMinutes ?? ""}" title="Time so far, and time left by how long such work took before"></span>`;
+}
+function inFlightTimeText(badge) {
+  const minutes = Math.max(0, (Date.now() - new Date(badge.dataset.since).getTime()) / 60000);
+  const clock = m => `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, "0")}`;
+  const usual = badge.dataset.usual === "" ? null : Number(badge.dataset.usual);
+  badge.classList.toggle("late", usual !== null && minutes > usual);
+  if (usual === null) return `Elapsed ${clock(minutes)}`;
+  return minutes > usual ? `Elapsed ${clock(minutes)}, slow: usually ${clock(usual)}` : `Elapsed ${clock(minutes)}, left about ${clock(usual - minutes)}`;
+}
+// Every In Flight on the page ticks on the one Auto Refresh interval: each time badge each tick, and each list read again every third while it shows.
+let inFlightTicks = 0;
+function tickInFlight() {
+  document.querySelectorAll(".in-flight-time").forEach(badge => badge.textContent = inFlightTimeText(badge));
+  if (++inFlightTicks % 3 === 0) document.querySelectorAll("[data-in-flight]").forEach(element => { if (element.isConnected && element.offsetParent !== null) drawInFlight(element).catch(() => {}); });
+}
+setInterval(tickInFlight, AUTO_REFRESH_MILLISECONDS);
 
 async function loadQueue() {
   if (!queueOpen && !$("queueNew")) showQueueEmpty();
