@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-20 · Build 1.2026.1220.2043 · A stalled package cache no longer holds a test run
+
+Taken by the hourly nudge from eve's queue, q-d9b937d3f5, found on 1.2026.1220.2028's own run: build and test sat in the NuGet cache's restore from 02:29 to 02:42 UTC against its usual 56 seconds, then built in 2:47 and passed 2,819 cases in 17 s. The cache step in build-and-test.yml now gives up a stalled download after 2 minutes, the whole step after 4, and goes on as a cache miss, so a run restores its packages from NuGet rather than waiting. Whether a smaller cache restores faster stays on the item. Tests unchanged at 2,819; nothing here runs outside GitHub.
+Substrate: Azure, Data Explorer and code unchanged; the workflow is outside the count.
+
 ### 2026-12-20 · Build 1.2026.1220.2028 · What's Next: the three items eve builds next
 
 Taken by the hourly nudge from eve's queue, q-df6e10be98, after 1.2026.1220.2023 closed the speed item and the next stability item, person rows moving into GitHub's deploy, went to the owner for his word on the roles it grants. get_queue_items takes next, a count, and answers with What's Next in place of the list: eve's open items with nothing open beneath them and nothing they wait on still undone, most important first, then soonest due, worked out once in QueueTable.Next so the Dashboard, the Queue page and the hourly run read the same order. The Dashboard's widget that sorted the queue in the browser is now What's Next, drawn from that call and listed beside the Queue widget, and the Queue page shows the same three across its top, each opening the item. The API Management schema queueRequest gains next, so Deploy All publishes this. Tests 2,818 to 2,819 cases, one case in GraphSchemaTests; not built here, as this session has no Windows or NuGet.

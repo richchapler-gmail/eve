@@ -47,7 +47,12 @@ jobs:
         with:
           dotnet-version: 8.0.x
       # Packages are kept between runs, since a fresh runner restored every project's from nothing; a changed project or props file makes a new key.
+      # A stalled restore held a run 13 minutes, so it gives up and the build restores from NuGet instead of waiting.
       - uses: actions/cache@v4
+        timeout-minutes: 4
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 2
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '*.props') }}
