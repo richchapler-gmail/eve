@@ -90,7 +90,8 @@ public static class CorrectPrompt
                 .Select(row => JsonKinds.PythonText(row["Known"]).Trim()).ToHashSet(StringComparer.Ordinal);
 
             var fixes = Suggest(unmatched.Where(word => !known.Contains(word)), word => spelling.Lookup(word, SymSpell.Verbosity.Top, MaxDistance(word))
-                .Select(item => (item.term, item.distance)).FirstOrDefault());
+                .Select(item => (item.term, item.distance)).FirstOrDefault(),
+                word => Split(word, spelling.WordSegmentation(word, 0).segmentedString, part => IsCommon(spelling, part)));
             return (Apply(text, fixes), fixes, null);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -103,17 +104,38 @@ public static class CorrectPrompt
         }
     }
 
-    // Each unknown word's nearest common word, kept only when it differs; lookup answers the term and its distance, or none.
-    public static Dictionary<string, string> Suggest(IEnumerable<string> unknown, Func<string, (string? Term, int Distance)> lookup)
+    // Each unknown word's split into common words where it has one, else its nearest common word, kept only when it differs; lookup answers
+    // the term and its distance, or none, and split answers the words it runs together, or none.
+    public static Dictionary<string, string> Suggest(IEnumerable<string> unknown, Func<string, (string? Term, int Distance)> lookup,
+        Func<string, string?>? split = null)
     {
         var fixes = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string word in unknown)
         {
+            if (split?.Invoke(word) is { Length: > 0 } words)
+            {
+                fixes[word] = words;
+                continue;
+            }
             var (term, distance) = lookup(word);
             if (!string.IsNullOrEmpty(term) && distance > 0 && !string.Equals(term, word, StringComparison.Ordinal))
                 fixes[word] = term;
         }
         return fixes;
+    }
+
+    // Words typed without a space between them, "thedog" as "the dog": kept only when every letter is kept, every part is a common word of two
+    // letters or more, or a or i, and no more than half are under three letters, so a typo is never split into fragments.
+    public static string? Split(string word, string? segmented, Func<string, bool> isCommon)
+    {
+        if (word.Length < 5 || string.IsNullOrWhiteSpace(segmented))
+            return null;
+        var parts = segmented.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2 || !string.Equals(string.Concat(parts), word, StringComparison.Ordinal))
+            return null;
+        if (parts.Count(part => part.Length < 3) * 2 > parts.Length)
+            return null;
+        return parts.All(part => (part.Length >= 2 || part is "a" or "i") && isCommon(part)) ? string.Join(' ', parts) : null;
     }
 
     private static bool IsCommon(SymSpell spelling, string word)

@@ -1871,6 +1871,31 @@ public sealed class CorrectPromptTests
     [InlineData("recieve", 2)] // a longer word may move two
     public void ALongerWordMayMoveFurther(string word, int expected)
         => Assert.Equal(expected, CorrectPrompt.MaxDistance(word));
+
+    // A run-together word is split only into common words with every letter kept; anything less leaves the word to the spelling fix.
+    [Theory]
+    [InlineData("thedog", "the dog", "the dog")]       // two common words: split
+    [InlineData("iwalkedthedog", "i walked the dog", "i walked the dog")] // i and a stand alone as words
+    [InlineData("dogg", "dog g", null)]                // too short to be two words
+    [InlineData("thedgo", "the dgo", null)]            // a part no dictionary holds: not a split
+    [InlineData("thedog", "the dig", null)]            // letters changed: a correction, not a split
+    [InlineData("doggos", "doggos", null)]             // one word: nothing to split
+    [InlineData("xthedog", "x the dog", null)]         // a lone letter other than a or i is a fragment
+    [InlineData("becuase", "be cu a se", null)]        // mostly short pieces: a misspelling, not words run together
+    public void Split_KeepsOnlyCommonWordsWithEveryLetter(string word, string segmented, string? expected)
+    {
+        var common = new HashSet<string> { "the", "dog", "walked", "i", "x", "g", "dig", "be", "cu", "a", "se" };
+        Assert.Equal(expected, CorrectPrompt.Split(word, segmented, common.Contains));
+    }
+
+    // A word that splits into common words takes the split before any one-word suggestion.
+    [Fact]
+    public void Suggest_PrefersASplitToASpellingFix()
+    {
+        var fixes = CorrectPrompt.Suggest(["thedog", "teh"], _ => ("the", 1), word => word == "thedog" ? "the dog" : null);
+        Assert.Equal("the dog", fixes["thedog"]);
+        Assert.Equal("the", fixes["teh"]);
+    }
 }
 
 internal sealed class RoutedKustoScript : HttpMessageHandler
