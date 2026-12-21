@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
@@ -37,6 +37,8 @@ public sealed class SendEvent : IAsyncDisposable
     public const string ChunkKind = "chunk";
     public const string SummaryKind = "summary";
     public const string GoldChunkKind = "goldchunk";
+    public const string SilverChunkKind = "silverchunk";
+    public const string SilverQuarantineKind = "silverquarantine";
 
     // embed_turn's own reading of the hub, beside Data Explorer's, and the setting prefix its trigger connects by, EmbedTurnRecords__fullyQualifiedNamespace,
     // so it reads as the function app's identity with no key; Deploy All declares both.

@@ -35,8 +35,11 @@ public static class EveTables
     // Each fact of each speaker's summary, a row each with its own vector.
     public const string Chunks = "Chunks";
 
-    // Silver chunks: each set of near-identical Bronze chunks folded into one, how often and when it was said, and every turn behind it.
+    // Silver, Re-Chunk: each Bronze chunk made to stand alone, its subject named, a version a row and a SilverId's newest current.
     public const string SilverChunks = "SilverChunks";
+
+    // What Re-Chunk kept out of Silver, each with the gate it failed.
+    public const string SilverQuarantine = "SilverQuarantine";
 
     // Gold, Distilled Chunks: the atomic facts a person's chunks about one subject support, appended, a subject's newest distillation current.
     public const string GoldChunks = "GoldChunks";

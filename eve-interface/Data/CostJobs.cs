@@ -23,7 +23,8 @@ public static class CostJobs
         [CostCallers.Raw] = "Compare Raw",
         [CostCallers.Learn] = "Learn Turn",
         [CostCallers.Extraction] = "Extract Memory",
-        [ChunkDistilling.Caller] = "Distill Chunks"
+        [ChunkDistilling.Caller] = "Distill Chunks",
+        [ChunkRechunking.Caller] = "Re-Chunk"
     };
 
     // A caller with no name here is shown as it is stored, so a new job is never hidden, only unnamed.

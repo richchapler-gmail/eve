@@ -634,8 +634,34 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["t0|UserSummary|2", "t1|UserSummary|0"], version.BronzeKeys);
     }
 
+    // Haiku sees only the turns said before a chunk's own, two at most, and a call marks the newest Bronze it read so the next starts after it,
+    // even when every chunk was worth nothing alone and no Silver row shows it was read.
+    [Fact]
+    public void ReChunkReadsTheTurnsBeforeEachChunkAndMarksHowFarItRead()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var chunks = new List<ChunkRechunking.Bronze>
+        {
+            new("t2", TranscriptLanes.UserSummaryAuthor, 0, "fact", "She loves the snow.", day.AddDays(2), []),
+            new("t9", TranscriptLanes.UserSummaryAuthor, 0, "fact", "Okay.", day.AddDays(9), []),  // a turn Transcripts does not name: its chunk's Created stands in
+        };
+        var turns = new List<ChunkRechunking.PriorTurn>
+        {
+            new("a", "a", day), new("b", "b", day.AddDays(1)), new("c", "c", day.AddDays(1).AddHours(1)), new("d", "d", day.AddDays(3)),
+        };
+
+        var given = ChunkRechunking.WithTurnsBefore(chunks, new Dictionary<string, DateTime> { ["t2"] = day.AddDays(2) }, turns);
+        var mark = ChunkRechunking.ReadThrough("u1", chunks, day.AddDays(10));
+
+        Assert.Equal(["b", "c"], given[0].Before.Select(turn => turn.Prompt));
+        Assert.Equal(["c", "d"], given[1].Before.Select(turn => turn.Prompt));
+        Assert.Equal((ChunkRechunking.ReadThroughId, "", day.AddDays(9), false), (mark.SilverId, mark.Subject, mark.ValidFrom, mark.IsCurrent));
+        Assert.Contains($"SilverId != '{ChunkRechunking.ReadThroughId}'", ChunkRechunking.CurrentRows);
+        Assert.Contains($"top {ChunkRechunking.MostTurnsPerCall} by Created asc", ChunkRechunking.BronzeQuery("u1"));
+    }
+
     // A benchmark's batch of thousands ran the fold out of memory, and a Silver chunk of one Bronze only copied it: the fold reads a few of a
-    // person's chunks and never a trial user's, keeps a Silver chunk only for two or more, and the Chunks page lists only those.
+    // person's chunks and never a trial user's and keeps a Silver chunk only for two or more; the Chunks page's Silver is Re-Chunk's current rows.
     [Fact]
     public void TheFoldReadsAFewOfAPersonsChunksAndKeepsOnlyWhatFoldedTwoOrMore()
     {
@@ -645,7 +671,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"not(UserId startswith \"{TrialRequests.TrialIdPrefix}\")", body);
         Assert.Contains($"where Count >= {ChunkFolding.FewestFolded}", body);
         Assert.Equal(2, ChunkFolding.FewestFolded);
-        Assert.Contains($"where Count >= {ChunkFolding.FewestFolded} | project Tier = 'Silver'", ChunkTiers.CountQuery);
+        Assert.Contains($"{ChunkRechunking.CurrentRows} | project Tier = 'Silver'", ChunkTiers.CountQuery);
     }
 
     // The Chunks page's funnel starts at Transcripts, so get_chunks counts the turns beside the tiers, each turn once by its ExchangeId.
