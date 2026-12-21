@@ -512,8 +512,10 @@ public static class EnrichPrompt
         string original, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
     {
         long started = clock.Start(StepParse);
-        var nounsRead = ParseNounSharesAsync(kusto, original, cancellationToken);
-        var placesRead = ParseLocationsAsync(kusto, original, cancellationToken);
+        // The parse reads the prompt with its spelling corrected; the Transcript keeps it as typed.
+        var (corrected, fixes, correctError) = await CorrectPrompt.CorrectAsync(original, kusto, cancellationToken).ConfigureAwait(false);
+        var nounsRead = ParseNounSharesAsync(kusto, corrected, cancellationToken);
+        var placesRead = ParseLocationsAsync(kusto, corrected, cancellationToken);
         var (places, placeError) = await placesRead.ConfigureAwait(false);
         var (nouns, shares, nounError) = await nounsRead.ConfigureAwait(false);
         if (nounError is not null)
@@ -523,17 +525,16 @@ public static class EnrichPrompt
 
         var terms = MergeParsed(nouns, places);
 
-        string query = maas.Data.RecallQueries.ParseNouns(original) + "\n\n" + maas.Data.RecallQueries.ParseLocations(original);
-        clock.Mark(StepParse, started, new JsonObject
-        {
-            ["terms"] = new JsonArray(terms.Select(term => (JsonNode?)term.Noun).ToArray()),
-            ["query"] = query.Length > 4000 ? query[..4000] + "…" : query,
-        });
+        string query = maas.Data.RecallQueries.ParseNouns(corrected) + "\n\n" + maas.Data.RecallQueries.ParseLocations(corrected);
+        var parsed = CorrectPrompt.Detail(corrected, fixes, correctError);
+        parsed["terms"] = new JsonArray(terms.Select(term => (JsonNode?)term.Noun).ToArray());
+        parsed["query"] = query.Length > 4000 ? query[..4000] + "…" : query;
+        clock.Mark(StepParse, started, parsed);
         // A place is a place whatever the lexicons call its name, so it counts whole.
         var known = terms.Where(term => term.Location.Length == 0 && shares.ContainsKey(term.Noun)).Select(term => term.Noun)
             .Distinct(StringComparer.Ordinal).ToDictionary(noun => noun, noun => shares[noun], StringComparer.Ordinal);
         // What a question asks for is weighed down, so recall looks for what it is about. eve-documentation/DECISIONS.md#decision-a-question-is-about-its-owner-not-what-it-asks-for
-        var nounShares = maas.Data.AskedFor.Weighed(original, terms.Where(term => term.Location.Length == 0).Select(term => term.Noun), known);
+        var nounShares = maas.Data.AskedFor.Weighed(corrected, terms.Where(term => term.Location.Length == 0).Select(term => term.Noun), known);
         return (terms, nounShares);
     }
 

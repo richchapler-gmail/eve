@@ -1835,6 +1835,44 @@ public sealed class EnrichFunctionTests
 }
 
 // Data Explorer for the function cores, answering each request by its csl rather than its position, since Enrich's chains run in parallel.
+// correct_prompt's pure pieces: which words it may change, how a change lands, and which suggestions it keeps.
+public sealed class CorrectPromptTests
+{
+    [Theory]
+    [InlineData("teh dog barked", "teh,dog,barked")] // lower-case words of three letters or more are the candidates
+    [InlineData("Blu and Anz ran", "and,ran")] // a capitalized word is a name and is never changed
+    [InlineData("I don't go", "")] // a contraction's halves and a two-letter word are left alone
+    [InlineData("mail me at someone@example.com or example.org/path", "mail")] // an address, a domain or a path is not a word
+    [InlineData("abc123 x2 rex rex", "rex")] // a word beside digits is a code, and a word said twice is one candidate
+    public void CandidatesAreTheLowerCaseWordsStandingAlone(string text, string expected)
+        => Assert.Equal(expected, string.Join(",", CorrectPrompt.Candidates(text)));
+
+    // A fix lands where the word stood, the sentence's capitals and punctuation untouched, and a word inside a longer one is not touched.
+    [Fact]
+    public void ApplyReplacesOnlyWholeWords()
+        => Assert.Equal("Where did the dog go? the dogs, the.",
+            CorrectPrompt.Apply("Where did teh dgo go? teh dogs, teh.", new Dictionary<string, string> { ["teh"] = "the", ["dgo"] = "dog" }));
+
+    // Only a different word at a distance is a fix; no suggestion, or the word itself, leaves it as typed.
+    [Fact]
+    public void SuggestKeepsOnlyARealChange()
+    {
+        var fixes = CorrectPrompt.Suggest(["teh", "zzqx", "frog"], word => word switch
+        {
+            "teh" => ("the", 1),
+            "frog" => ("frog", 0),
+            _ => (null, 0),
+        });
+        Assert.Equal(new Dictionary<string, string> { ["teh"] = "the" }, fixes);
+    }
+
+    [Theory]
+    [InlineData("teh", 1)] // a short word moves one letter, since two would reach too many other words
+    [InlineData("recieve", 2)] // a longer word may move two
+    public void ALongerWordMayMoveFurther(string word, int expected)
+        => Assert.Equal(expected, CorrectPrompt.MaxDistance(word));
+}
+
 internal sealed class RoutedKustoScript : HttpMessageHandler
 {
     private readonly List<(Func<string, bool> Match, Func<HttpResponseMessage> Answer)> _routes = [];

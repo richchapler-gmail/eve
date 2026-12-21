@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace maas.Functions;
+
+// Private, run by an MCP tool: correct_prompt, enrich_prompt's free spelling pass before parse_nouns and parse_locations read the prompt; the
+// Transcript keeps the words as typed. eve-documentation/DECISIONS.md#decision-cheap-deterministic-work-before-a-model-call
+public static class CorrectPrompt
+{
+    // A word typed in lower case, three letters or more, standing alone: a capital, a digit or an apostrophe beside it means a name, a code or a
+    // contraction, which a dictionary of common words would wrongly change.
+    private static readonly Regex LowerWord = new(@"(?<![\p{L}\p{N}'’_@/.-])[a-z]{3,}(?![\p{L}\p{N}'’_@/-]|\.\p{L})", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    // The common words SymSpell suggests from, Brown's and the treebank's counted words, read once per warm worker from those two tables alone,
+    // so Wiktionary's millions of rows are never scanned for it.
+    public static readonly string DictionaryQuery =
+        "union isfuzzy=true " + maas.Data.EveTables.LexiconBrown + ", " + maas.Data.EveTables.LexiconTreebank
+        + " | where Word matches regex \"^[A-Za-z]+$\" | summarize Count = sum(Count) by Word = tolower(Word) | where Count > 0";
+
+    // Which of the words no common word matched any lexicon knows; a word Wiktionary or WordNet holds is a word, rare or not.
+    public static string KnownQuery(IReadOnlyCollection<string> words)
+        => $"Words | where Word in~ (dynamic([{string.Join(", ", words.Select(maas.Data.KustoText.Quote))}])) | distinct Known = tolower(Word)";
+
+    // The lower-case words a prompt says, each once, in the order said: the only words correct_prompt may change.
+    public static IReadOnlyList<string> Candidates(string text)
+        => LowerWord.Matches(text ?? string.Empty).Select(match => match.Value).Distinct(StringComparer.Ordinal).ToList();
+
+    // Every unknown word replaced by its suggestion where it stands, case and punctuation untouched; a word with no suggestion stays as typed.
+    public static string Apply(string text, IReadOnlyDictionary<string, string> fixes)
+        => fixes.Count == 0 ? text : LowerWord.Replace(text, match => fixes.TryGetValue(match.Value, out var fixedWord) ? fixedWord : match.Value);
+
+    // A short word may move one letter, a longer one two, so a typo is fixed without turning one real word into another.
+    public static int MaxDistance(string word) => word.Length <= 5 ? 1 : 2;
+
+    private static readonly SemaphoreSlim Loading = new(1, 1);
+    private static SymSpell? _dictionary;
+
+    // The dictionary once per warm worker; one that reads empty is not kept, so a lexicon loaded later is found on the next turn.
+    private static async Task<SymSpell?> DictionaryAsync(EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken)
+    {
+        if (_dictionary is { } ready)
+            return ready;
+        await Loading.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_dictionary is { } loaded)
+                return loaded;
+            var rows = await kusto(DictionaryQuery, cancellationToken).ConfigureAwait(false);
+            if (rows.Count == 0)
+                return null;
+            var spelling = new SymSpell(rows.Count, 2);
+            foreach (var row in rows)
+            {
+                string word = JsonKinds.PythonText(row["Word"]).Trim();
+                if (word.Length > 0 && JsonKinds.TryReadPythonFloat(row["Count"], out double count))
+                    spelling.CreateDictionaryEntry(word, Math.Max(1L, (long)count));
+            }
+            _dictionary = spelling;
+            return spelling;
+        }
+        finally
+        {
+            Loading.Release();
+        }
+    }
+
+    // The prompt as it is parsed, and each word changed; any failure parses the prompt as typed and says why, since a turn never fails on spelling.
+    public static async Task<(string Corrected, IReadOnlyDictionary<string, string> Fixes, string? Error)> CorrectAsync(
+        string text, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken)
+    {
+        var none = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            var candidates = Candidates(text);
+            if (candidates.Count == 0)
+                return (text, none, null);
+            var spelling = await DictionaryAsync(kusto, cancellationToken).ConfigureAwait(false);
+            if (spelling is null)
+                return (text, none, "no counted words in Brown or the treebank");
+
+            var unmatched = candidates.Where(word => !IsCommon(spelling, word)).ToList();
+            if (unmatched.Count == 0)
+                return (text, none, null);
+            var known = (await kusto(KnownQuery(unmatched), cancellationToken).ConfigureAwait(false))
+                .Select(row => JsonKinds.PythonText(row["Known"]).Trim()).ToHashSet(StringComparer.Ordinal);
+
+            var fixes = Suggest(unmatched.Where(word => !known.Contains(word)), word => spelling.Lookup(word, SymSpell.Verbosity.Top, MaxDistance(word))
+                .Select(item => (item.term, item.distance)).FirstOrDefault());
+            return (Apply(text, fixes), fixes, null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception error)
+        {
+            return (text, none, error.Message);
+        }
+    }
+
+    // Each unknown word's nearest common word, kept only when it differs; lookup answers the term and its distance, or none.
+    public static Dictionary<string, string> Suggest(IEnumerable<string> unknown, Func<string, (string? Term, int Distance)> lookup)
+    {
+        var fixes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string word in unknown)
+        {
+            var (term, distance) = lookup(word);
+            if (!string.IsNullOrEmpty(term) && distance > 0 && !string.Equals(term, word, StringComparison.Ordinal))
+                fixes[word] = term;
+        }
+        return fixes;
+    }
+
+    private static bool IsCommon(SymSpell spelling, string word)
+        => spelling.Lookup(word, SymSpell.Verbosity.Top, 0).Count > 0;
+
+    // What the parse step's record says of the pass: the words changed, or why none could be.
+    public static JsonObject Detail(string corrected, IReadOnlyDictionary<string, string> fixes, string? error)
+        => new()
+        {
+            ["corrected"] = corrected,
+            ["fixes"] = new JsonObject(fixes.Select(fix => new KeyValuePair<string, JsonNode?>(fix.Key, fix.Value))),
+            ["correctError"] = error,
+        };
+}

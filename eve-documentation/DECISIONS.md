@@ -26,6 +26,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 ## Decisions
 
 - [decision-orchestration-lives-in-the-function-app](#decision-orchestration-lives-in-the-function-app)
+- [decision-cheap-deterministic-work-before-a-model-call](#decision-cheap-deterministic-work-before-a-model-call)
 - [decision-a-function-is-one-name-in-data-explorer-and-the-function-app](#decision-a-function-is-one-name-in-data-explorer-and-the-function-app)
 - [decision-enrich-prompt-is-the-one-enrichment](#decision-enrich-prompt-is-the-one-enrichment)
 - [decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp](#decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp)
@@ -223,6 +224,12 @@ Each section is named for the file it used to be. A pointer in the code is writt
 Scheduled work runs from Data Factory, on a trigger Deploy All makes, never from a chat's scheduled task, so it outlives any one model or vendor. A job does in Data Explorer everything that needs no judgment: it counts, finds and narrows, writes what it found to one staging table through Event Hub, and settles every finding a rule can settle there. Only what is left, the findings that need judgment, goes to a model, all at once as one batch, each item carrying the text it is judged on, and each answer is written back to its row. A job that leaves nothing to judge calls no model and logs its counts. Every job writes its start, its report and any failure to Logs under its own Type.
 
 Undone, a job becomes an agent session reading everything to find the few things worth thought: a model paid to count, a run that cannot be repeated or measured, and a schedule that belongs to whichever chat made it. One staging table and one batch runner are shared; a second pipeline that stages its own way is a defect.
+
+## decision-cheap-deterministic-work-before-a-model-call
+
+Work a rule can do for free is done before anything a model or a lexicon reads, so the expensive step gets cleaner input at no cost. The first is correct_prompt: enrich_prompt fixes a prompt's spelling with SymSpell, in process, before parse_nouns and parse_locations read it. It changes only a lower-case word standing alone that no lexicon knows, to the nearest word Brown or the treebank counts, one letter away for a word of five letters or fewer and two for a longer one; a capitalized word, a word beside a digit, an apostrophe or an address, and any word Wiktionary or WordNet holds, stay as typed. The Transcript keeps the prompt as typed, since raw is never changed; only the copy that is parsed is corrected, and the parse step's record shows what changed. A failure of the pass parses the prompt as typed and says why, since a turn never fails on spelling.
+
+Undone, a typo reaches the parse as an unknown word: it is no noun, finds no memory, and a misspelt name of a thing the person has said before is missed. Correcting with a model would spend a call on what a dictionary does in a millisecond.
 
 ## decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds
 
