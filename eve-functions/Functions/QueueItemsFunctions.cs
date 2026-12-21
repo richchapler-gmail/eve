@@ -7,7 +7,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// get_queue_items' and set_queue_item's HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the queue is the owner's and eve's.
+// get_queue_items', set_queue_item's and enter_queue_asks' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the queue is the owner's and eve's.
 public sealed class QueueItemsFunctions
 {
     private readonly QueueItems _queue;
@@ -32,4 +32,10 @@ public sealed class QueueItemsFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + QueueTable.SetFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, QueueTable.SetFunctionName, _queue.SetAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(QueueAsks.FunctionName)]
+    public Task<IActionResult> EnterAsksAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + QueueAsks.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, QueueAsks.FunctionName, _queue.EnterAsksAsync, context.CancellationToken, adminOnly: true);
 }

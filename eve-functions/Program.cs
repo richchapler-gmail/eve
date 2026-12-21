@@ -245,7 +245,8 @@ public static class Program
             if (!reply.IsSuccess)
                 throw new InvalidOperationException($"Azure Data Explorer refused the write ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
         };
-        services.AddSingleton(provider => new QueueItems(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new QueueItems(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
+            ask: ModelWithUsageThrough(provider, QueueAsks.Model, QueueAsks.MaxTokens, QueueAsks.Caller)));
         services.AddSingleton(provider => new Journal(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ExcludedWords(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new Metadata(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
@@ -267,8 +268,19 @@ public static class Program
             rechunk: ModelThrough(provider, ChunkRechunking.Model, ChunkRechunking.MaxTokens, ChunkRechunking.Caller)));
     }
 
-    // A chunking step's model call through fnGenerate, so it writes its own Costs row under its Caller, distill-chunks or rechunk-chunks.
+    // A model call through fnGenerate, so it writes its own Costs row under its Caller, distill-chunks or rechunk-chunks.
     static Func<string, string, CancellationToken, Task<(string Text, string Error)>> ModelThrough(IServiceProvider provider, string model, int maxTokens, string caller)
+    {
+        var call = ModelWithUsageThrough(provider, model, maxTokens, caller);
+        return async (instruction, prompt, token) =>
+        {
+            var (text, error, _, _) = await call(instruction, prompt, token).ConfigureAwait(false);
+            return (text, error);
+        };
+    }
+
+    // A model call through fnGenerate that also hands back its tokens, so a tool can show what one run used beside its Costs row.
+    static Func<string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> ModelWithUsageThrough(IServiceProvider provider, string model, int maxTokens, string caller)
         => async (instruction, prompt, token) =>
         {
             try
@@ -276,13 +288,14 @@ public static class Program
                 var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
                     Prompt: prompt, Interpretation: string.Empty, Context: string.Empty, Model: model, MaxTokens: maxTokens,
                     Instruction: instruction, Caller: caller, Channel: CostChannels.Automated, TurnId: null), token).ConfigureAwait(false);
+                long Tokens(string name) => output["usage"]?[name] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out long count) ? count : 0;
                 if (!JsonKinds.IsTruthy(output["ok"]))
-                    return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the model call failed");
-                return (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty);
+                    return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the model call failed", Tokens("inputTokens"), Tokens("outputTokens"));
+                return (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty, Tokens("inputTokens"), Tokens("outputTokens"));
             }
             catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
             {
-                return (string.Empty, ExceptionText.Of(error));
+                return (string.Empty, ExceptionText.Of(error), 0L, 0L);
             }
         };
 

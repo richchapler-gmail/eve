@@ -115,6 +115,15 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          EnterQueueAsksRequest: {
+            type: 'object'
+            properties: {
+              search: {
+                type: 'string'
+                description: 'Words the turn to read holds, to pick the newest such turn; the newest turn when left out.'
+              }
+            }
+          }
         }
       }
     }

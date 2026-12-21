@@ -9,18 +9,73 @@ using maas.Data;
 namespace maas.Functions;
 
 // MCP tool: get_queue_items, the queue's items, eve's and the owner's, each as its latest row, or one item's whole history; and MCP tool:
-// set_queue_item, a new item or a change to one, appended as a new row so nothing about an item is ever lost.
+// set_queue_item, a new item or a change to one, appended as a new row so nothing about an item is ever lost; and MCP tool: enter_queue_asks,
+// the queue manager's one turn, each ask the person made in it entered on its item or as a new one.
 public sealed class QueueItems
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
     private readonly Func<string, CancellationToken, Task> _command;
     private readonly Func<DateTimeOffset> _now;
+    private readonly Func<string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
 
-    public QueueItems(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null)
+    public QueueItems(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null,
+        Func<string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? ask = null)
     {
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _command = command ?? throw new ArgumentNullException(nameof(command));
         _now = now ?? (() => DateTimeOffset.UtcNow);
+        _ask = ask ?? ((_, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
+    }
+
+    // MCP tool: the person asking's newest turn, or the newest holding search, read by Haiku beside the open items' titles; each ask in it, in their
+    // own words, is appended to the item it belongs to or added as a new item, and the answer says what was entered and what the call used.
+    public async Task<JsonNode?> EnterAsksAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Text(body, NameAskingUser.UserIdField) is not { } person)
+            return new JsonObject { ["entered"] = 0, ["message"] = "No person was named, so no turn is read." };
+        var rows = await _query(QueueAsks.TurnQuery(person, Text(body, "search")), cancellationToken).ConfigureAwait(false);
+        if (rows.Count == 0 || rows[0].Text("Prompt") is not { Length: > 0 } prompt)
+            return new JsonObject { ["entered"] = 0, ["message"] = "No turn of yours was found, so nothing was entered." };
+        var turn = new QueueAsks.Turn(rows[0].Text("ExchangeId") ?? string.Empty, prompt, (rows[0].Time("Timestamp") ?? _now()).UtcDateTime);
+
+        var open = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false))
+            .Where(item => item.Status is not ("Done" or "Dropped")).ToList();
+        var (text, error, inputTokens, outputTokens) = await _ask(QueueAsks.Instruction, QueueAsks.Prompt(turn, open), cancellationToken).ConfigureAwait(false);
+        var usage = new JsonObject { ["model"] = QueueAsks.Model, ["inputTokens"] = inputTokens, ["outputTokens"] = outputTokens, ["costsCaller"] = QueueAsks.Caller };
+        if (error.Length > 0)
+            return new JsonObject { ["entered"] = 0, ["turn"] = turn.ExchangeId, ["usage"] = usage, ["message"] = "The queue manager's call failed: " + error };
+
+        var outcome = QueueAsks.Entries(turn, QueueAsks.Parse(text), open.ToDictionary(item => item.ItemId, StringComparer.Ordinal));
+        var items = new List<QueueItem>();
+        var refused = outcome.Refused.Select(pair => (JsonNode)new JsonObject { ["words"] = pair.Ask.Words, ["reason"] = pair.Reason }).ToList();
+        DateTimeOffset now = _now();
+        foreach (var entry in outcome.Entries)
+        {
+            var latest = entry.ItemId is null ? null : open.First(item => item.ItemId == entry.ItemId);
+            var (item, refusal) = QueueTable.Change(entry.Change, latest, person, now, () => "q-" + Guid.NewGuid().ToString("N")[..10]);
+            if (item is null)
+                refused.Add(new JsonObject { ["words"] = entry.Change["description"]?.ToString() ?? entry.Change["comment"]?.ToString(), ["reason"] = refusal });
+            else
+                items.Add(item);
+        }
+        if (items.Count > 0)
+            await _command(QueueTable.AppendCommand(items), cancellationToken).ConfigureAwait(false);
+
+        return new JsonObject
+        {
+            ["entered"] = items.Count,
+            ["turn"] = turn.ExchangeId,
+            ["said"] = turn.Prompt,
+            ["items"] = new JsonArray(items.Select(item => (JsonNode)new JsonObject
+            {
+                ["itemId"] = item.ItemId,
+                ["title"] = item.Title,
+                ["new"] = open.All(existing => existing.ItemId != item.ItemId),
+            }).ToArray()),
+            ["refused"] = new JsonArray(refused.ToArray()),
+            ["usage"] = usage,
+            ["message"] = $"Queue manager: {items.Count} entered, {refused.Count} refused, {inputTokens} tokens in, {outputTokens} out",
+        };
     }
 
     public async Task<JsonNode?> GetAsync(JsonObject body, CancellationToken cancellationToken)
