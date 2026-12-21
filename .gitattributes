@@ -73,3 +73,9 @@
 ###############################################################################
 prompt-contracts/*.txt text eol=crlf
 prompt-contracts/*.json text eol=crlf
+
+###############################################################################
+# Every pull request adds an entry at the top of the changelog, so two open at once
+# always meet there; union keeps both. eve-documentation/DECISIONS.md#decision-several-pull-requests-at-once-meet-only-where-they-settle-themselves
+###############################################################################
+eve-documentation/CHANGELOG.md merge=union

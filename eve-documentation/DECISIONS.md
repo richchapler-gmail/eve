@@ -218,6 +218,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-turn-worth-nothing-is-skipped-without-a-model-call](#decision-a-turn-worth-nothing-is-skipped-without-a-model-call)
 - [decision-an-answer-gets-a-thumb-and-nothing-more](#decision-an-answer-gets-a-thumb-and-nothing-more)
 - [decision-a-test-instance-shares-prods-billed-parents](#decision-a-test-instance-shares-prods-billed-parents)
+- [decision-several-pull-requests-at-once-meet-only-where-they-settle-themselves](#decision-several-pull-requests-at-once-meet-only-where-they-settle-themselves)
 
 ## decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
 
@@ -4703,3 +4704,9 @@ Every Azure resource is named for its instance's prefix, eve, and Microsoft's ab
 ## platform-a-lone-tool-argument-reaches-the-api-as-its-bare-value
 
 When an MCP tool that API Management makes from a REST operation is called with exactly one argument, the gateway sends the REST API that argument's bare value as the body, `Waiting` or `5`, rather than `{"status":"Waiting"}`; with two or more arguments it sends the object. Other users have reported the same on Microsoft Q&A (May 2026). Every eve function reads its body as an object, so each one-argument call failed: the web dashboard's cost widget, which passes only `days`, always did. Only Ocp-Apim-Subscription-Key crosses from the MCP server's policy to the REST API's, so the MCP server's policy adds the arguments to that header, after ` eve-arguments:` and in base64, when there is exactly one. The REST API's policy checks the token before the marker and sets the body back from what follows it. If the gateway is fixed, the header carries an object identical to the body, and nothing breaks.
+
+## decision-several-pull-requests-at-once-meet-only-where-they-settle-themselves
+
+Unrelated clusters are built at once, each on its own branch, and one merger lands them on main in turn. Every pull request touches two places, the top of CHANGELOG.md and the manifest's version, so those settle without judgement: `.gitattributes` merges the changelog by union, keeping both entries, and the merger restamps the version to the merge minute after merging main into the branch, then waits for that push's build and test before merging. Every other conflict is read from both sides.
+
+Undone, the union line makes every second pull request conflict on its changelog entry, and merging a branch whose build and test ran before main moved lands code that was never built together; a merger that takes one side of a conflict whole drops the other pull request's work without a trace.
