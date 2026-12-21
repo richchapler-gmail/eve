@@ -1087,6 +1087,18 @@ public sealed class DeployNamingAndCascadeTests
             (renamed.PermanentResourceGroupName, renamed.KeyVaultName, renamed.CallHandlerName, renamed.ApplicationRegistrationName, DeployEveUsers.Name(renamed)));
     }
 
+    // A test instance's name check asks only for the names it makes, since prod's cluster, gateway and namespace answer in DNS by design and
+    // would be read as a stranger's; prod asks for all seven.
+    [Fact]
+    public void ATestInstanceChecksOnlyTheNamesItMakes()
+    {
+        var prod = DeployContexts.Create() with { PermanentPrefix = "eve", DeclaredResourceGroupName = "everg" };
+        var test = prod with { PermanentPrefix = "evetest", DeclaredResourceGroupName = "evetestrg", SharedParentsPrefix = "eve", SharedParentsResourceGroupName = "everg" };
+
+        Assert.Equal(7, maas.DeployFromGitHub.CheckNames.For(prod).Count);
+        Assert.Equal(new[] { "Key Vault", "Storage Account", "Function App", "Foundry" }, maas.DeployFromGitHub.CheckNames.For(test).Select(name => name.Resource));
+    }
+
     // A test instance names and finds the three hourly-billed parents by prod's prefix and group, and everything of its own by its own, so it
     // costs nothing idle; prod, sharing nothing, names both from its own prefix exactly as before.
     [Fact]
