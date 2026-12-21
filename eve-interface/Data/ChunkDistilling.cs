@@ -80,6 +80,19 @@ public static class ChunkDistilling
     // The model's JSON, read from its first brace to its last so a stray word around it does not lose the answer.
     public static IReadOnlyList<Distillate> Parse(string response)
     {
+        var distillates = new List<Distillate>();
+        foreach (var item in Facts(response))
+        {
+            string fact = Text(item["fact"]);
+            if (fact.Length > 0)
+                distillates.Add(new Distillate(fact, Text(item["kind"]), Numbers(item["statements"])));
+        }
+        return distillates;
+    }
+
+    // The facts array of a chunking model's JSON, shared by Re-Chunk and Distill so both read a reply the same way.
+    internal static IReadOnlyList<JsonObject> Facts(string response)
+    {
         int start = response.IndexOf('{');
         int end = response.LastIndexOf('}');
         if (start < 0 || end <= start)
@@ -87,21 +100,13 @@ public static class ChunkDistilling
         JsonNode? root;
         try { root = JsonNode.Parse(response[start..(end + 1)]); }
         catch (System.Text.Json.JsonException) { return []; }
-        if (root?["facts"] is not JsonArray facts)
-            return [];
-        var distillates = new List<Distillate>();
-        foreach (var item in facts.OfType<JsonObject>())
-        {
-            string fact = Text(item["fact"]);
-            string kind = Text(item["kind"]);
-            var numbers = (item["statements"] as JsonArray ?? new JsonArray()).Select(number => number is JsonValue value && value.TryGetValue(out int n) ? n : 0).Where(n => n > 0).Distinct().ToList();
-            if (fact.Length > 0)
-                distillates.Add(new Distillate(fact, kind, numbers));
-        }
-        return distillates;
+        return root?["facts"] is JsonArray facts ? facts.OfType<JsonObject>().ToList() : [];
     }
 
-    private static string Text(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) ? text.Trim() : string.Empty;
+    internal static IReadOnlyList<int> Numbers(JsonNode? node)
+        => (node as JsonArray ?? new JsonArray()).Select(number => number is JsonValue value && value.TryGetValue(out int n) ? n : 0).Where(n => n > 0).Distinct().ToList();
+
+    internal static string Text(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) ? text.Trim() : string.Empty;
 
     public sealed record GoldRow(string UserId, string Subject, string Chunk, string Kind, long Count, DateTime FirstSaid, DateTime LastSaid,
         IReadOnlyList<string> TranscriptIds, IReadOnlyList<string> ChunkKeys, string Model, DateTime Distilled);

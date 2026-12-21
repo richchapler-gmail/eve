@@ -562,6 +562,78 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"tostring(Authors[0]) == '{TranscriptLanes.EveSummaryAuthor}', 'eve'", ChunkTiers.CountQuery);
     }
 
+    // Re-Chunk makes a Bronze chunk stand alone from the turns before it: the prompt shows those turns, the fact names its subject by its plain
+    // name, chunks that say the same fact make one row listing every chunk, and a chunk no fact cites passes without becoming Silver.
+    [Fact]
+    public void ASilverChunkStandsAloneAndListsEveryBronzeBehindIt()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var before = new List<ChunkRechunking.PriorTurn> { new("Rex went out in the yard this morning.", "Sounds fun for Rex.", day.AddDays(-1)) };
+        var chunks = new List<ChunkRechunking.Bronze>
+        {
+            new("t1", TranscriptLanes.UserSummaryAuthor, 0, "fact", "She loves the snow.", day, before),
+            new("t1", TranscriptLanes.UserSummaryAuthor, 1, "fact", "Okay.", day, before),
+            new("t3", TranscriptLanes.UserSummaryAuthor, 0, "fact", "Rex loves snow.", day.AddDays(4), []),
+        };
+        string reply = "Here: {\"facts\":[{\"subject\":\"Rex\",\"fact\":\"Rex loves snow.\",\"kind\":\"fact\",\"lasting\":true,\"chunks\":[1]},"
+            + "{\"subject\":\"the Rex\",\"fact\":\"rex loves  snow\",\"kind\":\"fact\",\"lasting\":true,\"chunks\":[3]}]} done";
+
+        var outcome = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day.AddDays(5));
+
+        var row = Assert.Single(outcome.Rows);
+        Assert.Equal(("rex", "Rex loves snow.", 2L, day, true), (row.Subject, row.Chunk, row.Count, row.ValidFrom, row.Lasting));
+        Assert.Equal(["t1|UserSummary|0", "t3|UserSummary|0"], row.BronzeKeys);
+        Assert.Equal((null as DateTime?, true), (row.ValidTo, row.IsCurrent));
+        Assert.Equal(["t1|UserSummary|1"], outcome.Passed);
+        Assert.Empty(outcome.Quarantine);
+        string prompt = ChunkRechunking.Prompt(chunks);
+        Assert.StartsWith("1. [person, fact, said 2026-12-01] She loves the snow.\n   Turn before, 2026-11-30: person: Rex went out in the yard this morning. | eve: Sounds fun for Rex.\n", prompt);
+    }
+
+    // A fact that fails a gate between Bronze and Silver is kept in the quarantine with its reason rather than lost, one row per reason.
+    [Fact]
+    public void ASilverChunkThatFailsAGateIsQuarantinedWithItsReason()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var chunks = new List<ChunkRechunking.Bronze>
+        {
+            new("t1", TranscriptLanes.UserSummaryAuthor, 0, "fact", "Rex is a beagle born in March.", day, []),
+            new("t1", TranscriptLanes.EveSummaryAuthor, 0, "plan", "Rex should get long walks.", day, []),
+        };
+        var refinements = new List<ChunkRechunking.Refinement>
+        {
+            new("", "Rex is a beagle.", "fact", true, [1]),                                   // no subject
+            new("Rex", "Rex is a beagle.", "fact", true, [9]),                                // a chunk number past the list
+            new("Rex", "Rex needs long walks.", "plan", true, [1, 2]),                       // the person's words joined to eve's
+            new("Rex", "She is a beagle.", "fact", true, [1]),                                // the subject left as a pronoun
+            new("Rex", "Rex is a beagle. Rex was born in March.", "fact", true, [1]),         // two facts in one row
+        };
+
+        var outcome = ChunkRechunking.Gate("u1", chunks, refinements, day);
+
+        Assert.Empty(outcome.Rows);
+        Assert.Equal([ChunkRechunking.NoSubject, ChunkRechunking.NoBronze, ChunkRechunking.MixedSpeakers, ChunkRechunking.SubjectUnnamed, ChunkRechunking.MoreThanOneFact],
+            outcome.Quarantine.Select(row => row.Reason));
+    }
+
+    // A later turn that says a fact Silver holds reopens it as a new version with every Bronze chunk behind both and the earliest ValidFrom; one
+    // whose chunks are already behind the current version writes nothing.
+    [Fact]
+    public void ALateTurnReopensItsSilverFactAsANewVersion()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        string id = ChunkRechunking.SilverIdOf("u1", "rex", "Rex loves snow.");
+        Assert.Equal(id, ChunkRechunking.SilverIdOf("u1", ChunkRechunking.Subject("The Rex."), "rex  loves snow"));
+        var held = new ChunkRechunking.SilverRow("u1", id, "rex", "Rex loves snow.", "fact", true, 1, ["t1|UserSummary|0"], ["t1"], day.AddDays(2), null, true, ChunkRechunking.Model, day.AddDays(3));
+        var late = held with { BronzeKeys = ["t0|UserSummary|2"], TranscriptIds = ["t0"], ValidFrom = day, Rechunked = day.AddDays(4) };
+
+        var written = ChunkRechunking.Revise([held], [late, held with { Rechunked = day.AddDays(4) }]);
+
+        var version = Assert.Single(written);
+        Assert.Equal((2L, day, day.AddDays(4)), (version.Count, version.ValidFrom, version.Rechunked));
+        Assert.Equal(["t0|UserSummary|2", "t1|UserSummary|0"], version.BronzeKeys);
+    }
+
     // A benchmark's batch of thousands ran the fold out of memory, and a Silver chunk of one Bronze only copied it: the fold reads a few of a
     // person's chunks and never a trial user's, keeps a Silver chunk only for two or more, and the Chunks page lists only those.
     [Fact]
