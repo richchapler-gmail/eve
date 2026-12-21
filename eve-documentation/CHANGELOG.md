@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-21 · Build 1.2026.1221.850 · A long subject no longer pushes the Queue's filters off the page
+
+The owner's "subject textbox is tweaked": the Queue's Subject filter sized itself to its longest subject, one of 86 characters, and pushed itself and Who past the toolbar's edge. A toolbar filter is now at most 16em wide and cuts a long choice with an ellipsis; the long subject itself was renamed graph-review in the queue. Tests 2,818 before and after.
+Substrate: Azure, Data Explorer and code unchanged.
+
 ### 2026-12-21 · Build 1.2026.1221.819 · The person rows are seen in Logs, and a branch deploy that deploys nothing fails
 
 Taken live from eve's queue, q-ecaa2f8e3a, first by the owner's word, "since this is about stability please prioritize". Found: in seven days no run of eve-service's person rows reached Logs, neither a verdict nor a service failure, because a send that failed was printed and then taken as written; every branch deploy to evetest passed green over an evetestrg that was never made; and GitHub's warnings sent the owner to the desktop's Test Deploy rows, gone since 1.2026.1215. Now `eve-deploy person` writes a started row before any row runs and exits 4 when either row cannot reach Logs, so the service records it as a failure; `eve-deploy service-failure` exits non-zero when its row was not sent, so the service tries again; a deploy whose instance is not made yet fails with the reason instead of passing; deploy-evetest no longer continues on error, since its sign-in works; every message names eve-service's person rows rather than the desktop. Left on the item: one sign-in for the desktop and the service, the ask that names what is needed, and the tray's items moving into a desktop panel. Not built here; GitHub's build and test is the check. Tests 2,818 before and after.
