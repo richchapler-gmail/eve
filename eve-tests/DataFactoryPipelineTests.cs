@@ -578,7 +578,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var rows = ChunkDistilling.Rows("u1", "Rex", statements, ChunkDistilling.Parse(reply), day.AddDays(3));
 
         Assert.Equal(["Rex is a beagle."], rows.Select(row => row.Chunk));
-        Assert.Equal((2L, new[] { "t1", "t2" }), (rows[0].Count, rows[0].TranscriptIds.ToArray()));
+        Assert.Equal(2L, rows[0].Count);
+        Assert.Equal(["t1", "t2"], rows[0].TranscriptIds);
         Assert.Equal(["t1|UserSummary|0", "t2|UserSummary|3"], rows[0].ChunkKeys);
         Assert.Equal(["s1"], ChunkDistilling.Behind(rows[0], statements).Select(statement => statement.SilverId));
         Assert.Equal("person", ChunkDistilling.Speaker(statements[0].Author));
