@@ -1228,6 +1228,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("--corner-radius: 6px;", page, StringComparison.Ordinal);
     }
 
+    // Every date and clock on the web interface goes through its one date and one clock format, so Dec 21 and 6:22:15 AM read the same on every
+    // page; a page formatting a date its own way would drift from them. The hour axis of a chart is the one other, named, format.
+    [Fact]
+    public void EveryWebInterfaceDateAndClockIsTheOneFormat()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"\.toLocaleDateString\("));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(page, @"\.toLocaleTimeString\(").Count);
+        Assert.Empty(System.Text.RegularExpressions.Regex.Matches(page, @"(Date\([^)]*\)|\bat|\bhour)\.toLocaleString\("));
+        Assert.Contains("CLOCK_FORMAT = { hour: \"numeric\", minute: \"2-digit\", second: \"2-digit\" }", page, StringComparison.Ordinal);
+    }
+
+    // Every page that reads its live data again does so on the one interval, so Transcripts, Logs and Deploy refresh together; a timer of
+    // ten seconds or more written as its own number would be a second interval.
+    [Fact]
+    public void EveryWebInterfaceAutoRefreshIsTheOneInterval()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        var literal = System.Text.RegularExpressions.Regex.Matches(page, @"(?:\}|setTimeout\(\w+),\s*(\d{4,})\);").Select(match => int.Parse(match.Groups[1].Value)).ToList();
+        Assert.All(literal, milliseconds => Assert.True(milliseconds < 10000, $"setTimeout {milliseconds}"));
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(page, @"\}, AUTO_REFRESH_MILLISECONDS\);").Count);
+    }
+
     // Zoom sits at the centre of the page's foot, so the one slider the page has is found in one place on every page.
     [Fact]
     public void TheZoomSliderIsInThePageFoot()
