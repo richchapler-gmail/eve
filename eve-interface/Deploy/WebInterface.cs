@@ -1569,7 +1569,7 @@ function drawWhatsNew() { showWhatsNew($("whatsNew")); }
 
 // The web interface's one table, AG Grid Community: columns sorted and filtered from their headings, sized to its panel, in the one look;
 // every table of rows on the web draws through it.
-const TABLE_THEME = typeof agGrid === "undefined" ? undefined : agGrid.themeQuartz.withParams({ fontFamily: CHART_FONT.family, fontSize: "var(--font-medium)", headerFontSize: "var(--font-medium)", rowHeight: 32, headerHeight: 34, spacing: 4 });
+const TABLE_THEME = typeof agGrid === "undefined" ? undefined : agGrid.themeQuartz.withParams({ fontFamily: CHART_FONT.family, fontSize: "var(--font-medium)", headerFontSize: "var(--font-medium)", rowHeight: "calc(32px * var(--spacing))", headerHeight: "calc(34px * var(--spacing))", spacing: "calc(4px * var(--spacing))" });
 
 function dataTable(element, columns, rows, options) {
   if (element.table) { element.table.setGridOption("rowData", rows); return element.table; }
