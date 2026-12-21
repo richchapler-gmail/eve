@@ -35,6 +35,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone, most important first.'
               }
+              inFlight: {
+                type: 'boolean'
+                description: 'True to give In Flight instead of the list: every open item a run is at work on now, with since, when that work began, and usualMinutes, how long such work has taken before.'
+              }
             }
           }
           SetQueueItemRequest: {

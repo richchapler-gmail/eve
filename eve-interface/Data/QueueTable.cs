@@ -80,6 +80,48 @@ public static class QueueTable
             .Take(Math.Max(0, count)).ToList();
     }
 
+    // The words a run's Progress opens with while it is at work on an item, as the Hourly writes them; "Merged as #423" or "Waiting on your test"
+    // is not at work, so In Flight reads the same words every run writes rather than a column of its own.
+    public static readonly string[] InFlightWords = ["Building", "Testing", "Fixing", "Deploying", "Merging", "Running", "Writing"];
+
+    public static bool IsInFlight(string progress) => InFlightWords.Any(word => progress.StartsWith(word, StringComparison.OrdinalIgnoreCase));
+
+    // Every row's Progress over the days In Flight learns from, so the time a stretch of work usually takes comes from the queue's own history.
+    public const int InFlightHistoryDays = 30;
+    public static string ProgressHistoryQuery()
+        => $"{EveTables.QueueItems} | where SavedAt > ago({InFlightHistoryDays}d) | project ItemId, SavedAt, Progress | order by ItemId asc, SavedAt asc";
+
+    // In Flight: each open item a run is at work on now, most important first, with when this stretch of work began and the median minutes a
+    // finished stretch took, so a page says how long it has to go and marks one running slower than usual.
+    public static IReadOnlyList<(QueueItem Item, DateTimeOffset Since, double? UsualMinutes)> InFlight(IReadOnlyList<QueueItem> latest, IReadOnlyList<KustoRow> progressRows)
+    {
+        var started = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        var finished = new List<double>();
+        foreach (var rows in progressRows.Where(row => row.Time("SavedAt") is not null && !string.IsNullOrEmpty(row.Text("ItemId")))
+            .GroupBy(row => row.Text("ItemId")!, StringComparer.Ordinal))
+        {
+            DateTimeOffset? since = null;
+            foreach (var row in rows.OrderBy(row => row.Time("SavedAt")))
+            {
+                bool working = IsInFlight(row.Text("Progress") ?? "");
+                if (working && since is null) since = row.Time("SavedAt");
+                else if (!working && since is not null) { finished.Add((row.Time("SavedAt")!.Value - since.Value).TotalMinutes); since = null; }
+            }
+            if (since is not null) started[rows.Key] = since.Value;
+        }
+        double? usual = finished.Count == 0 ? null : Median(finished);
+        return latest.Where(item => item.Status is not ("Done" or "Dropped") && IsInFlight(item.Progress))
+            .OrderBy(item => item.Priority).ThenBy(item => item.SavedAt)
+            .Select(item => (item, started.TryGetValue(item.ItemId, out var since) ? since : item.SavedAt, usual)).ToList();
+    }
+
+    private static double Median(List<double> values)
+    {
+        var sorted = values.OrderBy(value => value).ToList();
+        int middle = sorted.Count / 2;
+        return sorted.Count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+    }
+
     // Every row of one item, oldest first, so its history reads in the order it happened.
     public static string HistoryQuery(string itemId)
         => $"{EveTables.QueueItems} | where ItemId == {KustoText.Quote(itemId)} | order by SavedAt asc | project {Columns}";

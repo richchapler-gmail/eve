@@ -423,6 +423,34 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(new[] { "first", "sooner-due", "later-due", "its-child", "unblocked" }, QueueTable.Next(latest, 10).Select(item => item.ItemId));
     }
 
+    // In Flight is each open item whose Progress says a run is at work on it, since the row its present stretch of work began, with the median
+    // of the stretches already finished as how long such work usually takes.
+    [Fact]
+    public void InFlightIsWorkUnderWaySinceItsStretchBeganWithTheUsualLength()
+    {
+        QueueItem Item(string id, string progress, string status = "Open")
+            => new(id, DateTimeOffset.UnixEpoch, "eve", "Eve", "web-interface", id, "", 1, status, "", "", "") { Progress = progress };
+        var latest = new[] { Item("building", "Building #424"), Item("merged", "Merged as #423"), Item("dropped", "Building #400", "Dropped"), Item("idle", "") };
+        var rows = KustoTable.Read("""
+            [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"ItemId"},{"ColumnName":"SavedAt"},{"ColumnName":"Progress"}],
+              "Rows":[
+                ["merged","2026-12-21T10:00:00Z","Building on branch 202612211000"],
+                ["merged","2026-12-21T10:20:00Z","Building #423"],
+                ["merged","2026-12-21T11:00:00Z","Merged as #423"],
+                ["building","2026-12-21T09:00:00Z","Merged as #400"],
+                ["building","2026-12-21T12:00:00Z","Building on branch 202612211200"],
+                ["building","2026-12-21T12:30:00Z","Building #424"]
+              ]}]
+            """);
+
+        var working = QueueTable.InFlight(latest, rows);
+
+        var only = Assert.Single(working);
+        Assert.Equal("building", only.Item.ItemId);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-21T12:00:00Z"), only.Since);
+        Assert.Equal(60, only.UsualMinutes);
+    }
+
     // A record routed from the Event Hub carries its table's columns by name and in order, since its fnRoute function reads each column by name.
     [Theory]
     [InlineData(typeof(TurnConfigurationCapture), EveTables.TurnConfigurations, "a turn's configuration")]
