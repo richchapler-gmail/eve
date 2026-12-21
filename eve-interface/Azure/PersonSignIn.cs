@@ -7,8 +7,8 @@ using global::Azure.Identity;
 
 namespace maas.Azure;
 
-// The person's browser sign-in on this device, its record in %LOCALAPPDATA%\eve and its tokens in the "eve-foundry" cache, shared by the desktop
-// and by eve-deploy, which the service runs, so a sign-in from the tray serves the service's jobs with no terminal and no Azure CLI.
+// The person's one browser sign-in on this device, its record in %LOCALAPPDATA%\eve and its tokens in the "eve-foundry" cache, read by the desktop
+// and by eve-deploy for the service: eve-documentation/DECISIONS.md#decision-the-desktop-writes-its-sign-in-where-the-service-reads-it.
 public static class PersonSignIn
 {
     public const string TokenCacheName = "eve-foundry";

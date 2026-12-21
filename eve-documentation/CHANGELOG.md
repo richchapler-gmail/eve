@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-21 · Build 1.2026.1221.923 · One sign-in for the desktop and the tray
+
+⚠️ Big change, alone: it changes where the packaged desktop stores files. Taken by the hourly nudge from eve's queue, q-ecaa2f8e3a, its next part after 1.2026.1221.819: "one sign-in serves the desktop and the service". Found: the desktop and eve-service already use the same record and token cache by name, but the desktop is an MSIX package, so what it wrote under %LOCALAPPDATA% went to the package's private copy and the service never saw it. Package.appxmanifest now excludes %LOCALAPPDATA%\eve and %LOCALAPPDATA%\.IdentityService from write virtualization, Windows 11's flexible virtualization, with the restricted capability unvirtualizedResources, so a sign-in in either is the other's; eve-crash.txt moves to the real folder with it. New DECISIONS section decision-the-desktop-writes-its-sign-in-where-the-service-reads-it. Not built or packaged here; only the owner's Update proves Windows takes the manifest. Left on the item: the ask that names what is needed, and the tray's items moving into a desktop panel, to talk through first. Tests 2,818 before and after.
+Substrate: Azure, Data Explorer, code and tests unchanged in count; the manifest eight lines more.
+
 ### 2026-12-21 · Build 1.2026.1221.850 · A long subject no longer pushes the Queue's filters off the page
 
 The owner's "subject textbox is tweaked": the Queue's Subject filter sized itself to its longest subject, one of 86 characters, and pushed itself and Who past the toolbar's edge. A toolbar filter is now at most 16em wide and cuts a long choice with an ellipsis; the long subject itself was renamed graph-review in the queue. Tests 2,818 before and after.
