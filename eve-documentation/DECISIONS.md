@@ -219,6 +219,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-an-answer-gets-a-thumb-and-nothing-more](#decision-an-answer-gets-a-thumb-and-nothing-more)
 - [decision-a-test-instance-shares-prods-billed-parents](#decision-a-test-instance-shares-prods-billed-parents)
 - [decision-several-pull-requests-at-once-meet-only-where-they-settle-themselves](#decision-several-pull-requests-at-once-meet-only-where-they-settle-themselves)
+- [decision-github-merges-a-passing-pull-request-itself](#decision-github-merges-a-passing-pull-request-itself)
 
 ## decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
 
@@ -4716,3 +4717,7 @@ When an MCP tool that API Management makes from a REST operation is called with 
 Unrelated clusters are built at once, each on its own branch, and one merger lands them on main in turn. Every pull request touches two places, the top of CHANGELOG.md and the manifest's version, so those settle without judgement: `.gitattributes` merges the changelog by union, keeping both entries, and the merger restamps the version to the merge minute after merging main into the branch, then waits for that push's build and test before merging. Every other conflict is read from both sides.
 
 Undone, the union line makes every second pull request conflict on its changelog entry, and merging a branch whose build and test ran before main moved lands code that was never built together; a merger that takes one side of a conflict whole drops the other pull request's work without a trace.
+
+## decision-github-merges-a-passing-pull-request-itself
+
+A run that opens a pull request it may merge on the standing word turns on GitHub's auto-merge for it, and GitHub merges it once its checks pass; no scheduled model session waits to press merge. Two repository settings make this work, both set by the owner, since no agent session may change repository settings: Allow auto-merge, under Settings, General, Pull Requests; and a branch ruleset named main, active on the default branch, requiring the build-and-test check to pass, restricting deletions and blocking force pushes, with no bypass list. Auto-merge waits only for checks a rule marks required, so without the ruleset a pull request would merge before its build and test. Undoing either setting returns merging to the Hourly, which falls back to merging a passing pull request itself when auto-merge is refused. deploy-evetest is not required, since it fails until the test environment's access exists.
