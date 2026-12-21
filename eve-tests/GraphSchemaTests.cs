@@ -275,6 +275,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("""{"owner":"Owner"}""", true, true, "an item passed to the owner")]
     [InlineData("""{"priority":2}""", true, true, "a change to one field")]
     [InlineData("""{"status":"Finished"}""", true, false, "a status it does not know")]
+    [InlineData("""{"status":"Blocked","waitingOn":"a sign-in only the owner can give"}""", true, true, "blocked on the owner alone")]
     [InlineData("""{"title":"Kept"}""", true, false, "a change that changes nothing")]
     [InlineData("""{"owner":"someone"}""", true, false, "an owner it does not know")]
     [InlineData("""{"comment":"looks right"}""", true, true, "a comment and nothing else")]
@@ -292,6 +293,24 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True((item is not null) == saved, equivalenceClass + ": " + refusal);
         if (item is not null && existing)
             Assert.Equal(("q-1", "Kept", "its words"), (item.ItemId, item.Title, item.Description));
+    }
+
+    // Approval is read from the item's comments by the latest query, not stored, so an item reads approved exactly when that query says so
+    // and a row from before the mark reads not approved.
+    [Theory]
+    [InlineData("true", true, "an item whose history carries the owner's yes")]
+    [InlineData("false", false, "an item with no approval in its history")]
+    [InlineData("null", false, "a row read by the history query, which carries no Approved")]
+    public void AnItemReadsApprovedOnlyWhenItsHistorySaysSo(string approved, bool expected, string equivalenceClass)
+    {
+        var rows = KustoTable.Read($$"""
+            [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"ItemId"},{"ColumnName":"SavedAt"},{"ColumnName":"Title"},{"ColumnName":"Approved"}],
+              "Rows":[["q-1","2026-12-21T00:00:00Z","An item",{{approved}}]]}]
+            """);
+
+        var item = QueueTable.Read(rows).Single();
+
+        Assert.True(item.Approved == expected && QueueTable.Json(item)["approved"]!.GetValue<bool>() == expected, equivalenceClass);
     }
 
     // A subject is stored as resources are named, lowercase and hyphenated, so "Web Interface" and "web-interface" are one subject.

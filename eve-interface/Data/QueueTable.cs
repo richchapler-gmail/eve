@@ -17,6 +17,9 @@ public sealed record QueueItem(string ItemId, DateTimeOffset SavedAt, string Sav
 
     // The day it is due, written yyyy-MM-dd, or empty when it has none; carried from row to row like every other field.
     public string Due { get; init; } = "";
+
+    // Whether any row of the item's history carries the owner's approval, read from its comments rather than stored, so no column changes.
+    public bool Approved { get; init; }
 }
 
 // get_queue_items' and set_queue_item's reading and writing of QueueItems: a change is a new row for the same item, never an update, so an
@@ -26,7 +29,11 @@ public static class QueueTable
     public const string GetFunctionName = "get_queue_items";
     public const string SetFunctionName = "set_queue_item";
 
-    public static readonly string[] Statuses = ["Open", "Waiting", "Done", "Dropped"];
+    // Blocked is Waiting that only the owner himself can end, a sign-in, a payment or his decision, so the Blockers tab asks nothing else of him.
+    public static readonly string[] Statuses = ["Open", "Waiting", "Blocked", "Done", "Dropped"];
+
+    // The words a comment opens with when it records the owner's yes, the one mark every run and the Queue read as approved.
+    public const string ApprovalPrefix = "Approved by the owner";
     // Whose move it is, Eve's or a person's by their sign-in id, so an item is passed back and forth by changing its owner and each empties their
     // own; Owner, the value before sign-ins were named, stands for the person asking. A new item is Eve's unless named.
     public const string Eve = "Eve";
@@ -54,7 +61,7 @@ public static class QueueTable
         if (!string.IsNullOrWhiteSpace(subject)) filters.Add($"replace_regex(tolower(trim(@'[\\s_-]+', Subject)), @'[\\s_-]+', '-') == {KustoText.Quote(SubjectFor(subject))}");
         if (!string.IsNullOrWhiteSpace(status)) filters.Add($"Status == {KustoText.Quote(status.Trim())}");
         string where = filters.Count == 0 ? string.Empty : " | where " + string.Join(" and ", filters);
-        return $"{EveTables.QueueItems} | summarize arg_max(SavedAt, *) by ItemId | project {Columns}{where} | order by Priority asc, SavedAt asc";
+        return $"{EveTables.QueueItems} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
     }
 
     // What's Next: the items eve takes up next, open, hers, with nothing open beneath them and nothing they wait on still undone, most important
@@ -78,7 +85,7 @@ public static class QueueTable
         => rows.Where(row => !string.IsNullOrEmpty(row.Text("ItemId")) && row.Time("SavedAt") is not null)
             .Select(row => new QueueItem(row.Text("ItemId")!, row.Time("SavedAt")!.Value, row.Text("SavedBy") ?? "", row.Text("Owner") ?? "",
                 SubjectFor(row.Text("Subject") ?? ""), row.Text("Title") ?? "", row.Text("Description") ?? "", row.Number("Priority") ?? 0, row.Text("Status") ?? "",
-                row.Text("WaitingOn") ?? "", row.Text("Recurrence") ?? "", row.Text("ParentId") ?? "", Ids(row.Text("WaitsOn"))) { Comment = row.Text("Comment") ?? "", Due = row.Text("Due") ?? "" })
+                row.Text("WaitingOn") ?? "", row.Text("Recurrence") ?? "", row.Text("ParentId") ?? "", Ids(row.Text("WaitsOn"))) { Comment = row.Text("Comment") ?? "", Due = row.Text("Due") ?? "", Approved = row.Bool("Approved") ?? false })
             .ToList();
 
     private static IReadOnlyList<string> Ids(string? json)
@@ -217,6 +224,7 @@ public static class QueueTable
             ["parentId"] = item.ParentId,
             ["waitsOn"] = new JsonArray(item.WaitsOnIds.Select(id => (JsonNode?)id).ToArray()),
             ["comment"] = item.Comment,
-            ["due"] = item.Due
+            ["due"] = item.Due,
+            ["approved"] = item.Approved
         };
 }
