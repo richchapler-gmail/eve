@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-21 · Build 1.2026.1221.432 · The Gap shown on the Primitives page
+
+Taken by the hourly nudge from eve's queue, q-99ee15abf2's third part, after 1.2026.1221.427 made the web's margins small, medium or large. The Primitives page under Manage now has a section for the Gap below the Pill: three rows of pills spaced small, medium and large through the same variables every page uses, each saying its size at Normal spacing and what it is for, small the default. Padding inside elements and the desktop's XAML stay on the item. Tests 2,849, EveryWebInterfaceGapIsOneOfThree now also finding the Gap's section. The page's script passes node's syntax check here. Deploy All publishes the page.
+Substrate: Azure and Data Explorer unchanged; code five lines more in eve-interface, bought by the Gap's section.
+
 ### 2026-12-21 · Build 1.2026.1221.427 · Margins between elements are small, medium or large too
 
 Taken by the hourly nudge from eve's queue, q-99ee15abf2's second part, after 1.2026.1221.233 made every gap on the web small, medium or large. The style sheet's margins between elements were written in eleven pixel sizes from 4 to 18; now 53 of them are --gap-small, --gap-medium or --gap-large by the same rule, up to 6px small, 8 to 12px medium, 14px and over large, so Spacing moves them with the gaps. Some spacing shifts by a few pixels, the largest a heading's 18px top margin becoming 16px. Left as they are: nudges under 4px, which align rather than space, left margins of 10px or more, which indent, and the turn timeline's 13px lane offset, which lines labels up with bars. Padding inside elements, the desktop's XAML and the Primitives page stay on the item. Tests 2,849, EveryWebInterfaceGapIsOneOfThree now also holding every top, bottom and right margin in the style sheet. Deploy All publishes the page.

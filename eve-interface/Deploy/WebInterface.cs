@@ -3052,6 +3052,11 @@ function loadPrimitives() {
     + section("Pending", "waiting on something not yet done", queuePill(example("primitive-example-pending", "A pending pill"), " pending"))
     + section("Draggable", "the grab hand and the hover outline", queuePill(example("primitive-example-drag", "A pill that drags"), "", ` draggable="true"`))
     + `<div class="panel"><div class="panel-title">Expand and collapse: a group's pill pressed expands it, pressed again collapses it</div><div id="primitivesTree"></div></div>`;
+  const gap = (size, note) => section(size[0].toUpperCase() + size.slice(1), note, `<div style="display: flex; column-gap: var(--gap-${size})">${textPill("One")}${textPill("Two")}${textPill("Three")}</div>`);
+  $("primitivesView").innerHTML += `<h3>The Gap</h3>`
+    + gap("small", "4px at Normal spacing, the default between things")
+    + gap("medium", "8px, between groups")
+    + gap("large", "16px, between sections");
   drawQueueTree($("primitivesTree"), items, { drag: false, open: () => { } });
   $("primitivesStatus").textContent = "Examples only: nothing here is saved";
 }
