@@ -18,7 +18,7 @@ public static class ChunkDistilling
     public const int MaxTokens = 4000;
     public const string SubjectField = "subject";
 
-    // The owner's rule for every chunking step: "concise, maintaining fidelity, not over-asserting or adding new shit", one fact a chunk.
+    // Every chunking step is concise, faithful, never over-asserting or adding anything new, one fact a chunk.
     public const string Instruction =
         "You are given numbered statements from one person's past conversations with eve, all about one subject, each marked with who said it: "
         + "the person, eve, or both for a turn's summary. Write the facts two or more statements of one speaker support, "
