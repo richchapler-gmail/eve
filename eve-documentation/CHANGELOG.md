@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-21 · Build 1.2026.1221.1123 · A Formatting page under Manage, with Spacing
+
+Taken by the hourly nudge from eve's queue, q-f8c06bff2d, what 1.2026.1221.1023 left: "the setting itself on the Formatting page", and the first part of q-1fd3173dd8, the Formatting page under Manage. The web interface has a new page, Manage, Formatting, with a cassette of Tight, Normal and Roomy that sets --spacing at 0.75, 1 or 1.25 and shows it at once on pills and a queue pill drawn by the functions the pages use; the choice is kept in this browser, as Zoom is, and applied on every load. Checked here in Chromium against the page as built: pressing Roomy sets --spacing to 1.25, keeps it and marks Roomy pressed. Left: saving formatting through MCP so every device matches, and the preview of each tab. Not built here; this pull request's run builds it. Tests 2,824 before and after.
+Substrate: Azure, Data Explorer and tests unchanged in count; code about 25 lines more in WebInterface.cs, bought by the page.
+
 ### 2026-12-21 · Build 1.2026.1221.1023 · Table rows follow the spacing setting on the web
 
 Taken by the hourly nudge from eve's queue, q-f8c06bff2d, "Padding, gaps and row height everywhere from one setting", its part after 1.2026.1221.522, which left row height. The web's one table, AG Grid, drew its rows at a fixed 32 pixels, its headings at 34 and its inner spacing at 4 whatever --spacing said; all three are now calc() over --spacing, so Normal is unchanged. Checked here against AG Grid 37.0.0 in Chromium: at spacing 0.75, 1 and 1.25 rows draw 24, 32 and 40 pixels tall and are placed at those steps, headings 27, 35 and 44. Left on the item: the setting itself on the Formatting page. Not built here; this pull request's run builds it. Tests 2,824 before and after.
