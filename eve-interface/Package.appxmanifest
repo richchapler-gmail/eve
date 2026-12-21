@@ -6,12 +6,13 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:systemai="http://schemas.microsoft.com/appx/manifest/systemai/windows10"
-  IgnorableNamespaces="uap rescap systemai">
+  xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
+  IgnorableNamespaces="uap rescap systemai virtualization">
 
   <Identity
     Name="bc47abe8-e6d7-486e-bc1e-633a47b51bb1"
     Publisher="CN=rchapler"
-    Version="1.2026.1221.850" />
+    Version="1.2026.1221.923" />
 
   <mp:PhoneIdentity PhoneProductId="bc47abe8-e6d7-486e-bc1e-633a47b51bb1" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
@@ -19,6 +20,13 @@
     <DisplayName>eve</DisplayName>
     <PublisherDisplayName>rchapler</PublisherDisplayName>
     <Logo>Assets\EveStoreLogo.png</Logo>
+    <!-- One sign-in for the desktop and eve-service: eve-documentation/DECISIONS.md#decision-the-desktop-writes-its-sign-in-where-the-service-reads-it. -->
+    <virtualization:FileSystemWriteVirtualization>
+      <virtualization:ExcludedDirectories>
+        <virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\eve</virtualization:ExcludedDirectory>
+        <virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\.IdentityService</virtualization:ExcludedDirectory>
+      </virtualization:ExcludedDirectories>
+    </virtualization:FileSystemWriteVirtualization>
   </Properties>
 
   <Dependencies>
@@ -50,6 +58,7 @@
     <rescap:Capability Name="runFullTrust" />
     <!-- eve installs her own newer build from eve.appinstaller: MainWindow.Update.cs. -->
     <rescap:Capability Name="packageManagement" />
+    <rescap:Capability Name="unvirtualizedResources" />
     <systemai:Capability Name="systemAIModels"/>
   </Capabilities>
 </Package>

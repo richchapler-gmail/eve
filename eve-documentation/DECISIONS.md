@@ -2670,6 +2670,17 @@ The task is registered from XML whose LogonTrigger and Principal name this accou
 What breaks if undone: an install under AppData reports success and starts nothing at the next sign-in; an ONLOGON task with no account is
 refused on every machine where the owner is not elevated, which is every start of the desktop.
 
+## decision-the-desktop-writes-its-sign-in-where-the-service-reads-it
+
+The desktop and eve-service share one browser sign-in, its record in %LOCALAPPDATA%\eve and its tokens in %LOCALAPPDATA%\.IdentityService. The
+desktop is an MSIX package, so without a declaration its writes there go to the package's private copy and the service never sees them, which is
+why the owner was asked to sign in from the tray while the desktop was signed in. Package.appxmanifest excludes those two folders from write
+virtualization, Windows 11's flexible virtualization, under the restricted capability unvirtualizedResources; an older Windows ignores it.
+
+What breaks if undone: the desktop's sign-in stays where only it can read it, and the service asks for a second sign-in. Opening the manifest
+in Visual Studio's designer has been reported to drop unvirtualizedResources, after which the package is refused for naming excluded folders
+without it; the manifest is edited as text.
+
 ## platform-a-scheduled-task-ignores-a-run-asked-for-by-its-own-child
 
 eve-service updates itself by starting a script and exiting; the script waits for it to end, swaps the folders and starts the new copy.
