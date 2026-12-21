@@ -7,8 +7,8 @@ using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
-// Gold, Distilled Chunks: Haiku is handed a person's chunks about one subject and writes the atomic facts two or more of them support, appended to
-// GoldChunks through the Event Hub, a subject's newest distillation its current Gold. eve-documentation/DECISIONS.md#decision-gold-chunks-are-distilled-by-subject
+// Gold, Distilled Chunks: Haiku is handed a person's Silver about one subject and writes the atomic facts two or more Bronze chunks support, appended
+// to GoldChunks through the Event Hub, a subject's newest distillation its current Gold. eve-documentation/DECISIONS.md#decision-gold-chunks-are-distilled-by-subject
 public static class ChunkDistilling
 {
     public const string FunctionName = "distill_chunks";
@@ -27,26 +27,24 @@ public static class ChunkDistilling
         + "disagree over time, write how often each holds rather than choosing one. A statement may support more than one fact. Leave out what only "
         + "one statement says. Never join statements of different speakers in one fact: what eve advised stays eve's. Reply with JSON alone: {\"facts\":[{\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"statements\":[1,2]}]}";
 
-    // A person's subject that the most of their turns name and that has no Gold yet, so a run with no subject given picks it.
+    // A person's subject that the most of their current Silver names and that has no Gold yet, so a run with no subject given picks it.
     public static string PickQuery(string userId)
         => string.Join("\n",
             $"let Distilled = {EveTables.GoldChunks} | where UserId == {KustoText.Quote(userId)} | distinct Subject;",
-            $"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | distinct TranscriptId",
-            $"| join kind=inner ({EveTables.TranscriptEntities} | where Kind in ('{TranscriptEntities.NounKind}', '{TranscriptEntities.LocationKind}') | project TranscriptId, Subject = tolower(Entity)) on TranscriptId",
-            "| summarize Turns = dcount(TranscriptId) by Subject",
+            $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} and isnotempty(Subject)",
+            "| summarize Facts = count() by Subject = tolower(Subject)",
             "| where Subject !in (Distilled)",
-            "| top 1 by Turns desc",
+            "| top 1 by Facts desc",
             "| project Subject");
 
-    // The person's newest chunks naming the subject, each as recall reads it, its latest write.
-    public static string ChunksQuery(string userId, string subject)
+    // The person's current Silver about the subject, by the subject Re-Chunk gave it or by its words, newest kept when there are more than a call reads.
+    public static string SilverQuery(string userId, string subject)
         => string.Join("\n",
-            $"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | extend Written = ingestion_time()",
-            "| summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
-            $"| where Chunk has {KustoText.Quote(subject.Trim())}",
-            $"| top {MostChunksPerCall.ToString(CultureInfo.InvariantCulture)} by Created desc",
-            "| order by Created asc",
-            "| project TranscriptId, Author, Position, Kind, Chunk, Created");
+            $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk)",
+            $"| where Subject =~ {KustoText.Quote(subject.Trim())} or Chunk has {KustoText.Quote(subject.Trim())}",
+            $"| top {MostChunksPerCall.ToString(CultureInfo.InvariantCulture)} by ValidFrom desc",
+            "| order by ValidFrom asc",
+            "| project SilverId, Kind, Chunk, ValidFrom, BronzeKeys, TranscriptIds");
 
     // A subject's current Gold is its newest distillation; older rows stay as its history.
     public static string CurrentQuery
@@ -54,9 +52,21 @@ public static class ChunkDistilling
             EveTables.GoldChunks,
             $"| join kind=inner ({EveTables.GoldChunks} | summarize Distilled = max(Distilled) by UserId, Subject) on UserId, Subject, Distilled");
 
-    public sealed record Statement(string TranscriptId, string Author, int Position, string Kind, string Chunk, DateTime Created)
+    // A statement is a Bronze chunk, or a Silver fact carrying its SilverId and the Bronze and turns behind it, its speaker read from those Bronze keys.
+    public sealed record Statement(string TranscriptId, string Author, int Position, string Kind, string Chunk, DateTime Created,
+        string SilverId = "", IReadOnlyList<string>? Bronze = null, IReadOnlyList<string>? Turns = null)
     {
         public string Key => $"{TranscriptId}|{Author}|{Position.ToString(CultureInfo.InvariantCulture)}";
+
+        public IReadOnlyList<string> BronzeKeys => Bronze ?? [Key];
+
+        public IReadOnlyList<string> TranscriptIds => Turns ?? [TranscriptId];
+
+        public static Statement FromSilver(string silverId, string kind, string chunk, DateTime said, IReadOnlyList<string> bronzeKeys, IReadOnlyList<string> transcriptIds)
+        {
+            string author = bronzeKeys.Select(key => key.Split('|')).Where(parts => parts.Length == 3).Select(parts => parts[1]).FirstOrDefault() ?? TranscriptLanes.UserSummaryAuthor;
+            return new Statement(transcriptIds.FirstOrDefault() ?? string.Empty, author, 0, kind, chunk, said, silverId, bronzeKeys, transcriptIds);
+        }
     }
 
     public sealed record Distillate(string Fact, string Kind, IReadOnlyList<int> Statements);
@@ -111,21 +121,26 @@ public static class ChunkDistilling
     public sealed record GoldRow(string UserId, string Subject, string Chunk, string Kind, long Count, DateTime FirstSaid, DateTime LastSaid,
         IReadOnlyList<string> TranscriptIds, IReadOnlyList<string> ChunkKeys, string Model, DateTime Distilled);
 
-    // Each fact two or more real statements of one speaker stand behind, one row a fact; a statement may stand behind several facts, since a
-    // compound one is split, and a fact the model joined across speakers is dropped, so eve's advice is never filed as the person's words.
+    // Each fact two or more Bronze chunks of one speaker stand behind, through the statements it cites, one row a fact; a statement may stand behind
+    // several facts, since a compound one is split, and a fact the model joined across speakers is dropped, so eve's advice is never the person's.
     public static IReadOnlyList<GoldRow> Rows(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled)
     {
         var rows = new List<GoldRow>();
         foreach (var distillate in distillates)
         {
             var behind = distillate.Statements.Where(number => number <= statements.Count).Select(number => statements[number - 1]).ToList();
-            if (behind.Count < ChunkFolding.FewestFolded || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1)
+            var bronze = behind.SelectMany(statement => statement.BronzeKeys).Distinct(StringComparer.Ordinal).ToList();
+            if (bronze.Count < ChunkFolding.FewestFolded || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1)
                 continue;
             string kind = distillate.Kind.Length > 0 ? distillate.Kind : behind[^1].Kind;
-            rows.Add(new GoldRow(userId, subject.Trim().ToLowerInvariant(), distillate.Fact, kind, behind.Count, behind.Min(statement => statement.Created),
-                behind.Max(statement => statement.Created), behind.Select(statement => statement.TranscriptId).Distinct(StringComparer.Ordinal).ToList(),
-                behind.Select(statement => statement.Key).ToList(), Model, distilled));
+            rows.Add(new GoldRow(userId, subject.Trim().ToLowerInvariant(), distillate.Fact, kind, bronze.Count, behind.Min(statement => statement.Created),
+                behind.Max(statement => statement.Created), behind.SelectMany(statement => statement.TranscriptIds).Distinct(StringComparer.Ordinal).ToList(),
+                bronze, Model, distilled));
         }
         return rows;
     }
+
+    // The Silver facts a Gold row was made from: every Silver statement whose Bronze it carries.
+    public static IReadOnlyList<Statement> Behind(GoldRow row, IReadOnlyList<Statement> statements)
+        => statements.Where(statement => statement.SilverId.Length > 0 && statement.BronzeKeys.Any(key => row.ChunkKeys.Contains(key, StringComparer.Ordinal))).ToList();
 }

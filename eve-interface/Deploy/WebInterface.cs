@@ -2618,7 +2618,7 @@ async function loadChunkTier() {
     { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a turn's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
     { field: "Kind", width: 90, flex: 0, cellClass: "dim" },
     { field: "Chunk", flex: 1, tooltipField: "Chunk", headerComponent: searchHeader() },
-    { field: "Sources", width: 170, flex: 0, cellClass: "link-cell", headerTooltip: "The Bronze chunks and turns behind it; press to open them", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data), onCellClicked: params => openChunkSources(params.data) },
+    { field: "Sources", width: 170, flex: 0, cellClass: "link-cell", headerTooltip: "The Silver, Bronze chunks and turns behind it; press to open them", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data), onCellClicked: params => openChunkSources(params.data) },
     { field: "TurnRange", headerName: "Turn Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last turn behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
   ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
   return answer;
@@ -2641,16 +2641,18 @@ async function loadChunks() {
 }
 
 
-// A row's sources, read through get_chunks with the keys and turn ids the row gave, so every Gold ties back to the words it came from.
+// A row's sources, read through get_chunks with the keys and turn ids the row gave, so every Gold ties back through its Silver to the words it came from.
 async function openChunkSources(row) {
   const list = $("chunkSourcesList");
   list.textContent = "Reading get_chunks";
   $("chunkSourcesPopover").hidden = false;
   try {
     const answer = await callTool("get_chunks", { sourceKeys: row.SourceKeys || [], sourceTurnIds: row.SourceTurnIds || [] });
-    const chunks = answer.chunks || [], turns = answer.turns || [];
+    const chunks = answer.chunks || [], turns = answer.turns || [], silver = row.Tier === "Gold" ? answer.silver || [] : [];
     const section = (title, count, total, items) => `<div class="panel-title"><span>${title}: ${count < total ? `${count} of ${total}` : count}</span></div>` + items.join("");
-    list.innerHTML = (chunks.length ? section("Bronze", chunks.length, Number(row.SourceBronze || 0), chunks.map(chunk =>
+    list.innerHTML = (silver.length ? section("Silver", silver.length, silver.length, silver.map(fact =>
+        `<div class="source"><span class="dim">${escapeText(stamp(fact.Rechunked))} | ${escapeText(fact.Subject || "")} | ${escapeText(fact.Kind || "")}</span><br>${escapeText(fact.Chunk || "")}</div>`)) : "")
+      + (chunks.length ? section("Bronze", chunks.length, Number(row.SourceBronze || 0), chunks.map(chunk =>
         `<div class="source"><span class="dim">${escapeText(stamp(chunk.Created))} | ${escapeText(whoName(chunk.Who))} | ${escapeText(chunk.Kind || "")}</span><br>${escapeText(chunk.Chunk || "")}</div>`)) : "")
       + section("Turns", turns.length, Number(row.SourceTurns || 0), turns.map(turn =>
         `<div class="source"><span class="dim">${escapeText(stamp(turn.Timestamp))}</span><br><b>Prompt:</b> ${escapeText(turn.Prompt || "")}<br><b>Response:</b> ${escapeText(turn.Response || "")}</div>`));

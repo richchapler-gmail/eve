@@ -126,8 +126,8 @@ public sealed class OperationalTools
     // MCP tool: what eve does on a schedule without being asked, each scheduled pipeline's latest run with its steps and its next run.
     public Task<JsonNode?> GetNightlyAsync(JsonObject body, CancellationToken cancellationToken) => _readNightly(cancellationToken);
 
-    // MCP tool: the person asking's chunks about one subject, the one asked or their most named one with no Gold yet, handed to Haiku, and each
-    // atomic fact two or more of them support appended to GoldChunks through the Event Hub.
+    // MCP tool: the person asking's Silver about one subject, the one asked or their most rechunked one with no Gold yet, handed to Haiku, and each
+    // atomic fact two or more Bronze chunks support appended to GoldChunks through the Event Hub; Gold is made from Silver only.
     public async Task<JsonNode?> DistillChunksAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Person(body) is not { } userId)
@@ -138,12 +138,12 @@ public sealed class OperationalTools
         if (subject.Length == 0)
             return new JsonObject { ["message"] = "Every subject already has Gold, so nothing was distilled." };
 
-        var statements = (await _query(ChunkDistilling.ChunksQuery(userId, subject), cancellationToken).ConfigureAwait(false))
-            .Select(row => new ChunkDistilling.Statement(row.Text("TranscriptId") ?? string.Empty, row.Text("Author") ?? string.Empty, row.Int("Position"),
-                row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty, (row.Time("Created") ?? DateTimeOffset.MinValue).UtcDateTime))
+        var statements = (await _query(ChunkDistilling.SilverQuery(userId, subject), cancellationToken).ConfigureAwait(false))
+            .Select(row => ChunkDistilling.Statement.FromSilver(row.Text("SilverId") ?? string.Empty, row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
+                (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, row.Strings("BronzeKeys"), row.Strings("TranscriptIds")))
             .ToList();
-        if (statements.Count < ChunkFolding.FewestFolded)
-            return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = $"Fewer than {ChunkFolding.FewestFolded} chunks name {subject}, so nothing was distilled." };
+        if (statements.Sum(statement => statement.BronzeKeys.Count) < ChunkFolding.FewestFolded)
+            return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = $"Fewer than {ChunkFolding.FewestFolded} Bronze chunks stand behind {subject}'s Silver, so nothing was distilled; rechunk_chunks with subject {subject} makes its Silver." };
 
         var (text, error) = await _distill(ChunkDistilling.Instruction, ChunkDistilling.Prompt(subject, statements), cancellationToken).ConfigureAwait(false);
         if (error.Length > 0)
@@ -152,7 +152,6 @@ public sealed class OperationalTools
         var rows = ChunkDistilling.Rows(userId, subject, statements, ChunkDistilling.Parse(text), _now().UtcDateTime);
         if (rows.Count > 0)
             await _sendRecords(rows.Select(row => SendEvent.Encode(row, SendEvent.GoldChunkKind)).ToList(), cancellationToken).ConfigureAwait(false);
-        var byKey = statements.ToDictionary(statement => statement.Key, statement => statement.Chunk, StringComparer.Ordinal);
         return new JsonObject
         {
             ["subject"] = subject,
@@ -162,7 +161,8 @@ public sealed class OperationalTools
                 ["chunk"] = row.Chunk,
                 ["kind"] = row.Kind,
                 ["count"] = row.Count,
-                ["bronze"] = new JsonArray(row.ChunkKeys.Select(key => (JsonNode)JsonValue.Create(byKey.GetValueOrDefault(key, key))!).ToArray())
+                ["silver"] = new JsonArray(ChunkDistilling.Behind(row, statements).Select(statement => (JsonNode)JsonValue.Create(statement.Chunk)!).ToArray()),
+                ["bronze"] = new JsonArray(row.ChunkKeys.Select(key => (JsonNode)JsonValue.Create(key)!).ToArray())
             }).ToArray())
         };
     }
@@ -173,12 +173,13 @@ public sealed class OperationalTools
     {
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so no chunks are read." };
-        var read = (await _query(ChunkRechunking.BronzeQuery(userId), cancellationToken).ConfigureAwait(false))
+        string subject = GraphDrawing.Text(body, ChunkDistilling.SubjectField).Trim();
+        var read = (await _query(ChunkRechunking.BronzeQuery(userId, subject), cancellationToken).ConfigureAwait(false))
             .Select(row => new ChunkRechunking.Bronze(row.Text("TranscriptId") ?? string.Empty, row.Text("Author") ?? string.Empty, row.Int("Position"),
                 row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty, (row.Time("Created") ?? DateTimeOffset.MinValue).UtcDateTime, []))
             .ToList();
         if (read.Count == 0)
-            return new JsonObject { ["read"] = 0, ["message"] = "Every Bronze chunk is already rechunked, so nothing was read." };
+            return new JsonObject { ["read"] = 0, ["message"] = subject.Length > 0 ? $"No Bronze chunk names {subject}, so nothing was read." : "Every Bronze chunk is already rechunked, so nothing was read." };
 
         var own = new Dictionary<string, DateTime>(StringComparer.Ordinal);
         var turns = new List<ChunkRechunking.PriorTurn>();
@@ -205,9 +206,10 @@ public sealed class OperationalTools
             .ToList();
         var written = ChunkRechunking.Revise(current, outcome.Rows);
 
+        // A subject's turns are read out of order, so they leave the read-through mark where the next call in order expects it.
         var records = written.Select(row => SendEvent.Encode(row, SendEvent.SilverChunkKind))
             .Concat(outcome.Quarantine.Select(row => SendEvent.Encode(row, SendEvent.SilverQuarantineKind)))
-            .Append(SendEvent.Encode(ChunkRechunking.ReadThrough(userId, chunks, rechunked), SendEvent.SilverChunkKind))
+            .Concat(subject.Length > 0 ? Array.Empty<byte[]>() : new[] { SendEvent.Encode(ChunkRechunking.ReadThrough(userId, chunks, rechunked), SendEvent.SilverChunkKind) })
             .ToList();
         await _sendRecords(records, cancellationToken).ConfigureAwait(false);
         return new JsonObject
@@ -260,8 +262,11 @@ public sealed class OperationalTools
         string? turnsQuery = userId is null ? null : ChunkTiers.SourceTurnsQuery(turnIds, userId);
         var chunks = chunksQuery is null ? Task.FromResult<IReadOnlyList<KustoRow>>([]) : _query(chunksQuery, cancellationToken);
         var turns = turnsQuery is null ? Task.FromResult<IReadOnlyList<KustoRow>>([]) : _query(turnsQuery, cancellationToken);
+        string? silverQuery = userId is null ? null : ChunkTiers.SourceSilverQuery(keys, userId);
+        var silver = silverQuery is null ? Task.FromResult<IReadOnlyList<KustoRow>>([]) : _query(silverQuery, cancellationToken);
         return new JsonObject
         {
+            ["silver"] = OperationalAnswer.Rows(await silver.ConfigureAwait(false), 0, ["Subject", "Kind", "Chunk", "Rechunked"], ["Rechunked"])["rows"]!.DeepClone(),
             ["chunks"] = OperationalAnswer.Rows(await chunks.ConfigureAwait(false), 0, ["Who", "Kind", "Chunk", "Created"], ["Created"])["rows"]!.DeepClone(),
             ["turns"] = OperationalAnswer.Rows(await turns.ConfigureAwait(false), 0, ["Timestamp", "Prompt", "Response"], ["Timestamp"])["rows"]!.DeepClone(),
             ["shown"] = ChunkTiers.MostSourcesShown,

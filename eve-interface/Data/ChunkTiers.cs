@@ -51,6 +51,19 @@ public static class ChunkTiers
             "| order by Created desc");
     }
 
+    // The current Silver a row's Bronze keys stand behind, only the person asking's, so a Gold row reads back through Silver to Bronze; null when it names none.
+    public static string? SourceSilverQuery(IReadOnlyList<string> keys, string userId)
+    {
+        var shown = keys.Where(key => key.Contains('|', System.StringComparison.Ordinal)).Distinct().Take(MostSourcesShown).ToList();
+        if (shown.Count == 0)
+            return null;
+        return string.Join("\n",
+            $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)}",
+            $"| where array_length(set_intersect(BronzeKeys, dynamic([{string.Join(", ", shown.Select(KustoText.Quote))}]))) > 0",
+            "| project Subject, Kind, Chunk, Rechunked",
+            "| order by Rechunked desc");
+    }
+
     // The turns a row names, each once with its prompt and answer, newest first, only the person asking's; null when it names none.
     public static string? SourceTurnsQuery(IReadOnlyList<string> transcriptIds, string userId)
     {
