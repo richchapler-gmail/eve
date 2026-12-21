@@ -496,7 +496,7 @@ public static class WebInterface
   .comment { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); margin: var(--gap-small) 0; color: var(--panel-ink); }
   .comment.completed { border-color: rgba(27, 127, 75, .55); background: rgba(27, 127, 75, .05); }
   .comment-head .when { color: var(--panel-quiet); } .comment-text { white-space: pre-wrap; user-select: text; margin-top: 2px; }
-  .queue-list .badge.due { background: #e6f0fa; color: #1f4f80; } .queue-list .badge.late { background: #fbe3e3; color: #9b1c1c; } .badge.approved { background: #e3f4e6; color: #1e6b2e; }
+  .queue-list .badge.due { background: #e6f0fa; color: #1f4f80; } .queue-list .badge.late { background: #fbe3e3; color: #9b1c1c; } .badge.approved { background: #e3f4e6; color: #1e6b2e; } .badge.progress { background: #fff4d6; color: #6b4e00; }
   .queue-node { position: relative; display: flex; align-items: center; gap: var(--gap-small); } .subject-box.queue-node { display: block; }
   .queue-node .grip { font-size: var(--font-extra-small); color: var(--panel-quiet); opacity: 0; cursor: move; user-select: none; } .queue-node:hover > .grip, .subject-head:hover > .grip { opacity: .8; }
   /* A pill's grip sits outside it, so a pill starts where a box's heading starts under the same parent. */
@@ -2984,7 +2984,9 @@ function queueBadges(item, options) {
   const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
   const dueBadge = item.due ? badge("Due " + formatDate(item.due + "T12:00"), late ? "late" : "due", "Due " + item.due) : "";
   const approved = item.approved ? badge("Approved", "approved", "The owner said yes to this item") : "";
-  return [approved, dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
+  // What's Next says where each item stands now, as the run working on it last wrote.
+  const progress = options && options.quiet && item.progress ? badge(item.progress, "progress", "Where it stands now") : "";
+  return [progress, approved, dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
     item.savedAt && !(options && options.quiet) ? badge("Last Modified: " + formatDate(item.savedAt), "", "Last Modified: " + formatWhen(item.savedAt)) : ""].join("");
 }
 const queuePill = (item, chosen, attributes, options) =>

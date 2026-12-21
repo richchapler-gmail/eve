@@ -83,6 +83,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 ]
                 description: 'Open for a new item when left out.'
               }
+              progress: {
+                type: 'string'
+                description: 'Where the item stands now, in a few words with its pull request where there is one, such as Building #420 or Waiting on your test #414; empty to clear it.'
+              }
               waitingOn: {
                 type: 'string'
                 description: 'Why it waits and on whom, when its status is Waiting; when Blocked, the one thing only the owner can do.'
