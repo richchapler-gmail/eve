@@ -1245,6 +1245,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string styles = page[page.IndexOf("<style>", StringComparison.Ordinal)..page.IndexOf("</style>", StringComparison.Ordinal)];
         var margins = System.Text.RegularExpressions.Regex.Matches(styles, @"margin-(?:top|bottom|right): ?(\d+)px").Select(match => int.Parse(match.Groups[1].Value)).ToList();
         Assert.All(margins, margin => Assert.True(margin < 4, $"margin {margin}px"));
+
+        // Padding inside an element is a gap too; under 4px aligns, a left of 10px or more indents, and 20px or more insets a frame.
+        var paddings = System.Text.RegularExpressions.Regex.Matches(styles, @"(?<![\w-])padding(?!-left): ?([^;""}]+)").SelectMany(match => match.Groups[1].Value.Trim().Split(' ').SkipLast(match.Groups[1].Value.Trim().Split(' ').Length == 4 ? 1 : 0));
+        Assert.All(paddings, part => Assert.True(!System.Text.RegularExpressions.Regex.IsMatch(part, @"^\d+px$") || int.Parse(part[..^2]) is < 4 or >= 20, $"padding {part}"));
     }
 
     // The accent, the control line and the two inks are each named once in :root, so a colour changes in one place; a literal beside its
