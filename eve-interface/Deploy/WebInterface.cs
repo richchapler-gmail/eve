@@ -1485,8 +1485,9 @@ function markdownHtml(text, search) {
 function drawDocumentation() { $("rulesView").innerHTML = markdownHtml(documentationText, $("documentationSearch").value.trim()); }
 async function loadRules() {
   if (!DOCUMENTATION_URL) { $("rulesStatus").textContent = "No repository named at deploy, so there is nothing to read"; return; }
-  $("documentationTabs").innerHTML = DOCUMENTATION.map(([name], index) => `<button data-index="${index}"${index === documentationTab ? ` class="current"` : ""}>${escapeText(name)}</button>`).join("");
-  $("documentationTabs").querySelectorAll("button").forEach(button => button.onclick = () => { documentationTab = Number(button.dataset.index); loadRules(); });
+  $("documentationTabs").innerHTML = DOCUMENTATION.map(([name], index) => `<button data-tab="${index}">${escapeText(name)}</button>`).join("");
+  wireTabs("documentationTabs", tab => { documentationTab = Number(tab); loadRules(); });
+  showTab("documentationTabs", String(documentationTab), {});
   const [name, path] = DOCUMENTATION[documentationTab];
   $("rulesStatus").textContent = `Reading ${path} from GitHub`;
   try {
@@ -1518,7 +1519,7 @@ async function loadDiagram() {
     // One tab a diagram, each drawn alone and fitted to the box's width.
     const pages = [...new DOMParser().parseFromString(xml, "text/xml").getElementsByTagName("diagram")];
     const show = index => {
-      $("diagramTabs").querySelectorAll("button").forEach((button, at) => button.classList.toggle("current", at === index));
+      showTab("diagramTabs", String(index), {});
       const view = $("diagramView");
       view.innerHTML = "";
       const holder = document.createElement("div");
@@ -1528,8 +1529,8 @@ async function loadDiagram() {
       view.appendChild(holder);
       window.GraphViewer.processElements();
     };
-    $("diagramTabs").innerHTML = pages.map((page, index) => `<button data-index="${index}">${escapeText(page.getAttribute("name") || "Page " + (index + 1))}</button>`).join("");
-    $("diagramTabs").querySelectorAll("button").forEach(button => button.onclick = () => show(Number(button.dataset.index)));
+    $("diagramTabs").innerHTML = pages.map((page, index) => `<button data-tab="${index}">${escapeText(page.getAttribute("name") || "Page " + (index + 1))}</button>`).join("");
+    wireTabs("diagramTabs", tab => show(Number(tab)));
     if (pages.length) show(0);
     $("diagramStatus").textContent = "eveDiagram.drawio from main";
     markUpdated($("diagramStatus"));

@@ -1252,7 +1252,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "#c3c9d1", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         Assert.DoesNotContain("#111827", page, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("#6b7280", page, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
+        Assert.Equal(7, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
+        Assert.DoesNotContain("dataset.index", page, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"classList\.toggle\(""current"", button\.dataset\.tab === tab\)"));
     }
 
