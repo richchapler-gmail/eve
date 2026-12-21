@@ -4,20 +4,24 @@
     eve.Deploy.<name>.json resource it always has. eve-documentation/DECISIONS.md#decision-infrastructure-is-bicep-one-file-per-resource
   -->
   <PropertyGroup>
-    <BicepOutputPath>$(BaseIntermediateOutputPath)bicep</BicepOutputPath>
-    <BicepCompileAfterTargets>BeforeBuild</BicepCompileAfterTargets>
-    <!-- One Bicep process for every file rather than one each, which added a second and a half per file to every build. -->
-    <BicepBatchCompilation>true</BicepBatchCompilation>
+    <BicepJsonFolder>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'bicep'))</BicepJsonFolder>
+    <BicepSourceFolder>$(MSBuildThisFileDirectory)eve-interface/Deploy</BicepSourceFolder>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Azure.Bicep.MSBuild" Version="0.49.2" PrivateAssets="all" />
     <PackageReference Include="Azure.Bicep.CommandLine.win-x64" Version="0.49.2" PrivateAssets="all" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
     <PackageReference Include="Azure.Bicep.CommandLine.linux-x64" Version="0.49.2" PrivateAssets="all" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
-    <Bicep Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\*.bicep" />
+    <BicepSource Include="$(BicepSourceFolder)/*.bicep" />
   </ItemGroup>
-  <Target Name="EmbedCompiledBicep" AfterTargets="BicepCompile">
+  <!-- One bicep build over every file, since the package's own target spent 200 s a build on Windows starting a process per file, against 4 s for all 114 in one. -->
+  <Target Name="CompileBicep" BeforeTargets="BeforeBuild" Inputs="@(BicepSource)" Outputs="@(BicepSource->'$(BicepJsonFolder)/%(Filename).json')">
+    <Error Condition="'$(BicepPath)' == '' or !Exists('$(BicepPath)')" Text="The Bicep CLI was not found at '$(BicepPath)'; Azure.Bicep.CommandLine for this platform sets it." />
+    <MakeDir Directories="$(BicepJsonFolder)" />
+    <Exec Command="&quot;$(BicepPath)&quot; build --pattern &quot;*.bicep&quot; --outdir &quot;$(BicepJsonFolder)&quot;" WorkingDirectory="$(BicepSourceFolder)" />
+  </Target>
+  <Target Name="EmbedCompiledBicep" BeforeTargets="BeforeBuild" AfterTargets="CompileBicep">
     <ItemGroup>
-      <EmbeddedResource Include="@(_BicepResolved->'%(OutputFile)')" LogicalName="eve.Deploy.%(_BicepResolved.Filename).json" />
+      <EmbeddedResource Include="@(BicepSource->'$(BicepJsonFolder)/%(Filename).json')" LogicalName="eve.Deploy.%(Filename).json" />
     </ItemGroup>
   </Target>
 </Project>
