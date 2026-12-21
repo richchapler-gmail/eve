@@ -44,8 +44,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The prices every call is charged at, read and changed, an admin's alone as cost is.
     public static IReadOnlyList<string> PriceToolNames { get; } = [maas.Data.PriceAnswer.GetFunctionName, maas.Data.PriceAnswer.SetFunctionName];
 
-    // The queue of eve's work and the owner's, read and changed, an admin's alone.
-    public static IReadOnlyList<string> QueueToolNames { get; } = [maas.Data.QueueTable.GetFunctionName, maas.Data.QueueTable.SetFunctionName];
+    // The queue of eve's work and the owner's, read and changed, and the queue manager's turn entered, an admin's alone.
+    public static IReadOnlyList<string> QueueToolNames { get; } = [maas.Data.QueueTable.GetFunctionName, maas.Data.QueueTable.SetFunctionName, maas.Data.QueueAsks.FunctionName];
 
     // eve's journal, read and written, an admin's alone.
     public static IReadOnlyList<string> JournalToolNames { get; } = [maas.Data.JournalTable.ReadFunctionName, maas.Data.JournalTable.WriteFunctionName];

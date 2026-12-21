@@ -428,6 +428,18 @@ module toolSetQueueItem 'azure-api-management-tool-set-queue-item.bicep' = {
   ]
 }
 
+module toolEnterQueueAsks 'azure-api-management-tool-enter-queue-asks.bicep' = {
+  name: '${namePrefix}-mcp-tool-enter-queue-asks'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaQueue
+    toolSetQueueItem
+  ]
+}
+
 module schemaJournal 'azure-api-management-schema-journal.bicep' = {
   name: '${namePrefix}-mcp-schema-journal'
   params: {
@@ -435,7 +447,7 @@ module schemaJournal 'azure-api-management-schema-journal.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolSetQueueItem
+    toolEnterQueueAsks
   ]
 }
 
@@ -447,7 +459,7 @@ module toolReadJournal 'azure-api-management-tool-read-journal.bicep' = {
   }
   dependsOn: [
     schemaJournal
-    toolSetQueueItem
+    toolEnterQueueAsks
   ]
 }
 
@@ -881,6 +893,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolSetPrices
     toolGetQueueItems
     toolSetQueueItem
+    toolEnterQueueAsks
     toolReadJournal
     toolWriteJournalEntry
     toolGetExcludedWords

@@ -296,6 +296,48 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Equal(("q-1", "Kept", "its words"), (item.ItemId, item.Title, item.Description));
     }
 
+    // The queue manager keeps the owner's words: an ask goes onto the open item it names beneath that item's comment, or becomes a new item,
+    // and one quoting words the turn does not hold, or new with no title, is refused rather than entered.
+    [Theory]
+    [InlineData("""{"asks":[{"itemId":"q-1","words":"make the badge  green"}]}""", "q-1", "", "an ask on an open item, spaced differently")]
+    [InlineData("""{"asks":[{"itemId":"","words":"add a burndown chart","title":"Burndown chart","subject":"web-interface"}]}""", "new", "", "a new ask with a title")]
+    [InlineData("""{"asks":[{"itemId":"q-9","words":"add a burndown chart","title":"Burndown chart"}]}""", "new", "", "an ask naming an item that is not open")]
+    [InlineData("""{"asks":[{"itemId":"","words":"add a burndown chart"}]}""", "", QueueAsks.NoTitle, "a new ask with no title")]
+    [InlineData("""{"asks":[{"itemId":"q-1","words":"make it purple"}]}""", "", QueueAsks.NotHisWords, "words the turn does not hold")]
+    [InlineData("""Sure! {"asks":[]}""", "", "", "a turn with no asks, prose around the JSON")]
+    [InlineData("""not json""", "", "", "a reply that is not JSON")]
+    public void TheQueueManagerEntersOnlyTheOwnersOwnWords(string reply, string entered, string refusal, string equivalenceClass)
+    {
+        var turn = new QueueAsks.Turn("ex-1", "Please make the badge green. Also add a burndown chart.", new DateTime(2026, 12, 21, 0, 0, 0, DateTimeKind.Utc));
+        var open = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "owner", "Eve", "web-interface", "Badge", "its words", 1, "Open", "", "") { Comment = "Approved by the owner: yes" };
+
+        var outcome = QueueAsks.Entries(turn, QueueAsks.Parse(reply), new Dictionary<string, QueueItem> { ["q-1"] = open });
+
+        Assert.Equal(entered.Length == 0 ? 0 : 1, outcome.Entries.Count);
+        Assert.Equal(refusal, outcome.Refused.Select(pair => pair.Reason).SingleOrDefault() ?? "");
+        if (entered == "q-1")
+        {
+            var (item, _) = QueueTable.Change(outcome.Entries[0].Change, open, "owner", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+            Assert.StartsWith("Approved by the owner: yes\n\n\"make the badge  green\" (2026-12-21)", item!.Comment);
+        }
+        else if (entered == "new")
+        {
+            var (item, _) = QueueTable.Change(outcome.Entries[0].Change, null, "owner", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+            Assert.Equal(("q-new", "Burndown chart", "\"add a burndown chart\" (2026-12-21)."), (item!.ItemId, item.Title, item.Description));
+        }
+    }
+
+    // The queue manager reads the person's own newest turn, never the scheduled runs' turns, which are eve's and recorded under the same person.
+    [Fact]
+    public void TheQueueManagerReadsThePersonsTurnAndNotTheScheduledRuns()
+    {
+        string query = QueueAsks.TurnQuery("user-1", "burndown");
+
+        Assert.Contains($"not(Prompt startswith {KustoText.Quote(QueueAsks.ScheduledPrefix)})", query);
+        Assert.Contains($"Prompt contains {KustoText.Quote("burndown")}", query);
+        Assert.Contains("top 1 by Timestamp desc", query);
+    }
+
     // Approval is read from the item's comments by the latest query, not stored, so an item reads approved exactly when that query says so
     // and a row from before the mark reads not approved.
     [Theory]

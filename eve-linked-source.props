@@ -615,6 +615,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackedMemories.cs" Link="Testing\PackedMemories.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RunsTable.cs" Link="Testing\RunsTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueTable.cs" Link="Data\QueueTable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueAsks.cs" Link="Data\QueueAsks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\JournalTable.cs" Link="Data\JournalTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BenchmarkAccuracy.cs" Link="Testing\BenchmarkAccuracy.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChallengeAssessment.cs" Link="Testing\ChallengeAssessment.cs" />
