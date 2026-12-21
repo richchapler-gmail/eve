@@ -31,6 +31,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'string'
                 description: 'Open, Waiting, Done or Dropped; every status when left out.'
               }
+              next: {
+                type: 'integer'
+                description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone, most important first.'
+              }
             }
           }
           SetQueueItemRequest: {

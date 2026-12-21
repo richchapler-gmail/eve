@@ -32,6 +32,13 @@ public sealed class QueueItems
             return new JsonObject { ["you"] = asking, ["itemId"] = itemId, ["history"] = new JsonArray(history.Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
         }
 
+        if (Count(body, "next") is int next and > 0)
+        {
+            string asking = Text(body, NameAskingUser.UserIdField) ?? "";
+            var all = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
+            return new JsonObject { ["you"] = asking, ["items"] = new JsonArray(QueueTable.Next(all, next).Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
+        }
+
         // Owner, the value before sign-ins were named, is read as the person asking, so their queue holds what was theirs before.
         string person = Text(body, NameAskingUser.UserIdField) ?? "";
         string? owner = Text(body, "owner") is { } named ? (QueueTable.OwnerFor(named, person) == person && QueueTable.IsPerson(person) ? $"{person},{QueueTable.OwnerAlias}" : named) : null;
@@ -66,6 +73,10 @@ public sealed class QueueItems
         await _command(QueueTable.AppendCommand([item]), cancellationToken).ConfigureAwait(false);
         return new JsonObject { ["saved"] = true, ["item"] = QueueTable.Json(item) };
     }
+
+    private static int? Count(JsonObject body, string name) => body[name] is JsonValue value
+        ? value.TryGetValue(out int number) ? number : value.TryGetValue(out string? text) && int.TryParse(text, out int parsed) ? parsed : null
+        : null;
 
     private static string? Text(JsonObject body, string name)
         => body[name] is JsonValue value && value.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
