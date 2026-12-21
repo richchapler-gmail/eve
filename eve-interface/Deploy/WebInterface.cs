@@ -213,7 +213,7 @@ public static class WebInterface
   /* Tabs: what sits beneath a navigation item, a strip of words above the page bar, the open one underlined, as the desktop's are. */
   .tabs { display: flex; gap: var(--gap-large); border-bottom: 1px solid var(--panel-line); padding: 0 var(--gap-small); }
   /* A filter sits at the page bar's right, after its buttons and status, as on the desktop. */
-  .toolbar select.filter { margin-left: var(--gap-small); }
+  .toolbar select.filter { margin-left: var(--gap-small); max-width: 16em; text-overflow: ellipsis; }
   .page-part { display: flex; flex-direction: column; gap: var(--gap-medium); min-height: 0; }
   .page-part[hidden], #page-logs [hidden] { display: none; }
   /* Operational's tabs as the desktop drew them: the transcript's turn in its blue box, the drawn graph on its dark ground, and each table's
