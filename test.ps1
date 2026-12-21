@@ -53,8 +53,21 @@ $jobs = foreach ($project in $projects) {
 	Start-Job -Name $project.Name -ArgumentList (Join-Path $root $project.Path), $project.Args -ScriptBlock {
 		param($path, $buildArgs)
 		$watch = [Diagnostics.Stopwatch]::StartNew()
-		$output = & dotnet build $path --nologo -v quiet -c Debug @($buildArgs) 2>&1 | Out-String
-		[pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output; Seconds = $watch.Elapsed.TotalSeconds }
+		$log = Join-Path ([IO.Path]::GetTempPath()) ("eve-build-{0}.log" -f [IO.Path]::GetFileNameWithoutExtension($path))
+		$output = & dotnet build $path --nologo -v quiet -c Debug "-flp:PerformanceSummary;Verbosity=quiet;LogFile=$log" @($buildArgs) 2>&1 | Out-String
+		$exitCode = $LASTEXITCODE
+
+		# The five slowest targets of the build, from MSBuild's own summary, so the next cut is chosen from a measurement rather than a guess.
+		$slowest = ''
+		if (Test-Path $log) {
+			$section = ''
+			$targets = foreach ($line in Get-Content $log) {
+				if ($line -match '^\s*(Target|Task|Project Evaluation|Project) Performance Summary') { $section = $Matches[1]; continue }
+				if ($section -eq 'Target' -and $line -match '^\s*(\d+) ms\s+(\S+)\s+(\d+) calls') { [pscustomobject]@{ Ms = [int]$Matches[1]; Name = $Matches[2] } }
+			}
+			$slowest = (@($targets | Sort-Object Ms -Descending | Select-Object -First 5) | ForEach-Object { "{0} {1:N1}s" -f $_.Name, ($_.Ms / 1000) }) -join ', '
+		}
+		[pscustomobject]@{ ExitCode = $exitCode; Output = $output; Seconds = $watch.Elapsed.TotalSeconds; Slowest = $slowest }
 	}
 }
 
@@ -71,6 +84,7 @@ foreach ($job in $jobs) {
 	}
 	else {
 		Write-Host ("{0} built: elapsed {1:N1}s" -f $job.Name, $result.Seconds) -ForegroundColor Green
+		if ($result.Slowest) { Write-Host "$($job.Name) slowest targets: $($result.Slowest)" }
 	}
 }
 
