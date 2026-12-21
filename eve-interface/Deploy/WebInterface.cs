@@ -999,9 +999,11 @@ async function callTool(name, args) {
 // The web interface's bar chart, drawn by Chart.js: stacked series over categories, sized to its panel, each segment rounded and parted from
 // the next by a white gap, labelled with its value where it fits and the bar has more than one, the total above each bar, and a small quiet
 // legend below; every bar chart draws through it, so the look is set here once.
-const VENDOR = { anthropic: "#EB6834", azure: "#2A78D6" };
-// One colour per job, in order of size, so the biggest job is always the same orange as the vendor that bills it.
-const JOB_COLORS = ["#EB6834", "#2A78D6", "#3FB68B", "#E8B93C", "#A66BD3", "#E0607E", "#5BC0DE", "#9AA5B1"];
+// Every chart's one series order: a series named here keeps its colour on every chart, Anthropic orange and Azure blue wherever they appear,
+// and any other series takes the next colour in order, so the biggest job is the same orange as the vendor that bills it.
+const SERIES_COLORS = ["#EB6834", "#2A78D6", "#1BAF7A", "#EDA100", "#A66BD3", "#E87BA4", "#5BC0DE", "#9AA4AF"];
+const NAMED_SERIES = { Anthropic: 0, Azure: 1, Worked: 2, Idle: 7, Other: 7 };
+const seriesColor = (name, index) => SERIES_COLORS[NAMED_SERIES[name] !== undefined ? NAMED_SERIES[name] : index % SERIES_COLORS.length];
 // The Zoom slider: five positions, two steps either side of the default in the middle, setting the Magnification every font is a multiple of
 // and kept in this browser alone.
 const MAGNIFICATIONS = { "-2": 0.8, "-1": 0.9, "0": 1, "1": 1.15, "2": 1.3 };
@@ -1096,7 +1098,7 @@ function stackedBarChart(element, categories, series, format, settings) {
     type: "bar",
     data: {
       labels: categories,
-      datasets: series.map(line => ({ label: line.name, data: line.values.map(value => value || 0), backgroundColor: line.color,
+      datasets: series.map((line, index) => ({ label: line.name, data: line.values.map(value => value || 0), backgroundColor: seriesColor(line.name, index),
         borderColor: "#fff", borderWidth: 1, borderRadius: 3, borderSkipped: false, maxBarThickness: 64 }))
     },
     options: {
@@ -1119,8 +1121,8 @@ function stackedBarChart(element, categories, series, format, settings) {
 function lineChart(element, series, format) {
   chartIn(element, {
     type: "line",
-    data: { datasets: series.map((line, index) => ({ label: line.name, data: line.points, stepped: true, borderColor: PART_COLORS[index % PART_COLORS.length],
-      backgroundColor: PART_COLORS[index % PART_COLORS.length], pointRadius: 3, borderWidth: 2 })) },
+    data: { datasets: series.map((line, index) => ({ label: line.name, data: line.points, stepped: true, borderColor: seriesColor(line.name, index),
+      backgroundColor: seriesColor(line.name, index), pointRadius: 3, borderWidth: 2 })) },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
       scales: {
@@ -1137,8 +1139,6 @@ function lineChart(element, series, format) {
 
 // The web interface's pie chart, drawn by Chart.js: each part's share of the whole as a ring around the total, the largest five named beside
 // it and the rest together as Other, nothing at zero; every chart of parts of a whole draws through it.
-const PART_COLORS = ["#EB6834", "#2A78D6", "#1BAF7A", "#EDA100", "#E87BA4", "#9AA4AF"];
-
 const ringTotal = {
   id: "ringTotal",
   afterDatasetsDraw(chart, args, options) {
@@ -1162,7 +1162,7 @@ function pieChart(element, parts, format) {
     type: "doughnut",
     data: {
       labels: shown.map(part => `${part.name} ${format(part.value)} · ${whole > 0 ? Math.round(100 * part.value / whole) : 0}%`),
-      datasets: [{ data: shown.map(part => part.value), backgroundColor: shown.map((_, index) => PART_COLORS[index % PART_COLORS.length]), borderColor: "#fff", borderWidth: 2 }]
+      datasets: [{ data: shown.map(part => part.value), backgroundColor: shown.map((part, index) => seriesColor(part.name, index)), borderColor: "#fff", borderWidth: 2 }]
     },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, cutout: "62%",
@@ -1195,14 +1195,14 @@ function drawJobChart(element, answer) {
   const days = (answer.days || []).slice(-5), jobs = answer.jobs || [];
   if (!jobs.length) { element.innerHTML = `<div class="note">No priced calls in these days.</div>`; return; }
   stackedBarChart(element, days.map(day => shortDate(day.date)),
-    jobs.map((job, index) => ({ name: job.job, color: JOB_COLORS[index % JOB_COLORS.length], values: job.amounts.slice(-5) })), dollars);
+    jobs.map(job => ({ name: job.job, values: job.amounts.slice(-5) })), dollars);
 }
 
 function drawChart(element, days) {
   const recent = days.slice(-5);
   stackedBarChart(element, recent.map(day => shortDate(day.date)), [
-    { name: "Anthropic", color: VENDOR.anthropic, values: recent.map(day => day.claude) },
-    { name: "Azure", color: VENDOR.azure, values: recent.map(day => day.azure) }
+    { name: "Anthropic", values: recent.map(day => day.claude) },
+    { name: "Azure", values: recent.map(day => day.azure) }
   ], dollars);
 }
 
@@ -1414,8 +1414,8 @@ async function loadActivity() {
     }
     const runs = activityRuns(rows), hours = activityHours(runs, new Date());
     stackedBarChart($("activityChart"), hours.labels, [
-      { name: "Worked", color: JOB_COLORS[2], values: hours.worked },
-      { name: "Idle", color: JOB_COLORS[7], values: hours.idle }
+      { name: "Worked", values: hours.worked },
+      { name: "Idle", values: hours.idle }
     ], value => String(value));
     dataTable($("activityTable"), [
       { field: "When", width: 170, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value) },
