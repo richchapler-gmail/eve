@@ -1228,6 +1228,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("--corner-radius: 6px;", page, StringComparison.Ordinal);
     }
 
+    // Every box, control and pill on a panel is outlined by the one thin line, so its weight and the Foreground colour change every outline at
+    // once; a box given its own grey or black line would drift from it. Dividers, states and the dark ground keep their own lines.
+    [Fact]
+    public void EveryWebInterfaceOutlineIsTheOneLine()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.Contains("--outline: var(--outline-weight) solid var(--foreground);", page, StringComparison.Ordinal);
+        Assert.True(System.Text.RegularExpressions.Regex.Matches(page, @"border: var\(--outline\)").Count >= 40);
+        Assert.Empty(System.Text.RegularExpressions.Regex.Matches(page, @"border: (?:1px|\.5px) solid (?:#000|#c3c9d1|#bfd8ee|#d0d0d0|var\(--panel-line\))"));
+    }
+
     // Every chart colours its series through the one series order, so Anthropic is the same orange and Azure the same blue on every chart;
     // a chart given a colour list or a series given its own colour would drift from it.
     [Fact]
