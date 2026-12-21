@@ -82,8 +82,11 @@ public static class ChunkRecall
             "| join kind=inner (Words | project Noun, Subject = tolower(Noun)) on Subject",
             $"| serialize Position = toint({GoldPositions} + row_number())",
             "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = LastSaid, Chunk, Kind, PromptSimilarity = 0.0,",
-            "  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject));",
+            "  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject)), Evidence = ChunkKeys;",
+            // A recalled Gold row stands for the Bronze it was made from, so those leave the pile and are counted as its Evidence, never packed beside it.
+            "let Beneath = Gold | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;",
             "let Bronze = Latest",
+            $"| where strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position))) !in (Beneath)",
             "| extend PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)",
             "| join kind=leftouter (Hits | summarize Terms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", round(Similarity, 4), \"Matched\", Matched)), Nearest = max(Similarity) by TranscriptId, Position) on TranscriptId, Position",
             $"| where PromptSimilarity >= {near} or Nearest >= {near}",

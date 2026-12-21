@@ -1111,6 +1111,9 @@ public sealed class EnrichFunctionTests
         Assert.Contains("| join kind=inner (Words | project Noun, Subject = tolower(Noun)) on Subject", query, StringComparison.Ordinal);
         Assert.Contains($"Position = toint({maas.Data.ChunkRecall.GoldPositions} + row_number())", query, StringComparison.Ordinal);
         Assert.EndsWith("union Bronze, Gold", query, StringComparison.Ordinal);
+        // A recalled Gold row's Bronze leave the pile, keyed as distill_chunks keys them, the answer's by their own position.
+        Assert.Contains("let Beneath = Gold | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;", query, StringComparison.Ordinal);
+        Assert.Contains("| where strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"EveSummary\", Position - 1000, Position))) !in (Beneath)", query, StringComparison.Ordinal);
     }
 
     // In a question, the noun another noun leads into is what is asked for, and recall weighs it down to look for its owner instead.

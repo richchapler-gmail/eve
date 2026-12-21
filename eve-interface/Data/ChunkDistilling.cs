@@ -46,6 +46,9 @@ public static class ChunkDistilling
             "| order by ValidFrom asc",
             "| project SilverId, Kind, Chunk, ValidFrom, BronzeKeys, TranscriptIds");
 
+    // A Gold fact stands for two or more Bronze chunks; one behind a single chunk only copied it.
+    public const int FewestBehind = 2;
+
     // A subject's current Gold is its newest distillation; older rows stay as its history.
     public static string CurrentQuery
         => string.Join("\n",
@@ -130,7 +133,7 @@ public static class ChunkDistilling
         {
             var behind = distillate.Statements.Where(number => number <= statements.Count).Select(number => statements[number - 1]).ToList();
             var bronze = behind.SelectMany(statement => statement.BronzeKeys).Distinct(StringComparer.Ordinal).ToList();
-            if (bronze.Count < ChunkFolding.FewestFolded || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1)
+            if (bronze.Count < FewestBehind || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1)
                 continue;
             string kind = distillate.Kind.Length > 0 ? distillate.Kind : behind[^1].Kind;
             rows.Add(new GoldRow(userId, subject.Trim().ToLowerInvariant(), distillate.Fact, kind, bronze.Count, behind.Min(statement => statement.Created),

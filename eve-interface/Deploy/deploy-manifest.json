@@ -107,7 +107,6 @@
     {"id": "role-assignment-data-factory-resource-group", "title": "Role Assignment Data Factory Resource Group", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Resource Group under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Azure Resource Group"], "requiredBy": ["Data Factory Costs Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Resource Group"}},
     {"id": "role-assignment-data-factory-key-vault", "title": "Role Assignment Data Factory Key Vault", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Key Vault under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Key Vault"], "requiredBy": ["Data Factory Costs Pipeline", "Data Factory Deploy Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Key Vault"}},
     {"id": "data-factory-costs-pipeline", "title": "Data Factory Costs Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Costs)", "description": "Deploys the costs pipeline into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. Two independent branches: Azure's cost from Cost Management for the resource group into AzureCosts, and Anthropic's cost report, read with the admin key from the Key Vault, into AnthropicCosts. Proved by one real capture of the last week, which costs one Cost Management query.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Resource Group", "Role Assignment Data Factory Key Vault", "AzureCosts", "AnthropicCosts"]},
-    {"id": "data-factory-fold-pipeline", "title": "Data Factory Fold Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Fold)", "description": "Deploys the fold pipeline and its hourly trigger into the Data Factory from Bicep. One command, as the factory's identity: SilverChunks replaced by what fold_chunks returns, the Bronze chunks written since the last fold joined to the Silver chunk each matches and the rest folded into at most 3 new Silver chunks. Proved by one real fold. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped; the Chunks page's Fold chunks starts a run of the same pipeline.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "fold_chunks", "Chunks", "SilverChunks"]},
     {"id": "data-factory-trial-pipeline", "title": "Data Factory Trial Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Trial)", "description": "Deploys the trial pipeline into the Data Factory from Bicep, with no trigger: the Evaluations tab starts one run of it per trial. An Until loop calls evaluate-start-trial in the function app as the factory's identity until the trial is ready, then a second calls evaluate-run-step, which performs the trial's next step, or finishes it and hands on the next, and says how long to wait, until it says the trial is done. Proved by one run for a run id no Trials row names, which plays nothing.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Call Handler", "Call Handler Code", "Runs", "Trials", "TrialSteps", "Judgments"]},
     {"id": "data-factory-wake-pipeline", "title": "Data Factory Wake Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Wake)", "description": "Deploys the wake pipeline and its trigger every fifteen minutes into the Data Factory from Bicep. One web call, as the factory's identity: prepare_conversation in the function app, which starts Data Explorer when it has stopped itself and answers at once when it runs. Proved by one real call. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
     {"id": "data-factory-redo-pipeline", "title": "Data Factory Redo Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Redo)", "description": "Deploys the redo pipeline into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. One web call, as the factory's identity: redo_outdated_turns in the function app, which summarizes again the newest turns an older summary rule summarized, at most a night's budget. Proved by one real call, except while RedoTurns.Paused, when the nightly pipeline leaves it out and no call is made.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
@@ -730,86 +729,6 @@
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because the Cost Management query and the admin key read sign in as the factory's managed identity, with no secret in the definition, while Anthropic's cost report takes the admin key in a header and no Azure token at all"
-        }
-      ],
-      "grants": []
-    },
-    {
-      "id": "data-factory-fold-pipeline",
-      "name": "{permanentPrefix}pipeline_fold",
-      "type": "Microsoft.DataFactory/factories/pipelines",
-      "apiVersion": "2018-06-01",
-      "lifetime": "permanent",
-      "costTieOff": "shared",
-      "$comment": [
-        "THE HOURLY FOLD, in the Data Factory: eve-documentation/DECISIONS.md#decision-silver-chunks-fold-hourly-a-few-at-a-time-in-the-data-factory.",
-        "One AzureDataExplorerCommand: .set-or-replace SilverChunks <| fold_chunks(). The Bronze chunks written since the newest Folded join the Silver chunk they match, and the rest fold into at most 3 new Silver chunks a run.",
-        "Its trigger, {permanentPrefix}trigger_fold, runs it every hour; the deploy starts it after every write, a stopped one included. One run at a time."
-      ],
-      "settings": [
-        {
-          "path": "activity.names",
-          "kind": "required",
-          "expected": "Fold chunks",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because this is the declaration of what the fold consists of; an activity added beside it runs every hour with nothing asking for it"
-        },
-        {
-          "path": "activity.type",
-          "kind": "required",
-          "expected": "AzureDataExplorerCommand",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because the fold is one Data Explorer command and nothing else; a Web call or a copy in its place does other work under the same name"
-        },
-        {
-          "path": "activity.linkedService",
-          "kind": "required",
-          "expected": "{permanentPrefix}linkedservice_dataexplorer",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because the command must run through the one linked service that signs in as the factory's identity, the identity granted admin to replace SilverChunks"
-        },
-        {
-          "path": "trigger.type",
-          "kind": "required",
-          "expected": "ScheduleTrigger",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because only a schedule trigger runs the fold on a clock; a tumbling-window trigger would run every missed hour at once after a pause"
-        },
-        {
-          "path": "trigger.frequency",
-          "kind": "required",
-          "expected": "Hour",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because the owner chose hourly, a few new Silver chunks at a time, so a run's cost stays small"
-        },
-        {
-          "path": "trigger.interval",
-          "kind": "required",
-          "expected": "1",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because the cap of new Silver chunks a run is sized for a run every hour"
-        },
-        {
-          "path": "trigger.timeZone",
-          "kind": "required",
-          "expected": "UTC",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because the factory requires the Z suffix on a UTC start, and a local zone would skip or repeat an hour twice a year"
-        },
-        {
-          "path": "trigger.pipeline",
-          "kind": "required",
-          "expected": "{permanentPrefix}pipeline_fold",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because this trigger must run the fold and only the fold"
         }
       ],
       "grants": []

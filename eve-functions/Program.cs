@@ -261,7 +261,6 @@ public static class Program
             return reply.Text;
         };
         services.AddSingleton(provider => new OperationalTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TextQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
-            token => EvaluationTools.StartFoldAsync(http, credential, settings.DataExplorerClusterId, token),
             readNightly: token => EvaluationTools.ReadNightlyAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
             distill: ModelThrough(provider, ChunkDistilling.Model, ChunkDistilling.MaxTokens, ChunkDistilling.Caller),
             sendRecords: provider.GetRequiredService<SendEvent>().SendAsync,

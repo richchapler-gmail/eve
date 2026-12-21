@@ -53,7 +53,6 @@ public static class DeployStepCatalog
             [DeployModelRates.StepId] = () => new DeployModelRates(credential),
             ["azure-data-factory"] = () => new DeployAzureDataFactory(credential),
             ["data-factory-costs-pipeline"] = () => new DeployDataFactoryCostsPipeline(credential),
-            ["data-factory-fold-pipeline"] = () => new DeployDataFactoryFoldPipeline(credential),
             [DeployDataFactoryTrialPipeline.StepId] = () => new DeployDataFactoryTrialPipeline(credential),
             [DeployDataFactoryWakePipeline.StepId] = () => new DeployDataFactoryWakePipeline(credential),
             [DeployDataFactoryRedoPipeline.StepId] = () => new DeployDataFactoryRedoPipeline(credential),
