@@ -38,8 +38,11 @@
     </None>
   </ItemGroup>
 
-  <!-- The eve-interface and eve-functions files linked here are listed once, in eve-linked-source.props, which eve-deploy imports too. -->
-  <Import Project="..\eve-linked-source.props" />
+  <!-- The linked eve-interface and eve-functions source is compiled once, in eve-deploy, and referenced here, so a run does not compile it twice.
+       eve-documentation/DECISIONS.md#decision-each-project-builds-on-its-own-before-the-tests -->
+  <ItemGroup>
+    <ProjectReference Include="..\eve-deploy\eve-deploy.csproj" />
+  </ItemGroup>
 
   <!-- Only the service's pass, which needs no hosting package; the service around it is built by test.ps1 and not run here. -->
   <ItemGroup>
