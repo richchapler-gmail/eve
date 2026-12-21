@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-21 · Build 1.2026.1221.1403 · Related work ships together in one pull request
+
+On the owner's word, by voice: "I want you to find a cluster of things that you might handle hour by hour, and... do all that work, and... all the build and all the tests and cover all that work... Just by not being so goddamn cautious." CLAUDE.md's rule that a big change ships alone becomes the rule that related work ships together: a run takes the whole cluster of related items, big and small, into one pull request with one build and one test; a pull request holding a big change still opens with "⚠️ Big change", what could break and how to back it out; only unrelated big changes go apart. Docs only, no code; tests unchanged.
+Substrate: Azure, Data Explorer, code and tests unchanged.
+
 ### 2026-12-21 · Build 1.2026.1221.1338 · What's Next says where each item stands
 
 ⚠️ Big change, alone: QueueItems gains a column, Progress. On the owner's recorded yes for q-15a955ee46, its last part after 1.2026.1221.1323: "if you're working on this next, you should know where you are in the process... can this pill show current status as a sub-pill?" set_queue_item takes progress, a few words with the pull request where there is one, "Building #420" or "Waiting on your test #414", carried from row to row like Due, and get_queue_items returns it; every pill on What's Next, the tab, the Dashboard widget and the Queue's banner, shows it as a sub-pill. What could break: the append writes by position, so a deploy that has not yet added the column would refuse set_queue_item until Deploy All runs; main's deploy adds it first. Not built here, no .NET in this session; this pull request's run builds it. Tests 2,829 before, 2,830 after.
