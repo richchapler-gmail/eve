@@ -1228,6 +1228,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("--corner-radius: 6px;", page, StringComparison.Ordinal);
     }
 
+    // Every chart colours its series through the one series order, so Anthropic is the same orange and Azure the same blue on every chart;
+    // a chart given a colour list or a series given its own colour would drift from it.
+    [Fact]
+    public void EveryWebInterfaceChartSeriesIsTheOneOrder()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"const \w+_COLORS = \["));
+        Assert.Empty(System.Text.RegularExpressions.Regex.Matches(page, @"\{ name: ""[^""]+"", color:"));
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(page, @"backgroundColor: (?:shown\.map\(\(part, index\) => )?seriesColor\(").Count);
+        Assert.Contains("NAMED_SERIES = { Anthropic: 0, Azure: 1,", page, StringComparison.Ordinal);
+    }
+
     // Every date and clock on the web interface goes through its one date and one clock format, so Dec 21 and 6:22:15 AM read the same on every
     // page; a page formatting a date its own way would drift from them. The hour axis of a chart is the one other, named, format.
     [Fact]
