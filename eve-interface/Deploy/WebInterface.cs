@@ -496,7 +496,7 @@ public static class WebInterface
   .comment { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); margin: var(--gap-small) 0; color: var(--panel-ink); }
   .comment.completed { border-color: rgba(27, 127, 75, .55); background: rgba(27, 127, 75, .05); }
   .comment-head .when { color: var(--panel-quiet); } .comment-text { white-space: pre-wrap; user-select: text; margin-top: 2px; }
-  .queue-list .badge.due { background: #e6f0fa; color: #1f4f80; } .queue-list .badge.late { background: #fbe3e3; color: #9b1c1c; }
+  .queue-list .badge.due { background: #e6f0fa; color: #1f4f80; } .queue-list .badge.late { background: #fbe3e3; color: #9b1c1c; } .badge.approved { background: #e3f4e6; color: #1e6b2e; }
   .queue-node { position: relative; display: flex; align-items: center; gap: var(--gap-small); } .subject-box.queue-node { display: block; }
   .queue-node .grip { font-size: var(--font-extra-small); color: var(--panel-quiet); opacity: 0; cursor: move; user-select: none; } .queue-node:hover > .grip, .subject-head:hover > .grip { opacity: .8; }
   /* A pill's grip sits outside it, so a pill starts where a box's heading starts under the same parent. */
@@ -653,6 +653,7 @@ public static class WebInterface
         <label class="dropdown"><span>Time</span><select id="queueTimeFilter" class="filter"><option value="">all</option><option value="1">today</option><option value="7">last 7 days</option><option value="30">last 30 days</option></select></label>
         <label class="dropdown"><span>Subject</span><select id="queueSubjectFilter" class="filter"></select></label>
         <label class="dropdown"><span>Who</span><select id="queueWhoFilter" class="filter"></select></label>
+        <label class="dropdown"><span>Approved</span><select id="queueApprovedFilter" class="filter"><option value="">all</option><option value="yes">approved</option><option value="no">not approved</option></select></label>
       </div>
       <div class="panel whats-next" id="queueNext"></div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
@@ -1377,7 +1378,7 @@ const PAGES = [
   { group: "", name: "Memory", id: "memory", load: loadOperational, open: child => openOperationalTab(child || "transcripts"),
     children: [["transcripts", "Transcripts"], ["graph", "Graph"], ["chunks", "Chunks"], ["cache", "Cache"]] },
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "todo"; loadQueue(); },
-    children: [["todo", "To Do"], ["pending", "Pending"], ["done", "Done"]] },
+    children: [["next", "What's Next"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Spend", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
@@ -2956,6 +2957,9 @@ function queueSorted(nodes) {
 
 // Who set to Both groups the tree under Eve and the person, each a collapsed group of its own.
 function drawQueue() {
+  // What's Next is its own list, in the order eve builds it, so its tab draws that and not the tree; the rest are filters over the whole queue.
+  $("queueNext").hidden = queueState === "next";
+  if (queueState === "next") { drawWhatsNext($("queueRows"), 100).catch(error => { $("queueRows").innerHTML = `<div class="note">What's Next failed: ${escapeText(error.message)}</div>`; }); return; }
   const options = { open: id => openQueueDetail(id), drag: true };
   if ($("queueWhoFilter").value !== QUEUE_BOTH) { drawQueueTree($("queueRows"), queueItems, options); return; }
   const groups = [["who:eve", "Eve", queueItems.filter(queueIsEve)], ["who:me", queueMe(), queueItems.filter(item => !queueIsEve(item))]].filter(group => group[2].length);
@@ -2974,16 +2978,17 @@ function toggleQueueExpanded(id, open) {
 }
 
 // An item's badges and its pill, one drawing wherever an item shows: the Queue, its widget and What's Next.
-function queueBadges(item) {
+function queueBadges(item, options) {
   const badge = (text, kind, title) => `<span class="pill badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
   const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
   const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
   const dueBadge = item.due ? badge("Due " + formatDate(item.due + "T12:00"), late ? "late" : "due", "Due " + item.due) : "";
-  return [dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
-    item.savedAt ? badge("Last Modified: " + formatDate(item.savedAt), "", "Last Modified: " + formatWhen(item.savedAt)) : ""].join("");
+  const approved = item.approved ? badge("Approved", "approved", "The owner said yes to this item") : "";
+  return [approved, dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
+    item.savedAt && !(options && options.quiet) ? badge("Last Modified: " + formatDate(item.savedAt), "", "Last Modified: " + formatWhen(item.savedAt)) : ""].join("");
 }
-const queuePill = (item, chosen, attributes) =>
-  `<span class="pill pill-full${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${queueBadges(item)}</span>`;
+const queuePill = (item, chosen, attributes, options) =>
+  `<span class="pill pill-full${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${queueBadges(item, options)}</span>`;
 
 // The one drawing of the queue's tree, on the Queue page and in the Dashboard's Queue widget alike; the page drags and opens in its pane,
 // the widget opens the page.
@@ -3147,7 +3152,7 @@ async function openQueueDetail(itemId) {
     + `<input id="queueSubject" type="hidden" value="${escapeText(item.subject || "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date" value="${escapeText(item.due || "")}">`)
     + field("Owner", `<select id="queueOwner"><option value="Eve"${item.owner === "Eve" ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${item.owner !== "Eve" ? " selected" : ""}>${escapeText(queueMe())}</option></select>`) + `</div>`
-    + field("Status", `<select id="queueStatusPick">${["Open", "Waiting", "Done", "Dropped"].map(status => `<option${status === item.status ? " selected" : ""}>${status}</option>`).join("")}</select>`)
+    + field("Status", `<select id="queueStatusPick">${["Open", "Waiting", "Blocked", "Done", "Dropped"].map(status => `<option${status === item.status ? " selected" : ""}>${status}</option>`).join("")}</select>`)
     + `<div id="queueWaitingField">` + field("Waiting On", `<input id="queueWaitingOn" value="${escapeText(item.waitingOn || "")}" placeholder="Why it waits and on whom">`) + `</div>`
     + field("Description", `<div id="queueDescriptionView" class="rules description-view" title="Press to edit; written in Markdown"></div><textarea id="queueDescription" rows="8" hidden>${escapeText(item.description || "")}</textarea>`)
     + `<div class="dim" id="queueDetailStatus"></div>`
@@ -3159,14 +3164,14 @@ async function openQueueDetail(itemId) {
     + `<div class="detail-section">History</div><div id="queueHistory" class="dim">Reading its history</div>`;
   $("queueDetailClose").onclick = () => { queueOpen = null; showQueueEmpty(); drawQueue(); };
   followTitleWithSubject(item.title);
-  // Waiting On is asked only while the item waits; dropping it asks why, and the reason is kept as its comment.
-  const showWaiting = () => { $("queueWaitingField").hidden = $("queueStatusPick").value !== "Waiting";
+  // Waiting On is asked only while the item waits or is blocked; dropping it asks why, and the reason is kept as its comment.
+  const showWaiting = () => { $("queueWaitingField").hidden = !["Waiting", "Blocked"].includes($("queueStatusPick").value);
     $("queueComment").placeholder = $("queueStatusPick").value === "Dropped" ? "Why it was dropped" : "A new comment, or why it is complete or dropped"; };
   // Anything in the pane saves as it is left: one row with every field, and only when something differs from what was last saved.
   const fields = () => {
     const status = $("queueStatusPick").value;
     return { itemId: itemId, title: $("queueTitle").value.trim(), subject: $("queueSubject").value.trim() || queueSubjectName($("queueTitle").value), owner: $("queueOwner").value, due: $("queueDue").value,
-      description: $("queueDescription").value, status: status, waitingOn: status === "Waiting" ? $("queueWaitingOn").value : "" };
+      description: $("queueDescription").value, status: status, waitingOn: status === "Waiting" || status === "Blocked" ? $("queueWaitingOn").value : "" };
   };
   let saved = JSON.stringify(fields());
   const saveFields = () => {
@@ -3220,23 +3225,25 @@ async function saveQueueItem(change, fromDetail, reopen) {
 
 function showQueueFiltered() {
   const subject = $("queueSubjectFilter").value;
-  // To Do is what is open, Pending what waits, Done what was finished or dropped, newest first, so the emptied queue can be read back.
-  const pool = queueState === "done" ? queueDone : queueAll.filter(item => queueState === "pending" ? item.status === "Waiting" : item.status !== "Waiting");
+  // To Do is what is open, Pending what waits on something, Blockers what waits on the owner alone, Done what was finished or dropped, newest
+  // first, so the emptied queue can be read back.
+  const pool = queueState === "done" ? queueDone : queueAll.filter(item => item.status === ({ pending: "Waiting", blockers: "Blocked" }[queueState] || "Open"));
+  const approved = $("queueApprovedFilter").value;
   // Time narrows to what changed in the last day, week or month, by when each item was last saved.
   const days = Number($("queueTimeFilter").value || 0);
   const since = days ? Date.now() - days * 86400000 : 0;
   const who = $("queueWhoFilter").value;
   queueItems = pool.filter(item => (!subject || queueSubjectOf(item) === subject) && (!since || new Date(item.savedAt).getTime() >= since)
-    && (who === QUEUE_BOTH || (who === "Eve") === queueIsEve(item)));
+    && (!approved || (approved === "yes") === !!item.approved) && (who === QUEUE_BOTH || (who === "Eve") === queueIsEve(item)));
   drawQueue();
 }
 
-// What's Next, on the Dashboard and across the Queue page: the three items eve takes up next, as get_queue_items orders them for the hourly run
-// too, so both show what will be built; each pressed opens the item on the Queue page.
-async function drawWhatsNext(element) {
-  const next = (await callTool("get_queue_items", { next: 3 })).items || [];
+// What's Next, on the Dashboard, across the Queue page and as its own tab: eve's own items in the order she takes them up, as get_queue_items
+// orders them for the hourly run too, so each shows what will be built; each pressed opens the item on the Queue page.
+async function drawWhatsNext(element, count) {
+  const next = (await callTool("get_queue_items", { next: count || 3 })).items || [];
   element.innerHTML = `<div class="queue-list">`
-    + (next.length ? next.map(item => `<div class="queue-node">${queuePill(item)}</div>`).join("") : `<div class="note">Nothing open.</div>`) + `</div>`;
+    + (next.length ? next.map(item => `<div class="queue-node">${queuePill(item, "", "", { quiet: true })}</div>`).join("") : `<div class="note">Nothing open.</div>`) + `</div>`;
   element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => {
     if (location.hash.startsWith("#queue")) { openQueueDetail(pill.dataset.open); return; }
     queueOpenAfterLoad = pill.dataset.open; location.hash = "#queue/todo";
@@ -3562,6 +3569,7 @@ wireTabs("costTabs", openCostTab);
 $("queueSubjectFilter").onchange = showQueueFiltered;
 $("queueTimeFilter").onchange = showQueueFiltered;
 $("queueWhoFilter").onchange = showQueueFiltered;
+$("queueApprovedFilter").onchange = showQueueFiltered;
 $("queueSort").onchange = showQueueFiltered;
 $("queueSplitter").onmousedown = dragQueueSplitter;
 $("queueAdd").onclick = () => addQueueItem();

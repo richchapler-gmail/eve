@@ -29,7 +29,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               status: {
                 type: 'string'
-                description: 'Open, Waiting, Done or Dropped; every status when left out.'
+                description: 'Open, Waiting, Blocked, Done or Dropped; every status when left out.'
               }
               next: {
                 type: 'integer'
@@ -77,6 +77,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 enum: [
                   'Open'
                   'Waiting'
+                  'Blocked'
                   'Done'
                   'Dropped'
                 ]
@@ -84,7 +85,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               waitingOn: {
                 type: 'string'
-                description: 'Why it waits and on whom, when its status is Waiting.'
+                description: 'Why it waits and on whom, when its status is Waiting; when Blocked, the one thing only the owner can do.'
               }
               recurrence: {
                 type: 'string'
