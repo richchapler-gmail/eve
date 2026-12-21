@@ -1020,8 +1020,19 @@ function fontPixels(name) {
 }
 // A chart's labels are the Extra Small font, read from the page's own size so they follow the Zoom slider.
 const CHART_FONT = { family: "Segoe UI, system-ui, sans-serif", get size() { return fontPixels("extra-small"); } };
+// One date and one clock on every page and status: a date as Dec 9, its year added only when it is not this year's, and a clock as 5:42:17 PM,
+// with no leading zero and the seconds kept so a status that refreshes shows that it did.
+const DATE_FORMAT = { month: "short", day: "numeric" }, CLOCK_FORMAT = { hour: "numeric", minute: "2-digit", second: "2-digit" };
+const formatDate = (value, timeZone) => { const at = new Date(value), year = timeZone ? at.getUTCFullYear() : at.getFullYear();
+  return at.toLocaleDateString("en-US", Object.assign({}, DATE_FORMAT, year !== new Date().getFullYear() ? { year: "numeric" } : {}, timeZone ? { timeZone } : {})); };
+const formatClock = value => new Date(value).toLocaleTimeString("en-US", CLOCK_FORMAT);
+const formatWhen = value => formatDate(value) + " " + formatClock(value);
+// A chart's axis of hours names each hour alone, 5 PM, since a clock per bar would not fit.
+const formatHour = value => new Date(value).toLocaleTimeString("en-US", { hour: "numeric" });
+// Every page with live data reads it again on this one interval while it is open and its Auto Refresh is on.
+const AUTO_REFRESH_MILLISECONDS = 20000;
 // A day as Dec 9, read in UTC since the dates are UTC days.
-const shortDate = day => new Date(String(day).slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const shortDate = day => formatDate(String(day).slice(0, 10) + "T00:00:00Z", "UTC");
 
 // Writes each segment's value inside it, where it fits and its bar has more than one, and each bar's total above it.
 const barLabels = {
@@ -1169,7 +1180,7 @@ function pieChart(element, parts, format) {
 function markUpdated(element) {
   const page = element.closest(".page");
   const foot = page && page.querySelector("[data-updated]");
-  const text = "Last Updated: " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const text = "Last Updated: " + formatClock(new Date());
   if (foot) foot.textContent = text;
   // The side bar shows the open page's time under Eve's mark; each page keeps its own for when it is opened again.
   if (page && !page.hidden && $("navUpdated")) $("navUpdated").textContent = text;
@@ -1208,7 +1219,7 @@ function card(label, figures) {
 
 function vendorCard(name, source, vendor) {
   const through = vendor.reportedThrough ? `reported through ${shortDate(vendor.reportedThrough)}, later days not billed yet` : "no day reported yet";
-  const pulled = vendor.pulledAt ? `last pulled ${new Date(vendor.pulledAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "never pulled";
+  const pulled = vendor.pulledAt ? `last pulled ${formatWhen(vendor.pulledAt)}` : "never pulled";
   return `<div class="card"><div class="label">${name}</div><div class="value">${money(vendor.total)}</div><div class="fresh">${source}: ${through}, ${pulled}</div></div>`;
 }
 
@@ -1339,7 +1350,7 @@ async function copyCost() {
   const text = [line("Month-to-Date (MTD)", lastCost.monthToDate), line("Projected Month", lastCost.projectedMonth), $("perTurn").textContent]
     .concat((lastCost.paid || []).map(part => `${part.name}: ${dollars(part.cost)}`)).join("\n");
   await navigator.clipboard.writeText(text);
-  $("status").textContent = "Copied " + new Date().toLocaleTimeString();
+  $("status").textContent = "Copied " + formatClock(new Date());
 }
 
 // The side bar's groups, in the order the work happens; a group shows only once one of its pages is on the web.
@@ -1386,7 +1397,7 @@ function activityHours(runs, now) {
   const hours = [...Array(24)].map((_, index) => new Date(now.getTime() - (23 - index) * 3600000));
   const count = (outcome, hour) => runs.filter(run => run.Outcome === outcome && new Date(run.When) <= hour && new Date(run.When) > new Date(hour.getTime() - 3600000)).length;
   return {
-    labels: hours.map(hour => hour.toLocaleTimeString([], { hour: "numeric" })),
+    labels: hours.map(formatHour),
     worked: hours.map(hour => count("Worked", hour)),
     idle: hours.map(hour => count("Idle", hour))
   };
@@ -1407,7 +1418,7 @@ async function loadActivity() {
       { name: "Idle", color: JOB_COLORS[7], values: hours.idle }
     ], value => String(value));
     dataTable($("activityTable"), [
-      { field: "When", width: 150, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value) },
+      { field: "When", width: 170, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value) },
       { field: "Task", width: 140, flex: 0 },
       { field: "Outcome", width: 100, flex: 0 },
       { field: "Response", headerName: "What Happened", flex: 1, tooltipField: "Response" }
@@ -1422,7 +1433,7 @@ async function loadNightly() {
   $("nightlyStatus").textContent = "Reading get_nightly";
   try {
     const answer = await callTool("get_nightly", {});
-    const when = iso => iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+    const when = iso => iso ? formatWhen(iso) : "";
     $("nightlyView").innerHTML = answer.message ? `<div class="note">${escapeText(answer.message)}</div>` : (answer.schedules || []).map(schedule => {
       const latest = schedule.latest;
       const steps = latest ? (latest.steps || []).map(step => `<div class="nightly-step">${runBadge((step.status || "").toLowerCase())} <span>${escapeText(step.name)}</span> <span class="dim">elapsed ${elapsedClock(step.seconds)}</span>${step.error ? `<div class="nightly-error">${escapeText(step.error)}</div>` : ""}</div>`).join("") : "";
@@ -1687,7 +1698,7 @@ async function loadNames() {
       { field: "name", headerName: "Name" },
       { field: "turns", headerName: "Turns", maxWidth: 110 },
       { field: "byPerson", headerName: "Yours", maxWidth: 110, headerTooltip: "Turns where you said it, not eve" },
-      { field: "last", headerName: "Last", valueFormatter: cell => cell.value ? new Date(cell.value).toLocaleString() : "" },
+      { field: "last", headerName: "Last", valueFormatter: cell => cell.value ? formatWhen(cell.value) : "" },
       { headerName: "", field: "name", maxWidth: 110, sortable: false, filter: false, cellRenderer: cell => {
           const button = document.createElement("button");
           button.className = "std";
@@ -2099,7 +2110,7 @@ async function loadQuestionSets() {
     $("questionSetsVersion").innerHTML = (answer.versions || []).map(version => `<option${version === answer.version ? " selected" : ""}>${escapeText(version)}</option>`).join("");
     if (!(answer.strata || []).length) { $("questionSetsTable").innerHTML = $("questionSetsBars").innerHTML = $("questionSetDetail").innerHTML = ""; $("questionSetsStatus").textContent = "This set is not loaded; import it on Benchmarks."; return; }
     drawQuestionSets();
-    $("questionSetsStatus").textContent = `${answer.total} (read ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}).`;
+    $("questionSetsStatus").textContent = `${answer.total} (read ${formatClock(new Date())}).`;
     markUpdated($("questionSetsStatus"));
   } catch (error) { $("questionSetsStatus").textContent = "Unable to read the questions from Data Explorer. " + error.message; }
 }
@@ -2315,7 +2326,7 @@ function loadOperational() {
 
 // A box pressed shows its whole text over the page, as the desktop's boxes did; pressed again, or anywhere, it goes.
 const boldMarkdown = text => escapeText(text).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
-const turnWhen = iso => new Date(iso).toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).replace(" at ", " ");
+const turnWhen = iso => formatWhen(iso);
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
 const textPill = (text, half, role) => `<span class="pill pill-fit tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
 const kindPill = (words, kind, tip, bold, half, role) => `<span class="pill pill-fit tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="pill kindbox">${escapeText(kind)}</span></span>`;
@@ -2426,9 +2437,9 @@ async function loadTurn(quiet) {
     $("turnNewer").disabled = turnPage === 0; $("turnOlder").disabled = !turnMore;
     markUpdated($("turnStatus"));
   } catch (error) { $("turnStatus").textContent = "get_transcript_turn failed: " + error.message; }
-  // Only the newest turn refreshes itself, every 20 seconds while the tab is open, since refreshing an older one would move it under the reader.
+  // Only the newest turn refreshes itself while the tab is open, since refreshing an older one would move it under the reader.
   clearTimeout(turnTimer);
-  turnTimer = setTimeout(() => { if ($("turnAuto").checked && turnPage === 0 && !$("opTranscripts").hidden && !$("page-memory").hidden) loadTurn(true); }, 20000);
+  turnTimer = setTimeout(() => { if ($("turnAuto").checked && turnPage === 0 && !$("opTranscripts").hidden && !$("page-memory").hidden) loadTurn(true); }, AUTO_REFRESH_MILLISECONDS);
 }
 
 // The graph: the desktop's page in a frame, its messages passed through, the snapshot sent once the page says it is ready.
@@ -2556,10 +2567,10 @@ function openHeaderFilter(anchor, spec, redraw) {
   setTimeout(() => document.addEventListener("click", function close(event) { if (!pop.contains(event.target)) { pop.remove(); document.removeEventListener("click", close); } }), 0);
 }
 
-const stamp = iso => { if (!iso) return ""; const at = new Date(iso), two = n => String(n).padStart(2, "0"); return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`; };
+const stamp = iso => iso ? formatWhen(iso) : "";
 let chunksPage = 0, chunksMore = false, chunksTier = "", chunksSearch = "";
 const chunkSources = row => [Number(row.SourceBronze || 0) ? `Bronze: ${Number(row.SourceBronze).toLocaleString()}` : "", `Turns: ${Number(row.SourceTurns || 0).toLocaleString()}`].filter(Boolean).join(" | ");
-const turnRange = (first, last) => { const from = stamp(first).slice(0, 10), to = stamp(last).slice(0, 10); return !from || from === to ? to : `${from} to ${to}`; };
+const turnRange = (first, last) => { const from = first ? formatDate(first) : "", to = last ? formatDate(last) : ""; return !from || from === to ? to : `${from} to ${to}`; };
 const CHUNK_STAGES = ["Transcripts", "Bronze", "Silver", "Gold"];
 let chunkCounts = {};
 
@@ -2586,7 +2597,7 @@ async function loadChunkTranscripts() {
   const answer = await callTool("get_transcripts", { page: chunksPage, search: chunksSearch });
   if (answer.message) return answer;
   dataTable($("chunksTable"), [
-    { field: "Timestamp", width: 150, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value) },
+    { field: "Timestamp", width: 170, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value) },
     { field: "Prompt", flex: 1, tooltipField: "Prompt", headerComponent: searchHeader() },
     { field: "Response", flex: 1, tooltipField: "Response" }
   ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
@@ -2659,7 +2670,7 @@ async function loadCache() {
     const rows = answer.rows || [];
     dataTable($("cacheTable"), [
       { field: "Text", flex: 1, tooltipField: "Text", headerComponent: headerFilter({ title: "Text", value: () => cacheSearch, apply: value => { cacheSearch = value; cachePage = 0; loadCache(); } }) },
-      { field: "Created", width: 150, flex: 0, cellClass: "dim", valueFormatter: cell => cell.value ? stamp(cell.value) : "unknown time" },
+      { field: "Created", width: 170, flex: 0, cellClass: "dim", valueFormatter: cell => cell.value ? stamp(cell.value) : "unknown time" },
       { field: "Start", headerName: "Vector", width: 260, flex: 0, cellClass: "dim mono", valueFormatter: cell => cell.value ? cell.value + " …" : "" }
     ], rows, { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
     const texts = Number(answer.texts || 0), dimensions = rows.length ? Number(rows[0].Dimensions || 0) : 0;
@@ -2685,8 +2696,7 @@ async function checkCache() {
 // and Older page by the oldest row read, and the newest page refreshes itself.
 let logsRange = "Last Hour", logsTypes = [], logsLevels = [], logsSearch = "", logsCursors = [], logsOldest = null, logsMore = false, logsChoices = { types: [], levels: [] }, logsTimer = null, logsRows = [];
 
-const logClock = iso => { const at = new Date(iso), two = n => String(n).padStart(2, "0"); return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`; };
-const logWhen = row => row.count > 1 ? (logClock(row.from).slice(0, 10) === logClock(row.to).slice(0, 10) ? `${logClock(row.from)}–${logClock(row.to).slice(11)}` : `${logClock(row.from)} to ${logClock(row.to)}`) : logClock(row.to);
+const logWhen = row => row.count > 1 ? (formatDate(row.from) === formatDate(row.to) ? `${formatWhen(row.from)}–${formatClock(row.to)}` : `${formatWhen(row.from)} to ${formatWhen(row.to)}`) : formatWhen(row.to);
 const logMessage = row => (row.isDetail ? "    " : "") + row.message + (row.count > 1 ? `   [x${row.count}]` : "");
 const logLine = row => [logWhen(row), row.type, row.source, row.level, logMessage(row)].join("\t") + (row.detail ? "\n" + row.detail : "");
 
@@ -2723,13 +2733,13 @@ async function loadLogs(quiet) {
     ], logsRows, { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true }, rowSelection: { mode: "singleRow", checkboxes: false, enableClickSelection: true },
       onRowClicked: event => showLogDetail(event.data) });
     $("logsStatus").textContent = [logsRows.length ? `Rows ${logsRows.length.toLocaleString()}` : "No rows", logsRange,
-      logsSearch ? `Search: ${logsSearch}` : "", `Last updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}`].filter(Boolean).join(" | ");
+      logsSearch ? `Search: ${logsSearch}` : "", `Last updated ${formatClock(new Date())}`].filter(Boolean).join(" | ");
     $("logsNewer").disabled = !logsCursors.length; $("logsOlder").disabled = !logsMore;
     markUpdated($("logsStatus"));
   } catch (error) { $("logsStatus").textContent = "get_logs failed: " + error.message; }
   // The newest page reads itself again every 20 seconds while Logs is open, since the table writes on its own clock.
   clearTimeout(logsTimer);
-  logsTimer = setTimeout(() => { if ($("logsAuto").checked && !logsCursors.length && !$("page-logs").hidden && logsView !== "deploy") loadLogs(true); }, 20000);
+  logsTimer = setTimeout(() => { if ($("logsAuto").checked && !logsCursors.length && !$("page-logs").hidden && logsView !== "deploy") loadLogs(true); }, AUTO_REFRESH_MILLISECONDS);
 }
 
 // Each view is Logs narrowed to what the owner looks at, Deploy the steps' latest outcomes; a heading's filter still narrows further.
@@ -2767,17 +2777,17 @@ async function loadDeploy(quiet) {
     dataTable($("deployTable"), [
       { field: "step", headerName: "Step", flex: 2 },
       { field: "outcome", headerName: "Outcome", width: 100, flex: 0, cellClassRules: { "level-ERROR": params => params.value === "Failed" } },
-      { field: "when", headerName: "Time", width: 160, flex: 0, cellClass: "dim", valueGetter: params => logClock(params.data.when) },
+      { field: "when", headerName: "Time", width: 170, flex: 0, cellClass: "dim", valueFormatter: cell => cell.value ? formatWhen(cell.value) : "" },
       { field: "source", headerName: "From", width: 120, flex: 0, cellClass: "dim" },
       { field: "message", headerName: "Message", flex: 4, tooltipField: "message" }
     ], rows, { pagination: false });
     const failed = rows.filter(row => row.outcome === "Failed").length;
-    $("deployStatus").textContent = [`Steps ${rows.length}`, failed ? `${failed} failed` : "", `Last updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}`].filter(Boolean).join(" | ");
+    $("deployStatus").textContent = [`Steps ${rows.length}`, failed ? `${failed} failed` : "", `Last updated ${formatClock(new Date())}`].filter(Boolean).join(" | ");
     markUpdated($("deployStatus"));
   } catch (error) { $("deployStatus").textContent = "get_logs failed: " + error.message; }
   // A deploy writes as it goes, so the page reads itself again every 30 seconds while it is open.
   clearTimeout(deployTimer);
-  deployTimer = setTimeout(() => { if (!$("page-logs").hidden && logsView === "deploy") loadDeploy(true); }, 30000);
+  deployTimer = setTimeout(() => { if (!$("page-logs").hidden && logsView === "deploy") loadDeploy(true); }, AUTO_REFRESH_MILLISECONDS);
 }
 
 async function copyLogs(errorsOnly) {
@@ -2963,9 +2973,9 @@ function queueBadges(item) {
   const badge = (text, kind, title) => `<span class="pill badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
   const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
   const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
-  const dueBadge = item.due ? badge("Due " + new Date(item.due + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" }), late ? "late" : "due", "Due " + item.due) : "";
+  const dueBadge = item.due ? badge("Due " + formatDate(item.due + "T12:00"), late ? "late" : "due", "Due " + item.due) : "";
   return [dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
-    item.savedAt ? badge("Last Modified: " + new Date(item.savedAt).toLocaleDateString([], { month: "short", day: "numeric" }), "", "Last Modified: " + new Date(item.savedAt).toLocaleString()) : ""].join("");
+    item.savedAt ? badge("Last Modified: " + formatDate(item.savedAt), "", "Last Modified: " + formatWhen(item.savedAt)) : ""].join("");
 }
 const queuePill = (item, chosen, attributes) =>
   `<span class="pill pill-full${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${queueBadges(item)}</span>`;
@@ -3158,12 +3168,12 @@ async function openQueueDetail(itemId) {
     // A closing comment, Completed or the Approved older rows carry, is badged and shows only its words.
     const closing = /^(Completed|Approved):? ?/;
     $("queueComments").innerHTML = comments.map(row => `<div class="comment${closing.test(row.comment) ? " completed" : ""}"><div class="comment-head">`
-      + `${closing.test(row.comment) ? `<span class="state-badge done">COMPLETED</span> ` : ""}<b>${escapeText(queueWho(row.savedBy))}</b> <span class="when">${escapeText(new Date(row.savedAt).toLocaleString())}</span></div>`
+      + `${closing.test(row.comment) ? `<span class="state-badge done">COMPLETED</span> ` : ""}<b>${escapeText(queueWho(row.savedBy))}</b> <span class="when">${escapeText(formatWhen(row.savedAt))}</span></div>`
       + `<div class="comment-text">${escapeText(row.comment.replace(closing, ""))}</div></div>`).join("") || "No comments yet.";
     $("queueHistory").innerHTML = history.map((row, index) => {
       const before = history[index + 1];
       const changed = before ? ["title", "subject", "owner", "due", "status", "waitingOn", "description", "priority", "parentId"].filter(key => JSON.stringify(row[key]) !== JSON.stringify(before[key])) : [];
-      return `<div class="history-row"><span class="when">${escapeText(new Date(row.savedAt).toLocaleString())}</span> ${escapeText(queueWho(row.savedBy))} ${before ? (changed.length ? "changed " + changed.join(", ") : row.comment ? "commented" : "saved unchanged") : "added it"}`
+      return `<div class="history-row"><span class="when">${escapeText(formatWhen(row.savedAt))}</span> ${escapeText(queueWho(row.savedBy))} ${before ? (changed.length ? "changed " + changed.join(", ") : row.comment ? "commented" : "saved unchanged") : "added it"}`
         + `${changed.includes("status") ? ` to ${escapeText(row.status)}` : ""}${changed.includes("owner") ? `, passed to ${escapeText(queueOwnerName(row.owner))}` : ""}</div>`;
     }).join("") || "No history.";
   } catch (error) { $("queueHistory").textContent = "get_queue_items failed: " + error.message; }
@@ -3175,7 +3185,7 @@ async function saveQueueItem(change, fromDetail, reopen) {
   line.textContent = "Saving";
   try {
     const answer = await callTool("set_queue_item", change);
-    line.textContent = answer.saved ? "Saved " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : answer.message;
+    line.textContent = answer.saved ? "Saved " + formatClock(new Date()) : answer.message;
     await loadQueue();
     if (answer.saved && fromDetail && (reopen || !change.itemId)) openQueueDetail(change.itemId || (answer.item && answer.item.itemId));
   } catch (error) {
