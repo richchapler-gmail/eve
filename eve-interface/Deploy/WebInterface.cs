@@ -98,7 +98,7 @@ public static class WebInterface
   /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
      so a new page or chart takes this look without styling of its own. */
   :root { --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: #0f1b2d; --raised: #162741; --line: #23344d;
-          --panel: #fff; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --control-ink: #1b2738; --header: 56px;
+          --panel: #fff; --accent: #23446e; --control-line: #c3c9d1; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --control-ink: #1b2738; --header: 56px;
           /* Every font is one of five sizes, each a multiple of the Zoom slider's setting, so one slider resizes every page. */
           --magnification: 1; --font-extra-small: calc(11px * var(--magnification)); --font-small: calc(13px * var(--magnification));
           --font-medium: calc(14px * var(--magnification)); --font-large: calc(16px * var(--magnification)); --font-extra-large: calc(24px * var(--magnification));
@@ -146,7 +146,7 @@ public static class WebInterface
   #nav a.top.current { background: transparent; color: var(--ink); font-weight: 400; }
   #nav a { display: block; color: var(--ink); text-decoration: none; padding: 5px 10px; border-radius: var(--corner-radius); font-size: var(--font-medium); }
   #nav a:hover { background: var(--raised); }
-  #nav a.current { background: #23446e; }
+  #nav a.current { background: var(--accent); }
   /* A page fills the window below the header and never scrolls past it; a part that can grow, a table, scrolls inside its own panel. */
   /* A page is the desktop's canvas: white and rounded, its page bar at the top, the way every desktop page is laid out. */
   .page { display: flex; flex-direction: column; gap: var(--gap-medium); height: 100%; min-height: 0; box-sizing: border-box; background: var(--panel); color: var(--panel-ink); border-radius: var(--corner-radius); padding: 10px; }
@@ -190,7 +190,7 @@ public static class WebInterface
   .item-date { font-size: var(--font-medium); color: var(--panel-quiet); }
   /* Each release is a pill, as the Queue's parents are, so the builds space evenly; its date is smallest, and a dash marks a change only where there are several. */
   .release { cursor: copy; border: var(--outline); border-radius: var(--corner-radius); background: #e7ecf3; padding: 5px 10px; margin: 0 0 6px; }
-  .release:hover { border-color: #23446e; }
+  .release:hover { border-color: var(--accent); }
   /* The build at the left and when at the right of one row, both on its bottom. */
   .release .release-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0 var(--gap-medium); }
   .release .item-title { margin-top: 0; font-size: var(--font-medium); font-weight: 400; } .release .item-date { font-size: var(--font-extra-small); padding-bottom: 2px; white-space: nowrap; }
@@ -226,20 +226,20 @@ public static class WebInterface
   .summary-line { display: flex; align-items: center; gap: var(--gap-medium); font-size: var(--font-medium); color: var(--panel-ink); }
   .summary-line span { flex: 1; }
   .test-box { background: #f8fafc; border: var(--outline); border-radius: var(--corner-radius); padding: 4px 10px; display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-medium); }
-  .test-title { font-weight: 400; color: #111827; }
+  .test-title { font-weight: 400; color: var(--panel-ink); }
   .test-row { display: flex; gap: var(--gap-medium); }
   .test-row input { flex: 1; border: var(--outline); border-radius: var(--corner-radius); padding: 3px 6px; font-size: var(--font-medium); }
-  .test-row button.accent { background: #23446e; color: #fff; border-color: #23446e; }
+  .test-row button.accent { background: var(--accent); color: #fff; border-color: var(--accent); }
   /* The Pill, eve's first Primitive: .pill alone gives every pill its shape, size and type, one legible size on every page. What a pill is for
      is a variant class beside it, tpill, location-pill, exclusion-pill, subject-head, badge or kindbox, setting colour and behaviour only. A pill
      inside a pill is the same class nested, a size smaller. Width is its one parameter: pill-fit as wide as its words, or pill-full filling its row. */
   .pill { display: inline-flex; align-items: center; gap: var(--gap-small); box-sizing: border-box; max-width: 100%; padding: 3px 10px; border: var(--outline); border-radius: var(--corner-radius); background: #f1f3f6; color: var(--panel-ink); font-size: var(--font-medium); font-weight: 400; line-height: 1.3; }
   .pill .pill { gap: var(--gap-small); padding: 0 5px; background: #fff; color: var(--panel-quiet); font-size: var(--font-extra-small); line-height: 16px; cursor: inherit; }
   .pill-fit { display: inline-flex; width: auto; } .pill-full { display: flex; width: 100%; } .pill-full > .badge:first-of-type { margin-left: auto; }
-  .pill[draggable="true"] { cursor: grab; user-select: none; } .pill[data-open]:hover, .pill[draggable="true"]:hover { border-color: #23446e; }
+  .pill[draggable="true"] { cursor: grab; user-select: none; } .pill[data-open]:hover, .pill[draggable="true"]:hover { border-color: var(--accent); }
   .chunk-funnel { display: flex; align-items: center; gap: var(--gap-medium); height: 76px; flex: 0 0 auto; margin-bottom: 10px; }
   .chunk-funnel .stage { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--gap-medium); padding: 0 12px; font-size: var(--font-large); cursor: pointer; border: var(--outline); border-radius: var(--corner-radius); color: #000; }
-  .chunk-funnel .stage.chosen { outline: 2px solid #23446e; outline-offset: 1px; } .chunk-funnel .arrow { font-size: var(--font-large); color: var(--panel-ink); }
+  .chunk-funnel .stage.chosen { outline: 2px solid var(--accent); outline-offset: 1px; } .chunk-funnel .arrow { font-size: var(--font-large); color: var(--panel-ink); }
   .chunk-table { display: flex; flex-direction: column; } .chunk-table[hidden] { display: none; }
   .tier-Transcripts { background: #fdf3d0; } .tier-Bronze { background: #f1d8c2; } .tier-Silver { background: #e2e5ea; } .tier-Gold { background: #f6e7a8; }
   .turn { position: relative; margin: 2px 3px 14px; padding: 6px 10px 14px; background: #1f4466; border-radius: var(--corner-radius); }
@@ -252,15 +252,15 @@ public static class WebInterface
   .turn .value .text.one { max-height: 38px; overflow-y: auto; }
   .turn .value .text.response { color: #0e6b3f; }
   .turn .value .text.packed { color: #374151; }
-  .turn .value .text.missing { color: #6b7280; }
-  .turn .vector { font-family: Consolas, monospace; font-size: var(--font-extra-small); color: #6b7280; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+  .turn .value .text.missing { color: var(--panel-quiet); }
+  .turn .vector { font-family: Consolas, monospace; font-size: var(--font-extra-small); color: var(--panel-quiet); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
   .turn .pills { display: flex; flex-wrap: wrap; gap: var(--gap-small); margin: 1px 0; flex: 1; min-width: 0; }
   .turn .stack { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-width: 0; }
   .tpill { background: #f2f2f2; color: #000; white-space: nowrap; }
   .tpill.half { max-width: 50%; }
   .tpill .words { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .tpill.kind { background: #fff; padding: var(--pill-inset) var(--pill-inset) var(--pill-inset) 10px; }
-  .pill .kindbox { background: #f2f2f2; color: #6b7280; }
+  .pill .kindbox { background: #f2f2f2; color: var(--panel-quiet); }
   .tpill b { font-weight: 400; }
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
   /* Packed Prompt's parts in a pastel by what each is, named by the legend above them, so an instruction never reads as a memory. */
@@ -268,7 +268,7 @@ public static class WebInterface
   .tpill.packed-conversation, .packed-legend .packed-conversation { background: #ece0f5; } .tpill.packed-prompt, .packed-legend .packed-prompt { background: #fdf3d0; }
   .packed-legend { display: flex; flex-wrap: wrap; gap: var(--gap-medium); font-size: var(--font-extra-small); color: #374151; }
   .packed-legend i { display: inline-block; width: 10px; height: 10px; border: var(--outline); border-radius: var(--corner-radius); margin-right: 4px; vertical-align: -1px; }
-  .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: #23446e; border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
+  .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: var(--gap-medium); align-items: center; font-size: var(--font-small); line-height: 15px; }
   .score .bar { height: 9px; background: #f2f2f2; border-radius: var(--corner-radius); }
@@ -340,7 +340,7 @@ public static class WebInterface
   /* The desktop's standard buttons: 28 high at the body size, 22 high a size down inside a row of content, the accent for a box's one action. */
   .std { height: 28px; padding: 0 8px; font-size: var(--font-medium); background: #fff; color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); display: inline-flex; align-items: center; gap: var(--gap-small); white-space: nowrap; }
   .std.small { height: 22px; padding: 0 6px; font-size: var(--font-small); gap: var(--gap-small); }
-  .std.accent { background: #23446e; border-color: #23446e; color: #fff; }
+  .std.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
   .std:disabled { opacity: .5; }
   /* The desktop's icons themselves, Windows' own icon font, on the machines the owner uses. */
   .mdl { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 1em; line-height: 1; }
@@ -378,7 +378,7 @@ public static class WebInterface
   .exclusion-area { border-radius: var(--corner-radius); padding: 8px; min-height: 48px; display: flex; flex-wrap: wrap; gap: var(--gap-small); align-content: flex-start; box-sizing: border-box; }
   .exclusion-area.excluded { background: #fdf2f2; border: 1px solid #e8b4b4; }
   .exclusion-area.proposed { background: #f3f7fb; border: var(--outline); }
-  .exclusion-area.over { outline: 2px solid #23446e; outline-offset: 2px; }
+  .exclusion-area.over { outline: 2px solid var(--accent); outline-offset: 2px; }
   .exclusion-pill { cursor: grab; user-select: none; }
   .excluded .exclusion-pill { background: #b42318; border: 1px solid #912018; color: #fff; }
   .proposed .exclusion-pill { background: #fff; border: var(--outline); color: #0f4c93; }
@@ -386,9 +386,9 @@ public static class WebInterface
   /* Logs as the desktop drew it: the table filtered from its headings, a run's detail rows indented, and the pressed row whole in the panel under it. */
   .log-detail { background: #f8fafc; border: var(--outline); border-radius: var(--corner-radius); max-height: 320px; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: var(--gap-small); }
   .log-detail-head { display: flex; gap: var(--gap-medium); align-items: flex-start; }
-  .log-detail-head span { flex: 1; font-size: var(--font-large); font-weight: 400; color: #111827; user-select: text; white-space: pre-wrap; }
-  .log-detail-facts { font-size: var(--font-medium); color: #6b7280; user-select: text; }
-  .log-detail-text { font-size: var(--font-medium); font-family: Consolas, monospace; color: #111827; white-space: pre-wrap; user-select: text; }
+  .log-detail-head span { flex: 1; font-size: var(--font-large); font-weight: 400; color: var(--panel-ink); user-select: text; white-space: pre-wrap; }
+  .log-detail-facts { font-size: var(--font-medium); color: var(--panel-quiet); user-select: text; }
+  .log-detail-text { font-size: var(--font-medium); font-family: Consolas, monospace; color: var(--panel-ink); white-space: pre-wrap; user-select: text; }
   /* Logs' views press like a cassette recorder's keys: one down at a time, pressing another lets it up. */
   .toolbar .cassette { display: inline-flex; } .toolbar .cassette button { border-radius: 0; margin: 0; } .toolbar .cassette button + button { border-left: 0; }
   .toolbar .cassette button:first-child { border-radius: var(--corner-radius) 0 0 var(--corner-radius); } .toolbar .cassette button:last-child { border-radius: 0 var(--corner-radius) var(--corner-radius) 0; }
@@ -397,7 +397,7 @@ public static class WebInterface
   .data-table .level-ERROR { color: #b42318; font-weight: 400; } .data-table .level-WARN { color: #8a5a00; }
   /* Benchmarks as the desktop drew them: a blue box per benchmark of darker set cards, each with its badge off its corner; Questions' blue cards in
      three columns, a contested one edged white; Question Sets' table beside its mix and the chosen set's questions. */
-  .toolbar .bar-rule { width: 1px; align-self: stretch; background: #c3c9d1; margin: 0 4px; }
+  .toolbar .bar-rule { width: 1px; align-self: stretch; background: var(--control-line); margin: 0 4px; }
   .toolbar .check { display: inline-flex; gap: var(--gap-small); align-items: center; font-size: var(--font-medium); } .toolbar .check.at-right { margin-left: auto; }
   .bench-group { background: #1f4466; border-radius: var(--corner-radius); padding: 6px 10px 8px; margin-bottom: 6px; color: #fff; }
   .bench-group > .head { display: flex; gap: var(--gap-medium); align-items: baseline; cursor: pointer; font-size: var(--font-large); font-weight: 400; }
@@ -420,9 +420,9 @@ public static class WebInterface
   /* A question's answer as a chat: what was sent on the right, the reply on the left, each pressed to expand. */
   .answer-card { display: flex; flex-direction: column; gap: var(--gap-medium); margin: 8px 0; }
   .answer-card .bubble { max-width: 80%; border-radius: var(--corner-radius); padding: 8px 12px; cursor: pointer; font-size: var(--font-large); line-height: 1.5; }
-  .answer-card .bubble.sent { align-self: flex-end; background: #eef2f7; color: #1b2738; }
-  .answer-card .bubble.reply { align-self: flex-start; background: #fff; color: #111827; border: var(--outline); }
-  .answer-card .who { font-size: var(--font-medium); color: #5b6b80; margin-bottom: 2px; } .answer-card .who .memory { margin-left: 6px; }
+  .answer-card .bubble.sent { align-self: flex-end; background: #eef2f7; color: var(--panel-ink); }
+  .answer-card .bubble.reply { align-self: flex-start; background: #fff; color: var(--panel-ink); border: var(--outline); }
+  .answer-card .who { font-size: var(--font-medium); color: var(--panel-quiet); margin-bottom: 2px; } .answer-card .who .memory { margin-left: 6px; }
   .answer-card .thumbs { float: right; } .answer-card .thumb { background: none; border: 1px solid transparent; border-radius: var(--corner-radius); font-size: var(--font-large); padding: 0 4px; opacity: .35; cursor: pointer; }
   .answer-card .thumb:hover { opacity: .8; } .answer-card .thumb.on { opacity: 1; border-color: #8fc3ff; }
   .answer-card .said { white-space: pre-wrap; user-select: text; }
@@ -553,15 +553,15 @@ public static class WebInterface
   .add-box input, .instruction-card textarea { flex: 1; font: inherit; font-size: var(--font-medium); border: var(--outline); border-radius: var(--corner-radius); padding: 4px 6px; }
   .instruction-card { margin: 2px 0; padding: 4px 10px; background: #e8f1fa; border: var(--outline); border-radius: var(--corner-radius); display: flex; flex-direction: column; gap: var(--gap-small); }
   .instruction-card .row { display: flex; gap: var(--gap-medium); align-items: flex-start; }
-  .instruction-card .text { flex: 1; font-size: var(--font-medium); color: #111827; white-space: pre-wrap; user-select: text; }
+  .instruction-card .text { flex: 1; font-size: var(--font-medium); color: var(--panel-ink); white-space: pre-wrap; user-select: text; }
   .instruction-card .actions { display: flex; gap: var(--gap-small); }
-  .instruction-card .footer { font-size: var(--font-small); color: #6b7280; white-space: nowrap; }
+  .instruction-card .footer { font-size: var(--font-small); color: var(--panel-quiet); white-space: nowrap; }
   .settings input[type=number] { width: 64px; font: inherit; font-size: var(--font-medium); border: var(--outline); border-radius: var(--corner-radius); padding: 2px 4px; }
   /* Where a page's data comes from sits above it, one short chart, a bar a source. */
   .panel.sources { height: 190px; flex: none; display: flex; flex-direction: column; }
   /* A pill is one thing that can be pressed or dragged: a word, a queue item. */
   .pill-area { display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--gap-small); padding: 4px; }
-  .pill-area.over, .pill.over { outline: 2px solid #23446e; outline-offset: 2px; }
+  .pill-area.over, .pill.over { outline: 2px solid var(--accent); outline-offset: 2px; }
   .pill .quiet { color: var(--panel-quiet); font-size: var(--font-small); }
   /* The queue reads as nested pills, a child under its parent by a step and a line, an item's dependencies named on it. */
   .queue-list { display: flex; flex-direction: column; gap: var(--gap-small); }
@@ -591,7 +591,7 @@ public static class WebInterface
   .locations .count { color: var(--panel-quiet); font-size: var(--font-small); }
   table.tree input.rate { width: 70px; text-align: right; font: inherit; }
   .tabs button { background: transparent; color: var(--panel-quiet); border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 2px; font-size: var(--font-medium); }
-  .tabs button.current { color: var(--panel-ink); font-weight: 400; border-bottom-color: #23446e; }
+  .tabs button.current { color: var(--panel-ink); font-weight: 400; border-bottom-color: var(--accent); }
   table.tree td.actions { white-space: nowrap; text-align: right; }
   table.tree button.step { background: transparent; color: var(--panel-quiet); border: var(--outline); padding: 0 6px; font-size: var(--font-small); }
   table.tree textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; }
@@ -612,7 +612,7 @@ public static class WebInterface
   .release, .test-box, .tier-Bronze, .tier-Silver, .tier-Gold, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .location-pill,
   .exclusion-area.excluded, .exclusion-area.proposed, .log-detail, .badge-hang, .contest-box, .qs-row, .widget-picker, .subject-head, .white-box,
   .callout, .add-box, .instruction-card, .set-detail .qs-row, .answer-card .bubble {
-    --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #c3c9d1; color: var(--panel-ink);
+    --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: var(--control-line); color: var(--panel-ink);
   }
   .qs-row.set.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; }
   /* A diagram is fitted to its box and scrolls inside it, so it never runs past the page's edge or fold. */
@@ -1304,10 +1304,18 @@ async function loadCost() {
 }
 
 // Cost's tabs: Spend, what was billed, and Prices, what each model costs and has cost, read through get_prices and changed through set_prices.
+// Every tab bar works one way: the pressed tab is marked current and only the panel named for it shows; each page adds only what is its own.
+function showTab(barId, tab, panels) {
+  $(barId).querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
+  Object.entries(panels).forEach(([name, panelId]) => $(panelId).hidden = name !== tab);
+}
+
+function wireTabs(barId, open) {
+  $(barId).querySelectorAll("button").forEach(button => button.onclick = () => open(button.dataset.tab));
+}
+
 function openCostTab(tab) {
-  $("costTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
-  $("costSpend").hidden = tab !== "spend";
-  $("costPrices").hidden = tab !== "prices";
+  showTab("costTabs", tab, { spend: "costSpend", prices: "costPrices" });
   if (tab === "prices") loadPrices(); else loadCost();
 }
 
@@ -1618,11 +1626,7 @@ let metadataTab = "words";
 
 function openMetadataTab(tab) {
   metadataTab = tab;
-  $("metadataTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
-  $("metadataWords").hidden = tab !== "words";
-  $("metadataExclusions").hidden = tab !== "exclusions";
-  $("metadataLocations").hidden = tab !== "locations";
-  $("metadataNames").hidden = tab !== "names";
+  showTab("metadataTabs", tab, { words: "metadataWords", exclusions: "metadataExclusions", locations: "metadataLocations", names: "metadataNames" });
   loadMetadata();
 }
 
@@ -1812,10 +1816,7 @@ let configureTab = "packing";
 
 function openConfigureTab(tab) {
   configureTab = tab;
-  $("configureTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
-  $("configurePacking").hidden = tab !== "packing";
-  $("configureInstructions").hidden = tab !== "instructions";
-  $("configurePurge").hidden = tab !== "purge";
+  showTab("configureTabs", tab, { packing: "configurePacking", instructions: "configureInstructions", purge: "configurePurge" });
   loadConfigure();
 }
 
@@ -1953,10 +1954,7 @@ let questionsPage = 0, questionsPages = 1, questionsOpen = null, questionsShown 
 
 function openBenchmarkTab(tab) {
   benchmarkTab = tab;
-  $("benchmarkTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
-  $("benchmarkSets").hidden = tab !== "sets";
-  $("benchmarkQuestions").hidden = tab !== "questions";
-  $("benchmarkQuestionSets").hidden = tab !== "questionSets";
+  showTab("benchmarkTabs", tab, { sets: "benchmarkSets", questions: "benchmarkQuestions", questionSets: "benchmarkQuestionSets" });
   loadBenchmarks();
 }
 
@@ -2208,9 +2206,7 @@ function evaluationScore(runs) {
 }
 
 function openEvaluationTab(tab) {
-  $("evaluationTabs").querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
-  $("evaluationsListPart").hidden = tab !== "list";
-  $("evaluationsRunPart").hidden = tab !== "run";
+  showTab("evaluationTabs", tab, { list: "evaluationsListPart", run: "evaluationsRunPart" });
 }
 
 // The Run tab reads as a chat: each question, misses first, shows the Packed Prompt the model was sent and then its Response; pressed, the Packed
@@ -3500,8 +3496,8 @@ $("cacheOlder").onclick = () => { if (cacheMore) { cachePage++; loadCache(); } }
 $("cacheCheck").onclick = checkCache;
 $("cacheCheckText").onkeydown = event => { if (event.key === "Enter") checkCache(); };
 $("evaluationsRefresh").onclick = loadEvaluations;
-$("benchmarkTabs").querySelectorAll("button").forEach(button => button.onclick = () => openBenchmarkTab(button.dataset.tab));
-$("evaluationTabs").querySelectorAll("button").forEach(button => button.onclick = () => openEvaluationTab(button.dataset.tab));
+wireTabs("benchmarkTabs", openBenchmarkTab);
+wireTabs("evaluationTabs", openEvaluationTab);
 $("evaluationsNew").onclick = () => newEvaluation();
 $("purgeRun").onclick = runPurge;
 $("purgeWhose").onchange = drawPurge;
@@ -3517,11 +3513,11 @@ $("questionSetsFlavor").onchange = () => { $("questionSetsVersion").innerHTML = 
 $("questionSetsVersion").onchange = () => loadQuestionSets();
 $("questionSetsRefresh").onclick = () => loadQuestionSets();
 $("questionSetsNew").onclick = newQuestionSetVersion;
-$("configureTabs").querySelectorAll("button").forEach(button => button.onclick = () => openConfigureTab(button.dataset.tab));
+wireTabs("configureTabs", openConfigureTab);
 $("addInstruction").onclick = () => { const text = $("newInstruction").value.trim(); if (!text) return; $("newInstruction").value = ""; saveInstruction({ text: text, for: $("newInstructionFor").value }); };
 $("newInstruction").onkeydown = event => { if (event.key === "Enter") $("addInstruction").click(); };
 $("packingSave").onclick = saveEnrichSettings;
-$("metadataTabs").querySelectorAll("button").forEach(button => button.onclick = () => openMetadataTab(button.dataset.tab));
+wireTabs("metadataTabs", openMetadataTab);
 $("lexiconChoice").innerHTML = LEXICONS.map(name => `<option value="${name}">${name}</option>`).join("");
 document.querySelectorAll("[data-lexicon-step]").forEach(button => button.onclick = () => runLexiconStep(button.dataset.lexiconStep));
 $("wordsPrevious").onclick = () => { if (wordsPage > 0) { wordsPage--; loadWords(); } };
@@ -3534,7 +3530,7 @@ $("exclusionsEvery").onclick = async () => {
 };
 $("buildLink").onclick = () => { showWhatsNew($("whatsNewList")); $("whatsNewPopover").hidden = false; };
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
-$("costTabs").querySelectorAll("button").forEach(button => button.onclick = () => openCostTab(button.dataset.tab));
+wireTabs("costTabs", openCostTab);
 $("queueSubjectFilter").onchange = showQueueFiltered;
 $("queueTimeFilter").onchange = showQueueFiltered;
 $("queueWhoFilter").onchange = showQueueFiltered;

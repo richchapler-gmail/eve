@@ -1241,6 +1241,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("--gap-small: calc(4px * var(--spacing));", page, StringComparison.Ordinal);
     }
 
+    // The accent, the control line and the two inks are each named once in :root, so a colour changes in one place; a literal beside its
+    // variable drifts from it, as #111827 and #6b7280 did beside the inks. Each tab bar marks its tab and shows its panel through showTab.
+    [Fact]
+    public void EveryWebInterfaceColourIsItsVariableAndEveryTabBarIsOne()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "#23446e", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "#c3c9d1", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+        Assert.DoesNotContain("#111827", page, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("#6b7280", page, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"classList\.toggle\(""current"", button\.dataset\.tab === tab\)"));
+    }
+
     // Every box, control and pill on a panel is outlined by the one thin line, so its weight and the Foreground colour change every outline at
     // once; a box given its own grey or black line would drift from it. Dividers, states and the dark ground keep their own lines.
     [Fact]
