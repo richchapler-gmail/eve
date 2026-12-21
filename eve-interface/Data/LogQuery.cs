@@ -49,10 +49,6 @@ public static class LogQuery
     public static IReadOnlyList<string> ReferencedColumns =>
         ProjectedColumns.Concat(FilteredColumns).Distinct(StringComparer.Ordinal).ToList();
 
-    // One read is one screenful, read again on every auto-refresh tick; declared beside the query text because
-    // the page size and the text that fetches it are one contract.
-    public const int PageSize = 50;
-
     // A table name is declared once: eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.
     // The environment variable stays as a deliberate escape hatch for pointing the tab at a copy of the table.
     public static string ResolveTableName(Func<string, string?>? readEnvironment = null)
