@@ -3289,12 +3289,13 @@ function inFlightTimeText(badge) {
   if (usual === null) return `Elapsed ${clock(minutes)}`;
   return minutes > usual ? `Elapsed ${clock(minutes)}, slow: usually ${clock(usual)}` : `Elapsed ${clock(minutes)}, left about ${clock(usual - minutes)}`;
 }
-// One ticker for every In Flight on the page: each time badge every fifteen seconds, and each list read again every minute while it shows.
+// Every In Flight on the page ticks on the one Auto Refresh interval: each time badge each tick, and each list read again every third while it shows.
 let inFlightTicks = 0;
-setInterval(() => {
+function tickInFlight() {
   document.querySelectorAll(".in-flight-time").forEach(badge => badge.textContent = inFlightTimeText(badge));
-  if (++inFlightTicks % 4 === 0) document.querySelectorAll("[data-in-flight]").forEach(element => { if (element.isConnected && element.offsetParent !== null) drawInFlight(element).catch(() => {}); });
-}, 15000);
+  if (++inFlightTicks % 3 === 0) document.querySelectorAll("[data-in-flight]").forEach(element => { if (element.isConnected && element.offsetParent !== null) drawInFlight(element).catch(() => {}); });
+}
+setInterval(tickInFlight, AUTO_REFRESH_MILLISECONDS);
 
 async function loadQueue() {
   if (!queueOpen && !$("queueNew")) showQueueEmpty();
