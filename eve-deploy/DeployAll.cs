@@ -146,6 +146,8 @@ public static class DeployAll
     {
         var credential = Credential(Required("AZURE_TENANT_ID"));
         var (context, _) = await ContextAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
+        if (WaitsOnThePerson(context))
+            return 0;
         var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {

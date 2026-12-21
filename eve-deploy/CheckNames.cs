@@ -10,17 +10,25 @@ public static class CheckNames
 {
     public sealed record Name(string Resource, string Value, string Host);
 
-    // Every globally unique name the instance composes, with the address Azure publishes for it once it exists.
-    public static IReadOnlyList<Name> For(DeployContext context) =>
-    [
-        new("Key Vault", context.KeyVaultName, $"{context.KeyVaultName}.vault.azure.net"),
-        new("Storage Account", context.CallHandlerStorageName, $"{context.CallHandlerStorageName}.blob.core.windows.net"),
-        new("Data Explorer", DeployAzureDataExplorer.ClusterName(context), $"{DeployAzureDataExplorer.ClusterName(context)}.{context.Location}.kusto.windows.net"),
-        new("API Management", DeployAzureApiManagement.ServiceName(context), $"{DeployAzureApiManagement.ServiceName(context)}.azure-api.net"),
-        new("Function App", context.CallHandlerName, $"{context.CallHandlerName}.azurewebsites.net"),
-        new("Event Hub", DeployAzureEventHub.NamespaceName(context), $"{DeployAzureEventHub.NamespaceName(context)}.servicebus.windows.net"),
-        new("Foundry", context.FoundryAccountName, $"{context.FoundryAccountName}.cognitiveservices.azure.com")
-    ];
+    // Every globally unique name the instance makes, with the address Azure publishes for it once it exists; a test instance makes no parent,
+    // since its cluster, gateway and namespace are prod's and answer in DNS by design.
+    public static IReadOnlyList<Name> For(DeployContext context)
+    {
+        var names = new List<Name>
+        {
+            new("Key Vault", context.KeyVaultName, $"{context.KeyVaultName}.vault.azure.net"),
+            new("Storage Account", context.CallHandlerStorageName, $"{context.CallHandlerStorageName}.blob.core.windows.net"),
+            new("Function App", context.CallHandlerName, $"{context.CallHandlerName}.azurewebsites.net"),
+            new("Foundry", context.FoundryAccountName, $"{context.FoundryAccountName}.cognitiveservices.azure.com")
+        };
+        if (!context.SharesParents)
+        {
+            names.Add(new("Data Explorer", DeployAzureDataExplorer.ClusterName(context), $"{DeployAzureDataExplorer.ClusterName(context)}.{context.Location}.kusto.windows.net"));
+            names.Add(new("API Management", DeployAzureApiManagement.ServiceName(context), $"{DeployAzureApiManagement.ServiceName(context)}.azure-api.net"));
+            names.Add(new("Event Hub", DeployAzureEventHub.NamespaceName(context), $"{DeployAzureEventHub.NamespaceName(context)}.servicebus.windows.net"));
+        }
+        return names;
+    }
 
     // Taken means the name answers in DNS while the instance's group holds no resource of that kind, so it is a stranger's.
     public static async Task<int> RunAsync(DeployContext context, Func<string, Task<bool>> ownedByInstance)
