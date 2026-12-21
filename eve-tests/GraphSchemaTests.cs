@@ -1228,6 +1228,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("--corner-radius: 6px;", page, StringComparison.Ordinal);
     }
 
+    // Every gap between elements is small, medium or large, each a multiple of Spacing, so one setting makes every page tighter or roomier;
+    // a gap in pixels would not move with it. Zero, no gap at all, is not a size.
+    [Fact]
+    public void EveryWebInterfaceGapIsOneOfThree()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        var gaps = System.Text.RegularExpressions.Regex.Matches(page, @"(?<![\w-])gap: ?([^;""}]+)").Select(match => match.Groups[1].Value.Trim()).ToList();
+        Assert.True(gaps.Count >= 100);
+        Assert.All(gaps, gap => Assert.All(gap.Split(' '), part => Assert.True(part is "0" or "var(--gap-small)" or "var(--gap-medium)" or "var(--gap-large)", $"gap {gap}")));
+        Assert.Contains("--gap-small: calc(4px * var(--spacing));", page, StringComparison.Ordinal);
+    }
+
     // Every box, control and pill on a panel is outlined by the one thin line, so its weight and the Foreground colour change every outline at
     // once; a box given its own grey or black line would drift from it. Dividers, states and the dark ground keep their own lines.
     [Fact]
