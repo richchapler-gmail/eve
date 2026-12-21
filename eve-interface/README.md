@@ -99,7 +99,6 @@ Every resource is created or reconciled by a step in `Deploy/`, run by `eve-depl
 | Data Factory `evedatafactory`, its linked service and dataset | `DeployAzureDataFactory` |
 | `{prefix}pipeline_costs`, the nightly capture of Azure's and Anthropic's costs, run by `{prefix}pipeline_nightly` | `DeployDataFactoryCostsPipeline` |
 | `{prefix}pipeline_nightly` with `{prefix}trigger_nightly`, the one nightly schedule: the costs and the redo side by side, then Validate eve | `DeployDataFactoryNightlyPipeline` |
-| `{prefix}pipeline_fold` with `{prefix}trigger_fold`, the hourly fold of Bronze chunks into Silver, at most 3 new a run | `DeployDataFactoryFoldPipeline` |
 | `{prefix}pipeline_trial`, which plays a trial one step per call to the function app, pausing where a step waits | `DeployDataFactoryTrialPipeline` |
 | Function app `evefunctionapp`, its plan, settings, App Service authentication, network and private endpoint | `DeployAzureCallHandler`, `DeployCallHandlerNetwork` |
 | Storage account named by `storageAccountName`, created by the step when missing and adopted when present, because its name is unique across Azure and cannot be composed; it holds the function app's package | `DeployAzureCallHandlerStorage` |

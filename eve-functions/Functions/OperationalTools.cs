@@ -15,7 +15,6 @@ public sealed class OperationalTools
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
     private readonly Func<string, CancellationToken, Task<string>> _text;
-    private readonly Func<CancellationToken, Task<string?>> _startFold;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<CancellationToken, Task<JsonNode?>> _readNightly;
     private readonly Func<string, string, CancellationToken, Task<(string Text, string Error)>> _distill;
@@ -23,7 +22,7 @@ public sealed class OperationalTools
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
 
     public OperationalTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task<string>>? text = null,
-        Func<CancellationToken, Task<string?>>? startFold = null, Func<DateTimeOffset>? now = null, Func<CancellationToken, Task<JsonNode?>>? readNightly = null,
+        Func<DateTimeOffset>? now = null, Func<CancellationToken, Task<JsonNode?>>? readNightly = null,
         Func<string, string, CancellationToken, Task<(string Text, string Error)>>? distill = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendRecords = null,
         Func<string, string, CancellationToken, Task<(string Text, string Error)>>? rechunk = null)
     {
@@ -33,7 +32,6 @@ public sealed class OperationalTools
         _readNightly = readNightly ?? (_ => Task.FromResult<JsonNode?>(new JsonObject { ["message"] = "no factory is known to the function app" }));
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _text = text ?? ((_, _) => Task.FromResult("{}"));
-        _startFold = startFold ?? (_ => Task.FromResult<string?>("no fold pipeline is known to the function app"));
         _now = now ?? (() => DateTimeOffset.UtcNow);
     }
 
@@ -111,18 +109,6 @@ public sealed class OperationalTools
         catch (InvalidOperationException) { return detail; }
     }
 
-    // The fold pipeline run now, as its hourly trigger would, reading at most ChunkFolding.MostReadPerRun of a person's Bronze chunks.
-    public async Task<JsonNode?> StartChunkFoldAsync(JsonObject body, CancellationToken cancellationToken)
-    {
-        // The fold replaces SilverChunks whole, which would wipe every row Re-Chunk appends, so while it is paused it is never started by hand either.
-        if (ChunkFolding.Paused)
-            return new JsonObject { ["started"] = false, ["message"] = "Folding chunks paused: Re-Chunk makes Silver now" };
-        string? refusal = await _startFold(cancellationToken).ConfigureAwait(false);
-        return refusal is null
-            ? new JsonObject { ["started"] = true, ["message"] = $"Folding chunks: started, at most {ChunkFolding.MostReadPerRun} Bronze read, Refresh in a minute" }
-            : new JsonObject { ["started"] = false, ["message"] = "Folding chunks failed: " + refusal };
-    }
-
     // MCP tool: what eve does on a schedule without being asked, each scheduled pipeline's latest run with its steps and its next run.
     public Task<JsonNode?> GetNightlyAsync(JsonObject body, CancellationToken cancellationToken) => _readNightly(cancellationToken);
 
@@ -142,8 +128,8 @@ public sealed class OperationalTools
             .Select(row => ChunkDistilling.Statement.FromSilver(row.Text("SilverId") ?? string.Empty, row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
                 (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, row.Strings("BronzeKeys"), row.Strings("TranscriptIds")))
             .ToList();
-        if (statements.Sum(statement => statement.BronzeKeys.Count) < ChunkFolding.FewestFolded)
-            return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = $"Fewer than {ChunkFolding.FewestFolded} Bronze chunks stand behind {subject}'s Silver, so nothing was distilled; rechunk_chunks with subject {subject} makes its Silver." };
+        if (statements.Sum(statement => statement.BronzeKeys.Count) < ChunkDistilling.FewestBehind)
+            return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = $"Fewer than {ChunkDistilling.FewestBehind} Bronze chunks stand behind {subject}'s Silver, so nothing was distilled; rechunk_chunks with subject {subject} makes its Silver." };
 
         var (text, error) = await _distill(ChunkDistilling.Instruction, ChunkDistilling.Prompt(subject, statements), cancellationToken).ConfigureAwait(false);
         if (error.Length > 0)

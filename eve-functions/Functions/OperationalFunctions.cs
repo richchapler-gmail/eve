@@ -81,10 +81,4 @@ public sealed class OperationalFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ChunkDistilling.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ChunkDistilling.FunctionName, _operational.DistillChunksAsync, context.CancellationToken, adminOnly: true);
-
-    [Function(OperationalAnswer.StartChunkFoldFunctionName)]
-    public Task<IActionResult> StartChunkFoldAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + OperationalAnswer.StartChunkFoldFunctionName + "/invoke")] HttpRequest request,
-        FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, OperationalAnswer.StartChunkFoldFunctionName, _operational.StartChunkFoldAsync, context.CancellationToken, adminOnly: true);
 }

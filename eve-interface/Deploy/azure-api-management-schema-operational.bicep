@@ -141,10 +141,6 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
-          StartChunkFoldRequest: {
-            type: 'object'
-            properties: {}
-          }
           GetNightlyRequest: {
             type: 'object'
             properties: {}

@@ -174,32 +174,6 @@ public static class DataFactoryPipelinePublication
         });
     }
 
-    // The fold pipeline's one activity: Silver replaced by Silver with the newest Bronze folded in, run as the factory's identity.
-    public const string FoldChunksActivity = "Fold chunks";
-
-    // One fold at a time, the hourly run and a press of Fold chunks alike, since two folding at once would each take in the same Bronze.
-    public const int FoldConcurrency = 1;
-
-    // eve-documentation/DECISIONS.md#decision-silver-chunks-fold-hourly-a-few-at-a-time-in-the-data-factory
-    public static string BuildFoldContent(DataFactoryFoldSettings fold)
-    {
-        ArgumentNullException.ThrowIfNull(fold);
-
-        if (string.IsNullOrWhiteSpace(fold.FoldCommand))
-            throw new InvalidOperationException("The fold pipeline cannot be built: it was given no command to run.");
-
-        return Write(writer =>
-        {
-            writer.WriteStartObject("properties");
-            writer.WriteString("description", fold.Description);
-            writer.WriteStartArray("activities");
-            WriteCommand(writer, FoldChunksActivity, fold.FoldCommand, fold.References, null, SucceededCondition);
-            writer.WriteEndArray();
-            writer.WriteNumber("concurrency", FoldConcurrency);
-            writer.WriteEndObject();
-        });
-    }
-
     public const string WakeActivity = "Start Data Explorer if stopped";
     public const string ReadGitHubTokenActivity = "Read the GitHub token";
     public const string StartDeployActivity = "Start deploy eve";
@@ -795,10 +769,9 @@ public static class DataFactoryPipelinePublication
         writer.WriteEndObject();
     }
 
-    // A Logs write and the fold's replace of Silver are throttled by the cluster's one ingestion slot when another write holds it, and both are whole
-    // or nothing, so each tries again a little later.
+    // A Logs write is throttled by the cluster's one ingestion slot when another write holds it, and is whole or nothing, so it tries again a little later.
     private static int RetryFor(string command)
-        => command.Contains(EveTables.Logs, StringComparison.Ordinal) || command == ChunkFolding.Command ? LogWriteRetryCount : 0;
+        => command.Contains(EveTables.Logs, StringComparison.Ordinal) ? LogWriteRetryCount : 0;
 
     // ---- reading a definition back ------------------------------------------------------------------
 
@@ -1008,12 +981,6 @@ public sealed record DataFactoryCostsSettings(
     string AppendAzureCostsCommand,
     string AppendAnthropicCostsCommand,
     int DefaultWindowDays);
-
-// Everything the fold pipeline needs: the linked service its one command runs through, and the command.
-public sealed record DataFactoryFoldSettings(
-    DataFactoryReferences References,
-    string Description,
-    string FoldCommand);
 
 // Everything the trial pipeline needs: where evaluate-run-step answers, the audience its token is for, and the command that marks a trial failed when the loop stops short.
 public sealed record DataFactoryTrialSettings(
