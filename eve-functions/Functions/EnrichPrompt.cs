@@ -509,11 +509,11 @@ public static class EnrichPrompt
     // The prompt's nouns and places from parse_nouns and parse_locations, the same functions enrich_prompt calls, read at once; a word both find
     // is a place, until the winnowing after parsing decides it.
     private static async Task<(List<(string Noun, string Kind, string Location)> Terms, IReadOnlyDictionary<string, double> Shares)> ParsePromptAsync(
-        string original, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
+        string original, string userId, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
     {
         long started = clock.Start(StepParse);
         // The parse reads the prompt with its spelling corrected; the Transcript keeps it as typed.
-        var (corrected, fixes, correctError) = await CorrectPrompt.CorrectAsync(original, kusto, cancellationToken).ConfigureAwait(false);
+        var (corrected, fixes, correctError) = await CorrectPrompt.CorrectAsync(original, kusto, cancellationToken, userId).ConfigureAwait(false);
         var nounsRead = ParseNounSharesAsync(kusto, corrected, cancellationToken);
         var placesRead = ParseLocationsAsync(kusto, corrected, cancellationToken);
         var (places, placeError) = await placesRead.ConfigureAwait(false);
@@ -793,7 +793,7 @@ public static class EnrichPrompt
         var settingsRead = Read(StepSettings, maas.Data.RecallQueries.Settings(overrides), "Reading the recall settings", rows => new JsonObject { ["rows"] = rows.Count });
         var saidRead = Read(StepSaid, maas.Data.RecallQueries.Said(userId, currentTurnId), "Reading the user's turns", rows => new JsonObject { ["turns"] = rows.Count });
         long wordsStarted = clock.Start(StepQuery);
-        var (terms, nounShares) = await ParsePromptAsync(original, kusto, clock, cancellationToken).ConfigureAwait(false);
+        var (terms, nounShares) = await ParsePromptAsync(original, userId, kusto, clock, cancellationToken).ConfigureAwait(false);
         var promptPlaces = terms.Where(term => term.Location.Length > 0).Select(term => term.Location).Distinct(StringComparer.Ordinal).ToList();
 
         var wordsRead = terms.Count == 0 ? Task.FromResult<IReadOnlyList<maas.Data.PromptWord>>([])

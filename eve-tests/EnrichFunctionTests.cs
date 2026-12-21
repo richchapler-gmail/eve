@@ -1896,6 +1896,37 @@ public sealed class CorrectPromptTests
         Assert.Equal("the dog", fixes["thedog"]);
         Assert.Equal("the", fixes["teh"]);
     }
+
+    // A name the person's own turns write with a capital stays as typed in lower case; without a person, the same word is a misspelling.
+    [Theory]
+    [InlineData("person-1", "the blu dog")] // the person's own name, typed in lower case: kept
+    [InlineData("", "the blue dog")]        // no person, so no names of theirs: fixed to the common word
+    public async Task CorrectAsync_KeepsThePersonsOwnNames(string userId, string expected)
+    {
+        Task<IReadOnlyList<JsonObject>> Kusto(string query, CancellationToken _)
+        {
+            IReadOnlyList<JsonObject> rows = query == CorrectPrompt.DictionaryQuery
+                ? [new() { ["Word"] = "the", ["Count"] = 1000 }, new() { ["Word"] = "blue", ["Count"] = 100 }, new() { ["Word"] = "dog", ["Count"] = 100 }]
+                : query.StartsWith("let Said", StringComparison.Ordinal) ? [new() { ["Known"] = "blu" }] : [];
+            return Task.FromResult(rows);
+        }
+        var (corrected, _, error) = await CorrectPrompt.CorrectAsync("the blu dog", Kusto, CancellationToken.None, userId);
+        Assert.Null(error);
+        Assert.Equal(expected, corrected);
+    }
+
+    [Theory]
+    [InlineData("", 1, false)]         // no person: no query
+    [InlineData("person-1", 0, false)] // nothing to ask about: no query
+    [InlineData("person-1", 25, true)] // a prompt of many unknown words asks about no more than the cap
+    public void OwnNamesQuery_AsksOnlyForAPersonAndAtMostTheCap(string userId, int words, bool asks)
+    {
+        var asked = Enumerable.Range(0, words).Select(index => "word" + (char)('a' + index)).ToList();
+        string? query = CorrectPrompt.OwnNamesQuery(asked, userId);
+        Assert.Equal(asks, query is not null);
+        if (query is not null)
+            Assert.Equal(CorrectPrompt.MostOwnNames, query.Split("project Known").Length - 1);
+    }
 }
 
 internal sealed class RoutedKustoScript : HttpMessageHandler
