@@ -46,6 +46,9 @@
       key cached per warm worker and re-read once when Anthropic refuses a cached one.
     -->
     <PackageReference Include="Azure.Security.KeyVault.Secrets" Version="4.7.0" />
+
+    <!-- correct_prompt fixes a prompt's spelling before it is parsed, free and in process: SymSpell, MIT-licensed, no dependencies. -->
+    <PackageReference Include="SymSpell" Version="6.7.3" />
   </ItemGroup>
 
   <!--
