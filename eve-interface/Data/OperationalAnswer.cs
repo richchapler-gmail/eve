@@ -15,7 +15,6 @@ public static class OperationalAnswer
     public const string GetCacheFunctionName = "get_cache";
     public const string GetGraphFunctionName = "get_graph";
     public const string StartChunkFoldFunctionName = "start_chunk_fold";
-    public const int PageSize = 50;
 
     public static string Search(JsonObject body) => body["search"] is JsonValue value && value.TryGetValue(out string? text) ? text?.Trim() ?? string.Empty : string.Empty;
     public static int Page(JsonObject body) => body["page"] is JsonValue number && number.TryGetValue(out int given) ? Math.Max(given, 0) : 0;
@@ -25,7 +24,7 @@ public static class OperationalAnswer
     // A page's rows, one past the page read so More can be said without counting, each row the columns named, times as UTC text and lists as arrays.
     public static JsonObject Rows(IReadOnlyList<KustoRow> rows, int page, IReadOnlyList<string> columns, IReadOnlyList<string> times, IReadOnlyList<string>? lists = null)
     {
-        var shown = rows.Take(PageSize).Select(row =>
+        var shown = rows.Take(Paging.RowsPerPage).Select(row =>
         {
             var item = new JsonObject();
             foreach (string column in columns)
@@ -33,15 +32,15 @@ public static class OperationalAnswer
                     : times.Contains(column) ? row.Time(column)?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) : row.Text(column);
             return (JsonNode?)item;
         }).ToArray();
-        return new JsonObject { ["rows"] = new JsonArray(shown), ["page"] = page, ["more"] = rows.Count > PageSize };
+        return new JsonObject { ["rows"] = new JsonArray(shown), ["page"] = page, ["more"] = rows.Count > Paging.RowsPerPage };
     }
 
     public static string TranscriptsQuery(string userId, JsonObject body)
-        => TranscriptPageQuery.Build(EveTables.Transcripts, Page(body) * PageSize, PageSize, Search(body), null, [userId]);
+        => TranscriptPageQuery.Build(EveTables.Transcripts, Page(body) * Paging.RowsPerPage, Paging.RowsPerPage, Search(body), null, [userId]);
 
     public static readonly IReadOnlyList<string> TranscriptColumns = ["Timestamp", "Channel", "Prompt", "Response", "Confidence", "Model"];
 
-    public static string ChunksQuery(JsonObject body) => ChunkTiers.PageQuery(Page(body) * PageSize, PageSize, Search(body), Tier(body));
+    public static string ChunksQuery(JsonObject body) => ChunkTiers.PageQuery(Page(body) * Paging.RowsPerPage, Paging.RowsPerPage, Search(body), Tier(body));
 
     public static readonly IReadOnlyList<string> ChunkColumns = ["Tier", "Who", "Kind", "Chunk", "SourceBronze", "SourceTurns", "FirstTurn", "LastTurn", "SourceKeys", "SourceTurnIds"];
 
@@ -51,7 +50,7 @@ public static class OperationalAnswer
     public static IReadOnlyList<string> Strings(JsonObject body, string field)
         => body[field] is JsonArray list ? list.Select(item => item is JsonValue value && value.TryGetValue(out string? text) ? text.Trim() : string.Empty).Where(text => text.Length > 0).ToList() : [];
 
-    public static string CacheQuery(JsonObject body) => TextCache.NewestQuery(Page(body) * PageSize, PageSize, Search(body));
+    public static string CacheQuery(JsonObject body) => TextCache.NewestQuery(Page(body) * Paging.RowsPerPage, Paging.RowsPerPage, Search(body));
 
     public static readonly IReadOnlyList<string> CacheColumns = ["Text", "Created", "Dimensions", "Start"];
 
@@ -60,9 +59,9 @@ public static class OperationalAnswer
     {
         string search = Search(body);
         string filter = search.Length == 0 ? string.Empty : $" | where NodeId contains {KustoText.Quote(search)}";
-        int skip = Page(body) * PageSize;
+        int skip = Page(body) * Paging.RowsPerPage;
         return $"{EveTables.Nodes}{filter} | summarize Turns = dcount(TranscriptId), Last = max(Created) by NodeId | order by Turns desc, NodeId asc "
-            + $"| serialize Row = row_number() | where Row > {skip.ToString(CultureInfo.InvariantCulture)} | take {(PageSize + 1).ToString(CultureInfo.InvariantCulture)}";
+            + $"| serialize Row = row_number() | where Row > {skip.ToString(CultureInfo.InvariantCulture)} | take {(Paging.RowsPerPage + 1).ToString(CultureInfo.InvariantCulture)}";
     }
 
     public static readonly IReadOnlyList<string> NodeColumns = ["NodeId", "Turns", "Last"];

@@ -153,7 +153,6 @@ public enum WordsColumn { Word, Tag, Lexicons }
 // with each word looked up in all four, so each column shows what that lexicon gives the word beside every part fnParse reads.
 public static class LexiconWords
 {
-    public const int PageSize = 50;
 
     private static readonly string Sources = $"{EveTables.Lexicon} | project Entry = Word, Tag, Count, Source";
 
@@ -185,7 +184,7 @@ public static class LexiconWords
             WordsColumn.Lexicons => $"Lexicons {direction}, Letters desc, Entry asc",
             _ => $"Letters desc, Entry {direction}"
         };
-        int skip = Math.Max(page, 0) * PageSize;
+        int skip = Math.Max(page, 0) * Paging.RowsPerPage;
         // A verb's turns are the edges it names, a noun's the nodes it is; Edges keeps its verb in Type.
         string graphed = (WordTypes.CountsEdges(tags)
                 ? $"\n| extend NodeId = tolower(Entry) | lookup kind=leftouter ({EveTables.Edges} | summarize Turns = dcount(TranscriptId) by NodeId = Type) on NodeId"
@@ -197,7 +196,7 @@ public static class LexiconWords
         return $"{CachedADay}let entries = materialize({Sources}{filter}\n{ByEntry}{graphed});\n" +
                // Words that begin with a letter come before punctuation and digits, so a page opens on words and not on runs of "!".
                "entries | extend Letters = Entry matches regex \"^[[:alpha:]]\" " +
-               $"| order by {order} | serialize Row = row_number() | where Row > {skip} and Row <= {skip + PageSize}\n" +
+               $"| order by {order} | serialize Row = row_number() | where Row > {skip} and Row <= {skip + Paging.RowsPerPage}\n" +
                "| extend Total = toscalar(entries | count)";
     }
 
@@ -311,11 +310,11 @@ public static class LexiconWords
         string matched = string.IsNullOrWhiteSpace(search) ? "words" : $"words holding \"{search.Trim()}\"";
         if (total == 0)
             return $"No {matched}.";
-        int first = page * PageSize + 1;
+        int first = page * Paging.RowsPerPage + 1;
         return $"{first.ToString("N0", CultureInfo.InvariantCulture)}–{(first + shown - 1).ToString("N0", CultureInfo.InvariantCulture)} of {total.ToString("N0", CultureInfo.InvariantCulture)} {matched}.";
     }
 
-    public static int Pages(int total) => Math.Max(1, (total + PageSize - 1) / PageSize);
+    public static int Pages(int total) => Math.Max(1, (total + Paging.RowsPerPage - 1) / Paging.RowsPerPage);
 }
 
 // One lexicon as Lexicons draws it, the way Benchmarks draws a benchmark: its name, paper, facts, rows on this machine and table.

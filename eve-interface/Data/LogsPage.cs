@@ -11,7 +11,6 @@ namespace maas.Data;
 public static class LogsPage
 {
     public const string FunctionName = "get_logs";
-    public const int PageSize = 200;
 
     // How far back the page reads: the desktop's ranges less This Session, which has no meaning in a browser.
     public static readonly IReadOnlyList<string> Ranges = ["Last Hour", "Last 24 Hours", "Today", "Last 7 Days", "Last 30 Days", "Everything"];
@@ -32,7 +31,7 @@ public static class LogsPage
         string? Text(string name) => body[name] is JsonValue value && value.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
         int offsetMinutes = body["offsetMinutes"] is JsonValue minutes && minutes.TryGetValue(out int given) ? Math.Clamp(given, -14 * 60, 14 * 60) : 0;
         DateTimeOffset? before = Text("before") is { } cursor && DateTimeOffset.TryParse(cursor, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at : null;
-        return LogQuery.Build(EveTables.Logs, Text("types"), before, PageSize, Text("levels"), since: Since(Text("range"), now, TimeSpan.FromMinutes(offsetMinutes)), search: Text("search"));
+        return LogQuery.Build(EveTables.Logs, Text("types"), before, Paging.RowsPerPage, Text("levels"), since: Since(Text("range"), now, TimeSpan.FromMinutes(offsetMinutes)), search: Text("search"));
     }
 
     private static string Field(JsonObject row, string name) => row[name] switch { null => "", JsonValue value => value.ToString(), JsonNode node => node.ToJsonString() };
@@ -69,7 +68,7 @@ public static class LogsPage
         {
             ["rows"] = new JsonArray(shown.Select(row => (JsonNode?)row).ToArray()),
             ["oldest"] = rows.Count == 0 ? null : rows.Min(Time).UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
-            ["more"] = rows.Count >= PageSize,
+            ["more"] = rows.Count >= Paging.RowsPerPage,
             ["types"] = new JsonArray(LogTypes.FilterValues.Where(type => type != LogTypes.FilterAll).Select(type => (JsonNode?)type).ToArray()),
             ["levels"] = new JsonArray(LogLevels.FilterValues.Where(level => level != LogLevels.FilterAll).Select(level => (JsonNode?)level).ToArray()),
             ["ranges"] = new JsonArray(Ranges.Select(range => (JsonNode?)range).ToArray())

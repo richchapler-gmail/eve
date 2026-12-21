@@ -521,12 +521,22 @@ public sealed class LogsTabTests
         var started = new DateTimeOffset(2026, 10, 22, 14, 5, 0, TimeSpan.Zero);
 
         var since = LogTimeRanges.Since(range, now, started, zone);
-        string query = LogQuery.Build(EveTables.Logs, null, before: null, rowCount: LogQuery.PageSize, since: since);
+        string query = LogQuery.Build(EveTables.Logs, null, before: null, rowCount: Paging.RowsPerPage, since: since);
 
         Assert.True((since?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ")) == expected, equivalenceClass);
         Assert.True(query.Contains("| where Timestamp >= datetime(", StringComparison.Ordinal) == (expected is not null), equivalenceClass);
         if (expected is not null)
             Assert.Contains($"| where Timestamp >= datetime({expected})", query, StringComparison.Ordinal);
+    }
+
+    // Logs pages by the one rows-per-page every other pager uses, so a page of Logs and a page of Words or Transcripts hold the same count.
+    [Fact]
+    public void LogsAndWordsPageByTheOneRowsPerPage()
+    {
+        string query = LogsPage.Query(new System.Text.Json.Nodes.JsonObject(), new DateTimeOffset(2026, 12, 21, 7, 0, 0, TimeSpan.Zero));
+
+        Assert.Contains($"| take {Paging.RowsPerPage}", query, StringComparison.Ordinal);
+        Assert.Equal(2, LexiconWords.Pages(Paging.RowsPerPage + 1));
     }
 
     // The remembered range reads back as itself; nothing stored, or a word no range has, is Last hour.

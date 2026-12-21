@@ -15,7 +15,6 @@ public static class BenchmarkAnswer
     public const string GetQuestionSetsFunctionName = "get_question_sets";
     public const string SetContestFunctionName = "set_contest";
     public const string AddQuestionSetVersionFunctionName = "add_question_set_version";
-    public const int PageSize = 50;
 
     public static string? Flavor(JsonObject body)
     {
@@ -52,7 +51,7 @@ public static class BenchmarkAnswer
         int contested = questions.Count(question => QuestionList.IsContested(question.QuestionId, standings));
         return new JsonObject
         {
-            ["questions"] = new JsonArray(matched.Skip(page * PageSize).Take(PageSize).Select(question =>
+            ["questions"] = new JsonArray(matched.Skip(page * Paging.RowsPerPage).Take(Paging.RowsPerPage).Select(question =>
             {
                 standings.TryGetValue(question.QuestionId, out var standing);
                 return (JsonNode?)new JsonObject
@@ -68,7 +67,7 @@ public static class BenchmarkAnswer
             ["countLine"] = string.Create(CultureInfo.InvariantCulture, $"{questions.Count:N0} questions · {contested:N0} contested · {questions.Count - contested:N0} in play")
                 + (matched.Count == questions.Count ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" · showing {matched.Count:N0}")),
             ["page"] = page,
-            ["pages"] = Math.Max(1, (matched.Count + PageSize - 1) / PageSize),
+            ["pages"] = Math.Max(1, (matched.Count + Paging.RowsPerPage - 1) / Paging.RowsPerPage),
         };
     }
 

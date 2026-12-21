@@ -22,7 +22,7 @@ public sealed class DataExplorerLogStore
 
     // MaxPageSize caps a single request so it cannot become a table scan; paging with the cursor still walks back
     // as far as the reader wants.
-    public const int DefaultPageSize = LogQuery.PageSize;
+    public const int DefaultPageSize = Paging.RowsPerPage;
     public const int MaxPageSize = 1000;
 
     private readonly Uri _queryEndpoint;

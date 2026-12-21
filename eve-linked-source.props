@@ -70,6 +70,7 @@
       table for a week and the suite stayed green. Both of these are pure.
     -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LogQuery.cs" Link="Graph\LogQuery.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\Paging.cs" Link="Graph\Paging.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LogQueryFailure.cs" Link="Graph\LogQueryFailure.cs" />
 
     <!--
