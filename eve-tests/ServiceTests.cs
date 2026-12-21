@@ -191,4 +191,37 @@ public sealed class ServiceTests
     [InlineData(true, "", false)]                                                         // the job succeeded
     public void SignInIsNeededOnlyForAMissingSignIn(bool succeeded, string detail, bool needed)
         => Assert.Equal(needed ? "Sign In needed" : "Sign In", SignIn.MenuText(SignIn.IsNeeded([new JobResult("Deploy Person Rows", succeeded, detail)])));
+
+    // An open desktop updates itself, so the service leaves it alone rather than closing it under the owner.
+    [Fact]
+    public async Task TheServiceLeavesAnOpenDesktopToUpdateItself()
+        => await new UpdateDesktop("no-such-eve-deploy", "tenant", () => true).RunAsync(CancellationToken.None);
+
+    // A closed desktop is updated through eve-deploy, so a failure to start it is the job's failure, sent to Logs.
+    [Fact]
+    public async Task TheServiceUpdatesAClosedDesktop()
+        => await Assert.ThrowsAnyAsync<Exception>(() => new UpdateDesktop("no-such-eve-deploy", "tenant", () => false).RunAsync(CancellationToken.None));
+
+    // The clone the desktop is built from is the one folder beside eve-installed holding the solution; the service's own source clone is inside it.
+    [Theory]
+    [InlineData("clone", "clone", null)]                     // one clone beside the install
+    [InlineData("", null, "no clone holding eve.slnx")]      // none beside it
+    [InlineData("clone,old-clone", null, "more than one")]   // two to choose between
+    public void TheDesktopIsBuiltFromTheCloneBesideTheInstall(string clones, string? found, string? problem)
+    {
+        string parent = Path.Combine(Path.GetTempPath(), "devices");
+        var holding = clones.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(name => Path.Combine(parent, name)).ToHashSet();
+        var (root, why) = maas.DeployFromGitHub.UpdateDesktop.FindClone(Path.Combine(parent, "eve-installed"),
+            _ => [.. holding, Path.Combine(parent, "eve-installed"), Path.Combine(parent, "maas-packages")], holding.Contains);
+        Assert.Equal(found is null ? null : Path.Combine(parent, found), root);
+        if (problem is null)
+            Assert.Null(why);
+        else
+            Assert.Contains(problem, why ?? string.Empty);
+    }
+
+    // A path is handed to PowerShell in single quotes, so a quote in a folder name is doubled rather than ending the string.
+    [Fact]
+    public void APathIsQuotedForPowerShell()
+        => Assert.Equal("'C:\\Owner''s\\maas.appinstaller'", maas.DeployFromGitHub.UpdateDesktop.Quoted("C:\\Owner's\\maas.appinstaller"));
 }

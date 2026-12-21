@@ -11,6 +11,7 @@ Deploy All. GitHub runs it on every merge to main and nightly to deploy the inst
 
 - **all**: `eve-deploy all <folder or none>` runs every row a workflow may run, writes `eve-deploy-run.json` and `eve-deploy-run.md` to the folder, and sends its lines to the instance's own Logs through its records hub; `EVE_DEPLOY_PREFIX` names another instance and `EVE_DEPLOY_ONLY` narrows the run to some row ids, the others taken as done
 - **names**: `eve-deploy names` fails when a name the instance would take answers in DNS and is not the instance's own
+- **update-desktop**: `eve-deploy update-desktop`, run by eve-service while the desktop is closed, pulls the clone beside `eve-installed` to the newest push, packages it with `tools/publish-package.ps1` as the desktop's Update does, and installs the App Installer file when it is newer than the installed build
 - **copy-data**: `eve-deploy copy-data <prefix to copy from> [time, UTC]` copies every Data Explorer table of that instance into this one, with its update policies off, checks each table against what the source gave it, and writes the result to the run's summary page and this instance's Logs; with a time it copies only the rows the source took in after it
 
 ## What a person runs

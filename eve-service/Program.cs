@@ -27,6 +27,7 @@ if (builder.Configuration["Eve:DeployExecutable"] is { Length: > 0 } deployExecu
     builder.Services.AddSingleton<IServiceJob>(new DeployPersonRows(deployExecutable, tenantId, subscriptionId, repository, () => DateTimeOffset.UtcNow));
     builder.Services.AddSingleton(new SendFailureToLogs(deployExecutable, tenantId, subscriptionId));
     builder.Services.AddSingleton(new SignIn(deployExecutable, tenantId));
+    builder.Services.AddSingleton<IServiceJob>(new UpdateDesktop(deployExecutable, tenantId, UpdateDesktop.IsDesktopOpen));
 }
 // Last in the pass, since an update ends this copy once the new one is built.
 if (builder.Configuration["Eve:Repository"] is { Length: > 0 } followed)
