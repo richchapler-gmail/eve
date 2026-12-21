@@ -29,6 +29,9 @@ public static class ChunkRecall
     // Where the answer's chunk positions start in the pile, past any count of the person's own.
     public const int AnswerPositions = 1000;
 
+    // Where a Gold row's positions start, past both sides' Bronze, so a Gold row never collapses into a Bronze chunk of the turn it names.
+    public const int GoldPositions = 2000;
+
     // The confidence given an answer from before confidence was kept, when its words do not say it did not know.
     public const int Unrated = 50;
 
@@ -74,7 +77,13 @@ public static class ChunkRecall
             "| join kind=inner hint.strategy=broadcast (Words | project Noun, Kind, WordVector = Embedding) on Kind",
             "| project TranscriptId, Position, Noun, Similarity = series_cosine_similarity(Embedding, WordVector), Matched = Entity;",
             "let Hits = union Sentences, Nouns | summarize arg_max(Similarity, Matched) by TranscriptId, Position, Noun;",
-            "Latest",
+            // Gold has no vector: a subject's current Gold joins the pile when a prompt word is that subject, matched by name, its meaning unread.
+            $"let Gold = {ChunkDistilling.CurrentQuery} | where UserId == {KustoText.Quote(userId)}",
+            "| join kind=inner (Words | project Noun, Subject = tolower(Noun)) on Subject",
+            $"| serialize Position = toint({GoldPositions} + row_number())",
+            "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = LastSaid, Chunk, Kind, PromptSimilarity = 0.0,",
+            "  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject));",
+            "let Bronze = Latest",
             "| extend PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)",
             "| join kind=leftouter (Hits | summarize Terms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", round(Similarity, 4), \"Matched\", Matched)), Nearest = max(Similarity) by TranscriptId, Position) on TranscriptId, Position",
             $"| where PromptSimilarity >= {near} or Nearest >= {near}",
@@ -83,7 +92,8 @@ public static class ChunkRecall
             "| where Trust > 0",
             "| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0)) * Trust",
             $"| top {MostShown.ToString(CultureInfo.InvariantCulture)} by Closest desc",
-            "| project TurnId = TranscriptId, Position, Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms");
+            "| project TurnId = TranscriptId, Position = toint(Position), Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms;",
+            "union Bronze, Gold");
     }
 
     // The chunk pile's rows as candidates.

@@ -562,6 +562,33 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"tostring(Authors[0]) == '{TranscriptLanes.EveSummaryAuthor}', 'eve'", ChunkTiers.CountQuery);
     }
 
+    // The medallion's proof: Gold is made from Silver only, so a Gold row carries the Bronze keys of the Silver it cites, one Silver fact said in two
+    // Bronze chunks is enough, one said once is not, and the Silver behind a Gold row is found again from those keys; a subject is rechunked newest first.
+    [Fact]
+    public void AGoldChunkIsDistilledFromSilverAndKeepsTheBronzeBehindIt()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var statements = new List<ChunkDistilling.Statement>
+        {
+            ChunkDistilling.Statement.FromSilver("s1", "fact", "Rex is a beagle.", day, ["t1|UserSummary|0", "t2|UserSummary|3"], ["t1", "t2"]),
+            ChunkDistilling.Statement.FromSilver("s2", "fact", "Rex was born in March.", day.AddDays(2), ["t3|UserSummary|1"], ["t3"]),
+        };
+        string reply = "{\"facts\":[{\"fact\":\"Rex is a beagle.\",\"kind\":\"fact\",\"statements\":[1]},{\"fact\":\"Rex was born in March.\",\"kind\":\"fact\",\"statements\":[2]}]}";
+
+        var rows = ChunkDistilling.Rows("u1", "Rex", statements, ChunkDistilling.Parse(reply), day.AddDays(3));
+
+        Assert.Equal(["Rex is a beagle."], rows.Select(row => row.Chunk));
+        Assert.Equal(2L, rows[0].Count);
+        Assert.Equal(["t1", "t2"], rows[0].TranscriptIds);
+        Assert.Equal(["t1|UserSummary|0", "t2|UserSummary|3"], rows[0].ChunkKeys);
+        Assert.Equal(["s1"], ChunkDistilling.Behind(rows[0], statements).Select(statement => statement.SilverId));
+        Assert.Equal("person", ChunkDistilling.Speaker(statements[0].Author));
+        Assert.Contains("Subject =~ \"Rex\" or Chunk has \"Rex\"", ChunkDistilling.SilverQuery("u1", " Rex "));
+        Assert.Contains($"top {ChunkRechunking.MostTurnsPerCall} by Created desc", ChunkRechunking.BronzeQuery("u1", "Rex"));
+        Assert.DoesNotContain(ChunkRechunking.ReadThroughId, ChunkRechunking.BronzeQuery("u1", "Rex"));
+        Assert.Contains("set_intersect(BronzeKeys, dynamic([\"t1|UserSummary|0\"]))", ChunkTiers.SourceSilverQuery(["t1|UserSummary|0"], "u1"));
+    }
+
     // Re-Chunk makes a Bronze chunk stand alone from the turns before it: the prompt shows those turns, the fact names its subject by its plain
     // name, chunks that say the same fact make one row listing every chunk, and a chunk no fact cites passes without becoming Silver.
     [Fact]

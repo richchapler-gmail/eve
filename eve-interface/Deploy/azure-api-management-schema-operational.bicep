@@ -151,7 +151,12 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
           }
           RechunkChunksRequest: {
             type: 'object'
-            properties: {}
+            properties: {
+              subject: {
+                type: 'string'
+                description: 'One subject, such as a dog\'s name, whose chunks in its newest six turns are rechunked now, out of order; left out, the next turns after the last Re-Chunk.'
+              }
+            }
           }
           DistillChunksRequest: {
             type: 'object'
