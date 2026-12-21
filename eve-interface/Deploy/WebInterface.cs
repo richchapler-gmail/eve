@@ -497,7 +497,7 @@ public static class WebInterface
   .queue-node .grip { font-size: var(--font-extra-small); color: var(--panel-quiet); opacity: 0; cursor: move; user-select: none; } .queue-node:hover > .grip, .subject-head:hover > .grip { opacity: .8; }
   /* A pill's grip sits outside it, so a pill starts where a box's heading starts under the same parent. */
   .queue-node > .grip { position: absolute; left: -10px; }
-  .queue-node.dragging { opacity: .5; } #queueRows { min-height: 100%; } .queue-list.drop-top { outline: 1px dashed #000; outline-offset: -1px; } .head-badges { display: inline-flex; gap: 4px; font-weight: 400; margin-left: auto; }
+  .queue-node.dragging { opacity: .5; } #queueRows { min-height: 100%; } #queueNext { flex: none; } .queue-list.drop-top { outline: 1px dashed #000; outline-offset: -1px; } .head-badges { display: inline-flex; gap: 4px; font-weight: 400; margin-left: auto; }
   .drop-before { box-shadow: inset 0 3px 0 var(--drop-mark); } .drop-after { box-shadow: inset 0 -3px 0 var(--drop-mark); } .drop-into { outline: 2px solid var(--drop-mark); }
   /* An open group ends in an empty dashed pill to drop a last child on, shown only while a row is dragged. */
   .queue-drop-line { display: none; border-style: dashed; background: transparent; color: var(--panel-quiet); } #queueRows:has(.dragging) .queue-drop-line { display: flex; }
@@ -651,6 +651,7 @@ public static class WebInterface
         <label class="dropdown"><span>Subject</span><select id="queueSubjectFilter" class="filter"></select></label>
         <label class="dropdown"><span>Who</span><select id="queueWhoFilter" class="filter"></select></label>
       </div>
+      <div class="panel whats-next" id="queueNext"></div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
       <div class="updated" data-updated></div>
     </section>
@@ -2797,6 +2798,8 @@ const DASHBOARD_WIDGETS = [
   { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawJobChart($("dashboardJobs"), await callTool("get_cost", { days: 5 })) },
   { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawWhatsNew() },
+  { id: "dashboardNext", title: "What's Next", about: "The three items eve takes up next, in the order she builds them, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
+    draw: async () => drawWhatsNext($("dashboardNext")) },
   { id: "dashboardQueue", title: "Queue", about: "The open items of whom you are acting as, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
       const answer = await callTool("get_queue_items", {});
@@ -2805,21 +2808,6 @@ const DASHBOARD_WIDGETS = [
       const items = queueAll.filter(item => actingEve() ? item.owner === "Eve" : item.owner !== "Eve");
       const openOnPage = id => { queueOpenAfterLoad = id; location.hash = "#queue/todo"; };
       drawQueueTree($("dashboardQueue"), items, { open: openOnPage, add: () => { location.hash = "#queue/todo"; }, drag: false });
-    } },
-  // The three things to do next: open items of whom you act as with nothing open beneath them, most important first, then soonest due, undated last.
-  { id: "dashboardNext", title: "Queue", about: "Your three most important open items, then by date due, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
-    draw: async () => {
-      const answer = await callTool("get_queue_items", {});
-      queueYou = answer.you || queueYou;
-      const open = (answer.items || []).filter(item => item.status === "Open" && (actingEve() ? item.owner === "Eve" : item.owner !== "Eve"));
-      const parents = new Set(open.map(item => item.parentId).filter(Boolean));
-      const next = open.filter(item => !parents.has(item.itemId))
-        .sort((a, b) => a.priority - b.priority || (a.due || "9999").localeCompare(b.due || "9999"))
-        .slice(0, 3);
-      const list = $("dashboardNext");
-      list.innerHTML = `<div class="queue-list">`
-        + (next.length ? next.map(item => `<div class="queue-node">${queuePill(item)}</div>`).join("") : `<div class="note">Nothing open.</div>`) + `</div>`;
-      list.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => { queueOpenAfterLoad = pill.dataset.open; location.hash = "#queue/todo"; });
     } },
   { id: "dashboardErrors", title: "Errors", about: "Every error Logs holds over the range chosen", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
@@ -2970,7 +2958,7 @@ function toggleQueueExpanded(id, open) {
   queueStore("maas.queue.expanded", [...now]);
 }
 
-// An item's badges and its pill, one drawing wherever an item shows: the Queue, its widget and Next Three.
+// An item's badges and its pill, one drawing wherever an item shows: the Queue, its widget and What's Next.
 function queueBadges(item) {
   const badge = (text, kind, title) => `<span class="pill badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
   const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
@@ -3208,10 +3196,23 @@ function showQueueFiltered() {
   drawQueue();
 }
 
+// What's Next, on the Dashboard and across the Queue page: the three items eve takes up next, as get_queue_items orders them for the hourly run
+// too, so both show what will be built; each pressed opens the item on the Queue page.
+async function drawWhatsNext(element) {
+  const next = (await callTool("get_queue_items", { next: 3 })).items || [];
+  element.innerHTML = `<div class="queue-list">`
+    + (next.length ? next.map(item => `<div class="queue-node">${queuePill(item)}</div>`).join("") : `<div class="note">Nothing open.</div>`) + `</div>`;
+  element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => {
+    if (location.hash.startsWith("#queue")) { openQueueDetail(pill.dataset.open); return; }
+    queueOpenAfterLoad = pill.dataset.open; location.hash = "#queue/todo";
+  });
+}
+
 async function loadQueue() {
   if (!queueOpen && !$("queueNew")) showQueueEmpty();
   $("queueStatus").textContent = "Reading get_queue_items";
   try {
+    drawWhatsNext($("queueNext")).catch(error => { $("queueNext").innerHTML = `<div class="note">What's Next failed: ${escapeText(error.message)}</div>`; });
     const answer = await callTool("get_queue_items", {});
     queueYou = answer.you || "";
     queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");

@@ -342,6 +342,25 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("nowhere", refusal);
     }
 
+    // What's Next takes only what eve can start now: hers, open, with nothing open beneath it and nothing it waits on still undone, most
+    // important first, then soonest due.
+    [Fact]
+    public void WhatsNextIsEvesOpenLeavesWithNothingLeftToWaitOnInOrder()
+    {
+        QueueItem Item(string id, double priority, string status = "Open", string owner = "Eve", string parent = "", string[]? waitsOn = null, string due = "")
+            => new(id, DateTimeOffset.UnixEpoch, "eve", owner, "web-interface", id, "", priority, status, "", "", parent, waitsOn) { Due = due };
+        var latest = new[]
+        {
+            Item("later-due", 2, due: "2026-12-30"), Item("sooner-due", 2, due: "2026-12-22"), Item("first", 1),
+            Item("the-owners", 0, owner: "Owner"), Item("waiting", 0, status: "Waiting"), Item("done", 0, status: "Done"),
+            Item("a-parent", 0), Item("its-child", 3, parent: "a-parent"),
+            Item("blocked", 0, waitsOn: ["first"]), Item("unblocked", 4, waitsOn: ["done"]),
+        };
+
+        Assert.Equal(new[] { "first", "sooner-due", "later-due" }, QueueTable.Next(latest, 3).Select(item => item.ItemId));
+        Assert.Equal(new[] { "first", "sooner-due", "later-due", "its-child", "unblocked" }, QueueTable.Next(latest, 10).Select(item => item.ItemId));
+    }
+
     // A record routed from the Event Hub carries its table's columns by name and in order, since its fnRoute function reads each column by name.
     [Theory]
     [InlineData(typeof(TurnConfigurationCapture), EveTables.TurnConfigurations, "a turn's configuration")]

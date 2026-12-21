@@ -57,6 +57,19 @@ public static class QueueTable
         return $"{EveTables.QueueItems} | summarize arg_max(SavedAt, *) by ItemId | project {Columns}{where} | order by Priority asc, SavedAt asc";
     }
 
+    // What's Next: the items eve takes up next, open, hers, with nothing open beneath them and nothing they wait on still undone, most important
+    // first, then soonest due. The one ordering the Dashboard, the Queue page and the hourly run all read, so each shows what will be built.
+    public static IReadOnlyList<QueueItem> Next(IReadOnlyList<QueueItem> latest, int count)
+    {
+        var settled = latest.Where(item => item.Status is "Done" or "Dropped").Select(item => item.ItemId).ToHashSet();
+        var open = latest.Where(item => item.Status == "Open" && item.Owner == Eve).ToList();
+        var parents = open.Select(item => item.ParentId).Where(id => id.Length > 0).ToHashSet();
+        var known = latest.Select(item => item.ItemId).ToHashSet();
+        return open.Where(item => !parents.Contains(item.ItemId) && item.WaitsOnIds.All(id => settled.Contains(id) || !known.Contains(id)))
+            .OrderBy(item => item.Priority).ThenBy(item => item.Due.Length == 0 ? "9999" : item.Due, StringComparer.Ordinal).ThenBy(item => item.SavedAt)
+            .Take(Math.Max(0, count)).ToList();
+    }
+
     // Every row of one item, oldest first, so its history reads in the order it happened.
     public static string HistoryQuery(string itemId)
         => $"{EveTables.QueueItems} | where ItemId == {KustoText.Quote(itemId)} | order by SavedAt asc | project {Columns}";
