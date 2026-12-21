@@ -11,8 +11,9 @@ public static class SendServiceFailure
         string tenant = DeployAll.Required("AZURE_TENANT_ID");
         var credential = DeployAll.Credential(tenant);
         var (context, _) = await DeployAll.ContextAsync(credential, tenant, DeployAll.Required("AZURE_SUBSCRIPTION_ID"));
-        await DeployAll.SendToLogsAsync(credential, context,
+        // A failure that did not reach Logs exits non-zero, so the service tries it again rather than taking it as written.
+        bool sent = await DeployAll.SendToLogsAsync(credential, context,
             [new LogEntry(DateTimeOffset.UtcNow, Guid.NewGuid().ToString("n"), "ERROR", message, LogTypes.Service, Source: Environment.MachineName)]);
-        return 0;
+        return sent ? 0 : 1;
     }
 }

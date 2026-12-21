@@ -29,8 +29,12 @@ public static class DeployAll
 
         string objectId = await SignedInObjectIdAsync(credential);
         var (context, administrator) = await ContextAsync(credential, tenant, subscription);
+        // A run that would deploy nothing fails, so a branch's check is never green over an instance that was not deployed.
         if (WaitsOnThePerson(context))
-            return 0;
+        {
+            Console.WriteLine($"::error::{NotMadeYet(context)}");
+            return 1;
+        }
         var only = (Environment.GetEnvironmentVariable("EVE_DEPLOY_ONLY") ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
 
@@ -63,6 +67,11 @@ public static class DeployAll
         var failedIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var step in steps.Where(step => ForPerson(step) != asPerson))
             Console.WriteLine($"Left to {(asPerson ? "GitHub" : "the person's run")}: {step.Title}");
+
+        // The person's run says it started before any row runs, so a run that never finishes is still seen in Logs; one that cannot reach Logs
+        // fails, since a run nobody can see is how two days of them went unnoticed.
+        if (asPerson && !await SendToLogsAsync(credential, context, [Entry(LogLevels.Info, $"Deploy of {context.PermanentPrefix} as the person: started, {selected.Length} rows")]))
+            return 4;
 
         var outcomes = new List<Outcome>();
         var log = new List<LogEntry>();
@@ -129,8 +138,8 @@ public static class DeployAll
             File.WriteAllText(Path.Combine(folder, "eve-deploy-run.md"), Summary(outcomes, verdict));
         }
 
-        await SendToLogsAsync(credential, context, log);
-        return failedCount == 0 ? 0 : 1;
+        bool reachedLogs = await SendToLogsAsync(credential, context, log);
+        return failedCount > 0 ? 1 : asPerson && !reachedLogs ? 4 : 0;
     }
 
     // The instance asked from outside once a run has finished.
@@ -138,7 +147,7 @@ public static class DeployAll
     {
         var credential = Credential(Required("AZURE_TENANT_ID"));
         var (context, _) = await ContextAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
-        return WaitsOnThePerson(context) ? 0 : await CheckHealth.RunAsync(credential, context);
+        return NoticeWaitsOnThePerson(context) ? 0 : await CheckHealth.RunAsync(credential, context);
     }
 
     // The instance's globally unique names, each asked of DNS, before anything is made under one a stranger holds.
@@ -146,7 +155,7 @@ public static class DeployAll
     {
         var credential = Credential(Required("AZURE_TENANT_ID"));
         var (context, _) = await ContextAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
-        if (WaitsOnThePerson(context))
+        if (NoticeWaitsOnThePerson(context))
             return 0;
         var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
@@ -214,11 +223,11 @@ public static class DeployAll
         }
         catch (global::Azure.RequestFailedException ex)
         {
-            Console.WriteLine($"::warning::{context.PermanentResourceGroupName} could not be read ({ex.Status} {ex.ErrorCode}); the desktop's GitHub Deploy Resource Group row makes it and grants this identity its roles");
+            Console.WriteLine($"::warning::{context.PermanentResourceGroupName} could not be read ({ex.Status} {ex.ErrorCode}); eve-service's person rows on the owner's device make it and grant this identity its roles");
         }
         string? Tag(string name) => tags.TryGetValue(name, out string? value) && value.Length > 0 ? value : null;
         if (Tag(DeployGitHubDeployResourceGroup.ApplicationClientIdTag) is null || Tag(DeployGitHubDeployResourceGroup.EveUsersGroupIdTag) is null)
-            Console.WriteLine($"::warning::{context.PermanentResourceGroupName} carries no directory ids yet; the desktop's GitHub Deploy Resource Group row writes them");
+            Console.WriteLine($"::warning::{context.PermanentResourceGroupName} carries no directory ids yet; eve-service's person rows on the owner's device write them");
 
         // The publisher's address is a person's, so the public log masks it before any step can print it.
         if (Tag(DeployGitHubDeployResourceGroup.PublisherEmailTag) is { } email)
@@ -233,14 +242,20 @@ public static class DeployAll
         }, Tag(DeployGitHubDeployResourceGroup.AdministratorTag));
     }
 
-    // A test instance whose group the person has not made and tagged yet is left alone, so a branch's run passes until the Test Deploy rows are pressed.
+    // A test instance whose group eve-service's person rows have not made and tagged yet cannot be deployed by GitHub's identity.
     public static bool WaitsOnThePerson(DeployContext context)
+        => context.SharesParents && context.ApplicationClientId is null;
+
+    // The checks after a deploy pass over an instance not made yet, since the deploy itself has already failed and said why.
+    private static bool NoticeWaitsOnThePerson(DeployContext context)
     {
-        if (!context.SharesParents || context.ApplicationClientId is not null)
-            return false;
-        Console.WriteLine($"::notice::{context.PermanentResourceGroupName} is not made and tagged yet, so nothing is deployed; press the desktop's Test Deploy rows");
-        return true;
+        if (WaitsOnThePerson(context))
+            Console.WriteLine($"::notice::{NotMadeYet(context)}");
+        return WaitsOnThePerson(context);
     }
+
+    public static string NotMadeYet(DeployContext context)
+        => $"{context.PermanentResourceGroupName} is not made and tagged yet, so nothing is deployed; eve-service's person rows on the owner's device make it";
 
     // The object id of whoever the workflow signed in as, read from the token's oid claim, since a service principal has no Graph read of itself.
     private static async Task<string> SignedInObjectIdAsync(TokenCredential credential)
@@ -271,17 +286,19 @@ public static class DeployAll
     }
 
     // Onto the instance's own records hub, so its Logs page reads the run as the desktop's Logs read a Deploy All; a run before the hub exists says so and goes on.
-    internal static async Task SendToLogsAsync(TokenCredential credential, DeployContext context, IReadOnlyList<LogEntry> entries)
+    internal static async Task<bool> SendToLogsAsync(TokenCredential credential, DeployContext context, IReadOnlyList<LogEntry> entries)
     {
         try
         {
             await using var writer = new SendEvent(credential, DeployAzureEventHub.FullyQualifiedNamespace(context), SendEvent.RecordsHubName);
             await new EventHubAppLogSink(writer).WriteAsync(entries.Where(entry => LogLevels.IsWritten(entry.Level, entry.Type)).ToArray(), CancellationToken.None);
             Console.WriteLine($"Sent {entries.Count} lines to {DeployAzureEventHub.NamespaceName(context)}'s Logs");
+            return true;
         }
         catch (Exception ex)
         {
             Console.WriteLine($"::warning::The run's lines did not reach Logs: {OneLine(ex.Message)}");
+            return false;
         }
     }
 
