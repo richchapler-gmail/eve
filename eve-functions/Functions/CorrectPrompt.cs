@@ -26,6 +26,28 @@ public static class CorrectPrompt
     public static string KnownQuery(IReadOnlyCollection<string> words)
         => $"Words | where Word in~ (dynamic([{string.Join(", ", words.Select(maas.Data.KustoText.Quote))}])) | distinct Known = tolower(Word)";
 
+    // The most words a turn asks the person's own turns about, so a prompt of gibberish cannot build a query of hundreds of clauses.
+    public const int MostOwnNames = 20;
+
+    // Which of the words the person's own turns have written with a capital, so a name of theirs typed in lower case, "blu" for Blu, is one
+    // of their names and stays as typed; none without a person, since another person's names are not theirs.
+    public static string? OwnNamesQuery(IReadOnlyCollection<string> words, string? userId)
+    {
+        var asked = words.Where(word => word.Length > 0).Take(MostOwnNames).ToList();
+        if (string.IsNullOrWhiteSpace(userId) || asked.Count == 0)
+            return null;
+        string any = string.Join(", ", asked.Select(maas.Data.KustoText.Quote));
+        var clauses = asked.Select(word =>
+        {
+            string capital = maas.Data.KustoText.Quote(char.ToUpperInvariant(word[0]) + word[1..]);
+            return $"(Said | where Prompt has_cs {capital} or Response has_cs {capital} | take 1 | project Known = {maas.Data.KustoText.Quote(word)})";
+        });
+        return string.Join("\n",
+            $"let Said = {maas.Data.EveTables.Transcripts} | where Role == '{maas.Data.TranscriptRoles.Exchange}' and {maas.Data.TranscriptUser.Is(maas.Data.KustoText.Quote(userId.Trim()))}",
+            $"    | where Prompt has_any (dynamic([{any}])) or Response has_any (dynamic([{any}]));",
+            "union isfuzzy=true " + string.Join(",\n    ", clauses));
+    }
+
     // The lower-case words a prompt says, each once, in the order said: the only words correct_prompt may change.
     public static IReadOnlyList<string> Candidates(string text)
         => LowerWord.Matches(text ?? string.Empty).Select(match => match.Value).Distinct(StringComparer.Ordinal).ToList();
@@ -71,7 +93,7 @@ public static class CorrectPrompt
 
     // The prompt as it is parsed, and each word changed; any failure parses the prompt as typed and says why, since a turn never fails on spelling.
     public static async Task<(string Corrected, IReadOnlyDictionary<string, string> Fixes, string? Error)> CorrectAsync(
-        string text, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken)
+        string text, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken, string? userId = null)
     {
         var none = new Dictionary<string, string>(StringComparer.Ordinal);
         try
@@ -86,8 +108,12 @@ public static class CorrectPrompt
             var unmatched = candidates.Where(word => !IsCommon(spelling, word)).ToList();
             if (unmatched.Count == 0)
                 return (text, none, null);
-            var known = (await kusto(KnownQuery(unmatched), cancellationToken).ConfigureAwait(false))
+            var lexiconRead = kusto(KnownQuery(unmatched), cancellationToken);
+            var known = (await lexiconRead.ConfigureAwait(false))
                 .Select(row => JsonKinds.PythonText(row["Known"]).Trim()).ToHashSet(StringComparer.Ordinal);
+            if (OwnNamesQuery(unmatched.Where(word => !known.Contains(word)).ToList(), userId) is { } ownNames)
+                known.UnionWith((await kusto(ownNames, cancellationToken).ConfigureAwait(false))
+                    .Select(row => JsonKinds.PythonText(row["Known"]).Trim()));
 
             var fixes = Suggest(unmatched.Where(word => !known.Contains(word)), word => spelling.Lookup(word, SymSpell.Verbosity.Top, MaxDistance(word))
                 .Select(item => (item.term, item.distance)).FirstOrDefault(),
