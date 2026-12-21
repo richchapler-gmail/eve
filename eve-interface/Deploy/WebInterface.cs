@@ -802,6 +802,10 @@ public static class WebInterface
       <div class="toolbar"><input id="documentationSearch" placeholder="Search this page" style="width: 260px"><span class="status" id="rulesStatus"></span><button class="quiet at-right" id="rulesReload" title="Read it from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
       <div class="fill scroll rules" id="rulesView"></div>
     </section>
+    <section id="page-formatting" class="page" hidden>
+      <div class="toolbar"><span class="cassette" id="spacingSteps"><button data-step="-1">Tight</button><button data-step="0">Normal</button><button data-step="1">Roomy</button></span><span class="status" id="formattingStatus"></span></div>
+      <div class="fill scroll" id="formattingView"></div>
+    </section>
     <section id="page-primitives" class="page" hidden>
       <div class="toolbar"><span class="status" id="primitivesStatus"></span></div>
       <div class="fill scroll" id="primitivesView"></div>
@@ -1380,6 +1384,7 @@ const PAGES = [
   { group: "Manage", name: "Nightly", id: "nightly", load: loadNightly },
   { group: "Manage", name: "Activity", id: "activity", load: loadActivity },
   { group: "Manage", name: "Diagram", id: "diagram", load: loadDiagram },
+  { group: "Manage", name: "Formatting", id: "formatting", load: loadFormatting },
   { group: "Manage", name: "Primitives", id: "primitives", load: loadPrimitives },
   { group: "Manage", name: "Documentation", id: "documentation", load: loadRules },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
@@ -3070,6 +3075,21 @@ document.addEventListener("dragover", event => {
   else if (event.clientY > box.bottom - edge) scroller.scrollTop += Math.min(25, event.clientY - box.bottom + edge);
 }, true);
 
+// Spacing, the multiple every gap, padding and table row is drawn at: Tight, Normal or Roomy, kept in this browser alone as Zoom is.
+const SPACINGS = { "-1": 0.75, "0": 1, "1": 1.25 };
+function applySpacing(step) {
+  const kept = SPACINGS[String(step)] !== undefined ? String(step) : "0";
+  document.documentElement.style.setProperty("--spacing", String(SPACINGS[kept]));
+  document.querySelectorAll("#spacingSteps button").forEach(button => button.classList.toggle("down", button.dataset.step === kept));
+  return kept;
+}
+// The Formatting page shows its settings on the Primitives every page builds from, so what is tried here is how every page will look.
+function loadFormatting() {
+  $("formattingView").innerHTML = `<div class="panel"><div class="panel-title">Spacing: every gap, padding and table row</div><div class="pill-area">${textPill("One")}${textPill("Two")}${textPill("Three")}</div></div>`
+    + `<div class="panel"><div class="panel-title">The same on a queue pill</div>${queuePill({ itemId: "formatting-example", title: "An example item, never saved", status: "Open", savedAt: new Date().toISOString() })}</div>`;
+  $("formattingStatus").textContent = "Kept in this browser";
+}
+
 // A dropped row moves before or after another, as its sibling under the same parent, or into it, as its last child; only the moved item gets a
 // new row. A subject drawn without an item becomes one first; an item can never go under itself or its own children.
 async function dropQueueNode(movedId, targetId, zone) {
@@ -3458,6 +3478,8 @@ function keepSlider(id, apply) {
   try { apply(localStorage.getItem("eve." + id) || "0"); } catch (error) { apply("0"); }
 }
 keepSlider("magnification", applyMagnification);
+document.querySelectorAll("#spacingSteps button").forEach(button => button.onclick = () => { const step = applySpacing(button.dataset.step); try { localStorage.setItem("eve.spacing", step); } catch (error) { /* the setting lasts the visit */ } });
+try { applySpacing(localStorage.getItem("eve.spacing") || "0"); } catch (error) { applySpacing("0"); }
 // Charts draw on canvases, which do not follow a style, so the page is drawn again once the Zoom slider is let go.
 $("magnification").onchange = () => { if (token()) openPage(); };
 $("refresh").onclick = loadCost;
