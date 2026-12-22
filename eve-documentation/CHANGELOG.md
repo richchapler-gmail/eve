@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.1610 · Memory is kept ten years
+
+q-51117a8095, found while reading what storage costs: the database's template set softDeletePeriod to 365 days, so every transcript, chunk and Gold fact would have been dropped a year after it was written, while the schema's comment said nothing expires. The owner's word, 2026-12-22: ten years, 3650 days. The template, the schema's comment and the two test expectations say so; new DECISIONS decision-memory-is-kept-ten-years. Nothing had been lost, since no row is a year old. The hot cache stays 31 days, 7 for Logs. Deploy All publishes the Data Explorer row. Not compiled here (no .NET); GitHub's build and test is the first compile.
+Substrate: Azure unchanged in count, one setting changed; Data Explorer, code and tests unchanged in count.
+
 ### 2026-12-22 · Build 1.2026.1222.1557 · The plugin is named eve
 
 The owner's ask of 2026-12-22, "maas-plugin needs to be renamed". The folder maas-plugin is now eve-plugin, beside eve-deploy, eve-service and the rest, and what is inside takes the same name: the plugin is `eve`, its server `eve`, its hook calls `plugin:eve:eve`, and its address is read from EVE_MCP_URL. The Documentation page's tab, DECISIONS and BACKLOG name it so. It was never installed anywhere by this record, so nothing on a device changes; a copy that was installed as maas would need installing again and its variable renamed. Left for its own pull request: the maas-packages folder and maas.msix, which the desktop's update reads. Deploy All publishes the page. Not compiled here (no .NET); GitHub's build and test is the first compile.
