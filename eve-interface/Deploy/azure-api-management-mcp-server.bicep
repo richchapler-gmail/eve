@@ -15,7 +15,7 @@ param sharesGateway string
 var shared = sharesGateway == 'true'
 
 @description('Leads each tool\'s name on a shared gateway, empty for an instance with a gateway of its own; eve-documentation/DECISIONS.md#platform-api-management-refuses-two-mcp-tools-of-one-name')
-param toolNamePrefix string = ''
+param toolNamePrefix string
 param restApiPolicy string
 param mcpServerPolicy string
 param protectedResourcePolicy string
