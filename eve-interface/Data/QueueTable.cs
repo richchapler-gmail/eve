@@ -333,3 +333,24 @@ public static class QueueTable
             ["approved"] = item.Approved
         };
 }
+
+// A Data Factory job's own recurring queue item, found by subject and title rather than id, since one pipeline definition is deployed to
+// instances whose queues hold different ids. eve-documentation/DECISIONS.md#decision-a-data-factory-job-runs-while-its-queue-item-is-open
+public static class ScheduledJobItems
+{
+    public const string Subject = "scheduled-jobs";
+    public const string OpenStatus = "Open";
+    public const string SavedBy = "Data Factory";
+
+    private static string Latest(string title)
+        => $"{EveTables.QueueItems} | where Subject == {KustoText.Quote(Subject)} and Title == {KustoText.Quote(title)} | top 1 by SavedAt desc";
+
+    // One row, the status the job's item holds now, or none when the queue has no such item.
+    public static string StatusQuery(string title) => $"{Latest(title)} | project Status";
+
+    // The item's latest row saved again by Data Factory with what the run did, every other column carried, so its comment and place stay;
+    // written straight to the table as set_queue_item writes, since the queue is read back at once.
+    public static string RecordRunCommand(string title, string status, string runId)
+        => $".set-or-append {EveTables.QueueItems} <| {Latest(title)} | extend SavedAt = now(), SavedBy = {KustoText.Quote(SavedBy)}, "
+           + $"Progress = strcat(\"Last run \", format_datetime(now(), \"yyyy-MM-dd HH:mm\"), \" UTC: \", {KustoText.Quote(status)}, \", run \", {KustoText.Quote(runId)})";
+}
