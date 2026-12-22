@@ -271,6 +271,11 @@ public sealed class ServiceTests
     public void ThePanelsStatusSaysWhetherEveIsCurrent(string available, string expected)
         => Assert.Equal(expected, PanelContent.Status(available));
 
+    // A look at main says when it was, so a status hours old does not read as now.
+    [Fact]
+    public void ThePanelsStatusSaysWhenItLooked()
+        => Assert.Equal("Up to date, checked 11:08 AM", PanelContent.Status(ServiceState.NothingNewer, new DateTimeOffset(2026, 12, 22, 11, 8, 0, TimeSpan.Zero)));
+
     // Errors lists every job that failed with its reason, a missing sign-in first, since the others behind it fail until it is done.
     [Fact]
     public void ThePanelListsEveryFailureASignInFirst()
@@ -279,7 +284,27 @@ public sealed class ServiceTests
 
         Assert.Equal([new PanelError("Start", "eve-deploy: Sign In needed"), new PanelError("Deploy Person Rows", "a row failed")], errors);
         Assert.Empty(PanelContent.Errors([new("Update", true, "")]));
+        // One cause that stopped two jobs is one error naming both.
+        Assert.Equal([new PanelError("Deploy Person Rows, Start", "a file was not found.")],
+            PanelContent.Errors([new("Deploy Person Rows", false, "eve-deploy person exited 1: a file was not found."), new("Start", false, "eve-deploy service-started exited 1: a file was not found.")]));
     }
+
+    // A failure is shown in plain words; what is cut is what only a developer reads, and Copy Error keeps it.
+    [Theory]
+    [InlineData("eve-deploy person exited -532462766: System.IO.FileNotFoundException: deploy-manifest.json was not found. The deploy engine cannot check.", "deploy-manifest.json was not found.")] // a crash
+    [InlineData("eve-deploy person exited 3: Sign In needed: AADSTS135010", "Sign In needed: AADSTS135010")] // a refusal
+    [InlineData("the last update stopped: service.old could not be cleared", "the last update stopped: service.old could not be cleared")] // already plain
+    [InlineData("build 1.2026.1222.1048 did not install", "build 1.2026.1222.1048 did not install")] // a build's points end no sentence
+    public void AFailureIsShownInPlainWords(string detail, string expected)
+        => Assert.Equal(expected, PanelContent.Plain(detail));
+
+    // A build's time is said as a person says it.
+    [Theory]
+    [InlineData("2026-12-22T10:51:00Z", "10:51 AM")] // today
+    [InlineData("2026-12-21T16:05:00Z", "Yesterday, 4:05 PM")] // the day before
+    [InlineData("2026-12-19T09:00:00Z", "December 19, 9:00 AM")] // earlier
+    public void ABuildsTimeIsSaidAsAPersonSaysIt(string when, string expected)
+        => Assert.Equal(expected, PanelContent.When(DateTimeOffset.Parse(when, System.Globalization.CultureInfo.InvariantCulture), new DateTimeOffset(2026, 12, 22, 12, 0, 0, TimeSpan.Zero)));
 
     // What's New lists main's builds from GitHub's commits, newest first as GitHub gives them, each title without its build and pull request tags;
     // a commit naming no build, such as a merge of main into a branch, is left out.

@@ -1,0 +1,31 @@
+name: draw panel
+on:
+  push:
+    branches: ['202612221120']
+permissions:
+  contents: read
+jobs:
+  draw:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/commits?sha=main&per_page=30" | Out-File commits.json -Encoding utf8
+          dotnet run --project draw-panel -- commits.json
+          foreach ($f in 'error','signin','clean') { "PNG $f " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd/$f.png")) }
+      - shell: pwsh
+        run: |
+          dotnet publish eve-deploy/eve-deploy.csproj -c Release -o C:/elsewhere/deploy --disable-build-servers -v quiet
+          cd C:/elsewhere/deploy
+          $env:GITHUB_ACTIONS = $null
+          $env:AZURE_TENANT_ID = '00000000-0000-0000-0000-000000000001'
+          $env:AZURE_SUBSCRIPTION_ID = '00000000-0000-0000-0000-000000000002'
+          ./eve-deploy.exe person none
+          "PERSON exited $LASTEXITCODE"
+          ./eve-deploy.exe service-started "test"
+          "STARTED exited $LASTEXITCODE"
+          exit 0

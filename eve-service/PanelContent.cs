@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace maas.Service;
 
-// One failed job as the panel's Errors lists it: its name and the reason it gave.
+// One cause as the panel's Errors lists it: the jobs it stopped and the reason in plain words; Copy Error holds the whole of it.
 public sealed record PanelError(string Name, string Reason);
 
 // One build on main as the panel's What's New lists it.
@@ -18,15 +18,42 @@ public static class PanelContent
     private static readonly Regex BuildTag = new(@"\s*\(build (?<build>[0-9.]+)\)", RegexOptions.Compiled);
     private static readonly Regex PullRequestTag = new(@"\s*\(#\d+\)\s*$", RegexOptions.Compiled);
 
-    // Whether eve is current, the build itself standing above it: "Up to date", "Updating: 1.2026.1222.526", or why neither is known.
-    public static string Status(string available)
-        => available == ServiceState.NothingNewer ? "Up to date"
+    private static readonly Regex ExitCode = new(@"^eve-deploy [\w-]+ exited -?\d+: ", RegexOptions.Compiled);
+    private static readonly Regex ExceptionName = new(@"^(?:\w+\.)*\w+Exception(?: \([^)]*\))?: ", RegexOptions.Compiled);
+    private static readonly Regex FirstSentence = new(@"^.+?[.!?](?=\s+[A-Z])", RegexOptions.Compiled | RegexOptions.Singleline);
+
+    // Whether eve is current, the build itself standing above it: "Up to date, checked 11:08 AM", "Updating: 1.2026.1222.526", or why neither is known.
+    public static string Status(string available, DateTimeOffset? lookedAt = null)
+        => available == ServiceState.NothingNewer ? "Up to date" + (lookedAt is { } at ? $", checked {Clock(at)}" : string.Empty)
             : available.StartsWith("Build ", StringComparison.Ordinal) ? "Updating: " + available["Build ".Length..].Replace(ServiceState.Installing, string.Empty, StringComparison.Ordinal)
             : available.Length > 0 ? char.ToUpperInvariant(available[0]) + available[1..] : "Not looked yet";
 
-    // Every failed job, a missing sign-in first, since each job behind it fails until it is done.
+    // Each cause once, however many jobs it stopped, a missing sign-in first, since each job behind it fails until it is done.
     public static IReadOnlyList<PanelError> Errors(IReadOnlyList<JobResult> jobs)
-        => jobs.Where(job => !job.Succeeded).OrderBy(job => SignIn.IsNeeded([job]) ? 0 : 1).Select(job => new PanelError(job.Name, job.Detail.Trim())).ToArray();
+        => jobs.Where(job => !job.Succeeded).OrderBy(job => SignIn.IsNeeded([job]) ? 0 : 1).GroupBy(job => Plain(job.Detail), StringComparer.Ordinal)
+            .Select(cause => new PanelError(string.Join(", ", cause.Select(job => job.Name)), cause.Key)).ToArray();
+
+    // A failure in words a person reads at a glance: no exit code, no exception's name, and its first sentence alone.
+    public static string Plain(string detail)
+    {
+        string text = ExceptionName.Replace(ExitCode.Replace(detail.Trim(), string.Empty), string.Empty).Trim();
+        return FirstSentence.Match(text) is { Success: true } first ? first.Value : text;
+    }
+
+    // What happens next, so a reader knows whether it is theirs to act on.
+    public static string Next(bool signInNeeded)
+        => signInNeeded ? "Press Sign In, then eve tries again" : $"eve tries again every {RunJobs.PassInterval.TotalMinutes.ToString("0", CultureInfo.InvariantCulture)} minutes";
+
+    // When a build came out as a person says it: the time alone today, Yesterday, else the day.
+    public static string When(DateTimeOffset when, DateTimeOffset now)
+        => (now.Date - when.Date).Days switch
+        {
+            0 => Clock(when),
+            1 => "Yesterday, " + Clock(when),
+            _ => $"{when.ToString("MMMM d", CultureInfo.InvariantCulture)}, {Clock(when)}",
+        };
+
+    private static string Clock(DateTimeOffset at) => at.ToString("h:mm tt", CultureInfo.InvariantCulture);
 
     // main's commits as GitHub's API lists them, each a build when its message names one, its title the first line without the build and pull request tags.
     public static IReadOnlyList<PanelRelease> Releases(string? commitsJson)
