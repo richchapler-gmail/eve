@@ -101,7 +101,7 @@ public static class WebInterface
      so a new page or chart takes this look without styling of its own. */
   /* Colours are four roles, Background, Surface, Foreground and Selected; Colours on Manage's Interface page picks Dark or Light, which sets
      Background and the ink drawn on it, and every page draws from the roles rather than naming a colour itself. */
-  :root { --background: #0f1b2d; --surface: #fff; --selected: #23446e; --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35);
+  :root { --background: #0f1b2d; --surface: #fff; --selected: #23446e; --button: #2f6fb3; --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35);
           --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: var(--background); --raised: #162741; --line: #23344d;
           --panel: var(--surface); --accent: var(--selected); --control-line: #c3c9d1; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --control-ink: #1b2738; --header: 56px;
           /* Every font is one of five sizes, each a multiple of the Zoom slider's setting, so one slider resizes every page. */
@@ -139,7 +139,7 @@ public static class WebInterface
   /* The page's foot holds Zoom at its centre, out of the way of who is signed in. */
   footer.page-foot { height: var(--footer); box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-top: 1px solid var(--line); }
   footer.page-foot label { display: flex; align-items: center; gap: var(--gap-medium); font-size: var(--font-label); color: var(--ink-quiet); }
-  footer.page-foot input.magnification { width: 96px; margin: 0; accent-color: #2f6fb3; cursor: pointer; }
+  footer.page-foot input.magnification { width: 96px; margin: 0; accent-color: var(--button); cursor: pointer; }
   .popover.menu { width: auto; padding: var(--gap-medium) var(--gap-large); }
   .popover.menu button.link { color: var(--panel-ink); font-size: var(--font-control); }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
@@ -178,7 +178,7 @@ public static class WebInterface
   /* The standard button, as the desktop's: small type and a silver outline on white, whatever bar it sits on, its icon centred on its words. */
   .toolbar button:hover { border-color: #8f98a3; }
   .toolbar button .glyph { color: var(--panel-quiet); }
-  button { background: #2f6fb3; color: #fff; border: 0; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-control); cursor: pointer; }
+  button { background: var(--button); color: #fff; border: 0; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-control); cursor: pointer; }
   button.link { background: transparent; border: 0; padding: 0; font-size: var(--font-control); color: #c8d6e8; }
   button.link:hover { text-decoration: underline; }
   select, .toolbar input { background: #fff; color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
@@ -345,7 +345,7 @@ public static class WebInterface
   .hf-pop .hf-list label { display: flex; gap: var(--gap-small); align-items: center; } .hf-pop .hf-list input { width: auto; }
   .node-menu .hf-option { font-size: var(--font-control); padding: 3px var(--gap-medium); cursor: pointer; border-radius: var(--corner-radius); } .node-menu .hf-option:hover { background: #eef2f7; }
   .data-table .dim { color: #555; }
-  .data-table .link-cell { color: #2f6fb3; cursor: pointer; }
+  .data-table .link-cell { color: var(--button); cursor: pointer; }
   .data-table .mono { font-family: Consolas, monospace; }
   /* A list beside the one row it opens, read as the tool writes it. */
   .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--gap-medium); min-height: 0; }
@@ -390,7 +390,7 @@ public static class WebInterface
   .location-line { display: flex; flex-wrap: wrap; gap: var(--gap-small); }
   .location-pill { background: #eef5fc; color: #0f4c93; cursor: pointer; }
   .location-pill.leaf { cursor: default; }
-  .location-pill.chosen { background: #132f4c; color: #fff; }
+  .location-pill.chosen { background: var(--selected); color: #fff; }
   .exclusion-add { display: grid; grid-template-columns: 220px 1fr auto; gap: var(--gap-medium); }
   .exclusion-add input { font-size: var(--font-panel-heading); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); }
   .exclusion-heading { font-size: var(--font-panel-heading); font-weight: 400; color: #0f4c93; }
@@ -412,7 +412,8 @@ public static class WebInterface
   /* Logs' views press like a cassette recorder's keys: one down at a time, pressing another lets it up. */
   .toolbar .cassette { display: inline-flex; } .toolbar .cassette button { border-radius: 0; margin: 0; } .toolbar .cassette button + button { border-left: 0; }
   .toolbar .cassette button:first-child { border-radius: var(--corner-radius) 0 0 var(--corner-radius); } .toolbar .cassette button:last-child { border-radius: 0 var(--corner-radius) var(--corner-radius) 0; }
-  .toolbar .cassette button.down { background: #2f6fb3; color: #fff; border-color: #2f6fb3; }
+  /* A key held down is Selected, as the open page in the side bar is, so what is chosen reads alike on every page. */
+  .toolbar .cassette button.down { background: var(--selected); color: #fff; border-color: var(--selected); }
   .deploy-runs { font-size: var(--font-body); display: flex; flex-direction: column; gap: var(--gap-small); } .deploy-runs .dim { color: var(--panel-quiet); }
   .data-table .level-ERROR { color: #b42318; font-weight: 400; } .data-table .level-WARN { color: #8a5a00; }
   /* Benchmarks as the desktop drew them: a blue box per benchmark of darker set cards, each with its badge off its corner; Questions' blue cards in
@@ -476,7 +477,7 @@ public static class WebInterface
   .qs-row { display: grid; grid-auto-flow: column; grid-auto-columns: 84px; grid-template-columns: 86px; gap: var(--gap-small); padding: var(--gap-small) var(--gap-medium); border-radius: var(--corner-radius); margin-bottom: 2px; font-size: var(--font-body); color: #1f2937; align-items: center; }
   .qs-row span { text-align: center; } .qs-row span:first-child { text-align: left; font-weight: 400; }
   .qs-row.header { background: #f2f2f2; font-size: var(--font-label); font-weight: 400; } .qs-row.plain { background: #fff; }
-  .qs-row.set { background: #e8f1fa; cursor: pointer; } .qs-row.set.chosen { background: #0e2740; color: #fff; }
+  .qs-row.set { background: #e8f1fa; cursor: pointer; } .qs-row.set.chosen { background: var(--selected); color: #fff; }
   .qs-bar { display: grid; grid-template-columns: 170px minmax(40px, 1fr) auto; gap: var(--gap-medium); align-items: center; font-size: var(--font-body); color: #1f2937; margin-bottom: var(--gap-small); }
   .qs-bar .track span { display: block; height: 14px; border-radius: var(--corner-radius); background: #0e2740; }
   .question-set-detail { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-large); flex: 1; min-height: 0; }
@@ -498,7 +499,7 @@ public static class WebInterface
   /* The Queue: a box per subject that expands and collapses, and the details pane beside the list, the bar between them dragged to size it. */
   .subject-head { display: flex; gap: var(--gap-medium); cursor: pointer; }
   .subject-head .chevron { margin-left: auto; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: var(--panel-quiet); padding: 2px var(--gap-small); }
-  .subject-head .subject-title:hover { text-decoration: underline; } .subject-head.top .subject-title { font-size: var(--font-panel-heading); } .subject-head.chosen, .pill.chosen { background: #cfe3ff; }
+  .subject-head .subject-title:hover { text-decoration: underline; } .subject-head.top .subject-title { font-size: var(--font-panel-heading); } .subject-head.chosen, .pill-full.chosen { background: var(--selected); border-color: var(--selected); }
   .detail-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-medium); } .subject-head .count { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-label); }
   .subject-body { display: flex; flex-direction: column; gap: var(--gap-small); padding: var(--gap-small) 0 0 10px; }
   .queue-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
@@ -638,7 +639,8 @@ public static class WebInterface
   .callout, .add-box, .instruction-card, .set-detail .qs-row, .answer-card .bubble {
     --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: var(--control-line); color: var(--panel-ink);
   }
-  .qs-row.set.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; }
+  /* What is pressed takes Selected and white ink, a queue item and its subject's heading as a question set is. */
+  .qs-row.set.chosen, .subject-head.chosen, .pill-full.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; color: #fff; }
   /* A diagram is fitted to its box and scrolls inside it, so it never runs past the page's edge or fold. */
   #diagramView { min-width: 0; min-height: 0; overflow: auto; background: #fff; }
   #diagramView .mxgraph { width: 100%; max-width: 100%; }
@@ -3248,7 +3250,7 @@ function openInterfaceTab(tab) {
     const swatch = (role, where) => `<div class="body-line"><span class="colour-swatch" style="background: var(--${role})"></span>${escapeText(role[0].toUpperCase() + role.slice(1))}: ${escapeText(where)}, ${escapeText(getComputedStyle(document.documentElement).getPropertyValue("--" + role).trim())}</div>`;
     $("interfaceView").innerHTML = `<div class="panel"><div class="panel-title">Roles: each thing on a page takes one, so Dark or Light changes them together</div>`
       + swatch("background", "behind the side bar and every page, dark in Dark and light in Light") + swatch("surface", "a page, a panel and a pill")
-      + swatch("foreground", "the outline of every box, control and pill") + swatch("selected", "the page open in the side bar") + `</div>`;
+      + swatch("foreground", "the outline of every box, control and pill") + swatch("selected", "the page open in the side bar, a pressed key, a pressed queue item, a chosen location or question set") + `</div>`;
     return;
   }
   if (tab === "pill") {
