@@ -4649,6 +4649,12 @@ eve's work and the owner's live in one table, QueueItems, not in files kept in t
 
 **Breaks if undone.** A queue kept in a file is lost when a commit does not reach main, as an item was on 2026-12-11. An update in place loses how an idea changed.
 
+## decision-priority-is-the-build-order-position-is-the-owners
+
+A queue item carries two numbers. Priority is the order eve builds in: only her runs set it, and What's Next lists by it. Position is the owner's own arrangement on the Queue page: only his drags set it, and the page's Sort, Position by default, lists by it, falling back to Priority for an item he has never moved. A drag writes Position halfway between the new neighbours and never touches Priority.
+
+**Breaks if undone.** With one number, every drag the owner makes to see items his way silently reorders what eve builds next, and every run's reordering scrambles the arrangement he made.
+
 ## decision-the-queue-manager-quotes-the-owner-never-paraphrases
 
 The queue manager, enter_queue_asks, enters what the owner said in his own words: Haiku names each ask in a turn and quotes it, and a quote the turn does not hold, compared with spacing and curly quotes evened, is refused and shown rather than entered. An ask on an open item is added beneath that item's latest comment, not in place of it, since set_queue_item's comment is on its row alone and the latest one is what every run reads as the item's state. A new item is placed last, to be prioritized by the standing order. The scheduled runs' own turns, recorded under the owner with a prompt opening "(scheduled task", are never read as his asks.
