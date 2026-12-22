@@ -1809,6 +1809,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("--surface: #fff; --field: #fff; --tint: #f1f3f6;", page, StringComparison.Ordinal);
         Assert.Contains("--control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; }", page, StringComparison.Ordinal);
         Assert.Contains(".toolbar .cassette button.down { background: var(--selected);", page, StringComparison.Ordinal);
+        // The Queue page's filters ran off a window 1343 pixels wide: every toolbar wraps rather than run past its box.
+        Assert.Contains(".toolbar { display: flex; flex-wrap: wrap;", page, StringComparison.Ordinal);
         Assert.Contains(".subject-head.chosen, .pill-full.chosen { background: var(--selected);", page, StringComparison.Ordinal);
         Assert.Contains("section(\"Search\", \"narrows when Enter is pressed or the box is left\", filterPrimitive({ kind: \"search\" }))", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);

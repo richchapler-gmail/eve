@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.1133 · The Queue page's toolbar wraps instead of running off the window
+
+q-89e2b2c68c. At 1343 pixels wide the Queue page's Approved filter ran past its toolbar and off the window. Every toolbar now wraps onto a second line rather than run past its box (WebInterface.cs, .toolbar). Not drawn here: the page is built by .NET, which this session lacks; GitHub's build and test is the first compile. Deploy All publishes the web interface. Tests: 1 assertion added to an existing case, no new case.
+Substrate: Azure, Data Explorer unchanged; code 2 lines more, eve-interface; tests unchanged in cases.
+
 ### 2026-12-22 · Build 1.2026.1222.1124 · A saved queue item answers approved as it reads
 
 q-655385e559. set_queue_item answered "approved": false after every save, approved items included, so runs reading the answer wrote that the owner's yes had been lost; the stored approval was never lost, since get_queue_items counts every row's comment. The save's answer was built from the new row alone and the history it reads carries no Approved. Now QueueTable.Latest marks the latest row approved when any row's comment carries the mark, and QueueTable.Change carries it, or takes it from the new comment, read as Kusto's startswith reads it, ignoring case (QueueTable.cs, QueueItems.cs). Found on the way, the same run: the ten-prompt recall comparison rerun after 1.2026.1222.1035 deployed, all ten packing memories again, written on q-e3ef9bb67e. Not compiled here (no .NET); GitHub's build and test is the first compile.
