@@ -31,4 +31,7 @@ public static class PackFunction
 
     // The pair a place inside the prompt's place is found by, "Location>Within".
     public const string WithinMatch = "Within";
+
+    // The pair a whole text is found by, "Noun>Sentence", which RankTurns names a turn's Sentence score from.
+    public const string SentenceMatch = "Sentence";
 }

@@ -205,7 +205,7 @@ public sealed class EnrichFunctionTests
     [Fact]
     public async Task Enrich_reports_its_steps_while_it_runs()
     {
-        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))], Said = [SaidRow("past-1")], Pile = [PileRow("past-1", "frog", 0.6)] };
+        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))], Said = [SaidRow("past-1")] };
         var heard = new ConcurrentQueue<JsonObject>();
 
         await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "current", userId: User, progress: (status, _) => { heard.Enqueue(status); return Task.CompletedTask; }, embed: kusto.EmbedAsync);
@@ -227,7 +227,6 @@ public sealed class EnrichFunctionTests
         {
             Words = [("frog", "Noun", new JsonArray(0.5))],
             Said = [SaidRow("past-1", "2026-10-13T00:27:27.5147925Z", "A frog visited", "I remember it")],
-            Pile = [PileRow("past-1", "frog", 0.6)],
         };
 
         var result = await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "", "America/Chicago", userId: User, embed: kusto.EmbedAsync);
@@ -422,7 +421,7 @@ public sealed class EnrichFunctionTests
     [Fact]
     public async Task Enrich_prompt_recalls_for_the_person_named_and_shows_it_in_lines()
     {
-        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))], Said = [SaidRow("past-1", prompt: "My frog is Kermit", response: "Noted")], Pile = [PileRow("past-1", "frog", 0.6)] };
+        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))], Said = [SaidRow("past-1", prompt: "My frog is Kermit", response: "Noted")] };
 
         var shown = await EnrichEntryPoints.EnrichPromptCoreAsync(Prompt, kusto.QueryAsync, CancellationToken.None, kusto.EmbedAsync, userId: User);
 
@@ -622,7 +621,7 @@ public sealed class EnrichFunctionTests
     [Fact]
     public async Task No_match_packs_the_prompt_alone()
     {
-        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))], Said = [SaidRow("far")], Pile = [PileRow("far", "frog", 0.1)] };
+        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))], Said = [SaidRow("far")] };
 
         var result = await EnrichPrompt.EnrichCoreAsync("Ask about a frog", [Finding("when, said", "2026-10-12 14:00")], kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
 
@@ -661,7 +660,6 @@ public sealed class EnrichFunctionTests
         {
             Words = [("frog", "Noun", new JsonArray(0.5, 0.25))],
             Said = [SaidRow("past-1", prompt: "A frog visited", response: "I remember it")],
-            Pile = [PileRow("past-1", "frog", 0.6)],
         };
 
         var result = await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
@@ -1075,11 +1073,7 @@ public sealed class EnrichFunctionTests
     [InlineData("  ", "dynamic([])", "a blank user")]
     [InlineData("4c2b6e1a", "dynamic([\"4c2b6e1a\"])", "one user")]
     public void Recall_asks_only_for_the_user_named(string userId, string users, string equivalenceClass)
-    {
-        var word = new maas.Data.PromptWord("dog", "Noun", new JsonArray(0.5, 0.5), string.Empty);
-
-        Assert.True(maas.Data.RecallQueries.Pile([word], userId, "current", 1.0).Contains($"query_transcript(Words, {users},", StringComparison.Ordinal), equivalenceClass);
-    }
+        => Assert.True(maas.Data.RecallQueries.Said(userId, "current").Contains($"let userIds = {users};", StringComparison.Ordinal), equivalenceClass);
 
     // The memories come first and the prompt last, as long-context practice puts the question after its material, and the last memory ends at
     // its blank line, so the prompt is not read into it. Transcripts and chunks are packed as one list, best score first, each under its place alone, the score left to the report, a chunk dated and kinded, a transcript's
@@ -1633,7 +1627,7 @@ public sealed class EnrichFunctionTests
         var vector = new JsonArray(Enumerable.Range(0, 3072).Select(index => (JsonNode?)JsonValue.Create(-0.0123456789 + index * 1e-9)).ToArray());
         var words = Enumerable.Range(0, 40).Select(index => new maas.Data.PromptWord($"word{index}", "Noun", vector.DeepClone(), string.Empty)).ToList();
 
-        string pile = maas.Data.RecallQueries.Pile(words, "ash", "current", 1.0);
+        string pile = maas.Data.ChunkRecall.Pile([0.1], words, "ash", "current", 0.9);
 
         Assert.Equal(maas.Data.RecallQueries.MostWordsSearched, pile.Split("dynamic([-0.01235,", StringSplitOptions.None).Length - 1);
         Assert.DoesNotContain("word30", pile, StringComparison.Ordinal);
@@ -1984,9 +1978,6 @@ public sealed class EnrichFunctionTests
             kusto.Reply(csl => csl.Contains("| project TurnId, Timestamp, ConversationId", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(
                 ["TurnId", "Timestamp", "ConversationId", "PreviousTurnId", "Prompt", "Response", "Answered"],
                 [["past-1", "2026-10-10T18:00:00Z", "c1", "", "A frog visited", "I remember it", true]]));
-            kusto.Reply(csl => csl.Contains("query_transcript(", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(
-                ["TurnId", "Match", "Noun", "Matched", "Similarity", "PromptSimilarity", "ResponseSimilarity"],
-                [["past-1", "Noun>Noun", "frog", "frog", 0.3, 0.3, null]]));
             kusto.Reply(csl => csl == "print Ready = 1", 200, RoutedKustoScript.Frames(["Ready"], [[1]]));
         }
 
@@ -2011,7 +2002,6 @@ public sealed class EnrichFunctionTests
         public string EmbeddingError { get; init; } = "";
         public List<(string Noun, string Kind, JsonNode? Vector)> Words { get; init; } = [];
         public List<JsonObject> Said { get; init; } = [];
-        public List<JsonObject> Pile { get; init; } = [];
         public ConcurrentQueue<string> Queries { get; } = new();
         public ConcurrentQueue<string> Embedded { get; } = new();
         public List<(string Text, JsonNode Vector)> Cached { get; init; } = [];
@@ -2041,7 +2031,6 @@ public sealed class EnrichFunctionTests
                     ? Words.Where(word => word.Kind == maas.Data.TranscriptEntities.LocationKind).Select(word => new JsonObject { ["Name"] = word.Noun, ["Location"] = "" }).ToList()
                 : query.Contains("print Bar = ", StringComparison.Ordinal)
                     ? [new JsonObject { ["Bar"] = 0.5, ["Cap"] = 5, ["EveWeight"] = 1.0, ["TurnsBefore"] = 2 }]
-                : query.Contains("query_transcript(", StringComparison.Ordinal) ? Copy(Pile)
                 : query.Contains("| project TurnId, Timestamp, ConversationId", StringComparison.Ordinal) ? Copy(Said)
                 : query.StartsWith(maas.Data.InstructionTable.ActiveQuery, StringComparison.Ordinal) ? Copy(Instructions)
                 : [];
@@ -2063,8 +2052,6 @@ public sealed class EnrichFunctionTests
     private static JsonObject SaidRow(string turnId, string timestamp = "2026-10-10T18:00:00Z", string prompt = "", string response = "")
         => new() { ["TurnId"] = turnId, ["Timestamp"] = timestamp, ["ConversationId"] = "c1", ["PreviousTurnId"] = "", ["Prompt"] = prompt, ["Response"] = response, ["Answered"] = true };
 
-    private static JsonObject PileRow(string turnId, string noun, double similarity)
-        => new() { ["TurnId"] = turnId, ["Match"] = "Noun>Noun", ["Noun"] = noun, ["Matched"] = noun, ["Similarity"] = similarity, ["PromptSimilarity"] = similarity };
     // What enrich_prompt packed is kept for a named person as one packedprompt record; no person, nothing packed or a failed send keeps nothing and,
     // for the failure, says why.
     [Theory]

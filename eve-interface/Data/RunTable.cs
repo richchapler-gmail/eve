@@ -222,7 +222,7 @@ public static class RunTable
     }
 
     // How Enrich ranked the question's recall, as the question step kept it, or empty for a step that kept none.
-    // Why Enrich packed nothing, "query transcripts: query_transcript failed: …", empty when it ran or was skipped.
+    // Why Enrich packed nothing, as its failed step said it, empty when it ran or was skipped.
     public static string EnrichErrorOf(string stagesJson)
     {
         if (string.IsNullOrWhiteSpace(stagesJson))
