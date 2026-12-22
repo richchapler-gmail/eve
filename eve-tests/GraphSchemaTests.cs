@@ -1707,6 +1707,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("if (group) { change.parentId = group.itemId; toggleQueueExpanded(group.itemId, true); }", page, StringComparison.Ordinal);
     }
 
+    // Delete on an item's panel is a soft delete: it saves the item as Dropped with a comment and closes the pane, removing no row, and an item
+    // already Dropped offers no Delete.
+    [Fact]
+    public void DeleteOnTheQueuePanelDropsTheItemAndKeepsItsHistory()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("const queueDeleteChange = (itemId, why) => ({ itemId: itemId, status: \"Dropped\", waitingOn: \"\", comment: \"Dropped: \" + (why || \"deleted from its panel\") });", page, StringComparison.Ordinal);
+        Assert.Contains("(item.status === \"Dropped\" ? \"\" : `<button class=\"std\" id=\"queueDelete\"", page, StringComparison.Ordinal);
+        Assert.Contains("$(\"queueDelete\").onclick = () => saveQueueItem(queueDeleteChange(itemId, $(\"queueComment\").value.trim()), true, false, true);", page, StringComparison.Ordinal);
+    }
+
     // An open group on the Queue page ends in an unlabelled drop line that takes a row as its last child, and a standard button's icon sits centred on its words.
     [Fact]
     public void AnOpenGroupEndsInADropLineAndToolbarIconsAreCentred()
