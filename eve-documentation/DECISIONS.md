@@ -3126,6 +3126,11 @@ start_evaluation is refused until they return.
  proven by a chat with memory, not only by its own functions appearing in the portal's list
 - **Before it comes back**: read the host's own start-up error first, because nothing Eve writes runs early enough to see it
 
+## incident-a-deploy-that-stops-a-trigger-across-its-minute-loses-that-run
+
+The night of 2026-12-22 the nightly pipeline never ran and nothing said so: a GitHub deploy stopped evetrigger_nightly at 07:46:56 UTC to rewrite it and started it again at 07:47:22, and a schedule trigger that is stopped at its minute skips that run and does not make it up. Every deploy rewrote every trigger, unchanged or not, so with deploys every few minutes any schedule could fall in the gap. WriteWithTriggerAsync now leaves a running trigger alone when it already holds the schedule (DataFactoryTriggerRules.HoldsSchedule) and writes only the pipeline, which the factory accepts while its trigger runs; when a trigger is rewritten, a run due inside the stop is logged as an error (MissedRuns), so it reaches the queue.
+- **Lesson**: stopping a trigger is not free; touch it only when it changes, and say when a stop cost a run
+
 ## incident-a-future-dated-seed-suppressed-a-real-save
 
 ### A seed stamped at a round future time suppresses a real edit
