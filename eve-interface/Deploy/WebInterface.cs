@@ -197,6 +197,8 @@ public static class WebInterface
   .panels { display: grid; grid-template-columns: 2fr 1fr; gap: var(--gap-medium); }
   /* A dashboard: gridstack.js's grid of widgets, which the owner can move and resize, each widget a panel with its title; every dashboard is
      built through addWidgets, so they are all alike. */
+  /* A grid taller than its page scrolls inside its own box, so a widget never runs past the page's foot or under Add Widget. */
+  .grid-stack.fill { overflow-y: auto; overflow-x: hidden; }
   /* A widget's heading is the largest text in it and bold, a step above what it holds, set here once for every widget. */
   .widget .panel-title { display: flex; justify-content: space-between; font-size: var(--font-panel-heading); font-weight: 700; color: var(--panel-ink); border-bottom: 1px solid var(--panel-line); padding-bottom: var(--gap-small); margin-bottom: var(--gap-medium); }
   .item-title { font-size: var(--font-body); font-weight: 400; margin-top: var(--gap-medium); }
@@ -1700,23 +1702,32 @@ function addWidgets(element, key, widgets) {
   const rows = 6;
   const grid = GridStack.init({ column: 12, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 5, float: false }, element); // 5 a side, the 10 between panels everywhere
   grid.removeAll();
+  let arrived = false;
   widgets.forEach(widget => {
-    const position = saved[widget.id] || widget.position;
+    // A widget taken off and added again arrives small too, not where it was before.
+    const known = widget.arrived ? null : saved[widget.id];
+    const position = known || widget.position;
     // gridstack writes a widget's content as text, so the widget's markup is set on its content element after it is placed.
     // A widget of cards or pills is locked to its height, so it never shrinks its contents into a scroll.
     const fixed = widget.fixed ? { noResize: true, minH: widget.position.h, maxH: widget.position.h } : {};
-    const placed = saved[widget.id] ? { x: position.x, y: position.y } : { autoPosition: true };
+    const placed = known ? { x: position.x, y: position.y } : { autoPosition: true };
     const item = grid.addWidget({ id: widget.id, ...placed, w: position.w, h: widget.fixed ? widget.position.h : position.h, ...fixed });
+    if (widget.arrived) arrived = true;
     const content = item.querySelector(".grid-stack-item-content");
     content.classList.add("panel", "widget");
     content.innerHTML = `<div class="panel-title"><span>${escapeText(widget.title)}</span><span id="${widget.id}Status"></span>${widget.remove ? `<button class="widget-remove" title="Take ${escapeText(widget.title)} off the dashboard">✕</button>` : ""}</div><div class="${widget.body}" id="${widget.id}"></div>`;
     if (widget.remove) content.querySelector(".widget-remove").onclick = () => widget.remove(widget.id);
   });
-  grid.off("change");
-  grid.on("change", () => {
+  const keep = () => {
     const positions = {};
     grid.getGridItems().forEach(item => { const node = item.gridstackNode; positions[node.id] = { x: node.x, y: node.y, w: node.w, h: node.h }; });
     try { localStorage.setItem(key, JSON.stringify(positions)); } catch (error) { }
+  };
+  // A widget just added is kept where it landed at once, so it comes back small on the next visit rather than at its full size.
+  if (arrived) keep();
+  grid.off("change");
+  grid.on("change", () => {
+    keep();
     widgets.forEach(widget => { const body = $(widget.id); if (body && body.chart) body.chart.resize(); });
   });
   return grid;
@@ -3041,6 +3052,9 @@ const DASHBOARD_WIDGETS = [
     } }
 ];
 const DASHBOARD_DEFAULT = ["dashboardNext", "dashboardInFlight", "dashboardCost", "dashboardJobs", "whatsNew"];
+// A widget added from Add Widget arrives a third of the page wide and two rows high, for the owner to size; the default dashboard keeps its sizes.
+const NEW_WIDGET_SIZE = { w: 4, h: 2 };
+let dashboardAdded = null;
 
 function dashboardChosen() {
   try { const chosen = JSON.parse(localStorage.getItem("maas.dashboard.widgets") || "null"); if (Array.isArray(chosen)) return chosen.filter(id => DASHBOARD_WIDGETS.some(widget => widget.id === id)); }
@@ -3050,7 +3064,8 @@ function dashboardChosen() {
 
 function saveDashboardChosen(chosen) { try { localStorage.setItem("maas.dashboard.widgets", JSON.stringify(chosen)); } catch (error) { /* kept for this visit */ } }
 
-function changeDashboard(chosen) {
+function changeDashboard(chosen, added) {
+  dashboardAdded = added || null;
   saveDashboardChosen(chosen);
   dashboard = null;
   $("widgetPicker").hidden = true;
@@ -3062,14 +3077,16 @@ function drawWidgetPicker() {
   const offered = DASHBOARD_WIDGETS.filter(widget => !chosen.includes(widget.id));
   $("widgetPicker").innerHTML = offered.length ? offered.map(widget => `<div class="widget-offer"><div><b>${escapeText(widget.title)}</b><div class="dim">${escapeText(widget.about)}</div></div>`
     + `<button class="std small accent" data-add="${widget.id}"><span class="mdl">&#xE710;</span>Add</button></div>`).join("") : `<div class="note">Every widget is on the dashboard.</div>`;
-  $("widgetPicker").querySelectorAll("[data-add]").forEach(button => button.onclick = () => changeDashboard(dashboardChosen().concat(button.dataset.add)));
+  $("widgetPicker").querySelectorAll("[data-add]").forEach(button => button.onclick = () => changeDashboard(dashboardChosen().concat(button.dataset.add), button.dataset.add));
 }
 
 async function loadDashboard() {
   const chosen = dashboardChosen();
   const widgets = chosen.map(id => DASHBOARD_WIDGETS.find(widget => widget.id === id)).filter(Boolean)
-    .map(widget => Object.assign({}, widget, { remove: id => changeDashboard(dashboardChosen().filter(each => each !== id)) }));
+    .map(widget => Object.assign({}, widget, { remove: id => changeDashboard(dashboardChosen().filter(each => each !== id)) },
+      widget.id === dashboardAdded ? { position: NEW_WIDGET_SIZE, arrived: true } : {}));
   if (!dashboard) dashboard = addWidgets($("dashboard"), "maas.dashboard", widgets);
+  dashboardAdded = null;
   await Promise.all(widgets.map(async widget => {
     const status = $(widget.id + "Status");
     try { await widget.draw(); if (status) status.textContent = ""; }
