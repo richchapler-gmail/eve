@@ -1,4 +1,4 @@
-﻿Build 1.2026.1222.607 ·Build 1.2026.1222.603 ·Build 1.2026.1222.558 ·Build 1.2026.1222.552 ·# Changelog
+﻿# Changelog
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
@@ -6,6 +6,11 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Follows up q-a451a77cc2, the service keeping the desktop current, whose #452 (build 1.2026.1221.2217) made the look for a newer build fast and whose #453 (build 1.2026.1221.2232) has the desktop write the service's results to Logs. Found: neither had reached the device. Its clone was last pulled at 03:52Z on 2026-12-22, before #452 merged, and the look runs publish-package.ps1 from that clone, so every look since timed out on the old Find-OpenBranch and a look that times out never pulls; no Type service row exists for the same reason. The old script stops at the newest-named dated branch that is open and ahead of main, so this branch, held open until Logs show the device pulling, lets one look succeed and bring both fixes. DECISIONS gains incident-a-fix-to-the-update-script-cannot-reach-a-device-whose-look-times-out. Pruning the merged branches, housekeeping 1a, waits on the owner's word. Tests unchanged. Deploy All publishes nothing new.
 Substrate: Azure, Data Explorer and code unchanged; tests unchanged.
+
+### 2026-12-22 · Build 1.2026.1222.618 · The errors pipeline waits out Data Explorer instead of restarting the function app
+
+q-5089893bd1, following 1.2026.1222.602, where pipeline_errors began restarting the function app whenever its call to triage_errors failed. That restarted an app that had answered, when the failure was Data Explorer timing out or waking. Now triage_errors tells the two apart (ErrorTriage.DataExplorerNotAnswering: a timeout, no connection, or a status a later ask may get, which the function app's table query and write now raise as DataExplorerUnavailableException, still an InvalidOperationException to every other caller): it waits half a minute and asks once more, and if Data Explorer still does not answer it answers "Errors pending Data Explorer" with waitingOn Data Explorer, so the call succeeds, no restart follows, and the next quarter hour asks again. A function app that does not answer is still restarted. The pipeline is unchanged; the manifest row's description says the new step. Left on the item: waking a worker, rerunning the factory's own failed runs, GitHub reruns, a Test box for triage_errors. Not built here, no .NET in this session; GitHub's build and test is the check. Tests 6 cases more. Deploy All publishes the function app.
+Substrate: Azure, Data Explorer unchanged; code about 50 lines more, eve-interface and eve-functions; tests 6 cases more.
 
 ### 2026-12-21 · Build 1.2026.1222.602 · The errors pipeline restarts a function app that does not answer
 

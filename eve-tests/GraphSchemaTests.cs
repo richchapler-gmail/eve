@@ -479,6 +479,46 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True((row is null ? null : ErrorTriage.Title(row)) == title, equivalenceClass);
     }
 
+    // Data Explorer waking or busy is told from every other failure, since only it is waited out rather than restarting the function app.
+    [Theory]
+    [InlineData("timeout", true, "Data Explorer did not answer in time")]
+    [InlineData("transient", true, "Data Explorer answered a status a later ask may not get")]
+    [InlineData("transport", true, "no connection reached Data Explorer")]
+    [InlineData("refusal", false, "a refusal asking again cannot change, such as a wrong query")]
+    public void DataExplorerNotAnsweringIsToldFromOtherFailures(string kind, bool waited, string equivalenceClass)
+    {
+        Exception failure = kind switch
+        {
+            "timeout" => new TimeoutException("Azure Data Explorer did not answer within 60 s."),
+            "transient" => new DataExplorerUnavailableException("Azure Data Explorer answered 503: busy"),
+            "transport" => new System.Net.Http.HttpRequestException("refused"),
+            _ => new InvalidOperationException("Azure Data Explorer answered 400: syntax error"),
+        };
+        Assert.True(ErrorTriage.DataExplorerNotAnswering(failure) == waited, equivalenceClass);
+    }
+
+    // triage_errors waits once and asks again when Data Explorer does not answer, then answers that it waits on it, so the call succeeds
+    // and the pipeline does not restart a function app that answered; one that wakes in the wait is triaged as usual.
+    [Theory]
+    [InlineData(1, "Errors: none in the last two hours", "Data Explorer wakes during the wait")]
+    [InlineData(2, "Errors pending Data Explorer", "Data Explorer still asleep after the wait")]
+    public async System.Threading.Tasks.Task TriageWaitsOutDataExplorerRatherThanFailing(int failures, string message, string equivalenceClass)
+    {
+        int asked = 0;
+        var waits = new System.Collections.Generic.List<TimeSpan>();
+        var triage = new TriageErrors(
+            (_, _) => ++asked <= failures
+                ? throw new TimeoutException("Azure Data Explorer did not answer within 60 s.")
+                : System.Threading.Tasks.Task.FromResult<System.Collections.Generic.IReadOnlyList<KustoRow>>(Array.Empty<KustoRow>()),
+            (_, _) => System.Threading.Tasks.Task.CompletedTask,
+            delay: (wait, _) => { waits.Add(wait); return System.Threading.Tasks.Task.CompletedTask; });
+
+        var answer = await triage.RunAsync(new System.Text.Json.Nodes.JsonObject(), default);
+
+        Assert.True(answer!["message"]!.ToString() == message, equivalenceClass);
+        Assert.Equal(new[] { ErrorTriage.DataExplorerWait }, waits);
+    }
+
     // The queue as it stood at a moment leaves out every row saved after it before taking each item's latest, so a later change cannot show early.
     [Fact]
     public void TheQueueAsItStoodLeavesOutLaterRowsBeforeTakingEachLatest()
