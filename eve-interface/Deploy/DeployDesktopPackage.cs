@@ -218,7 +218,7 @@ public static class DesktopPackage
             }
             return (-1, output.ToString(), cancellationToken.IsCancellationRequested
                 ? "Packaging eve was cancelled."
-                : $"publish-package.ps1 did not finish within {limit.TotalMinutes:N0} minutes and was stopped.");
+                : $"publish-package.ps1 did not finish within {(limit.TotalMinutes == 1 ? "a minute" : $"{limit.TotalMinutes:N0} minutes")} and was stopped.");
         }
         return (process.ExitCode, output.ToString(), null);
     }
