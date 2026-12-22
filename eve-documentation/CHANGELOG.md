@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.1226 · Update Desktop builds the clone named for the repository
+
+q-9c663c36bf, following 1.2026.1222.1151, which counted only clones of the repository the service follows: the device still stopped at "more than one clone is beside eve-installed: eve, eve-archive", so the archive clone follows the same repository. Of two such clones the one named for the repository is now built; with none so named, or the repository unread, it still stops and says so. Also seen: the device's person run now does 30 of 31 rows, its one failure the test instance's Data Factory grant, since evetestdf is not made yet; a branch deploy into the test instance makes it. Not built here; GitHub's build and test is the check. Tests: 3 cases more.
+Substrate: Azure, Data Explorer unchanged; code about 4 lines more, eve-deploy; tests 3 cases more.
+
 ### 2026-12-22 · Build 1.2026.1222.1222 · A memory's scores add up
 
 q-eab67f6941, following 1.2026.1222.1035, where each Prompt Chunk kept its own best three and nothing was added up. Now a memory's score is the sum of its scores against every Prompt Chunk and the highest sums are packed, three for each chunk of the prompt as before, each set under the chunk it came closest to (RecallList.PackSum, in place of PackEach). Every score is added, however low; the bar leaves out only a memory that is under it on every chunk. The report writes the sum out, a score for each chunk, for the Transcripts page and the dissertation. A prompt of one chunk packs as it did. Its effect on answers is not measured yet. Deploy All publishes the function app. Tests: 1 case rewritten.

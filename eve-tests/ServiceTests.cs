@@ -254,6 +254,19 @@ public sealed class ServiceTests
             Assert.Contains(problem, why ?? string.Empty);
     }
 
+    // The owner's archive clone follows the same repository as his working one, so the clone named for the repository is the one built.
+    [Theory]
+    [InlineData("eve,eve-archive", "eve", "eve")]  // two clones, one named for the repository
+    [InlineData("eve,eve-archive", null, null)]    // the repository unread: still two to choose between
+    [InlineData("work,eve-archive", "eve", null)]  // neither named for it
+    public void OfTwoClonesTheOneNamedForTheRepositoryIsBuilt(string clones, string? repositoryName, string? found)
+    {
+        string parent = Path.Combine(Path.GetTempPath(), "devices");
+        var holding = clones.Split(',').Select(name => Path.Combine(parent, name)).ToHashSet();
+        var (root, _) = maas.DeployFromGitHub.UpdateDesktop.FindClone(Path.Combine(parent, "eve-installed"), _ => holding, holding.Contains, repositoryName);
+        Assert.Equal(found is null ? null : Path.Combine(parent, found), root);
+    }
+
     // An archive clone of an older repository also holds the solution, so a clone beside the install counts only when it follows the service's repository.
     [Theory]
     [InlineData("owner/eve", "OWNER/eve", true)]          // the followed repository, any case
