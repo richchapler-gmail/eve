@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var listNamesName = 'list_names'
 var mcpServerName = '${namePrefix}-mcp'
 var metadataSchemaName = 'metadataRequest'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${listNamesName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${listNamesName}'
   properties: {
     displayName: 'list_names'
     description: 'The names the asking person\'s turns say, a kind of noun no lexicon knows, each with how many turns say it, how many of them are the person\'s own words and when last; a wrong one is blocked with set_excluded_words. Only an admin may call it. Call it when the person asks which names Eve has picked up.'

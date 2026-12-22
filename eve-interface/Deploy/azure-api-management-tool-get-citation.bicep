@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var getCitationName = 'get_citation'
 var getCitationSchemaName = 'getCitationRequest'
 var mcpServerName = '${namePrefix}-mcp'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getCitationName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getCitationName}'
   properties: {
     displayName: 'get_citation'
     description: 'The exact exchange behind a memory eve packed: what was asked and what eve answered, when. Call it only when the person asks where a memory came from or wants it word for word; pass the memory\'s words as the Packed Prompt gave them.'

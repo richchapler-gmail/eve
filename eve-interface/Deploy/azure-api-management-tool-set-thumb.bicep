@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var evaluationSchemaName = 'evaluationRequest'
 var mcpServerName = '${namePrefix}-mcp'
 var setThumbName = 'set_thumb'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${setThumbName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${setThumbName}'
   properties: {
     displayName: 'set_thumb'
     description: 'A thumb up or down on one evaluation answer, a trial\'s answer to one question, or none to clear it, so the answers judged bad can be read together for what they share. Only an admin may call it. Call it when the person, or eve reviewing a run, judges an answer good or bad; name it by the trialId and questionId get_run_detail gives.'

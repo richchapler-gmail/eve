@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var mcpServerName = '${namePrefix}-mcp'
 var readLogsName = 'read_logs'
 var readLogsSchemaName = 'readLogsRequest'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${readLogsName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${readLogsName}'
   properties: {
     displayName: 'read_logs'
     description: 'What eve wrote to her Logs: deploys, updates, test runs, turns and every error, newest first. Call it only when the person asks about eve\'s logs, a failure or what eve did; never to answer an ordinary question.'
