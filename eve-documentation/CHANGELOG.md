@@ -1,4 +1,4 @@
-﻿Build 1.2026.1222.603 ·Build 1.2026.1222.558 ·Build 1.2026.1222.552 ·# Changelog
+﻿Build 1.2026.1222.607 ·Build 1.2026.1222.603 ·Build 1.2026.1222.558 ·Build 1.2026.1222.552 ·# Changelog
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
@@ -6,6 +6,11 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Follows up q-a451a77cc2, the service keeping the desktop current, whose #452 (build 1.2026.1221.2217) made the look for a newer build fast and whose #453 (build 1.2026.1221.2232) has the desktop write the service's results to Logs. Found: neither had reached the device. Its clone was last pulled at 03:52Z on 2026-12-22, before #452 merged, and the look runs publish-package.ps1 from that clone, so every look since timed out on the old Find-OpenBranch and a look that times out never pulls; no Type service row exists for the same reason. The old script stops at the newest-named dated branch that is open and ahead of main, so this branch, held open until Logs show the device pulling, lets one look succeed and bring both fixes. DECISIONS gains incident-a-fix-to-the-update-script-cannot-reach-a-device-whose-look-times-out. Pruning the merged branches, housekeeping 1a, waits on the owner's word. Tests unchanged. Deploy All publishes nothing new.
 Substrate: Azure, Data Explorer and code unchanged; tests unchanged.
+
+### 2026-12-21 · Build 1.2026.1222.602 · The errors pipeline restarts a function app that does not answer
+
+⚠️ Big change, approved by the owner ("Sure", 2026-12-21, on q-5089893bd1): part of errors unblocking themselves. pipeline_errors still calls triage_errors every fifteen minutes as the factory's identity; when that call fails, the factory now restarts the function app through ARM (POST .../sites/<app>/restart?synchronous=true) as its own identity, then calls triage_errors again, retried twice a minute apart while the app starts cold, with why the first call failed. triage_errors turns that reason into one more error row (ErrorTriage.Restart), so the restart lands on the queue as "Error in function app: Restarted: triage_errors did not answer: …", since Data Factory reports such a run Succeeded (DECISIONS.md#platform-a-pipeline-whose-failure-path-succeeds-reports-succeeded). The factory's identity is granted Website Contributor on the function app alone, by a new row, Role Assignment Data Factory Function App, deployed from a new Bicep file, azure-role-assignment-function-app.bicep. GitHub reruns still wait on the GitHub token of q-2628a70c7b; rerunning the factory's own failed runs and waking a worker are left. Not built here, no .NET in this session; GitHub's build and test is the check. Tests: 4 cases added, 1 changed. Deploy All publishes the function app, the new role row and the errors pipeline.
+Substrate: Azure one role assignment more; Data Explorer unchanged; code about 110 lines more, eve-interface; tests 4 cases more.
 
 ### 2026-12-22 · Build 1.2026.1222.559 · The tray opens a panel laid out as OneDrive's
 

@@ -21,6 +21,11 @@ public static class ErrorTriage
     public const string TitlePrefix = "Error in ";
     public const string SavedBy = "eve";
 
+    // Sent by the errors pipeline's second call, after it restarted a function app that did not answer: why the first call failed.
+    public const string RestartedAfterField = "restartedAfter";
+    public const string RestartType = "function app";
+    public const string RestartSource = "pipeline_errors";
+
     // Read back this far each run, so a run missed by a paused trigger still sees what it missed; a cause's last seen keeps a row from counting twice.
     public static readonly TimeSpan Window = TimeSpan.FromHours(2);
     public const int MostRows = 1000;
@@ -40,6 +45,12 @@ public static class ErrorTriage
             "| project Timestamp, Type, Source, Message",
             "| order by Timestamp asc",
             $"| take {MostRows}");
+
+    // The restart as one more error row, so it is a cause on the queue like any other and counted when it happens again; none when the body names none.
+    public static ErrorRow? Restart(JsonObject? body, DateTimeOffset now)
+        => body?[RestartedAfterField]?.GetValueKind() == System.Text.Json.JsonValueKind.String && body[RestartedAfterField]!.GetValue<string>() is { } reason
+            ? new ErrorRow(now, RestartType, RestartSource, $"Restarted: triage_errors did not answer: {(reason.Trim().Length > 0 ? reason.Trim() : "no reason given")}")
+            : null;
 
     public static IReadOnlyList<ErrorRow> Read(IReadOnlyList<KustoRow> rows)
         => rows.Where(row => row.Time("Timestamp") is not null)
@@ -154,6 +165,8 @@ public sealed class TriageErrors
     {
         DateTimeOffset now = _now();
         var rows = ErrorTriage.Read(await _query(ErrorTriage.Query(now), cancellationToken).ConfigureAwait(false));
+        if (ErrorTriage.Restart(body, now) is { } restart)
+            rows = [.. rows, restart];
         if (rows.Count == 0)
             return new JsonObject { ["read"] = 0, ["changed"] = 0, ["message"] = "Errors: none in the last two hours" };
 

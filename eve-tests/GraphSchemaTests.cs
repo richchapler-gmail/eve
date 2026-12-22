@@ -467,6 +467,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain(changes, change => change["itemId"]?.ToString() == "q-open");
     }
 
+    // The errors pipeline's call after a restart names why the first call failed, and that restart becomes a cause of its own; a body
+    // without the field, as every ordinary quarter hour sends, adds no row.
+    [Theory]
+    [InlineData("{\"restartedAfter\":\"Operation timed out after 230 s\"}", "Error in function app: Restarted: triage_errors did not answer: Operation timed out after # s", "a restart with its reason")]
+    [InlineData("{\"restartedAfter\":\"\"}", "Error in function app: Restarted: triage_errors did not answer: no reason given", "a restart whose reason came back empty")]
+    [InlineData("{\"pipelineRunId\":\"r\"}", null, "an ordinary quarter hour, no restart")]
+    public void ARestartIsACauseOfItsOwn(string body, string? title, string equivalenceClass)
+    {
+        var row = ErrorTriage.Restart(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), DateTimeOffset.UnixEpoch);
+        Assert.True((row is null ? null : ErrorTriage.Title(row)) == title, equivalenceClass);
+    }
+
     // The queue as it stood at a moment leaves out every row saved after it before taking each item's latest, so a later change cannot show early.
     [Fact]
     public void TheQueueAsItStoodLeavesOutLaterRowsBeforeTakingEachLatest()
@@ -1171,6 +1183,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.CognitiveServices/accounts/f", "foundry", "eve")] // the embedding model's callers
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.DataFactory/factories/d", "data-factory", "eve")] // who may start a pipeline
     [InlineData("/subscriptions/s/resourceGroups/maas/providers/Microsoft.ApiManagement/service/g", "api-management", "maas")] // GitHub's page deploy
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Web/sites/f", "function-app", "eve")] // the factory, which restarts the function app
     [InlineData("/subscriptions/s/resourceGroups/eve", "resource-group", "eve")] // a group, deployed into that group though the row runs from another
     public void EveryGrantIsDeployedFromItsScopesBicepFile(string scope, string file, string group)
     {
@@ -1184,7 +1197,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
     // A grant on a type with no file, or on a scope that is not a group or a resource in one, is refused rather than written another way.
     [Theory]
-    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Web/sites/f")] // a type no grant in the manifest is scoped to
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Sql/servers/q")] // a type no grant in the manifest is scoped to
     [InlineData("/subscriptions/s")] // the subscription, which no identity here is granted on
     public void AGrantOnAScopeNoFileCoversIsRefused(string scope)
         => Assert.Throws<InvalidOperationException>(() => RoleAssignmentTemplate.For("s", scope, "principal", "role", "ServicePrincipal"));
