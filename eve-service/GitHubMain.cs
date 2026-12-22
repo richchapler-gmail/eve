@@ -45,6 +45,19 @@ public static class GitHubMain
         }
     }
 
+    // main's newest commits as GitHub's API lists them, read only when the panel opens and at most every ten minutes, well inside sixty unsigned calls an hour.
+    public static async Task<string?> RecentCommitsAsync(string repository, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await GitHub.GetStringAsync($"https://api.github.com/repos/{repository}/commits?sha=main&per_page=30", cancellationToken);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            return null;
+        }
+    }
+
     // The Identity element's Version, the build every part of eve names.
     public static string? BuildOf(string manifest)
         => System.Text.RegularExpressions.Regex.Match(manifest ?? string.Empty, "<Identity[^>]*\\sVersion=\"([0-9.]+)\"") is { Success: true } version ? version.Groups[1].Value : null;
