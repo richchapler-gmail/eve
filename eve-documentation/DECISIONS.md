@@ -4773,6 +4773,10 @@ Azure infrastructure is written in Bicep, one .bicep file per resource, kept bes
 
 GitHub's Actions token names the repository with each name followed by its immutable id, repo:owner@ownerId/name@repositoryId:ref:refs/heads/main, not the plain repo:owner/name form its older documentation shows, and Entra matches a federated credential's subject exactly, refusing the sign-in with AADSTS700213 otherwise. The GitHub Deploy Identity row reads the two ids from GitHub's public description of the clone's origin repository and trusts that subject, so a renamed account or repository still signs in and no id is written into a tracked file.
 
+## platform-github-allows-sixty-unsigned-api-reads-an-hour
+
+GitHub's REST API answers an unsigned caller sixty times an hour per address, then 403 rate limit exceeded, and every unsigned reader on the owner's device shares that one allowance. The person run is a new eve-deploy process every time main moves, which on a busy day is several times an hour, so the GitHub Deploy Identity row's read of the repository's ids spent it on 2026-12-22 and every row after it went Not attempted. The ids never change, so the subject is kept in a file under the device's local application data for a day and a refused read uses the kept one; reading it every run brings the failure back, and keeping it for ever would miss a repository made again under the same name.
+
 ## platform-cost-management-throttles-with-429
 
 Azure Cost Management's query API answers 429 Too many requests when the tenant has spent its query quota, and on a shared tenant other people's jobs spend it, so one query a day can still be refused. The Azure figures went silent from 2026-12-10 while Anthropic's carried on, and the run of 2026-12-13 shows the 429 on the Azure query. The two cost queries now retry four times five minutes apart; they write nothing, so a retry cannot double a row. Taking the retry away brings the silent gap back.
