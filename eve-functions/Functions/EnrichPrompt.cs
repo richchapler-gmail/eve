@@ -888,7 +888,7 @@ public static class EnrichPrompt
             ["terms"] = new JsonArray(terms.Select(term => term.Noun).Distinct(StringComparer.Ordinal).Select(noun => (JsonNode?)noun).ToArray()),
             ["embedded"] = words.Count(word => word.Embedding is JsonArray { Count: > 0 }),
         });
-        // No transcript is searched: recall reads chunks alone, so the pile query_transcript made for the transcripts is not asked for.
+        // No transcript is searched: recall reads chunks alone, so the transcripts' pile is empty.
         // eve-documentation/DECISIONS.md#decision-recall-reads-chunks-alone
         string pileQuery = string.Empty;
         IReadOnlyList<JsonObject> pileRows = [];

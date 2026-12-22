@@ -19,7 +19,7 @@ public sealed record SaidTurn(string TurnId, DateTimeOffset? Timestamp, string T
     public string UserName { get; init; } = string.Empty;
 }
 
-// One prompt word's score against a past turn, by one pair: query_transcript's pile, or a place inside the prompt's place.
+// One prompt word's score against a past turn, by one pair: a pile's row, or a place inside the prompt's place.
 // Lane names which of the turn's four texts scored it, the Prompt's or the Response's words or summary; empty for a place found inside the prompt's.
 public sealed record PileScore(string TurnId, string Match, string Noun, string Matched, double Similarity, double? PromptSimilarity, double? ResponseSimilarity, string Lane = "");
 
@@ -87,7 +87,7 @@ public static class RankTurns
             // Rarer counts more, and a word the lexicons doubt is a noun counts less: eve-documentation/DECISIONS.md#decision-a-noun-counts-as-much-as-the-lexicons-agree
             return (Share: share, Weight: Math.Round(inputs.ShareOf(group.Key) / share, 6));
         }, StringComparer.Ordinal);
-        var sentence = inputs.Pile.Where(score => score.Match.EndsWith(">" + TranscriptQueryFunction.SentenceMatch, StringComparison.Ordinal))
+        var sentence = inputs.Pile.Where(score => score.Match.EndsWith(">" + PackFunction.SentenceMatch, StringComparison.Ordinal))
             .GroupBy(score => score.TurnId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Max(score => score.Similarity), StringComparer.Ordinal);
 
         var meanings = byTerm.GroupBy(score => score.TurnId, StringComparer.Ordinal).Select(group =>
