@@ -199,7 +199,7 @@ public sealed class GraphNodesReader
 | project name = Id, Turns, Occurrences, First, Last, Author
 | order by name asc";
 
-    private string BuildEveryonesNodesQuery() => $@"let authors = {_nodesTable}
+    private string BuildEveryonesNodesQuery() => $@"{GraphUserScope.ScheduledLet(_transcriptsTable)}let authors = {_nodesTable}
 {GraphUserScope.SpokenByUser}
 | summarize Turns = dcount(TranscriptId), Occurrences = count(), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")) by Id = NodeId;
 {_nodesView}
@@ -292,12 +292,16 @@ turnIds
 public static class GraphUserScope
 {
     public static string TurnsLet(IReadOnlyCollection<string>? userIds, string transcriptsTable)
-        => userIds is null ? string.Empty : userIds.Count == 1
+        => ScheduledLet(transcriptsTable) + (userIds is null ? string.Empty : userIds.Count == 1
             ? $"let userTurns = {transcriptsTable} | where {TranscriptUser.Is(KustoText.Quote(userIds.First()))} | distinct TranscriptId;\n"
-            : $"let userTurns = {transcriptsTable} | where {TranscriptUser.IsAnyOf(string.Join(", ", userIds.Select(KustoText.Quote)))} | distinct TranscriptId;\n";
+            : $"let userTurns = {transcriptsTable} | where {TranscriptUser.IsAnyOf(string.Join(", ", userIds.Select(KustoText.Quote)))} | distinct TranscriptId;\n");
+
+    // A scheduled run records its own report as the person's turn; those words are eve's, so the graph leaves them out as recall does.
+    public static string ScheduledLet(string transcriptsTable)
+        => $"let ScheduledTurns = {transcriptsTable} | where ExchangeId in (({transcriptsTable} | where Role == '{TranscriptRoles.Exchange}' and Prompt startswith {KustoText.Quote(QueueAsks.ScheduledPrefix)} | distinct ExchangeId)) | distinct TranscriptId;\n";
 
     public static string Where(IReadOnlyCollection<string>? userIds) => userIds is null ? string.Empty : "| where TranscriptId in (userTurns)";
 
-    // Only the words the person said: the model's words echo the person back to themselves and swell the graph past what they said.
-    public const string SpokenByUser = "| where isempty(Author) or tolower(Author) == \"user\"";
+    // Only the words the person said: the model's words echo the person back to themselves, and a scheduled run's report is eve's, not theirs.
+    public const string SpokenByUser = "| where isempty(Author) or tolower(Author) == \"user\"\n| where TranscriptId !in (ScheduledTurns)";
 }

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.1240 · Most Frequent and the graph leave out the scheduled runs' own words
+
+q-5052d8b213. Most Frequent's top words, task, december, tuesday and the like, were the scheduled runs' own prompts, "(scheduled task: Hourly 30) run of ...", recorded as the person's turns; get_graph showed task and december last named at the minute an Hourly run reported. The graph's readers now leave those turns out the way recall does: GraphUserScope.ScheduledLet names them, and SpokenByUser drops them from every node, edge, node-turn and trail-occurrence query, for one person and for everyone. Nothing written is deleted; the words come back if the filter is undone. Also this run: 25 error items left by GitHub Deploy Identity's failure set Done, since 1.2026.1222.1217 fixed it and the person run did 30 of 31 rows after. Not built here, no .NET in the session; GitHub's build and test is the check.
+Substrate: Azure, Data Explorer unchanged; code about 4 lines more, GraphNodesReader; tests 0 cases more, 2 assertions more.
+
 ### 2026-12-22 · Build 1.2026.1222.1226 · Update Desktop builds the clone named for the repository
 
 q-9c663c36bf, following 1.2026.1222.1151, which counted only clones of the repository the service follows: the device still stopped at "more than one clone is beside eve-installed: eve, eve-archive", so the archive clone follows the same repository. Of two such clones the one named for the repository is now built; with none so named, or the repository unread, it still stops and says so. Also seen: the device's person run now does 30 of 31 rows, its one failure the test instance's Data Factory grant, since evetestdf is not made yet; a branch deploy into the test instance makes it. Not built here; GitHub's build and test is the check. Tests: 3 cases more.
