@@ -11,6 +11,15 @@
 
   <Import Project="..\eve-linked-source.props" />
 
+  <!-- The source this build was made from, read by RepositoryFolder, so the copy eve-service publishes, with no clone above it, still finds
+       deploy-manifest.json and appsettings.json. -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>RepositoryFolder</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/..'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
   <!-- eve-tests reaches the linked source through this assembly rather than compiling it again. -->
   <ItemGroup>
     <InternalsVisibleTo Include="eve-tests" />
