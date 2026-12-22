@@ -1154,6 +1154,9 @@ public sealed class EnrichFunctionTests
         Assert.Contains("and TranscriptId !in (ScheduledTurns)", query, StringComparison.Ordinal);
         Assert.Contains(maas.Data.QueueAsks.ScheduledTurns("ash"), query, StringComparison.Ordinal);
         Assert.Contains($"Position = toint({maas.Data.ChunkRecall.GoldPositions} + row_number())", query, StringComparison.Ordinal);
+        // A subject's Gold and Silver are numbered best-known first, by the Bronze behind each, so a tie among them goes to what was said most.
+        Assert.Contains($"| order by Count desc, LastSaid desc\n| serialize Position = toint({maas.Data.ChunkRecall.GoldPositions}", query, StringComparison.Ordinal);
+        Assert.Contains($"| order by array_length(BronzeKeys) desc, ValidFrom desc\n| serialize Position = toint({maas.Data.ChunkRecall.SilverPositions}", query, StringComparison.Ordinal);
         Assert.EndsWith("union Bronze, Silver, Gold", query, StringComparison.Ordinal);
         // A subject's current Silver joins the same way, past Gold's positions, less what a recalled Gold row already holds.
         Assert.Contains($"Position = toint({maas.Data.ChunkRecall.SilverPositions} + row_number())", query, StringComparison.Ordinal);
@@ -1382,6 +1385,27 @@ public sealed class EnrichFunctionTests
         Assert.Equal(["Blu is a husky.", "Blu will be asked about."], packed.Chunks.Select(chunk => chunk.Chunk));
         Assert.Equal(["Gold", "Silver"], packed.Chunks.Select(chunk => chunk.Tier));
         Assert.Equal("past the 2 packed", packed.Entries.Single(item => item.Entry.TurnId == "a-bronze").Why);
+    }
+
+    // Every Gold fact of a subject scores the same by its name, so the tie goes to its position, the fact with the most Bronze behind it first,
+    // never to its turn id: "Blu is a husky", said seven times, is packed ahead of a one-off plan whose turn id happens to sort first.
+    [Fact]
+    public void A_tie_among_a_subjects_Gold_goes_to_the_best_known_fact()
+    {
+        var subject = new[] { new maas.Data.ChunkTerm("Blu", 1.0, "blu") };
+        var chunks = new[]
+        {
+            new maas.Data.ChunkCandidate("a-plan", maas.Data.ChunkRecall.GoldPositions + 3, null, "Blu's owner should ask how she did after boarding.", "plan", 0.0, subject),
+            new maas.Data.ChunkCandidate("b-trait", maas.Data.ChunkRecall.GoldPositions + 2, null, "Blu is not obedient.", "fact", 0.0, subject),
+            new maas.Data.ChunkCandidate("z-breed", maas.Data.ChunkRecall.GoldPositions + 1, null, "Blu is a husky.", "fact", 0.0, subject),
+        };
+        var weights = new Dictionary<string, double> { ["Blu"] = 1.0 };
+        var entries = chunks.Select(chunk => maas.Data.RecallList.Chunk(chunk, weights)).ToList();
+
+        var packed = maas.Data.RecallList.Pack(entries, chunks, 0.5, 2);
+
+        Assert.Equal(["Blu is a husky.", "Blu is not obedient."], packed.Chunks.Select(chunk => chunk.Chunk));
+        Assert.Equal("past the 2 packed", packed.Entries.Single(item => item.Entry.TurnId == "a-plan").Why);
     }
 
     // A chunk closer than its transcript is packed in its place, and its transcript passed over, so the fact goes in without the turn around it.

@@ -10,6 +10,8 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
     public const string BuildFile = "installed-build.txt";
     public const string FailureFile = "update-failed.txt";
     public const string TaskName = "eve";
+    // Windows can hold a just-ended process's folder a moment after its id leaves tasklist, so the move aside is tried for a minute.
+    public const int MoveAsideTries = 30;
 
     public string Name => "Update";
 
@@ -69,7 +71,13 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
         del "{folder}\{FailureFile}" 2>nul
         rmdir /s /q "{folder}\service.old" 2>nul
         if exist "{folder}\service.old" (>"{folder}\{FailureFile}" echo service.old could not be cleared & goto start)
-        move "{folder}\service" "{folder}\service.old" >nul || (>"{folder}\{FailureFile}" echo the running service folder could not be moved aside & goto start)
+        set tries=0
+        :moveaside
+        move "{folder}\service" "{folder}\service.old" >nul 2>nul && goto movedaside
+        set /a tries+=1
+        if %tries% lss {MoveAsideTries} (timeout /t 2 /nobreak >nul & goto moveaside)
+        >"{folder}\{FailureFile}" echo the running service folder could not be moved aside in {MoveAsideTries} tries over a minute & goto start
+        :movedaside
         move "{folder}\staging\service" "{folder}\service" >nul || (move "{folder}\service.old" "{folder}\service" >nul & >"{folder}\{FailureFile}" echo the new service could not be moved in & goto start)
         rmdir /s /q "{folder}\deploy" 2>nul
         if exist "{folder}\deploy" (>"{folder}\{FailureFile}" echo the deploy folder could not be cleared & goto start)
