@@ -134,7 +134,19 @@
             </Grid>
         </Border>
         <Border Grid.Row="3" Grid.ColumnSpan="2" Padding="{StaticResource GapMediumThickness}">
-            <controls:StatusBar x:Name="AppStatusBar" />
+            <!-- Zoom sits at the status bar's right, as the web's sits in its page foot: five steps, the middle the default, kept on this computer. -->
+            <Grid ColumnSpacing="{StaticResource GapLarge}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <controls:StatusBar x:Name="AppStatusBar" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource GapMedium}" VerticalAlignment="Center">
+                    <TextBlock Text="Zoom" Style="{StaticResource PageBarLabelStyle}" />
+                    <Slider x:Name="ZoomSlider" Width="100" Minimum="-2" Maximum="2" StepFrequency="1" TickFrequency="1" TickPlacement="Outside"
+                            SnapsTo="StepValues" IsThumbToolTipEnabled="False" VerticalAlignment="Center" AutomationProperties.Name="Zoom" />
+                </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </Window>

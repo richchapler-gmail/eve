@@ -1565,6 +1565,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("id=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
     }
 
+    // The five font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same five and steps,
+    // every desktop role takes one of the five, and a kept step that is not one of the five reads as the middle.
+    [Fact]
+    public void BothAppsTakeTheFiveFontSizesAndZoomStepsFromFontScale()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("--font-medium: calc(14px * var(--magnification));", page, StringComparison.Ordinal);
+        Assert.Contains("const MAGNIFICATIONS = { \"-2\": 0.8, \"-1\": 0.9, \"0\": 1, \"1\": 1.15, \"2\": 1.3 };", page, StringComparison.Ordinal);
+        Assert.All(FontScale.DesktopRoles.Values, size => Assert.Contains(size, FontScale.Sizes.Select(named => named.Name)));
+        Assert.Equal(14, FontScale.DesktopResources(0).Single(role => role.Key == "BodyFontSize").Value);
+        Assert.Equal(18.2, FontScale.DesktopResources(2).Single(role => role.Key == "BodyFontSize").Value);
+        Assert.Equal(0, FontScale.Step(null)); // nothing kept yet
+        Assert.Equal(0, FontScale.Step("7")); // a step outside the five
+        Assert.Equal(-2, FontScale.Step("-2")); // the smallest of the five
+    }
+
     // Activity sits under Manage and reads eve's scheduled runs through get_transcripts, the MCP tool, so the page and a chat see the same runs.
     [Fact]
     public void TheActivityPageIsUnderManageAndReadsScheduledRuns()

@@ -39,6 +39,19 @@ namespace maas
             System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, unobserved) => maas.Diagnostics.CrashRecord.Write(unobserved.Exception, "TaskScheduler.UnobservedTaskException");
         }
 
+        public const string ZoomSetting = "Zoom";
+
+        // Each font role at this computer's Zoom, written into the dictionary that holds it, since Styles.xaml's own styles read their sizes from
+        // there; a page drawn after this takes the new sizes.
+        public static void ApplyZoom(int step)
+        {
+            foreach (var (key, pixels) in FontScale.DesktopResources(step))
+            {
+                var holder = Current.Resources.MergedDictionaries.LastOrDefault(dictionary => dictionary.ContainsKey(key)) ?? Current.Resources;
+                holder[key] = pixels;
+            }
+        }
+
         /// <summary>Invoked when the application is launched.</summary>
         // One window: opening eve again, as the tray's Open Desktop App and Check for Updates do, brings the open one forward and checks for updates
         // there. The redirect waits on a worker thread, since waiting on this one can hang the start.
@@ -52,6 +65,7 @@ namespace maas
                 System.Diagnostics.Process.GetCurrentProcess().Kill();
                 return;
             }
+            ApplyZoom(FontScale.Step(LocalSetting.Read(ZoomSetting)));
             var window = new MainWindow();
             _window = window;
             main.Activated += (_, _) => window.DispatcherQueue.TryEnqueue(async () =>
