@@ -1368,15 +1368,9 @@ const EVE_MARK_WHITE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAEDCA
 const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
   { group: "", name: "Memory", id: "memory", load: loadOperational, open: child => openOperationalTab(child || "transcripts"),
-<<<<<<< HEAD
     children: [["transcripts", "Transcripts"], ["graph", "Graph"], ["cache", "Cache"]] },
-  { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "todo"; loadQueue(); },
-    children: [["next", "What's Next"], ["inflight", "In Flight"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
-=======
-    children: [["transcripts", "Transcripts"], ["graph", "Graph"], ["chunks", "Chunks"], ["cache", "Cache"]] },
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "inflight"; loadQueue(); },
     children: [["inflight", "In Flight"], ["next", "What's Next"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
->>>>>>> origin/main
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Spend", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
