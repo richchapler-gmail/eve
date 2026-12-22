@@ -279,7 +279,8 @@ public static class Program
         };
     }
 
-    // A model call through fnGenerate that also hands back its tokens, so a tool can show what one run used beside its Costs row.
+    // A model call through fnGenerate that also hands back its tokens, so a tool can show what one run used beside its Costs row. Thinking is off:
+    // Haiku thinks by default, and its thinking spent the whole of MaxTokens, leaving Re-Chunk an empty or cut-off reply.
     static Func<string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> ModelWithUsageThrough(IServiceProvider provider, string model, int maxTokens, string caller)
         => async (instruction, prompt, token) =>
         {
@@ -287,7 +288,7 @@ public static class Program
             {
                 var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
                     Prompt: prompt, Interpretation: string.Empty, Context: string.Empty, Model: model, MaxTokens: maxTokens,
-                    Instruction: instruction, Caller: caller, Channel: CostChannels.Automated, TurnId: null), token).ConfigureAwait(false);
+                    Instruction: instruction, Caller: caller, Channel: CostChannels.Automated, TurnId: null, Thinking: ModelThinking.Off), token).ConfigureAwait(false);
                 long Tokens(string name) => output["usage"]?[name] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out long count) ? count : 0;
                 if (!JsonKinds.IsTruthy(output["ok"]))
                     return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the model call failed", Tokens("inputTokens"), Tokens("outputTokens"));
