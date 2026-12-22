@@ -51,11 +51,17 @@ public static class ExcludedWordsTable
     // Kept lowercased, as Nodes keeps words, so "Aaaagh" and "aaaagh" are one exclusion.
     public static string Key(string word) => (word ?? string.Empty).Trim().ToLowerInvariant();
 
-    // Each word's latest row, only those that stand excluded, newest first; fuzzy, so a database Deploy All has not reached reads as an empty list.
-    public static readonly string StandingQuery =
+    // The one read of the stop list, so fnParse, parse_nouns and get_excluded_words cannot disagree on which word stands excluded.
+    public const string StandingFunction = "parse_excluded_words";
+
+    // Each word's latest row, only those that stand excluded; fuzzy, so a database whose table is not yet made reads as an empty list.
+    public static readonly string StandingBody =
         $"union isfuzzy=true {EveTables.ExcludedWords}, (datatable(Word: string, Excluded: bool, ExcludedBy: string, ExcludedBecause: string, ExcludedAt: datetime)[])\n" +
         "| summarize arg_max(ExcludedAt, Excluded, ExcludedBy, ExcludedBecause) by Word\n" +
-        "| where Excluded | order by ExcludedAt desc";
+        "| where Excluded\n" +
+        "| project Word, Excluded, ExcludedBy, ExcludedBecause, ExcludedAt";
+
+    public static readonly string StandingQuery = $"{StandingFunction}()\n| order by ExcludedAt desc";
 
     public static IReadOnlyList<ExcludedWord> Read(IReadOnlyList<KustoRow> rows)
         => (rows ?? []).Select(row => new ExcludedWord(row.Text("Word") ?? string.Empty, row.Bool("Excluded") ?? true, row.Text("ExcludedBy") ?? string.Empty,

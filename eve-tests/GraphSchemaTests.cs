@@ -548,10 +548,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("Words", "Words_Wiktionary", "the view reads Wiktionary's table")]
     [InlineData("Words", "Words_Brown", "the view reads Brown's table")]
     [InlineData("Locations", "Locations_GeoNames", "the view reads GeoNames' table")]
-    [InlineData("fnParse", "ExcludedWords", "the parser reads the stop list")]
+    [InlineData("fnParse", "parse_excluded_words", "the parser reads the stop list through its one read")]
+    [InlineData("parse_excluded_words", "ExcludedWords", "the stop list's one read reads its table")]
     [InlineData("get_instructions", "Instructions", "the instructions in force are read from their table")]
     [InlineData("parse_nouns", "Words", "the noun parser reads the four lexicons as one")]
-    [InlineData("parse_nouns", "ExcludedWords", "the noun parser reads the stop list")]
+    [InlineData("parse_nouns", "parse_excluded_words", "the noun parser reads the stop list through its one read")]
     [InlineData("parse_locations", "Locations", "the place parser reads every place source as one")]
     [InlineData("get_locations", "Locations", "the place lookup reads every place source as one")]
     [InlineData("fnParseRows", "Words", "the row parser reads the four as one")]
@@ -562,6 +563,12 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("query_transcript", "EntityVectors", "each text's one vector")]
     public void AFunctionRowRequiresTheTablesItReads(string function, string table, string equivalenceClass)
         => Assert.True(DataExplorerTables.Functions("account").Single(definition => definition.Name == function).Requires.Contains(table), equivalenceClass);
+
+    // The stop list is read one way, so a change to which row stands lands once: only parse_excluded_words reads ExcludedWords itself.
+    [Fact]
+    public void OnlyTheStopListsOneReadReadsItsTable()
+        => Assert.Equal([ExcludedWordsTable.StandingFunction],
+            DataExplorerTables.Functions("account").Where(definition => definition.Requires.Contains(EveTables.ExcludedWords)).Select(definition => definition.Name));
 
     // Transcripts' policy only moves rows, because Data Explorer refuses an update policy that calls out, and refused every row whose vector it tried to make.
     [Fact]
@@ -2354,7 +2361,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         => result.RootElement.GetProperty("Tables")[0].GetProperty("Rows").EnumerateArray()
             .Select(row => string.Join('|', row.EnumerateArray().Select(value => value.ToString()))).ToArray();
 
-    private static readonly string ParserLexiconFixture = ParserLexiconTables.Replace("LEXICON_BODY", DataExplorerTables.LexiconBody(), StringComparison.Ordinal);
+    private static readonly string ParserLexiconFixture = ParserLexiconTables.Replace("LEXICON_BODY", DataExplorerTables.LexiconBody(), StringComparison.Ordinal)
+        .Replace("EXCLUDED_BODY", ExcludedWordsTable.StandingBody, StringComparison.Ordinal);
 
     private const string ParserLexiconTables = """
         let Words_Treebank = datatable(Word:string, Tag:string, Count:long) [
@@ -2369,6 +2377,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         let ExcludedWords = datatable(Word:string, Excluded:bool, ExcludedBy:string, ExcludedBecause:string, ExcludedAt:datetime) [
             "aaaagh", true, "ash", "a shout", datetime(2026-11-19), "eyes", true, "ash", "a test", datetime(2026-11-18), "eyes", false, "ash", "back", datetime(2026-11-19)
         ];
+        let parse_excluded_words = () { EXCLUDED_BODY };
 
         """;
 
