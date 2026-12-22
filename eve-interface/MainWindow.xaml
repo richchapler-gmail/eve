@@ -17,7 +17,7 @@
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <Grid Grid.Row="0" Grid.ColumnSpan="2" Padding="12,10,12,0" Background="{StaticResource WindowBrush}">
+        <Grid Grid.Row="0" Grid.ColumnSpan="2" Padding="8,8,8,0" Background="{StaticResource WindowBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -34,7 +34,7 @@
             </Grid.RowDefinitions>
             <!-- eve at the left, its ink's top level with the signed-in name's; at the right the name with the build under it. The web app opens from
                  the tray. -->
-            <StackPanel Grid.RowSpan="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Margin="0,6,0,0">
+            <StackPanel Grid.RowSpan="2" Orientation="Horizontal" Spacing="{StaticResource GapSmall}" VerticalAlignment="Top" Margin="0,4,0,0">
                 <TextBlock
                     x:Name="HeaderTitleTextBlock"
                     Text="eve"
@@ -70,7 +70,7 @@
                     </Button.Flyout>
             </Button>
             <!-- Check for Updates sits on the build line, since what it looks for is a newer build than the one named beside it; the icon turns while it looks. -->
-            <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource GapSmall}" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <TextBlock x:Name="BuildTextBlock" FontSize="{StaticResource HintFontSize}" Foreground="{StaticResource NavTextBrush}" VerticalAlignment="Center" />
                 <Button x:Name="CheckForUpdatesButton" Click="CheckForUpdatesButton_Click" Background="Transparent" BorderThickness="0" Padding="4,2" MinWidth="0" MinHeight="0"
                         ToolTipService.ToolTip="Check for Updates: look now for a newer pushed build" AutomationProperties.Name="Check for Updates">
@@ -82,7 +82,7 @@
                 </Button>
             </StackPanel>
             <!-- Only a real photo: initials beside the name repeat it. -->
-            <PersonPicture x:Name="SignedInPersonPicture" Grid.Column="3" Grid.RowSpan="3" Width="36" Height="36" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Signed In" Visibility="Collapsed" />
+            <PersonPicture x:Name="SignedInPersonPicture" Grid.Column="3" Grid.RowSpan="3" Width="36" Height="36" Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Signed In" Visibility="Collapsed" />
             <!-- The header holds Eve alone, the name and the build; every page's controls are on its own bar. -->
             <Border Grid.Row="4" Grid.ColumnSpan="4" Background="#0E2740" />
         </Grid>
@@ -91,9 +91,9 @@
         <!-- 12 from the window's edge and the header, as the canvas is 12 from the side bar, the header and the window's right, so every box sits on one grid. -->
         <!-- What is left to do, a newer build, tests or a deploy, said on one line across the window under the header as Outlook says an update, with one
              press that does it and everything after it (Deploy/PendingWork.cs); drawn here rather than as an InfoBar, whose title and message keep their own size. -->
-        <Border x:Name="PendingWorkBar" Grid.Row="1" Grid.ColumnSpan="2" Margin="12,8,12,0" Padding="10,1,4,1" CornerRadius="4" Visibility="Collapsed"
+        <Border x:Name="PendingWorkBar" Grid.Row="1" Grid.ColumnSpan="2" Margin="8,8,8,0" Padding="8,1,4,1" CornerRadius="4" Visibility="Collapsed"
                 Background="{StaticResource PendingBarBrush}" BorderBrush="{StaticResource PendingBarBorderBrush}" BorderThickness="1" RequestedTheme="Light">
-            <Grid ColumnSpacing="8">
+            <Grid ColumnSpacing="{StaticResource GapMedium}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
@@ -115,8 +115,8 @@
             </Grid>
         </Border>
         <!-- What's New fills the window in a frame of its own that scrolls; the build and its update are in the header and the bar. -->
-        <Border Grid.Row="2" Grid.ColumnSpan="2" Margin="12" Padding="12,10" CornerRadius="8" Background="White" RequestedTheme="Light">
-            <Grid RowSpacing="6">
+        <Border Grid.Row="2" Grid.ColumnSpan="2" Margin="{StaticResource GapMediumThickness}" Padding="{StaticResource GapMediumThickness}" CornerRadius="8" Background="White" RequestedTheme="Light">
+            <Grid RowSpacing="{StaticResource GapSmall}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -124,16 +124,16 @@
                 </Grid.RowDefinitions>
                 <TextBlock Text="What's New" FontSize="{StaticResource SectionHeadingFontSize}" FontWeight="SemiBold" Foreground="Black" />
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <StackPanel x:Name="WhatsNewPanel" Spacing="6" />
+                    <StackPanel x:Name="WhatsNewPanel" Spacing="{StaticResource GapSmall}" />
                 </ScrollViewer>
-                <StackPanel x:Name="WhatsNewPager" Grid.Row="2" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" Visibility="Collapsed">
+                <StackPanel x:Name="WhatsNewPager" Grid.Row="2" Orientation="Horizontal" Spacing="{StaticResource GapSmall}" HorizontalAlignment="Right" Visibility="Collapsed">
                     <TextBlock x:Name="WhatsNewPageText" FontSize="{StaticResource HintFontSize}" Foreground="DimGray" VerticalAlignment="Center" />
                     <Button x:Name="WhatsNewNewerButton" Content="‹ Newer" Style="{StaticResource StandardButtonStyle}" Padding="8,2" Click="WhatsNewNewer_Click" />
                     <Button x:Name="WhatsNewOlderButton" Content="Older ›" Style="{StaticResource StandardButtonStyle}" Padding="8,2" Click="WhatsNewOlder_Click" />
                 </StackPanel>
             </Grid>
         </Border>
-        <Border Grid.Row="3" Grid.ColumnSpan="2" Padding="12">
+        <Border Grid.Row="3" Grid.ColumnSpan="2" Padding="{StaticResource GapMediumThickness}">
             <controls:StatusBar x:Name="AppStatusBar" />
         </Border>
     </Grid>
