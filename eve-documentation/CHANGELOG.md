@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.920 · Each enrich_prompt call's time shows in Logs
+
+q-e3ef9bb67e, following 1.2026.1222.751, where recall came to read chunks alone and its proof was to time enrich_prompt before and after. enrich_prompt writes one INFO row a call, "Packed a prompt in N ms", but LogLevels.NarratedTypes left enrich out, so read_logs and the Logs page dropped every one; no enrich INFO row had shown in 72 hours. Enrich joins the narrated types, one row a call as transcribe has one a turn; the desktop's own enrich lines, when the owner chats there, are kept too. Tests: OneLogTests asserts enrich INFO is written, 1 assertion more, enrich taken out of the list that may not.
+Substrate: Azure, Data Explorer unchanged; code unchanged in size, eve-interface; tests 1 assertion more.
+
 ### 2026-12-22 · Build 1.2026.1222.915 · A decision says its reason, not who agreed when
 
 q-5f730481b9, an error the errors pipeline filed from main's governance audit after #487: Attribution found a dated attribution at DECISIONS.md:1827, the first line of decision-recall-is-a-scored-pile, which opened with the date the owner agreed and quoted him. The line now gives the build and the reason alone. Nothing else changed; no code, table or function, so Deploy All publishes nothing new. Tests unchanged.
