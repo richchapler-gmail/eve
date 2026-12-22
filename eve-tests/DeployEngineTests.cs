@@ -1099,6 +1099,16 @@ public sealed class DeployNamingAndCascadeTests
         Assert.Equal(new[] { "Key Vault", "Storage Account", "Function App", "Foundry" }, maas.DeployFromGitHub.CheckNames.For(test).Select(name => name.Resource));
     }
 
+    // In Flight splits GitHub's row of open pull requests on its bars and on each part's first colon, so the row is written oldest first, a title's
+    // bars taken out, and a list with nothing open says none rather than nothing.
+    [Theory]
+    [InlineData("[]", "Pull requests open: none")] // nothing open
+    [InlineData("[{\"number\":481,\"title\":\"Reruns | once\",\"check\":\"build and test passed\"},{\"number\":467,\"title\":\"Why: the device\",\"check\":\"build and test running\"}]",
+        "Pull requests open | #467 build and test running: Why: the device | #481 build and test passed: Reruns / once")] // two, out of order, a bar and a colon in titles
+    [InlineData("[{\"title\":\"no number\"}]", "Pull requests open: none")] // a row with no number is left out
+    public void GitHubsOpenPullRequestsAreWrittenAsOneRowInFlightCanSplit(string list, string expected)
+        => Assert.Equal(expected, maas.DeployFromGitHub.PullRequestReport.Line(maas.DeployFromGitHub.PullRequestReport.Read(list)));
+
     // A test instance names and finds the three hourly-billed parents by prod's prefix and group, and everything of its own by its own, so it
     // costs nothing idle; prod, sharing nothing, names both from its own prefix exactly as before.
     [Fact]

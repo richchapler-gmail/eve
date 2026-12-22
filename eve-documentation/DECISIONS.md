@@ -1132,6 +1132,12 @@ Every Run, after the suite, audits what eve holds herself to beyond working code
 
 It is an audit, not a test, so the rule against source-text assertions stands: no test reads a source file, and the audit reads every tracked file only to report, never to pass or fail the suite, so a new advisory or a slip in a document shows without stopping a deploy. What is private is learned from the local settings file, the one place it may live, so the audit knows the real values without anyone writing them down again. The corpus lexicons are skipped, since they are strangers' words; the archive is a private repository of its own and never read here. These rows are the evidence that eve's guardrails are checked every time, not once.
 
+## decision-github-writes-its-open-pull-requests-to-logs
+
+In Flight shows the pull requests open on GitHub and each one's build and test, but the function app holds no GitHub credential and a web page reaches eve through MCP alone. So GitHub tells eve: the workflow pull requests to logs runs whenever build and test or deploy eve finishes, lists the open pull requests with their head commit's build and test, and eve-deploy's pull-requests writes them as one Logs row of Type test, "Pull requests open | #481 build and test passed: Title | …", or "Pull requests open: none". In Flight reads the newest such row through get_logs. One row is the whole list, so a pull request merged or closed drops out with the next row rather than needing a row of its own to say so; a title's bar is written as a slash, since the page splits the row on bars.
+
+The workflow is triggered by workflow_run because that event runs main's copy of the file as main, so it signs in through main's federated credential whatever branch's run finished; a pull_request trigger would sign in as a pull request, which no credential trusts. Giving the function app a GitHub token instead would put a credential that can act on the repository in Azure for the sake of a read.
+
 ## decision-declared-values-live-in-the-local-settings-file
 
 Declared deployment values are read from the tracked `appsettings.json` with the untracked `appsettings.local.json` beside it laid over it, and are written only to the local file. Discovered values live in `eve-deploy.result.json`.
