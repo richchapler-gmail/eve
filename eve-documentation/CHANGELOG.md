@@ -2,10 +2,10 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-22 · Build 1.2026.1222.434 · Dark or Light
+### 2026-12-22 · Build 1.2026.1222.438 · Dark or Light
 
 q-67dcd22083 and q-1fd3173dd8, the formatting cluster. The web interface's colours are named as four roles at the top of its stylesheet, Background, Surface, Foreground and Selected, and Manage's Interface page gains a Dark or Light choice beside Spacing and a Colours tab showing each role, what takes it and its colour now. Light makes Background light and the ink, outlines and grips on it dark, Eve's mark drawn dark; Dark is the look as it was, pixel for pixel on the Interface page. Kept in the browser as Spacing and Zoom are, so it does not follow to another device yet. Left: Surface going dark in Dark, the second blue made Selected, a pressed queue item taking Selected, and saving through MCP; BACKLOG's colours item rewritten to say so. Checked by node's syntax check and by drawing the page in both with Playwright; not built here, no .NET; GitHub's build and test is the check. Deploy All publishes only the web page.
-Substrate: Azure, Data Explorer unchanged; code about 30 lines more, eve-interface; tests unchanged.
+Substrate: Azure, Data Explorer unchanged; code about 30 lines more, eve-interface; tests the same cases, the Interface page's case checking the Colours tab, the Dark | Light keys and the Light root.
 
 ### 2026-12-22 · Build 1.2026.1222.406 · A turn with nothing to embed is not an error
 
