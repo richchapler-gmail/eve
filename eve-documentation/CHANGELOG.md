@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-21 · Build 1.2026.1221.1819 · One Transcripts page: every tier as an extra-large pill
+
+q-48376f712f, the owner's "could transcripts be folded in here and this becomes Transcripts... rather than having two interfaces... pills with XL text", part of the medallion's interface, taken by Hourly 15. Memory's Chunks item is gone: Transcripts now opens on a row of ordinary pills in extra-large text, Transcripts, Bronze, Silver and Gold, each with its count; Transcripts shows the turns as before, and each other tier its chunk table from get_chunks, Sources and paging unchanged. The tall funnel boxes and their get_transcripts table are gone, which settles the defect where pressing Transcripts filled the chunk table with rows reading Eve, an empty Kind and "Turns: 0". Under Transcripts the counts come from get_chunks' Gold page. WebInterface.cs only, plus its test; not built here, no .NET in this session, the script checked with node. Tests unchanged in count, one case rewritten.
+Substrate: Azure, Data Explorer unchanged; code about 4 lines fewer; tests unchanged in count.
+
 ### 2026-12-21 · Build 1.2026.1221.1813 · A branch's test deploy no longer fails while the test instance is not made
 
 q-70a6c3f881, the owner's "Lots of errors in recent runs": every push to a dated branch ran deploy eve's deploy-evetest job, which failed because evetestrg is not made and tagged yet, putting a red failure on every pull request. Now, while it waits on the owner's person rows, the names step gives one notice and the deploy and health steps pass over it, so the job ends green; it fails only when the group exists and a row fails. eve-deploy's all and health commands changed, the workflow's comment, and a new DECISIONS section, decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure. Not built here, no .NET on this machine; GitHub's build and test is the check. Tests unchanged.

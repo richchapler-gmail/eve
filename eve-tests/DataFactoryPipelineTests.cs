@@ -664,7 +664,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"top {ChunkRechunking.MostTurnsPerCall} by Created asc", ChunkRechunking.BronzeQuery("u1"));
     }
 
-    // The Chunks page's funnel starts at Transcripts, so get_chunks counts the turns beside the tiers, each turn once by its ExchangeId.
+    // The Transcripts page's tier pills start at Transcripts, so get_chunks counts the turns beside the tiers, each turn once by its ExchangeId.
     [Fact]
     public void TheChunkCountsStartTheFunnelWithTranscripts()
     {

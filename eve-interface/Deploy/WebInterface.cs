@@ -237,9 +237,8 @@ public static class WebInterface
   .pill .pill { gap: var(--gap-small); padding: 0 var(--gap-small); background: #fff; color: var(--panel-quiet); font-size: var(--font-extra-small); line-height: 16px; cursor: inherit; }
   .pill-fit { display: inline-flex; width: auto; } .pill-full { display: flex; width: 100%; } .pill-full > .badge:first-of-type { margin-left: auto; }
   .pill[draggable="true"] { cursor: grab; user-select: none; } .pill[data-open]:hover, .pill[draggable="true"]:hover { border-color: var(--accent); }
-  .chunk-funnel { display: flex; align-items: center; gap: var(--gap-medium); height: 76px; flex: 0 0 auto; margin-bottom: var(--gap-medium); }
-  .chunk-funnel .stage { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--gap-medium); padding: 0 var(--gap-medium); font-size: var(--font-large); cursor: pointer; border: var(--outline); border-radius: var(--corner-radius); color: #000; }
-  .chunk-funnel .stage.chosen { outline: 2px solid var(--accent); outline-offset: 1px; } .chunk-funnel .arrow { font-size: var(--font-large); color: var(--panel-ink); }
+  .tier-pills { display: flex; flex-wrap: wrap; gap: var(--gap-medium); flex: 0 0 auto; margin-bottom: var(--gap-medium); }
+  .tier-pills .pill { font-size: var(--font-extra-large); color: #000; cursor: pointer; } .tier-pills .pill.chosen { outline: 2px solid var(--accent); outline-offset: 1px; }
   .chunk-table { display: flex; flex-direction: column; } .chunk-table[hidden] { display: none; }
   .tier-Transcripts { background: #fdf3d0; } .tier-Bronze { background: #f1d8c2; } .tier-Silver { background: #e2e5ea; } .tier-Gold { background: #f6e7a8; }
   .turn { position: relative; margin: 2px 3px var(--gap-large); padding: var(--gap-small) var(--gap-medium) var(--gap-large); background: #1f4466; border-radius: var(--corner-radius); }
@@ -755,6 +754,7 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-memory" class="page" hidden>
+      <div class="tier-pills" id="tierPills"></div>
       <div class="page-part fill" id="opTranscripts">
         <div class="toolbar">
           <button id="turnCopy" class="quiet"><span class="glyph">⧉</span>Copy</button>
@@ -776,8 +776,7 @@ public static class WebInterface
           </div></div>
       </div>
       <div class="page-part fill" id="opChunks" hidden>
-        <div class="chunk-funnel" id="chunksFunnel"></div>
-        <div class="chunk-table fill" id="chunksTableFrame" hidden><div class="panel fill" id="chunksTable"></div></div>
+        <div class="chunk-table fill" id="chunksTableFrame"><div class="panel fill" id="chunksTable"></div></div>
         <div class="table-footer"><span class="status" id="chunksStatus"></span><button id="chunksNewer" class="quiet">‹ Newer</button><button id="chunksOlder" class="quiet">Older ›</button></div>
       </div>
       <div class="page-part fill" id="opCache" hidden>
@@ -1376,7 +1375,7 @@ const EVE_MARK_WHITE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAEDCA
 const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
   { group: "", name: "Memory", id: "memory", load: loadOperational, open: child => openOperationalTab(child || "transcripts"),
-    children: [["transcripts", "Transcripts"], ["graph", "Graph"], ["chunks", "Chunks"], ["cache", "Cache"]] },
+    children: [["transcripts", "Transcripts"], ["graph", "Graph"], ["cache", "Cache"]] },
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "todo"; loadQueue(); },
     children: [["next", "What's Next"], ["inflight", "In Flight"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
@@ -2310,23 +2309,29 @@ async function runEvaluation(id) {
 
 // Operational: what memory holds, each tab drawn as the desktop drew it. Transcripts shows one turn whole through get_transcript_turn; Graph
 // draws the desktop's own graph page in a frame, fed by get_graph_drawing, and reads a pressed node or edge through get_graph_selection;
-// Chunks and Cache are tables filtered from their headings and paged from their footers.
+// Transcripts holds every tier of memory as a row of pills, the turns under Transcripts and each chunk tier's table under its own; the tier tables
+// and Cache are filtered from their headings and paged from their footers.
 let operationalTab = "transcripts";
 const GRAPH_PAGE = __GRAPHPAGE__;
 
 function openOperationalTab(tab) {
   operationalTab = tab;
-  $("opTranscripts").hidden = tab !== "transcripts";
+  const tiers = tab === "transcripts";
+  $("tierPills").hidden = !tiers;
+  $("opTranscripts").hidden = !tiers || chunksTier !== "Transcripts";
   $("opGraph").hidden = tab !== "graph";
-  $("opChunks").hidden = tab !== "chunks";
+  $("opChunks").hidden = !tiers || chunksTier === "Transcripts";
   $("opCache").hidden = tab !== "cache";
   loadOperational();
 }
 
 function loadOperational() {
-  if (operationalTab === "transcripts") return loadTurn();
+  if (operationalTab === "transcripts") {
+    drawTierPills();
+    if (chunksTier === "Transcripts") { loadTierCounts(); return loadTurn(); }
+    return loadChunks();
+  }
   if (operationalTab === "graph") return openGraph();
-  if (operationalTab === "chunks") return loadChunks();
   return loadCache();
 }
 
@@ -2574,44 +2579,34 @@ function openHeaderFilter(anchor, spec, redraw) {
 }
 
 const stamp = iso => iso ? formatWhen(iso) : "";
-let chunksPage = 0, chunksMore = false, chunksTier = "", chunksSearch = "";
+let chunksPage = 0, chunksMore = false, chunksTier = "Transcripts", chunksSearch = "";
 const chunkSources = row => [Number(row.SourceBronze || 0) ? `Bronze: ${Number(row.SourceBronze).toLocaleString()}` : "", `Turns: ${Number(row.SourceTurns || 0).toLocaleString()}`].filter(Boolean).join(" | ");
 const turnRange = (first, last) => { const from = first ? formatDate(first) : "", to = last ? formatDate(last) : ""; return !from || from === to ? to : `${from} to ${to}`; };
 const CHUNK_STAGES = ["Transcripts", "Bronze", "Silver", "Gold"];
 let chunkCounts = {};
 
-// One horizontal funnel, each stage narrower than the one it is made from; pressing a stage fills the one framed table below, pressed again empties it.
-function drawChunkFunnel() {
-  const holder = $("chunksFunnel");
+// One row of ordinary pills in extra-large text, each tier with its count; pressing one shows its turns or chunks below.
+function drawTierPills() {
+  const holder = $("tierPills");
   holder.innerHTML = "";
-  CHUNK_STAGES.forEach((stage, index) => {
-    if (index) holder.insertAdjacentHTML("beforeend", `<span class="arrow">»</span>`);
-    const box = document.createElement("div");
-    box.className = `stage tier-${stage}` + (chunksTier === stage ? " chosen" : "");
-    box.style.height = `${100 - index * 15}%`;
-    box.innerHTML = `<span>${stage}</span><span class="count">${Number(chunkCounts[stage] || 0).toLocaleString()}</span>`;
-    box.onclick = () => { chunksTier = chunksTier === stage ? "" : stage; chunksPage = 0; chunksSearch = ""; loadChunks(); };
-    holder.appendChild(box);
+  CHUNK_STAGES.forEach(stage => {
+    const pill = document.createElement("span");
+    pill.className = `pill tier-${stage}` + (chunksTier === stage ? " chosen" : "");
+    pill.innerHTML = `<span>${stage}</span><span class="pill">${Number(chunkCounts[stage] || 0).toLocaleString()}</span>`;
+    pill.onclick = () => { if (chunksTier === stage) return; chunksTier = stage; chunksPage = 0; chunksSearch = ""; openOperationalTab("transcripts"); };
+    holder.appendChild(pill);
   });
-  $("chunksTableFrame").hidden = !chunksTier;
 }
 
-const searchHeader = () => headerFilter({ title: chunksTier === "Transcripts" ? "Prompt" : "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } });
-
-// Transcripts is the person's turns as get_transcripts pages them; the counts stay as get_chunks last gave them.
-async function loadChunkTranscripts() {
-  const answer = await callTool("get_transcripts", { page: chunksPage, search: chunksSearch });
-  if (answer.message) return answer;
-  dataTable($("chunksTable"), [
-    { field: "Timestamp", width: 170, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value) },
-    { field: "Prompt", flex: 1, tooltipField: "Prompt", headerComponent: searchHeader() },
-    { field: "Response", flex: 1, tooltipField: "Response" }
-  ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
-  return answer;
+// Under Transcripts the turn view reads no tier, so the counts come from get_chunks' smallest page, its tiers being every tier's count.
+async function loadTierCounts() {
+  try { const answer = await callTool("get_chunks", { page: 0, tier: "Gold" }); if (answer.tiers) { chunkCounts = answer.tiers; drawTierPills(); } } catch { }
 }
+
+const searchHeader = () => headerFilter({ title: "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } });
 
 async function loadChunkTier() {
-  const answer = await callTool("get_chunks", { page: chunksPage, search: chunksSearch, tier: chunksTier || "All" });
+  const answer = await callTool("get_chunks", { page: chunksPage, search: chunksSearch, tier: chunksTier });
   if (answer.message) return answer;
   chunkCounts = answer.tiers || {};
   dataTable($("chunksTable"), [
@@ -2625,19 +2620,18 @@ async function loadChunkTier() {
 }
 
 async function loadChunks() {
-  const tool = chunksTier === "Transcripts" ? "get_transcripts" : "get_chunks";
-  $("chunksStatus").textContent = `Reading ${tool}`;
+  $("chunksStatus").textContent = "Reading get_chunks";
   try {
-    const answer = chunksTier === "Transcripts" ? await loadChunkTranscripts() : await loadChunkTier();
+    const answer = await loadChunkTier();
     if (answer.message) { $("chunksStatus").textContent = answer.message; return; }
     chunksMore = !!answer.more;
-    drawChunkFunnel();
+    drawTierPills();
     const rows = (answer.rows || []).length;
-    $("chunksStatus").textContent = !chunksTier ? "Choose a stage" : [rows ? `Rows ${chunksPage * 50 + 1}–${chunksPage * 50 + rows}` : "No rows",
+    $("chunksStatus").textContent = [rows ? `Rows ${chunksPage * 50 + 1}–${chunksPage * 50 + rows}` : "No rows",
       chunksSearch ? `Search: ${chunksSearch}` : ""].filter(Boolean).join(" | ");
-    $("chunksNewer").disabled = !chunksTier || chunksPage === 0; $("chunksOlder").disabled = !chunksTier || !chunksMore;
+    $("chunksNewer").disabled = chunksPage === 0; $("chunksOlder").disabled = !chunksMore;
     markUpdated($("chunksStatus"));
-  } catch (error) { $("chunksStatus").textContent = `${tool} failed: ` + error.message; }
+  } catch (error) { $("chunksStatus").textContent = "get_chunks failed: " + error.message; }
 }
 
 
