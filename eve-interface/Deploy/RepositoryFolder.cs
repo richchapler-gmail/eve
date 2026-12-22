@@ -29,7 +29,7 @@ public static class RepositoryFolder
         return starts;
     }
 
-    // Stamped by eve-interface.csproj; null in an assembly that was not, as eve-tests, which runs inside the clone anyway.
+    // Stamped by eve-interface.csproj and eve-deploy.csproj; null in an assembly that was not, as eve-tests, which runs inside the clone anyway.
     public static string? BuiltFrom(Assembly assembly)
         => assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(attribute => attribute.Key == BuiltFromKey)?.Value is { Length: > 0 } folder

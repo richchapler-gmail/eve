@@ -615,13 +615,40 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             new("Rex", "Rex needs long walks.", "plan", true, [1, 2]),                       // the person's words joined to eve's
             new("Rex", "She is a beagle.", "fact", true, [1]),                                // the subject left as a pronoun
             new("Rex", "Rex is a beagle. Rex was born in March.", "fact", true, [1]),         // two facts in one row
+            new("Rex", "Rex was born on a certain date.", "fact", true, [1]),                 // the detail lost to a placeholder
         };
 
         var outcome = ChunkRechunking.Gate("u1", chunks, refinements, day);
 
         Assert.Empty(outcome.Rows);
-        Assert.Equal([ChunkRechunking.NoSubject, ChunkRechunking.NoBronze, ChunkRechunking.MixedSpeakers, ChunkRechunking.SubjectUnnamed, ChunkRechunking.MoreThanOneFact],
-            outcome.Quarantine.Select(row => row.Reason));
+        Assert.Equal([ChunkRechunking.NoSubject, ChunkRechunking.NoBronze, ChunkRechunking.MixedSpeakers, ChunkRechunking.SubjectUnnamed, ChunkRechunking.MoreThanOneFact,
+            ChunkRechunking.Placeholder], outcome.Quarantine.Select(row => row.Reason));
+    }
+
+    // "Blu was born on a certain date" reached Gold: a fact whose detail a placeholder stands in for is matched as whole words, never inside another word.
+    [Theory]
+    [InlineData("Rex was born on a certain date.", "a certain")]      // the Gold row that was found
+    [InlineData("Someone gave Rex a collar.", "someone")]             // a person left unnamed, at the start and in capitals
+    [InlineData("Rex hid something.", "something")]                   // a thing left unnamed, before the stop
+    [InlineData("Rex was born on March 3.", "")]                      // the detail said
+    [InlineData("Rex is a certainty at the vet.", "")]                // a placeholder's letters inside another word
+    public void APlaceholderIsFoundAsWholeWords(string fact, string placeholder)
+        => Assert.Equal(placeholder, ChunkRechunking.PlaceholderIn(fact));
+
+    // A distilled fact standing on a placeholder never reaches Gold, and distill_chunks lists it with its reason instead.
+    [Fact]
+    public void ADistilledFactStandingOnAPlaceholderIsLeftOutOfGold()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var statements = new List<ChunkDistilling.Statement>
+        {
+            new("t1", "user", 0, "fact", "Rex was born on a certain date.", day),
+            new("t2", "user", 0, "fact", "Rex is a beagle born in spring.", day.AddDays(1)),
+        };
+        var distillates = ChunkDistilling.Parse("{\"facts\":[{\"fact\":\"Rex was born on a certain date.\",\"statements\":[1,2]},{\"fact\":\"Rex is a beagle.\",\"statements\":[1,2]}]}");
+
+        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day).Select(row => row.Chunk));
+        Assert.Equal(new[] { ("Rex was born on a certain date.", ChunkRechunking.Placeholder + ": a certain") }, ChunkDistilling.LeftOut(distillates));
     }
 
     // A later turn that says a fact Silver holds reopens it as a new version with every Bronze chunk behind both and the earliest ValidFrom; one

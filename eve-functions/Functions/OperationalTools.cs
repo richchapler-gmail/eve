@@ -138,7 +138,8 @@ public sealed class OperationalTools
         if (error.Length > 0)
             return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = "Distilling failed: " + error };
 
-        var golds = ChunkDistilling.Distill(userId, subject, statements, ChunkDistilling.Parse(text), _now().UtcDateTime);
+        var distillates = ChunkDistilling.Parse(text);
+        var golds = ChunkDistilling.Distill(userId, subject, statements, distillates, _now().UtcDateTime);
         if (golds.Count > 0)
             await _sendRecords(golds.Select(gold => SendEvent.Encode(gold.Row, SendEvent.GoldChunkKind)).ToList(), cancellationToken).ConfigureAwait(false);
         return new JsonObject
@@ -152,7 +153,8 @@ public sealed class OperationalTools
                 ["count"] = gold.Row.Count,
                 ["silver"] = new JsonArray(gold.Silver.Select(statement => (JsonNode)JsonValue.Create(statement.Chunk)!).ToArray()),
                 ["bronze"] = new JsonArray(gold.Row.ChunkKeys.Select(key => (JsonNode)JsonValue.Create(key)!).ToArray())
-            }).ToArray())
+            }).ToArray()),
+            ["quarantined"] = new JsonArray(ChunkDistilling.LeftOut(distillates).Select(left => (JsonNode)new JsonObject { ["chunk"] = left.Fact, ["reason"] = left.Reason }).ToArray())
         };
     }
 
