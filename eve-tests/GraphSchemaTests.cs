@@ -1522,6 +1522,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void GetCostIsOfferedUnderItsFunctionsName()
         => Assert.Contains(CostAnswer.FunctionName, DeployApiManagementMcpServer.ToolNames);
 
+    // triage_errors is offered on MCP under its function's name, so the Logs page's Test box runs the very call the errors pipeline makes.
+    [Fact]
+    public void TriageErrorsIsOfferedUnderItsFunctionsName()
+        => Assert.Contains(ErrorTriage.FunctionName, DeployApiManagementMcpServer.QueueToolNames);
+
     // The three benchmark tools are offered on MCP beside the rest, each under the name of the function behind it.
     [Fact]
     public void TheBenchmarkToolsAreOfferedUnderTheirFunctionsNames()

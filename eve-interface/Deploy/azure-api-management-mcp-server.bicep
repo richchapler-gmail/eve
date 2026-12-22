@@ -468,6 +468,19 @@ module toolEnterQueueAsks 'azure-api-management-tool-enter-queue-asks.bicep' = {
   ]
 }
 
+module toolTriageErrors 'azure-api-management-tool-triage-errors.bicep' = {
+  name: '${namePrefix}-mcp-tool-triage-errors'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaQueue
+    toolEnterQueueAsks
+  ]
+}
+
 module schemaJournal 'azure-api-management-schema-journal.bicep' = {
   name: '${namePrefix}-mcp-schema-journal'
   params: {
@@ -475,7 +488,7 @@ module schemaJournal 'azure-api-management-schema-journal.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolEnterQueueAsks
+    toolTriageErrors
   ]
 }
 

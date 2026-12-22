@@ -8,7 +8,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // get_queue_items', set_queue_item's and enter_queue_asks' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the queue is the owner's and eve's.
-// triage_errors' too, the one the errors pipeline calls as the factory's identity, which holds the caller role but is no admin.
+// triage_errors' too, an admin's or eve's own identity alone: the errors pipeline calls it as the factory's identity, and the Logs page's Test box as an admin.
 public sealed class QueueItemsFunctions
 {
     private readonly QueueItems _queue;
@@ -42,10 +42,10 @@ public sealed class QueueItemsFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, QueueAsks.FunctionName, _queue.EnterAsksAsync, context.CancellationToken, adminOnly: true);
 
-    // triage_errors, Private, run by Data Factory's errors pipeline every quarter hour as the factory's identity: each cause of Logs' errors on one queue item.
+    // triage_errors, MCP tool: run by Data Factory's errors pipeline every quarter hour as the factory's identity, and by the Logs page's Test box.
     [Function(ErrorTriage.FunctionName)]
     public Task<IActionResult> TriageErrorsAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ErrorTriage.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ErrorTriage.FunctionName, _triage.RunAsync, context.CancellationToken);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ErrorTriage.FunctionName, _triage.RunAsync, context.CancellationToken, adminOnly: true);
 }
