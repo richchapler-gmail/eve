@@ -1563,7 +1563,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("<select id=\"queueWhoFilter\" class=\"filter\">", page, StringComparison.Ordinal);
+        Assert.Contains("<span data-filter=\"queueWhoFilter\"></span>", page, StringComparison.Ordinal);
+        Assert.Contains("queueWhoFilter: { label: \"Who\", kind: \"choose\" },", page, StringComparison.Ordinal);
         Assert.Contains("&& (who === QUEUE_BOTH || (who === \"Eve\") === queueIsEve(item)));", page, StringComparison.Ordinal);
         Assert.DoesNotContain("badge(queueOwnerName(item.owner), \"\", \"Owner\")", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Last Modified: ", page, StringComparison.Ordinal);
@@ -1586,15 +1587,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("align-items: center", Rule(".toolbar button, .toolbar button.quiet, .dialog button.secondary"), StringComparison.Ordinal);
     }
 
-    // The Interface page draws each Primitive on its own tab with the functions the pages call, and its queue tree never drags, since a drop writes
-    // to the real queue.
+    // The Interface page draws each Primitive on its own tab with the functions the pages call, the Filter's by filterPrimitive, and its queue
+    // tree never drags, since a drop writes to the real queue.
     [Fact]
     public void TheInterfacePageDrawsThePillWithThePagesOwnFunctions()
     {
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"font\">Fonts</button></div>", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"font\">Fonts</button></div>", page, StringComparison.Ordinal);
+        Assert.Contains("section(\"Search\", \"narrows when Enter is pressed or the box is left\", filterPrimitive({ kind: \"search\" }))", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
         Assert.Contains("queuePill(example(\"primitive-example-chosen\", \"A chosen pill\"), \" chosen\")", page, StringComparison.Ordinal);
