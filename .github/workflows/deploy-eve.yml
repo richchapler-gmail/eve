@@ -87,7 +87,7 @@ jobs:
           if-no-files-found: ignore
 
   # A dated branch deploys to evetest through the test environment, which the deploy identity trusts beside main; until eve-service's person
-  # rows have made and tagged evetestrg, eve-deploy fails and says so, since a green run that deployed nothing reads as a deploy.
+  # rows have made and tagged evetestrg, it deploys nothing and gives one notice. eve-documentation/DECISIONS.md#decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure
   deploy-evetest:
     if: github.event_name == 'push' && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
