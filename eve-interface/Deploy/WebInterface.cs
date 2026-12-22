@@ -1066,7 +1066,7 @@ const CHART_FONT = { family: "Segoe UI, system-ui, sans-serif", get size() { ret
 const DATE_FORMAT = { month: "short", day: "numeric" }, CLOCK_FORMAT = { hour: "numeric", minute: "2-digit", second: "2-digit" };
 const formatDate = (value, timeZone) => { const at = new Date(value), year = timeZone ? at.getUTCFullYear() : at.getFullYear();
   return at.toLocaleDateString("en-US", Object.assign({}, DATE_FORMAT, year !== new Date().getFullYear() ? { year: "numeric" } : {}, timeZone ? { timeZone } : {})); };
-const formatClock = value => new Date(value).toLocaleTimeString("en-US", CLOCK_FORMAT);
+const formatClock = (value, timeZone) => new Date(value).toLocaleTimeString("en-US", timeZone ? Object.assign({}, CLOCK_FORMAT, { timeZone }) : CLOCK_FORMAT);
 const formatWhen = value => formatDate(value) + " " + formatClock(value);
 // A chart's axis of hours names each hour alone, 5 PM, since a clock per bar would not fit.
 const formatHour = value => new Date(value).toLocaleTimeString("en-US", { hour: "numeric" });
@@ -1517,10 +1517,9 @@ async function loadActivity() {
 // Each job is a blue panel named for when it runs and what it is, then why it matters; a run that worked is one quiet line after it,
 // and a failure stands out in red with the step that failed and its error, each step's result after its name.
 const PIPELINE_NAMES = { evepipeline_wake: "Data Explorer: Wake", evepipeline_errors: "Errors: Onto the Queue" };
-const centralClock = iso => new Date(iso).toLocaleTimeString("en-US", { timeZone: CENTRAL, hour: "numeric", minute: "2-digit" });
 const sentence = text => text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 function pipelineName(schedule) {
-  if (schedule.pipeline === "evepipeline_nightly") return schedule.next ? `Every Night: ${centralClock(schedule.next)} Central` : "Every Night";
+  if (schedule.pipeline === "evepipeline_nightly") return schedule.next ? `Every Night: ${formatClock(schedule.next, CENTRAL)} Central` : "Every Night";
   return PIPELINE_NAMES[schedule.pipeline] || sentence((schedule.pipeline || "").replace(/^evepipeline_/, "").replace(/_/g, " "));
 }
 function scheduleCard(schedule, when) {

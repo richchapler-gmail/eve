@@ -1677,7 +1677,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("const PIPELINE_NAMES = { evepipeline_wake: \"Data Explorer: Wake\", evepipeline_errors: \"Errors: Onto the Queue\" };", page, StringComparison.Ordinal);
-        Assert.Contains("return schedule.next ? `Every Night: ${centralClock(schedule.next)} Central` : \"Every Night\";", page, StringComparison.Ordinal);
+        Assert.Contains("return schedule.next ? `Every Night: ${formatClock(schedule.next, CENTRAL)} Central` : \"Every Night\";", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"card nightly-card${failed ? \" failing\" : \"\"}\"><div class=\"nightly-name\">${escapeText(pipelineName(schedule))}</div>", page, StringComparison.Ordinal);
         Assert.Contains(".nightly-card { margin: 0 0 var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); background: var(--selected); color: #fff;", page, StringComparison.Ordinal);
         Assert.Contains("${status === \"succeeded\" ? \"\" : ` <span class=\"nightly-result\">", page, StringComparison.Ordinal);
