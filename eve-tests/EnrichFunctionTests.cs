@@ -1731,6 +1731,28 @@ public sealed class EnrichFunctionTests
         Assert.Equal(EnrichPrompt.LogTypeEnrich, line["type"]!.GetValue<string>());
     }
 
+    // A recall or chunk read that failed still answers, with the instructions alone, so its row is a WARN with the reason, never a clean INFO.
+    [Theory]
+    [InlineData("recallError", "Packed a prompt in 412 ms: 400", "the whole recall failed")]
+    [InlineData(EnrichEntryPoints.ChunksErrorKey, "Packed a prompt in 412 ms: 400", "only the chunk read failed")]
+    public void A_failed_read_makes_the_logs_row_a_warning(string key, string message, string equivalenceClass)
+    {
+        var line = EnrichEntryPoints.CallLine(new JsonObject { ["totalMs"] = 412, [key] = "400" });
+
+        Assert.True(message == line["message"]!.GetValue<string>(), equivalenceClass);
+        Assert.Equal(EnrichPrompt.LevelWarn, line["level"]!.GetValue<string>());
+    }
+
+    // A chunk read that failed packs no memories; the chat is told why, so an empty Packed Prompt is not read as nothing matching.
+    [Fact]
+    public void A_failed_chunk_read_is_shown_to_the_chat()
+    {
+        var pack = new JsonObject { ["name"] = EnrichPrompt.StepEnrich, ["startMs"] = 0, ["ms"] = 2, ["chunksError"] = "Semantic error" };
+        var shown = EnrichEntryPoints.RecallShown(new JsonObject { ["enrichedPrompt"] = "Ask", ["steps"] = new JsonArray(pack) });
+
+        Assert.Equal("Ask\n" + EnrichEntryPoints.SectionRule + "\nmemories not read: Semantic error", EnrichEntryPoints.ChatText(shown));
+    }
+
     // A call that timed nothing has no time to keep, so no line is made.
     [Fact]
     public void No_timed_step_makes_no_timing_line()
