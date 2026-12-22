@@ -404,6 +404,50 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("nowhere", refusal);
     }
 
+    // An error's cause is its message's first line with every id and number made #, so the same failure on another turn, count or line is one cause.
+    [Theory]
+    [InlineData("set_queue_item failed: TimeoutException: Azure Data Explorer did not answer within 60 s.", "set_queue_item failed: TimeoutException: Azure Data Explorer did not answer within # s.", "a number in the message")]
+    [InlineData("Language: 4 found: BACKLOG.md:12 \"s\"\nmore detail", "Language: # found: BACKLOG.md:# \"s\"", "a second line, left out")]
+    [InlineData("Turn 46d84e9a-b617-4f3a-b50c-5cf53d79e7b9 failed: {", "Turn # failed", "a turn's id and a trailing brace")]
+    public void AnErrorsCauseIsItsFirstLineWithIdsAndNumbersMadeHash(string message, string cause, string equivalenceClass)
+        => Assert.True(ErrorTriage.Cause(message) == cause, equivalenceClass);
+
+    // Triage puts a new cause on a new item above every open one, counts only rows its item has not seen on an open item, and reopens a done
+    // item when its error comes back, so each cause is one item and a repeat never counts twice.
+    [Fact]
+    public void TriagePutsEachCauseOnOneItemCountingOnlyWhatItHasNotSeen()
+    {
+        var now = DateTimeOffset.Parse("2026-12-22T01:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        ErrorRow Row(string minute, string type, string message) => new(DateTimeOffset.Parse($"2026-12-22T00:{minute}:00Z", System.Globalization.CultureInfo.InvariantCulture), type, "eve-functions", message);
+        var rows = new[]
+        {
+            Row("10", "function", "get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within 60 s."),
+            Row("12", "function", "get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within 60 s."),
+            Row("20", "deploy", "Deploy of eve: 96 of 97 rows done, 1 not"),
+            Row("05", "test", "Language: 4 found"),
+            Row("40", "test", "Language: 4 found"),
+        };
+        QueueItem Item(string id, string title, string status, string description, double priority)
+            => new(id, DateTimeOffset.Parse("2026-12-21T23:00:00Z", System.Globalization.CultureInfo.InvariantCulture), "eve", "Eve", ErrorTriage.Subject, title, description, priority, status, "", "");
+        var latest = new[]
+        {
+            Item("q-open", "Error in deploy: Deploy of eve: # of # rows done, # not", "Open", "seen 3 times, first seen 2026-12-21T18:27:23Z, last seen 2026-12-22T00:20:00Z", 5),
+            Item("q-done", "Error in test: Language: # found", "Done", "seen 2 times, first seen 2026-12-21T00:38:30Z, last seen 2026-12-22T00:05:00Z", 7),
+            Item("q-top", "The medallion", "Open", "", -0.9),
+        };
+
+        var changes = ErrorTriage.Changes(rows, latest, now);
+
+        var added = Assert.Single(changes, change => change["itemId"] is null);
+        Assert.Equal(("Error in function: get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within # s.", -0.901),
+            (added["title"]!.ToString(), Math.Round(added["priority"]!.GetValue<double>(), 3)));
+        Assert.Contains("seen 2 times", added["description"]!.ToString());
+        var reopened = Assert.Single(changes, change => change["itemId"]?.ToString() == "q-done");
+        Assert.Equal("Open", reopened["status"]!.ToString());
+        Assert.Contains("seen 3 times, first seen 2026-12-21T00:38:30Z, last seen 2026-12-22T00:40:00Z", reopened["description"]!.ToString());
+        Assert.DoesNotContain(changes, change => change["itemId"]?.ToString() == "q-open");
+    }
+
     // What's Next takes only what eve can start now: hers, open, with nothing open beneath it, nothing it waits on still undone, not built and
     // only waiting on a test, and not a recurring job, most important first, then soonest due.
     [Fact]

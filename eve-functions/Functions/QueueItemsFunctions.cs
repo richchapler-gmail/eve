@@ -8,15 +8,18 @@ using maas.Data;
 namespace maas.Functions;
 
 // get_queue_items', set_queue_item's and enter_queue_asks' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the queue is the owner's and eve's.
+// triage_errors' too, the one the errors pipeline calls as the factory's identity, which holds the caller role but is no admin.
 public sealed class QueueItemsFunctions
 {
     private readonly QueueItems _queue;
+    private readonly TriageErrors _triage;
     private readonly FunctionSettings _settings;
     private readonly ILogger<QueueItemsFunctions> _log;
 
-    public QueueItemsFunctions(QueueItems queue, FunctionSettings settings, ILogger<QueueItemsFunctions> log)
+    public QueueItemsFunctions(QueueItems queue, TriageErrors triage, FunctionSettings settings, ILogger<QueueItemsFunctions> log)
     {
         _queue = queue;
+        _triage = triage;
         _settings = settings;
         _log = log;
     }
@@ -38,4 +41,11 @@ public sealed class QueueItemsFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + QueueAsks.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, QueueAsks.FunctionName, _queue.EnterAsksAsync, context.CancellationToken, adminOnly: true);
+
+    // triage_errors, Private, run by Data Factory's errors pipeline every quarter hour as the factory's identity: each cause of Logs' errors on one queue item.
+    [Function(ErrorTriage.FunctionName)]
+    public Task<IActionResult> TriageErrorsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ErrorTriage.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ErrorTriage.FunctionName, _triage.RunAsync, context.CancellationToken);
 }

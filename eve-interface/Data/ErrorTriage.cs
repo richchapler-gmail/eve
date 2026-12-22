@@ -1,0 +1,177 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace maas.Data;
+
+// One error as Logs holds it: when, its Type, what wrote it and its message.
+public sealed record ErrorRow(DateTimeOffset Timestamp, string Type, string Source, string Message);
+
+// Private, run by Data Factory's errors pipeline every quarter hour: triage_errors reads Logs' ERROR rows and puts each cause on one "Error in"
+// queue item at the top of Priority, so a worker takes it first and an error is handled, not only written down.
+public static class ErrorTriage
+{
+    public const string FunctionName = "triage_errors";
+    public const string Subject = "errors";
+    public const string TitlePrefix = "Error in ";
+    public const string SavedBy = "eve";
+
+    // Read back this far each run, so a run missed by a paused trigger still sees what it missed; a cause's last seen keeps a row from counting twice.
+    public static readonly TimeSpan Window = TimeSpan.FromHours(2);
+    public const int MostRows = 1000;
+    private const int MostCauseLength = 120;
+
+    private static readonly Regex GuidPattern = new(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", RegexOptions.Compiled);
+    private static readonly Regex Number = new(@"\d+(\.\d+)?", RegexOptions.Compiled);
+    private static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);
+    private static readonly Regex LastSeen = new(@"last seen (?<when>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)", RegexOptions.Compiled);
+
+    public static string Query(DateTimeOffset now)
+        => string.Join("\n",
+            $"{EveTables.Logs}",
+            $"| where Timestamp > datetime({(now - Window).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)})",
+            "| where tolower(Level) == 'error'",
+            $"| where Type != {KustoText.Quote(FunctionName)}",
+            "| project Timestamp, Type, Source, Message",
+            "| order by Timestamp asc",
+            $"| take {MostRows}");
+
+    public static IReadOnlyList<ErrorRow> Read(IReadOnlyList<KustoRow> rows)
+        => rows.Where(row => row.Time("Timestamp") is not null)
+            .Select(row => new ErrorRow(row.Time("Timestamp")!.Value, row.Text("Type") ?? "", row.Text("Source") ?? "", row.Text("Message") ?? ""))
+            .ToList();
+
+    // A cause is the message's first line with every id and number made #, so the same failure on another turn or count is the same cause.
+    public static string Cause(string message)
+    {
+        string first = (message ?? "").Split('\n')[0].Trim().TrimEnd('{', ':', ' ');
+        string plain = Spaces.Replace(Number.Replace(GuidPattern.Replace(first, "#"), "#"), " ").Trim();
+        return plain.Length <= MostCauseLength ? plain : plain[..MostCauseLength].TrimEnd();
+    }
+
+    public static string Title(ErrorRow row) => $"{TitlePrefix}{(row.Type.Length > 0 ? row.Type : "eve")}: {Cause(row.Message)}";
+
+    // When the item last counted a row, from its description, or when it was saved if the description does not say.
+    public static DateTimeOffset LastSeenOf(QueueItem item)
+        => LastSeen.Match(item.Description) is { Success: true } found
+           && DateTimeOffset.TryParse(found.Groups["when"].Value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when)
+            ? when
+            : item.SavedAt;
+
+    // Each cause with rows its item has not counted yet becomes one change: a new item at the top of Priority, an open one counted again,
+    // or a done one reopened at the top, since the error came back.
+    public static IReadOnlyList<JsonObject> Changes(IReadOnlyList<ErrorRow> rows, IReadOnlyList<QueueItem> latest, DateTimeOffset now)
+    {
+        var byTitle = latest.Where(item => item.Subject == Subject && item.Title.StartsWith(TitlePrefix, StringComparison.Ordinal))
+            .GroupBy(item => item.Title, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(item => item.SavedAt).First(), StringComparer.Ordinal);
+        double top = latest.Where(item => item.Status is not ("Done" or "Dropped") && item.Recurrence.Length == 0)
+            .Select(item => item.Priority).DefaultIfEmpty(0).Min() - 0.001;
+
+        var changes = new List<JsonObject>();
+        foreach (var cause in rows.GroupBy(Title, StringComparer.Ordinal))
+        {
+            byTitle.TryGetValue(cause.Key, out var item);
+            var unseen = cause.Where(row => item is null || row.Timestamp > LastSeenOf(item)).OrderBy(row => row.Timestamp).ToList();
+            if (unseen.Count == 0)
+                continue;
+
+            int before = item is null ? 0 : CountOf(item);
+            var last = unseen[^1];
+            string sources = string.Join(", ", unseen.Select(row => row.Source).Where(source => source.Length > 0).Distinct(StringComparer.Ordinal).Take(3));
+            var change = new JsonObject
+            {
+                ["description"] = Describe(cause.Key, before + unseen.Count, item is null ? unseen[0].Timestamp : FirstSeenOf(item) ?? unseen[0].Timestamp, last, sources),
+                ["comment"] = $"{FunctionName}: {unseen.Count} more since {Stamp(item is null ? unseen[0].Timestamp : LastSeenOf(item))}, last {Stamp(last.Timestamp)}{(sources.Length > 0 ? ", from " + sources : "")}",
+            };
+            if (item is null)
+            {
+                change["title"] = cause.Key;
+                change["subject"] = Subject;
+                change["priority"] = top;
+            }
+            else
+            {
+                change["itemId"] = item.ItemId;
+                if (item.Status is "Done" or "Dropped")
+                {
+                    change["status"] = "Open";
+                    change["priority"] = top;
+                    change["progress"] = "";
+                }
+            }
+            changes.Add(change);
+        }
+        return changes;
+    }
+
+    private static readonly Regex CountPattern = new(@"seen (?<count>\d+) times?", RegexOptions.Compiled);
+    private static readonly Regex FirstSeen = new(@"first seen (?<when>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)", RegexOptions.Compiled);
+
+    private static int CountOf(QueueItem item)
+        => CountPattern.Match(item.Description) is { Success: true } found && int.TryParse(found.Groups["count"].Value, CultureInfo.InvariantCulture, out int count) ? count : 0;
+
+    private static DateTimeOffset? FirstSeenOf(QueueItem item)
+        => FirstSeen.Match(item.Description) is { Success: true } found
+           && DateTimeOffset.TryParse(found.Groups["when"].Value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when) ? when : null;
+
+    private static string Describe(string title, int count, DateTimeOffset first, ErrorRow last, string sources)
+        => $"Logs' ERROR rows of this cause, seen {count} {(count == 1 ? "time" : "times")}, first seen {Stamp(first)}, last seen {Stamp(last.Timestamp)}"
+           + $"{(sources.Length > 0 ? ", from " + sources : "")}. The latest reads: {First(last.Message)}. Fix the cause, then set this item Done; if it comes back, triage_errors reopens it.";
+
+    private static string First(string message)
+    {
+        string line = (message ?? "").Split('\n')[0].Trim();
+        return line.Length <= 300 ? line : line[..300];
+    }
+
+    private static string Stamp(DateTimeOffset when) => when.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+}
+
+// triage_errors' run: Logs' ERROR rows in the window and the errors items' latest rows read, each change appended as a new row of its item.
+public sealed class TriageErrors
+{
+    private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
+    private readonly Func<string, CancellationToken, Task> _command;
+    private readonly Func<DateTimeOffset> _now;
+
+    public TriageErrors(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null)
+    {
+        _query = query ?? throw new ArgumentNullException(nameof(query));
+        _command = command ?? throw new ArgumentNullException(nameof(command));
+        _now = now ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    public async Task<JsonNode?> RunAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        DateTimeOffset now = _now();
+        var rows = ErrorTriage.Read(await _query(ErrorTriage.Query(now), cancellationToken).ConfigureAwait(false));
+        if (rows.Count == 0)
+            return new JsonObject { ["read"] = 0, ["changed"] = 0, ["message"] = "Errors: none in the last two hours" };
+
+        var latest = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
+        var items = new List<QueueItem>();
+        foreach (var change in ErrorTriage.Changes(rows, latest, now))
+        {
+            var before = change["itemId"]?.ToString() is { } id ? latest.First(item => item.ItemId == id) : null;
+            var (item, _) = QueueTable.Change(change, before, ErrorTriage.SavedBy, now, () => "q-" + Guid.NewGuid().ToString("N")[..10]);
+            if (item is not null)
+                items.Add(item);
+        }
+        if (items.Count > 0)
+            await _command(QueueTable.AppendCommand(items), cancellationToken).ConfigureAwait(false);
+
+        return new JsonObject
+        {
+            ["read"] = rows.Count,
+            ["changed"] = items.Count,
+            ["items"] = new JsonArray(items.Select(item => (JsonNode)new JsonObject { ["itemId"] = item.ItemId, ["title"] = item.Title, ["status"] = item.Status }).ToArray()),
+            ["message"] = items.Count == 0 ? $"Errors: {rows.Count} read, every one already counted" : $"Errors: {rows.Count} read, {items.Count} causes on the queue",
+        };
+    }
+}

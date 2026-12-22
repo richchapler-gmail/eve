@@ -109,6 +109,7 @@
     {"id": "data-factory-costs-pipeline", "title": "Data Factory Costs Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Costs)", "description": "Deploys the costs pipeline into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. Two independent branches: Azure's cost from Cost Management for the resource group into AzureCosts, and Anthropic's cost report, read with the admin key from the Key Vault, into AnthropicCosts. Proved by one real capture of the last week, which costs one Cost Management query.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Resource Group", "Role Assignment Data Factory Key Vault", "AzureCosts", "AnthropicCosts"]},
     {"id": "data-factory-trial-pipeline", "title": "Data Factory Trial Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Trial)", "description": "Deploys the trial pipeline into the Data Factory from Bicep, with no trigger: the Evaluations tab starts one run of it per trial. An Until loop calls evaluate-start-trial in the function app as the factory's identity until the trial is ready, then a second calls evaluate-run-step, which performs the trial's next step, or finishes it and hands on the next, and says how long to wait, until it says the trial is done. Proved by one run for a run id no Trials row names, which plays nothing.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Call Handler", "Call Handler Code", "Runs", "Trials", "TrialSteps", "Judgments"]},
     {"id": "data-factory-wake-pipeline", "title": "Data Factory Wake Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Wake)", "description": "Deploys the wake pipeline and its trigger every fifteen minutes into the Data Factory from Bicep. One web call, as the factory's identity: prepare_conversation in the function app, which starts Data Explorer when it has stopped itself and answers at once when it runs. Proved by one real call. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
+    {"id": "data-factory-errors-pipeline", "title": "Data Factory Errors Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Errors)", "description": "Deploys the errors pipeline and its trigger every fifteen minutes into the Data Factory from Bicep. One web call, as the factory's identity: triage_errors in the function app, which reads Logs' ERROR rows of the last two hours, groups them by cause and puts each cause on one queue item at the top of Priority. Proved by one real call. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
     {"id": "data-factory-redo-pipeline", "title": "Data Factory Redo Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Redo)", "description": "Deploys the redo pipeline into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. One web call, as the factory's identity: redo_outdated_turns in the function app, which summarizes again the newest turns an older summary rule summarized, at most a night's budget. Proved by one real call, except while RedoTurns.Paused, when the nightly pipeline leaves it out and no call is made.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
     {"id": "data-factory-deploy-pipeline", "title": "Data Factory Deploy Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Deploy)", "description": "Deploys Validate eve, the deploy pipeline, into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. Two web calls: the GitHub token read from the vault as the factory's identity, then GitHub's deploy eve workflow started on main with it. Not proved by a run, since a run starts a deploy.", "alsoRequires": ["Role Assignment Data Factory Key Vault"]},
     {"id": "data-factory-nightly-pipeline", "title": "Data Factory Nightly Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Nightly)", "description": "Deploys the one nightly schedule into the Data Factory from Bicep: a pipeline that runs the costs and redo pipelines side by side, then Validate eve once both have finished, and its daily trigger at 07:47 UTC. Not proved by a run, since a run validates eve, which starts a deploy; each job is proved by its own row. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Data Factory Costs Pipeline", "Data Factory Redo Pipeline", "Data Factory Deploy Pipeline"]},
@@ -857,6 +858,86 @@
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because this trigger must run the wake and only the wake"
+        }
+      ],
+      "grants": []
+    },
+    {
+      "id": "data-factory-errors-pipeline",
+      "name": "{permanentPrefix}pipeline_errors",
+      "type": "Microsoft.DataFactory/factories/pipelines",
+      "apiVersion": "2018-06-01",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "PUTTING EVERY ERROR ON THE QUEUE, in the Data Factory, so an error is handled and not only written down.",
+        "One WebActivity: triage_errors in the function app, called as the factory's identity, which puts each cause of Logs' errors on one queue item at the top of Priority.",
+        "Its trigger, {permanentPrefix}trigger_errors, runs it every fifteen minutes; the deploy starts it after every write, a stopped one included. One run at a time."
+      ],
+      "settings": [
+        {
+          "path": "activity.names",
+          "kind": "required",
+          "expected": "Put each error on the queue",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because this is the declaration of what the errors job consists of; an activity added beside it runs every quarter hour with nothing asking for it"
+        },
+        {
+          "path": "activity.type",
+          "kind": "required",
+          "expected": "WebActivity",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the errors job is one call to triage_errors, which reads Logs and writes the queue as the queue tools do"
+        },
+        {
+          "path": "activity.authentication",
+          "kind": "required",
+          "expected": "MSI",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the function app's Easy Auth accepts only a token, and the factory's identity is the one granted the caller role"
+        },
+        {
+          "path": "trigger.type",
+          "kind": "required",
+          "expected": "ScheduleTrigger",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because only a schedule trigger runs the errors job on a clock; a tumbling-window trigger would run every missed window at once after a pause"
+        },
+        {
+          "path": "trigger.frequency",
+          "kind": "required",
+          "expected": "Minute",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because an error should be on the queue within a quarter hour, which an hourly trigger cannot promise"
+        },
+        {
+          "path": "trigger.interval",
+          "kind": "required",
+          "expected": "15",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because every fifteen minutes bounds how long an error waits before a worker sees it, at the price of 96 small calls a day and no model call"
+        },
+        {
+          "path": "trigger.timeZone",
+          "kind": "required",
+          "expected": "UTC",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the factory requires the Z suffix on a UTC start, and a local zone would skip or repeat an hour twice a year"
+        },
+        {
+          "path": "trigger.pipeline",
+          "kind": "required",
+          "expected": "{permanentPrefix}pipeline_errors",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because this trigger must run the errors job and only it"
         }
       ],
       "grants": []
