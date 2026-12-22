@@ -179,6 +179,9 @@ public static class DataFactoryPipelinePublication
     public const string StartDeployActivity = "Start deploy eve";
     public const string RedoActivity = "Redo the outdated turns";
     public const string TriageErrorsActivity = "Put each error on the queue";
+    public const string RestartFunctionAppActivity = "Restart the function app";
+    public const string TriageAfterRestartActivity = "Put each error on the queue after the restart";
+    public const string FunctionAppRestartApiVersion = "2024-04-01";
 
     // Two calls: the token from Key Vault as the factory's identity, its output kept secure, then GitHub's workflow_dispatch with it, its
     // input kept secure; GitHub answers 204 and runs the workflow itself. eve-documentation/DECISIONS.md#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
@@ -310,12 +313,71 @@ public static class DataFactoryPipelinePublication
             redo.References.ActivityTimeout, new JsonObject { ["most"] = redo.Most, ["pipelineRunId"] = "@{pipeline().RunId}" });
     }
 
-    // One call to triage_errors as the factory's identity, which puts each cause of Logs' errors on one queue item at the top of Priority.
+    // triage_errors as the factory's identity; when the function app does not answer, the factory restarts it through ARM and calls again,
+    // telling triage_errors why, so the restart lands on the queue as a cause of its own rather than passing unseen.
     public static string BuildErrorsContent(DataFactoryErrorsSettings errors)
     {
         ArgumentNullException.ThrowIfNull(errors);
-        return BuildFunctionCallContent("errors", errors.Description, TriageErrorsActivity, errors.TriageUrl, errors.AuthenticationResource, errors.HttpRequestTimeout,
-            errors.References.ActivityTimeout, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
+        if (string.IsNullOrWhiteSpace(errors.TriageUrl) || !Uri.TryCreate(errors.TriageUrl, UriKind.Absolute, out _))
+            throw new InvalidOperationException("The errors pipeline cannot be built: triage_errors' address is not an absolute URL, so no call could reach it.");
+        if (string.IsNullOrWhiteSpace(errors.AuthenticationResource))
+            throw new InvalidOperationException("The errors pipeline cannot be built: no token audience was resolved for the function app, so App Service authentication would refuse the call.");
+        if (string.IsNullOrWhiteSpace(errors.FunctionAppArmId) || !errors.FunctionAppArmId.StartsWith("/subscriptions/", StringComparison.Ordinal))
+            throw new InvalidOperationException("The errors pipeline cannot be built: the function app's ARM id was not resolved, so a restart could not name it.");
+
+        string restartUrl = $"{errors.ManagementResource.TrimEnd('/')}{errors.FunctionAppArmId}/restart?synchronous=true&api-version={FunctionAppRestartApiVersion}";
+
+        return Write(writer =>
+        {
+            writer.WriteStartObject("properties");
+            writer.WriteString("description", errors.Description);
+            writer.WriteStartArray("activities");
+
+            WriteManagedIdentityPost(writer, TriageErrorsActivity, null, SucceededCondition, errors.TriageUrl, errors.AuthenticationResource, errors.HttpRequestTimeout,
+                errors.References.ActivityTimeout, 0, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
+            WriteManagedIdentityPost(writer, RestartFunctionAppActivity, TriageErrorsActivity, FailedCondition, restartUrl, errors.ManagementResource, errors.HttpRequestTimeout,
+                errors.References.ActivityTimeout, 0, new JsonObject());
+            // A restarted app starts cold, so the second call tries again a minute apart before the run is called failed.
+            WriteManagedIdentityPost(writer, TriageAfterRestartActivity, RestartFunctionAppActivity, SucceededCondition, errors.TriageUrl, errors.AuthenticationResource, errors.HttpRequestTimeout,
+                errors.References.ActivityTimeout, ErrorsRetryAfterRestart, new JsonObject
+                {
+                    ["pipelineRunId"] = "@{pipeline().RunId}",
+                    [ErrorTriage.RestartedAfterField] = $"@{{activity('{TriageErrorsActivity}').error.message}}",
+                }, ErrorsRetryIntervalSeconds);
+
+            writer.WriteEndArray();
+            writer.WriteNumber("concurrency", 1);
+            writer.WriteEndObject();
+        });
+    }
+
+    public const int ErrorsRetryAfterRestart = 2;
+    public const int ErrorsRetryIntervalSeconds = 60;
+
+    private static void WriteManagedIdentityPost(
+        Utf8JsonWriter writer, string name, string? dependsOn, string condition, string url, string resource, string httpRequestTimeout, string activityTimeout, int retry, JsonObject body,
+        int retryIntervalSeconds = LogWriteRetryIntervalSeconds)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("name", name);
+        writer.WriteString("type", WebActivityType);
+        WriteDependsOn(writer, dependsOn, condition);
+        WritePolicy(writer, activityTimeout, retry, retryIntervalSeconds: retryIntervalSeconds);
+        writer.WriteStartObject("typeProperties");
+        writer.WriteString("method", "POST");
+        writer.WriteString("url", url);
+        writer.WriteString("httpRequestTimeout", httpRequestTimeout);
+        writer.WriteStartObject("headers");
+        writer.WriteString("Content-Type", "application/json");
+        writer.WriteEndObject();
+        writer.WritePropertyName("body");
+        body.WriteTo(writer);
+        writer.WriteStartObject("authentication");
+        writer.WriteString("type", ManagedIdentityAuthenticationType);
+        writer.WriteString("resource", resource);
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+        writer.WriteEndObject();
     }
 
     // A job that is one POST to a function in the function app as the factory's identity, which Easy Auth accepts by the caller role.
@@ -1009,13 +1071,15 @@ public sealed record DataFactoryWakeSettings(
     string AuthenticationResource,
     string HttpRequestTimeout);
 
-// The errors job: the call that puts each cause of Logs' errors on one queue item, every fifteen minutes.
+// The errors job: the call that puts each cause of Logs' errors on one queue item, every fifteen minutes, and the function app it restarts when that call fails.
 public sealed record DataFactoryErrorsSettings(
     DataFactoryReferences References,
     string Description,
     string TriageUrl,
     string AuthenticationResource,
-    string HttpRequestTimeout);
+    string HttpRequestTimeout,
+    string FunctionAppArmId,
+    string ManagementResource);
 
 // The nightly redo job: the call that summarizes again the turns an older rule summarized, at most Most a night.
 public sealed record DataFactoryRedoSettings(
