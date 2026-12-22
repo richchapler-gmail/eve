@@ -277,6 +277,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("""{"status":"Finished"}""", true, false, "a status it does not know")]
     [InlineData("""{"status":"Blocked","waitingOn":"a sign-in only the owner can give"}""", true, true, "blocked on the owner alone")]
     [InlineData("""{"progress":"Building #420"}""", true, true, "where it stands now and nothing else")]
+    [InlineData("""{"position":2.5}""", true, true, "the owner's drag order and nothing else")]
     [InlineData("""{"title":"Kept"}""", true, false, "a change that changes nothing")]
     [InlineData("""{"owner":"someone"}""", true, false, "an owner it does not know")]
     [InlineData("""{"comment":"looks right"}""", true, true, "a comment and nothing else")]
@@ -294,6 +295,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True((item is not null) == saved, equivalenceClass + ": " + refusal);
         if (item is not null && existing)
             Assert.Equal(("q-1", "Kept", "its words"), (item.ItemId, item.Title, item.Description));
+    }
+
+    // The owner's drag sets Position and never Priority, eve's build order, and an item never dragged is written with no Position, so the
+    // Queue page falls back to Priority for it.
+    [Fact]
+    public void ADragSetsPositionAndLeavesPriority()
+    {
+        var latest = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "owner", "Eve", "web-interface", "Kept", "", 3, "Open", "", "");
+
+        var (dragged, _) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"position":1.5}""")!.AsObject(), latest, "owner", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+        var (later, _) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"progress":"Building"}""")!.AsObject(), dragged, "eve", DateTimeOffset.UnixEpoch.AddDays(2), () => "q-new");
+
+        Assert.Equal((3.0, (double?)1.5), (dragged!.Priority, dragged.Position));
+        Assert.Equal((double?)1.5, later!.Position);
+        Assert.Contains("real(null)", QueueTable.AppendCommand([latest]), StringComparison.Ordinal);
+        Assert.Contains("real(1.5)", QueueTable.AppendCommand([dragged]), StringComparison.Ordinal);
     }
 
     // The queue manager keeps the owner's words: an ask goes onto the open item it names beneath that item's comment, or becomes a new item,

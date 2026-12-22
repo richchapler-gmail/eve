@@ -3102,12 +3102,18 @@ const queuePretty = subject => subject.split("-").map(word => word ? word[0].toU
 const queueStored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch (error) { return fallback; } };
 const queueStore = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) { /* kept for this visit */ } };
 
-// The order within each parent, as Sort is set: by priority as the queue stands, by the day due with undated items last, or newest change first.
+// An item's place in the owner's own order: where he last dragged it, or its Priority until he has. Priority is eve's build order and a drag
+// never writes it. eve-documentation/DECISIONS.md#decision-priority-is-the-build-order-position-is-the-owners
+const queuePlace = item => item.position ?? item.priority;
+const byQueuePlace = (a, b) => queuePlace(a) - queuePlace(b) || a.priority - b.priority;
+
+// The order within each parent, as Sort is set: the owner's own order, Priority as eve builds, the day due with undated items last, or newest change first.
 const queueOrder = () => {
   const sort = $("queueSort").value;
+  if (sort === "priority") return (a, b) => a.priority - b.priority;
   if (sort === "due") return (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.priority - b.priority;
   if (sort === "changed") return (a, b) => b.savedAt.localeCompare(a.savedAt);
-  return (a, b) => a.priority - b.priority;
+  return byQueuePlace;
 };
 
 const QUEUE_BOTH = "both";
@@ -3140,7 +3146,7 @@ function queueNodes(items) {
 
 function queueSorted(nodes) {
   const order = queueOrder();
-  const rank = node => node.item || { priority: Number.MAX_SAFE_INTEGER, due: "", savedAt: "" };
+  const rank = node => node.item || { priority: Number.MAX_SAFE_INTEGER, position: Number.MAX_SAFE_INTEGER, due: "", savedAt: "" };
   return nodes.sort((a, b) => order(rank(a), rank(b)) || (a.subject || "").localeCompare(b.subject || ""));
 }
 
@@ -3356,17 +3362,19 @@ async function dropQueueNode(movedId, targetId, zone) {
   const movedItemId = await materialize(movedId);
   const parentItemId = newParent ? await materialize(newParent) : "";
   if (!movedItemId) return;
-  const siblings = queueSorted(nodes.filter(each => each.parent === newParent && each.id !== movedId)).map(each => each.item).filter(Boolean);
-  let priority;
-  if (zone === "into") priority = siblings.reduce((highest, item) => Math.max(highest, item.priority), target.item ? target.item.priority : 0) + 1;
+  // A drop places the item in the owner's own order, halfway between its new neighbours, and shows that order; Priority stays as eve set it.
+  const siblings = nodes.filter(each => each.parent === newParent && each.id !== movedId).map(each => each.item).filter(Boolean).sort(byQueuePlace);
+  let position;
+  if (zone === "into") position = siblings.reduce((highest, item) => Math.max(highest, queuePlace(item)), target.item ? queuePlace(target.item) : 0) + 1;
   else {
     const index = siblings.findIndex(item => item.itemId === targetId);
-    const here = target.item ? target.item.priority : 0;
-    const neighbour = zone === "before" ? (index > 0 ? siblings[index - 1].priority : here - 2) : (index >= 0 && index + 1 < siblings.length ? siblings[index + 1].priority : here + 2);
-    priority = (here + neighbour) / 2;
+    const here = target.item ? queuePlace(target.item) : 0;
+    const neighbour = zone === "before" ? (index > 0 ? queuePlace(siblings[index - 1]) : here - 2) : (index >= 0 && index + 1 < siblings.length ? queuePlace(siblings[index + 1]) : here + 2);
+    position = (here + neighbour) / 2;
   }
   if (zone === "into" && parentItemId) toggleQueueExpanded(parentItemId, true);
-  saveQueueItem({ itemId: movedItemId, priority: priority, parentId: parentItemId });
+  $("queueSort").value = "";
+  saveQueueItem({ itemId: movedItemId, position: position, parentId: parentItemId });
 }
 
 function showQueueDetail() {
@@ -3453,7 +3461,7 @@ async function openQueueDetail(itemId) {
 
 // The fields a queue row holds, in the order the timeline shows them; changed against the row before, so a change reads the same in History and the timeline.
 const QUEUE_ROW_FIELDS = [["title", "Title"], ["status", "Status"], ["owner", "Owner"], ["priority", "Priority"], ["due", "Due"], ["waitingOn", "Waiting On"],
-  ["progress", "Progress"], ["subject", "Subject"], ["parentId", "Parent"], ["description", "Description"]];
+  ["progress", "Progress"], ["subject", "Subject"], ["parentId", "Parent"], ["position", "Position"], ["description", "Description"]];
 function queueChangedFields(row, before) {
   if (!before) return [];
   return QUEUE_ROW_FIELDS.filter(([key]) => JSON.stringify(row[key] ?? "") !== JSON.stringify(before[key] ?? "")).map(([key, label]) => ({ key: key, label: label }));
@@ -3837,7 +3845,7 @@ function filterPrimitive(spec) {
   return `<label class="filter${place}"${title}><span>${escapeText(spec.label)}</span><select${id} class="filter-control">${options}</select></label>`;
 }
 const FILTERS = {
-  queueSort: { label: "Sort", kind: "choose", choices: [["", "Priority"], ["due", "Due Date"], ["changed", "Last Changed"]] },
+  queueSort: { label: "Sort", kind: "choose", choices: [["", "Position"], ["priority", "Priority"], ["due", "Due Date"], ["changed", "Last Changed"]] },
   queueTimeFilter: { label: "Time", kind: "choose", choices: [["", "all"], ["1", "today"], ["7", "last 7 days"], ["30", "last 30 days"]] },
   queueSubjectFilter: { label: "Subject", kind: "choose" },
   queueWhoFilter: { label: "Who", kind: "choose" },

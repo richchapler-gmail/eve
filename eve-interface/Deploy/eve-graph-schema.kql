@@ -347,7 +347,8 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 	Subject: string,
 	Comment: string,
 	Due: string,
-	Progress: string
+	Progress: string,
+	Position: real
 )
 
 // A thumb up or down on one evaluation answer, a trial's answer to one question, one row per press and never updated: the latest is in force, none clears it.
