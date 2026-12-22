@@ -162,7 +162,8 @@ public static class EnrichPrompt
     // order said, and a benchmark whose speakers are named says them. eve-documentation/DECISIONS.md#decision-the-packed-prompt-packs-memories-in-list-order
     public static string PackPrompt(
         string prompt, IEnumerable<JsonObject>? turns, IEnumerable<JsonObject?>? findings = null, string? timeZone = "", IEnumerable<string>? instructions = null,
-        maas.Data.SpeakerNames? speakers = null, IReadOnlyList<maas.Data.RecalledChunk>? chunks = null, string? personName = null)
+        maas.Data.SpeakerNames? speakers = null, IReadOnlyList<maas.Data.RecalledChunk>? chunks = null, string? personName = null,
+        IReadOnlyList<string>? promptChunks = null)
     {
         string user = speakers?.User is { Length: > 0 } named ? OneLine(named) : personName is { Length: > 0 } person ? OneLine(person) : "you";
         string assistant = speakers?.Assistant is { Length: > 0 } answering ? OneLine(answering) : "eve";
@@ -170,7 +171,7 @@ public static class EnrichPrompt
         var heads = InstructionParts(instructions).Concat(WhenLines(findings)).ToList();
 
         // Each transcript with the turns before that lead into it, then each chunk, one list sorted by score; a tie keeps the order given.
-        var memories = new List<(double? Score, string Kind, List<string> Lines)>();
+        var memories = new List<(double? Score, string Kind, List<string> Lines, int PromptChunk)>();
         var leading = new List<string>();
         var chunkLeads = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var turn in turns ?? Enumerable.Empty<JsonObject>())
@@ -190,25 +191,39 @@ public static class EnrichPrompt
             leading.Add(maas.Data.PackedMemories.Side(assistant, JsonKinds.PythonText(turn["response"])));
             if ((JsonKinds.StringOrNull(turn["precedes"]) ?? string.Empty).Length > 0)
                 continue;
-            memories.Add((Similarity(turn["packScore"]), maas.Data.PackedMemories.TranscriptKind, leading));
+            memories.Add((Similarity(turn["packScore"]), maas.Data.PackedMemories.TranscriptKind, leading, 0));
             leading = [];
         }
         if (leading.Count > 0)
-            memories.Add((null, maas.Data.PackedMemories.TranscriptKind, leading));
+            memories.Add((null, maas.Data.PackedMemories.TranscriptKind, leading, 0));
         foreach (var chunk in chunks ?? [])
         {
             var lines = new List<string> { maas.Data.PackedMemories.Chunk(chunk.Said is { } at ? FormatRecalledDatetime(at.ToString("o", CultureInfo.InvariantCulture), timeZone) : "undated", chunk.Chunk) };
             if (chunkLeads.Remove(chunk.TurnId, out var before))
                 lines.AddRange(before);
-            memories.Add((chunk.Similarity, chunk.Kind, lines));
+            memories.Add((chunk.Similarity, chunk.Kind, lines, chunk.PromptChunk));
         }
         // Each memory's place, kind and stamp lead its first line, "#1, Preference (202612061706): …", the fewest tokens that still say what and when.
         var ranked = memories.Select((memory, index) => (memory, index))
-            .OrderByDescending(item => item.memory.Score ?? double.MinValue).ThenBy(item => item.index)
-            .Select((item, place) => string.Join("\n", item.memory.Lines.Select((line, at) => at == 0 ? maas.Data.PackedMemories.HeadingOf(place + 1, item.memory.Kind) + " " + line : line)));
-        if (memories.Count > 0)
-            blocks.Add(maas.Data.PackedMemories.Header);
-        blocks.AddRange(ranked);
+            .OrderBy(item => item.memory.PromptChunk).ThenByDescending(item => item.memory.Score ?? double.MinValue).ThenBy(item => item.index)
+            .Select((item, place) => (item.memory.PromptChunk, Block: string.Join("\n", item.memory.Lines.Select((line, at) => at == 0 ? maas.Data.PackedMemories.HeadingOf(place + 1, item.memory.Kind) + " " + line : line)))).ToList();
+        if (promptChunks is { Count: > 1 })
+        {
+            // A chunk nothing was recalled for is still set out, so it is still responded to.
+            blocks.Add(maas.Data.PackedMemories.EachHeader);
+            blocks.AddRange(ranked.Where(memory => memory.PromptChunk == 0).Select(memory => memory.Block));
+            for (int number = 1; number <= promptChunks.Count; number++)
+            {
+                blocks.Add(maas.Data.PackedMemories.PromptChunkLine(number, promptChunks[number - 1]));
+                blocks.AddRange(ranked.Where(memory => memory.PromptChunk == number).Select(memory => memory.Block));
+            }
+        }
+        else
+        {
+            if (memories.Count > 0)
+                blocks.Add(maas.Data.PackedMemories.Header);
+            blocks.AddRange(ranked.Select(memory => memory.Block));
+        }
         // What was recalled first, then the instructions, then the prompt last, as long-context practice puts the question after its material.
         if (heads.Count > 0)
             blocks.Add(string.Join("\n", heads));
@@ -344,7 +359,7 @@ public static class EnrichPrompt
     // prompt; none, and why, when the read fails. eve-documentation/DECISIONS.md#decision-recall-is-one-list-of-transcripts-and-chunks
     private static async Task<(IReadOnlyList<maas.Data.ChunkCandidate> Chunks, IReadOnlyDictionary<string, double> PromptTurns, string? Error)> QueryChunksAsync(
         string prompt, IReadOnlyList<double> promptVector, IReadOnlyList<maas.Data.PromptWord> words, double rarityBar, double eveWeight, string userId, string currentTurnId,
-        QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
+        QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken, IReadOnlyList<IReadOnlyList<double>>? promptChunkVectors = null)
     {
         var none = (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal);
         if (promptVector.Count == 0)
@@ -353,14 +368,16 @@ public static class EnrichPrompt
         try
         {
             // The whole prompt is matched against chunks alone; no turn is read by its vectors. eve-documentation/DECISIONS.md#decision-recall-reads-chunks-alone
-            var chunks = maas.Data.ChunkRecall.ReadPile(await kusto(maas.Data.ChunkRecall.Pile(promptVector, words, userId, currentTurnId, rarityBar, prompt), cancellationToken).ConfigureAwait(false));
+            var chunks = maas.Data.ChunkRecall.ReadPile(await kusto(maas.Data.ChunkRecall.Pile(promptVector, words, userId, currentTurnId, rarityBar, prompt, promptChunkVectors), cancellationToken).ConfigureAwait(false));
             clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = chunks.Count });
             return (chunks, none, null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = 0, ["error"] = ExceptionText.Of(exception) });
-            return ([], none, ExceptionText.Of(exception));
+            // The cluster's own words are the reason; "answered 400" alone says nothing a round can act on.
+            string reason = exception is EnrichFailure { Detail: { Length: > 0 } detail } ? $"{ExceptionText.Of(exception)} {JsonKinds.Truncate(detail, 300)}" : ExceptionText.Of(exception);
+            clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = 0, ["error"] = reason });
+            return ([], none, reason);
         }
     }
 
@@ -390,10 +407,24 @@ public static class EnrichPrompt
             }
             entries.Add(maas.Data.RecallList.Transcript(turnId, wordScore, wordsBy, promptTurns.TryGetValue(turnId, out double close) ? close : null));
         }
-        var weights = maas.Data.RecallList.ChunkWeights(chunkCandidates,
-            read.Words.Where(word => word.Embedding is JsonArray { Count: > 0 }).Select(word => word.Noun).Concat(maas.Data.ChunkRecall.SubjectWords(chunkCandidates)), read.RarityBar, read.NounShares);
-        entries.AddRange(chunkCandidates.Select(chunk => maas.Data.RecallList.Chunk(chunk, weights)));
-        var packed = maas.Data.RecallList.Pack(entries, chunkCandidates, read.Threshold, read.Cap);
+        var nouns = read.Words.Where(word => word.Embedding is JsonArray { Count: > 0 }).Select(word => word.Noun).ToList();
+        IReadOnlyList<maas.Data.RecallEntry> Scored(IReadOnlyList<maas.Data.ChunkCandidate> pile, IEnumerable<string> words)
+        {
+            var weights = maas.Data.RecallList.ChunkWeights(pile, words.Concat(maas.Data.ChunkRecall.SubjectWords(pile)), read.RarityBar, read.NounShares);
+            return pile.Select(chunk => maas.Data.RecallList.Chunk(chunk, weights)).ToList();
+        }
+        maas.Data.RecallPacked packed;
+        if (read.PromptChunks.Count > 1)
+        {
+            var said = maas.Data.RecallList.WordsOfEach(read.PromptChunks, nouns.Concat(chunkCandidates.SelectMany(chunk => chunk.Terms).Select(term => term.Noun)));
+            packed = maas.Data.RecallList.PackEach(said.Select((words, index) => Scored(maas.Data.RecallList.For(chunkCandidates, index, words), nouns.Where(words.Contains))).ToList(),
+                chunkCandidates, read.Threshold, read.Cap);
+        }
+        else
+        {
+            entries.AddRange(Scored(chunkCandidates, nouns));
+            packed = maas.Data.RecallList.Pack(entries, chunkCandidates, read.Threshold, read.Cap);
+        }
 
         JsonObject TurnOf(string turnId, string reason)
         {
@@ -496,21 +527,37 @@ public static class EnrichPrompt
 
     // The prompt's vector through the same cache enrich_prompt uses, check_cache, embed_text on a miss, then append_cache, so the desktop and
     // Claude embed a prompt once between them; a cache that fails is noted and the turn goes on. eve-documentation/DECISIONS.md#decision-one-embedding-cache-for-every-text
-    private static async Task<List<double>> EmbedAsync(
-        string original, QueryRows kusto, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, EnrichClock clock, CancellationToken cancellationToken)
+    // Each Prompt Chunk's vector is made in the same call, the whole prompt's first; a chunk that got none is empty and is matched by its words alone.
+    private static async Task<IReadOnlyList<List<double>>> EmbedAsync(
+        string original, IReadOnlyList<string> promptChunks, QueryRows kusto, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, EnrichClock clock, CancellationToken cancellationToken)
     {
         long started = clock.Start(StepEmbed);
-        var (cached, cacheError) = await CheckCacheAsync(kusto, [original], cancellationToken).ConfigureAwait(false);
-        if (cached.TryGetValue(original, out var hit))
+        string[] texts = promptChunks.Count > 1 ? [original, .. promptChunks] : [original];
+        var (cached, cacheError) = await CheckCacheAsync(kusto, texts, cancellationToken).ConfigureAwait(false);
+        var known = cached.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var fresh = texts.Where(text => !known.ContainsKey(text)).Distinct(StringComparer.Ordinal).ToArray();
+        List<List<double>> Vectors() => texts.Select(text => known.TryGetValue(text, out var vector) ? vector : []).ToList();
+        if (fresh.Length == 0)
         {
-            clock.Mark(StepEmbed, started, new JsonObject { ["dimensions"] = hit.Count, ["call"] = CheckCacheCall, ["source"] = "cached" });
-            return hit;
+            clock.Mark(StepEmbed, started, new JsonObject { ["dimensions"] = known[original].Count, ["call"] = CheckCacheCall, ["source"] = "cached", ["promptChunks"] = promptChunks.Count });
+            return Vectors();
         }
 
-        List<double> embedding;
+        var made = new List<(string Text, IReadOnlyList<double> Vector)>();
         try
         {
-            embedding = ReadEmbedding((await embed([original], cancellationToken).ConfigureAwait(false)).FirstOrDefault());
+            var embedded = await embed(fresh, cancellationToken).ConfigureAwait(false);
+            for (int index = 0; index < fresh.Length; index++)
+            {
+                var answer = index < embedded.Count ? embedded[index] : null;
+                if (fresh[index] == original)
+                    known[original] = ReadEmbedding(answer);
+                else if (answer?.Vector is { Count: > 0 } vector)
+                    known[fresh[index]] = vector;
+                else
+                    continue;
+                made.Add((fresh[index], known[fresh[index]]));
+            }
         }
         catch (EnrichFailure)
         {
@@ -523,16 +570,16 @@ public static class EnrichPrompt
 
         if (send is not null)
         {
-            string? appendError = await AppendCacheAsync(send, [(original, embedding)], DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+            string? appendError = await AppendCacheAsync(send, made, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
             cacheError = cacheError is null ? appendError : appendError is null ? cacheError : cacheError + "; " + appendError;
         }
-        clock.Mark(StepEmbed, started, new JsonObject { ["dimensions"] = embedding.Count, ["call"] = EmbedPromptCall, ["source"] = "embedded", ["cacheError"] = cacheError });
-        return embedding;
+        clock.Mark(StepEmbed, started, new JsonObject { ["dimensions"] = known[original].Count, ["call"] = EmbedPromptCall, ["source"] = fresh.Contains(original) ? "embedded" : "cached", ["cacheError"] = cacheError, ["promptChunks"] = promptChunks.Count });
+        return Vectors();
     }
 
     // The prompt's nouns and places from parse_nouns and parse_locations, the same functions enrich_prompt calls, read at once; a word both find
     // is a place, until the winnowing after parsing decides it.
-    private static async Task<(List<(string Noun, string Kind, string Location)> Terms, IReadOnlyDictionary<string, double> Shares)> ParsePromptAsync(
+    private static async Task<(List<(string Noun, string Kind, string Location)> Terms, IReadOnlyDictionary<string, double> Shares, IReadOnlyDictionary<string, string> Fixes)> ParsePromptAsync(
         string original, string userId, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
     {
         long started = clock.Start(StepParse);
@@ -560,7 +607,7 @@ public static class EnrichPrompt
         var known = nounsOnly.Where(noun => shares.ContainsKey(noun)).Distinct(StringComparer.Ordinal).ToDictionary(noun => noun, noun => shares[noun], StringComparer.Ordinal);
         // What a question asks for is weighed down, so recall looks for what it is about. eve-documentation/DECISIONS.md#decision-a-question-is-about-its-owner-not-what-it-asks-for
         var nounShares = maas.Data.AskedFor.Weighed(corrected, nounsOnly, known);
-        return (terms, nounShares);
+        return (terms, nounShares, fixes);
     }
 
     // parse_nouns' nouns and the prompt's places as one list, a word both find kept as both, since recall counts a word once at its best score.
@@ -673,6 +720,9 @@ public static class EnrichPrompt
         public IReadOnlyList<maas.Data.PromptWord> Words { get; init; } = [];
         public IReadOnlyDictionary<string, double> NounShares { get; init; } = new Dictionary<string, double>(StringComparer.Ordinal);
         public IReadOnlyDictionary<string, maas.Data.SaidTurn> Said { get; init; } = new Dictionary<string, maas.Data.SaidTurn>(StringComparer.Ordinal);
+
+        // The prompt's chunks with their spelling corrected as the parse read them, so each noun is found in the chunk that said it.
+        public IReadOnlyList<string> PromptChunks { get; init; } = [];
         public double RarityBar { get; init; } = maas.Data.RecallRankSetting.RarityBar.Default;
     }
 
@@ -813,7 +863,7 @@ public static class EnrichPrompt
         var settingsRead = Read(StepSettings, maas.Data.RecallQueries.Settings(overrides), "Reading the recall settings", rows => new JsonObject { ["rows"] = rows.Count });
         var saidRead = Read(StepSaid, maas.Data.RecallQueries.Said(userId, currentTurnId), "Reading the user's turns", rows => new JsonObject { ["turns"] = rows.Count });
         long wordsStarted = clock.Start(StepQuery);
-        var (terms, nounShares) = await ParsePromptAsync(original, userId, kusto, clock, cancellationToken).ConfigureAwait(false);
+        var (terms, nounShares, fixes) = await ParsePromptAsync(original, userId, kusto, clock, cancellationToken).ConfigureAwait(false);
         var promptPlaces = terms.Where(term => term.Location.Length > 0).Select(term => term.Location).Distinct(StringComparer.Ordinal).ToList();
 
         var wordsRead = terms.Count == 0 ? Task.FromResult<IReadOnlyList<maas.Data.PromptWord>>([])
@@ -870,6 +920,7 @@ public static class EnrichPrompt
             NounShares = nounShares,
             Places = terms.Where(term => term.Location.Length > 0).Select(term => (term.Noun, term.Location)).ToList(),
             Words = words,
+            PromptChunks = maas.Data.ChunkPrompt.Split(original).Select(chunk => CorrectPrompt.Apply(chunk, fixes)).ToList(),
             Said = inputs.Said.GroupBy(turn => turn.TurnId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal),
             RarityBar = settings.RarityBar,
             // The bar and the cap are the settings' own, since with no pile RankTurns may rank no turn to carry them.
@@ -988,23 +1039,24 @@ public static class EnrichPrompt
                 clock.Mark(StepInstructions, instructionsStarted, new JsonObject { ["instructions"] = read.Texts.Count, ["error"] = read.Error });
                 return read;
             }, cancellationToken);
-            var embedTask = Task.Run(() => EmbedAsync(original, kusto, embed, send, clock, cancellationToken), cancellationToken);
+            var promptChunks = maas.Data.ChunkPrompt.Split(original);
+            var embedTask = Task.Run(() => EmbedAsync(original, promptChunks, kusto, embed, send, clock, cancellationToken), cancellationToken);
             var pack = Task.Run(() => PackAsync(original, turnId, user, kusto, embed, clock, cancellationToken, overrides, send), cancellationToken);
             // query_chunks needs the prompt's vector and the words recall embedded, so it waits on both; a read that fails packs no chunks and says why.
             var chunksTask = Task.Run(async () =>
             {
-                IReadOnlyList<double> vector;
+                IReadOnlyList<List<double>> vectors;
                 PackRead ranked;
                 try
                 {
-                    vector = await embedTask.ConfigureAwait(false);
+                    vectors = await embedTask.ConfigureAwait(false);
                     ranked = (await pack.ConfigureAwait(false)).Read;
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
                     return ((IReadOnlyList<maas.Data.ChunkCandidate>)[], (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal), (string?)ExceptionText.Of(exception));
                 }
-                return await QueryChunksAsync(original, vector, ranked.Words, ranked.RarityBar, ranked.EveWeight, user, turnId, kusto, clock, cancellationToken).ConfigureAwait(false);
+                return await QueryChunksAsync(original, vectors[0], ranked.Words, ranked.RarityBar, ranked.EveWeight, user, turnId, kusto, clock, cancellationToken, vectors.Skip(1).ToList()).ConfigureAwait(false);
             }, cancellationToken);
             var (instructions, instructionError) = await instructionsTask.ConfigureAwait(false);
 
@@ -1028,7 +1080,7 @@ public static class EnrichPrompt
                 embedding = [];
             }
             else
-                embedding = await embedTask.ConfigureAwait(false);
+                embedding = (await embedTask.ConfigureAwait(false))[0];
             var (read, packQuery) = await pack.ConfigureAwait(false);
             // A vector past the limit packs no memories, and the step says so rather than holding the answer longer.
             var (chunkCandidates, promptTurns, chunksError) = embedding.Count > 0 ? await chunksTask.ConfigureAwait(false)
@@ -1049,7 +1101,7 @@ public static class EnrichPrompt
             // The person's own name on their side of each memory, read from their turns, since a chat sends no name with the prompt.
             // A recorded name can carry the sign-in after it, "Alex Doe (alex@example.com)"; the name alone is what a memory needs.
             string? personName = read.Said.Values.Select(turn => maas.Data.PackedMemories.NameOnly(turn.UserName)).FirstOrDefault(name => name.Length > 0);
-            string enriched = PackPrompt(original, packed, null, timeZone, instructions, speakers, chunks, personName);
+            string enriched = PackPrompt(original, packed, null, timeZone, instructions, speakers, chunks, personName, promptChunks);
             clock.Mark(StepEnrich, started, new JsonObject
             {
                 ["packedPrompt"] = enriched,
@@ -1057,6 +1109,7 @@ public static class EnrichPrompt
                 ["eveWeight"] = eveWeight,
                 ["packedCount"] = packed.Count,
                 ["chunkCount"] = chunks.Count,
+                ["promptChunkCount"] = promptChunks.Count,
                 ["chunksError"] = chunksError,
                 ["cutCount"] = cut.Count,
                 ["instructionCount"] = instructions.Count,

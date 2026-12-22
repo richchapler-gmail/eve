@@ -440,6 +440,9 @@ public sealed class EnrichEntryPoints
                 $"Azure Data Explorer answered {reply.Status}.",
                 JsonKinds.Truncate(PythonJsonText.Dumps(reply.Body), 600));
 
+        if (reply.Unfinished is { } unfinished)
+            throw new EnrichFailure(EnrichPrompt.StepQuery, "Data Explorer did not finish the query.", unfinished);
+
         return KustoTable.ReadObjects(reply.Text);
     }
 
