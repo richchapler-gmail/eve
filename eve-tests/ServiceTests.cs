@@ -106,6 +106,19 @@ public sealed class ServiceTests
         => Assert.Equal("Deploy of eve as the person: started, 31 rows, group everg, settings none found",
             maas.DeployFromGitHub.DeployAll.StartedLine(DeployContexts.Create() with { PermanentPrefix = "eve", DeclaredResourceGroupName = "everg" }, 31, null));
 
+    // A group not found is the test instance not made yet, a notice; a group that refuses the run fails it, so a deploy that reached nothing never passes green.
+    [Theory]
+    [InlineData(404, "ResourceGroupNotFound", false)] // not made yet
+    [InlineData(403, "AuthorizationFailed", true)]    // made, but this identity holds no role on it
+    [InlineData(429, "TooManyRequests", true)]        // any other refusal
+    public void ATestDeployThatCannotReadItsGroupFails(int status, string errorCode, bool fails)
+    {
+        string? reason = maas.DeployFromGitHub.DeployAll.UnreadableGroup("evetestrg", status, errorCode);
+        Assert.Equal(fails, reason is not null);
+        if (fails)
+            Assert.StartsWith($"evetestrg could not be read ({status} {errorCode})", reason);
+    }
+
     // A run on the owner's device is named for the device in Logs, a run in a workflow for GitHub.
     [Theory]
     [InlineData("true", "github")] // in a workflow
