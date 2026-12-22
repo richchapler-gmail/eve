@@ -448,7 +448,7 @@ public sealed class GraphViewTests
         var occurrences = await reader.ReadTrailOccurrencesAsync("dog", "park");
         var detail = GraphTrailDetails.ForTrail(trail, occurrences);
 
-        Assert.StartsWith("Edges", query, StringComparison.Ordinal);
+        Assert.StartsWith(GraphUserScope.ScheduledLet("Transcripts") + "Edges", query, StringComparison.Ordinal);
         Assert.Contains("Transcripts", query, StringComparison.Ordinal);
         Assert.Contains(detail.Rows, row => row.Label == "Source" && row.Text == "dog");
         Assert.Contains(detail.Rows, row => row.Label == "Target" && row.Text == "park");
