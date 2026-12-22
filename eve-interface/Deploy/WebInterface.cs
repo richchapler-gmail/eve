@@ -487,7 +487,6 @@ public static class WebInterface
   .widget-remove:hover { color: #b42318; }
   .widget-line { font-size: var(--font-body); margin: 2px 0; } .widget-line .dim, .widget-line.dim, .widget-offer .dim { color: var(--panel-quiet); }
   /* The Queue: a box per subject that expands and collapses, and the details pane beside the list, the bar between them dragged to size it. */
-  .subject-box { margin-bottom: var(--gap-medium); }
   .subject-head { display: flex; gap: var(--gap-medium); cursor: pointer; }
   .subject-head .chevron { margin-left: auto; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: var(--panel-quiet); padding: 2px var(--gap-small); }
   .subject-head .subject-title:hover { text-decoration: underline; } .subject-head.top .subject-title { font-size: var(--font-panel-heading); } .subject-head.chosen, .pill.chosen { background: #cfe3ff; }
@@ -515,8 +514,9 @@ public static class WebInterface
   .queue-node.dragging { opacity: .5; } #queueRows { min-height: 100%; } .queue-list.drop-top { outline: 1px dashed #000; outline-offset: -1px; } .head-badges { display: inline-flex; gap: var(--gap-small); font-weight: 400; margin-left: auto; }
   .drop-before { box-shadow: inset 0 3px 0 var(--drop-mark); } .drop-after { box-shadow: inset 0 -3px 0 var(--drop-mark); } .drop-into { outline: 2px solid var(--drop-mark); }
   /* An open group ends in an empty dashed pill to drop a last child on, shown only while a row is dragged. */
-  .queue-drop-line { display: none; border-style: dashed; background: transparent; color: var(--panel-quiet); } #queueRows:has(.dragging) .queue-drop-line { display: flex; }
-  .queue-drop-line.drop-line-over { border-color: var(--drop-mark); background: #eef5fc; }
+  /* An open group's last gap, a line only while a row is dragged and marked where it would land, as the line between two rows is. */
+  .queue-drop-line { display: none; height: 3px; } #queueRows:has(.dragging) .queue-drop-line { display: block; }
+  .queue-drop-line.drop-line-over { background: var(--drop-mark); }
   .comment-box { font: inherit; font-size: var(--font-body); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
   .std.complete { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
   /* The side bar is always arrangeable: each item's faint grip drags it, a page's children sit indented under it and move with it. */
@@ -3020,14 +3020,13 @@ function toggleQueueExpanded(id, open) {
 }
 
 // An item's badges and its pill, one drawing wherever an item shows: the Queue, its widget and What's Next.
-function queueBadges(item, options) {
+function queueBadges(item) {
   const badge = (text, kind, title) => `<span class="pill badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
   const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
   const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
   const dueBadge = item.due ? badge("Due " + formatDate(item.due + "T12:00"), late ? "late" : "due", "Due " + item.due) : "";
   const approved = item.approved ? badge("Approved", "approved", "The owner said yes to this item") : "";
-  return [approved, dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
-    item.savedAt && !(options && options.quiet) ? badge("Last Modified: " + formatDate(item.savedAt), "", "Last Modified: " + formatWhen(item.savedAt)) : ""].join("");
+  return [approved, dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : ""].join("");
 }
 // A queue row's words: its title across the row and, beneath it, one extra-small status line of the parts given, already escaped, set apart by
 // " | "; a row with no parts has no second line. An item's parts are where it stands now, as the run on it last wrote, then its time in flight.
@@ -3037,7 +3036,7 @@ const queuePillText = (title, parts) => {
 };
 const queuePill = (item, chosen, attributes, options) =>
   `<span class="pill pill-full${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">`
-  + queuePillText(item.title, [item.progress ? escapeText(item.progress) : "", options && options.inFlight ? inFlightTime(item.since, item.usualMinutes) : ""]) + ` ${queueBadges(item, options)}</span>`;
+  + queuePillText(item.title, [item.progress ? escapeText(item.progress) : "", options && options.inFlight ? inFlightTime(item.since, item.usualMinutes) : ""]) + ` ${queueBadges(item)}</span>`;
 
 // The one drawing of the queue's tree, on the Queue page and in the Dashboard's Queue widget alike; the page drags and opens in its pane,
 // the widget opens the page.
@@ -3056,7 +3055,7 @@ function drawQueueTree(container, items, options) {
     const top = node.parent ? "" : " top";
     return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="pill pill-full subject-head${top}${chosen}"${drag} data-toggle="${escapeText(node.id)}"${node.item ? ` data-open="${escapeText(node.id)}"` : ""} title="${escapeText(node.item ? node.item.description || "" : "")}">`
       + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}</div>`
-      + (open ? `<div class="subject-body">${children.map(draw).join("")}${options.drag && node.item ? `<div class="pill pill-full queue-drop-line" data-drop-into="${escapeText(node.id)}" title="Drop here to make it this group's last child">Drop into ${escapeText(title)}</div>` : ""}</div>` : "") + `</div>`;
+      + (open ? `<div class="subject-body">${children.map(draw).join("")}${options.drag && node.item ? `<div class="queue-drop-line" data-drop-into="${escapeText(node.id)}" title="Drop here to make it this group's last child"></div>` : ""}</div>` : "") + `</div>`;
   };
   const top = nodes.filter(node => !node.parent);
   const floating = top.filter(node => node.floating).sort((a, b) => b.item.savedAt.localeCompare(a.item.savedAt));
@@ -3245,7 +3244,7 @@ async function openQueueDetail(itemId) {
     if (JSON.stringify(change) === saved) return;
     saved = JSON.stringify(change);
     if (status === "Dropped" && item.status !== "Dropped" && why) change.comment = "Dropped: " + why;
-    saveQueueItem(change, true, status === "Done" || status === "Dropped");
+    saveQueueItem(change, true, false, queueClosing(item, status));
   };
   $("queueStatusPick").onchange = () => { showWaiting(); saveFields(); }; showWaiting();
   ["queueTitle", "queueSubject", "queueDue", "queueOwner", "queueWaitingOn", "queueDescription"].forEach(id => $(id).onchange = saveFields);
@@ -3256,7 +3255,7 @@ async function openQueueDetail(itemId) {
   showDescription();
   $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem({ itemId: itemId, comment: comment }, true, true); };
   // Save keeps what the fields say, Status included; a comment typed goes with it, so finishing an item is choosing Done and pressing Save.
-  $("queueSave").onclick = () => { const change = fields(), comment = $("queueComment").value.trim(); if (comment) change.comment = change.status === "Done" ? "Completed: " + comment : change.status === "Dropped" ? "Dropped: " + comment : comment; saved = JSON.stringify(fields()); saveQueueItem(change, true, true); };
+  $("queueSave").onclick = () => { const change = fields(), comment = $("queueComment").value.trim(); if (comment) change.comment = change.status === "Done" ? "Completed: " + comment : change.status === "Dropped" ? "Dropped: " + comment : comment; saved = JSON.stringify(fields()); saveQueueItem(change, true, true, queueClosing(item, change.status)); };
   try {
     const history = ((await callTool("get_queue_items", { itemId: itemId })).history || []).slice().reverse();
     if (queueOpen !== itemId) return;
@@ -3275,15 +3274,18 @@ async function openQueueDetail(itemId) {
   } catch (error) { $("queueHistory").textContent = "get_queue_items failed: " + error.message; }
 }
 
-// A save from the pane keeps the pane as it is, so the next field is not redrawn under the cursor; one that closes the item reopens it.
-async function saveQueueItem(change, fromDetail, reopen) {
+// An item saved as Done or Dropped from another status leaves the pane and the list together, since the list shows what is still to do.
+const queueClosing = (item, status) => (status === "Done" || status === "Dropped") && item.status !== status;
+// A save from the pane keeps the pane as it is, so the next field is not redrawn under the cursor; a comment reopens it to show itself.
+async function saveQueueItem(change, fromDetail, reopen, close) {
   const line = fromDetail ? $("queueDetailStatus") : $("queueStatus");
   line.textContent = "Saving";
   try {
     const answer = await callTool("set_queue_item", change);
     line.textContent = answer.saved ? "Saved " + formatClock(new Date()) : answer.message;
+    if (answer.saved && close && queueOpen === change.itemId) { queueOpen = null; showQueueEmpty(); $("queueStatus").textContent = line.textContent; }
     await loadQueue();
-    if (answer.saved && fromDetail && (reopen || !change.itemId)) openQueueDetail(change.itemId || (answer.item && answer.item.itemId));
+    if (answer.saved && fromDetail && !close && (reopen || !change.itemId)) openQueueDetail(change.itemId || (answer.item && answer.item.itemId));
   } catch (error) {
     line.textContent = "set_queue_item failed: " + error.message;
   }
@@ -3321,7 +3323,7 @@ async function drawWhatsNext(element, count, skip) {
   const [answer, skipped] = await Promise.all([callTool("get_queue_items", { next: count + (skip ? WHATS_NEXT_COUNT : 0) }), skip || []]);
   const next = (answer.items || []).filter(item => !skipped.includes(item.itemId)).slice(0, count);
   element.innerHTML = `<div class="queue-list">`
-    + (next.length ? next.map(item => `<div class="queue-node">${queuePill(item, "", "", { quiet: true })}</div>`).join("") : `<div class="note">Nothing open.</div>`) + `</div>`;
+    + (next.length ? next.map(item => `<div class="queue-node">${queuePill(item)}</div>`).join("") : `<div class="note">Nothing open.</div>`) + `</div>`;
   element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => {
     if (location.hash.startsWith("#queue")) { openQueueDetail(pill.dataset.open); return; }
     queueOpenAfterLoad = pill.dataset.open; location.hash = "#queue/todo";
@@ -3337,7 +3339,7 @@ async function drawInFlight(element) {
   const [answer, nightly, jobs, next] = await Promise.all([callTool("get_queue_items", { inFlight: true }), callTool("get_nightly", {}).catch(() => ({ schedules: [] })),
     scheduledJobs().catch(() => []), callTool("get_queue_items", { next: WHATS_NEXT_COUNT }).catch(() => ({ items: [] }))]);
   const running = (nightly.schedules || []).filter(schedule => schedule.latest && ["InProgress", "Queued"].includes(schedule.latest.status));
-  const lines = (answer.items || []).map(item => `<div class="queue-node">${queuePill(item, "", "", { quiet: true, inFlight: true })}</div>`)
+  const lines = (answer.items || []).map(item => `<div class="queue-node">${queuePill(item, "", "", { inFlight: true })}</div>`)
     .concat(running.map(schedule => `<div class="queue-node"><span class="pill pill-full" title="${escapeText(schedule.purpose || "")}">`
       + queuePillText(schedule.pipeline, [escapeText(schedule.latest.status === "Queued" ? "Queued" : "Running"), inFlightTime(schedule.latest.start, null)]) + `</span></div>`));
   // A tab changed while the lists were read takes the mark away, so a late answer never draws over the tab now showing.
@@ -3417,7 +3419,7 @@ function addQueueItem(prefill) {
   showQueueDetail();
   const chosen = prefill ? prefill.subject : $("queueSubjectFilter").value;
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
-  $("queueDetail").innerHTML = `<div class="detail-head" id="queueNew"><input id="queueTitle" class="detail-title" title="Title" placeholder="New Item: what it is" value="${escapeText(prefill ? prefill.title : "")}"><button class="std small" id="queueDetailClose" title="Close without adding"><span class="mdl">&#xE711;</span></button></div>`
+  $("queueDetail").innerHTML = `<div class="detail-head" id="queueNew"><input id="queueTitle" class="detail-title" title="Title" value="${escapeText(prefill ? prefill.title : "")}"><button class="std small" id="queueDetailClose" title="Close without adding"><span class="mdl">&#xE711;</span></button></div>`
     + (group ? `<div class="dim">Inside ${escapeText(group.title)}</div>` : "")
     + `<input id="queueSubject" type="hidden" value="${escapeText(chosen && chosen !== NO_SUBJECT ? chosen : "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date">`)

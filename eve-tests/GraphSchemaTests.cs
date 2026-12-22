@@ -1557,7 +1557,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // The Queue filters and groups by Who rather than an owner pill on each item, a group expands from anywhere on its pill and opens when an item
-    // is dropped or added into it, and an item's date says it is when it last changed.
+    // is dropped or added into it, a row carries no Last Modified badge, and an item saved as Done or Dropped leaves the details pane.
     [Fact]
     public void TheQueueGroupsByWhoAndOpensAGroupAnItemLandsIn()
     {
@@ -1566,20 +1566,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("<select id=\"queueWhoFilter\" class=\"filter\">", page, StringComparison.Ordinal);
         Assert.Contains("&& (who === QUEUE_BOTH || (who === \"Eve\") === queueIsEve(item)));", page, StringComparison.Ordinal);
         Assert.DoesNotContain("badge(queueOwnerName(item.owner), \"\", \"Owner\")", page, StringComparison.Ordinal);
-        Assert.Contains("badge(\"Last Modified: \" + formatDate(item.savedAt)", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("Last Modified: ", page, StringComparison.Ordinal);
+        Assert.Contains("const queueClosing = (item, status) => (status === \"Done\" || status === \"Dropped\") && item.status !== status;", page, StringComparison.Ordinal);
+        Assert.Contains("if (answer.saved && close && queueOpen === change.itemId) { queueOpen = null; showQueueEmpty();", page, StringComparison.Ordinal);
         Assert.Contains("toggleQueueExpanded(head.dataset.toggle);", page, StringComparison.Ordinal);
         Assert.Contains("if (zone === \"into\" && parentItemId) toggleQueueExpanded(parentItemId, true);", page, StringComparison.Ordinal);
         Assert.Contains("if (group) { change.parentId = group.itemId; toggleQueueExpanded(group.itemId, true); }", page, StringComparison.Ordinal);
     }
 
-    // An open group on the Queue page ends in a drop line that takes a row as its last child, and a toolbar button's icon sits centred on its words.
+    // An open group on the Queue page ends in an unlabelled drop line that takes a row as its last child, and a toolbar button's icon sits centred on its words.
     [Fact]
     public void AnOpenGroupEndsInADropLineAndToolbarIconsAreCentred()
     {
         string page = WebInterface.Page("o", "m", "h");
         string Rule(string selector) => System.Text.RegularExpressions.Regex.Match(page, System.Text.RegularExpressions.Regex.Escape(selector) + @" \{([^}]*)\}").Groups[1].Value;
 
-        Assert.Contains("<div class=\"pill pill-full queue-drop-line\" data-drop-into=\"${escapeText(node.id)}\"", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"queue-drop-line\" data-drop-into=\"${escapeText(node.id)}\" title=\"Drop here to make it this group's last child\"></div>", page, StringComparison.Ordinal);
         Assert.Contains("dropQueueNode(event.dataTransfer.getData(\"text/plain\"), line.dataset.dropInto, \"into\");", page, StringComparison.Ordinal);
         Assert.Contains("align-items: center", Rule(".toolbar button, .toolbar button.quiet, .dialog button.secondary"), StringComparison.Ordinal);
     }
