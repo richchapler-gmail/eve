@@ -218,7 +218,7 @@ public static class WebInterface
   .tabs { display: flex; gap: var(--gap-large); border-bottom: 1px solid var(--panel-line); padding: 0 var(--gap-small); }
   /* A filter sits at the page bar's right, after its buttons and status, as on the desktop. */
   .filter-control, .hf-pop input.filter-control, .hf-pop select.filter-control { background: #fff; color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
-  select.filter-control { max-width: 16em; text-overflow: ellipsis; } input.filter-control { width: 260px; } .toolbar label.filter.at-right { width: auto; }
+  select.filter-control { max-width: 16em; text-overflow: ellipsis; } input.filter-control { width: 260px; } .toolbar label.filter.at-right, .toolbar button.at-right { width: auto; }
   .page-part { display: flex; flex-direction: column; gap: var(--gap-medium); min-height: 0; }
   .page-part[hidden], #page-logs [hidden] { display: none; }
   /* Operational's tabs as the desktop drew them: the transcript's turn in its blue box, the drawn graph on its dark ground, and each table's
@@ -676,7 +676,7 @@ public static class WebInterface
       <div class="page-part fill" id="metadataWords">
         <div class="toolbar"><span data-filter="lexiconChoice"></span>
           <button class="std small" data-lexicon-step="download_lexicon" title="Download the lexicon from its published source and convert it"><span class="mdl">&#xE896;</span> Download</button><button class="std small" data-lexicon-step="stage_lexicon" title="Load the downloaded rows into Data Explorer beside its table"><span class="mdl">&#xE8F4;</span> Stage</button><button class="std small" data-lexicon-step="import_lexicon" title="Replace the lexicon's words with the staged rows"><span class="mdl">&#xE8B5;</span> Import</button><span class="status" id="lexiconStatus"></span>
-          <span data-filter="wordsSearch"></span></div>
+          <button class="std small" data-sources="lexicon" title="The lexicons these words come from, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button><span data-filter="wordsSearch"></span></div>
         <div class="words-body fill">
           <div class="words-frame"><div class="fill" id="wordsTable"></div>
             <div class="words-pager"><button class="std" id="wordsPrevious"><span class="mdl">&#xE76B;</span>Previous</button><span id="wordsStatus"></span><button class="std" id="wordsNext"><span class="mdl">&#xE76C;</span>Next</button></div></div>
@@ -684,6 +684,7 @@ public static class WebInterface
         </div>
       </div>
       <div class="page-part fill scroll" id="metadataLocations" hidden>
+        <div class="toolbar"><button class="std small at-right" data-sources="locations" title="GeoNames, where these locations come from, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button></div>
         <div class="body-line quiet-line" id="locationsStatus"></div>
         <div id="locationsTree" class="location-lines"></div>
       </div>
@@ -728,7 +729,7 @@ public static class WebInterface
       <div class="tabs" id="benchmarkTabs"><button class="current" data-tab="sets">Benchmarks</button><button data-tab="questions">Questions</button><button data-tab="questionSets">Question Sets</button></div>
       <div class="page-part fill" id="benchmarkSets">
         <div class="toolbar"><button id="benchmarksRefresh" class="std small"><span class="mdl">&#xE72C;</span> Refresh</button><span class="bar-rule"></span>
-          <button class="std small" data-step="download_benchmark" disabled><span class="mdl">&#xE896;</span> Download</button><button class="std small" data-step="import_benchmark" disabled><span class="mdl">&#xE8B5;</span> Import</button><button class="std small" data-step="stage_benchmark" disabled><span class="mdl">&#xE8F4;</span> Stage</button></div>
+          <button class="std small" data-step="download_benchmark" disabled><span class="mdl">&#xE896;</span> Download</button><button class="std small" data-step="import_benchmark" disabled><span class="mdl">&#xE8B5;</span> Import</button><button class="std small" data-step="stage_benchmark" disabled><span class="mdl">&#xE8F4;</span> Stage</button><button class="std small at-right" data-sources="benchmark" title="Every benchmark set and its state, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button></div>
         <div class="lead" id="benchmarksStatus">Download a set, then import it into Data Explorer and stage it; select a set to see it in detail below. Oracle is the smallest; start there.</div>
         <div class="scroll" id="benchmarkGroups"></div>
         <div class="set-detail fill scroll" id="benchmarkDetail"></div>
@@ -851,6 +852,7 @@ public static class WebInterface
         <button id="copy" class="std small"><span class="glyph">⧉</span>Copy</button>
         <span class="status" id="status"></span>
         <span data-filter="range"></span>
+        <button class="std small" data-sources="cost" title="The vendors' cost exports this page reads, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button>
       </div>
       <div class="grid-stack fill" id="costSpend"></div>
       <div class="page-part fill" id="costPrices" hidden>
@@ -1424,7 +1426,7 @@ const PAGES = [
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Evaluate", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks },
   { group: "Evaluate", name: "Metadata", id: "metadata", load: loadMetadata },
-  { group: "Evaluate", name: "Sources", id: "sources", load: loadSources }
+  { group: "Evaluate", name: "Sources", id: "sources", load: () => openSources(""), open: child => openSources(child) }
 ];
 
 // Every job eve runs on a schedule, on one page: each worker and nightly task as a recurring queue item of subject scheduled-jobs, its next run
@@ -1757,9 +1759,32 @@ async function loadWords() {
   } catch (error) { $("wordsStatus").textContent = "get_words failed: " + error.message; }
 }
 
-// Each name list_names finds in the person's turns, with Block, which excludes the word and purges what it made.
 // Every source eve draws on, listed once with what it holds and its state, read from the tools that own each: get_words' lexicons,
 // list_locations' GeoNames, list_benchmarks' sets and get_cost's vendor exports; a tool that fails marks its own rows, not the page.
+// A page that uses a source links here as #sources/<kind>, which narrows the table to that kind through its Kind heading.
+const SOURCE_KINDS = { lexicon: "Lexicon", locations: "Locations", benchmark: "Benchmark", cost: "Cost Export" };
+let sourcesKind = "";
+let sourcesAll = [];
+
+function openSources(child) {
+  sourcesKind = SOURCE_KINDS[child] || "";
+  return loadSources();
+}
+
+function drawSources() {
+  const rows = sourcesKind ? sourcesAll.filter(row => row.Kind === sourcesKind) : sourcesAll;
+  const table = dataTable($("sourcesTable"), [
+    { field: "Source", width: 260, flex: 0 },
+    { field: "Kind", width: 150, flex: 0, headerComponent: headerFilter({ title: "Kind", choices: ["all", ...Object.values(SOURCE_KINDS)],
+      value: () => sourcesKind, apply: value => { sourcesKind = value === "all" ? "" : value; drawSources(); } }) },
+    { field: "Holds", flex: 1, tooltipField: "Holds" },
+    { field: "State", width: 260, flex: 0, tooltipField: "State" },
+    { field: "UsedOn", headerName: "Used On", width: 180, flex: 0 }
+  ], rows);
+  table.refreshHeader();
+  return rows;
+}
+
 async function loadSources() {
   $("sourcesStatus").textContent = "Reading get_words, list_locations, list_benchmarks, get_cost";
   const failed = name => error => ({ failed: `${name} failed: ${error.message}` });
@@ -1768,14 +1793,8 @@ async function loadSources() {
     callTool("list_locations", {}).catch(failed("list_locations")),
     callTool("list_benchmarks", {}).catch(failed("list_benchmarks")),
     callTool("get_cost", { days: 1 }).catch(failed("get_cost"))]);
-  const rows = sourceRows(words, locations, benchmarks, cost);
-  dataTable($("sourcesTable"), [
-    { field: "Source", width: 260, flex: 0 },
-    { field: "Kind", width: 130, flex: 0 },
-    { field: "Holds", flex: 1, tooltipField: "Holds" },
-    { field: "State", width: 260, flex: 0, tooltipField: "State" },
-    { field: "UsedOn", headerName: "Used On", width: 180, flex: 0 }
-  ], rows);
+  sourcesAll = sourceRows(words, locations, benchmarks, cost);
+  const rows = drawSources();
   const failures = [words, locations, benchmarks, cost].filter(answer => answer.failed).length;
   $("sourcesStatus").textContent = `Sources: ${rows.length}` + (failures ? ` | Failed: ${failures}` : "");
   markUpdated($("sourcesStatus"));
@@ -1813,6 +1832,7 @@ function sourceRows(words, locations, benchmarks, cost) {
   return rows;
 }
 
+// Each name list_names finds in the person's turns, with Block, which excludes the word and purges what it made.
 async function loadNames() {
   $("namesStatus").textContent = "Reading list_names";
   try {
@@ -3856,6 +3876,7 @@ $("purgeRun").onclick = runPurge;
 $("purgeWhose").onchange = drawPurge;
 $("benchmarksRefresh").onclick = () => { benchmarkList = []; loadBenchmarks(); };
 $("sourcesRefresh").onclick = loadSources;
+document.querySelectorAll("[data-sources]").forEach(button => button.onclick = () => { location.hash = "#sources/" + button.dataset.sources; });
 document.querySelectorAll("#benchmarkSets [data-step]").forEach(button => button.onclick = () => runBenchmarkStep(button.dataset.step));
 $("questionsRefresh").onclick = () => loadQuestions();
 $("questionsFlavor").onchange = () => { questionsPage = 0; loadQuestions(); };
