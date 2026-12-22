@@ -1,4 +1,4 @@
-﻿# Changelog
+﻿Build 1.2026.1222.552 ·# Changelog
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
@@ -6,6 +6,11 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Follows up q-a451a77cc2, the service keeping the desktop current, whose #452 (build 1.2026.1221.2217) made the look for a newer build fast and whose #453 (build 1.2026.1221.2232) has the desktop write the service's results to Logs. Found: neither had reached the device. Its clone was last pulled at 03:52Z on 2026-12-22, before #452 merged, and the look runs publish-package.ps1 from that clone, so every look since timed out on the old Find-OpenBranch and a look that times out never pulls; no Type service row exists for the same reason. The old script stops at the newest-named dated branch that is open and ahead of main, so this branch, held open until Logs show the device pulling, lets one look succeed and bring both fixes. DECISIONS gains incident-a-fix-to-the-update-script-cannot-reach-a-device-whose-look-times-out. Pruning the merged branches, housekeeping 1a, waits on the owner's word. Tests unchanged. Deploy All publishes nothing new.
 Substrate: Azure, Data Explorer and code unchanged; tests unchanged.
+
+### 2026-12-22 · Build 1.2026.1222.547 · Scheduled jobs say when, what and why
+
+q-c7e7bfc19c. Activity's Scheduled Jobs panel, where get_nightly is drawn, now draws each job as a blue panel with white text, named for when it runs and what it is: Every Night: 1:47:00 AM Central (the trigger's next run, read in Central through the one clock format), Data Explorer: Wake, Errors: Onto the Queue, and each worker by its own name; beneath, one line saying why it matters, its purpose or description. A run that worked is one quiet line, last ran and next, and no longer leads with SUCCEEDED; a failed run, a stopped trigger or an error stands out in red, and a step's result follows its name, shown only when it did not succeed. The Data Factory jobs come before the workers. Assumption: the owner wrote "ADX: Wake"; the naming standard rules out abbreviations and says Data Explorer, so it reads Data Explorer: Wake and the report says so. Found: get_nightly shows the nightly pipeline's latest run as 2026-12-21 07:47Z, with none on 2026-12-22. Checked by node's syntax check and by drawing a working, a failed and a stopped job with Playwright; not built here, no .NET; GitHub's build and test is the check. Deploy All publishes only the web page.
+Substrate: Azure, Data Explorer unchanged; code about 15 lines more, eve-interface; tests 1 case more.
 
 ### 2026-12-22 · Build 1.2026.1222.538 · The owner's drag order is Position, apart from Priority
 
