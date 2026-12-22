@@ -175,7 +175,8 @@ public static class WebInterface
   /* The Filter Primitive, drawn by filterPrimitive alone: its name beside its control on the bar's one line, so it lines up with the buttons
      next to it. A dropdown that chooses rather than narrows takes the same look. */
   label.filter, label.dropdown { display: inline-flex; align-items: center; gap: var(--gap-small); } label.filter > span, label.dropdown > span { font-size: var(--font-body); color: var(--panel-quiet); }
-  .toolbar { display: flex; gap: var(--gap-small); align-items: center; background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
+  /* A toolbar wraps onto a second line rather than run past its box: the Queue page's filters ran off a window 1343 pixels wide. */
+  .toolbar { display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
   .toolbar .status { margin-left: auto; color: var(--panel-quiet); font-size: var(--font-body); }
   /* The standard button, as the desktop's: small type and the one outline on a field, whatever bar it sits on, its icon centred on its words. */
   .toolbar button:hover { border-color: #8f98a3; }

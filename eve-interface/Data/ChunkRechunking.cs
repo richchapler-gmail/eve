@@ -30,7 +30,7 @@ public static class ChunkRechunking
         "You are given numbered chunks from one person's conversations with eve, each marked with who said it (the person, eve, or both for a "
         + "turn's summary), its kind and the day it was said, and beneath it up to two turns that came before it. Rewrite each chunk worth keeping "
         + "as one short sentence that stands alone: name its subject in full, never he, she, it, they or that, using the turns before it to tell who "
-        + "or what is meant; add a date, number or name only when those turns say it; say nothing stronger than was said and add nothing else. "
+        + "or what is meant; add a date, number or name only when those turns say it, and leave out a fact whose date, name or detail is missing rather than write 'a certain date' or 'someone'; say nothing stronger than was said and add nothing else. "
         + "One fact a sentence: split a chunk holding two. Leave out a chunk worth nothing on its own, such as a greeting, an okay or a passing remark. "
         + "Where chunks say the same fact, write it once and list them all; where they disagree, write each as its own fact. Never join chunks of "
         + "different speakers. Give each fact its subject, the one person, animal, place or thing it is about, by its plainest name, and say whether "
@@ -60,6 +60,18 @@ public static class ChunkRechunking
     public const string MixedSpeakers = "joins different speakers";
     public const string SubjectUnnamed = "does not name its subject in its words";
     public const string MoreThanOneFact = "holds more than one sentence";
+    public const string Placeholder = "says a placeholder where its detail was";
+
+    // Words a model writes when the detail was lost, so a fact holding one says nothing: "Blu was born on a certain date" reached Gold.
+    public static readonly IReadOnlyList<string> PlaceholderWords =
+        ["a certain", "a specific", "a particular", "someone", "somebody", "something", "somewhere", "sometime", "some point", "unspecified", "unnamed"];
+
+    // The first placeholder a fact holds, matched as whole words, or empty when it says its detail.
+    public static string PlaceholderIn(string fact)
+    {
+        string words = " " + string.Join(' ', Words(fact).Split(' ').Select(word => word.Trim('.', ',', ';', ':', '!', '?', '"', '\'', '(', ')'))) + " ";
+        return PlaceholderWords.FirstOrDefault(placeholder => words.Contains(" " + placeholder + " ", StringComparison.Ordinal)) ?? string.Empty;
+    }
 
     // The person's Bronze written after their read-through mark, each chunk as recall reads it, its latest write, in whole turns, oldest first; with a
     // subject, the chunks naming it in the turns that name it most, read-through mark or not and the scheduled runs' own turns left out, since the
@@ -148,7 +160,7 @@ public static class ChunkRechunking
         return refinements;
     }
 
-    // The gates between Bronze and Silver: a fact enters Silver only with a subject it names, one sentence, one speaker and a Bronze chunk behind it;
+    // The gates between Bronze and Silver: a fact enters Silver only with a subject it names, one sentence, its detail, one speaker and a Bronze chunk behind it;
     // one that fails is quarantined with its reason rather than lost, and facts that say the same thing become one row listing every chunk.
     public static Outcome Gate(string userId, IReadOnlyList<Bronze> chunks, IReadOnlyList<Refinement> refinements, DateTime rechunked)
     {
@@ -164,6 +176,7 @@ public static class ChunkRechunking
                 : behind.Select(chunk => ChunkDistilling.Speaker(chunk.Author)).Distinct().Count() > 1 ? MixedSpeakers
                 : !Words(fact).Contains(subject, StringComparison.Ordinal) ? SubjectUnnamed
                 : Sentences(fact) > 1 ? MoreThanOneFact
+                : PlaceholderIn(fact).Length > 0 ? Placeholder
                 : null;
             if (reason is not null)
             {

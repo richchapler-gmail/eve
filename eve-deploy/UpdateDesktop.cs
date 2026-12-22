@@ -10,7 +10,9 @@ public static class UpdateDesktop
     public static async Task<int> RunAsync()
     {
         string installFolder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) ?? AppContext.BaseDirectory;
-        var (root, problem) = FindClone(installFolder, Directory.GetDirectories, folder => File.Exists(Path.Combine(folder, DesktopPackage.SolutionFileName)));
+        string? repository = RepositoryOf(Path.Combine(installFolder, "source"));
+        var (root, problem) = FindClone(installFolder, Directory.GetDirectories,
+            folder => File.Exists(Path.Combine(folder, DesktopPackage.SolutionFileName)) && IsOf(repository, RepositoryOf(folder)));
         if (root is null)
         {
             Console.Error.WriteLine(problem);
@@ -56,6 +58,18 @@ public static class UpdateDesktop
             0 => (null, $"Desktop: no clone holding {DesktopPackage.SolutionFileName} is beside {installFolder}"),
             _ => (null, $"Desktop: more than one clone is beside {installFolder}: {string.Join(", ", clones.Select(clone => Path.GetFileName(clone)))}")
         };
+    }
+
+    // A clone beside the install counts only when it follows the repository the service follows, so an archive clone of an older repository
+    // that also holds the solution is not a second choice; with the service's own clone unread, any clone counts.
+    public static bool IsOf(string? followed, string? clone)
+        => followed is null || string.Equals(followed, clone, StringComparison.OrdinalIgnoreCase);
+
+    // owner/name of a clone's origin, read from its git config; null when it has none on GitHub.
+    private static string? RepositoryOf(string folder)
+    {
+        string config = Path.Combine(folder, ".git", "config");
+        return File.Exists(config) ? DeployGitHubDeployIdentity.RepositoryFromRemote(DeployGitHubDeployIdentity.RemoteInConfig(File.ReadAllText(config))) : null;
     }
 
     // A single-quoted PowerShell string, its own quotes doubled.
