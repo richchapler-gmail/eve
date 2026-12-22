@@ -598,8 +598,8 @@ public static class EnrichPrompt
 
     // What the Test box shows a step called, since an embedding is a call and not a query.
     public const string EmbedPromptCall = "embed_text(prompt)";
-    // How long a finished pack waits for the prompt's vector before answering without it.
-    public static readonly TimeSpan PromptVectorGrace = TimeSpan.FromMilliseconds(50);
+    // How long a finished pack waits for the prompt's vector, which recall needs, before answering with no memories and saying why.
+    public static readonly TimeSpan PromptVectorLimit = TimeSpan.FromSeconds(5);
     public const string CheckCacheCall = "check_cache(prompt)";
     public const string EmbedWordsCall = "embed_text(nouns)";
 
@@ -906,7 +906,8 @@ public static class EnrichPrompt
         maas.Data.SpeakerNames? speakers = null,
         Func<JsonObject, CancellationToken, Task>? progress = null,
         EmbedTexts? embed = null,
-        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null)
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null,
+        TimeSpan? promptVectorLimit = null)
     {
         string original = prompt ?? string.Empty;
         string turnId = currentTurnId ?? string.Empty;
@@ -942,7 +943,7 @@ public static class EnrichPrompt
         });
         try
         {
-            return await EnrichStepsAsync(original, findings, kusto, embed, timeZone, cancellationToken, user, turnId, overrides, speakers, clock, send).ConfigureAwait(false);
+            return await EnrichStepsAsync(original, findings, kusto, embed, timeZone, cancellationToken, user, turnId, overrides, speakers, clock, send, promptVectorLimit ?? PromptVectorLimit).ConfigureAwait(false);
         }
         finally
         {
@@ -963,7 +964,8 @@ public static class EnrichPrompt
 
     private static async Task<JsonObject> EnrichStepsAsync(
         string original, IReadOnlyList<JsonObject?>? findings, QueryRows? kusto, EmbedTexts? embed, string? timeZone, CancellationToken cancellationToken, string user, string turnId,
-        maas.Data.RecallOverrides? overrides, maas.Data.SpeakerNames? speakers, EnrichClock clock, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send)
+        maas.Data.RecallOverrides? overrides, maas.Data.SpeakerNames? speakers, EnrichClock clock, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send,
+        TimeSpan promptVectorLimit)
     {
         try
         {
@@ -992,8 +994,7 @@ public static class EnrichPrompt
             }, cancellationToken);
             var embedTask = Task.Run(() => EmbedAsync(original, kusto, embed, send, clock, cancellationToken), cancellationToken);
             var pack = Task.Run(() => PackAsync(original, turnId, user, kusto, embed, clock, cancellationToken, overrides, send), cancellationToken);
-            // query_chunks needs the prompt's vector and the words recall embedded, so it waits on both; a read that fails leaves the list to the
-            // words' transcripts.
+            // query_chunks needs the prompt's vector and the words recall embedded, so it waits on both; a read that fails packs no chunks and says why.
             var chunksTask = Task.Run(async () =>
             {
                 IReadOnlyList<double> vector;
@@ -1020,10 +1021,10 @@ public static class EnrichPrompt
                 // A failed pack waits for the vector below, so an embedding failure is still reported first.
             }
 
-            // Nothing packed reads the prompt's vector, so a pack that succeeds waits for it only a moment; one still coming finishes on its own and is
-            // cached for embed_turn, and the answer shows no vector. eve-documentation/DECISIONS.md#decision-pack-prompt-does-not-wait-on-the-prompt-vector
+            // Recall reads chunks by the prompt's vector, so a pack that succeeds waits for it up to a limit; one later still finishes on its own and is
+            // cached for embed_turn. eve-documentation/DECISIONS.md#decision-pack-prompt-waits-on-the-prompt-vector-to-a-limit
             if (pack.IsCompletedSuccessfully && !embedTask.IsCompleted)
-                await Task.WhenAny(embedTask, Task.Delay(PromptVectorGrace, cancellationToken)).ConfigureAwait(false);
+                await Task.WhenAny(embedTask, Task.Delay(promptVectorLimit, cancellationToken)).ConfigureAwait(false);
             List<double> embedding;
             if (pack.IsCompletedSuccessfully && !embedTask.IsCompleted)
             {
@@ -1033,10 +1034,10 @@ public static class EnrichPrompt
             else
                 embedding = await embedTask.ConfigureAwait(false);
             var (read, packQuery) = await pack.ConfigureAwait(false);
-            // Chunks and the prompt's closeness are read only when the prompt's vector came in time; one still coming leaves the list to the words'
-            // transcripts rather than holding the answer for it.
+            // A vector past the limit packs no memories, and the step says so rather than holding the answer longer.
             var (chunkCandidates, promptTurns, chunksError) = embedding.Count > 0 ? await chunksTask.ConfigureAwait(false)
-                : ((IReadOnlyList<maas.Data.ChunkCandidate>)[], (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal), (string?)"the prompt's vector was not ready");
+                : ((IReadOnlyList<maas.Data.ChunkCandidate>)[], (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal),
+                    (string?)$"the prompt's vector took longer than {promptVectorLimit.TotalSeconds:0.##} s");
 
             long started = clock.Start(StepEnrich);
             // One list of transcripts and chunks, each by its best of the three comparisons, the best Cap of it packed.
@@ -1120,11 +1121,12 @@ public static class EnrichPrompt
         maas.Data.SpeakerNames? speakers = null,
         Func<JsonObject, CancellationToken, Task>? progress = null,
         EmbedTexts? embed = null,
-        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null)
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null,
+        TimeSpan? promptVectorLimit = null)
     {
         try
         {
-            return await EnrichCoreAsync(prompt, findings, kusto, currentTurnId, timeZone, cancellationToken, userId, overrides, speakers, progress, embed, send).ConfigureAwait(false);
+            return await EnrichCoreAsync(prompt, findings, kusto, currentTurnId, timeZone, cancellationToken, userId, overrides, speakers, progress, embed, send, promptVectorLimit).ConfigureAwait(false);
         }
         catch (EnrichFailure failure)
         {

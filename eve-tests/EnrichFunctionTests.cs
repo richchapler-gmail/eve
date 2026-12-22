@@ -708,25 +708,45 @@ public sealed class EnrichFunctionTests
         Assert.Equal(EnrichPrompt.StepEmbed, result["steps"]![0]!["name"]!.GetValue<string>());
     }
 
-    // Nothing packed reads the prompt's vector, so a slow one does not hold the Packed Prompt; the answer comes without it.
+    // Recall reads chunks by the prompt's vector, so a vector slower than the pack is waited for and returned rather than dropped.
     [Fact]
-    public async Task A_slow_prompt_vector_does_not_hold_the_packed_prompt()
+    public async Task A_slow_prompt_vector_is_waited_for()
+    {
+        var kusto = new ScriptedKusto();
+        EmbedTexts slow = async (texts, cancellationToken) =>
+        {
+            if (texts.Contains(Prompt))
+                await Task.Delay(200, cancellationToken).ConfigureAwait(false);
+            return await kusto.EmbedAsync(texts, cancellationToken).ConfigureAwait(false);
+        };
+
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, kusto.QueryAsync, userId: User, embed: slow);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Equal(Vector, result["promptEmbedding"]!.AsArray().Select(value => value!.GetValue<double>()).ToArray());
+    }
+
+    // A vector past the limit does not hold the Packed Prompt longer: it comes with no vector, and the Enrich step says why no chunk was read.
+    [Fact]
+    public async Task A_prompt_vector_past_the_limit_is_said_and_not_waited_for()
     {
         var kusto = new ScriptedKusto();
         var release = new TaskCompletionSource();
-        EmbedTexts slow = async (texts, cancellationToken) =>
+        EmbedTexts stuck = async (texts, cancellationToken) =>
         {
             if (texts.Contains(Prompt))
                 await release.Task.ConfigureAwait(false);
             return await kusto.EmbedAsync(texts, cancellationToken).ConfigureAwait(false);
         };
 
-        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, kusto.QueryAsync, userId: User, embed: slow);
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, kusto.QueryAsync, userId: User, embed: stuck, promptVectorLimit: TimeSpan.FromMilliseconds(50));
         release.SetResult();
 
         Assert.True(result["ok"]!.GetValue<bool>());
         Assert.Empty(result["promptEmbedding"]!.AsArray());
         Assert.Contains(Prompt, result["enrichedPrompt"]!.GetValue<string>());
+        var enrich = result["steps"]!.AsArray().Single(step => step!["name"]!.GetValue<string>() == EnrichPrompt.StepEnrich)!;
+        Assert.Equal("the prompt's vector took longer than 0.05 s", enrich["chunksError"]!.GetValue<string>());
     }
 
     // enrich_prompt reads the prompt's vector through the cache enrich_prompt fills, so a prompt either channel embedded is not embedded again.

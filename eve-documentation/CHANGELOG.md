@@ -2,10 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-22 · Build 1.2026.1222.817 · Delete on a queue item's panel, and Primitive in the rules
+### 2026-12-22 · Build 1.2026.1222.822 · Delete on a queue item's panel, and Primitive in the rules
 
 q-bea9b9c2f1 and q-83d6bd7e38, the web interface cluster the Coordinator gave Hourly 15, both approved by the owner. The Queue page's item panel gains a Delete button beside Save; as he chose, it is a soft delete: it saves the item as Dropped with the comment "Dropped: deleted from its panel", or the reason typed in the comment box, and closes the pane, so the item leaves every list but Done, every row of its history kept, and choosing its Status again brings it back; no confirmation, since nothing is lost, and an item already Dropped shows no Delete (WebInterface.cs, queueDeleteChange). CLAUDE.md takes the word Primitive, in the wording he approved: housekeeping item 8a becomes "8a Primitives" and asks for every look drawn the same way in two places to be proposed as one, with its parameters, and the Standards line on a second copy gains "a look drawn twice becomes a Primitive"; the page's comments already used the word, and DECISIONS had no "standard component" to replace. Deploy All publishes the web page; nothing else in Azure changes. Not built here, no .NET in this session; the page's script was syntax-checked with Node; GitHub's build and test is the check. Tests 1 case more.
 Substrate: Azure, Data Explorer unchanged; code about 5 lines more, eve-interface; tests 1 case more.
+
+### 2026-12-22 · Build 1.2026.1222.815 · Recall waits for the prompt's vector again
+
+q-e3ef9bb67e and q-9bd717844c, following 1.2026.1222.751, where recall stopped searching transcripts and came to read chunks alone. Chunks are found by the prompt's vector, yet enrich_prompt still waited for that vector only 50 ms after the pack finished, a grace from when nothing packed used it; with transcripts gone, a prompt whose vector came later than that was packed with no memories at all, and EnrichFunctionTests.The_prompt_is_embedded_by_embed_text failed by chance on a busy runner (#481's build). Now a finished pack waits up to PromptVectorLimit, 5 s, and past it the pack prompt step's chunksError says "the prompt's vector took longer than 5 s" (EnrichPrompt.cs; EnrichCoreAsync and EnrichResultAsync take the limit as an optional parameter, for the tests). DECISIONS decision-pack-prompt-does-not-wait-on-the-prompt-vector becomes decision-pack-prompt-waits-on-the-prompt-vector-to-a-limit. Not built here, no .NET in this session; GitHub's build and test is the check. Tests: 1 case rewritten, 1 added. Deploy All publishes the function app.
+Substrate: Azure, Data Explorer unchanged; code about 5 lines more, eve-functions; tests 1 case more.
 
 ### 2026-12-22 · Build 1.2026.1222.751 · Recall reads chunks alone, and chunking thinks a little
 
