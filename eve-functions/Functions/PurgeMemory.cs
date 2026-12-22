@@ -60,6 +60,13 @@ public sealed class PurgeMemory
             return new PurgeOutcome(sent, await maas.Purge.PurgeRecordedData.RunRejectedAsync(Execute, _readIds, cancellationToken).ConfigureAwait(false));
         }
 
+        if (_groups.Contains(maas.Purge.PurgeRecordedData.Scheduled))
+        {
+            if (_readIds is null)
+                return new PurgeOutcome(sent, ["the function app was built without a way to read rows, so the scheduled runs' turns cannot be found"]);
+            return new PurgeOutcome(sent, await maas.Purge.PurgeRecordedData.RunScheduledAsync(Execute, _readIds, cancellationToken).ConfigureAwait(false));
+        }
+
         if (whose.IsEveryone)
             return new PurgeOutcome(sent, await maas.Purge.PurgeRecordedData.RunAsync(Execute, _groups, cancellationToken).ConfigureAwait(false));
 

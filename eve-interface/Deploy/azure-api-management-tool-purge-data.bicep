@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${purgeDataName}'
   properties: {
     displayName: 'purge_data'
-    description: 'Empties one kind of eve\'s recorded data, transcripts, graph, logs or costs, or deletes what the graph\'s capture rule now rejects, for one person, everyone but one, every trial user or everyone; it cannot be undone. Only an admin may call it. Call it only when the person explicitly asks to purge that data, naming the kind and whose.'
+    description: 'Empties one kind of eve\'s recorded data, transcripts, graph, logs or costs, or deletes what the graph\'s capture rule now rejects or the turns scheduled runs once recorded, for one person, everyone but one, every trial user or everyone; it cannot be undone. Only an admin may call it. Call it only when the person explicitly asks to purge that data, naming the kind and whose.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, purgeDataName)
   }
   dependsOn: [
