@@ -282,7 +282,7 @@ public sealed class ServiceTests
     {
         var errors = PanelContent.Errors([new("Deploy Person Rows", false, "a row failed "), new("Update", true, ""), new("Start", false, "eve-deploy: Sign In needed")]);
 
-        Assert.Equal([new PanelError("Start", "eve-deploy: Sign In needed"), new PanelError("Deploy Person Rows", "a row failed")], errors);
+        Assert.Equal([new PanelError("Start", "Microsoft needs you to sign in again."), new PanelError("Deploy Person Rows", "a row failed")], errors);
         Assert.Empty(PanelContent.Errors([new("Update", true, "")]));
         // One cause that stopped two jobs is one error naming both.
         Assert.Equal([new PanelError("Deploy Person Rows, Start", "a file was not found.")],
@@ -292,7 +292,7 @@ public sealed class ServiceTests
     // A failure is shown in plain words; what is cut is what only a developer reads, and Copy Error keeps it.
     [Theory]
     [InlineData("eve-deploy person exited -532462766: System.IO.FileNotFoundException: deploy-manifest.json was not found. The deploy engine cannot check.", "deploy-manifest.json was not found.")] // a crash
-    [InlineData("eve-deploy person exited 3: Sign In needed: AADSTS135010", "Sign In needed: AADSTS135010")] // a refusal
+    [InlineData("eve-deploy person exited 3: Sign In needed: AADSTS135010", "Microsoft needs you to sign in again.")] // a sign-in that ran out
     [InlineData("the last update stopped: service.old could not be cleared", "the last update stopped: service.old could not be cleared")] // already plain
     [InlineData("build 1.2026.1222.1048 did not install", "build 1.2026.1222.1048 did not install")] // a build's points end no sentence
     public void AFailureIsShownInPlainWords(string detail, string expected)
@@ -307,19 +307,21 @@ public sealed class ServiceTests
         => Assert.Equal(expected, PanelContent.When(DateTimeOffset.Parse(when, System.Globalization.CultureInfo.InvariantCulture), new DateTimeOffset(2026, 12, 22, 12, 0, 0, TimeSpan.Zero)));
 
     // What's New lists main's builds from GitHub's commits, newest first as GitHub gives them, each title without its build and pull request tags;
-    // a commit naming no build, such as a merge of main into a branch, is left out.
+    // a merged pull request's title is its merge commit's second line, and a commit made along the way on its branch is left out.
     [Fact]
     public void WhatsNewListsMainsBuildsByTitle()
     {
         const string commits = """
             [{"commit":{"message":"The desktop takes its own Zoom (build 1.2026.1222.448) (#474)\n\nbody","committer":{"date":"2026-12-22T10:54:00Z"}}},
              {"commit":{"message":"Merge main into 202612220248","committer":{"date":"2026-12-22T10:50:00Z"}}},
+             {"commit":{"message":"Merge pull request #475 from example-owner/202612220440\n\nSpacing holds (build 1.2026.1222.440)","committer":{"date":"2026-12-22T10:48:00Z"}}},
+             {"commit":{"message":"The test's words (build 1.2026.1222.439)","committer":{"date":"2026-12-22T10:46:00Z"}}},
              {"commit":{"message":"Dark or Light (build 1.2026.1222.438) (#473)","committer":{"date":"2026-12-22T10:42:00Z"}}}]
             """;
 
         var releases = PanelContent.Releases(commits);
 
-        Assert.Equal(new[] { "The desktop takes its own Zoom|1.2026.1222.448", "Dark or Light|1.2026.1222.438" }, releases.Select(release => $"{release.Title}|{release.Build}"));
+        Assert.Equal(new[] { "The desktop takes its own Zoom|1.2026.1222.448", "Spacing holds|1.2026.1222.440", "Dark or Light|1.2026.1222.438" }, releases.Select(release => $"{release.Title}|{release.Build}"));
         Assert.Equal(new DateTimeOffset(2026, 12, 22, 10, 54, 0, TimeSpan.Zero), releases[0].When);
     }
 }

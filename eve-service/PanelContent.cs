@@ -17,6 +17,7 @@ public static class PanelContent
 
     private static readonly Regex BuildTag = new(@"\s*\(build (?<build>[0-9.]+)\)", RegexOptions.Compiled);
     private static readonly Regex PullRequestTag = new(@"\s*\(#\d+\)\s*$", RegexOptions.Compiled);
+    private const string MergedPullRequest = "Merge pull request #";
 
     private static readonly Regex ExitCode = new(@"^eve-deploy [\w-]+ exited -?\d+: ", RegexOptions.Compiled);
     private static readonly Regex ExceptionName = new(@"^(?:\w+\.)*\w+Exception(?: \([^)]*\))?: ", RegexOptions.Compiled);
@@ -36,6 +37,8 @@ public static class PanelContent
     // A failure in words a person reads at a glance: no exit code, no exception's name, and its first sentence alone.
     public static string Plain(string detail)
     {
+        if (detail.Contains(SignIn.NeededText, StringComparison.Ordinal))
+            return "Microsoft needs you to sign in again.";
         string text = ExceptionName.Replace(ExitCode.Replace(detail.Trim(), string.Empty), string.Empty).Trim();
         return FirstSentence.Match(text) is { Success: true } first ? first.Value : text;
     }
@@ -55,7 +58,8 @@ public static class PanelContent
 
     private static string Clock(DateTimeOffset at) => at.ToString("h:mm tt", CultureInfo.InvariantCulture);
 
-    // main's commits as GitHub's API lists them, each a build when its message names one, its title the first line without the build and pull request tags.
+    // main's commits as GitHub's API lists them, a release for each pull request merged, squashed with its number after the title or merged with
+    // the title beneath; the commits made along the way on a merged branch are not releases.
     public static IReadOnlyList<PanelRelease> Releases(string? commitsJson)
     {
         if (string.IsNullOrWhiteSpace(commitsJson) || JsonNode.Parse(commitsJson) is not JsonArray commits)
@@ -63,7 +67,12 @@ public static class PanelContent
         var releases = new List<PanelRelease>();
         foreach (var commit in commits.OfType<JsonObject>())
         {
-            string first = (commit["commit"]?["message"]?.ToString() ?? string.Empty).Split('\n')[0].Trim();
+            string[] lines = (commit["commit"]?["message"]?.ToString() ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            string first = lines.FirstOrDefault() ?? string.Empty;
+            if (first.StartsWith(MergedPullRequest, StringComparison.Ordinal))
+                first = lines.ElementAtOrDefault(1) ?? string.Empty;
+            else if (!PullRequestTag.IsMatch(first))
+                continue;
             var build = BuildTag.Match(first);
             if (!build.Success
                 || !DateTimeOffset.TryParse(commit["commit"]?["committer"]?["date"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when))

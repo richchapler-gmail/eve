@@ -63,7 +63,7 @@ public sealed class TrayPanel : Form
         _next.Dock = DockStyle.Bottom;
         _next.Height = 28;
         _next.TextAlign = ContentAlignment.TopLeft;
-        _next.Padding = new Padding(Side - 3, 0, 0, 0);
+        _next.Padding = new Padding(Side, 0, 0, 0);
         _errors.Controls.Add(_errorRows);
         _errors.Controls.Add(_next);
         _errors.Controls.Add(Header("Errors", _copyError, _signIn));
