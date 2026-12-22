@@ -1584,7 +1584,7 @@ const DOCUMENTATION = [
   ["eve-deploy", "eve-deploy/README.md", "Deploy All: the steps GitHub runs on every merge to main and nightly to stand up and update eve in Azure."],
   ["eve-service", "eve-service/README.md", "The service on a device: the jobs that need that device, keeping itself and the desktop app current, and the eve icon in the notification area."],
   ["eve-tests", "eve-tests/README.md", "The test suite: how it calls the real code with no network, how to run it, and the rules a test must keep."],
-  ["maas-plugin", "maas-plugin/README.md", "The plugin for clients that run hooks: eve's MCP server and the hook that packs every prompt with her memory before the model reads it."]];
+  ["eve-plugin", "eve-plugin/README.md", "The plugin for clients that run hooks: eve's MCP server and the hook that packs every prompt with her memory before the model reads it."]];
 let documentationTab = 0, documentationText = "";
 // The one Markdown drawing, for Documentation and a queue item's description alike: headings, bullets, a name in colour and code; a search,
 // when given, keeps the headings and the lines that hold it, and marks those lines.

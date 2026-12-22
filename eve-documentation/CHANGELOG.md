@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.1557 · The plugin is named eve
+
+The owner's ask of 2026-12-22, "maas-plugin needs to be renamed". The folder maas-plugin is now eve-plugin, beside eve-deploy, eve-service and the rest, and what is inside takes the same name: the plugin is `eve`, its server `eve`, its hook calls `plugin:eve:eve`, and its address is read from EVE_MCP_URL. The Documentation page's tab, DECISIONS and BACKLOG name it so. It was never installed anywhere by this record, so nothing on a device changes; a copy that was installed as maas would need installing again and its variable renamed. Left for its own pull request: the maas-packages folder and maas.msix, which the desktop's update reads. Deploy All publishes the page. Not compiled here (no .NET); GitHub's build and test is the first compile.
+Substrate: Azure, Data Explorer, code and tests unchanged in count.
+
 ### 2026-12-22 · Build 1.2026.1222.1549 · Each Documentation tab opens with a summary
 
 q-e1e1e83357, the owner's ask of 2026-12-19 that each document open with an executive summary, "i'm not going to read a wall of text". The Documentation page now draws a few plain lines above each tab's file, Rules, Decisions, Changelog, Backlog, Report Card and every README, saying what the file holds and why it matters, set apart in a tinted box with a blue edge. The summaries live in the page beside each tab's path rather than in the files, since CLAUDE.md is the owner's rules file and the Changelog and Report Card take new entries at their top; each says what kind of file it is rather than what it says today, so it stays true as the file grows. The item leaves the queue. Web page only; Deploy All publishes it with the page. Not compiled here (no .NET); the page's script was checked by node and the Decisions tab drawn in Playwright. Tests 1 case more: every tab names a file the repository holds and carries a summary.
