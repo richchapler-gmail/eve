@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.1416 · The person run stops spending GitHub's hourly allowance on one unchanging read
+
+q-19d24f9744, with q-a7bd344ed1, q-bb1b856b0f and the eight rows that went Not attempted behind it. The device's person run at 19:57Z stopped at 8 of 31 on "GitHub Deploy Identity: 403 (rate limit exceeded)": the row read the repository's two ids from GitHub's API unsigned once per process, and the person run is a new process every time main moves, so today's merges spent GitHub's sixty unsigned reads an hour. The subject is now kept in a file under the device's local application data for a day, and a refused read uses the kept one. New DECISIONS platform-github-allows-sixty-unsigned-api-reads-an-hour. Not compiled here (no .NET); GitHub's build and test is the first compile.
+Substrate: Azure, Data Explorer unchanged; code about 40 lines more, eve-interface's deploy step; tests 5 cases more.
+
 ### 2026-12-22 · Build 1.2026.1222.1408 · A test deploy that cannot read its group fails instead of passing green
 
 q-1d141bc3aa, found by the Error Manager. Until 18:22Z every test deploy passed green while deploying nothing: eve-deploy logged "evetestrg could not be read (403 AuthorizationFailed)" as a warning, wrote no rows and exited 0, so the test copy's naming conflicts waited days and surfaced all at once. Now the names, deploy and health steps stop red with that reason when the group exists but refuses the run; only a group not found (404) stays the not-made-yet notice, and the person run on the owner's device is never stopped by it. New DECISIONS decision-a-test-deploy-that-cannot-read-its-group-fails. Not compiled here (no .NET); GitHub's build and test is the first compile.

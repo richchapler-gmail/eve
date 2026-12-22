@@ -73,13 +73,53 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
         return client;
     }
 
-    // Read once a run of the app, since the ids never change and GitHub limits unsigned reads to sixty an hour.
+    // Kept on disk for a day, since each person run is a new process and GitHub allows sixty unsigned reads an hour from one address.
+    // eve-documentation/DECISIONS.md#platform-github-allows-sixty-unsigned-api-reads-an-hour
+    public static readonly TimeSpan SubjectKeptFor = TimeSpan.FromDays(1);
+
     private static async Task<string> SubjectOfAsync(string repository, CancellationToken cancellationToken)
     {
         if (_subject is { } known)
             return known;
-        string json = await GitHub.GetStringAsync($"https://api.github.com/repos/{repository}", cancellationToken);
-        return _subject = SubjectFromRepositoryJson(repository, json);
+        string path = SubjectFilePath(repository);
+        string? kept = File.Exists(path) ? File.ReadAllText(path) : null;
+        DateTime written = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+        if (KeptSubject(kept, repository, written, DateTime.UtcNow, requireFresh: true) is { } fresh)
+            return _subject = fresh;
+        try
+        {
+            string json = await GitHub.GetStringAsync($"https://api.github.com/repos/{repository}", cancellationToken);
+            _subject = SubjectFromRepositoryJson(repository, json);
+        }
+        catch (HttpRequestException) when (KeptSubject(kept, repository, written, DateTime.UtcNow, requireFresh: false) is not null)
+        {
+            return _subject = KeptSubject(kept, repository, written, DateTime.UtcNow, requireFresh: false)!;
+        }
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, _subject);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+        return _subject;
+    }
+
+    public static string SubjectFilePath(string repository)
+        => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "eve", $"github-subject-{repository.Replace('/', '-')}.txt");
+
+    // The kept subject when it names this repository's main branch, and when fresh is asked, was written within SubjectKeptFor; null otherwise.
+    public static string? KeptSubject(string? text, string repository, DateTime writtenUtc, DateTime nowUtc, bool requireFresh)
+    {
+        string subject = text?.Trim() ?? string.Empty;
+        string[] parts = repository.Split('/');
+        if (parts.Length != 2
+            || !subject.StartsWith($"repo:{parts[0]}@", StringComparison.OrdinalIgnoreCase)
+            || !subject.Contains($"/{parts[1]}@", StringComparison.OrdinalIgnoreCase)
+            || !subject.EndsWith(":ref:refs/heads/main", StringComparison.Ordinal))
+            return null;
+        return requireFresh && nowUtc - writtenUtc >= SubjectKeptFor ? null : subject;
     }
 
     // owner/name from a GitHub remote's address, https or ssh; null for any other host.
