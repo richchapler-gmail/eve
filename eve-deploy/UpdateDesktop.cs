@@ -12,7 +12,7 @@ public static class UpdateDesktop
         string installFolder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) ?? AppContext.BaseDirectory;
         string? repository = RepositoryOf(Path.Combine(installFolder, "source"));
         var (root, problem) = FindClone(installFolder, Directory.GetDirectories,
-            folder => File.Exists(Path.Combine(folder, DesktopPackage.SolutionFileName)) && IsOf(repository, RepositoryOf(folder)));
+            folder => File.Exists(Path.Combine(folder, DesktopPackage.SolutionFileName)) && IsOf(repository, RepositoryOf(folder)), repository?.Split('/')[^1]);
         if (root is null)
         {
             Console.Error.WriteLine(problem);
@@ -48,10 +48,13 @@ public static class UpdateDesktop
     }
 
     // The clone eve-installed sits beside, the one folder beside it holding the solution; eve-installed's own source clone is inside it, not beside.
-    public static (string? Root, string? Problem) FindClone(string installFolder, Func<string, IEnumerable<string>> childFolders, Func<string, bool> holdsSolution)
+    // Two clones of the same repository, a working one and an archive, are told apart by the one named for the repository.
+    public static (string? Root, string? Problem) FindClone(string installFolder, Func<string, IEnumerable<string>> childFolders, Func<string, bool> holdsSolution, string? repositoryName = null)
     {
         string parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(installFolder)) ?? installFolder;
         var clones = childFolders(parent).Where(holdsSolution).ToList();
+        if (clones.Count > 1 && repositoryName is not null && clones.Where(clone => string.Equals(Path.GetFileName(clone), repositoryName, StringComparison.OrdinalIgnoreCase)).ToList() is [string named])
+            return (named, null);
         return clones.Count switch
         {
             1 => (clones[0], null),
