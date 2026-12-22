@@ -47,8 +47,8 @@ public sealed class TrayPanel : Form
         Font = PanelStyle.Body;
 
         var name = new Panel { Dock = DockStyle.Top, Height = 64, Padding = new Padding(Side, 8, Side, 0) };
-        name.Controls.Add(Top(_build, 18));
-        name.Controls.Add(Top(Line("eve", PanelStyle.Name, PanelStyle.Foreground), 38));
+        name.Controls.Add(AtTop(_build, 18));
+        name.Controls.Add(AtTop(Line("eve", PanelStyle.Name, PanelStyle.Foreground), 38));
 
         _check = new PanelButton("Check for Updates", CheckForUpdates, outlined: true) { Dock = DockStyle.Right, Width = 128 };
         var status = new Panel { Dock = DockStyle.Top, Height = 40, Padding = new Padding(Side, 4, Side, 8) };
@@ -157,7 +157,7 @@ public sealed class TrayPanel : Form
     private static Label Line(string text, Font font, Color colour)
         => new() { Text = text, Font = font, ForeColor = colour, AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, Padding = Padding.Empty };
 
-    private static Label Top(Label line, int height)
+    private static Label AtTop(Label line, int height)
     {
         line.Dock = DockStyle.Top;
         line.Height = height;
