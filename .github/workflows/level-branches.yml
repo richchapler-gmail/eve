@@ -1,0 +1,77 @@
+# Each push to main puts every other open branch in conflict on the manifest's one Version line, so this is the merger's leveling step done at once:
+# eve-documentation/DECISIONS.md#decision-github-levels-a-branch-whose-only-conflict-is-the-version
+name: level branches
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  # A push by this workflow's own token starts no workflow, so it starts the branch's build and test itself.
+  actions: write
+
+# A newer main levels against itself, so an older run still leveling is left to finish rather than cancelled halfway through a push.
+concurrency:
+  group: level-branches
+  cancel-in-progress: false
+
+jobs:
+  level-branches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      MANIFEST: eve-interface/Package.appxmanifest
+      CHANGELOG: eve-documentation/CHANGELOG.md
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: level each open branch that conflicts with main
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --quiet origin
+          gh api "repos/$REPOSITORY/pulls?state=open&base=main&per_page=100" \
+            --jq ".[] | select(.draft == false and .head.repo.full_name == \"$REPOSITORY\") | \"\(.number) \(.head.ref)\"" > pulls.txt
+          while read -r number branch; do
+            git checkout --quiet -B "$branch" "origin/$branch"
+            if git merge --no-ff --no-commit --quiet origin/main >/dev/null 2>&1; then
+              git merge --abort; echo "#$number $branch: merges cleanly, left as it is"; continue
+            fi
+            conflicts=$(git diff --name-only --diff-filter=U)
+            if [ "$conflicts" != "$MANIFEST" ]; then
+              git merge --abort
+              echo "::warning::#$number $branch: conflicts beyond the version, left for its run: $(echo $conflicts | tr '\n' ' ')"
+              continue
+            fi
+            # Settled only when the two manifests differ in nothing but the version, since main's file is taken whole.
+            git show ":2:$MANIFEST" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/' > ours.txt
+            git show ":3:$MANIFEST" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/' > theirs.txt
+            if ! cmp --silent ours.txt theirs.txt; then
+              git merge --abort
+              echo "::warning::#$number $branch: the manifest differs beyond its version, left for its run"
+              continue
+            fi
+            # version.year.monthday.hhmm in Central, no part starting with a zero: eve-documentation/DECISIONS.md#platform-a-package-version-part-has-no-leading-zero
+            read -r year monthday minute <<< "$(TZ=America/Chicago date '+%Y %m%d %H%M')"
+            build="1.$year.$((10#$monthday)).$((10#$minute))"
+            git show ":3:$MANIFEST" | sed -E "s/Version=\"1\.[0-9.]+\"( \/>)/Version=\"$build\"\1/" > "$MANIFEST"
+            # The changelog's union join keeps both entries but not the blank line between them.
+            awk 'NR > 1 && /^### / && previous != "" { print "" } { print; previous = $0 }' "$CHANGELOG" > changelog.txt && mv changelog.txt "$CHANGELOG"
+            git add "$MANIFEST" "$CHANGELOG"
+            git commit --quiet -m "Merge main into $branch, build $build"
+            if ! git push --quiet origin "$branch"; then
+              echo "::warning::#$number $branch: the push was refused, the branch moved meanwhile; left for its run"
+              continue
+            fi
+            title=$(gh api "repos/$REPOSITORY/pulls/$number" --jq .title | sed -E "s/\(build 1\.[0-9.]+\)/(build $build)/")
+            gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f title="$title" --silent
+            gh api -X POST "repos/$REPOSITORY/actions/workflows/build-and-test.yml/dispatches" -f ref="$branch"
+            echo "#$number $branch: leveled with main, build $build, build and test started"
+          done < pulls.txt

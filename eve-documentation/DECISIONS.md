@@ -224,6 +224,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-test-instance-shares-prods-billed-parents](#decision-a-test-instance-shares-prods-billed-parents)
 - [decision-several-pull-requests-at-once-meet-only-where-they-settle-themselves](#decision-several-pull-requests-at-once-meet-only-where-they-settle-themselves)
 - [decision-github-merges-a-passing-pull-request-itself](#decision-github-merges-a-passing-pull-request-itself)
+- [decision-github-levels-a-branch-whose-only-conflict-is-the-version](#decision-github-levels-a-branch-whose-only-conflict-is-the-version)
 
 ## decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
 
@@ -4779,6 +4780,12 @@ Undone, the union line makes every second pull request conflict on its changelog
 ## decision-github-merges-a-passing-pull-request-itself
 
 A run that opens a pull request it may merge on the standing word turns on GitHub's auto-merge for it, and GitHub merges it once its checks pass; no scheduled model session waits to press merge. Two repository settings make this work, both set by the owner, since no agent session may change repository settings: Allow auto-merge, under Settings, General, Pull Requests; and a branch ruleset named main, active on the default branch, requiring the build-and-test check to pass, restricting deletions and blocking force pushes, with no bypass list. Auto-merge waits only for checks a rule marks required, so without the ruleset a pull request would merge before its build and test. Undoing either setting returns merging to the Hourly, which falls back to merging a passing pull request itself when auto-merge is refused. deploy-evetest is not required, since it fails until the test environment's access exists.
+
+## decision-github-levels-a-branch-whose-only-conflict-is-the-version
+
+The ruleset on main does not require a branch to be up to date, so a passing pull request is held back only by a true conflict, and the one every pull request meets is the manifest's Version line. The workflow level branches runs on every push to main and does the merger's leveling for each open pull request from this repository: it merges main in, and when the manifest is the only conflicted file and differs from main's in nothing but its version, takes main's manifest with the version set to the merge minute, gives the changelog's union join its blank line, pushes, restamps the title's build and starts the branch's build and test by workflow_dispatch, since a push by the workflow's own token starts no workflow. A branch that merges cleanly is left alone, and one with any other conflict is left for its own run with a warning in the workflow's log. A run working on a branch the workflow has just pushed finds its own push refused, and fetches and merges as for any moved branch.
+
+Undone, every merge puts each other passing branch in conflict on that one line, and auto-merge waits until a scheduled run comes by to level it, one run's quarter hour per merge.
 
 ## decision-a-subject-is-matched-by-how-it-sounds
 
