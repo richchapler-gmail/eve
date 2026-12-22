@@ -10,7 +10,11 @@ namespace maas.Data;
 public sealed record ChunkTerm(string Noun, double Similarity, string Matched);
 
 // One of the person's chunks as the chunk pile read it: how close the whole prompt came, and each prompt word's best match in it.
-public sealed record ChunkCandidate(string TurnId, int Position, DateTimeOffset? Said, string Chunk, string Kind, double PromptSimilarity, IReadOnlyList<ChunkTerm> Terms);
+public sealed record ChunkCandidate(string TurnId, int Position, DateTimeOffset? Said, string Chunk, string Kind, double PromptSimilarity, IReadOnlyList<ChunkTerm> Terms)
+{
+    // A Bronze chunk Re-Chunk has not yet read and no Silver row stands on, so it is packed with the turns said before its own.
+    public bool Unrefined { get; init; }
+}
 
 // One entry of the recall list: a transcript or a chunk, the score it is sorted by and what earned it.
 public sealed record RecallEntry(string TurnId, int? Position, double Score, string By)
@@ -129,7 +133,7 @@ public static class RecallList
                     continue;
                 }
                 var chunk = byKey[(entry.TurnId, entry.Position!.Value)];
-                packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind) { Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore, Equation = entry.Equation, Tier = ChunkRecall.TierName(chunk.Position) });
+                packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind) { Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore, Equation = entry.Equation, Tier = ChunkRecall.TierName(chunk.Position), Unrefined = chunk.Unrefined });
                 chunkTurns.Add(chunk.TurnId);
                 listed.Add((entry, true, string.Empty));
                 continue;

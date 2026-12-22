@@ -252,7 +252,7 @@ public static class ChunkRechunking
 
     private static string Day(DateTime when) => when.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    private static string Cut(string text)
+    public static string Cut(string text)
     {
         string line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return line.Length <= MostCharactersPerTurn ? line : line[..MostCharactersPerTurn] + "...";

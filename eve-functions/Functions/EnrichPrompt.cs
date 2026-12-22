@@ -173,9 +173,20 @@ public static class EnrichPrompt
         // Each transcript with the turns before that lead into it, then each chunk, one list sorted by score; a tie keeps the order given.
         var memories = new List<(double? Score, string Kind, List<string> Lines)>();
         var leading = new List<string>();
+        var chunkLeads = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var turn in turns ?? Enumerable.Empty<JsonObject>())
         {
             string when = FormatRecalledDatetime(JsonKinds.FirstText(turn["dateTime"], turn["timestamp"]), timeZone);
+            if (JsonKinds.IsTruthy(turn["precedesChunk"]))
+            {
+                // A turn before an unrefined chunk is cut as Re-Chunk cuts it, since it only says what the chunk leans on.
+                string chunkTurn = JsonKinds.StringOrNull(turn["precedes"]) ?? string.Empty;
+                if (!chunkLeads.TryGetValue(chunkTurn, out var lines))
+                    chunkLeads[chunkTurn] = lines = [maas.Data.PackedMemories.SaidBefore];
+                lines.Add(maas.Data.PackedMemories.Said(when, user, maas.Data.ChunkRechunking.Cut(JsonKinds.PythonText(turn["prompt"]))));
+                lines.Add(maas.Data.PackedMemories.Side(assistant, maas.Data.ChunkRechunking.Cut(JsonKinds.PythonText(turn["response"]))));
+                continue;
+            }
             leading.Add(maas.Data.PackedMemories.Said(when, user, JsonKinds.PythonText(turn["prompt"])));
             leading.Add(maas.Data.PackedMemories.Side(assistant, JsonKinds.PythonText(turn["response"])));
             if ((JsonKinds.StringOrNull(turn["precedes"]) ?? string.Empty).Length > 0)
@@ -186,7 +197,12 @@ public static class EnrichPrompt
         if (leading.Count > 0)
             memories.Add((null, maas.Data.PackedMemories.TranscriptKind, leading));
         foreach (var chunk in chunks ?? [])
-            memories.Add((chunk.Similarity, chunk.Kind, [maas.Data.PackedMemories.Chunk(chunk.Said is { } at ? FormatRecalledDatetime(at.ToString("o", CultureInfo.InvariantCulture), timeZone) : "undated", chunk.Chunk)]));
+        {
+            var lines = new List<string> { maas.Data.PackedMemories.Chunk(chunk.Said is { } at ? FormatRecalledDatetime(at.ToString("o", CultureInfo.InvariantCulture), timeZone) : "undated", chunk.Chunk) };
+            if (chunkLeads.Remove(chunk.TurnId, out var before))
+                lines.AddRange(before);
+            memories.Add((chunk.Similarity, chunk.Kind, lines));
+        }
         // Each memory's place, kind and stamp lead its first line, "#1, Preference (202612061706): …", the fewest tokens that still say what and when.
         var ranked = memories.Select((memory, index) => (memory, index))
             .OrderByDescending(item => item.memory.Score ?? double.MinValue).ThenBy(item => item.index)
@@ -428,6 +444,21 @@ public static class EnrichPrompt
                 turn["packWordScore"] = entry.WordScore;
                 turn["packPromptScore"] = entry.PromptScore;
                 packedTurns.Add(turn);
+            }
+        }
+        // A Bronze chunk no Silver covers yet goes with the two turns said before its own. eve-documentation/DECISIONS.md#decision-an-unrefined-chunk-carries-its-turns-before
+        foreach (var chunk in packed.Chunks.Where(recalled => recalled.Unrefined && recalled.Tier == maas.Data.ChunkTiers.Bronze))
+        {
+            foreach (var (before, _) in maas.Data.RankTurns.WalkBack(chunk.TurnId, read.Said, maas.Data.ChunkRechunking.TurnsBefore).Reverse())
+            {
+                if (!packedIds.Add(before))
+                    continue;
+                var leadIn = TurnOf(before, maas.Data.PrecedingPairs.Reason(chunk.TurnId));
+                leadIn["precedes"] = chunk.TurnId;
+                leadIn["precedesChunk"] = true;
+                leadIn["packScore"] = string.Empty;
+                packedTurns.Add(leadIn);
+                leadIns++;
             }
         }
         var cut = packed.Entries.Where(item => !item.Packed && !item.Entry.IsChunk && item.Entry.Score >= read.Threshold)
