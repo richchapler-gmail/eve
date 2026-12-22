@@ -81,7 +81,16 @@ public static class ArmTemplateDeployment
         TimeSpan timeout,
         IDeployStepLog log,
         CancellationToken cancellationToken)
-        => DeployAsync(http, context.SubscriptionId, context.ParentResourceGroupName, deploymentName, body, timeout, log, cancellationToken);
+        => DeployAsync(http, context.SubscriptionId, context.ParentResourceGroupName, SharedGroupDeploymentName(context, deploymentName), body, timeout, log, cancellationToken);
+
+    // Prod and a test instance deploy into the shared parents' group at once, so each instance's record there carries its own prefix; one name for
+    // both let either run's poll read the other's deployment. eve-documentation/DECISIONS.md#incident-two-instances-shared-one-deployment-name
+    public static string SharedGroupDeploymentName(DeployContext context, string deploymentName)
+    {
+        string prefix = context.PermanentPrefix + "-";
+        string name = deploymentName.StartsWith(prefix, StringComparison.Ordinal) ? deploymentName : prefix + deploymentName;
+        return name.Length <= 64 ? name : name[..64];
+    }
 
     // Into a named group, for a template scoped to a resource outside the instance's own group, as a grant on another instance's group is.
     public static Task DeployAsync(
