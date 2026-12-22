@@ -3032,7 +3032,7 @@ const DASHBOARD_WIDGETS = [
       queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
       const items = queueAll.filter(item => actingEve() ? item.owner === "Eve" : item.owner !== "Eve");
       const openOnPage = id => { queueOpenAfterLoad = id; location.hash = "#queue/todo"; };
-      drawQueueTree($("dashboardQueue"), items, { open: openOnPage, add: () => { location.hash = "#queue/todo"; }, drag: false });
+      drawQueueTree($("dashboardQueue"), items, { open: openOnPage, add: () => { location.hash = "#queue/todo"; }, drag: false, fields: true });
     } },
   { id: "dashboardErrors", title: "Errors", about: "Every error Logs holds over the range chosen", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
@@ -3197,14 +3197,16 @@ function toggleQueueExpanded(id, open) {
   queueStore("maas.queue.expanded", [...now]);
 }
 
-// An item's badges and its pill, one drawing wherever an item shows: the Queue, its widget and What's Next.
-function queueBadges(item) {
+// An item's badges and its pill, one drawing wherever an item shows: the Queue, its widget and What's Next. The widget also shows every
+// item's Due and Priority, ??? where there is none, since it has no details pane to read them from.
+function queueBadges(item, ranks) {
   const badge = (text, kind, title) => `<span class="pill badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
   const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
   const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
-  const dueBadge = item.due ? badge("Due " + formatDate(item.due + "T12:00"), late ? "late" : "due", "Due " + item.due) : "";
+  const dueBadge = item.due ? badge("Due: " + formatDate(item.due + "T12:00"), late ? "late" : "due", "Due: " + item.due) : ranks ? badge("Due: ???", "due", "No due date") : "";
+  const priorityBadge = ranks ? badge("Priority: " + (ranks.has(item.itemId) ? ranks.get(item.itemId) : "???"), "", "Its place by priority among these items, 1 first") : "";
   const approved = item.approved ? badge("Approved", "approved", "The owner said yes to this item") : "";
-  return [approved, dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : ""].join("");
+  return [approved, priorityBadge, dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : ""].join("");
 }
 // A queue row's words: its title across the row and, beneath it, one extra-small status line of the parts given, already escaped, set apart by
 // " | "; a row with no parts has no second line. An item's parts are where it stands now, as the run on it last wrote, then its time in flight.
@@ -3214,12 +3216,19 @@ const queuePillText = (title, parts) => {
 };
 const queuePill = (item, chosen, attributes, options) =>
   `<span class="pill pill-full${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">`
-  + queuePillText(item.title, [item.progress ? escapeText(item.progress) : "", options && options.inFlight ? inFlightTime(item.since, item.usualMinutes) : ""]) + ` ${queueBadges(item)}</span>`;
+  + queuePillText(item.title, [item.progress ? escapeText(item.progress) : "", options && options.inFlight ? inFlightTime(item.since, item.usualMinutes) : ""]) + ` ${queueBadges(item, options && options.ranks)}</span>`;
+
+// Each item's place in priority order among those given, 1 first; an item with no priority has no place.
+function queuePriorityRanks(items) {
+  const ranked = items.filter(item => typeof item.priority === "number").sort((a, b) => a.priority - b.priority);
+  return new Map(ranked.map((item, index) => [item.itemId, index + 1]));
+}
 
 // The one drawing of the queue's tree, on the Queue page and in the Dashboard's Queue widget alike; the page drags and opens in its pane,
 // the widget opens the page.
 function drawQueueTree(container, items, options) {
   const nodes = queueNodes(items);
+  const ranks = options.fields ? queuePriorityRanks(items) : null;
   // Every row with children starts collapsed and opens as it is pressed open, remembered in this browser.
   const expanded = new Set(queueStored("maas.queue.expanded", []));
   const draw = node => {
@@ -3228,11 +3237,11 @@ function drawQueueTree(container, items, options) {
     const chosen = node.item && node.item.itemId === queueOpen ? " chosen" : "";
     const drag = options.drag && node.item ? ` draggable="true"` : "";
     if (!children.length && node.item)
-      return `<div class="queue-node" data-node="${escapeText(node.id)}">${queuePill(node.item, chosen, drag)}</div>`;
+      return `<div class="queue-node" data-node="${escapeText(node.id)}">${queuePill(node.item, chosen, drag, { ranks })}</div>`;
     const open = expanded.has(node.id);
     const top = node.parent ? "" : " top";
     return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="pill pill-full subject-head${top}${chosen}"${drag} data-toggle="${escapeText(node.id)}"${node.item ? ` data-open="${escapeText(node.id)}"` : ""} title="${escapeText(node.item ? node.item.description || "" : "")}">`
-      + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item)}</span>` : ""}</div>`
+      + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item, ranks)}</span>` : ""}</div>`
       + (open ? `<div class="subject-body">${children.map(draw).join("")}${options.drag && node.item ? `<div class="queue-drop-line" data-drop-into="${escapeText(node.id)}" title="Drop here to make it this group's last child"></div>` : ""}</div>` : "") + `</div>`;
   };
   const top = nodes.filter(node => !node.parent);
