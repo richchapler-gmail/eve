@@ -1863,11 +1863,7 @@ Coverage and Score By Sentence are still returned and shown on a record from bef
 
 ## decision-recall-scores-a-pile-of-pairs
 
-**Not asked for since recall reads chunks alone (decision-recall-reads-chunks-alone).** query_transcript and RecallQueries.Pile stay until the owner says the function goes; what follows is how the pile scores when it is asked.
-
-query_transcript returns a pile, a row per past turn and pair that can find it, each the best of that pair: the prompt's nouns and places against the turn's sentence vectors (Noun>Sentence, Location>Sentence) and against the turn's own nouns and places in TranscriptEntities, by each text's one vector in EntityVectors (Noun>Noun, Location>Location).The join on Kind is that rule, so a noun never meets a place. RankTurns ranks each turn by its best row of any pair, packs as before under one bar and one cap, and the turn's Reason names the pair, the prompt's word and the turn's word that matched. The prompt's places are embedded as the prompt said them, as the turns' are; the graph lane still follows GeoNames' name for each. RankTurns ranks a turn by coverage, how many of the prompt's words find it (decision-recall-ranks-a-turn-by-its-word-sum).
-
-Word-to-word scores run higher than word-to-sentence, so one bar favours the word pairs; a bar per pair, and tracking how often each pair's packed turns led to a correct answer so a pair of low value can be skipped, are the next steps. Scoring a noun against a place, or ranking the pile without saying which pair found a turn, undoes what the pile is.
+**Retired with the transcript search (decision-recall-reads-chunks-alone).** query_transcript is dropped by Deploy All in the Transcripts row and RecallQueries.Pile is gone; a record from before still names a turn's pair as Noun>Sentence, Location>Sentence, Noun>Noun or Location>Location, which RankTurns reads. The chunk pile keeps its rule that a noun never meets a place.
 
 ---
 
@@ -1881,7 +1877,7 @@ TranscriptEntities' update policy, find_transcript_entities, finds a landed turn
 
 ## decision-a-prompts-places-are-embedded-with-its-nouns
 
-fnEnrich adds the places a prompt names, by GeoNames' name for each, to the nouns fnParse keeps, so each place is embedded by embed_text and scored by query_transcript exactly as a noun is, and the prompt bubble lists it with the nouns."European" is an adjective fnParse drops, so without this the prompt's only reach toward Europe was the graph's "in" edges; a place found here and a noun found by fnParse that are the same word are embedded once. The graph step stays beside it: the embedding finds a turn near Europe in meaning, the edges a turn naming a place inside it.
+fnEnrich adds the places a prompt names, by GeoNames' name for each, to the nouns fnParse keeps, so each place is embedded by embed_text and scored exactly as a noun is, and the prompt bubble lists it with the nouns."European" is an adjective fnParse drops, so without this the prompt's only reach toward Europe was the graph's "in" edges; a place found here and a noun found by fnParse that are the same word are embedded once. The graph step stays beside it: the embedding finds a turn near Europe in meaning, the edges a turn naming a place inside it.
 
 ---
 
@@ -1901,7 +1897,7 @@ Each place a turn names is a node in Nodes, by the name GeoNames knows it by ("E
 
 ## decision-a-turn-eve-could-not-answer-is-not-recalled
 
-A turn where Eve said she does not know is recorded with Answered false, and query_transcript leaves it out.
+A turn where Eve said she does not know is recorded with Answered false, and recall leaves it out.
 
 Its words sit as close to the question as any answer's do, closer than the turn that holds the fact.scored two.turns above. So no Similarity bar can separate them. And he chose that the model says so. fnGenerate's instruction asks Eve to end such a reply with `[no answer]` on a line of its own; fnGenerate takes the tag off, holding back any streamed tail that could still be the tag so it is never drawn, and returns `answered`. The desktop carries it to TranscribeTurn, which writes the `Answered` column. A row from before the column, or from a client that does not say, reads as answered, so nothing already recorded is dropped. A caller that sends its own instruction is never asked for the tag. Undo it and recall packs Eve's own ignorance as evidence again; rename the tag and both the instruction and `ReadAnswer` must change together, which the instruction's hash and a test hold.
 
@@ -3444,7 +3440,7 @@ An MCP tool of an API Management MCP server is offered under its displayName, no
 
 ## decision-enrich-prompt-is-the-one-enrichment
 
-enrich_prompt is every channel's Enrich, for the person the gateway names or the desktop is acting as: get_instructions, the prompt's vector and recall start together, and recall runs in order inside itself, the prompt's words parsed, their vectors read or embedded with the places' turns found beside them, query_transcript's pile, rank_turns, the turns before, then pack_prompt.
+enrich_prompt is every channel's Enrich, for the person the gateway names or the desktop is acting as: get_instructions, the prompt's vector and recall start together, and recall runs in order inside itself, the prompt's words parsed, their vectors read or embedded with the places' turns found beside them, the chunk pile, rank_turns, the turns before, then pack_prompt.
 - **One function, one route**: the desktop and Claude call enrich_prompt on the same route; the desktop sends `detail` for the whole record its prompt bubble draws, and enrich_prompt_stream, its child, sends a status line each second first, since a tool call cannot stream. fnEnrich and fnEnrich_Stream were deleted in 1.2026.1204, on the owner's word, Undoing this puts two orchestrations back, and the desktop and Claude drift apart
 - **What Claude is shown**: plain text, no tables: the Packed Prompt with its remembered turns a line each, how long it took and each step slowest first, a bullet each for the words, the places, the turns packed and the prompt's vector, then the turns weighed, the closest five not picked at most; the gateway's outbound unwraps the invoke envelope, since a chat draws it as one escaped string. Never the whole record, which was 1,243,712 characters the first time.
 - **Recall never costs the answer**: a recall that fails packs the instructions alone and says why in recallError
@@ -4873,7 +4869,7 @@ Data Explorer answers 200 as soon as a query starts, so one that runs past a mem
 
 ## decision-recall-reads-chunks-alone
 
-Recall is about chunks alone. embed_turn writes no prose summary: Transcripts' PromptSummary and ResponseSummary stay empty for new turns and get no vector, which saves two embedding calls a turn, and each side's chunks are sent as before. enrich_prompt searches no transcript: no query_transcript pile and no whole prompt against each turn's vectors, two Data Explorer reads off every prompt that fed nothing packed once a whole transcript stopped being packed (decision-recall-packs-chunks-not-transcripts). Recall's bar, cap and turns before are read from the settings rather than from RankTurns' rows. The person's turns are still read, by id and never searched, so an unrefined Bronze chunk carries its two turns before (decision-an-unrefined-chunk-carries-its-turns-before). The columns, the rows written before, query_transcript and its caller RecallQueries.Pile stay until the owner says they go, since dropping them is a deletion. What breaks if undone: a summary column and two transcript reads spend calls and time on every turn and prompt for a lane nothing packs.
+Recall is about chunks alone. embed_turn writes no prose summary: Transcripts' PromptSummary and ResponseSummary stay empty for new turns and get no vector, which saves two embedding calls a turn, and each side's chunks are sent as before. enrich_prompt searches no transcript: no query_transcript pile and no whole prompt against each turn's vectors, two Data Explorer reads off every prompt that fed nothing packed once a whole transcript stopped being packed (decision-recall-packs-chunks-not-transcripts). Recall's bar, cap and turns before are read from the settings rather than from RankTurns' rows. The person's turns are still read, by id and never searched, so an unrefined Bronze chunk carries its two turns before (decision-an-unrefined-chunk-carries-its-turns-before). query_transcript and RecallQueries.Pile are deleted on the owner's word; the summary columns and the rows written before stay, since old rows still hold summaries and the schema only appends (decision-schema-changes-may-only-append). What breaks if undone: a summary column and two transcript reads spend calls and time on every turn and prompt for a lane nothing packs.
 
 ---
 

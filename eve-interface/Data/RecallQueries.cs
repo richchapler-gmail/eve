@@ -12,7 +12,7 @@ public static class RecallQueries
 
     private static string Real(double? value) => value is double known ? $"real({known.ToString("R", Invariant)})" : "real(-1.0)";
 
-    // No user is an empty list, which query_transcript reads as nobody's turns.
+    // No user is an empty list, which SaidKql reads as nobody's turns.
     private static string Users(string userId) => string.IsNullOrWhiteSpace(userId) ? "dynamic([])" : $"dynamic([{KustoText.Quote(userId)}])";
 
     // The bar, the cap, Eve's weight, the turns before, the rarity bar and the pack deviations, by the lets RankTurns ranks with.
@@ -55,24 +55,26 @@ public static class RecallQueries
         => string.Join("\n",
             $"let userIds = {Users(userId)};",
             $"let currentTurnId = {KustoText.Quote(currentTurnId)};",
-            TranscriptQueryFunction.SaidKql("ConversationId, PreviousTurnId, Prompt, Response, Answered, PromptSummary, ResponseSummary, UserDisplayName",
+            SaidKql("ConversationId, PreviousTurnId, Prompt, Response, Answered, PromptSummary, ResponseSummary, UserDisplayName",
                 "UserDisplayName = tostring(Payload.UserDisplayName)"),
             "| project TurnId, Timestamp, ConversationId, PreviousTurnId, Prompt, Response, Answered, PromptSummary, ResponseSummary, UserDisplayName");
 
-    // query_transcript's pile, every pair that can find a turn, scored; unasked since recall reads chunks alone, and kept with query_transcript
-    // until the owner says that function goes. Each vector is inline, so words are capped and cut to five places, or the query passes 2 MB.
+    // Each vector is inline in ChunkRecall's read, so words are capped and cut to five places, or the query passes 2 MB.
     public const int MostWordsSearched = 30;
     public const int VectorPlaces = 5;
 
-    public static string Pile(IEnumerable<PromptWord> words, string userId, string currentTurnId, double eveWeight)
+    // The asking user's turns, each once, the turn being asked left out; extend names a column read from the row before the turns are made one each.
+    public static string SaidKql(string columns, string extend = "") => string.Join("\n", new[]
     {
-        var rows = words.Where(word => word.Embedding is System.Text.Json.Nodes.JsonArray { Count: > 0 })
-            .Take(MostWordsSearched)
-            .Select(word => $"{KustoText.Quote(word.Noun)}, {KustoText.Quote(word.Kind)}, dynamic({Shortened((System.Text.Json.Nodes.JsonArray)word.Embedding!)})");
-        return string.Join("\n",
-            $"let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [{string.Join(", ", rows)}];",
-            $"{TranscriptQueryFunction.Name}(Words, {Users(userId)}, {KustoText.Quote(currentTurnId)}, {Real(eveWeight)})");
-    }
+        "Transcripts",
+        "| where Role == \"Exchange\"",
+        // The UserId column is tested first, so its index skips every other user's turns rather than reading each row's Payload.
+        // An empty list is nobody, never everyone: eve-documentation/DECISIONS.md#decision-the-function-app-names-whose-memory-from-the-callers-token
+        "| where UserId in (userIds) or (isempty(UserId) and set_has_element(userIds, tostring(Payload.UserId)))",
+        "| where TranscriptId != currentTurnId",
+        extend.Length > 0 ? "| extend " + extend : null,
+        $"| summarize arg_max(Timestamp, {columns}) by TurnId = TranscriptId",
+    }.OfType<string>());
 
     // A vector as a short JSON array, each number to VectorPlaces places, close enough that a cosine moves in its fourth place at most.
     public static string Shortened(System.Text.Json.Nodes.JsonArray vector)
@@ -86,7 +88,7 @@ public static class RecallQueries
             $"let userIds = {Users(userId)};",
             $"let currentTurnId = {KustoText.Quote(currentTurnId)};",
             $"let PromptPlaces = dynamic([{string.Join(", ", promptPlaces.Select(KustoText.Quote))}]);",
-            "let SaidIds = " + TranscriptQueryFunction.SaidKql("Answered") + " | where isnull(Answered) or Answered == true | project TurnId;",
+            "let SaidIds = " + SaidKql("Answered") + " | where isnull(Answered) or Answered == true | project TurnId;",
             $"let SaidPlaces = {EveTables.TranscriptEntities} | where TranscriptId in (SaidIds) and Kind == \"{TranscriptEntities.LocationKind}\" | distinct Name = Entity;",
             $"union ({EveTables.Edges} | where TranscriptId in (SaidIds) and Type == \"in\" and TargetId in (PromptPlaces) | project Lane = \"within\", TurnId = TranscriptId, Entity = SourceId, Within = TargetId, Place = strcat(SourceId, \" in \", TargetId)),",
             $"    ({EveTables.TranscriptEntities} | where TranscriptId in (SaidIds) and Kind == \"{TranscriptEntities.LocationKind}\" | project TurnId = TranscriptId, Entity = tolower(Entity) | distinct TurnId, Entity",
