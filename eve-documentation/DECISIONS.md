@@ -3452,7 +3452,7 @@ enrich_prompt is every channel's Enrich, for the person the gateway names or the
 ## decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp
 
 Over MCP the model chooses whether to call a tool, so a chat can answer without enrich_prompt and the turn has no memory. MCP stays the only channel, so the guarantee is built in three layers, each plain MCP and none bending the server for one vendor.
-- **A hook where the client runs hooks**: maas-plugin calls enrich_prompt in a UserPromptSubmit hook of type mcp_tool, over the server's own connection and sign-in, so in Claude Code and Cowork the Packed Prompt is added before the model reads the prompt; Codex and Gemini CLI have the same hook, each needing its own plugin
+- **A hook where the client runs hooks**: eve-plugin calls enrich_prompt in a UserPromptSubmit hook of type mcp_tool, over the server's own connection and sign-in, so in Claude Code and Cowork the Packed Prompt is added before the model reads the prompt; Codex and Gemini CLI have the same hook, each needing its own plugin
 - **The tool description where it does not**: chat ignores hooks, so enrich_prompt's description tells every client to call it first on every message; API Management's MCP server offers tools only, with no server instructions found
 - **Every call logged, every miss shown**: enrich_prompt writes one Logs row a call under enrich, WARN when it failed, and a turn with no Packed Prompt reads Not Enriched on the Transcript page, matched there as before by the person, the words and the half hour before it, so no column or turn number was added
 - **send_event stays the model's**: the hook after an answer is given the answer but not the prompt, so recording the turn is still asked for in the description
