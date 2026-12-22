@@ -296,11 +296,12 @@ public sealed class PackedPromptReport
     // Not Sent is read only by a person, so it says how each score was made in plain arithmetic: a line per memory, then each word's part of it, best
     // first, indented; nothing is padded into columns, since a chat wraps lines where it likes.
     // The first line of Not Sent: how memories are picked, in one plain sentence, with the bar and the count this run used.
-    public static IEnumerable<string> HowPicked(int? cap, double? bar)
+    public static IEnumerable<string> HowPicked(int? cap, double? bar, bool eachChunk = false)
     {
         string best = cap is int most ? $"the {most.ToString(CultureInfo.InvariantCulture)} best" : "the best";
         string least = bar is double floor ? $" that scored at least {floor.ToString("0.00", CultureInfo.InvariantCulture)}" : string.Empty;
-        yield return $"How memories were picked: every saved fact and summary was scored from 0 to 1 by its words or its meaning, whichever came closer to your message, and {best}{least} were packed.";
+        string message = eachChunk ? "each chunk of your message" : "your message";
+        yield return $"How memories were picked: every saved fact was scored from 0 to 1 by its words or its meaning, whichever came closer to {message}, and {best}{least} were packed{(eachChunk ? " for each" : string.Empty)}.";
     }
 
     // The line under a memory that writes its score as its sum, read back by RecallScoreLines.
@@ -320,7 +321,7 @@ public sealed class PackedPromptReport
         if (Memories.Count == 0)
             lines.Add("Nothing was packed.");
         else
-            lines.AddRange(HowPicked(Cap, Bar));
+            lines.AddRange(HowPicked(Cap, Bar, Memories.Any(memory => memory.PromptChunk.Length > 0)));
         bool explained = false;
         foreach (var memory in Memories)
         {
@@ -331,6 +332,8 @@ public sealed class PackedPromptReport
                 var chunk = Chunks.FirstOrDefault(chunk => memory.Lines[0].EndsWith(chunk.Chunk, StringComparison.Ordinal));
                 string closest = chunk?.Reason.IndexOf(" by ", StringComparison.Ordinal) is int by and > 0 ? $", closest words {chunk.Reason[(by + 4)..]}" : string.Empty;
                 lines.Add($"{place}, a saved fact: score {Number(chunk?.Similarity)}, from {Winner(chunk?.WordScore, chunk?.PromptScore, chunk?.Reason)}");
+                if (memory.PromptChunk.Length > 0)
+                    lines.Add($"  Recalled for {memory.PromptChunk}");
                 lines.Add($"  Its words: {Number(chunk?.WordScore)}{closest}");
                 lines.Add($"  Its meaning: {Number(chunk?.PromptScore)}");
                 if (chunk?.Equation is { Length: > 0 } equation)

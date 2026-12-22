@@ -18,7 +18,7 @@ public static class PackedMemoryPills
 
     private static PackedMemoryShown Pill(PackedMemory memory)
     {
-        string place = $"#{memory.Place}";
+        string place = $"#{memory.Place}{(memory.PromptChunk.Length > 0 ? $", for {memory.PromptChunk}" : string.Empty)}";
         if (memory.IsChunk)
         {
             string[] parts = memory.Lines[0].Split(" · ", 3);

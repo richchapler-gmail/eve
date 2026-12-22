@@ -1166,6 +1166,79 @@ public sealed class EnrichFunctionTests
         Assert.Contains("| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))", query, StringComparison.Ordinal);
     }
 
+    // A rambling prompt is cut where its speaker paused, no word lost, so each thing said can be recalled for on its own.
+    [Theory]
+    [InlineData("How many dogs do I have?", "How many dogs do I have?", "one thing said is one chunk")]
+    [InlineData("the garage is next... what about the loan payments... and is the lease signed?", "the garage is next...|what about the loan payments...|and is the lease signed?", "trailing dots")]
+    [InlineData("Okay. The arm showed up today. Thanks.", "Okay. The arm showed up today. Thanks.", "fragments join their neighbour")]
+    [InlineData("I see Dr. George at two today. Remind me about the lease.", "I see Dr. George at two today.|Remind me about the lease.", "an abbreviation ends nothing")]
+    [InlineData("Version 5.5 costs too much\nmove the workers to Haiku", "Version 5.5 costs too much|move the workers to Haiku", "a line break ends, a number's point does not")]
+    [InlineData("", "", "nothing said")]
+    public void A_prompt_is_cut_into_its_chunks(string prompt, string expected, string equivalenceClass)
+        => Assert.True(string.Join("|", maas.Data.ChunkPrompt.Split(prompt)) == expected, equivalenceClass + ": " + string.Join("|", maas.Data.ChunkPrompt.Split(prompt)));
+
+    // Speech with no stops in it is cut at a pause near its middle, and a pasted page stops at the most chunks, neither losing a word.
+    [Fact]
+    public void A_run_on_is_cut_at_a_pause_and_a_page_stops_at_the_most_chunks()
+    {
+        string first = string.Join(" ", Enumerable.Repeat("garage", 25)), second = "and the lease " + string.Join(" ", Enumerable.Repeat("waits", 25));
+        Assert.Equal(new[] { first, second }, maas.Data.ChunkPrompt.Split(first + " " + second));
+
+        string page = string.Join(" ", Enumerable.Range(1, 30).Select(line => $"This is line number {line}."));
+        var chunks = maas.Data.ChunkPrompt.Split(page);
+        Assert.Equal(maas.Data.ChunkPrompt.MostChunks, chunks.Count);
+        Assert.Equal(page, string.Join(" ", chunks));
+    }
+
+    // Each Prompt Chunk packs its own best up to the cap, by the words it says and how close it came, so one subject never crowds out another;
+    // a memory two chunks find is packed once, and each chunk is set out, one with no memory too.
+    [Fact]
+    public void Each_prompt_chunk_packs_its_own_best_memories()
+    {
+        maas.Data.ChunkCandidate Memory(string id, string text, double[] close, params maas.Data.ChunkTerm[] terms)
+            => new(id, 1, null, text, maas.Data.ChunkKinds.Fact, close.Max(), terms) { PromptSimilarities = close };
+        string[] promptChunks = ["how are my dogs doing", "is the lease signed yet", "nothing matches this one"];
+        var read = new EnrichPrompt.PackRead([], [], [], 0.5, 2, 1.0, [], [], 0)
+        {
+            PromptChunks = promptChunks,
+            Words = [new("dogs", "Noun", new JsonArray(0.5), ""), new("lease", "Noun", new JsonArray(0.5), "")],
+        };
+        maas.Data.ChunkCandidate[] pile =
+        [
+            Memory("d1", "Moose is a dog.", [0.9, 0.1, 0.1]), Memory("d2", "Blu is a dog.", [0.85, 0.1, 0.1]), Memory("d3", "XOXO is a dog.", [0.8, 0.1, 0.1]),
+            Memory("both", "The lease allows dogs.", [0.95, 0.7, 0.1]),
+            Memory("l1", "The lease runs a year.", [0.1, 0.2, 0.1], new maas.Data.ChunkTerm("lease", 1.0, "lease")),
+        ];
+
+        var (_, _, chunks, _, notPacked) = EnrichPrompt.PackList(read, pile, new Dictionary<string, double>(StringComparer.Ordinal));
+
+        Assert.Equal(new[] { ("both", 1), ("d1", 1), ("l1", 2) }, chunks.Select(chunk => (chunk.TurnId, chunk.PromptChunk)));
+        Assert.Equal(1.0, chunks[2].Similarity); // its Word Score counts the lease chunk's own word alone, not dogs
+        Assert.Equal(new[] { "Blu is a dog.", "XOXO is a dog." }, notPacked.Select(memory => memory!["text"]!.ToString()));
+
+        string packed = EnrichPrompt.PackPrompt("the whole prompt", null, chunks: chunks, promptChunks: promptChunks);
+        Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Fact (undated): The lease allows dogs.\n\n#2, Fact (undated): Moose is a dog.\n\n"
+            + "Prompt Chunk 2: is the lease signed yet\n\n#3, Fact (undated): The lease runs a year.\n\nPrompt Chunk 3: nothing matches this one\n\nthe whole prompt", packed);
+        Assert.Equal(new[] { "Prompt Chunk 1: how are my dogs doing", "Prompt Chunk 1: how are my dogs doing", "Prompt Chunk 2: is the lease signed yet" },
+            maas.Data.PackedMemories.Read(packed).Select(memory => memory.PromptChunk));
+        Assert.Equal("the whole prompt", maas.Data.PackedMemories.Lead(packed));
+    }
+
+    // A prompt of several chunks is embedded whole and chunk by chunk in one call, and the one pile read scores every chunk.
+    [Fact]
+    public async Task Each_prompt_chunk_is_embedded_and_scored_in_one_read()
+    {
+        var kusto = new ScriptedKusto();
+        const string rambling = "How are my dogs doing? Is the lease signed yet?";
+
+        var result = await EnrichPrompt.EnrichCoreAsync(rambling, null, kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
+
+        Assert.Equal([rambling, "How are my dogs doing?", "Is the lease signed yet?"], kusto.Embedded.ToArray());
+        Assert.Contains("PromptSimilarities = pack_array(P1, P2), PromptSimilarity = max_of(P1, P2)", kusto.Query("let PromptVector1 = "), StringComparison.Ordinal);
+        Assert.Contains("Prompt Chunk 2: Is the lease signed yet?", result["enrichedPrompt"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.EndsWith(rambling, result["enrichedPrompt"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
     // A Bronze chunk no Silver covers yet is packed with the two turns said before its own, as Re-Chunk reads it; a refined one, and a Gold row, stand alone.
     [Fact]
     public void An_unrefined_bronze_chunk_is_packed_with_the_two_turns_before_its_own()

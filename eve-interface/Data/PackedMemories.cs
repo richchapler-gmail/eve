@@ -9,6 +9,9 @@ namespace maas.Data;
 // One memory as packed: its place on the recall list, the score its heading carried where it carried one, and its lines, a chunk's one or a transcript's sides.
 public sealed record PackedMemory(int Place, double? Score, IReadOnlyList<string> Lines)
 {
+    // The Prompt Chunk it was recalled for, "Prompt Chunk 2: what about the dogs"; empty for a prompt of one chunk.
+    public string PromptChunk { get; init; } = string.Empty;
+
     // A chunk is one line, "2026-12-06 17:06 UTC · preference · …"; a transcript is its time and then a line for each side.
     public bool IsChunk => Lines.Count == 1 && Lines[0].Split(" · ", 3).Length == 3;
 
@@ -65,6 +68,14 @@ public static class PackedMemories
 
     // Said before the memories, so a model reads them as recall that may miss rather than as context it must use.
     public const string Header = "Recalled memories, which may or may not bear on the prompt; use what fits and ignore the rest:";
+
+    // Said instead before a prompt of several Prompt Chunks, so each is responded to and its own memories are read with it.
+    // eve-documentation/DECISIONS.md#decision-each-prompt-chunk-is-recalled-for
+    public const string EachHeader = "The prompt in its chunks: respond to each one. Under each are the memories recalled for it, which may or may not bear on it; use what fits and ignore the rest:";
+
+    private static readonly Regex PromptChunkHeading = new(@"^Prompt Chunk \d+: ", RegexOptions.Compiled);
+
+    public static string PromptChunkLine(int number, string text) => $"Prompt Chunk {number.ToString(CultureInfo.InvariantCulture)}: {OneLine(text)}";
 
     // A transcript's turn, "(202612061706): Alex: said"; its place and kind are put before it when it leads its memory.
     public static string Said(string when, string who, string said) => $"({Stamp(when)}): {OneLine(who)}: {OneLine(said)}";
@@ -153,14 +164,21 @@ public static class PackedMemories
     {
         var memories = new List<PackedMemory>();
         (int Place, double? Score, List<string> Lines)? open = null;
+        string promptChunk = string.Empty;
         foreach (string raw in (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n'))
         {
             string line = raw.Trim();
+            // The line of a new Prompt Chunk stands after a blank one, so the memory before it is already closed.
+            if (open is null && PromptChunkHeading.IsMatch(line))
+            {
+                promptChunk = line;
+                continue;
+            }
             var heading = Heading.Match(line);
             if (heading.Success)
             {
                 if (open is { } done)
-                    memories.Add(new PackedMemory(done.Place, done.Score, done.Lines));
+                    memories.Add(new PackedMemory(done.Place, done.Score, done.Lines) { PromptChunk = promptChunk });
                 open = (int.Parse(heading.Groups["place"].Value, CultureInfo.InvariantCulture),
                     heading.Groups["score"].Success && double.TryParse(heading.Groups["score"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double score) ? score : null,
                     heading.Groups["first"].Success ? new List<string> { heading.Groups["first"].Value } : new List<string>());
@@ -173,12 +191,12 @@ public static class PackedMemories
                     reading.Lines.Add(line);
                     continue;
                 }
-                memories.Add(new PackedMemory(reading.Place, reading.Score, reading.Lines));
+                memories.Add(new PackedMemory(reading.Place, reading.Score, reading.Lines) { PromptChunk = promptChunk });
                 open = null;
             }
         }
         if (open is { } last)
-            memories.Add(new PackedMemory(last.Place, last.Score, last.Lines));
+            memories.Add(new PackedMemory(last.Place, last.Score, last.Lines) { PromptChunk = promptChunk });
         return memories;
     }
 
@@ -187,11 +205,17 @@ public static class PackedMemories
     {
         var kept = new List<string>();
         bool inMemory = false;
+        bool inChunks = false;
         foreach (string raw in (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n'))
         {
             string line = raw.Trim();
             if (line == Header)
                 continue;
+            if (line == EachHeader || (inChunks && !inMemory && PromptChunkHeading.IsMatch(line)))
+            {
+                inChunks = true;
+                continue;
+            }
             if (Heading.IsMatch(line))
                 inMemory = true;
             else if (line.Length == 0)

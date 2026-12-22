@@ -343,8 +343,8 @@ public sealed class ConfigureTabTests
     [Fact]
     public void ThePackedTurnCapIsUnchangedAtTheDefaultAndAppendsAsAThreshold()
     {
-        Assert.True(RecallPackedTurns.IsUnchanged("5", live: null));
-        Assert.False(RecallPackedTurns.IsUnchanged("3", live: null));
+        Assert.True(RecallPackedTurns.IsUnchanged("3", live: null));
+        Assert.False(RecallPackedTurns.IsUnchanged("5", live: null));
         Assert.True(RecallPackedTurns.IsUnchanged("3", new RecallPackedTurns.Version(3, null, "seed", "seed")));
         Assert.Contains("\"recallPackedTurns\"", RecallPackedTurns.AppendCommand(3, "fewer", DateTimeOffset.UnixEpoch));
         Assert.Contains("real(3)", RecallPackedTurns.AppendCommand(3, "fewer", DateTimeOffset.UnixEpoch));
