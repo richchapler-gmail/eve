@@ -1430,7 +1430,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(gaps.Count >= 100);
         Assert.All(gaps, gap => Assert.All(gap.Split(' '), part => Assert.True(part is "0" or "var(--gap-small)" or "var(--gap-medium)" or "var(--gap-large)", $"gap {gap}")));
         Assert.Contains("--gap-small: calc(4px * var(--spacing));", page, StringComparison.Ordinal);
-        Assert.Contains("[\"gap\", \"The Gap\"]", page, StringComparison.Ordinal);
+        Assert.Contains("<button data-tab=\"gap\">Gap</button>", page, StringComparison.Ordinal);
 
         // A margin between stacked elements is a gap too; a nudge under 4px aligns rather than spaces, and a left margin of 10px or more indents.
         string styles = page[page.IndexOf("<style>", StringComparison.Ordinal)..page.IndexOf("</style>", StringComparison.Ordinal)];
@@ -1453,7 +1453,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "#c3c9d1", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         Assert.DoesNotContain("#111827", page, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("#6b7280", page, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(7, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
+        Assert.Equal(8, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
         Assert.DoesNotContain("dataset.index", page, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"classList\.toggle\(""current"", button\.dataset\.tab === tab\)"));
     }
@@ -1591,10 +1591,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("children: [[\"spacing\", \"Spacing\"], [\"pill\", \"The Pill\"], [\"gap\", \"The Gap\"], [\"font\", \"Fonts\"]] },", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"font\">Fonts</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
         Assert.Contains("queuePill(example(\"primitive-example-chosen\", \"A chosen pill\"), \" chosen\")", page, StringComparison.Ordinal);
+    }
+
+    // The Queue opens on Active, In Flight then What's Next under large headings in one list box, What's Next leaving out what is in flight; and
+    // every queue row's progress and time are one extra-small line under its title, not pills beside it.
+    [Fact]
+    public void TheQueueOpensOnActiveAndARowsStatusIsALineUnderItsTitle()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("open: child => { queueState = child || \"active\"; loadQueue(); },", page, StringComparison.Ordinal);
+        Assert.Contains("children: [[\"active\", \"Active\"], [\"todo\", \"To Do\"],", page, StringComparison.Ordinal);
+        Assert.Contains("container.innerHTML = `<div class=\"active-heading\">In Flight</div><div id=\"activeInFlight\"></div><div class=\"active-heading\">What's Next</div><div id=\"activeNext\"></div>`;", page, StringComparison.Ordinal);
+        Assert.Contains("const next = (answer.items || []).filter(item => !skipped.includes(item.itemId)).slice(0, count);", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"status-line\">${shown.join(\" | \")}</span>", page, StringComparison.Ordinal);
+        Assert.Contains("input.detail-title { font-size: var(--font-body); min-width: 0; }", page, StringComparison.Ordinal);
     }
 
     // Packed Prompt's parts each wear a pastel by what they are, instruction, chunk, conversation or the prompt, with a legend naming each.
