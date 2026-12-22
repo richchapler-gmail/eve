@@ -2,10 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-22 · Build 1.2026.1222.1220 · A memory's scores add up
+### 2026-12-22 · Build 1.2026.1222.1222 · A memory's scores add up
 
 q-eab67f6941, following 1.2026.1222.1035, where each Prompt Chunk kept its own best three and nothing was added up. Now a memory's score is the sum of its scores against every Prompt Chunk and the highest sums are packed, three for each chunk of the prompt as before, each set under the chunk it came closest to (RecallList.PackSum, in place of PackEach). Every score is added, however low; the bar leaves out only a memory that is under it on every chunk. The report writes the sum out, a score for each chunk, for the Transcripts page and the dissertation. A prompt of one chunk packs as it did. Its effect on answers is not measured yet. Deploy All publishes the function app. Tests: 1 case rewritten.
 Substrate: Azure, Data Explorer unchanged; code about 25 lines more, eve-interface; tests unchanged in count.
+### 2026-12-22 · Build 1.2026.1222.1213 · GitHub's identity is read as trusted by subject, whatever its credentials are named
+
+q-ecaa2f8e3a, following 1.2026.1222.1151 and 1.2026.1222.1204: once eve-deploy on the device read the repository's settings, its person run aimed at everg and did 8 of 31 rows, the first failure GitHub Deploy Identity: "Issuer and subject combination already exists for this Managed Identity". eveid already trusts main and the test environment under credentials of other names, and the template writes ones named main and test with the same subjects, which Azure refuses; every row after it was not attempted. The row now lists the identity's credentials and, when both subjects are trusted under any names, takes it as already matched without deploying the template; its probe reads trust by subject the same way rather than by the credential named main. Not built here; GitHub's build and test is the check. Tests: 4 cases more.
+Substrate: Azure, Data Explorer unchanged; code about 40 lines more, eve-interface; tests 4 cases more.
 
 ### 2026-12-22 · Build 1.2026.1222.1208 · A deploy no longer makes the nightly job miss its night
 
