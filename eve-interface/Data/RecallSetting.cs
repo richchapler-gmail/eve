@@ -11,6 +11,10 @@ public static class RecallSetting
            "| summarize arg_max(Timestamp, Threshold, Reason, Source, Retired) by Id | where Retired == false " +
            "| project Timestamp, Threshold, Reason, Source";
 
+    // The live Threshold alone as a KQL scalar, null when no version is saved, so a query that ranks by the setting reads it the same way the pane shows it.
+    public static string LiveThresholdKql(string heuristicId)
+        => $"toreal(toscalar({EveTables.Heuristics} | where Id == {KustoText.Quote(heuristicId)} | summarize arg_max(Timestamp, Threshold, Retired) | where Retired == false | project Threshold))";
+
     // One version row, appended; Stage and Purpose say Enrich packs with it. The value is written as the caller spells it.
     public static string AppendCommand(string heuristicId, string text, string value, string reason, DateTimeOffset at)
     {

@@ -226,6 +226,7 @@ Re-sorted on 2026-11-27, after the six housekeeping rounds. The evaluation first
 Each one names what did the same job twice; a killed one says the build that killed it, and the changelog entry of that build holds the detail.
 
 Killed:
+- **The live heuristic threshold read, three copies, 1.2026.1222.231**: PackFunction.LiveValue and RecallPrecedingTurns.LiveValueKql's own copy now call RecallSetting.LiveThresholdKql, the one read of a setting's latest unretired Threshold
 - **The old fold, 1.2026.1221.1748**: ChunkFolding, fold_chunks, DeployDataFactoryFoldPipeline with pipeline_fold and trigger_fold, start_chunk_fold and its tool, overtaken by Re-Chunk; the pipeline, its stopped trigger and the Data Explorer function stay in Azure until removed by hand
 - **Dead deploy and import tooling, ten files**: DeployProvenance, DeployResultWrite, DeployStepManifest, RunCancellation, TableSchemaFingerprint, BenchmarkSource, ImportGeoNames, IngestInBulk, UploadForIngestion and SharedPurgeClient, with CancellationLifetimeTests; gone in Housekeeping 29 on the owner's word, 1.2026.1215.1652
 - **101 members only tests reached, with their tests**: RunTable's desktop expansion and copy, TrialRequests' run controls, TrialMemory's layout, ConfigureSettingsStore's Save methods, EvidenceChain.Follow, LexiconTagging's sentence reads, RecallOverrides' reads and the rest; gone in Housekeeping 26, 1.2026.1215.1607
