@@ -4,20 +4,20 @@ using System.Globalization;
 
 namespace maas.Data;
 
-// The most transcripts and chunks Enrich packs into one prompt, together, kept as the Heuristics row "recallPackedTurns" in its Threshold column,
+// The most memories Enrich packs for each Prompt Chunk, kept as the Heuristics row "recallPackedTurns" in its Threshold column,
 // so it is versioned, explained and read by Enrich on every channel the next turn, with nothing republished.
 public static class RecallPackedTurns
 {
     public const string HeuristicId = "recallPackedTurns";
 
-    // Enrich packs five until a version is saved; it never packs none, because a cap of zero is memory switched off by another name.
-    public const int Default = 5;
+    // Enrich packs three for each until a version is saved; it never packs none, because a cap of zero is memory switched off by another name.
+    public const int Default = 3;
     public const int Least = 1;
     public const int Most = 20;
 
     public const string Text =
-        "The most transcripts and chunks Enrich packs into one prompt: the best of the recall list, each scored by its words, by the whole prompt " +
-        "against it, or both; the rest are cut and shown as cut.";
+        "The most memories Enrich packs for each Prompt Chunk: the best of its recall list, each scored by its words or by how close the Prompt Chunk " +
+        "came; the rest are cut and shown as cut.";
 
     public static string LiveQuery { get; } = RecallSetting.LiveQuery(HeuristicId);
 
@@ -50,7 +50,7 @@ public static class RecallPackedTurns
             return $"\"{typed}\" is not a whole number, so the cap cannot be saved.";
 
         if (cap < Least || cap > Most)
-            return $"The cap is a count of past turns, so it must be from {Least} to {Most}.";
+            return $"The cap is a count of memories, so it must be from {Least} to {Most}.";
 
         return null;
     }
