@@ -42,33 +42,27 @@ public sealed partial class MainWindow
     private DispatcherQueueTimer? _footerFailureExpiryTimer;
     private DispatcherQueueTimer? _logSinkRetryTimer;
 
-    // The status bar's page line, kept per AppTab from when the window had pages; the window now has one, so one line is ever shown.
-    private readonly Dictionary<AppTab, string> _footerPageLines = new();
-    private AppTab _footerPageShown = AppTab.Logs;
+    // The status bar's page line: the window has one page, so it holds one line, the latest said.
+    private string _footerPageLine = string.Empty;
 
-    private void SetFooterPageLine(AppTab tab, string line)
+    private void SetFooterPageLine(string line)
     {
-        _footerPageLines[FooterPageOf(tab)] = line;
-        _footerPageShown = FooterPageOf(tab);
+        _footerPageLine = line;
         ShowFooterLine();
     }
-
-    // Evaluations and History share one page line, as they shared one page.
-    private static AppTab FooterPageOf(AppTab tab) => tab == AppTab.Evaluations ? AppTab.History : tab;
 
     private void ShowFooterLine()
     {
         if (AppStatusBar is null)
             return;
-        string page = _footerPageLines.TryGetValue(_footerPageShown, out var kept) ? kept : string.Empty;
-        AppStatusBar.Line = FooterStatus.Combined(_footerProgress.Line(DateTimeOffset.Now), page);
+        AppStatusBar.Line = FooterStatus.Combined(_footerProgress.Line(DateTimeOffset.Now), _footerPageLine);
     }
 
     private void UpdateSessionDisplay()
     {
         string shortSessionId = GetShortSessionId();
-        if (!_footerPageLines.ContainsKey(AppTab.Logs))
-            SetFooterPageLine(AppTab.Logs, $"Current session logs: {shortSessionId}");
+        if (_footerPageLine.Length == 0)
+            SetFooterPageLine($"Current session logs: {shortSessionId}");
     }
 
     // Every action begun on the footer is a Logs row when it starts, ends and fails, so what a person did is in Logs and not only on the screen.

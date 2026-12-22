@@ -19,6 +19,6 @@ public sealed partial class MainWindow
         int step = FontScale.Step(((int)Math.Round(moved.NewValue)).ToString(CultureInfo.InvariantCulture));
         LocalSetting.Write(App.ZoomSetting, step.ToString(CultureInfo.InvariantCulture));
         App.ApplyZoom(step);
-        SetFooterPageLine(AppTab.Logs, "Zoom: whole window at next start");
+        SetFooterPageLine("Zoom: whole window at next start");
     }
 }
