@@ -57,6 +57,34 @@ public static class DataExplorerSchemaScript
     public static string Tag(string content)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)))[..16].ToLowerInvariant();
 
+    // A column a person has ordered renamed, run before the script so its create-merge finds the new name and adds no empty one beside the old.
+    // eve-documentation/DECISIONS.md#decision-a-column-rename-runs-before-the-schema-script
+    public static readonly IReadOnlyList<(string Table, string From, string To)> ColumnRenames =
+    [
+        ("LearnState", "TurnId", "TranscriptId")
+    ];
+
+    // The one command a rename needs against the table's live columns: none when the table is absent or already renamed, and a refusal
+    // when both names hold a column, since joining them is a person's decision, not a deploy's.
+    public static string? RenameCommand((string Table, string From, string To) rename, IReadOnlyCollection<string>? liveColumns)
+    {
+        if (liveColumns is null)
+            return null;
+        bool hasFrom = liveColumns.Contains(rename.From, StringComparer.Ordinal);
+        bool hasTo = liveColumns.Contains(rename.To, StringComparer.Ordinal);
+        if (hasFrom && hasTo)
+            throw new InvalidOperationException($"{rename.Table} holds both {rename.From} and {rename.To}, so neither is renamed; join them by hand first.");
+        return hasFrom ? $".rename column {rename.Table}.{rename.From} to {rename.To}" : null;
+    }
+
+    // The column names of a schema as `.show table T cslschema` gives it, "Name:type, Name:type".
+    public static IReadOnlyList<string> ColumnNames(string cslSchema)
+        => cslSchema
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(column => column.Split(':', 2)[0].Trim())
+            .Where(name => name.Length > 0)
+            .ToArray();
+
     // Kahn's order: an owner after every owner it reads, the declared order kept among equals; a cycle keeps its declared order.
     private static IReadOnlyList<(string Name, IReadOnlyList<string> Requires, IReadOnlyList<string> Commands)> Ordered(
         IReadOnlyList<(string Name, IReadOnlyList<string> Requires, IReadOnlyList<string> Commands)> owners)
