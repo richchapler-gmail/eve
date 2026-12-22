@@ -802,6 +802,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(TranscriptPlaceholders.NotApplicable, unpacked["packed"]!["why"]!.GetValue<string>());
     }
 
+    // The Prompt's Corrected row reads what the turn kept of the spelling pass: the prompt with each changed word marked, no changes, not kept for a
+    // turn packed before the pass was kept, and not applicable with nothing packed.
+    [Theory]
+    [InlineData("• corrected: where is the dog\n• corrected words: teh → the, dgo → dog", "", "where is |the*| |dog*", "a turn whose words were changed")]
+    [InlineData("• corrected: no changes", "no changes", "", "a turn spelled right")]
+    [InlineData("", "not kept", "", "a turn packed before the pass was kept")]
+    [InlineData(null, "not applicable", "", "a turn with nothing packed")]
+    public void ATranscriptTurnShowsThePromptTheParseRead(string? bullets, string state, string parts, string equivalenceClass)
+    {
+        var said = DateTimeOffset.UnixEpoch.AddDays(1);
+        string packed = bullets is null ? "" : PackedPromptReport.SentBanner + " =====\nwhere is teh dgo\n" + PackedPromptReport.NotSentBanner + "\nNothing was packed.\n"
+            + PackedPromptReport.SectionRule + "\n" + System.Text.RegularExpressions.Regex.Unescape(bullets);
+        var exchange = new TranscriptExchange(said, "c-1", "x-1", "t-1", "where is teh dgo", packed, "In the yard.", "v1", packed.Length, "", "", "a-model");
+
+        var corrected = TranscriptTurnView.Of(exchange, said.AddHours(1), null)["prompt"]!["corrected"]!;
+        string drawn = string.Join("|", corrected["parts"]!.AsArray().Select(part => part!["text"]!.GetValue<string>() + (part!["changed"]!.GetValue<bool>() ? "*" : "")));
+
+        Assert.True((state, parts) == (corrected["state"]!.GetValue<string>(), drawn), equivalenceClass);
+    }
+
     // The line under the graph's search tells an empty box, a word that names nothing and a word that names something apart, and says the walk
     // stops at the speaker only when it met the speaker without the word naming it.
     [Theory]

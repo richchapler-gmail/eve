@@ -451,6 +451,21 @@ public sealed class EnrichFunctionTests
         Assert.Null(shown["turnsWeighed"]);
     }
 
+    // The prompt the parse read is kept with the turn as two bullets of its text, so the Transcripts page's Corrected row can show it.
+    [Theory]
+    [InlineData("{\"teh\":\"the\"}", null, "where is the dog", "teh → the", "a word changed")]
+    [InlineData("{}", null, "no changes", "", "nothing changed")]
+    [InlineData("{}", "lexicons unreadable", "not checked: lexicons unreadable", "", "the pass could not run")]
+    public void A_recall_keeps_the_prompt_the_parse_read(string fixes, string? error, string corrected, string words, string equivalenceClass)
+    {
+        var parse = new JsonObject { ["name"] = EnrichPrompt.StepParse, ["startMs"] = 0, ["ms"] = 5, ["corrected"] = "where is the dog", ["fixes"] = JsonNode.Parse(fixes), ["correctError"] = error };
+        var shown = EnrichEntryPoints.RecallShown(new JsonObject { ["steps"] = new JsonArray(parse) });
+        string kept = EnrichEntryPoints.ShownText(shown);
+
+        Assert.True((corrected, words) == (shown[maas.Data.PromptCorrection.CorrectedKey]!.GetValue<string>(), shown[maas.Data.PromptCorrection.WordsKey]!.GetValue<string>()), equivalenceClass);
+        Assert.Contains("• corrected: " + corrected, kept, StringComparison.Ordinal);
+    }
+
     // The Packed Prompt holds every row exactly as packed, each turn before at its place, and nothing else; why each turn was packed, and the closest
     // left out, come after the rule, so a score is never read as memory. Run reads the same report.
     [Fact]

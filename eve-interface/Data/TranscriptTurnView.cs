@@ -37,7 +37,7 @@ public static class TranscriptTurnView
             ["prompt"] = Side(TranscriptPlaceholders.Prompt(exchange.Prompt, exchange.Pasted), exchange.Prompt.Trim().Length > 0 ? vectors.PromptCell : "",
                 exchange.PromptEntities, exchange.PromptChunks, exchange.PromptSummary,
                 exchange.PromptSummary.Length > 0 && exchange.PromptChunks.Count == 0 ? vectors.PromptSummaryCell : "",
-                missing, summarizing && exchange.PromptSummary.Length == 0),
+                missing, summarizing && exchange.PromptSummary.Length == 0, PromptCorrection.Read(exchange.PackedPrompt, hasPacked)),
             ["response"] = Side(MarkdownPlainText.Strip(exchange.Response), vectors.ResponseCell,
                 exchange.ResponseEntities, exchange.ResponseChunks, exchange.ResponseSummary,
                 exchange.ResponseSummary.Length > 0 && exchange.ResponseChunks.Count == 0 ? vectors.ResponseSummaryCell : "",
@@ -61,12 +61,18 @@ public static class TranscriptTurnView
         };
     }
 
-    // A side's text, then what parsing found, then its Bronze chunks, each with its tier as the medallion badge.
+    // A side's text, then the prompt the parse read, then what parsing found, then its Bronze chunks, each with its tier as the medallion badge.
     private static JsonObject Side(string text, string vectorCell, IReadOnlyList<EntityShown> entities, IReadOnlyList<ChunkShown> chunks,
-        string chunkSummary, string chunkSummaryCell, string missing, bool chunksSpinning)
+        string chunkSummary, string chunkSummaryCell, string missing, bool chunksSpinning, PromptCorrectionShown? corrected = null)
         => new()
         {
             ["text"] = text,
+            ["corrected"] = corrected is null ? null : new JsonObject
+            {
+                ["state"] = corrected.State,
+                ["parts"] = new JsonArray(corrected.Parts.Select(part => (JsonNode?)new JsonObject { ["text"] = part.Text, ["changed"] = part.Changed }).ToArray()),
+                ["fixes"] = new JsonArray(corrected.Fixes.Select(fix => (JsonNode?)(fix.From + PromptCorrection.Arrow + fix.To)).ToArray())
+            },
             ["vector"] = vectorCell,
             ["entities"] = new JsonArray(entities.Select(entity => (JsonNode?)new JsonObject { ["entity"] = entity.Entity, ["kind"] = entity.Kind, ["tip"] = entity.Tip, ["line"] = entity.Line }).ToArray()),
             ["chunks"] = new JsonArray(chunks.Select(chunk => (JsonNode?)new JsonObject { ["chunk"] = chunk.Chunk, ["kind"] = chunk.Kind, ["tip"] = chunk.Tip, ["tier"] = ChunkTiers.Bronze }).ToArray()),
