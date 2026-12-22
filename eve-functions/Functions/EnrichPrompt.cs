@@ -374,8 +374,10 @@ public static class EnrichPrompt
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = 0, ["error"] = ExceptionText.Of(exception) });
-            return ([], none, ExceptionText.Of(exception));
+            // The cluster's own words are the reason; "answered 400" alone says nothing a round can act on.
+            string reason = exception is EnrichFailure { Detail: { Length: > 0 } detail } ? $"{ExceptionText.Of(exception)} {JsonKinds.Truncate(detail, 300)}" : ExceptionText.Of(exception);
+            clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = 0, ["error"] = reason });
+            return ([], none, reason);
         }
     }
 
