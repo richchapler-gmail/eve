@@ -7,8 +7,8 @@ using maas.Providers;
 
 namespace maas.Deploy;
 
-// The errors pipeline in Data Factory and its trigger every fifteen minutes: triage_errors called as the factory's identity, which puts each
-// cause of Logs' errors on one queue item at the top of Priority, so the next worker takes it first; a function app that does not answer is restarted.
+// The errors pipeline and its trigger every fifteen minutes: triage_errors as the factory's identity puts each cause of Logs' errors on the queue,
+// a function app that does not answer is restarted, and a scheduled run that failed is rerun once.
 public sealed class DeployDataFactoryErrorsPipeline : DeployDataFactoryFunctionCallPipeline
 {
     public const string StepId = "data-factory-errors-pipeline";
@@ -16,7 +16,8 @@ public sealed class DeployDataFactoryErrorsPipeline : DeployDataFactoryFunctionC
     public const string PipelineDescription =
         "Puts every error on the queue: calls triage_errors in the function app as the factory's identity, which reads Logs' ERROR rows of the last two hours, "
         + "groups them by cause and writes each cause on one queue item at the top of Priority, counting repeats on it and reopening it when a done one comes back. "
-        + "When the function app does not answer, restarts it as the factory's identity and calls again, so the restart is on the queue too.";
+        + "When the function app does not answer, restarts it as the factory's identity and calls again, so the restart is on the queue too. "
+        + "Beside that, reruns once, from where it failed, each scheduled run of the factory that failed in the last quarter hour.";
 
     public const string ErrorsTriggerDescription = "Every fifteen minutes, so an error is on the queue within a quarter hour. Created started; a person may stop it and a deploy starts it again.";
 
@@ -48,7 +49,8 @@ public sealed class DeployDataFactoryErrorsPipeline : DeployDataFactoryFunctionC
             ApplicationApiExposure.IdentifierUri(clientId),
             DeployDataFactoryPipelines.HttpRequestTimeout,
             DeployManifest.ArmIdFor(FunctionAppResourceId, context),
-            DeployDataFactoryCostsPipeline.ManagementResource);
+            DeployDataFactoryCostsPipeline.ManagementResource,
+            DeployManifest.ArmIdFor(DeployAzureDataFactory.StepId, context));
 
     // The function app the pipeline restarts when triage_errors does not answer, as the manifest declares it.
     public const string FunctionAppResourceId = "azure-call-handler";
