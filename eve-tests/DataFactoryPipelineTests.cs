@@ -616,13 +616,14 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             new("Rex", "She is a beagle.", "fact", true, [1]),                                // the subject left as a pronoun
             new("Rex", "Rex is a beagle. Rex was born in March.", "fact", true, [1]),         // two facts in one row
             new("Rex", "Rex was born on a certain date.", "fact", true, [1]),                 // the detail lost to a placeholder
+            new("Rex", "Rex is an example of a Gold fact.", "fact", true, [1]),               // talk of eve's build with the dog as its example
         };
 
         var outcome = ChunkRechunking.Gate("u1", chunks, refinements, day);
 
         Assert.Empty(outcome.Rows);
         Assert.Equal([ChunkRechunking.NoSubject, ChunkRechunking.NoBronze, ChunkRechunking.MixedSpeakers, ChunkRechunking.SubjectUnnamed, ChunkRechunking.MoreThanOneFact,
-            ChunkRechunking.Placeholder], outcome.Quarantine.Select(row => row.Reason));
+            ChunkRechunking.Placeholder, ChunkRechunking.AboutEve], outcome.Quarantine.Select(row => row.Reason));
     }
 
     // "Blu was born on a certain date" reached Gold: a fact whose detail a placeholder stands in for is matched as whole words, never inside another word.
@@ -634,6 +635,34 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [InlineData("Rex is a certainty at the vet.", "")]                // a placeholder's letters inside another word
     public void APlaceholderIsFoundAsWholeWords(string fact, string placeholder)
         => Assert.Equal(placeholder, ChunkRechunking.PlaceholderIn(fact));
+
+    // Talk of building eve that used a dog as its example became Silver and Gold about the dog: a fact naming a term of eve's build is about eve.
+    [Theory]
+    [InlineData("Re-Chunk turns she's a beagle into Rex is a beagle.", "Rex", "Re-Chunk")]   // the Silver row that was found
+    [InlineData("Rex's birthday reaches Gold.", "rex", "Gold")]                              // a tier at the stop
+    [InlineData("Rex wears a gold collar.", "Rex", "")]                                       // gold as a colour, in lower case
+    [InlineData("Re-Chunk names the subject of every fact.", "eve", "")]                     // a fact about eve herself
+    [InlineData("Silver is Rex's sister.", "Silver", "")]                                     // a term that is the subject's own name
+    public void ATermOfEvesBuildIsFoundWithItsCapitals(string fact, string subject, string term)
+        => Assert.Equal(term, ChunkRechunking.BuildTermIn(fact, subject));
+
+    // Gold never reads or writes talk of eve's build about the subject, so Silver made before Re-Chunk's gate cannot carry it into Gold.
+    [Fact]
+    public void TalkOfEvesBuildIsLeftOutOfGold()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var statements = new List<ChunkDistilling.Statement>
+        {
+            new("t1", "user", 0, "fact", "Rex is a beagle.", day),
+            new("t2", "user", 0, "fact", "Rex's birthday reaches Gold.", day.AddDays(1)),
+            new("t3", "user", 0, "fact", "Rex is a beagle born in spring.", day.AddDays(2)),
+        };
+        var distillates = ChunkDistilling.Parse("{\"facts\":[{\"fact\":\"Rex's birthday reaches Gold.\",\"statements\":[1,3]},{\"fact\":\"Rex is a beagle.\",\"statements\":[1,3]}]}");
+
+        Assert.Equal(["Rex is a beagle.", "Rex is a beagle born in spring."], ChunkDistilling.AboutTheSubject(statements, "Rex").Select(statement => statement.Chunk));
+        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day).Select(row => row.Chunk));
+        Assert.Equal(new[] { ("Rex's birthday reaches Gold.", ChunkRechunking.AboutEve + ": Gold") }, ChunkDistilling.LeftOut(distillates, "Rex"));
+    }
 
     // A distilled fact standing on a placeholder never reaches Gold, and distill_chunks lists it with its reason instead.
     [Fact]
