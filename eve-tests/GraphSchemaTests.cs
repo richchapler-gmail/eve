@@ -344,13 +344,12 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         }
     }
 
-    // The queue manager reads the person's own newest turn, never the scheduled runs' turns, which are eve's and recorded under the same person.
+    // The queue manager reads the person's own newest turn holding the search, the one turn whose asks it enters.
     [Fact]
-    public void TheQueueManagerReadsThePersonsTurnAndNotTheScheduledRuns()
+    public void TheQueueManagerReadsThePersonsNewestTurnHoldingTheSearch()
     {
         string query = QueueAsks.TurnQuery("user-1", "burndown");
 
-        Assert.Contains($"not(Prompt startswith {KustoText.Quote(QueueAsks.ScheduledPrefix)})", query);
         Assert.Contains($"Prompt contains {KustoText.Quote("burndown")}", query);
         Assert.Contains("top 1 by Timestamp desc", query);
     }
@@ -1775,7 +1774,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(-2, FontScale.Step("-2")); // the smallest of the five
     }
 
-    // Activity sits under Manage and reads eve's scheduled runs through get_transcripts, the MCP tool, so the page and a chat see the same runs.
+    // Activity sits under Manage and reads eve's scheduled runs from Logs through get_logs, the MCP tool, so the page and a chat see the same runs.
     [Fact]
     public void TheActivityPageIsUnderManageAndReadsScheduledRuns()
     {
@@ -1783,7 +1782,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("<section id=\"page-activity\"", page, StringComparison.Ordinal);
         Assert.Contains("{ group: \"Manage\", name: \"Activity\", id: \"activity\", load: loadActivity }", page, StringComparison.Ordinal);
-        Assert.Contains("callTool(\"get_transcripts\", { page: page, search: ACTIVITY_PREFIX })", page, StringComparison.Ordinal);
+        Assert.Contains("callTool(\"get_logs\", Object.assign({ range: \"Last 7 Days\", types: \"scheduled\"", page, StringComparison.Ordinal);
     }
 
     // Transcripts is one page for every tier: a row of extra-large pills, Transcripts to Gold, with no Chunks item beside it; Transcripts shows the
