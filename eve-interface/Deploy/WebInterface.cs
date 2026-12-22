@@ -503,6 +503,9 @@ public static class WebInterface
   .detail-buttons { display: flex; gap: var(--gap-medium); align-items: center; }
   .detail-section { font-weight: 400; margin-top: var(--gap-small); border-top: 1px solid var(--panel-line); padding-top: var(--gap-small); }
   .history-row { margin: 2px 0; } .history-row .when { color: var(--panel-quiet); }
+  .timeline { display: flex; flex-direction: column; gap: var(--gap-small); } .timeline input[type=range] { width: 100%; }
+  .timeline-at { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); } .timeline-at .when { color: var(--panel-quiet); }
+  .timeline-at .changed { font-weight: 600; } .timeline-at .comment-text { margin-top: var(--gap-small); }
   .comment { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); margin: var(--gap-small) 0; color: var(--panel-ink); }
   .comment.completed { border-color: rgba(27, 127, 75, .55); background: rgba(27, 127, 75, .05); }
   .comment-head .when { color: var(--panel-quiet); } .comment-text { white-space: pre-wrap; user-select: text; margin-top: 2px; }
@@ -3268,7 +3271,9 @@ async function openQueueDetail(itemId) {
     + `<div class="detail-buttons"><button class="std" id="queueCommentSave"><span class="mdl">&#xE8BD;</span>Comment</button>`
     + `<button class="std complete" id="queueSave" title="Save every field as it stands, with the comment if there is one"><span class="mdl">&#xE74E;</span>Save</button></div>`
     + `<div id="queueComments" class="dim">Reading its comments</div>`
-    + `<div class="detail-section">History</div><div id="queueHistory" class="dim">Reading its history</div>`;
+    + `<div class="detail-section">History</div>`
+    + `<div class="timeline" id="queueTimelineBox" hidden><input type="range" id="queueTimeline" min="0" max="0" step="1" value="0" aria-label="Timeline" title="Move to see the item as it stood at each change"><div id="queueTimelineAt" class="timeline-at"></div></div>`
+    + `<div id="queueHistory" class="dim">Reading its history</div>`;
   $("queueDetailClose").onclick = () => { queueOpen = null; showQueueEmpty(); drawQueue(); };
   followTitleWithSubject(item.title);
   // Waiting On is asked only while the item waits or is blocked; dropping it asks why, and the reason is kept as its comment.
@@ -3309,11 +3314,38 @@ async function openQueueDetail(itemId) {
       + `<div class="comment-text">${escapeText(row.comment.replace(closing, ""))}</div></div>`).join("") || "No comments yet.";
     $("queueHistory").innerHTML = history.map((row, index) => {
       const before = history[index + 1];
-      const changed = before ? ["title", "subject", "owner", "due", "status", "waitingOn", "description", "priority", "parentId"].filter(key => JSON.stringify(row[key]) !== JSON.stringify(before[key])) : [];
+      const changed = queueChangedFields(row, before).map(field => field.key);
       return `<div class="history-row"><span class="when">${escapeText(formatWhen(row.savedAt))}</span> ${escapeText(queueWho(row.savedBy))} ${before ? (changed.length ? "changed " + changed.join(", ") : row.comment ? "commented" : "saved unchanged") : "added it"}`
         + `${changed.includes("status") ? ` to ${escapeText(row.status)}` : ""}${changed.includes("owner") ? `, passed to ${escapeText(queueOwnerName(row.owner))}` : ""}</div>`;
     }).join("") || "No history.";
+    drawQueueTimeline(history.slice().reverse());
   } catch (error) { $("queueHistory").textContent = "get_queue_items failed: " + error.message; }
+}
+
+// The fields a queue row holds, in the order the timeline shows them; changed against the row before, so a change reads the same in History and the timeline.
+const QUEUE_ROW_FIELDS = [["title", "Title"], ["status", "Status"], ["owner", "Owner"], ["priority", "Priority"], ["due", "Due"], ["waitingOn", "Waiting On"],
+  ["progress", "Progress"], ["subject", "Subject"], ["parentId", "Parent"], ["description", "Description"]];
+function queueChangedFields(row, before) {
+  if (!before) return [];
+  return QUEUE_ROW_FIELDS.filter(([key]) => JSON.stringify(row[key] ?? "") !== JSON.stringify(before[key] ?? "")).map(([key, label]) => ({ key: key, label: label }));
+}
+// The timeline replays one item: its rows oldest first, the slider at the newest, and moved, the item as it stood at that row, what that row changed in bold.
+function drawQueueTimeline(rows) {
+  const box = $("queueTimelineBox"), slider = $("queueTimeline");
+  if (!box || !rows.length) return;
+  box.hidden = false;
+  slider.max = String(rows.length - 1);
+  slider.value = String(rows.length - 1);
+  const show = () => {
+    const at = Number(slider.value), row = rows[at], changed = queueChangedFields(row, rows[at - 1]).map(field => field.key);
+    const value = key => key === "owner" ? queueOwnerName(row.owner) : row[key] === undefined || row[key] === null || row[key] === "" ? "none" : String(row[key]);
+    $("queueTimelineAt").innerHTML = `<div><span class="when">${escapeText(`Change ${at + 1} of ${rows.length}: ${formatWhen(row.savedAt)}`)}</span> ${escapeText(queueWho(row.savedBy))}${at === 0 ? " added it" : ""}</div>`
+      + QUEUE_ROW_FIELDS.filter(([key]) => key !== "description").map(([key, label]) => `<div class="${changed.includes(key) ? "changed" : ""}">${escapeText(label)}: ${escapeText(value(key))}</div>`).join("")
+      + `<div class="${changed.includes("description") ? "changed" : ""}">Description${changed.includes("description") ? ", changed here" : ""}</div><div class="rules">${markdownHtml(row.description || "") || "none"}</div>`
+      + (row.comment ? `<div class="comment-text">${escapeText(row.comment)}</div>` : "");
+  };
+  slider.oninput = show;
+  show();
 }
 
 // An item saved as Done or Dropped from another status leaves the pane and the list together, since the list shows what is still to do.
