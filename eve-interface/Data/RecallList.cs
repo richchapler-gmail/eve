@@ -106,9 +106,10 @@ public static class RecallList
         var packedChunks = new List<RecalledChunk>();
         var chunkTurns = new HashSet<string>(StringComparer.Ordinal);
         var listed = new List<(RecallEntry, bool, string)>();
-        // One entry a candidate, its best; a tie keeps the order the list was given in.
+        // One entry a candidate, its best; a tie goes to a chunk over a transcript, then to the purer tier, Gold, Silver, Bronze.
         foreach (var entry in (entries ?? []).GroupBy(entry => (entry.TurnId, entry.Position)).Select(group => group.OrderByDescending(entry => entry.Score).First())
-                     .OrderByDescending(entry => entry.Score).ThenBy(entry => entry.IsChunk ? 0 : 1).ThenBy(entry => entry.TurnId, StringComparer.Ordinal))
+                     .OrderByDescending(entry => entry.Score).ThenBy(entry => entry.IsChunk ? 0 : 1).ThenBy(entry => entry.Position is int at ? ChunkRecall.Tier(at) : 3)
+                     .ThenBy(entry => entry.TurnId, StringComparer.Ordinal))
         {
             if (entry.Score < bar)
             {

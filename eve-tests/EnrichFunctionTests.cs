@@ -1204,6 +1204,27 @@ public sealed class EnrichFunctionTests
         Assert.Equal((0.70, 0.30), (packed.Entries.First(item => item.Entry.TurnId == "t1" && !item.Entry.IsChunk).Entry.WordScore, packed.Entries.First(item => item.Entry.TurnId == "t1" && !item.Entry.IsChunk).Entry.PromptScore));
     }
 
+    // A Gold row matched by its subject's name ties a Bronze chunk that merely names the subject; the tie goes Gold, then Silver, then Bronze,
+    // whatever the turn ids, so a subject's distilled facts are packed ahead of chatter about it.
+    [Fact]
+    public void A_tie_in_the_recall_list_goes_to_the_purer_tier()
+    {
+        var subject = new[] { new maas.Data.ChunkTerm("Blu", 1.0, "blu") };
+        var chunks = new[]
+        {
+            new maas.Data.ChunkCandidate("a-bronze", 3, null, "Typing Blu on the Chunks page shows only chunks with Blu in them.", "fact", 0.2, subject),
+            new maas.Data.ChunkCandidate("b-silver", maas.Data.ChunkRecall.SilverPositions + 1, null, "Blu will be asked about.", "plan", 0.0, subject),
+            new maas.Data.ChunkCandidate("c-gold", maas.Data.ChunkRecall.GoldPositions + 1, null, "Blu is a husky.", "fact", 0.0, subject),
+        };
+        var weights = new Dictionary<string, double> { ["Blu"] = 1.0 };
+        var entries = chunks.Select(chunk => maas.Data.RecallList.Chunk(chunk, weights)).ToList();
+
+        var packed = maas.Data.RecallList.Pack(entries, chunks, 0.5, 2);
+
+        Assert.Equal(["Blu is a husky.", "Blu will be asked about."], packed.Chunks.Select(chunk => chunk.Chunk));
+        Assert.Equal("past the 2 packed", packed.Entries.Single(item => item.Entry.TurnId == "a-bronze").Why);
+    }
+
     // A chunk closer than its transcript is packed in its place, and its transcript passed over, so the fact goes in without the turn around it.
     [Fact]
     public void A_chunk_closer_than_its_transcript_is_packed_in_its_place()
