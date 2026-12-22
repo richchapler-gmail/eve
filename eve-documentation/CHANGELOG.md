@@ -2,10 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-21 · Build 1.2026.1221.1907 · The service says it started, so a device whose person rows never run is seen
+### 2026-12-21 · Build 1.2026.1221.1914 · The service says it started, so a device whose person rows never run is seen
 
 q-d6f4910938, taken by Hourly 00 at the top of What's Next once the medallion's open pull request was left to Hourly 30. Found: the test copy's resource group is made by the person rows' test-deploy rows (Test Deploy Resource Group and its role assignment), which the service's Deploy Person Rows runs with the rest; but Logs hold no row from the service of any kind in the last seven days, not the person run's "started" row, not a single job failure. So the rows were never run by this service on the owner's device, and the evetest 403 follows from it; why is only readable on the device, since a service that is not running, runs an old build, or lacks a setting so its jobs were never registered all leave nothing behind. Now the service's first job, Start, writes one INFO row of Type service when it starts, "eve-service started: build <installed>, jobs Deploy Person Rows, Update Desktop, Update", through a new `eve-deploy service-started`; SendServiceFailure becomes SendServiceRow, writing either level. The next start, which this merge itself causes once the service updates from main, settles which it is. Also closed q-b9d5f45325: its two rechunk_chunks errors were #428's SYN0002, fixed by #434. Not built here, no .NET in this session; GitHub's build and test is the check. Tests one method and two cases more.
 Substrate: Azure, Data Explorer unchanged; code about 30 lines more, bought by the service being seen in Logs; tests two cases more.
+### 2026-12-21 · Build 1.2026.1221.1857 · A subject's Re-Chunk reads at most forty chunks a call
+
+Follows #434, build 1.2026.1221.1847, which made a subject's Re-Chunk run. Its first call on Blu read 59 Bronze chunks, the six turns naming Blu most, and wrote no Silver at all, every chunk passing as worth nothing alone. The cause is taken to be the reply being cut off at its 4,000 tokens, which leaves JSON that parses to nothing; the logs keep no reply to confirm it. Now a subject's call reads at most ChunkRechunking.MostChunksPerCall, forty, the newest of those turns' chunks. A reply that never closes its JSON is now said so in the answer and writes nothing, read-through mark included, rather than passing every chunk. One test assertion more; tests unchanged in count. Needs main's deploy, for the function.
+Substrate: Azure, Data Explorer, code and tests unchanged in count.
 
 ### 2026-12-21 · Build 1.2026.1221.1854 · A Transcripts turn reads Parsed, Chunked, Packed, each memory carrying its own why
 
