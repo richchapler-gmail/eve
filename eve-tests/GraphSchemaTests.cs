@@ -277,6 +277,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("""{"status":"Finished"}""", true, false, "a status it does not know")]
     [InlineData("""{"status":"Blocked","waitingOn":"a sign-in only the owner can give"}""", true, true, "blocked on the owner alone")]
     [InlineData("""{"progress":"Building #420"}""", true, true, "where it stands now and nothing else")]
+    [InlineData("""{"position":2.5}""", true, true, "the owner's drag order and nothing else")]
     [InlineData("""{"title":"Kept"}""", true, false, "a change that changes nothing")]
     [InlineData("""{"owner":"someone"}""", true, false, "an owner it does not know")]
     [InlineData("""{"comment":"looks right"}""", true, true, "a comment and nothing else")]
@@ -294,6 +295,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True((item is not null) == saved, equivalenceClass + ": " + refusal);
         if (item is not null && existing)
             Assert.Equal(("q-1", "Kept", "its words"), (item.ItemId, item.Title, item.Description));
+    }
+
+    // The owner's drag sets Position and never Priority, eve's build order, and an item never dragged is written with no Position, so the
+    // Queue page falls back to Priority for it.
+    [Fact]
+    public void ADragSetsPositionAndLeavesPriority()
+    {
+        var latest = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "owner", "Eve", "web-interface", "Kept", "", 3, "Open", "", "");
+
+        var (dragged, _) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"position":1.5}""")!.AsObject(), latest, "owner", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+        var (later, _) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"progress":"Building"}""")!.AsObject(), dragged, "eve", DateTimeOffset.UnixEpoch.AddDays(2), () => "q-new");
+
+        Assert.Equal((3.0, (double?)1.5), (dragged!.Priority, dragged.Position));
+        Assert.Equal((double?)1.5, later!.Position);
+        Assert.Contains("real(null)", QueueTable.AppendCommand([latest]), StringComparison.Ordinal);
+        Assert.Contains("real(1.5)", QueueTable.AppendCommand([dragged]), StringComparison.Ordinal);
     }
 
     // The queue manager keeps the owner's words: an ask goes onto the open item it names beneath that item's comment, or becomes a new item,
@@ -462,6 +479,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True((row is null ? null : ErrorTriage.Title(row)) == title, equivalenceClass);
     }
 
+    // The queue as it stood at a moment leaves out every row saved after it before taking each item's latest, so a later change cannot show early.
+    [Fact]
+    public void TheQueueAsItStoodLeavesOutLaterRowsBeforeTakingEachLatest()
+    {
+        string query = QueueTable.LatestQuery(null, null, null, DateTimeOffset.Parse("2026-12-21T15:00:00Z"));
+        string now = QueueTable.LatestQuery(null, null, null);
+
+        int before = query.IndexOf("| where SavedAt <= datetime(2026-12-21T15:00:00.0000000Z)", StringComparison.Ordinal);
+        Assert.True(before > 0 && before < query.IndexOf("summarize arg_max", StringComparison.Ordinal));
+        Assert.DoesNotContain("where SavedAt <=", now);
+    }
+
     // What's Next takes only what eve can start now: hers, open, with nothing open beneath it, nothing it waits on still undone, not built and
     // only waiting on a test, and not a recurring job, most important first, then soonest due.
     [Fact]
@@ -560,10 +589,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("Words", "Words_Wiktionary", "the view reads Wiktionary's table")]
     [InlineData("Words", "Words_Brown", "the view reads Brown's table")]
     [InlineData("Locations", "Locations_GeoNames", "the view reads GeoNames' table")]
-    [InlineData("fnParse", "ExcludedWords", "the parser reads the stop list")]
+    [InlineData("fnParse", "parse_excluded_words", "the parser reads the stop list through its one read")]
+    [InlineData("parse_excluded_words", "ExcludedWords", "the stop list's one read reads its table")]
     [InlineData("get_instructions", "Instructions", "the instructions in force are read from their table")]
     [InlineData("parse_nouns", "Words", "the noun parser reads the four lexicons as one")]
-    [InlineData("parse_nouns", "ExcludedWords", "the noun parser reads the stop list")]
+    [InlineData("parse_nouns", "parse_excluded_words", "the noun parser reads the stop list through its one read")]
     [InlineData("parse_locations", "Locations", "the place parser reads every place source as one")]
     [InlineData("get_locations", "Locations", "the place lookup reads every place source as one")]
     [InlineData("fnParseRows", "Words", "the row parser reads the four as one")]
@@ -574,6 +604,12 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("query_transcript", "EntityVectors", "each text's one vector")]
     public void AFunctionRowRequiresTheTablesItReads(string function, string table, string equivalenceClass)
         => Assert.True(DataExplorerTables.Functions("account").Single(definition => definition.Name == function).Requires.Contains(table), equivalenceClass);
+
+    // The stop list is read one way, so a change to which row stands lands once: only parse_excluded_words reads ExcludedWords itself.
+    [Fact]
+    public void OnlyTheStopListsOneReadReadsItsTable()
+        => Assert.Equal([ExcludedWordsTable.StandingFunction],
+            DataExplorerTables.Functions("account").Where(definition => definition.Requires.Contains(EveTables.ExcludedWords)).Select(definition => definition.Name));
 
     // Transcripts' policy only moves rows, because Data Explorer refuses an update policy that calls out, and refused every row whose vector it tried to make.
     [Fact]
@@ -1559,6 +1595,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("id=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
     }
 
+    // The five font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same five and steps,
+    // every desktop role takes one of the five, and a kept step that is not one of the five reads as the middle.
+    [Fact]
+    public void BothAppsTakeTheFiveFontSizesAndZoomStepsFromFontScale()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("--font-medium: calc(14px * var(--magnification));", page, StringComparison.Ordinal);
+        Assert.Contains("const MAGNIFICATIONS = { \"-2\": 0.8, \"-1\": 0.9, \"0\": 1, \"1\": 1.15, \"2\": 1.3 };", page, StringComparison.Ordinal);
+        Assert.All(FontScale.DesktopRoles.Values, size => Assert.Contains(size, FontScale.Sizes.Select(named => named.Name)));
+        Assert.Equal(14, FontScale.DesktopResources(0).Single(role => role.Key == "BodyFontSize").Value);
+        Assert.Equal(18.2, FontScale.DesktopResources(2).Single(role => role.Key == "BodyFontSize").Value);
+        Assert.Equal(0, FontScale.Step(null)); // nothing kept yet
+        Assert.Equal(0, FontScale.Step("7")); // a step outside the five
+        Assert.Equal(-2, FontScale.Step("-2")); // the smallest of the five
+    }
+
     // Activity sits under Manage and reads eve's scheduled runs through get_transcripts, the MCP tool, so the page and a chat see the same runs.
     [Fact]
     public void TheActivityPageIsUnderManageAndReadsScheduledRuns()
@@ -1627,14 +1680,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // The Interface page draws each Primitive on its own tab with the functions the pages call, the Filter's by filterPrimitive, and its queue
-    // tree never drags, since a drop writes to the real queue.
+    // tree never drags, since a drop writes to the real queue; Dark or Light sits beside Spacing and Light restyles the Background role;
+    // a pressed key and a pressed queue item both draw Selected, so what is chosen reads alike.
     [Fact]
     public void TheInterfacePageDrawsThePillWithThePagesOwnFunctions()
     {
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"font\">Fonts</button></div>", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"cassette\" id=\"colourSteps\"><button class=\"std small\" data-colours=\"dark\">Dark</button><button class=\"std small\" data-colours=\"light\">Light</button></span>", page, StringComparison.Ordinal);
+        Assert.Contains(":root[data-colours=\"light\"] { --background: #eef2f7;", page, StringComparison.Ordinal);
+        Assert.Contains(".toolbar .cassette button.down { background: var(--selected);", page, StringComparison.Ordinal);
+        Assert.Contains(".subject-head.chosen, .pill-full.chosen { background: var(--selected);", page, StringComparison.Ordinal);
         Assert.Contains("section(\"Search\", \"narrows when Enter is pressed or the box is left\", filterPrimitive({ kind: \"search\" }))", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
@@ -2367,7 +2425,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         => result.RootElement.GetProperty("Tables")[0].GetProperty("Rows").EnumerateArray()
             .Select(row => string.Join('|', row.EnumerateArray().Select(value => value.ToString()))).ToArray();
 
-    private static readonly string ParserLexiconFixture = ParserLexiconTables.Replace("LEXICON_BODY", DataExplorerTables.LexiconBody(), StringComparison.Ordinal);
+    private static readonly string ParserLexiconFixture = ParserLexiconTables.Replace("LEXICON_BODY", DataExplorerTables.LexiconBody(), StringComparison.Ordinal)
+        .Replace("EXCLUDED_BODY", ExcludedWordsTable.StandingBody, StringComparison.Ordinal);
 
     private const string ParserLexiconTables = """
         let Words_Treebank = datatable(Word:string, Tag:string, Count:long) [
@@ -2382,6 +2441,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         let ExcludedWords = datatable(Word:string, Excluded:bool, ExcludedBy:string, ExcludedBecause:string, ExcludedAt:datetime) [
             "aaaagh", true, "ash", "a shout", datetime(2026-11-19), "eyes", true, "ash", "a test", datetime(2026-11-18), "eyes", false, "ash", "back", datetime(2026-11-19)
         ];
+        let parse_excluded_words = () { EXCLUDED_BODY };
 
         """;
 

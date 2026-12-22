@@ -100,6 +100,11 @@ public static class TranscriptEntities
         => $"{Table}\n| where TranscriptId in (dynamic([{string.Join(", ", turnIds.Distinct(System.StringComparer.Ordinal).Select(KustoText.Quote))}]))\n"
          + "| distinct TranscriptId\n| summarize Landed = count()";
 
+    // How many of the named turns are in Transcripts, so a turn that landed with no nouns or places is told from one that never landed.
+    public static string TranscribedQuery(IReadOnlyCollection<string> turnIds)
+        => $"{EveTables.Transcripts}\n| where TranscriptId in (dynamic([{string.Join(", ", turnIds.Distinct(System.StringComparer.Ordinal).Select(KustoText.Quote))}]))\n"
+         + "| distinct TranscriptId\n| summarize Landed = count()";
+
     // "european (Location, 3,072)": the entity as the turn said it, its kind and its vector's length.
     public static string Line(IEnumerable<(string Entity, string Kind, long Dimensions)> entities)
         => string.Join("; ", entities.Select(entity => $"{entity.Entity} ({entity.Kind}, {entity.Dimensions.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)})"));

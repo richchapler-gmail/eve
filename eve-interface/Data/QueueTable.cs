@@ -21,6 +21,10 @@ public sealed record QueueItem(string ItemId, DateTimeOffset SavedAt, string Sav
     // Where the item stands now, in a few words a run writes as it goes, "Building #420", carried from row to row so What's Next is current.
     public string Progress { get; init; } = "";
 
+    // The owner's own place for it on the Queue page, set only by his drags, so arranging items to see them his way never changes Priority, the
+    // build order eve's runs keep; null until he first moves it. eve-documentation/DECISIONS.md#decision-priority-is-the-build-order-position-is-the-owners
+    public double? Position { get; init; }
+
     // Whether any row of the item's history carries the owner's approval, read from its comments rather than stored, so no column changes.
     public bool Approved { get; init; }
 }
@@ -53,10 +57,11 @@ public static class QueueTable
 
     // A row from before Owner was written takes it from its old Queue, the owner's queue as Owner's and the rest as Eve's; Queue and Tab are
     // no longer written. eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole
-    private const string Columns = "ItemId, SavedAt, SavedBy, Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')), Subject, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = tostring(WaitsOn), Comment, Due, Progress";
+    private const string Columns = "ItemId, SavedAt, SavedBy, Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')), Subject, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = tostring(WaitsOn), Comment, Due, Progress, Position";
 
     // Each item's latest row, narrowed by owner, subject and status when given, most important first: the lowest priority number, then oldest.
-    public static string LatestQuery(string? owner, string? subject, string? status)
+    // Given asOf, rows saved after it are left out before each item's latest is taken, so the queue reads as it stood at that moment.
+    public static string LatestQuery(string? owner, string? subject, string? status, DateTimeOffset? asOf = null)
     {
         var filters = new List<string>();
         if (!string.IsNullOrWhiteSpace(owner))
@@ -64,7 +69,8 @@ public static class QueueTable
         if (!string.IsNullOrWhiteSpace(subject)) filters.Add($"replace_regex(tolower(trim(@'[\\s_-]+', Subject)), @'[\\s_-]+', '-') == {KustoText.Quote(SubjectFor(subject))}");
         if (!string.IsNullOrWhiteSpace(status)) filters.Add($"Status == {KustoText.Quote(status.Trim())}");
         string where = filters.Count == 0 ? string.Empty : " | where " + string.Join(" and ", filters);
-        return $"{EveTables.QueueItems} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
+        string before = asOf is { } moment ? $" | where SavedAt <= datetime({moment.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)})" : string.Empty;
+        return $"{EveTables.QueueItems}{before} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
     }
 
     // What's Next: the items eve takes up next, open, hers, with nothing open beneath them and nothing they wait on still undone, most important
@@ -172,7 +178,7 @@ public static class QueueTable
         => rows.Where(row => !string.IsNullOrEmpty(row.Text("ItemId")) && row.Time("SavedAt") is not null)
             .Select(row => new QueueItem(row.Text("ItemId")!, row.Time("SavedAt")!.Value, row.Text("SavedBy") ?? "", row.Text("Owner") ?? "",
                 SubjectFor(row.Text("Subject") ?? ""), row.Text("Title") ?? "", row.Text("Description") ?? "", row.Number("Priority") ?? 0, row.Text("Status") ?? "",
-                row.Text("WaitingOn") ?? "", row.Text("Recurrence") ?? "", row.Text("ParentId") ?? "", Ids(row.Text("WaitsOn"))) { Comment = row.Text("Comment") ?? "", Due = row.Text("Due") ?? "", Progress = row.Text("Progress") ?? "", Approved = row.Bool("Approved") ?? false })
+                row.Text("WaitingOn") ?? "", row.Text("Recurrence") ?? "", row.Text("ParentId") ?? "", Ids(row.Text("WaitsOn"))) { Comment = row.Text("Comment") ?? "", Due = row.Text("Due") ?? "", Progress = row.Text("Progress") ?? "", Position = row.Number("Position"), Approved = row.Bool("Approved") ?? false })
             .ToList();
 
     private static IReadOnlyList<string> Ids(string? json)
@@ -204,6 +210,7 @@ public static class QueueTable
         IReadOnlyList<string>? waitsOn = body["waitsOn"] is JsonArray links ? links.Select(node => node?.ToString().Trim() ?? "").Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToList() : null;
         double? priority = body["priority"] is JsonValue number && number.TryGetValue(out double given) ? given : null;
         string? due = Field("due")?.Trim();
+        double? position = body["position"] is JsonValue place && place.TryGetValue(out double at) ? at : null;
         if (due is { Length: > 0 } && !DateOnly.TryParseExact(due, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
             return (null, "Not saved: due is a day written yyyy-MM-dd, such as 2026-12-18, or empty to clear it.");
 
@@ -220,7 +227,7 @@ public static class QueueTable
             Field("waitingOn") ?? latest?.WaitingOn ?? "",
             Field("recurrence") ?? latest?.Recurrence ?? "",
             Field("parentId")?.Trim() ?? latest?.ParentId ?? "",
-            waitsOn ?? latest?.WaitsOnIds ?? []) { Comment = comment, Due = due ?? latest?.Due ?? "", Progress = Field("progress")?.Trim() ?? latest?.Progress ?? "" };
+            waitsOn ?? latest?.WaitsOnIds ?? []) { Comment = comment, Due = due ?? latest?.Due ?? "", Progress = Field("progress")?.Trim() ?? latest?.Progress ?? "", Position = position ?? latest?.Position };
         if (item.ParentId == item.ItemId || item.WaitsOnIds.Contains(item.ItemId))
             return (null, "Not saved: an item cannot be its own parent or wait on itself.");
         if (latest is not null && comment.Length == 0 && Same(item, latest))
@@ -284,14 +291,15 @@ public static class QueueTable
             KustoText.Quote(item.SavedBy), KustoText.Quote(item.Owner), KustoText.Quote(item.Subject), KustoText.Quote(item.Title),
             KustoText.Quote(item.Description), $"real({item.Priority.ToString("R", CultureInfo.InvariantCulture)})",
             KustoText.Quote(item.Status), KustoText.Quote(item.WaitingOn), KustoText.Quote(item.Recurrence), KustoText.Quote(item.ParentId),
-            KustoText.Quote(System.Text.Json.JsonSerializer.Serialize(item.WaitsOnIds)), KustoText.Quote(item.Comment), KustoText.Quote(item.Due), KustoText.Quote(item.Progress)));
+            KustoText.Quote(System.Text.Json.JsonSerializer.Serialize(item.WaitsOnIds)), KustoText.Quote(item.Comment), KustoText.Quote(item.Due), KustoText.Quote(item.Progress),
+            item.Position is { } position ? $"real({position.ToString("R", CultureInfo.InvariantCulture)})" : "real(null)"));
         return string.Join("\n",
             $".set-or-append {EveTables.QueueItems} <|",
-            "datatable(ItemId: string, SavedAt: datetime, SavedBy: string, Owner: string, Subject: string, Title: string, Description: string, Priority: real, Status: string, WaitingOn: string, Recurrence: string, ParentId: string, WaitsOnJson: string, Comment: string, Due: string, Progress: string)",
+            "datatable(ItemId: string, SavedAt: datetime, SavedBy: string, Owner: string, Subject: string, Title: string, Description: string, Priority: real, Status: string, WaitingOn: string, Recurrence: string, ParentId: string, WaitsOnJson: string, Comment: string, Due: string, Progress: string, Position: real)",
             "[",
             "    " + string.Join(",\n    ", rows),
             "]",
-            "| project ItemId, SavedAt, SavedBy, Queue = \"\", Tab = \"\", Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = parse_json(WaitsOnJson), Owner, Subject, Comment, Due, Progress");
+            "| project ItemId, SavedAt, SavedBy, Queue = \"\", Tab = \"\", Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = parse_json(WaitsOnJson), Owner, Subject, Comment, Due, Progress, Position");
     }
 
     public static JsonObject Json(QueueItem item)
@@ -313,6 +321,7 @@ public static class QueueTable
             ["comment"] = item.Comment,
             ["due"] = item.Due,
             ["progress"] = item.Progress,
+            ["position"] = item.Position,
             ["approved"] = item.Approved
         };
 }

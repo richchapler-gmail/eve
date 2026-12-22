@@ -90,7 +90,7 @@ public sealed class StepsBox : UserControl
         if (_frame is null)
             return;
         _frame.BorderThickness = new Thickness(framed ? 1 : 0);
-        _frame.Padding = framed ? new Thickness(10, 6, 10, 6) : new Thickness(0);
+        _frame.Padding = framed ? new Thickness(StyleSizes.GapMedium, StyleSizes.GapSmall, StyleSizes.GapMedium, StyleSizes.GapSmall) : new Thickness(0);
     }
 
     // The lines as shown and as copied: newest first.

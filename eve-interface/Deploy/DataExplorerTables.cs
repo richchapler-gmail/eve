@@ -90,6 +90,7 @@ public static class DataExplorerTables
     public const string ParserFunction = "fnParse";
     public const string NounParserFunction = "parse_nouns";
     public const string NameParserFunction = maas.Data.NameWords.ParserFunction;
+    public const string ExcludedWordsFunction = maas.Data.ExcludedWordsTable.StandingFunction;
     public const string LexiconFunction = EveTables.Lexicon;
     public const string CompoundsFunction = GraphFunctions.FindCompounds;
     public const string TriplesFunction = GraphFunctions.FindTriples;
@@ -187,6 +188,7 @@ public static class DataExplorerTables
             [
                 ($"declaring {LocationsFunction}", $".create-or-alter function with (folder = \"graph\", docstring = \"Every place source as one, a row per name a place goes by, with the place, its level, what holds it and its source; a source not loaded is absent.\", skipvalidation = true) {LocationsFunction}() {{\n{LocationsBody()}\n}}")
             ]),
+            Function(ExcludedWordsFunction, [($"declaring {ExcludedWordsFunction}", $".create-or-alter function with (folder = \"parse\", docstring = \"Private, run by an MCP tool: each word that stands on the stop list, its latest row, who excluded it, why and when.\", skipvalidation = true) {ExcludedWordsFunction}() {{\n{maas.Data.ExcludedWordsTable.StandingBody}\n}}")]),
             Function(ParserFunction, [("declaring fnParse", parser)]),
             Function(InstructionTable.InForceFunction, [($"declaring {InstructionTable.InForceFunction}", $".create-or-alter function with (folder = \"instructions\", docstring = \"The latest version of every instruction in force, in the order they are packed, with its Id, Version, SavedAt, SavedBy and Text.\", skipvalidation = true) {InstructionTable.InForceFunction}() {{\n{InstructionTable.InForceBody}\n}}")]),
             Function(TextCache.CheckFunction, [($"declaring {TextCache.CheckFunction}", $".create-or-alter function with (folder = \"cache\", docstring = \"Each text's cached vector, the newest if more than one; a text the cache does not hold has no row.\", skipvalidation = true) {TextCache.CheckFunction}(texts:dynamic) {{\n{TextCache.CheckBody}\n}}")]),
@@ -219,7 +221,7 @@ public static class DataExplorerTables
     public static string LexiconRowsLine(string count) => $"{count} rows, loaded by Import on Sources";
 
     // The names of the functions, which do not depend on the Foundry account, for building the rows before any deployment is known.
-    public static IReadOnlyList<string> FunctionNames() => [LexiconFunction, LocationsFunction, InstructionTable.InForceFunction, TextCache.CheckFunction, ParserFunction, NounParserFunction, NameParserFunction, GeoNamesLocations.ParserFunction, GeoNamesLocations.LookupFunction, RowParserFunction, CompoundsFunction, TriplesFunction, TranscriptQueryFunction.Name, EmbeddingFunction.Name];
+    public static IReadOnlyList<string> FunctionNames() => [LexiconFunction, LocationsFunction, ExcludedWordsFunction, InstructionTable.InForceFunction, TextCache.CheckFunction, ParserFunction, NounParserFunction, NameParserFunction, GeoNamesLocations.ParserFunction, GeoNamesLocations.LookupFunction, RowParserFunction, CompoundsFunction, TriplesFunction, TranscriptQueryFunction.Name, EmbeddingFunction.Name];
 
     // The tables whose script commands read this one while this one's read them.
     private static IReadOnlyList<string> Partners(string name, IReadOnlyList<(string Owner, string Command)> script)
@@ -390,7 +392,7 @@ public static class DataExplorerTables
             "{",
             tokens,
             $"let Tagged = {LexiconFunction} | where Word in~ (Said) and Tag in ({parts}) | summarize Tags = make_set(Tag) by Lowered = tolower(Word);",
-            "let Excluded = union isfuzzy=true (ExcludedWords | summarize arg_max(ExcludedAt, Excluded) by Lowered = Word | where Excluded | project Lowered), (datatable(Lowered:string) []);",
+            $"let Excluded = {ExcludedWordsFunction}() | project Lowered = Word;",
             $"let Leaning = {QuestionWords.LeaningQuery(LexiconFunction)};",
             "Tokens",
             "| sort by TranscriptId asc, Author asc, SentenceIndex asc, TokenIndex asc",

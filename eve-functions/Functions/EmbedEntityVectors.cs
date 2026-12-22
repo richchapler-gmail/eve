@@ -69,8 +69,9 @@ public sealed class EmbedEntityVectors
             {
                 bool landed = await WaitForLandedAsync(turnIds, wait < LongestWait ? wait : LongestWait, cancellationToken).ConfigureAwait(false);
                 landedMs = clock.ElapsedMilliseconds;
-                if (!landed)
-                    return Failed("land", $"{turnIds.Count} turn(s) had no nouns or places in TranscriptEntities after {wait.TotalSeconds:0} s, so there was nothing to embed", clock);
+                // A turn in Transcripts with no rows in TranscriptEntities said no noun or place, which is nothing to embed rather than a failure.
+                if (!landed && !await AllTranscribedAsync(turnIds, cancellationToken).ConfigureAwait(false))
+                    return Failed("land", $"{turnIds.Count} turn(s) were not in Transcripts after {wait.TotalSeconds:0} s, so their nouns and places could not be embedded", clock);
             }
 
             var texts = (await _query(TranscriptEntities.MissingVectorsQuery(turnIds, userId), cancellationToken).ConfigureAwait(false))
@@ -135,6 +136,12 @@ public sealed class EmbedEntityVectors
         {
             return Failed("query", ExceptionText.Of(error), clock);
         }
+    }
+
+    private async Task<bool> AllTranscribedAsync(IReadOnlyCollection<string> turnIds, CancellationToken cancellationToken)
+    {
+        var rows = await _query(TranscriptEntities.TranscribedQuery(turnIds), cancellationToken).ConfigureAwait(false);
+        return rows.Count > 0 && JsonKinds.TryReadInteger(rows[0]["Landed"], out long landed) && landed >= turnIds.Distinct(StringComparer.Ordinal).Count();
     }
 
     private async Task<bool> WaitForLandedAsync(IReadOnlyCollection<string> turnIds, TimeSpan wait, CancellationToken cancellationToken)

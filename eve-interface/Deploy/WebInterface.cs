@@ -80,7 +80,9 @@ public static class WebInterface
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
             .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal)
             .Replace("__DIAGRAM__", DiagramUrl(repository), StringComparison.Ordinal)
-            .Replace("__DOCUMENTATION__", DocumentationUrl(repository), StringComparison.Ordinal);
+            .Replace("__DOCUMENTATION__", DocumentationUrl(repository), StringComparison.Ordinal)
+            .Replace("__FONTSIZES__", FontScale.CssSizes(), StringComparison.Ordinal)
+            .Replace("__MAGNIFICATIONS__", FontScale.MagnificationsJson(), StringComparison.Ordinal);
         if (page.Contains("{{", StringComparison.Ordinal) || page.Contains("@(", StringComparison.Ordinal) || page.Contains("@{", StringComparison.Ordinal))
             throw new InvalidOperationException("The web interface page holds text the gateway's policy would read as a named value or an expression.");
         return page;
@@ -97,11 +99,13 @@ public static class WebInterface
 <style>
   /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
      so a new page or chart takes this look without styling of its own. */
-  :root { --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: #0f1b2d; --raised: #162741; --line: #23344d;
-          --panel: #fff; --accent: #23446e; --control-line: #c3c9d1; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --control-ink: #1b2738; --header: 56px;
+  /* Colours are four roles, Background, Surface, Foreground and Selected; Colours on Manage's Interface page picks Dark or Light, which sets
+     Background and the ink drawn on it, and every page draws from the roles rather than naming a colour itself. */
+  :root { --background: #0f1b2d; --surface: #fff; --selected: #23446e; --button: #2f6fb3; --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35);
+          --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: var(--background); --raised: #162741; --line: #23344d;
+          --panel: var(--surface); --accent: var(--selected); --control-line: #c3c9d1; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --control-ink: #1b2738; --header: 56px;
           /* Every font is one of five sizes, each a multiple of the Zoom slider's setting, so one slider resizes every page. */
-          --magnification: 1; --font-extra-small: calc(11px * var(--magnification)); --font-small: calc(13px * var(--magnification));
-          --font-medium: calc(14px * var(--magnification)); --font-large: calc(16px * var(--magnification)); --font-extra-large: calc(24px * var(--magnification));
+          --magnification: 1; __FONTSIZES__
           /* Each thing on a page takes its role's size and never names one of the five itself, so a role is resized in one place. */
           --font-page-heading: var(--font-extra-large); --font-panel-heading: var(--font-large); --font-body: var(--font-medium); --font-label: var(--font-small);
           --font-caption: var(--font-extra-small); --font-pill: var(--font-medium); --font-pill-inside-pill: var(--font-extra-small);
@@ -114,6 +118,10 @@ public static class WebInterface
           --foreground: #000; --outline-weight: .5px; --outline: var(--outline-weight) solid var(--foreground);
           /* Every gap between elements is one of three, small the default, each a multiple of Spacing: Tight 0.75, Normal 1, Roomy 1.25. */
           --spacing: 1; --gap-small: calc(4px * var(--spacing)); --gap-medium: calc(8px * var(--spacing)); --gap-large: calc(16px * var(--spacing)); }
+  :root[data-colours="light"] { --background: #eef2f7; --ink-strong: #000; --ink: #1b2738; --ink-quiet: #5b6b80; --ink-soft: #3a5878; --raised: #dde5ef; --line: #c8d3e0;
+          --nav-line: rgba(0, 0, 0, .2); --nav-line-open: rgba(0, 0, 0, .4); --grip: #5b6b80; --nav-line-edit: rgba(0, 0, 0, .35); }
+  /* On a light Background, Selected keeps its white words and Eve's mark is drawn dark. */
+  :root[data-colours="light"] #nav a.current:not(.top) { color: #fff; } :root[data-colours="light"] #nav .nav-mark { filter: invert(1); }
   html, body { height: 100%; }
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
   /* The build under eve and acting as under the name share one bottom line. */
@@ -125,13 +133,13 @@ public static class WebInterface
   main { height: calc(100% - var(--header) - var(--footer)); box-sizing: border-box; padding: var(--gap-large) var(--gap-large); }
   .corner { display: flex; align-items: flex-end; gap: var(--gap-large); font-size: var(--font-label); color: var(--ink-quiet); }
   .corner .who { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
-  .corner button.person { font-size: var(--font-control); color: #fff; }
+  .corner button.person { font-size: var(--font-control); color: var(--ink-strong); }
   .corner #acting { font-size: var(--font-caption); color: var(--ink-quiet); }
-  .corner #acting:hover { color: #fff; }
+  .corner #acting:hover { color: var(--ink-strong); }
   /* The page's foot holds Zoom at its centre, out of the way of who is signed in. */
   footer.page-foot { height: var(--footer); box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-top: 1px solid var(--line); }
   footer.page-foot label { display: flex; align-items: center; gap: var(--gap-medium); font-size: var(--font-label); color: var(--ink-quiet); }
-  footer.page-foot input.magnification { width: 96px; margin: 0; accent-color: #2f6fb3; cursor: pointer; }
+  footer.page-foot input.magnification { width: 96px; margin: 0; accent-color: var(--button); cursor: pointer; }
   .popover.menu { width: auto; padding: var(--gap-medium) var(--gap-large); }
   .popover.menu button.link { color: var(--panel-ink); font-size: var(--font-control); }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
@@ -170,8 +178,7 @@ public static class WebInterface
   /* The standard button, as the desktop's: small type and a silver outline on white, whatever bar it sits on, its icon centred on its words. */
   .toolbar button:hover { border-color: #8f98a3; }
   .toolbar button .glyph { color: var(--panel-quiet); }
-  button { background: #2f6fb3; color: #fff; border: 0; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-control); cursor: pointer; }
-  button.quiet { background: transparent; border: 1px solid #3a5272; }
+  button { background: var(--button); color: #fff; border: 0; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-control); cursor: pointer; }
   button.link { background: transparent; border: 0; padding: 0; font-size: var(--font-control); color: #c8d6e8; }
   button.link:hover { text-decoration: underline; }
   select, .toolbar input { background: #fff; color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
@@ -206,6 +213,7 @@ public static class WebInterface
   .chart { flex: 1; min-height: 0; position: relative; }
   .chart canvas { position: absolute; inset: 0; }
   .activity-chart { height: 220px; flex: none; margin-bottom: var(--gap-medium); }
+  .colour-swatch { display: inline-block; width: 28px; height: 14px; vertical-align: middle; margin-right: var(--gap-medium); border: var(--outline); border-radius: var(--corner-radius); }
   #interfaceView .panel, .activity-jobs { margin-bottom: var(--gap-medium); } .activity-jobs { flex: none; max-height: 40%; overflow: auto; }
   .swatch { display: inline-block; width: 7px; height: 7px; border-radius: var(--corner-radius); margin-right: var(--gap-small); }
   /* A table: headings that stay while its rows scroll, a row with rows beneath it expanding when pressed and collapsing when pressed again. */
@@ -219,7 +227,7 @@ public static class WebInterface
   .tabs { display: flex; gap: var(--gap-large); border-bottom: 1px solid var(--panel-line); padding: 0 var(--gap-small); }
   /* A filter sits at the page bar's right, after its buttons and status, as on the desktop. */
   .filter-control, .hf-pop input.filter-control, .hf-pop select.filter-control { background: #fff; color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
-  select.filter-control { max-width: 16em; text-overflow: ellipsis; } input.filter-control { width: 260px; } .toolbar label.filter.at-right { width: auto; }
+  select.filter-control { max-width: 16em; text-overflow: ellipsis; } input.filter-control { width: 260px; } .toolbar label.filter.at-right, .toolbar button.at-right { width: auto; }
   .page-part { display: flex; flex-direction: column; gap: var(--gap-medium); min-height: 0; }
   .page-part[hidden], #page-logs [hidden] { display: none; }
   /* Operational's tabs as the desktop drew them: the transcript's turn in its blue box, the drawn graph on its dark ground, and each table's
@@ -337,7 +345,7 @@ public static class WebInterface
   .hf-pop .hf-list label { display: flex; gap: var(--gap-small); align-items: center; } .hf-pop .hf-list input { width: auto; }
   .node-menu .hf-option { font-size: var(--font-control); padding: 3px var(--gap-medium); cursor: pointer; border-radius: var(--corner-radius); } .node-menu .hf-option:hover { background: #eef2f7; }
   .data-table .dim { color: #555; }
-  .data-table .link-cell { color: #2f6fb3; cursor: pointer; }
+  .data-table .link-cell { color: var(--button); cursor: pointer; }
   .data-table .mono { font-family: Consolas, monospace; }
   /* A list beside the one row it opens, read as the tool writes it. */
   .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--gap-medium); min-height: 0; }
@@ -382,7 +390,7 @@ public static class WebInterface
   .location-line { display: flex; flex-wrap: wrap; gap: var(--gap-small); }
   .location-pill { background: #eef5fc; color: #0f4c93; cursor: pointer; }
   .location-pill.leaf { cursor: default; }
-  .location-pill.chosen { background: #132f4c; color: #fff; }
+  .location-pill.chosen { background: var(--selected); color: #fff; }
   .exclusion-add { display: grid; grid-template-columns: 220px 1fr auto; gap: var(--gap-medium); }
   .exclusion-add input { font-size: var(--font-panel-heading); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); }
   .exclusion-heading { font-size: var(--font-panel-heading); font-weight: 400; color: #0f4c93; }
@@ -404,7 +412,8 @@ public static class WebInterface
   /* Logs' views press like a cassette recorder's keys: one down at a time, pressing another lets it up. */
   .toolbar .cassette { display: inline-flex; } .toolbar .cassette button { border-radius: 0; margin: 0; } .toolbar .cassette button + button { border-left: 0; }
   .toolbar .cassette button:first-child { border-radius: var(--corner-radius) 0 0 var(--corner-radius); } .toolbar .cassette button:last-child { border-radius: 0 var(--corner-radius) var(--corner-radius) 0; }
-  .toolbar .cassette button.down { background: #2f6fb3; color: #fff; border-color: #2f6fb3; }
+  /* A key held down is Selected, as the open page in the side bar is, so what is chosen reads alike on every page. */
+  .toolbar .cassette button.down { background: var(--selected); color: #fff; border-color: var(--selected); }
   .deploy-runs { font-size: var(--font-body); display: flex; flex-direction: column; gap: var(--gap-small); } .deploy-runs .dim { color: var(--panel-quiet); }
   .data-table .level-ERROR { color: #b42318; font-weight: 400; } .data-table .level-WARN { color: #8a5a00; }
   /* Benchmarks as the desktop drew them: a blue box per benchmark of darker set cards, each with its badge off its corner; Questions' blue cards in
@@ -427,7 +436,7 @@ public static class WebInterface
   .evaluation-box .head .evaluation-score { margin-left: auto; font-weight: 400; } .evaluation-box .head .evaluation-trend { margin-left: auto; color: #cfe0f5; }
   .evaluation-box .head .evaluation-trend + .evaluation-score { margin-left: var(--gap-medium); } .evaluation-box > .head .evaluation-score + .evaluation-buttons { margin-left: 12px; }
   .run-card .run-score { margin-left: auto; font-size: var(--font-body); font-weight: 400; } .run-card .run-title .state-badge { margin-left: var(--gap-medium); }
-  .run-card .run-foot { display: flex; align-items: center; gap: var(--gap-medium); } .run-card .run-foot button { margin-left: auto; font-size: var(--font-compact-control); padding: 1px var(--gap-medium); }
+  .run-card .run-foot { display: flex; align-items: center; gap: var(--gap-medium); } .run-card .run-foot button { margin-left: auto; }
   .question-box { margin-bottom: var(--gap-medium); border: var(--outline); } .question-box > .head { cursor: default; } .question-box > .head .state-badge { margin-left: auto; background: #fff; }
   /* A question's answer as a chat: what was sent on the right, the reply on the left, each pressed to expand. */
   .answer-card { display: flex; flex-direction: column; gap: var(--gap-medium); margin: var(--gap-medium) 0; }
@@ -468,7 +477,7 @@ public static class WebInterface
   .qs-row { display: grid; grid-auto-flow: column; grid-auto-columns: 84px; grid-template-columns: 86px; gap: var(--gap-small); padding: var(--gap-small) var(--gap-medium); border-radius: var(--corner-radius); margin-bottom: 2px; font-size: var(--font-body); color: #1f2937; align-items: center; }
   .qs-row span { text-align: center; } .qs-row span:first-child { text-align: left; font-weight: 400; }
   .qs-row.header { background: #f2f2f2; font-size: var(--font-label); font-weight: 400; } .qs-row.plain { background: #fff; }
-  .qs-row.set { background: #e8f1fa; cursor: pointer; } .qs-row.set.chosen { background: #0e2740; color: #fff; }
+  .qs-row.set { background: #e8f1fa; cursor: pointer; } .qs-row.set.chosen { background: var(--selected); color: #fff; }
   .qs-bar { display: grid; grid-template-columns: 170px minmax(40px, 1fr) auto; gap: var(--gap-medium); align-items: center; font-size: var(--font-body); color: #1f2937; margin-bottom: var(--gap-small); }
   .qs-bar .track span { display: block; height: 14px; border-radius: var(--corner-radius); background: #0e2740; }
   .question-set-detail { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-large); flex: 1; min-height: 0; }
@@ -490,7 +499,7 @@ public static class WebInterface
   /* The Queue: a box per subject that expands and collapses, and the details pane beside the list, the bar between them dragged to size it. */
   .subject-head { display: flex; gap: var(--gap-medium); cursor: pointer; }
   .subject-head .chevron { margin-left: auto; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: var(--panel-quiet); padding: 2px var(--gap-small); }
-  .subject-head .subject-title:hover { text-decoration: underline; } .subject-head.top .subject-title { font-size: var(--font-panel-heading); } .subject-head.chosen, .pill.chosen { background: #cfe3ff; }
+  .subject-head .subject-title:hover { text-decoration: underline; } .subject-head.top .subject-title { font-size: var(--font-panel-heading); } .subject-head.chosen, .pill-full.chosen { background: var(--selected); border-color: var(--selected); }
   .detail-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-medium); } .subject-head .count { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-label); }
   .subject-body { display: flex; flex-direction: column; gap: var(--gap-small); padding: var(--gap-small) 0 0 10px; }
   .queue-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
@@ -504,6 +513,10 @@ public static class WebInterface
   .detail-buttons { display: flex; gap: var(--gap-medium); align-items: center; }
   .detail-section { font-weight: 400; margin-top: var(--gap-small); border-top: 1px solid var(--panel-line); padding-top: var(--gap-small); }
   .history-row { margin: 2px 0; } .history-row .when { color: var(--panel-quiet); }
+  .timeline { display: flex; flex-direction: column; gap: var(--gap-small); } .timeline input[type=range] { width: 100%; }
+  .timeline-at { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); } .timeline-at .when { color: var(--panel-quiet); }
+  .queue-as-of { display: inline-flex; align-items: center; gap: var(--gap-small); } .queue-as-of input { width: 160px; }
+  .timeline-at .changed { font-weight: 600; } .timeline-at .comment-text { margin-top: var(--gap-small); }
   .comment { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); margin: var(--gap-small) 0; color: var(--panel-ink); }
   .comment.completed { border-color: rgba(27, 127, 75, .55); background: rgba(27, 127, 75, .05); }
   .comment-head .when { color: var(--panel-quiet); } .comment-text { white-space: pre-wrap; user-select: text; margin-top: 2px; }
@@ -527,25 +540,25 @@ public static class WebInterface
   .nav-tools { margin-top: var(--gap-large); display: flex; gap: var(--gap-medium); } .nav-tools button { font-size: var(--font-compact-control); color: var(--ink-quiet); }
   .nav-section { min-height: 6px; }
   .nav-item { position: relative; } .nav-item.dragging { opacity: .5; }
-  .nav-item .grip { position: absolute; left: -12px; top: 5px; font-size: var(--font-caption); color: #a9bdd3; opacity: .6; cursor: move; user-select: none; }
-  .nav-item:hover > .grip { opacity: 1; color: #fff; }
+  .nav-item .grip { position: absolute; left: -12px; top: 5px; font-size: var(--font-caption); color: var(--grip); opacity: .6; cursor: move; user-select: none; }
+  .nav-item:hover > .grip { opacity: 1; color: var(--ink-strong); }
   /* A group moves by its grip as a page does, and a page inside a group sits as a child does under its page, so every level lines up. */
-  #nav .group { position: relative; } #nav .group > .grip { position: absolute; left: -12px; top: 3px; font-size: var(--font-caption); color: #a9bdd3; opacity: .6; cursor: move; user-select: none; } #nav .group:hover > .grip { opacity: 1; color: #fff; } #nav .group.dragging { opacity: .5; }
+  #nav .group { position: relative; } #nav .group > .grip { position: absolute; left: -12px; top: 3px; font-size: var(--font-caption); color: var(--grip); opacity: .6; cursor: move; user-select: none; } #nav .group:hover > .grip { opacity: 1; color: var(--ink-strong); } #nav .group.dragging { opacity: .5; }
   /* A page in a group, and a tab under its page, start a step in from the group's name, past their grip. */
   .nav-item.in-group > .grip { left: 2px; top: 6px; opacity: .45; } #nav .nav-item.in-group > a { padding-left: 26px; }
-  .nav-child { position: relative; } .nav-child .grip { left: 2px; top: 4px; opacity: .45; } .nav-child:hover .grip { opacity: 1; color: #fff; } .nav-child.dragging { opacity: .5; }
+  .nav-child { position: relative; } .nav-child .grip { left: 2px; top: 4px; opacity: .45; } .nav-child:hover .grip { opacity: 1; color: var(--ink-strong); } .nav-child.dragging { opacity: .5; }
   #nav a.child { padding: 3px var(--gap-medium) 3px 26px; font-size: var(--font-body); }
   /* A group or a page with tabs is a box, as the desktop draws them: its name pressed expands or collapses it, its chevron at the right says which,
      its grip at the left moves it; collapsed until opened, and only one open at a time, so the side bar stays one short list. */
-  #nav .nav-box { position: relative; border: 1px solid rgba(255, 255, 255, .22); border-radius: var(--corner-radius); margin: var(--gap-small) 0; padding: 2px var(--gap-small) var(--gap-small); }
-  #nav .nav-box.open { border-color: rgba(255, 255, 255, .45); }
+  #nav .nav-box { position: relative; border: 1px solid var(--nav-line); border-radius: var(--corner-radius); margin: var(--gap-small) 0; padding: 2px var(--gap-small) var(--gap-small); }
+  #nav .nav-box.open { border-color: var(--nav-line-open); }
   #nav .nav-box > .grip, #nav .nav-box > .group > .grip { position: absolute; left: 2px; top: 9px; font-size: var(--font-caption); color: #a9bdd3; opacity: 0; cursor: move; user-select: none; }
   #nav .nav-box:hover > .grip, #nav .nav-box:hover > .group > .grip { opacity: .8; }
   /* A grip stands one gap from its word at every level, so a group's name starts past its grip as a child's does. */
   #nav .nav-box .group, #nav .nav-box > a.top { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-large); margin: 0; padding: var(--gap-small) var(--gap-small) var(--gap-small) 18px; cursor: pointer; }
   #nav .chevron { font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: #a9bdd3; }
   /* Settings sits at the foot of the side bar, as an app's settings do, rather than beside who is signed in. */
-  #nav [contenteditable="true"] { outline: 1px dashed rgba(255, 255, 255, .35); border-radius: var(--corner-radius); }
+  #nav [contenteditable="true"] { outline: 1px dashed var(--nav-line-edit); border-radius: var(--corner-radius); }
   /* Configure as the desktop drew it: Packing's blue box of six callouts, and Instructions' add box over a card per instruction. */
   .lead { font-size: var(--font-body); color: var(--panel-quiet); }
   .blue-box { background: #1f4466; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); }
@@ -618,15 +631,16 @@ public static class WebInterface
   /* When the page last read Eve, ghost text at the foot of every page, the same way on each. */
   .updated { display: none; }
   /* eve's goal under her mark, as the owner set it; a goal to argue over time, so it is one line of the page and nothing reads it. */
-  #nav .motto { font-size: var(--font-body); color: #fff; text-align: center; white-space: normal; max-width: 140px; margin: 0 auto var(--gap-small); }
-  #nav #navUpdated { font-size: var(--font-caption); color: #fff; text-align: center; margin-bottom: var(--gap-medium); min-height: 13px; }
+  #nav .motto { font-size: var(--font-body); color: var(--ink-strong); text-align: center; white-space: normal; max-width: 140px; margin: 0 auto var(--gap-small); }
+  #nav #navUpdated { font-size: var(--font-caption); color: var(--ink-strong); text-align: center; margin-bottom: var(--gap-medium); min-height: 13px; }
   /* A light box on the blue page takes the dark ink back, for itself and all it holds, so white text never sits on a pale ground. */
   .release, .test-box, .tier-Bronze, .tier-Silver, .tier-Gold, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .location-pill,
   .exclusion-area.excluded, .exclusion-area.proposed, .log-detail, .badge-hang, .contest-box, .qs-row, .widget-picker, .subject-head, .white-box,
   .callout, .add-box, .instruction-card, .set-detail .qs-row, .answer-card .bubble {
     --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: var(--control-line); color: var(--panel-ink);
   }
-  .qs-row.set.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; }
+  /* What is pressed takes Selected and white ink, a queue item and its subject's heading as a question set is. */
+  .qs-row.set.chosen, .subject-head.chosen, .pill-full.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; color: #fff; }
   /* A diagram is fitted to its box and scrolls inside it, so it never runs past the page's edge or fold. */
   #diagramView { min-width: 0; min-height: 0; overflow: auto; background: #fff; }
   #diagramView .mxgraph { width: 100%; max-width: 100%; }
@@ -662,6 +676,7 @@ public static class WebInterface
         <button id="queueAdd" class="std small"><span class="mdl">&#xE710;</span>Add</button>
         <button id="queueRefresh" class="std small" title="Read the queue again"><span class="mdl">&#xE72C;</span>Refresh</button>
         <span class="status" id="queueStatus"></span>
+        <span class="queue-as-of"><input type="range" id="queueAsOf" min="0" max="720" step="1" value="720" aria-label="As Of" title="Move to see the whole queue as it stood then, hour by hour over the last thirty days"><span id="queueAsOfText">Now</span></span>
         <span data-filter="queueSort"></span><span data-filter="queueTimeFilter"></span><span data-filter="queueSubjectFilter"></span><span data-filter="queueWhoFilter"></span><span data-filter="queueApprovedFilter"></span>
       </div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
@@ -672,7 +687,7 @@ public static class WebInterface
       <div class="page-part fill" id="metadataWords">
         <div class="toolbar"><span data-filter="lexiconChoice"></span>
           <button class="std small" data-lexicon-step="download_lexicon" title="Download the lexicon from its published source and convert it"><span class="mdl">&#xE896;</span> Download</button><button class="std small" data-lexicon-step="stage_lexicon" title="Load the downloaded rows into Data Explorer beside its table"><span class="mdl">&#xE8F4;</span> Stage</button><button class="std small" data-lexicon-step="import_lexicon" title="Replace the lexicon's words with the staged rows"><span class="mdl">&#xE8B5;</span> Import</button><span class="status" id="lexiconStatus"></span>
-          <span data-filter="wordsSearch"></span></div>
+          <button class="std small" data-sources="lexicon" title="The lexicons these words come from, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button><span data-filter="wordsSearch"></span></div>
         <div class="words-body fill">
           <div class="words-frame"><div class="fill" id="wordsTable"></div>
             <div class="words-pager"><button class="std" id="wordsPrevious"><span class="mdl">&#xE76B;</span>Previous</button><span id="wordsStatus"></span><button class="std" id="wordsNext"><span class="mdl">&#xE76C;</span>Next</button></div></div>
@@ -680,6 +695,7 @@ public static class WebInterface
         </div>
       </div>
       <div class="page-part fill scroll" id="metadataLocations" hidden>
+        <div class="toolbar"><button class="std small at-right" data-sources="locations" title="GeoNames, where these locations come from, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button></div>
         <div class="body-line quiet-line" id="locationsStatus"></div>
         <div id="locationsTree" class="location-lines"></div>
       </div>
@@ -724,7 +740,7 @@ public static class WebInterface
       <div class="tabs" id="benchmarkTabs"><button class="current" data-tab="sets">Benchmarks</button><button data-tab="questions">Questions</button><button data-tab="questionSets">Question Sets</button></div>
       <div class="page-part fill" id="benchmarkSets">
         <div class="toolbar"><button id="benchmarksRefresh" class="std small"><span class="mdl">&#xE72C;</span> Refresh</button><span class="bar-rule"></span>
-          <button class="std small" data-step="download_benchmark" disabled><span class="mdl">&#xE896;</span> Download</button><button class="std small" data-step="import_benchmark" disabled><span class="mdl">&#xE8B5;</span> Import</button><button class="std small" data-step="stage_benchmark" disabled><span class="mdl">&#xE8F4;</span> Stage</button></div>
+          <button class="std small" data-step="download_benchmark" disabled><span class="mdl">&#xE896;</span> Download</button><button class="std small" data-step="import_benchmark" disabled><span class="mdl">&#xE8B5;</span> Import</button><button class="std small" data-step="stage_benchmark" disabled><span class="mdl">&#xE8F4;</span> Stage</button><button class="std small at-right" data-sources="benchmark" title="Every benchmark set and its state, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button></div>
         <div class="lead" id="benchmarksStatus">Download a set, then import it into Data Explorer and stage it; select a set to see it in detail below. Oracle is the smallest; start there.</div>
         <div class="scroll" id="benchmarkGroups"></div>
         <div class="set-detail fill scroll" id="benchmarkDetail"></div>
@@ -803,14 +819,19 @@ public static class WebInterface
       <div class="panel fill" id="activityTable"></div>
       <div class="updated" data-updated></div>
     </section>
+    <section id="page-sources" class="page" hidden>
+      <div class="toolbar"><span class="status" id="sourcesStatus"></span><button class="std small at-right" id="sourcesRefresh" title="Read every source again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="panel fill" id="sourcesTable"></div>
+      <div class="updated" data-updated></div>
+    </section>
     <section id="page-documentation" class="page" hidden>
       <div class="tabs" id="documentationTabs"></div>
       <div class="toolbar"><input id="documentationSearch" placeholder="Search this page" style="width: 260px"><span class="status" id="rulesStatus"></span><button class="std small at-right" id="rulesReload" title="Read it from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
       <div class="fill scroll rules" id="rulesView"></div>
     </section>
     <section id="page-interface" class="page" hidden>
-      <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="font">Fonts</button></div>
-      <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="status" id="interfaceStatus"></span></div>
+      <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
+      <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="cassette" id="colourSteps"><button class="std small" data-colours="dark">Dark</button><button class="std small" data-colours="light">Light</button></span><span class="status" id="interfaceStatus"></span></div>
       <div class="fill scroll" id="interfaceView"></div>
     </section>
     <section id="page-diagram" class="page" hidden>
@@ -842,6 +863,7 @@ public static class WebInterface
         <button id="copy" class="std small"><span class="glyph">⧉</span>Copy</button>
         <span class="status" id="status"></span>
         <span data-filter="range"></span>
+        <button class="std small" data-sources="cost" title="The vendors' cost exports this page reads, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button>
       </div>
       <div class="grid-stack fill" id="costSpend"></div>
       <div class="page-part fill" id="costPrices" hidden>
@@ -1016,7 +1038,7 @@ const NAMED_SERIES = { Anthropic: 0, Azure: 1, Worked: 2, Idle: 7, Other: 7 };
 const seriesColor = (name, index) => SERIES_COLORS[NAMED_SERIES[name] !== undefined ? NAMED_SERIES[name] : index % SERIES_COLORS.length];
 // The Zoom slider: five positions, two steps either side of the default in the middle, setting the Magnification every font is a multiple of
 // and kept in this browser alone.
-const MAGNIFICATIONS = { "-2": 0.8, "-1": 0.9, "0": 1, "1": 1.15, "2": 1.3 };
+const MAGNIFICATIONS = __MAGNIFICATIONS__;
 function applyMagnification(step) {
   const kept = MAGNIFICATIONS[String(step)] !== undefined ? String(step) : "0";
   document.documentElement.style.setProperty("--magnification", String(MAGNIFICATIONS[kept]));
@@ -1414,7 +1436,8 @@ const PAGES = [
   { group: "Manage", name: "Documentation", id: "documentation", load: loadRules },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Evaluate", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks },
-  { group: "Evaluate", name: "Metadata", id: "metadata", load: loadMetadata }
+  { group: "Evaluate", name: "Metadata", id: "metadata", load: loadMetadata },
+  { group: "Evaluate", name: "Sources", id: "sources", load: () => openSources(""), open: child => openSources(child) }
 ];
 
 // Every job eve runs on a schedule, on one page: each worker and nightly task as a recurring queue item of subject scheduled-jobs, its next run
@@ -1745,6 +1768,79 @@ async function loadWords() {
     $("wordsPrevious").disabled = wordsPage === 0; $("wordsNext").disabled = wordsPage + 1 >= wordsPages;
     markUpdated($("wordsStatus"));
   } catch (error) { $("wordsStatus").textContent = "get_words failed: " + error.message; }
+}
+
+// Every source eve draws on, listed once with what it holds and its state, read from the tools that own each: get_words' lexicons,
+// list_locations' GeoNames, list_benchmarks' sets and get_cost's vendor exports; a tool that fails marks its own rows, not the page.
+// A page that uses a source links here as #sources/<kind>, which narrows the table to that kind through its Kind heading.
+const SOURCE_KINDS = { lexicon: "Lexicon", locations: "Locations", benchmark: "Benchmark", cost: "Cost Export" };
+let sourcesKind = "";
+let sourcesAll = [];
+
+function openSources(child) {
+  sourcesKind = SOURCE_KINDS[child] || "";
+  return loadSources();
+}
+
+function drawSources() {
+  const rows = sourcesKind ? sourcesAll.filter(row => row.Kind === sourcesKind) : sourcesAll;
+  const table = dataTable($("sourcesTable"), [
+    { field: "Source", width: 260, flex: 0 },
+    { field: "Kind", width: 150, flex: 0, headerComponent: headerFilter({ title: "Kind", choices: ["all", ...Object.values(SOURCE_KINDS)],
+      value: () => sourcesKind, apply: value => { sourcesKind = value === "all" ? "" : value; drawSources(); } }) },
+    { field: "Holds", flex: 1, tooltipField: "Holds" },
+    { field: "State", width: 260, flex: 0, tooltipField: "State" },
+    { field: "UsedOn", headerName: "Used On", width: 180, flex: 0 }
+  ], rows);
+  table.refreshHeader();
+  return rows;
+}
+
+async function loadSources() {
+  $("sourcesStatus").textContent = "Reading get_words, list_locations, list_benchmarks, get_cost";
+  const failed = name => error => ({ failed: `${name} failed: ${error.message}` });
+  const [words, locations, benchmarks, cost] = await Promise.all([
+    callTool("get_words", { sources: true }).catch(failed("get_words")),
+    callTool("list_locations", {}).catch(failed("list_locations")),
+    callTool("list_benchmarks", {}).catch(failed("list_benchmarks")),
+    callTool("get_cost", { days: 1 }).catch(failed("get_cost"))]);
+  sourcesAll = sourceRows(words, locations, benchmarks, cost);
+  const rows = drawSources();
+  const failures = [words, locations, benchmarks, cost].filter(answer => answer.failed).length;
+  $("sourcesStatus").textContent = `Sources: ${rows.length}` + (failures ? ` | Failed: ${failures}` : "");
+  markUpdated($("sourcesStatus"));
+}
+
+// One row per source from the four answers; an answer that failed is one row saying so, under the kind it would have filled.
+function sourceRows(words, locations, benchmarks, cost) {
+  const count = value => Number(value || 0).toLocaleString();
+  const rows = [];
+  if (words.failed) rows.push({ Source: "Lexicons", Kind: "Lexicon", Holds: "", State: words.failed, UsedOn: "Metadata" });
+  else (words.sources || []).forEach(lexicon => {
+    const parts = Object.entries(lexicon.parts || {}).sort((a, b) => b[1] - a[1]);
+    const total = parts.reduce((sum, part) => sum + part[1], 0);
+    rows.push({ Source: lexicon.source, Kind: "Lexicon", Holds: `${count(total)} entries: ` + parts.map(([part, n]) => `${count(n)} ${part}`).join(", "),
+      State: total ? "Loaded" : "Not loaded", UsedOn: "Metadata" });
+  });
+  if (locations.failed) rows.push({ Source: "GeoNames", Kind: "Locations", Holds: "", State: locations.failed, UsedOn: "Metadata" });
+  else {
+    const levels = locations.levels || [];
+    const names = levels.reduce((sum, level) => sum + Number(level.names || 0), 0);
+    rows.push({ Source: "GeoNames", Kind: "Locations", Holds: levels.map(level => `${count(level.names)} ${level.level}`).join(", "), State: names ? "Loaded" : "Not loaded", UsedOn: "Metadata" });
+  }
+  if (benchmarks.failed) rows.push({ Source: "Benchmarks", Kind: "Benchmark", Holds: "", State: benchmarks.failed, UsedOn: "Benchmarks, Evaluations" });
+  else (benchmarks.benchmarks || []).forEach(set => rows.push({ Source: set.title, Kind: "Benchmark",
+    Holds: `${count(set.published)} questions: ${set.description || ""}`,
+    State: set.loaded ? `Loaded ${count(set.loaded)} of ${count(set.published)}, staged ${count(set.staged)}` : (set.staged ? `Staged ${count(set.staged)}` : "Not loaded"),
+    UsedOn: "Benchmarks, Evaluations" }));
+  const vendors = { anthropic: "Anthropic Cost Export", azure: "Azure Cost Export" };
+  if (cost.failed) rows.push({ Source: "Cost Exports", Kind: "Cost Export", Holds: "", State: cost.failed, UsedOn: "Spend" });
+  else Object.entries(vendors).forEach(([key, title]) => {
+    const vendor = (cost.vendors || {})[key];
+    rows.push({ Source: title, Kind: "Cost Export", Holds: vendor ? `${cost.range ? cost.range.label + ": " : ""}${money(vendor.total)}` : "",
+      State: vendor && vendor.reportedThrough ? `Reported through ${shortDate(vendor.reportedThrough)}` + (vendor.pulledAt ? `, pulled ${formatWhen(vendor.pulledAt)}` : "") : "Not reported", UsedOn: "Spend" });
+  });
+  return rows;
 }
 
 // Each name list_names finds in the person's turns, with Block, which excludes the word and purges what it made.
@@ -2230,7 +2326,7 @@ function drawEvaluations() {
           + `<div class="run-title"><span class="name">${escapeText(run.id)}</span><span class="line">${escapeText(run.model)}</span>`
           + `<span class="run-score">${run.score ? "Score " + escapeText(run.score) : ""}</span>${runBadge(run.status)}</div>`
           + `<div class="run-foot"><span class="facts">${escapeText(run.started)}${run.ended ? " to " + escapeText(run.ended) : ""}</span>`
-          + (finished ? `<button class="quiet" data-detail="${escapeText(run.id)}">Detail ›</button>` : "") + `</div>`
+          + (finished ? `<button class="std small" data-detail="${escapeText(run.id)}">Detail ›</button>` : "") + `</div>`
           + `</div></div>`;
       }).join("")) : "") + `</div>`;
   }).join(""))
@@ -2986,12 +3082,18 @@ const queuePretty = subject => subject.split("-").map(word => word ? word[0].toU
 const queueStored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch (error) { return fallback; } };
 const queueStore = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) { /* kept for this visit */ } };
 
-// The order within each parent, as Sort is set: by priority as the queue stands, by the day due with undated items last, or newest change first.
+// An item's place in the owner's own order: where he last dragged it, or its Priority until he has. Priority is eve's build order and a drag
+// never writes it. eve-documentation/DECISIONS.md#decision-priority-is-the-build-order-position-is-the-owners
+const queuePlace = item => item.position ?? item.priority;
+const byQueuePlace = (a, b) => queuePlace(a) - queuePlace(b) || a.priority - b.priority;
+
+// The order within each parent, as Sort is set: the owner's own order, Priority as eve builds, the day due with undated items last, or newest change first.
 const queueOrder = () => {
   const sort = $("queueSort").value;
+  if (sort === "priority") return (a, b) => a.priority - b.priority;
   if (sort === "due") return (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.priority - b.priority;
   if (sort === "changed") return (a, b) => b.savedAt.localeCompare(a.savedAt);
-  return (a, b) => a.priority - b.priority;
+  return byQueuePlace;
 };
 
 const QUEUE_BOTH = "both";
@@ -3024,7 +3126,7 @@ function queueNodes(items) {
 
 function queueSorted(nodes) {
   const order = queueOrder();
-  const rank = node => node.item || { priority: Number.MAX_SAFE_INTEGER, due: "", savedAt: "" };
+  const rank = node => node.item || { priority: Number.MAX_SAFE_INTEGER, position: Number.MAX_SAFE_INTEGER, due: "", savedAt: "" };
   return nodes.sort((a, b) => order(rank(a), rank(b)) || (a.subject || "").localeCompare(b.subject || ""));
 }
 
@@ -3132,7 +3234,7 @@ const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figu
   ["pill", "Medium", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Medium", "a button or a field"],
   ["compact-control", "Small", "a toolbar's or a row's button"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
 // Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.
-const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "font"];
+const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "font", "colour"];
 function keptInterfaceTab() {
   try { const kept = localStorage.getItem("eve.interfaceTab"); return INTERFACE_TABS.includes(kept) ? kept : "spacing"; } catch (error) { return "spacing"; }
 }
@@ -3143,7 +3245,14 @@ function openInterfaceTab(tab) {
   const today = new Date().toISOString();
   const example = (itemId, title, more) => Object.assign({ itemId: itemId, title: title, description: "An example item, never saved", status: "Open", savedAt: today }, more || {});
   const section = (title, note, inner) => `<div class="panel"><div class="panel-title">${escapeText(title)}: ${escapeText(note)}</div><div class="pill-area">${inner}</div></div>`;
-  $("interfaceStatus").textContent = "Spacing applies to every page and is kept in this browser";
+  $("interfaceStatus").textContent = "Spacing and Colours apply to every page and are kept in this browser";
+  if (tab === "colour") {
+    const swatch = (role, where) => `<div class="body-line"><span class="colour-swatch" style="background: var(--${role})"></span>${escapeText(role[0].toUpperCase() + role.slice(1))}: ${escapeText(where)}, ${escapeText(getComputedStyle(document.documentElement).getPropertyValue("--" + role).trim())}</div>`;
+    $("interfaceView").innerHTML = `<div class="panel"><div class="panel-title">Roles: each thing on a page takes one, so Dark or Light changes them together</div>`
+      + swatch("background", "behind the side bar and every page, dark in Dark and light in Light") + swatch("surface", "a page, a panel and a pill")
+      + swatch("foreground", "the outline of every box, control and pill") + swatch("selected", "the page open in the side bar, a pressed key, a pressed queue item, a chosen location or question set") + `</div>`;
+    return;
+  }
   if (tab === "pill") {
     const group = example("primitive-example-group", "A group with children");
     const items = [group, example("primitive-example-child-one", "A child", { parentId: group.itemId }),
@@ -3194,6 +3303,14 @@ document.addEventListener("dragover", event => {
   else if (event.clientY > box.bottom - edge) scroller.scrollTop += Math.min(25, event.clientY - box.bottom + edge);
 }, true);
 
+// Colours, Dark or Light, set on the page's root so every role follows; kept in this browser alone as Spacing is, Dark until one is picked.
+function applyColours(choice) {
+  const kept = choice === "light" ? "light" : "dark";
+  document.documentElement.dataset.colours = kept;
+  document.querySelectorAll("#colourSteps button").forEach(button => button.classList.toggle("down", button.dataset.colours === kept));
+  return kept;
+}
+
 // Spacing, the multiple every gap, padding and table row is drawn at: Tight, Normal or Roomy, kept in this browser alone as Zoom is.
 const SPACINGS = { "-1": 0.75, "0": 1, "1": 1.25 };
 function applySpacing(step) {
@@ -3225,17 +3342,19 @@ async function dropQueueNode(movedId, targetId, zone) {
   const movedItemId = await materialize(movedId);
   const parentItemId = newParent ? await materialize(newParent) : "";
   if (!movedItemId) return;
-  const siblings = queueSorted(nodes.filter(each => each.parent === newParent && each.id !== movedId)).map(each => each.item).filter(Boolean);
-  let priority;
-  if (zone === "into") priority = siblings.reduce((highest, item) => Math.max(highest, item.priority), target.item ? target.item.priority : 0) + 1;
+  // A drop places the item in the owner's own order, halfway between its new neighbours, and shows that order; Priority stays as eve set it.
+  const siblings = nodes.filter(each => each.parent === newParent && each.id !== movedId).map(each => each.item).filter(Boolean).sort(byQueuePlace);
+  let position;
+  if (zone === "into") position = siblings.reduce((highest, item) => Math.max(highest, queuePlace(item)), target.item ? queuePlace(target.item) : 0) + 1;
   else {
     const index = siblings.findIndex(item => item.itemId === targetId);
-    const here = target.item ? target.item.priority : 0;
-    const neighbour = zone === "before" ? (index > 0 ? siblings[index - 1].priority : here - 2) : (index >= 0 && index + 1 < siblings.length ? siblings[index + 1].priority : here + 2);
-    priority = (here + neighbour) / 2;
+    const here = target.item ? queuePlace(target.item) : 0;
+    const neighbour = zone === "before" ? (index > 0 ? queuePlace(siblings[index - 1]) : here - 2) : (index >= 0 && index + 1 < siblings.length ? queuePlace(siblings[index + 1]) : here + 2);
+    position = (here + neighbour) / 2;
   }
   if (zone === "into" && parentItemId) toggleQueueExpanded(parentItemId, true);
-  saveQueueItem({ itemId: movedItemId, priority: priority, parentId: parentItemId });
+  $("queueSort").value = "";
+  saveQueueItem({ itemId: movedItemId, position: position, parentId: parentItemId });
 }
 
 function showQueueDetail() {
@@ -3269,7 +3388,9 @@ async function openQueueDetail(itemId) {
     + `<div class="detail-buttons"><button class="std" id="queueCommentSave"><span class="mdl">&#xE8BD;</span>Comment</button>`
     + `<button class="std complete" id="queueSave" title="Save every field as it stands, with the comment if there is one"><span class="mdl">&#xE74E;</span>Save</button></div>`
     + `<div id="queueComments" class="dim">Reading its comments</div>`
-    + `<div class="detail-section">History</div><div id="queueHistory" class="dim">Reading its history</div>`;
+    + `<div class="detail-section">History</div>`
+    + `<div class="timeline" id="queueTimelineBox" hidden><input type="range" id="queueTimeline" min="0" max="0" step="1" value="0" aria-label="Timeline" title="Move to see the item as it stood at each change"><div id="queueTimelineAt" class="timeline-at"></div></div>`
+    + `<div id="queueHistory" class="dim">Reading its history</div>`;
   $("queueDetailClose").onclick = () => { queueOpen = null; showQueueEmpty(); drawQueue(); };
   followTitleWithSubject(item.title);
   // Waiting On is asked only while the item waits or is blocked; dropping it asks why, and the reason is kept as its comment.
@@ -3310,11 +3431,38 @@ async function openQueueDetail(itemId) {
       + `<div class="comment-text">${escapeText(row.comment.replace(closing, ""))}</div></div>`).join("") || "No comments yet.";
     $("queueHistory").innerHTML = history.map((row, index) => {
       const before = history[index + 1];
-      const changed = before ? ["title", "subject", "owner", "due", "status", "waitingOn", "description", "priority", "parentId"].filter(key => JSON.stringify(row[key]) !== JSON.stringify(before[key])) : [];
+      const changed = queueChangedFields(row, before).map(field => field.key);
       return `<div class="history-row"><span class="when">${escapeText(formatWhen(row.savedAt))}</span> ${escapeText(queueWho(row.savedBy))} ${before ? (changed.length ? "changed " + changed.join(", ") : row.comment ? "commented" : "saved unchanged") : "added it"}`
         + `${changed.includes("status") ? ` to ${escapeText(row.status)}` : ""}${changed.includes("owner") ? `, passed to ${escapeText(queueOwnerName(row.owner))}` : ""}</div>`;
     }).join("") || "No history.";
+    drawQueueTimeline(history.slice().reverse());
   } catch (error) { $("queueHistory").textContent = "get_queue_items failed: " + error.message; }
+}
+
+// The fields a queue row holds, in the order the timeline shows them; changed against the row before, so a change reads the same in History and the timeline.
+const QUEUE_ROW_FIELDS = [["title", "Title"], ["status", "Status"], ["owner", "Owner"], ["priority", "Priority"], ["due", "Due"], ["waitingOn", "Waiting On"],
+  ["progress", "Progress"], ["subject", "Subject"], ["parentId", "Parent"], ["position", "Position"], ["description", "Description"]];
+function queueChangedFields(row, before) {
+  if (!before) return [];
+  return QUEUE_ROW_FIELDS.filter(([key]) => JSON.stringify(row[key] ?? "") !== JSON.stringify(before[key] ?? "")).map(([key, label]) => ({ key: key, label: label }));
+}
+// The timeline replays one item: its rows oldest first, the slider at the newest, and moved, the item as it stood at that row, what that row changed in bold.
+function drawQueueTimeline(rows) {
+  const box = $("queueTimelineBox"), slider = $("queueTimeline");
+  if (!box || !rows.length) return;
+  box.hidden = false;
+  slider.max = String(rows.length - 1);
+  slider.value = String(rows.length - 1);
+  const show = () => {
+    const at = Number(slider.value), row = rows[at], changed = queueChangedFields(row, rows[at - 1]).map(field => field.key);
+    const value = key => key === "owner" ? queueOwnerName(row.owner) : row[key] === undefined || row[key] === null || row[key] === "" ? "none" : String(row[key]);
+    $("queueTimelineAt").innerHTML = `<div><span class="when">${escapeText(`Change ${at + 1} of ${rows.length}: ${formatWhen(row.savedAt)}`)}</span> ${escapeText(queueWho(row.savedBy))}${at === 0 ? " added it" : ""}</div>`
+      + QUEUE_ROW_FIELDS.filter(([key]) => key !== "description").map(([key, label]) => `<div class="${changed.includes(key) ? "changed" : ""}">${escapeText(label)}: ${escapeText(value(key))}</div>`).join("")
+      + `<div class="${changed.includes("description") ? "changed" : ""}">Description${changed.includes("description") ? ", changed here" : ""}</div><div class="rules">${markdownHtml(row.description || "") || "none"}</div>`
+      + (row.comment ? `<div class="comment-text">${escapeText(row.comment)}</div>` : "");
+  };
+  slider.oninput = show;
+  show();
 }
 
 // An item saved as Done or Dropped from another status leaves the pane and the list together, since the list shows what is still to do.
@@ -3425,11 +3573,25 @@ function tickInFlight() {
 }
 setInterval(tickInFlight, AUTO_REFRESH_MILLISECONDS);
 
+// The As Of slider replays the whole queue: its right end is now, each step back an hour, and released, the list reads as it stood then.
+function queueAsOf() {
+  const slider = $("queueAsOf"), back = Number(slider.max) - Number(slider.value);
+  if (!back) return null;
+  const moment = new Date(Date.now() - back * 3600000);
+  moment.setMinutes(0, 0, 0);
+  return moment;
+}
+function showQueueAsOf() {
+  const moment = queueAsOf();
+  $("queueAsOfText").textContent = moment ? "As of " + formatWhen(moment) : "Now";
+}
+
 async function loadQueue() {
   if (!queueOpen && !$("queueNew")) showQueueEmpty();
   $("queueStatus").textContent = "Reading get_queue_items";
   try {
-    const answer = await callTool("get_queue_items", {});
+    const moment = queueAsOf();
+    const answer = await callTool("get_queue_items", moment ? { asOf: moment.toISOString() } : {});
     queueYou = answer.you || "";
     queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
     queueDone = (answer.items || []).filter(item => item.status === "Done" || item.status === "Dropped").sort((a, b) => b.savedAt.localeCompare(a.savedAt));
@@ -3663,7 +3825,7 @@ function filterPrimitive(spec) {
   return `<label class="filter${place}"${title}><span>${escapeText(spec.label)}</span><select${id} class="filter-control">${options}</select></label>`;
 }
 const FILTERS = {
-  queueSort: { label: "Sort", kind: "choose", choices: [["", "Priority"], ["due", "Due Date"], ["changed", "Last Changed"]] },
+  queueSort: { label: "Sort", kind: "choose", choices: [["", "Position"], ["priority", "Priority"], ["due", "Due Date"], ["changed", "Last Changed"]] },
   queueTimeFilter: { label: "Time", kind: "choose", choices: [["", "all"], ["1", "today"], ["7", "last 7 days"], ["30", "last 30 days"]] },
   queueSubjectFilter: { label: "Subject", kind: "choose" },
   queueWhoFilter: { label: "Who", kind: "choose" },
@@ -3698,6 +3860,12 @@ function keepSlider(id, apply) {
 keepSlider("magnification", applyMagnification);
 document.querySelectorAll("#spacingSteps button").forEach(button => button.onclick = () => { const step = applySpacing(button.dataset.step); try { localStorage.setItem("eve.spacing", step); } catch (error) { /* the setting lasts the visit */ } });
 try { applySpacing(localStorage.getItem("eve.spacing") || "0"); } catch (error) { applySpacing("0"); }
+document.querySelectorAll("#colourSteps button").forEach(button => button.onclick = () => {
+  const kept = applyColours(button.dataset.colours);
+  try { localStorage.setItem("eve.colours", kept); } catch (error) { /* the setting lasts the visit */ }
+  if (location.hash.startsWith("#interface/colour")) openInterfaceTab("colour");
+});
+try { applyColours(localStorage.getItem("eve.colours")); } catch (error) { applyColours("dark"); }
 // Charts draw on canvases, which do not follow a style, so the page is drawn again once the Zoom slider is let go.
 $("magnification").onchange = () => { if (token()) openPage(); };
 $("refresh").onclick = loadCost;
@@ -3747,6 +3915,8 @@ $("evaluationsNew").onclick = () => newEvaluation();
 $("purgeRun").onclick = runPurge;
 $("purgeWhose").onchange = drawPurge;
 $("benchmarksRefresh").onclick = () => { benchmarkList = []; loadBenchmarks(); };
+$("sourcesRefresh").onclick = loadSources;
+document.querySelectorAll("[data-sources]").forEach(button => button.onclick = () => { location.hash = "#sources/" + button.dataset.sources; });
 document.querySelectorAll("#benchmarkSets [data-step]").forEach(button => button.onclick = () => runBenchmarkStep(button.dataset.step));
 $("questionsRefresh").onclick = () => loadQuestions();
 $("questionsFlavor").onchange = () => { questionsPage = 0; loadQuestions(); };
@@ -3785,6 +3955,8 @@ $("queueSort").onchange = showQueueFiltered;
 $("queueSplitter").onmousedown = dragQueueSplitter;
 $("queueAdd").onclick = () => addQueueItem();
 $("queueRefresh").onclick = () => loadQueue();
+$("queueAsOf").oninput = showQueueAsOf;
+$("queueAsOf").onchange = () => { showQueueAsOf(); loadQueue(); };
 $("copy").onclick = copyCost;
 
 (async () => {
