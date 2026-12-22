@@ -4898,3 +4898,8 @@ In one API Management service an MCP tool's name is unique across every MCP serv
 The database keeps every row for 3650 days, softDeletePeriod in azure-data-explorer-database.bicep, and no memory table sets a shorter retention of its own. It was 365 days until build 1.2026.1222.1610, unseen because the schema's comment said nothing expired and no row was yet a year old.
 - **What it costs**: storage alone, which is cheap; what is paid for is the cluster running, whatever it holds. Rows past the hot cache's 31 days are cold and still answer a query
 - **What breaks if undone**: Data Explorer deletes memory by age with no error and no log row, the oldest first, and only the backup's export still holds it
+
+## decision-a-scheduled-run-logs-and-never-writes-memory
+
+A scheduled run's report reaches eve through send_event like any turn, but a prompt that opens "(scheduled task" (ScheduledRun.Is, at the start only, since the person has quoted the prefix mid-sentence) becomes one Logs row of type scheduled, its job as Activity and its report as Message, and no transcript, chunk, vector or cost; enrich_prompt given such a prompt keeps no cache row and no Packed Prompt. The rule sits at the one door so no run has to remember it: a worker's thoughts are not the person's memory.
+- **What breaks if undone**: every run's report is transcribed, cut into Bronze, embedded and recalled as if the person had said it, and each reader has to leave it out by prefix again

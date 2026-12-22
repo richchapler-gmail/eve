@@ -18,7 +18,7 @@ public static class QueueAsks
     public const int MaxTokens = 2000;
 
     // The Hourly and other scheduled runs record their own turns with a prompt that opens this way; they are eve's, not the person's asks.
-    public const string ScheduledPrefix = "(scheduled task";
+    public const string ScheduledPrefix = ScheduledRun.Prefix;
 
     // The person's turns that were a scheduled run's own report, as a KQL let named ScheduledTurns, so what a run said of its work is never read as what the person said.
     public static string ScheduledTurns(string userId)

@@ -81,12 +81,14 @@ public sealed class EnrichEntryPoints
         string prompt = JsonKinds.StringOrNull(body["prompt"]) ?? string.Empty;
         string userId = JsonKinds.StringOrNull(body["userId"]) ?? string.Empty;
         var now = new DateTimeOffset(_utcNow(), TimeSpan.Zero);
-        var shown = await EnrichPromptCoreAsync(prompt, QueryRowsAsync, cancellationToken, _embed, _sendRecords, now,
+        // A scheduled run's prompt is packed for it but leaves nothing behind, no cache row and no kept Packed Prompt, since it is not the person's.
+        bool scheduled = maas.Data.ScheduledRun.Is(prompt);
+        var shown = await EnrichPromptCoreAsync(prompt, QueryRowsAsync, cancellationToken, _embed, scheduled ? null : _sendRecords, now,
             userId, JsonKinds.StringOrNull(body["turnId"]) ?? string.Empty, JsonKinds.StringOrNull(body["timeZone"]) ?? string.Empty).ConfigureAwait(false);
         // What is kept is everything the chat is shown, the Packed Prompt, why each memory in it was packed, the time each step took and what
         // failed, so the Transcript page shows a turn's scores and failures as enrich_prompt's output did and draws its time bar from it.
         string kept = ShownText(shown);
-        if (await RecordPackedPromptAsync(_sendRecords, userId, prompt, kept, now, cancellationToken).ConfigureAwait(false) is { } recordError)
+        if (!scheduled && await RecordPackedPromptAsync(_sendRecords, userId, prompt, kept, now, cancellationToken).ConfigureAwait(false) is { } recordError)
             shown["packedPromptError"] = recordError;
         if (await WriteCallLogAsync(shown, JsonKinds.StringOrNull(body["channel"]), JsonKinds.StringOrNull(body["turnId"]), cancellationToken).ConfigureAwait(false) is { } logError)
             shown["logError"] = logError;
