@@ -44,6 +44,22 @@ public sealed class DocumentationLayoutTests
         Assert.True(empty.Length == 0, "These documents are empty: " + string.Join(", ", empty));
     }
 
+    // The Documentation page opens each tab with a summary of its file so the owner need not read the wall below, and a tab naming a file
+    // that has moved would answer 404 on the web; each tab is read from the page the gateway serves.
+    [Fact]
+    public void EveryDocumentationTabNamesAFileThatExistsAndOpensWithASummary()
+    {
+        string repository = RepositoryFolder.FindUpward("eve.slnx")!;
+        var tabs = System.Text.RegularExpressions.Regex.Matches(WebInterface.Page("o", "m", "h"), """\["([^"]+)", "([^"]+\.md)"(?:, "([^"]*)")?\]""");
+
+        Assert.True(tabs.Count >= 12, $"The Documentation page lists {tabs.Count} tabs.");
+        foreach (System.Text.RegularExpressions.Match tab in tabs)
+        {
+            Assert.True(File.Exists(Path.Combine(repository, tab.Groups[2].Value)), $"{tab.Groups[1].Value} reads {tab.Groups[2].Value}, which is not in the repository.");
+            Assert.True(tab.Groups[3].Value.Length >= 40, $"{tab.Groups[1].Value} has no summary above its file.");
+        }
+    }
+
     // draw.io refuses a diagram with anything before <mxfile, a byte order mark among them, as "Invalid file data", and one with two pages of one
     // id as "Duplicate page ID"; the mark was there from 2026-11-27 and three duplicated pages from 1.2026.1201.1415, both until 1.2026.1201.1805.
     [Fact]
