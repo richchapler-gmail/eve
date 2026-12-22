@@ -48,6 +48,9 @@ public static class ChunkRecall
     // its subject's name scores what any chunk that merely names the subject scores, and must win that tie.
     public static int Tier(int position) => position >= SilverPositions ? 1 : position >= GoldPositions ? 0 : 2;
 
+    // Where a row stands among ties within its tier: Gold and Silver by their position, which ranks the best-known fact first; Bronze all alike.
+    public static int Rank(int position) => Tier(position) == 2 ? 0 : position;
+
     public static string TierName(int position) => Tier(position) switch { 0 => ChunkTiers.Gold, 1 => ChunkTiers.Silver, _ => ChunkTiers.Bronze };
 
     // What a subject matched only by how it sounds scores, under a match by its name, so the name said exactly wins and a color word does not outrank it.
@@ -136,6 +139,8 @@ public static class ChunkRecall
             $"let Gold = {ChunkDistilling.CurrentQuery} | where UserId == {KustoText.Quote(userId)}",
             $"| extend Spoken = {SpokenKey("Subject")}",
             $"| join kind=inner SubjectWords on Spoken | where {SoundsLike("Subject")}",
+            // A subject's Gold all scores the same by name, so its positions rank it by the Bronze behind each fact, the best-known first, and a tie reads them in that order.
+            "| order by Count desc, LastSaid desc",
             $"| serialize Position = toint({GoldPositions} + row_number())",
             "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = LastSaid, Chunk, Kind, PromptSimilarity = 0.0,",
             $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)), Evidence = ChunkKeys;",
@@ -146,6 +151,7 @@ public static class ChunkRecall
             $"| extend Subject = tolower(Subject) | extend Spoken = {SpokenKey("Subject")}",
             $"| join kind=inner SubjectWords on Spoken | where {SoundsLike("Subject")}",
             "| where array_length(set_difference(BronzeKeys, coalesce(UnderGold, dynamic([])))) > 0",
+            "| order by array_length(BronzeKeys) desc, ValidFrom desc",
             $"| serialize Position = toint({SilverPositions} + row_number())",
             "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = ValidFrom, Chunk, Kind, PromptSimilarity = 0.0,",
             $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)), Evidence = BronzeKeys;",
