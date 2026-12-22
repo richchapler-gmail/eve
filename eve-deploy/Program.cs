@@ -27,6 +27,9 @@ static async Task<int> RunAsync(string[] args)
     // test-report writes GitHub's test run on main, and the governance audits, to Logs as Type test.
     if (args is ["test-report", string resultsFolder])
         return await TestReport.RunAsync(resultsFolder);
+    // pull-requests writes the open pull requests and each one's build and test to Logs as Type test, for In Flight.
+    if (args is ["pull-requests", string listPath])
+        return await PullRequestReport.RunAsync(listPath);
     // service-failure writes one eve-service job's failure to Logs as Type service, run by the service on the device it failed on.
     if (args is ["service-failure", string failure])
         return await SendServiceRow.RunAsync(failure);
@@ -62,6 +65,7 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy sign-in");
     Console.Error.WriteLine("eve-deploy service-failure \"<job> failed: <reason>\"");
     Console.Error.WriteLine("eve-deploy service-started \"eve-service started: <detail>\"");
+    Console.Error.WriteLine("eve-deploy pull-requests <list as json>");
     Console.Error.WriteLine("eve-deploy update-desktop");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");
