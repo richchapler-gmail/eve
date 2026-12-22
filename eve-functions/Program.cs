@@ -237,15 +237,18 @@ public static class Program
         {
             var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
             if (!reply.IsSuccess)
-                throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
+                throw Refusal($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}", reply.Status);
             return KustoTable.Read(reply.Text);
         };
         Func<string, CancellationToken, Task> TableCommand(NonRetryingKustoClient kusto) => async (csl, token) =>
         {
             var reply = await KustoThrottle.SendAsync(attempt => kusto.CommandAsync(csl, TrialEntryPoints.KustoTimeout, attempt), token).ConfigureAwait(false);
             if (!reply.IsSuccess)
-                throw new InvalidOperationException($"Azure Data Explorer refused the write ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
+                throw Refusal($"Azure Data Explorer refused the write ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}", reply.Status);
         };
+        // A status a later ask may not get is its own refusal, so triage_errors can wait it out rather than have the function app restarted.
+        static InvalidOperationException Refusal(string message, int status)
+            => KustoRetry.IsTransient((System.Net.HttpStatusCode)status) ? new DataExplorerUnavailableException(message) : new InvalidOperationException(message);
         services.AddSingleton(provider => new QueueItems(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             ask: ModelWithUsageThrough(provider, QueueAsks.Model, QueueAsks.MaxTokens, QueueAsks.Caller)));
         services.AddSingleton(provider => new TriageErrors(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));

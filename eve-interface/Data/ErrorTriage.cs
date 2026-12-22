@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -11,6 +12,9 @@ namespace maas.Data;
 
 // One error as Logs holds it: when, its Type, what wrote it and its message.
 public sealed record ErrorRow(DateTimeOffset Timestamp, string Type, string Source, string Message);
+
+// Data Explorer answered a status a later ask may not get, so a caller can wait it out; still the refusal every other caller catches.
+public sealed class DataExplorerUnavailableException(string message) : InvalidOperationException(message);
 
 // Private, run by Data Factory's errors pipeline every quarter hour: triage_errors reads Logs' ERROR rows and puts each cause on one "Error in"
 // queue item at the top of Priority, so a worker takes it first and an error is handled, not only written down.
@@ -25,6 +29,13 @@ public static class ErrorTriage
     public const string RestartedAfterField = "restartedAfter";
     public const string RestartType = "function app";
     public const string RestartSource = "pipeline_errors";
+
+    // Data Explorer waking or busy is waited out and asked again here, so the call still answers and the pipeline restarts only a function app that did not.
+    public const string WaitingOnDataExplorer = "Data Explorer";
+    public static readonly TimeSpan DataExplorerWait = TimeSpan.FromSeconds(30);
+
+    public static bool DataExplorerNotAnswering(Exception failure)
+        => failure is TimeoutException or HttpRequestException or DataExplorerUnavailableException;
 
     // Read back this far each run, so a run missed by a paused trigger still sees what it missed; a cause's last seen keeps a row from counting twice.
     public static readonly TimeSpan Window = TimeSpan.FromHours(2);
@@ -153,15 +164,48 @@ public sealed class TriageErrors
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
     private readonly Func<string, CancellationToken, Task> _command;
     private readonly Func<DateTimeOffset> _now;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
 
-    public TriageErrors(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null)
+    public TriageErrors(
+        Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null,
+        Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _command = command ?? throw new ArgumentNullException(nameof(command));
         _now = now ?? (() => DateTimeOffset.UtcNow);
+        _delay = delay ?? (static (wait, token) => Task.Delay(wait, token));
     }
 
+    // One more ask after a wait when Data Explorer does not answer, then an answer that says so; the next quarter hour asks again.
     public async Task<JsonNode?> RunAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await TriageAsync(body, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (ErrorTriage.DataExplorerNotAnswering(failure))
+        {
+        }
+
+        await _delay(ErrorTriage.DataExplorerWait, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await TriageAsync(body, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (ErrorTriage.DataExplorerNotAnswering(failure))
+        {
+            return new JsonObject
+            {
+                ["read"] = 0,
+                ["changed"] = 0,
+                ["waitingOn"] = ErrorTriage.WaitingOnDataExplorer,
+                ["reason"] = failure.Message,
+                ["message"] = "Errors pending Data Explorer",
+            };
+        }
+    }
+
+    private async Task<JsonNode?> TriageAsync(JsonObject body, CancellationToken cancellationToken)
     {
         DateTimeOffset now = _now();
         var rows = ErrorTriage.Read(await _query(ErrorTriage.Query(now), cancellationToken).ConfigureAwait(false));
