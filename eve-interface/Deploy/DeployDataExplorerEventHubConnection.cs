@@ -112,6 +112,18 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
             var credential = _credentialFactory(context.TenantId);
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
+            // A connection that already matches is not written again: Data Explorer refuses a second PUT of the test database's connection by name.
+            // eve-documentation/DECISIONS.md#platform-data-explorer-refuses-to-rewrite-a-matching-data-connection
+            using (var existing = await http.GetAsync(DataConnectionUri(context), cancellationToken))
+            {
+                if (existing.IsSuccessStatusCode && DataConnectionDifferences(await existing.Content.ReadAsStringAsync(cancellationToken), context).Count == 0)
+                {
+                    string matched = $"{DataConnectionName} already reads {DeployAzureEventHub.RecordsHub(context)} into {DataExplorerTables.RecordsTable}; not written again";
+                    log.Success(matched);
+                    return DeployStepResult.SkippedAsAlreadyMatched(matched);
+                }
+            }
+
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context));
             await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-{DataConnectionName}", body, TimeSpan.FromMinutes(15), log, cancellationToken);
 
