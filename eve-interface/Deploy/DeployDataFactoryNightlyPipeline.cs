@@ -20,8 +20,8 @@ public sealed class DeployDataFactoryNightlyPipeline : IDeployStep
     public const int NightlyMinute = 47;
 
     public const string PipelineDescription =
-        "The one nightly schedule: captures the costs and summarizes the outdated turns side by side, then validates eve once both have finished, "
-        + "each by running that job's own pipeline.";
+        "The one nightly schedule: captures the costs, while the costs capture's queue item is Open, and summarizes the outdated turns side by side, "
+        + "then validates eve once both have finished, each by running that job's own pipeline; each costs capture is written back to its queue item.";
 
     public const string TriggerDescription = "Daily at 07:47 UTC, the one schedule every nightly job runs from. Created started; a person may stop it and a deploy starts it again.";
 
@@ -50,6 +50,13 @@ public sealed class DeployDataFactoryNightlyPipeline : IDeployStep
 
     public static DataFactoryNightlySettings Settings(DeployContext context)
         => new(
+            new DataFactoryReferences(
+                DeployAzureDataFactory.LinkedServiceName(context),
+                DeployAzureDataFactory.DatasetName(context),
+                DataFactoryPipelinePublication.DataExplorerSourceType,
+                DeployDataFactoryPipelines.QueryTimeout,
+                DeployDataFactoryPipelines.CommandTimeout,
+                DeployDataFactoryPipelines.ActivityTimeout),
             PipelineDescription,
             DeployDataFactoryCostsPipeline.PipelineName(context),
             DeployDataFactoryRedoPipeline.PipelineName(context),
@@ -104,8 +111,8 @@ public sealed class DeployDataFactoryNightlyPipeline : IDeployStep
             var settings = Settings(context);
             string content = DataFactoryPipelinePublication.BuildNightlyContent(settings);
             log.Detail(settings.RedoPaused
-                ? $"nightly pipeline built: {settings.CostsPipeline}, then {settings.DeployPipeline}; {settings.RedoPipeline} is paused, so the night leaves it out"
-                : $"nightly pipeline built: {settings.CostsPipeline} and {settings.RedoPipeline} side by side, then {settings.DeployPipeline}");
+                ? $"nightly pipeline built: {settings.CostsPipeline} while its queue item is Open, then {settings.DeployPipeline}; {settings.RedoPipeline} is paused, so the night leaves it out"
+                : $"nightly pipeline built: {settings.CostsPipeline} while its queue item is Open and {settings.RedoPipeline} side by side, then {settings.DeployPipeline}");
 
             var trigger = await DeployDataFactoryPipelines.WriteWithTriggerAsync(
                 http, factoryId, pipelineName, triggerName, TriggerDescription, content, before => TriggerParameters(before, DateTimeOffset.UtcNow),
