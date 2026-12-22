@@ -290,6 +290,10 @@ public sealed class NoInfoRowsTests
         // One enrich row per call, its time, read back as transcribe's per turn is; without it no call's time could be read.
         Assert.True(LogLevels.IsWritten(LogLevels.Info, LogTypes.Enrich));
 
+        // The service's start and finished updates, and a scheduled run's report, are the only proof each happened, since neither fails when it works.
+        Assert.True(LogLevels.IsWritten(LogLevels.Info, LogTypes.Service));
+        Assert.True(LogLevels.IsWritten(LogLevels.Info, LogTypes.Scheduled));
+
         // Every other narrator's INFO still stops here. The relay and the desktop's own voice are
         // named explicitly because those are the two that narrate most.
         foreach (string type in new[]

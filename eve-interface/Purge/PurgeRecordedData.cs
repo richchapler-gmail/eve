@@ -62,8 +62,16 @@ public static class PurgeRecordedData
         [],
         ByUser: false);
 
+    // The reports scheduled runs recorded as turns before they logged instead: each copied to a Logs row first, then its turn and what stands
+    // on it alone deleted, for everyone whoever asks. eve-documentation/DECISIONS.md#decision-a-scheduled-run-logs-and-never-writes-memory
+    public static readonly PurgeGroup Scheduled = new(
+        "Scheduled",
+        "the reports scheduled runs recorded as turns, kept as Logs rows, and what was made from them alone",
+        [],
+        ByUser: false);
+
     // In the order they are emptied, Transcripts first so the landing table goes before anything it could route to.
-    public static readonly IReadOnlyList<PurgeGroup> Groups = [Transcripts, Graph, Logs, Costs, Rejected];
+    public static readonly IReadOnlyList<PurgeGroup> Groups = [Transcripts, Graph, Logs, Costs, Rejected, Scheduled];
 
     // One user's other rows are found through their Transcripts rows, so Transcripts goes last.
     public static readonly IReadOnlyList<PurgeGroup> UserGroups = [Graph, Logs, Costs, Transcripts];
@@ -281,6 +289,102 @@ public static class PurgeRecordedData
             .Select(chunk => ($"deleting {chunk.Length} noun(s) no one else said from {NodesView}",
                 $".delete materialized-view {NodesView} records <| {NodesView} | where Id in ({QuotedList(chunk)})"))
             .ToArray();
+
+    // ---- the old reports of scheduled runs --------------------------------------------------------------------
+
+    // A report's Exchange row, matched at the start alone as ScheduledRun.Is matches, since one of the person's own messages quotes the prefix mid-sentence.
+    private static string ScheduledReports
+        => $"{EveTables.Transcripts} | where Role == '{TranscriptRoles.Exchange}' and Prompt startswith {KustoText.Quote(ScheduledRun.Prefix)}";
+
+    // Every turn of a report's exchange, as the single column Id; an empty ExchangeId names no exchange, so it never widens the match.
+    public static string ScheduledTurnsQuery
+        => $"let reports = {ScheduledReports}; let exchanges = reports | where isnotempty(ExchangeId) | distinct ExchangeId; "
+            + $"union (reports | project TranscriptId), ({EveTables.Transcripts} | where isnotempty(ExchangeId) and ExchangeId in (exchanges) | project TranscriptId) "
+            + "| summarize by Id = TranscriptId";
+
+    // Each report as the Logs row send_event now writes for one, keyed by its TranscriptId so a purge run twice copies nothing twice. Written
+    // straight to Logs rather than through the hub, since the delete that follows must find every report already kept.
+    public static string CopyScheduledToLogsCommand
+        => $".set-or-append {EveTables.Logs} <| {ScheduledReports} "
+            + $"| join kind=leftanti ({EveTables.Logs} | where Type == '{LogTypes.Scheduled}' | project LogId) on $left.TranscriptId == $right.LogId "
+            + $"| project LogId = TranscriptId, Timestamp, Type = '{LogTypes.Scheduled}', "
+            + "Activity = trim(@\"[\\s:]+\", tostring(extract(@\"^\\s*\\(scheduled task([^)]*)\\)\", 1, Prompt))), "
+            + $"Outcome = '', Level = '{LogLevels.Info}', ConversationId = '', ExchangeId = '', SourceTranscriptIds = dynamic(null), "
+            + "Message = trim(@\"\\s+\", Response), Reason = '', DurationMs = long(0), Detail = dynamic(null), "
+            + $"Channel = tostring(Payload.Channel), TurnId = '', Source = '{ToolName}'";
+
+    // The tables a report's turn left rows in, Transcripts last so a purge stopped part way still finds the turns when run again; Logs and Costs
+    // keep theirs, since what ran and what it cost happened whatever is remembered.
+    public static readonly IReadOnlyList<string> ScheduledTurnTables =
+        [EveTables.EventHubRecords, EveTables.TurnConfigurations, EveTables.Chunks, EveTables.Nodes, EveTables.Edges, EveTables.TranscriptEntities, EveTables.Transcripts];
+
+    // Silver and Gold made from these turns alone go; one that also stands on the person's words stays, for distilling again.
+    public static readonly IReadOnlyList<string> ScheduledDistilledTables = [EveTables.SilverChunks, EveTables.SilverQuarantine, EveTables.GoldChunks];
+
+    // A distilled row whose every turn is among these, named in one command so no row is judged against part of the list.
+    public static string WhollyFromPredicate(IReadOnlyList<string> turnIds)
+        => $"array_length(TranscriptIds) > 0 and array_length(set_difference(TranscriptIds, dynamic([{QuotedList(turnIds)}]))) == 0";
+
+    public static IReadOnlyList<(string Description, string Command)> ScheduledCommands(IReadOnlyList<string> turnIds)
+    {
+        ArgumentNullException.ThrowIfNull(turnIds);
+        var commands = new List<(string, string)>();
+        if (turnIds.Count == 0)
+            return commands;
+        foreach (string table in ScheduledDistilledTables)
+            commands.Add(($"deleting what {turnIds.Count} scheduled run turn(s) alone made from {table}", $".delete table {table} records <| {table} | where {WhollyFromPredicate(turnIds)}"));
+        foreach (string table in ScheduledTurnTables)
+            foreach (var chunk in turnIds.Chunk(TurnsPerCommand))
+                if (TurnPredicate(table, QuotedList(chunk)) is { } predicate)
+                    commands.Add(($"deleting {chunk.Length} scheduled run turn(s) from {table}", $".delete table {table} records <| {table} | where {predicate}"));
+        return commands;
+    }
+
+    // The reports are copied to Logs first and nothing is deleted unless that succeeded, then the turns and what stands on them alone go, then
+    // the view's nouns no remaining Nodes row holds. No report left means nothing is sent.
+    public static async Task<IReadOnlyList<string>> RunScheduledAsync(
+        Func<string, string, CancellationToken, Task> execute,
+        Func<string, CancellationToken, Task<IReadOnlyList<string>>> readIds,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(execute);
+        ArgumentNullException.ThrowIfNull(readIds);
+        IReadOnlyList<string> turnIds;
+        try
+        {
+            turnIds = await readIds(ScheduledTurnsQuery, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return [$"reading the scheduled runs' turns: {ex.Message}"];
+        }
+
+        if (turnIds.Count == 0)
+            return [];
+
+        try
+        {
+            await execute($"copying the scheduled runs' reports to {EveTables.Logs}", CopyScheduledToLogsCommand, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return [$"copying the scheduled runs' reports to {EveTables.Logs}: {ex.Message}; nothing was deleted, so no report was lost"];
+        }
+
+        var failures = new List<string>();
+        await SendEachAsync(execute, ScheduledCommands(turnIds), failures, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var orphaned = await readIds(OrphanedNodesQuery, cancellationToken).ConfigureAwait(false);
+            await SendEachAsync(execute, OrphanedNodeCommands(orphaned), failures, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            failures.Add($"finding the nouns only the scheduled runs said: {ex.Message}");
+        }
+
+        return failures;
+    }
 
     private static string QuotedList(IEnumerable<string> values) => string.Join(", ", values.Select(KustoText.Quote));
 

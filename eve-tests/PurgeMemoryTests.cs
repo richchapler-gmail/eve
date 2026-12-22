@@ -137,6 +137,85 @@ public sealed class PurgeMemoryTests
         Assert.Contains("fnNodesFromTranscripts()", maas.Purge.PurgeRecordedData.RejectedNodesQuery, StringComparison.Ordinal);
     }
 
+    // ---- the old reports of scheduled runs -----------------------------------------------------------
+
+    private static (PurgeMemory Purge, List<string> Sent) ScheduledPurge(IReadOnlyList<string> turns, string? refusedCommandStart = null)
+    {
+        var sent = new List<string>();
+        var purge = new PurgeMemory(
+            (command, _) =>
+            {
+                sent.Add(command);
+                return refusedCommandStart is not null && command.StartsWith(refusedCommandStart, StringComparison.Ordinal)
+                    ? throw new InvalidOperationException("refused")
+                    : Task.CompletedTask;
+            },
+            [maas.Purge.PurgeRecordedData.Scheduled],
+            (query, _) => Task.FromResult<IReadOnlyList<string>>(query == maas.Purge.PurgeRecordedData.ScheduledTurnsQuery ? turns : ["hourly"]));
+        return (purge, sent);
+    }
+
+    // Every report is kept in Logs before anything goes; then Silver and Gold made from these turns alone, each turn table with Transcripts
+    // last, then the nouns no remaining node holds; the rule is everyone's, so it runs the same when the gateway names the asking person.
+    [Fact]
+    public async Task ScheduledCopiesTheReportsToLogsBeforeDeletingTheirTurns()
+    {
+        var (purge, sent) = ScheduledPurge(["t1", "t2"]);
+
+        var outcome = await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
+
+        Assert.Empty(outcome.Failures);
+        Assert.Equal(maas.Purge.PurgeRecordedData.CopyScheduledToLogsCommand, sent[0]);
+        Assert.Equal(
+            maas.Purge.PurgeRecordedData.ScheduledCommands(["t1", "t2"]).Select(command => command.Command)
+                .Append(".delete materialized-view NodeFirstAndLastSeen records <| NodeFirstAndLastSeen | where Id in (\"hourly\")"),
+            sent.Skip(1));
+        Assert.StartsWith(".delete table Transcripts records", sent[^2], StringComparison.Ordinal);
+        Assert.DoesNotContain(sent, command => command.StartsWith(".delete table Logs", StringComparison.Ordinal) || command.StartsWith(".delete table Costs", StringComparison.Ordinal));
+    }
+
+    // A Silver or Gold row is taken only when every turn it stands on is a scheduled run's, so one also made from the person's words stays.
+    [Fact]
+    public void ScheduledTakesADistilledRowOnlyWhenEveryTurnBehindItGoes()
+    {
+        var commands = maas.Purge.PurgeRecordedData.ScheduledCommands(["t1"]).Select(command => command.Command).ToArray();
+
+        Assert.Equal(
+            ".delete table SilverChunks records <| SilverChunks | where array_length(TranscriptIds) > 0 and array_length(set_difference(TranscriptIds, dynamic([\"t1\"]))) == 0",
+            commands[0]);
+    }
+
+    // A refused copy deletes nothing, so no report is lost; no report left sends nothing at all.
+    [Theory]
+    [InlineData(true)] // the copy to Logs is refused
+    [InlineData(false)] // no scheduled run's turn is left
+    public async Task ScheduledDeletesNothingUnlessTheReportsAreKept(bool copyRefused)
+    {
+        var (purge, sent) = ScheduledPurge(copyRefused ? ["t1"] : [], copyRefused ? ".set-or-append" : null);
+
+        var outcome = await purge.PurgeAsync(maas.Purge.PurgeWhose.Everyone, CancellationToken.None);
+
+        Assert.DoesNotContain(sent, command => command.StartsWith(".delete", StringComparison.Ordinal));
+        if (copyRefused)
+            Assert.EndsWith("nothing was deleted, so no report was lost", Assert.Single(outcome.Failures), StringComparison.Ordinal);
+        else
+            Assert.Empty(sent);
+    }
+
+    // purge_data's kind scheduled reaches the scheduled purge whoever the body names, since the gateway always names the asking person.
+    [Fact]
+    public async Task PurgeDataScheduledIgnoresWhoseTheBodyNames()
+    {
+        var sent = new List<string>();
+        var entryPoints = new SharedPurgeEntryPoints(
+            (command, _) => { sent.Add(command); return Task.CompletedTask; },
+            (query, _) => Task.FromResult<IReadOnlyList<string>>(query == maas.Purge.PurgeRecordedData.ScheduledTurnsQuery ? ["t1"] : []));
+
+        await entryPoints.PurgeDataAsync(new System.Text.Json.Nodes.JsonObject { ["kind"] = "scheduled", ["userId"] = "ash" }, CancellationToken.None);
+
+        Assert.Equal(maas.Purge.PurgeRecordedData.CopyScheduledToLogsCommand, sent[0]);
+    }
+
     // ---- one user's rows ---------------------------------------------------------------------------
 
     private static (PurgeMemory Purge, List<string> Sent, List<string> Queries) OneUserPurge(
