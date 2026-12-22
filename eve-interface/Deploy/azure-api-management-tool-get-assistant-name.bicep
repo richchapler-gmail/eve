@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var configureSchemaName = 'configureRequest'
 var mcpServerName = '${namePrefix}-mcp'
 var restApiName = '${namePrefix}-functions'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getAssistantNameName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getAssistantNameName}'
   properties: {
     displayName: 'get_assistant_name'
     description: 'The name the asking person\'s assistant answers to in every chat, eve until they choose one. Call it when the person asks what their assistant is called.'

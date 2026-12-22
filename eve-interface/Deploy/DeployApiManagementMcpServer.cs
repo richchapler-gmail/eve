@@ -199,8 +199,13 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         ["oauthAuthorizePolicy"] = EveOAuth.AuthorizePolicy(context, clientId),
         ["oauthCallbackPolicy"] = EveOAuth.CallbackPolicy(context, clientId, usersGroupId),
         ["oauthTokenPolicy"] = EveOAuth.TokenPolicy(context, usersGroupId),
-        ["sharesGateway"] = context.SharesParents ? "true" : "false"
+        ["sharesGateway"] = context.SharesParents ? "true" : "false",
+        ["toolNamePrefix"] = ToolNamePrefix(context)
     };
+
+    // A tool's name is unique across one gateway, so an instance sharing another's leads its tools with its prefix; one with its own keeps the function's name.
+    // eve-documentation/DECISIONS.md#platform-api-management-refuses-two-mcp-tools-of-one-name
+    public static string ToolNamePrefix(DeployContext context) => context.SharesParents ? context.PermanentPrefix + "_" : "";
 
     // Checks the token the MCP server forwarded, names its person to the function app and calls as the gateway; a call with no valid token, such as one straight to /functions, is refused here.
     public static string RestApiPolicy(DeployContext context, string clientId, string usersGroupId)
@@ -369,7 +374,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
 
             foreach (string toolName in ToolNames)
             {
-                var tool = await GetAsync(ApisUri(context, $"{McpServerName(context)}/tools/{toolName}", McpApiVersion));
+                var tool = await GetAsync(ApisUri(context, $"{McpServerName(context)}/tools/{ToolNamePrefix(context)}{toolName}", McpApiVersion));
                 if (tool.Status != HttpStatusCode.OK)
                     return DeployStepPresence.Differs($"{McpServerName(context)} has no {toolName} tool").Showing([.. evidence]);
             }
@@ -422,7 +427,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     {
         foreach (string name in RetiredToolNames)
         {
-            foreach (string uri in new[] { ApisUri(context, $"{McpServerName(context)}/tools/{name}", "2025-09-01-preview"), ApisUri(context, $"{RestApiName(context)}/operations/{name}", "2024-05-01") })
+            foreach (string uri in new[] { ApisUri(context, $"{McpServerName(context)}/tools/{ToolNamePrefix(context)}{name}", "2025-09-01-preview"), ApisUri(context, $"{RestApiName(context)}/operations/{name}", "2024-05-01") })
             {
                 using var request = new HttpRequestMessage(HttpMethod.Delete, uri);
                 request.Headers.TryAddWithoutValidation("If-Match", "*");

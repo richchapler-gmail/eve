@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var getTranscriptTurnName = 'get_transcript_turn'
 var mcpServerName = '${namePrefix}-mcp'
 var operationalSchemaName = 'operationalRequest'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getTranscriptTurnName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getTranscriptTurnName}'
   properties: {
     displayName: 'get_transcript_turn'
     description: 'One of the turns recorded for the person asking, newest first by page, whole as the Transcripts page draws it: the prompt and response with their words, locations, summaries and chunks, the Packed Prompt, why each memory was packed with its score, the turn\'s timeline and its analysis. Only an admin may call it. Call it when the person asks to read one recorded turn in full.'

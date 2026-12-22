@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var mcpServerName = '${namePrefix}-mcp'
 var queueSchemaName = 'queueRequest'
 var restApiName = '${namePrefix}-functions'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${setQueueItemName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${setQueueItemName}'
   properties: {
     displayName: 'set_queue_item'
     description: 'Adds an item to the queue or changes one: a field left out keeps its value, and every change is a new row, so the item\'s history is kept whole. Only an admin may call it. Call it when the person asks to add, reorder, describe, finish or drop an item, or when eve records what she is waiting on. To move a whole list in, send it as items in one call.'
