@@ -43,7 +43,8 @@ public static class UpdateDesktop
             Console.Error.WriteLine($"Desktop: build {build} did not install: {DesktopPackage.LastLine(added.Output) ?? $"Add-AppxPackage exited {added.ExitCode}"}");
             return 1;
         }
-        Console.WriteLine($"Desktop: build {build} is installed");
+        // The service writes this line to Logs as it stands, so it keeps the status standard: one colon, details by commas.
+        Console.WriteLine($"Desktop updated: build {build}, was {(installed.Length > 0 ? installed : "none")}");
         return 0;
     }
 

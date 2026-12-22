@@ -27,11 +27,11 @@ if (builder.Configuration["Eve:DeployExecutable"] is { Length: > 0 } deployExecu
     && builder.Configuration["Eve:SubscriptionId"] is { Length: > 0 } subscriptionId
     && builder.Configuration["Eve:Repository"] is { Length: > 0 } repository)
 {
-    builder.Services.AddSingleton<IServiceJob>(new SendStartToLogs(deployExecutable, tenantId, subscriptionId, runningBuild, ["Deploy Person Rows", "Update Desktop", "Update"]));
+    builder.Services.AddSingleton<IServiceJob>(new SendStartToLogs(deployExecutable, tenantId, subscriptionId, runningBuild, Path.Combine(installFolder, UpdateSelf.UpdatedFromFile), ["Deploy Person Rows", "Update Desktop", "Update"]));
     builder.Services.AddSingleton<IServiceJob>(new DeployPersonRows(deployExecutable, tenantId, subscriptionId, repository, () => DateTimeOffset.UtcNow));
     builder.Services.AddSingleton(new SendFailureToLogs(deployExecutable, tenantId, subscriptionId));
     builder.Services.AddSingleton(new SignIn(deployExecutable, tenantId));
-    builder.Services.AddSingleton<IServiceJob>(new UpdateDesktop(deployExecutable, tenantId, UpdateDesktop.IsDesktopOpen));
+    builder.Services.AddSingleton<IServiceJob>(new UpdateDesktop(deployExecutable, tenantId, subscriptionId, UpdateDesktop.IsDesktopOpen));
 }
 // Last in the pass, since an update ends this copy once the new one is built.
 if (builder.Configuration["Eve:Repository"] is { Length: > 0 } followed)
