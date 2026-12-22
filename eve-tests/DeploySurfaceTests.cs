@@ -211,6 +211,15 @@ public class DeploySurfaceTests
         => Assert.Equal("repo:owner@456/repo@123:ref:refs/heads/main",
             DeployGitHubDeployIdentity.SubjectFromRepositoryJson("owner/repo", """{"id":123,"name":"repo","owner":{"login":"owner","id":456}}"""));
 
+    // Azure refuses a second credential with a subject the identity already trusts under another name, so the row reads trust by subject, not by name.
+    [Theory]
+    [InlineData("""{"value":[{"name":"github-main","properties":{"subject":"repo:o@1/r@2:ref:refs/heads/main"}},{"name":"env","properties":{"subject":"repo:o@1/r@2:environment:test"}}]}""", true)] // both, under other names
+    [InlineData("""{"value":[{"name":"main","properties":{"subject":"repo:o@1/r@2:ref:refs/heads/main"}}]}""", false)]                                                                       // main alone
+    [InlineData("""{"value":[]}""", false)]                                                                                                                                                  // none
+    [InlineData("not json", false)]                                                                                                                                                          // an unreadable answer
+    public void TheGitHubDeployIdentityTrustsBySubjectWhateverTheCredentialsName(string list, bool both)
+        => Assert.Equal(both, DeployGitHubDeployIdentity.TrustsBoth(DeployGitHubDeployIdentity.TrustedSubjects(list), "repo:o@1/r@2:ref:refs/heads/main"));
+
     // GitHub's run reads the directory ids off its group's tags, so a tag missing, stale, or for an id the directory lacks keeps the row from confirming.
     [Theory]
     [InlineData("app", "group", "app", "group", "")] // both carried
