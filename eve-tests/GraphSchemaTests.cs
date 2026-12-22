@@ -1573,7 +1573,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("const PACKED_ROLE_NAMES = { instruction: \"Instruction\", chunk: \"Chunk\", conversation: \"Conversation\", prompt: \"Prompt\" };", page, StringComparison.Ordinal);
         Assert.Contains("textPill(text, true, \"instruction\")", page, StringComparison.Ordinal);
-        Assert.Contains("kindPill(memory.chunk, memory.kind, memory.tip, false, false, memoryRole(memory))", page, StringComparison.Ordinal);
+        Assert.Contains("packedPill(memory, index, memoryRole(memory))", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"packed-legend\">", page, StringComparison.Ordinal);
         Assert.Contains(".tpill.packed-instruction,", page, StringComparison.Ordinal);
     }
