@@ -2,10 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-22 · Build 1.2026.1222.1128 · The panel says what matters, and the person rows find their files
+### 2026-12-22 · Build 1.2026.1222.1129 · The panel says what matters, and the person rows find their files
 
 q-ecaa2f8e3a, following 1.2026.1222.936, which rebuilt the tray's panel. On the device it showed two errors with one cause, cut off, in exit codes. The cause: eve-deploy, published by the service into a folder with no clone above it, could not find deploy-manifest.json, so Deploy Person Rows and the service's start row never once ran there. eve-deploy is now stamped with the source it was built from, as the desktop is, and a crash off GitHub ends in its reason. The person's run leaves the Desktop Package row to the service's Update Desktop job, which makes it from the owner's clone. The panel lists each cause once in plain words and says what happens next, says when it last checked, names builds by the time a person would say, lists merged pull requests alone, grows to fit without cutting a line, and closes on Escape. The job Start is named Send Start to Logs. Drawn on GitHub's Windows runner and looked at, and eve-deploy run there from outside the clone: it got past the missing file to asking for a sign-in; both through a scratch project and workflow, draw-panel, deleted before the merge. Deploy All publishes nothing; the device takes it when its service updates. Tests: 9 cases more.
 Substrate: Azure, Data Explorer unchanged; code about 100 lines more, eve-service and eve-deploy; tests 9 cases more.
+### 2026-12-22 · Build 1.2026.1222.1124 · A saved queue item answers approved as it reads
+
+q-655385e559. set_queue_item answered "approved": false after every save, approved items included, so runs reading the answer wrote that the owner's yes had been lost; the stored approval was never lost, since get_queue_items counts every row's comment. The save's answer was built from the new row alone and the history it reads carries no Approved. Now QueueTable.Latest marks the latest row approved when any row's comment carries the mark, and QueueTable.Change carries it, or takes it from the new comment, read as Kusto's startswith reads it, ignoring case (QueueTable.cs, QueueItems.cs). Found on the way, the same run: the ten-prompt recall comparison rerun after 1.2026.1222.1035 deployed, all ten packing memories again, written on q-e3ef9bb67e. Not compiled here (no .NET); GitHub's build and test is the first compile.
+Substrate: Azure, Data Explorer unchanged; code about 8 lines more, eve-interface and eve-functions; tests 3 cases more.
 
 ### 2026-12-22 · Build 1.2026.1222.1048 · Every Data Explorer read says when the cluster gave up
 
