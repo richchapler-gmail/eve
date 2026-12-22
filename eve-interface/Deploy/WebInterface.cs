@@ -242,6 +242,8 @@ public static class WebInterface
   .pill { display: inline-flex; align-items: center; gap: var(--gap-small); box-sizing: border-box; max-width: 100%; padding: 3px var(--gap-medium); border: var(--outline); border-radius: var(--corner-radius); background: #f1f3f6; color: var(--panel-ink); font-size: var(--font-pill); font-weight: 400; line-height: 1.3; }
   .pill .pill { gap: var(--gap-small); padding: 0 var(--gap-small); background: #fff; color: var(--panel-quiet); font-size: var(--font-pill-inside-pill); line-height: 1.45; cursor: inherit; }
   .pill-fit { display: inline-flex; width: auto; } .pill-full { display: flex; width: 100%; } .pill-full > .badge:first-of-type { margin-left: auto; }
+  .pill .pill-text { display: flex; flex-direction: column; flex: 1; min-width: 0; } .pill .status-line { font-size: var(--font-caption); color: var(--panel-quiet); }
+  .status-line .in-flight-time.late { color: #b42318; } .active-heading { font-size: var(--font-page-heading); color: var(--panel-ink); margin: var(--gap-medium) 0 var(--gap-small); }
   .pill[draggable="true"] { cursor: grab; user-select: none; } .pill[data-open]:hover, .pill[draggable="true"]:hover { border-color: var(--accent); }
   .tier-pills { display: flex; flex-wrap: wrap; gap: var(--gap-medium); flex: 0 0 auto; margin-bottom: var(--gap-medium); }
   /* :where keeps a page's pill below .pill .pill, so the pill inside a pill is the same small size on every page. */
@@ -496,7 +498,7 @@ public static class WebInterface
   .splitter[hidden] { display: none; } .splitter:hover { background: #dbe3ee; }
   .queue-detail { display: flex; flex-direction: column; gap: var(--gap-medium); font-size: var(--font-body); }
   .queue-detail[hidden] { display: none; }
-  .detail-head { display: flex; align-items: flex-start; gap: var(--gap-medium); } .detail-title { flex: 1; font-size: var(--font-panel-heading); font-weight: 400; } input.detail-title { font-size: var(--font-page-heading); min-width: 0; }
+  .detail-head { display: flex; align-items: flex-start; gap: var(--gap-medium); } .detail-title { flex: 1; font-size: var(--font-panel-heading); font-weight: 400; } input.detail-title { font-size: var(--font-body); min-width: 0; }
   .detail-field { display: flex; flex-direction: column; gap: var(--gap-small); } .detail-field span { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-label); }
   .detail-field input, .detail-field select, .detail-field textarea { font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
   .detail-buttons { display: flex; gap: var(--gap-medium); align-items: center; }
@@ -505,7 +507,7 @@ public static class WebInterface
   .comment { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); margin: var(--gap-small) 0; color: var(--panel-ink); }
   .comment.completed { border-color: rgba(27, 127, 75, .55); background: rgba(27, 127, 75, .05); }
   .comment-head .when { color: var(--panel-quiet); } .comment-text { white-space: pre-wrap; user-select: text; margin-top: 2px; }
-  .queue-list .badge.due { background: #e6f0fa; color: #1f4f80; } .queue-list .badge.late { background: #fbe3e3; color: #9b1c1c; } .badge.approved { background: #e3f4e6; color: #1e6b2e; } .badge.progress { background: #fff4d6; color: #6b4e00; }
+  .queue-list .badge.due { background: #e6f0fa; color: #1f4f80; } .queue-list .badge.late { background: #fbe3e3; color: #9b1c1c; } .badge.approved { background: #e3f4e6; color: #1e6b2e; }
   .queue-node { position: relative; display: flex; align-items: center; gap: var(--gap-small); } .subject-box.queue-node { display: block; }
   .queue-node .grip { font-size: var(--font-caption); color: var(--panel-quiet); opacity: 0; cursor: move; user-select: none; } .queue-node:hover > .grip, .subject-head:hover > .grip { opacity: .8; }
   /* A pill's grip sits outside it, so a pill starts where a box's heading starts under the same parent. */
@@ -809,6 +811,7 @@ public static class WebInterface
       <div class="fill scroll rules" id="rulesView"></div>
     </section>
     <section id="page-interface" class="page" hidden>
+      <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="font">Fonts</button></div>
       <div class="toolbar"><span class="cassette" id="spacingSteps"><button data-step="-1">Tight</button><button data-step="0">Normal</button><button data-step="1">Roomy</button></span><span class="status" id="interfaceStatus"></span></div>
       <div class="fill scroll" id="interfaceView"></div>
     </section>
@@ -1384,15 +1387,14 @@ const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
   { group: "", name: "Memory", id: "memory", load: loadOperational, open: child => openOperationalTab(child || "transcripts"),
     children: [["transcripts", "Transcripts"], ["graph", "Graph"], ["cache", "Cache"]] },
-  { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "inflight"; loadQueue(); },
-    children: [["inflight", "In Flight"], ["next", "What's Next"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
+  { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "active"; loadQueue(); },
+    children: [["active", "Active"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Spend", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
   { group: "Manage", name: "Activity", id: "activity", load: loadActivity },
   { group: "Manage", name: "Diagram", id: "diagram", load: loadDiagram },
-  { group: "Manage", name: "Interface", id: "interface", load: () => openInterfaceTab("spacing"), open: child => openInterfaceTab(child || "spacing"),
-    children: [["spacing", "Spacing"], ["pill", "The Pill"], ["gap", "The Gap"], ["font", "Fonts"]] },
+  { group: "Manage", name: "Interface", id: "interface", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },
   { group: "Manage", name: "Documentation", id: "documentation", load: loadRules },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Evaluate", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks },
@@ -2996,10 +2998,8 @@ function queueSorted(nodes) {
 
 // Who set to Both groups the tree under Eve and the person, each a collapsed group of its own.
 function drawQueue() {
-  // In Flight and What's Next are lists of their own, drawn in the tab's one list box; the rest are filters over the whole queue.
-  delete $("queueRows").dataset.inFlight;
-  if (queueState === "inflight") { drawInFlight($("queueRows")).catch(error => { $("queueRows").innerHTML = `<div class="note">In Flight failed: ${escapeText(error.message)}</div>`; }); return; }
-  if (queueState === "next") { drawWhatsNext($("queueRows")).catch(error => { $("queueRows").innerHTML = `<div class="note">What's Next failed: ${escapeText(error.message)}</div>`; }); return; }
+  // Active is In Flight and What's Next, lists of their own, drawn in the tab's one list box; the rest are filters over the whole queue.
+  if (queueState === "active") { drawActive($("queueRows")); return; }
   const options = { open: id => openQueueDetail(id), drag: true };
   if ($("queueWhoFilter").value !== QUEUE_BOTH) { drawQueueTree($("queueRows"), queueItems, options); return; }
   const groups = [["who:eve", "Eve", queueItems.filter(queueIsEve)], ["who:me", queueMe(), queueItems.filter(item => !queueIsEve(item))]].filter(group => group[2].length);
@@ -3024,14 +3024,18 @@ function queueBadges(item, options) {
   const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
   const dueBadge = item.due ? badge("Due " + formatDate(item.due + "T12:00"), late ? "late" : "due", "Due " + item.due) : "";
   const approved = item.approved ? badge("Approved", "approved", "The owner said yes to this item") : "";
-  // What's Next says where each item stands now, as the run working on it last wrote.
-  const progress = options && options.quiet && item.progress ? badge(item.progress, "progress", "Where it stands now") : "";
-  const time = options && options.inFlight ? inFlightBadge(item.since, item.usualMinutes) : "";
-  return [progress, time, approved, dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
+  return [approved, dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : "",
     item.savedAt && !(options && options.quiet) ? badge("Last Modified: " + formatDate(item.savedAt), "", "Last Modified: " + formatWhen(item.savedAt)) : ""].join("");
 }
+// A queue row's words: its title across the row and, beneath it, one extra-small status line of the parts given, already escaped, set apart by
+// " | "; a row with no parts has no second line. An item's parts are where it stands now, as the run on it last wrote, then its time in flight.
+const queuePillText = (title, parts) => {
+  const shown = parts.filter(Boolean);
+  return `<span class="pill-text"><span>${escapeText(title)}</span>${shown.length ? `<span class="status-line">${shown.join(" | ")}</span>` : ""}</span>`;
+};
 const queuePill = (item, chosen, attributes, options) =>
-  `<span class="pill pill-full${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">${escapeText(item.title)} ${queueBadges(item, options)}</span>`;
+  `<span class="pill pill-full${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">`
+  + queuePillText(item.title, [item.progress ? escapeText(item.progress) : "", options && options.inFlight ? inFlightTime(item.since, item.usualMinutes) : ""]) + ` ${queueBadges(item, options)}</span>`;
 
 // The one drawing of the queue's tree, on the Queue page and in the Dashboard's Queue widget alike; the page drags and opens in its pane,
 // the widget opens the page.
@@ -3096,7 +3100,15 @@ const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figu
   ["body", "Medium", "running text"], ["label", "Small", "a field's name and a quiet line"], ["caption", "Extra Small", "a badge, a tick and a chart's labels"],
   ["pill", "Medium", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Medium", "a button or a field"],
   ["compact-control", "Small", "a toolbar's or a row's button"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
+// Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.
+const INTERFACE_TABS = ["spacing", "pill", "gap", "font"];
+function keptInterfaceTab() {
+  try { const kept = localStorage.getItem("eve.interfaceTab"); return INTERFACE_TABS.includes(kept) ? kept : "spacing"; } catch (error) { return "spacing"; }
+}
 function openInterfaceTab(tab) {
+  if (!INTERFACE_TABS.includes(tab)) tab = "spacing";
+  showTab("interfaceTabs", tab, {});
+  try { localStorage.setItem("eve.interfaceTab", tab); } catch (error) { /* the tab lasts the visit */ }
   const today = new Date().toISOString();
   const example = (itemId, title, more) => Object.assign({ itemId: itemId, title: title, description: "An example item, never saved", status: "Open", savedAt: today }, more || {});
   const section = (title, note, inner) => `<div class="panel"><div class="panel-title">${escapeText(title)}: ${escapeText(note)}</div><div class="pill-area">${inner}</div></div>`;
@@ -3290,11 +3302,22 @@ function showQueueFiltered() {
   drawQueue();
 }
 
-// What's Next, on the Dashboard and as the Queue's tab: the five items eve takes up next, in the order get_queue_items gives the hourly runs too,
-// so each shows what will be built; each pressed opens the item.
+// Active, the Queue's first tab: In Flight then What's Next, each under a large heading, in one list box with one details pane; an item in
+// flight is not repeated under What's Next.
+function drawActive(container) {
+  container.innerHTML = `<div class="active-heading">In Flight</div><div id="activeInFlight"></div><div class="active-heading">What's Next</div><div id="activeNext"></div>`;
+  const failed = (id, name) => error => { $(id).innerHTML = `<div class="note">${name} failed: ${escapeText(error.message)}</div>`; return []; };
+  const inFlight = drawInFlight($("activeInFlight")).catch(failed("activeInFlight", "In Flight"));
+  drawWhatsNext($("activeNext"), WHATS_NEXT_COUNT, inFlight).catch(failed("activeNext", "What's Next"));
+}
+
+// What's Next, on the Dashboard and on Active: the five items eve takes up next, in the order get_queue_items gives the hourly runs too,
+// so each shows what will be built; each pressed opens the item. Items given as skip, those in flight, are left out and the next ones shown.
 const WHATS_NEXT_COUNT = 5;
-async function drawWhatsNext(element, count) {
-  const next = (await callTool("get_queue_items", { next: count || WHATS_NEXT_COUNT })).items || [];
+async function drawWhatsNext(element, count, skip) {
+  count = count || WHATS_NEXT_COUNT;
+  const [answer, skipped] = await Promise.all([callTool("get_queue_items", { next: count + (skip ? WHATS_NEXT_COUNT : 0) }), skip || []]);
+  const next = (answer.items || []).filter(item => !skipped.includes(item.itemId)).slice(0, count);
   element.innerHTML = `<div class="queue-list">`
     + (next.length ? next.map(item => `<div class="queue-node">${queuePill(item, "", "", { quiet: true })}</div>`).join("") : `<div class="note">Nothing open.</div>`) + `</div>`;
   element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => {
@@ -3306,23 +3329,23 @@ async function drawWhatsNext(element, count) {
 // In Flight, on the Dashboard and as the Queue's tab: what eve is at work on now, each item as get_queue_items gives it, a run's or a
 // conversation's alike, and each scheduled pipeline running now as get_nightly gives it; each says how long it has run and, from how long such
 // work took before, how long it has left. When nothing is, it says when each scheduled job runs next and what each worker will take up.
+// It answers with the ids of the items it drew, so Active leaves them out of What's Next.
 async function drawInFlight(element) {
   element.dataset.inFlight = "drawing";
   const [answer, nightly, jobs, next] = await Promise.all([callTool("get_queue_items", { inFlight: true }), callTool("get_nightly", {}).catch(() => ({ schedules: [] })),
     scheduledJobs().catch(() => []), callTool("get_queue_items", { next: WHATS_NEXT_COUNT }).catch(() => ({ items: [] }))]);
   const running = (nightly.schedules || []).filter(schedule => schedule.latest && ["InProgress", "Queued"].includes(schedule.latest.status));
   const lines = (answer.items || []).map(item => `<div class="queue-node">${queuePill(item, "", "", { quiet: true, inFlight: true })}</div>`)
-    .concat(running.map(schedule => `<div class="queue-node"><span class="pill pill-full" title="${escapeText(schedule.purpose || "")}">${escapeText(schedule.pipeline)} `
-      + `<span class="pill badge progress">${escapeText(schedule.latest.status === "Queued" ? "Queued" : "Running")}</span>${inFlightBadge(schedule.latest.start, null)}</span></div>`));
+    .concat(running.map(schedule => `<div class="queue-node"><span class="pill pill-full" title="${escapeText(schedule.purpose || "")}">`
+      + queuePillText(schedule.pipeline, [escapeText(schedule.latest.status === "Queued" ? "Queued" : "Running"), inFlightTime(schedule.latest.start, null)]) + `</span></div>`));
   // A tab changed while the lists were read takes the mark away, so a late answer never draws over the tab now showing.
-  if (!element.dataset.inFlight) return;
+  if (!element.dataset.inFlight) return [];
   if (!lines.length) {
     const waiting = [...(next.items || [])];
     lines.push(...jobs.map(({ item, next: at }) => {
       const takes = /^hourly/i.test(item.title) ? waiting.shift() : null;
-      return `<div class="queue-node"><span class="pill pill-full" title="${escapeText(item.description || "")}">${escapeText(item.title)} `
-        + `<span class="pill badge">${escapeText(at ? "Next " + formatClock(at) : item.recurrence)}</span>`
-        + (takes ? `<span class="pill badge progress" title="${escapeText(takes.title)}">Will take: ${escapeText(takes.title)}</span>` : "") + `</span></div>`;
+      return `<div class="queue-node"><span class="pill pill-full" title="${escapeText(item.description || "")}">`
+        + queuePillText(item.title, [escapeText(at ? "Next " + formatClock(at) : item.recurrence), takes ? escapeText(takes.title) : ""]) + `</span></div>`;
     }));
   }
   element.innerHTML = `<div class="queue-list">${lines.join("") || `<div class="note">No scheduled jobs recorded</div>`}</div>`;
@@ -3331,12 +3354,13 @@ async function drawInFlight(element) {
     if (location.hash.startsWith("#queue")) { openQueueDetail(pill.dataset.open); return; }
     queueOpenAfterLoad = pill.dataset.open; location.hash = "#queue/todo";
   });
+  return (answer.items || []).map(item => item.itemId);
 }
 
 // How long a line has run, and how long it has left or that it runs past its usual time; the one ticker below keeps it current.
-function inFlightBadge(since, usualMinutes) {
+function inFlightTime(since, usualMinutes) {
   if (!since) return "";
-  return `<span class="pill badge in-flight-time" data-since="${escapeText(since)}" data-usual="${usualMinutes ?? ""}" title="Time so far, and time left by how long such work took before"></span>`;
+  return `<span class="in-flight-time" data-since="${escapeText(since)}" data-usual="${usualMinutes ?? ""}" title="Time so far, and time left by how long such work took before"></span>`;
 }
 function inFlightTimeText(badge) {
   const minutes = Math.max(0, (Date.now() - new Date(badge.dataset.since).getTime()) / 60000);
@@ -3442,10 +3466,10 @@ function navArrangement() {
   try { settingsLed = localStorage.getItem("maas.nav.settingsFirst") === "1"; localStorage.setItem("maas.nav.settingsFirst", "1"); } catch (error) { settingsLed = true; }
   if (!settingsLed) arrangement.sections.forEach(section => { const at = section.items.indexOf("settings"); if (at > 0) { section.items.splice(at, 1); section.items.unshift("settings"); } });
   if (!settingsLed && saved) saveNavArrangement(arrangement);
-  // In Flight leads the Queue's tabs; a browser that kept its own tab order before 1.2026.1221.1805 has it dropped once.
-  let inFlightLed = false;
-  try { inFlightLed = localStorage.getItem("maas.nav.inFlightFirst") === "1"; localStorage.setItem("maas.nav.inFlightFirst", "1"); } catch (error) { inFlightLed = true; }
-  if (!inFlightLed && arrangement.children && arrangement.children.queue) { delete arrangement.children.queue; saveNavArrangement(arrangement); }
+  // Active leads the Queue's tabs; a browser that kept its own tab order before Active was made has it dropped once.
+  let activeLed = false;
+  try { activeLed = localStorage.getItem("maas.nav.activeFirst") === "1"; localStorage.setItem("maas.nav.activeFirst", "1"); } catch (error) { activeLed = true; }
+  if (!activeLed && arrangement.children && arrangement.children.queue) { delete arrangement.children.queue; saveNavArrangement(arrangement); }
   const placed = new Set(arrangement.sections.flatMap(section => section.items));
   arrangement.sections.forEach(section => section.items = section.items.filter(id => visible.some(page => page.id === id) && id !== "dashboard"));
   visible.filter(page => !placed.has(page.id) && page.id !== "dashboard").forEach(page => {
@@ -3558,6 +3582,8 @@ function drawNav(current) {
 }
 
 function openPage() {
+  // In Flight and What's Next are one tab, Active, so saved links to either still land on it.
+  if (["#queue/inflight", "#queue/next"].includes(location.hash)) history.replaceState(null, "", "#queue/active");
   const place = navPlace();
   const current = PAGES.find(page => page.id === place.id) || PAGES[0];
   PAGES.forEach(page => $("page-" + page.id).hidden = page !== current);
@@ -3663,6 +3689,7 @@ $("addInstruction").onclick = () => { const text = $("newInstruction").value.tri
 $("newInstruction").onkeydown = event => { if (event.key === "Enter") $("addInstruction").click(); };
 $("packingSave").onclick = saveEnrichSettings;
 wireTabs("metadataTabs", openMetadataTab);
+wireTabs("interfaceTabs", tab => { location.hash = "#interface/" + tab; });
 $("lexiconChoice").innerHTML = LEXICONS.map(name => `<option value="${name}">${name}</option>`).join("");
 document.querySelectorAll("[data-lexicon-step]").forEach(button => button.onclick = () => runLexiconStep(button.dataset.lexiconStep));
 $("wordsPrevious").onclick = () => { if (wordsPage > 0) { wordsPage--; loadWords(); } };
