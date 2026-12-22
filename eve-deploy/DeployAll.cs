@@ -28,7 +28,9 @@ public static class DeployAll
         var credential = Credential(tenant);
 
         string objectId = await SignedInObjectIdAsync(credential);
-        var (context, administrator) = await ContextAsync(credential, tenant, subscription);
+        var (context, administrator, unreadable) = await ContextReadAsync(credential, tenant, subscription);
+        if (!asPerson && StoppedByUnreadableGroup(unreadable))
+            return 1;
         // The test instance not made yet deploys nothing and fails nothing; the names step gave the one notice saying so.
         // eve-documentation/DECISIONS.md#decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure
         if (WaitsOnThePerson(context))
@@ -162,7 +164,9 @@ public static class DeployAll
     public static async Task<int> CheckHealthAsync()
     {
         var credential = Credential(Required("AZURE_TENANT_ID"));
-        var (context, _) = await ContextAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
+        var (context, _, unreadable) = await ContextReadAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
+        if (StoppedByUnreadableGroup(unreadable))
+            return 1;
         return WaitsOnThePerson(context) ? 0 : await CheckHealth.RunAsync(credential, context);
     }
 
@@ -170,7 +174,9 @@ public static class DeployAll
     public static async Task<int> CheckNamesAsync()
     {
         var credential = Credential(Required("AZURE_TENANT_ID"));
-        var (context, _) = await ContextAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
+        var (context, _, unreadable) = await ContextReadAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
+        if (StoppedByUnreadableGroup(unreadable))
+            return 1;
         if (NoticeWaitsOnThePerson(context))
             return 0;
         var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -220,6 +226,14 @@ public static class DeployAll
     // The instance's context: its prefix and storage from the workflow or appsettings.json's gitHubDeploy, and the directory ids from its group's tags.
     internal static async Task<(DeployContext Context, string? Administrator)> ContextAsync(TokenCredential credential, string tenant, string subscription)
     {
+        var (context, administrator, _) = await ContextReadAsync(credential, tenant, subscription);
+        return (context, administrator);
+    }
+
+    // As ContextAsync, with why the group could not be read when it exists but would not answer, so a deploy that can reach nothing fails rather than passing green.
+    // eve-documentation/DECISIONS.md#decision-a-test-deploy-that-cannot-read-its-group-fails
+    internal static async Task<(DeployContext Context, string? Administrator, string? Unreadable)> ContextReadAsync(TokenCredential credential, string tenant, string subscription)
+    {
         RequireSettings(DeclaredSettings.FindPath(), RepositoryFolder.Searched());
         var naming = DeployNaming.ReadFromAppSettings(out _);
         var desktop = DeployContextBuilder.Compose(tenant, subscription, GenerateTimestamp.Generate(), naming, signedInUser: null,
@@ -233,6 +247,7 @@ public static class DeployAll
         var context = (desktop with { GitHubDeployPrefix = prefix, GitHubDeployStorageAccountName = storage, GitHubDeployDeclaredResourceGroupName = group }).ForGitHubDeploy();
 
         IDictionary<string, string> tags = new Dictionary<string, string>();
+        string? unreadable = null;
         try
         {
             var subscriptionResource = await new ArmClient(credential, subscription).GetDefaultSubscriptionAsync();
@@ -240,7 +255,9 @@ public static class DeployAll
         }
         catch (global::Azure.RequestFailedException ex)
         {
-            Console.WriteLine($"::warning::{context.PermanentResourceGroupName} could not be read ({ex.Status} {ex.ErrorCode}); eve-service's person rows on the owner's device make it and grant this identity its roles");
+            unreadable = UnreadableGroup(context.PermanentResourceGroupName, ex.Status, ex.ErrorCode);
+            if (unreadable is null)
+                Console.WriteLine($"::warning::{context.PermanentResourceGroupName} could not be read ({ex.Status} {ex.ErrorCode}); eve-service's person rows on the owner's device make it and grant this identity its roles");
         }
         string? Tag(string name) => tags.TryGetValue(name, out string? value) && value.Length > 0 ? value : null;
         if (Tag(DeployGitHubDeployResourceGroup.ApplicationClientIdTag) is null || Tag(DeployGitHubDeployResourceGroup.EveUsersGroupIdTag) is null)
@@ -256,7 +273,19 @@ public static class DeployAll
             EveUsersGroupId = Tag(DeployGitHubDeployResourceGroup.EveUsersGroupIdTag),
             PublisherName = Tag(DeployGitHubDeployResourceGroup.PublisherNameTag) ?? context.PublisherName,
             PublisherEmail = Tag(DeployGitHubDeployResourceGroup.PublisherEmailTag) ?? context.PublisherEmail
-        }, Tag(DeployGitHubDeployResourceGroup.AdministratorTag));
+        }, Tag(DeployGitHubDeployResourceGroup.AdministratorTag), unreadable);
+    }
+
+    // A group not found is not made yet, a notice; any other refusal, a 403 above all, is a group that exists and that this run cannot reach.
+    internal static string? UnreadableGroup(string group, int status, string? errorCode)
+        => status == 404 ? null
+            : $"{group} could not be read ({status} {errorCode}), so nothing can be deployed; this identity needs its roles on the group, which eve-service's person rows grant";
+
+    private static bool StoppedByUnreadableGroup(string? unreadable)
+    {
+        if (unreadable is not null)
+            Console.WriteLine($"::error::{unreadable}");
+        return unreadable is not null;
     }
 
     // A test instance whose group eve-service's person rows have not made and tagged yet cannot be deployed by GitHub's identity.
