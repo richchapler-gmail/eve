@@ -1222,6 +1222,19 @@ function drawJobChart(element, answer) {
     jobs.map(job => ({ name: job.job, values: job.amounts.slice(-5) })), dollars);
 }
 
+// Burndown: each day's completed items, eve's and the person's, on the standard bar chart; its status says what the days opened and what is open now.
+const BURNDOWN_DAYS = 14;
+function drawBurndown(element, answer) {
+  const rows = answer.days || [], you = answer.you || "";
+  const whose = owner => owner === "Eve" ? "eve" : owner === you ? "You" : owner;
+  const dates = [...new Set(rows.map(row => row.date))], names = [...new Set(rows.map(row => whose(row.owner)))];
+  const total = (picked, field) => picked.reduce((sum, row) => sum + (row[field] || 0), 0);
+  stackedBarChart(element, dates.map(shortDate), names.map(name => ({ name: name, values: dates.map(date => total(rows.filter(row => row.date === date && whose(row.owner) === name), "completed")) })),
+    count => Number(count).toLocaleString());
+  const status = $("dashboardBurndownStatus");
+  if (status) status.textContent = `Opened: ${total(rows, "opened")} | Completed: ${total(rows, "completed")} | Open: ${total(rows.filter(row => row.date === dates[dates.length - 1]), "open")}`;
+}
+
 function drawChart(element, days) {
   const recent = days.slice(-5);
   stackedBarChart(element, recent.map(day => shortDate(day.date)), [
@@ -2877,6 +2890,8 @@ const DASHBOARD_WIDGETS = [
     draw: async () => drawWhatsNext($("dashboardNext")) },
   { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => drawInFlight($("dashboardInFlight")) },
+  { id: "dashboardBurndown", title: "Burndown", about: "Items completed each of the last fourteen days, eve's and yours, with how many were opened and are still open, from the Queue", body: "chart", position: { w: 8, h: 6 },
+    draw: async () => drawBurndown($("dashboardBurndown"), await callTool("get_queue_items", { burndown: BURNDOWN_DAYS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })) },
   { id: "dashboardQueue", title: "Queue", about: "The open items of whom you are acting as, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
       const answer = await callTool("get_queue_items", {});
