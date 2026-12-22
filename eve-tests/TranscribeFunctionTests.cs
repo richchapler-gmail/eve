@@ -511,6 +511,36 @@ public sealed class TranscribeFunctionTests
         Assert.Equal(TranscribeEntryPoints.TurnKind, JsonNode.Parse(host.Sent[0])!["RecordKind"]!.GetValue<string>());
     }
 
+    // A scheduled run's report is one Logs row of type scheduled naming its job, and no turn, since workers write no memory.
+    [Theory]
+    [InlineData("(scheduled task: Hourly 15) run of 4:17 PM", "Hourly 15", "a worker's report, as each run sends it")]
+    [InlineData("  (Scheduled Task: Nightly) run", "Nightly", "leading space and other case still a run's")]
+    public async Task A_scheduled_run_is_logged_and_never_transcribed(string prompt, string job, string equivalenceClass)
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.SendEventAsync(new JsonObject { ["prompt"] = prompt, ["response"] = "Nothing changed" }, "claude", "4c2b6e1a", CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>(), equivalenceClass);
+        Assert.Empty(NotLogs(host.Sent));
+        var row = JsonNode.Parse(Assert.Single(host.Sent))!;
+        Assert.Equal(maas.Data.LogTypes.Scheduled, row["Type"]!.GetValue<string>());
+        Assert.Equal(job, row["Activity"]!.GetValue<string>());
+        Assert.Equal("Nothing changed", row["Message"]!.GetValue<string>());
+        Assert.Contains("writes no memory", TranscribeEntryPoints.Shown(result, false).ToJsonString(), StringComparison.Ordinal);
+    }
+
+    // The prefix counts only at the start: the person quoting it mid-sentence is still the person's turn.
+    [Fact]
+    public async Task A_prompt_quoting_the_scheduled_prefix_mid_sentence_is_still_a_turn()
+    {
+        var host = Host();
+
+        await host.EntryPoints.SendEventAsync(new JsonObject { ["prompt"] = "why does \"(scheduled task\" show up", ["response"] = "r" }, "claude", "4c2b6e1a", CancellationToken.None);
+
+        Assert.Equal(TranscribeEntryPoints.TurnKind, JsonNode.Parse(host.Sent[0])!["RecordKind"]!.GetValue<string>());
+    }
+
     // ---- embedding: skipped, failed, and timed ----
 
     // An empty prompt or one already embedded makes no call, so nothing is paid for twice.
