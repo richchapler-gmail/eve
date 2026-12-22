@@ -229,6 +229,55 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(stops, DataFactoryTriggerRules.StopBeforeWrite(existing));
     }
 
+    // A running trigger that already holds the schedule is left running, since stopping it across its minute loses that run; any difference still stops it.
+    [Theory]
+    [InlineData("Started", "2026-12-10T07:47:00Z", "2036-12-22T08:00:00Z", "The one schedule", true)] // the same schedule: left running
+    [InlineData("Stopped", "2026-12-10T07:47:00Z", "2036-12-22T08:00:00Z", "The one schedule", false)] // stopped: written and started
+    [InlineData("Started", "2026-12-11T07:47:00Z", "2036-12-22T08:00:00Z", "The one schedule", false)] // a moved start: rewritten
+    [InlineData("Started", "2026-12-10T07:47:00Z", "2027-03-01T00:00:00Z", "The one schedule", false)] // an end within the year: renewed
+    [InlineData("Started", "2026-12-10T07:47:00Z", "2036-12-22T08:00:00Z", "An older description", false)] // a changed description: rewritten
+    public void ARunningTriggerThatHoldsTheScheduleIsLeftRunning(string state, string start, string end, string description, bool holds)
+    {
+        var existing = new DataFactoryTrigger(state, "ScheduleTrigger", "Day", 1, "UTC", start, "evepipeline_nightly", description, end);
+        var recurrence = new System.Collections.Generic.Dictionary<string, JsonNode?>
+        {
+            ["frequency"] = "Day",
+            ["interval"] = 1,
+            ["timeZone"] = "UTC",
+            ["startTime"] = "2026-12-10T07:47:00Z",
+            ["endTime"] = "2036-12-22T18:00:00Z"
+        };
+
+        Assert.Equal(holds, DataFactoryTriggerRules.HoldsSchedule(existing, recurrence, "evepipeline_nightly", "The one schedule", DateTimeOffset.Parse("2026-12-22T18:00:00Z")));
+        Assert.False(DataFactoryTriggerRules.HoldsSchedule(null, recurrence, "evepipeline_nightly", "The one schedule", DateTimeOffset.Parse("2026-12-22T18:00:00Z")));
+    }
+
+    // A run due while the trigger was stopped is named, so a missed nightly is an error and not silence.
+    [Theory]
+    [InlineData("Day", 1, "2026-12-22T07:46:56Z", "2026-12-22T07:47:22Z", "2026-12-22T07:47:00Z")] // the night it was missed: stopped across 07:47
+    [InlineData("Day", 1, "2026-12-22T07:57:49Z", "2026-12-22T07:58:17Z", "")] // stopped between runs: nothing missed
+    [InlineData("Minute", 15, "2026-12-22T17:59:50Z", "2026-12-22T18:00:10Z", "2026-12-22T18:00:00Z")] // a quarter-hourly trigger across the hour
+    [InlineData("Fortnight", 1, "2026-12-22T07:46:56Z", "2026-12-22T07:47:22Z", "")] // a recurrence it cannot read: none named
+    public void ARunDueWhileTheTriggerWasStoppedIsNamed(string frequency, int interval, string stopped, string started, string expected)
+    {
+        var trigger = new DataFactoryTrigger("Started", "ScheduleTrigger", frequency, interval, "UTC", "2026-12-10T07:47:00Z", "evepipeline_nightly");
+        if (frequency == "Minute")
+            trigger = trigger with { StartTime = "2026-12-10T00:00:00Z" };
+
+        var missed = DataFactoryTriggerRules.MissedRuns(trigger, DateTimeOffset.Parse(stopped), DateTimeOffset.Parse(started));
+
+        Assert.Equal(expected, string.Join(",", missed.Select(time => time.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture))));
+    }
+
+    // The probe reads the description and end the template wrote, which the schedule comparison needs.
+    [Fact]
+    public void ATriggerReadsItsDescriptionAndEnd()
+    {
+        var trigger = DataFactoryTrigger.Parse("""{"properties":{"type":"ScheduleTrigger","description":"The one schedule","runtimeState":"Started","typeProperties":{"recurrence":{"frequency":"Day","interval":1,"startTime":"2026-12-10T07:47:00Z","endTime":"2036-12-22T08:00:00Z","timeZone":"UTC"}}}}""");
+
+        Assert.Equal(("The one schedule", "2036-12-22T08:00:00Z"), (trigger!.Description, trigger.EndTime));
+    }
+
     // A pipeline that matches its manifest reads CONFIRMED only while its schedule runs, because Deploy starts the costs trigger.
     [Theory]
     [InlineData("Started", DeployStepPresenceState.Exists)] // the costs schedule is running: confirmed

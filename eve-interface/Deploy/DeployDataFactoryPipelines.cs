@@ -169,20 +169,33 @@ internal static class DeployDataFactoryPipelines
             ? $"there is no {triggerName} yet, so one is created and STARTED: {standingDecision} is a standing decision"
             : $"{triggerName} reads {before.RuntimeState ?? "state unknown"} and is STARTED after the write: {standingDecision} is a standing decision");
 
+        var pipeline = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.PipelineTemplate),
+            DeployAzureDataFactory.PipelineParameters(context, pipelineName, JsonNode.Parse(content)!["properties"]!.DeepClone()));
+        var recurrence = triggerParameters(before);
+
+        // A trigger stopped across its own minute misses that run; one that already holds this schedule is left running and only the pipeline is written.
+        // eve-documentation/DECISIONS.md#incident-a-deploy-that-stops-a-trigger-across-its-minute-loses-that-run
+        if (startTrigger && DataFactoryTriggerRules.HoldsSchedule(before, recurrence, pipelineName, triggerDescription, DateTimeOffset.UtcNow))
+        {
+            log.Detail($"{triggerName} already holds this schedule, so it keeps running and only {pipelineName} is written");
+            await ArmTemplateDeployment.DeployAsync(http, context, deploymentName, pipeline, TimeSpan.FromMinutes(15), log, cancellationToken);
+            return before;
+        }
+
+        DateTimeOffset? stoppedAt = null;
         if (DataFactoryTriggerRules.StopBeforeWrite(before))
         {
             log.Step($"Stopping {triggerName} for the update");
+            stoppedAt = DateTimeOffset.UtcNow;
             await SetTriggerAsync(http, factoryId, triggerName, start: false, log, cancellationToken);
         }
 
         try
         {
-            var pipeline = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.PipelineTemplate),
-                DeployAzureDataFactory.PipelineParameters(context, pipelineName, JsonNode.Parse(content)!["properties"]!.DeepClone()));
             await ArmTemplateDeployment.DeployAsync(http, context, deploymentName, pipeline, TimeSpan.FromMinutes(15), log, cancellationToken);
 
             var trigger = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.TriggerTemplate),
-                DeployAzureDataFactory.TriggerParameters(context, triggerName, pipelineName, triggerDescription, triggerParameters(before)));
+                DeployAzureDataFactory.TriggerParameters(context, triggerName, pipelineName, triggerDescription, recurrence));
             await ArmTemplateDeployment.DeployAsync(http, context, $"{deploymentName}-trigger", trigger, TimeSpan.FromMinutes(15), log, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException && before?.IsStarted == true)
@@ -195,7 +208,13 @@ internal static class DeployDataFactoryPipelines
         if (!startTrigger)
             return await ReadTriggerAsync(http, factoryId, triggerName, cancellationToken);
         log.Step($"Starting {triggerName}");
-        return await SetTriggerAsync(http, factoryId, triggerName, start: true, log, cancellationToken);
+        var started = await SetTriggerAsync(http, factoryId, triggerName, start: true, log, cancellationToken);
+
+        if (stoppedAt is { } stopped)
+            foreach (var missed in DataFactoryTriggerRules.MissedRuns(before, stopped, DateTimeOffset.UtcNow))
+                log.Error($"{triggerName} was stopped for the update across its {missed.UtcDateTime:yyyy-MM-dd H:mm} UTC run, so {pipelineName} did not run then; run it once by hand to catch up");
+
+        return started;
     }
 
     public static string PipelineUri(string factoryId, string pipelineName)
@@ -536,6 +555,68 @@ public static class DataFactoryTriggerRules
         string state = trigger.RuntimeState ?? "in no state the factory reported";
         return DeployStepPresence.Differs($"{comparison.Detail} - trigger {triggerName} is {state}, and Deploy starts it") with { Evidence = comparison.Evidence };
     }
+
+    // The trigger the factory holds already runs the schedule a write would send, so stopping it for the write would change nothing but lose any run due meanwhile.
+    // Its end is ten years out from whenever it was written, so an end still more than a year away counts as the same.
+    public static bool HoldsSchedule(DataFactoryTrigger? existing, IReadOnlyDictionary<string, JsonNode?> recurrence, string pipelineName, string description, DateTimeOffset now)
+    {
+        if (existing is null || !existing.IsStarted)
+            return false;
+
+        static string? Value(IReadOnlyDictionary<string, JsonNode?> values, string key)
+            => values.TryGetValue(key, out var node) && node is JsonValue value ? value.ToString() : null;
+
+        return string.Equals(existing.Type, "ScheduleTrigger", StringComparison.Ordinal)
+            && string.Equals(existing.PipelineName, pipelineName, StringComparison.Ordinal)
+            && string.Equals(existing.Description, description, StringComparison.Ordinal)
+            && string.Equals(existing.Frequency, Value(recurrence, "frequency"), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(existing.Interval?.ToString(CultureInfo.InvariantCulture), Value(recurrence, "interval"), StringComparison.Ordinal)
+            && string.Equals(existing.TimeZone, Value(recurrence, "timeZone"), StringComparison.OrdinalIgnoreCase)
+            && Instant(existing.StartTime) is { } start && start == Instant(Value(recurrence, "startTime"))
+            && Instant(existing.EndTime) is { } end && end > now.AddYears(1);
+    }
+
+    // The runs a trigger's recurrence had due while it was stopped, from the stop up to the start; a recurrence it cannot read has none.
+    public static IReadOnlyList<DateTimeOffset> MissedRuns(DataFactoryTrigger? trigger, DateTimeOffset stoppedAt, DateTimeOffset startedAt)
+    {
+        if (trigger is null || Instant(trigger.StartTime) is not { } start || trigger.Interval is not > 0 || startedAt <= stoppedAt)
+            return [];
+
+        int interval = trigger.Interval.Value;
+        Func<DateTimeOffset, int, DateTimeOffset>? step = trigger.Frequency?.ToLowerInvariant() switch
+        {
+            "minute" => (time, count) => time.AddMinutes((double)count * interval),
+            "hour" => (time, count) => time.AddHours((double)count * interval),
+            "day" => (time, count) => time.AddDays((double)count * interval),
+            "week" => (time, count) => time.AddDays(7.0 * count * interval),
+            "month" => (time, count) => time.AddMonths(count * interval),
+            _ => null
+        };
+        if (step is null)
+            return [];
+
+        // Months differ in length, so the walk starts at the first run alone; every other period skips straight to the stop.
+        var period = step(start, 1) - start;
+        int first = trigger.Frequency!.Equals("month", StringComparison.OrdinalIgnoreCase) || stoppedAt <= start
+            ? 0
+            : (int)Math.Min(int.MaxValue - 1, Math.Floor((stoppedAt - start) / period));
+
+        var missed = new List<DateTimeOffset>();
+        for (int count = first; count < int.MaxValue; count++)
+        {
+            var due = step(start, count);
+            if (due >= startedAt)
+                break;
+            if (due >= stoppedAt)
+                missed.Add(due);
+        }
+        return missed;
+    }
+
+    private static DateTimeOffset? Instant(string? text)
+        => DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)
+            ? parsed
+            : null;
 
     // Azure's data for a day settles within about a day, so the daily capture runs at this hour UTC rather than at whatever minute a deploy happened.
     public const int CostsCaptureHourUtc = 6;
