@@ -783,18 +783,6 @@ module toolGetGraphSelection 'azure-api-management-tool-get-graph-selection.bice
   ]
 }
 
-module toolStartChunkFold 'azure-api-management-tool-start-chunk-fold.bicep' = {
-  name: '${namePrefix}-mcp-tool-start-chunk-fold'
-  params: {
-    serviceName: serviceName
-    namePrefix: namePrefix
-  }
-  dependsOn: [
-    schemaOperational
-    toolGetGraphSelection
-  ]
-}
-
 module toolGetLogs 'azure-api-management-tool-get-logs.bicep' = {
   name: '${namePrefix}-mcp-tool-get-logs'
   params: {
@@ -803,7 +791,7 @@ module toolGetLogs 'azure-api-management-tool-get-logs.bicep' = {
   }
   dependsOn: [
     schemaOperational
-    toolStartChunkFold
+    toolGetGraphSelection
   ]
 }
 
@@ -915,7 +903,6 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolGetTranscriptTurn
     toolGetGraphDrawing
     toolGetGraphSelection
-    toolStartChunkFold
     toolGetLogs
     toolGetNightly
     toolDistillChunks

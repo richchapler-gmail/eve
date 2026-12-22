@@ -62,10 +62,10 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         maas.Data.BenchmarkAnswer.GetQuestionSetsFunctionName, maas.Data.BenchmarkAnswer.SetContestFunctionName, maas.Data.BenchmarkAnswer.AddQuestionSetVersionFunctionName];
 
     // What memory holds, read by an admin as the web interface's Operational page does: turns, chunks, the cache and the graph, drawn as the
-    // desktop drew them, and the chunk fold run now.
+    // desktop drew them, the scheduled runs, and Silver and Gold made on asking.
     public static IReadOnlyList<string> OperationalToolNames { get; } = [maas.Data.OperationalAnswer.GetTranscriptsFunctionName, maas.Data.OperationalAnswer.GetChunksFunctionName,
         maas.Data.OperationalAnswer.GetCacheFunctionName, maas.Data.OperationalAnswer.GetGraphFunctionName, maas.Data.TranscriptTurnView.FunctionName,
-        maas.Data.GraphDrawing.GetDrawingFunctionName, maas.Data.GraphDrawing.GetSelectionFunctionName, maas.Data.OperationalAnswer.StartChunkFoldFunctionName,
+        maas.Data.GraphDrawing.GetDrawingFunctionName, maas.Data.GraphDrawing.GetSelectionFunctionName,
         maas.Data.LogsPage.FunctionName, maas.Data.NightlyRuns.FunctionName, maas.Data.ChunkDistilling.FunctionName,
         maas.Data.ChunkRechunking.FunctionName];
 
@@ -416,7 +416,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
 
     // A tool renamed leaves its old tool and operation behind, and the template then fails validation, since the old operation still names a
     // request type the schema no longer holds; each is deleted first, and one already gone is no error.
-    public static IReadOnlyList<string> RetiredToolNames { get; } = ["get_places"];
+    public static IReadOnlyList<string> RetiredToolNames { get; } = ["get_places", "start_chunk_fold"];
 
     private static async Task RetireToolsAsync(HttpClient http, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {

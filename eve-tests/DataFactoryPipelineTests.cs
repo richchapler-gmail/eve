@@ -326,9 +326,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             .Select(deployment => (deployment.Template, Keys: deployment.Parameters.Keys.ToArray()))
             .Append((DeployAzureDataFactory.PipelineTemplate, DeployAzureDataFactory.PipelineParameters(context, "pipeline", new System.Text.Json.Nodes.JsonObject()).Keys.ToArray()))
             .Append((DeployAzureDataFactory.TriggerTemplate, DeployAzureDataFactory.TriggerParameters(context, "trigger", "pipeline", "description",
-                DeployDataFactoryNightlyPipeline.TriggerParameters(null, DateTimeOffset.UtcNow)).Keys.ToArray()))
-            .Append((DeployAzureDataFactory.TriggerTemplate, DeployAzureDataFactory.TriggerParameters(context, "trigger", "pipeline", "description",
-                DeployDataFactoryFoldPipeline.TriggerParameters(null, DateTimeOffset.UtcNow)).Keys.ToArray()));
+                DeployDataFactoryNightlyPipeline.TriggerParameters(null, DateTimeOffset.UtcNow)).Keys.ToArray()));
 
         foreach (var (template, keys) in deployments)
         {
@@ -489,27 +487,6 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal("@{activity('Read Anthropic admin key').output.value}", call.GetProperty("headers").GetProperty("x-api-key").GetString());
         Assert.Equal("2023-06-01", call.GetProperty("headers").GetProperty("anthropic-version").GetString());
         Assert.False(call.TryGetProperty("authentication", out _));
-    }
-
-    // ---- the fold pipeline and its hourly trigger ----------------------------------------------------
-
-    // The fold is one command through the factory's linked service, one run at a time, replacing Silver with what fold_chunks returns.
-    [Fact]
-    public void TheFoldPipelineIsOneCommandOneRunAtATime()
-    {
-        string content = DataFactoryPipelinePublication.BuildFoldContent(DeployDataFactoryFoldPipeline.Settings(DeployContexts.Create()));
-        var activities = DataFactoryPipelinePublication.ActivitiesIn(content);
-
-        Assert.Equal([(DataFactoryPipelinePublication.FoldChunksActivity, DataFactoryPipelinePublication.CommandActivityType, "evelinkedservice_dataexplorer")],
-            activities.Select(activity => (activity.Name, activity.Type, activity.Reference)));
-        using var document = JsonDocument.Parse(content);
-        Assert.Equal(1, document.RootElement.GetProperty("properties").GetProperty("concurrency").GetInt32());
-        Assert.Equal($".set-or-replace SilverChunks <| {ChunkFolding.FunctionName}()",
-            document.RootElement.GetProperty("properties").GetProperty("activities")[0].GetProperty("typeProperties").GetProperty("command").GetString());
-        // Throttled when another write holds the cluster's one ingestion slot, so the fold tries again rather than failing the run.
-        Assert.Equal(DataFactoryPipelinePublication.LogWriteRetryCount,
-            document.RootElement.GetProperty("properties").GetProperty("activities")[0].GetProperty("policy").GetProperty("retry").GetInt32());
-        Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkFolding.Body));
     }
 
     // Haiku's reply is read for the facts two or more statements support: a fact of one and a number past the list are left out, a statement
@@ -688,20 +665,6 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"top {ChunkRechunking.MostTurnsPerCall} by Created asc", ChunkRechunking.BronzeQuery("u1"));
     }
 
-    // A benchmark's batch of thousands ran the fold out of memory, and a Silver chunk of one Bronze only copied it: the fold reads a few of a
-    // person's chunks and never a trial user's and keeps a Silver chunk only for two or more; the Chunks page's Silver is Re-Chunk's current rows.
-    [Fact]
-    public void TheFoldReadsAFewOfAPersonsChunksAndKeepsOnlyWhatFoldedTwoOrMore()
-    {
-        string body = ChunkFolding.Body;
-
-        Assert.Contains($"top {ChunkFolding.MostReadPerRun} by Written asc", body);
-        Assert.Contains($"not(UserId startswith \"{TrialRequests.TrialIdPrefix}\")", body);
-        Assert.Contains($"where Count >= {ChunkFolding.FewestFolded}", body);
-        Assert.Equal(2, ChunkFolding.FewestFolded);
-        Assert.Contains($"{ChunkRechunking.CurrentRows} | project Tier = 'Silver'", ChunkTiers.CountQuery);
-    }
-
     // The Chunks page's funnel starts at Transcripts, so get_chunks counts the turns beside the tiers, each turn once by its ExchangeId.
     [Fact]
     public void TheChunkCountsStartTheFunnelWithTranscripts()
@@ -770,21 +733,11 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [Theory]
     [InlineData(null, "2026-12-09T21:14:30Z", "2026-12-09T22:00:00Z")] // a new trigger: the next whole hour
     [InlineData("2026-12-01T03:00:00Z", "2026-12-09T21:14:30Z", "2026-12-01T03:00:00Z")] // an existing start is kept
-    public void TheFoldTriggerStartsOnTheNextWholeHour(string? existingStart, string now, string expected)
+    public void AnHourlyTriggerStartsOnTheNextWholeHour(string? existingStart, string now, string expected)
     {
         var existing = existingStart is null ? null : new DataFactoryTrigger("Started", "ScheduleTrigger", "Hour", 1, "UTC", existingStart, null);
 
         Assert.Equal(expected, DataFactoryTriggerRules.HourlyStartTime(existing, DateTimeOffset.Parse(now, System.Globalization.CultureInfo.InvariantCulture)));
-    }
-
-    // The template is sent the manifest's hourly recurrence, so the trigger the factory holds is the one the probe compares against.
-    [Fact]
-    public void TheFoldTriggerIsSentTheDeclaredHourlyRecurrence()
-    {
-        var parameters = DeployDataFactoryFoldPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-09T21:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
-
-        Assert.Equal(("Hour", 1, "UTC", "2026-12-09T22:00:00Z"),
-            (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>(), parameters["timeZone"]!.GetValue<string>(), parameters["startTime"]!.GetValue<string>()));
     }
 
     // ---- helpers -----------------------------------------------------------------------------------
@@ -1105,7 +1058,6 @@ public sealed class ProvingRunGuardTests
     private static IEnumerable<(string Pipeline, string Content)> Definitions()
     {
         yield return ("evepipeline_costs", DataFactoryPipelinePublication.BuildCostsContent(DeployDataFactoryCostsPipeline.Settings(DeployContexts.Create())));
-        yield return ("evepipeline_fold", DataFactoryPipelinePublication.BuildFoldContent(DeployDataFactoryFoldPipeline.Settings(DeployContexts.Create())));
         yield return ("evepipeline_trial", DataFactoryPipelinePublication.BuildTrialContent(
             DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
         yield return ("evepipeline_wake", DataFactoryPipelinePublication.BuildWakeContent(

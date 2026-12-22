@@ -14,7 +14,6 @@ public static class OperationalAnswer
     public const string GetChunksFunctionName = "get_chunks";
     public const string GetCacheFunctionName = "get_cache";
     public const string GetGraphFunctionName = "get_graph";
-    public const string StartChunkFoldFunctionName = "start_chunk_fold";
 
     public static string Search(JsonObject body) => body["search"] is JsonValue value && value.TryGetValue(out string? text) ? text?.Trim() ?? string.Empty : string.Empty;
     public static int Page(JsonObject body) => body["page"] is JsonValue number && number.TryGetValue(out int given) ? Math.Max(given, 0) : 0;
