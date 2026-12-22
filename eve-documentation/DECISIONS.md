@@ -3531,10 +3531,11 @@ send_event records every caller's turn, Eve MCP's, the desktop's, run_turn's and
 - **Reached by identity**: the trigger connects by `EmbedTurnRecords__fullyQualifiedNamespace` as the app's identity, which holds Azure Event Hubs Data Receiver on the hub; host.json starts a consumer group with no checkpoint at the start of the stream, since run_lexicon_job's group has none until its first job and would otherwise skip it, so embed_turn replays the day the hub keeps only if its own checkpoints are lost (decision-a-lexicon-step-runs-from-its-own-event-hub)
 - **What a client is shown**: one line, the turn's id and how long the send took, saying it is embedded as it lands; the desktop sends `detail` for the whole record
 
-## decision-pack-prompt-does-not-wait-on-the-prompt-vector
+## decision-pack-prompt-waits-on-the-prompt-vector-to-a-limit
 
-enrich_prompt starts the prompt's own vector beside recall, but nothing in the Packed Prompt reads it: recall ranks by the words' vectors. A pack that succeeds waits for the vector only PromptVectorGrace, 50 ms, and then answers without it; the late vector still finishes and is cached, so transcribe_turn finds it rather than embedding again.
-- **What breaks if undone**: every short prompt waits on a vector it does not use, about 0.45 s on 2026-12-04
+enrich_prompt starts the prompt's own vector beside recall, and since recall reads chunks alone (decision-recall-reads-chunks-alone) query_chunks needs that vector: without it nothing is packed. A pack that succeeds therefore waits for the vector up to PromptVectorLimit, 5 s, and only past that answers without it; the late vector still finishes and is cached, so embed_turn finds it rather than embedding again.
+- **What breaks if undone**: a grace of 50 ms, right while transcripts still filled the list, packed no memories at all once they stopped, whenever the vector came later than the pack, and failed a test by chance on a busy runner
+- **The limit is said when hit**: the pack prompt step's chunksError reads "the prompt's vector took longer than 5 s", so an empty Packed Prompt is never silent
 - **The order of failures holds**: a pack that fails waits for the vector, so an embedding failure is still reported before a recall one
 - **A late vector is shown as none**: promptEmbedding comes back empty, and the vector line on what Claude is shown is blank
 
