@@ -1,35 +1,33 @@
 using System.Drawing;
+using System.Globalization;
 using System.Windows.Forms;
 
 namespace maas.Service;
 
-// The panel the tray icon opens, laid out as OneDrive's: eve and the gear, the status, what eve needs, What's New, and three ways out.
-// It sits above the notification area and hides when focus leaves it. eve-documentation/DECISIONS.md#decision-the-tray-opens-a-panel-laid-out-as-onedrives
+// The panel the tray icon opens, laid out as OneDrive's: eve and her build, whether it is current, Errors when a job failed, What's New, and Open,
+// Settings and Quit. It hides when focus leaves it. eve-documentation/DECISIONS.md#decision-the-tray-opens-a-panel-laid-out-as-onedrives
 public sealed class TrayPanel : Form
 {
-    public sealed record Actions(Action OpenDesktopApp, Action OpenWebApp, Action OpenLogs, Action CheckForUpdates, Action CopyError, Action SignIn, Action Quit);
+    public sealed record Actions(Action Open, Action OpenSettings, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit);
 
-    private static readonly Color Background = Color.FromArgb(32, 32, 32);
-    private static readonly Color Surface = Color.FromArgb(44, 44, 44);
-    private static readonly Color Foreground = Color.FromArgb(240, 240, 240);
-    private static readonly Color Muted = Color.FromArgb(170, 170, 170);
-    private static readonly Color Current = Color.FromArgb(108, 203, 95);
-    private static readonly Color Failing = Color.FromArgb(255, 153, 164);
+    private const int Side = 16;
+    private const int TallestErrors = 172;
     private static readonly TimeSpan ReleasesKept = TimeSpan.FromMinutes(10);
 
     private readonly Actions _actions;
     private readonly string? _repository;
-    private readonly Label _status = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
-    private readonly Panel _need = new() { Dock = DockStyle.Top, Height = 44, BackColor = Surface, Padding = new Padding(12, 6, 12, 6), Visible = false };
-    private readonly Label _needText = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
-    private readonly Button _needButton = new() { Dock = DockStyle.Right, Width = 96 };
-    private readonly FlowLayoutPanel _releases = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12, 6, 0, 6) };
-    private readonly ContextMenuStrip _gear = new();
-    private readonly ToolStripMenuItem _copyError;
-    private readonly ToolStripMenuItem _signIn;
-    private static readonly Font Small = new("Segoe UI", 8.5f);
+    private readonly Label _build = Line(string.Empty, PanelStyle.Caption, PanelStyle.Muted);
+    private readonly Label _status = Line(string.Empty, PanelStyle.Body, PanelStyle.Current);
+    private readonly PanelButton _check;
+    private readonly PanelButton _copyError;
+    private readonly PanelButton _signIn;
+    private readonly Panel _errors = new() { Dock = DockStyle.Top, Visible = false };
+    private readonly FlowLayoutPanel _errorRows = Rows();
+    private readonly FlowLayoutPanel _releases = Rows();
+    private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 1000 };
+    private IReadOnlyList<PanelError> _errorsShown = [];
     private DateTimeOffset _releasesRead = DateTimeOffset.MinValue;
-    private bool _gearOpen;
+    private DateTimeOffset? _checkPressed;
 
     // When focus last left the panel, so the press on the tray icon that took the focus closes it rather than opening it again.
     public DateTimeOffset Hidden { get; private set; } = DateTimeOffset.MinValue;
@@ -42,70 +40,58 @@ public sealed class TrayPanel : Form
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
+        AutoScaleMode = AutoScaleMode.None;
         Size = new Size(360, 540);
-        BackColor = Background;
-        ForeColor = Foreground;
-        Font = new Font("Segoe UI", 10f);
+        BackColor = PanelStyle.Background;
+        ForeColor = PanelStyle.Foreground;
+        Font = PanelStyle.Body;
 
-        _gear.Items.Add("Settings", null, (_, _) => Run(_actions.OpenDesktopApp));
-        _gear.Items.Add("Check for Updates", null, (_, _) => Run(_actions.CheckForUpdates));
-        _copyError = new ToolStripMenuItem(PanelContent.CopyErrorButton, null, (_, _) => Run(_actions.CopyError));
-        _signIn = new ToolStripMenuItem(PanelContent.SignInButton, null, (_, _) => Run(_actions.SignIn));
-        _gear.Items.Add(_copyError);
-        _gear.Items.Add(_signIn);
-        _gear.Items.Add(new ToolStripSeparator());
-        _gear.Items.Add("Quit eve", null, (_, _) => Run(_actions.Quit));
+        var name = new Panel { Dock = DockStyle.Top, Height = 64, Padding = new Padding(Side, 8, Side, 0) };
+        name.Controls.Add(AtTop(_build, 18));
+        name.Controls.Add(AtTop(Line("eve", PanelStyle.Name, PanelStyle.Foreground), 38));
 
-        var header = new Panel { Dock = DockStyle.Top, Height = 48, Padding = new Padding(12, 6, 6, 0) };
-        header.Controls.Add(new Label { Text = "eve", Font = new Font("Segoe Script", 16f), AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft });
-        var gear = FlatButton("\u2699", (_, _) => { });
-        gear.Dock = DockStyle.Right;
-        gear.Width = 40;
-        gear.Font = new Font("Segoe UI Symbol", 14f);
-        // The gear's menu is a window of its own, so opening it must not count as focus leaving the panel.
-        gear.Click += (_, _) => { _gearOpen = true; _gear.Show(gear, new Point(gear.Width - _gear.PreferredSize.Width, gear.Height)); };
-        _gear.Closed += (_, _) => _gearOpen = false;
-        header.Controls.Add(gear);
+        _check = new PanelButton("Check for Updates", CheckForUpdates, outlined: true) { Dock = DockStyle.Right, Width = 128 };
+        var status = new Panel { Dock = DockStyle.Top, Height = 40, Padding = new Padding(Side, 4, Side, 8) };
+        status.Controls.Add(_status);
+        status.Controls.Add(_check);
 
-        var statusRow = new Panel { Dock = DockStyle.Top, Height = 28, Padding = new Padding(12, 0, 12, 0) };
-        statusRow.Controls.Add(_status);
+        _copyError = new PanelButton("Copy Error", () => { if (_actions.CopyError()) _copyError!.Text = "Copied"; }, outlined: true) { Dock = DockStyle.Right, Width = 88 };
+        _signIn = new PanelButton("Sign In", () => Run(_actions.SignIn), outlined: true) { Dock = DockStyle.Right, Width = 72 };
+        _errors.Controls.Add(_errorRows);
+        _errors.Controls.Add(Header("Errors", _copyError, _signIn));
+        _errors.Controls.Add(Rule(DockStyle.Top));
 
-        _needButton.FlatStyle = FlatStyle.Flat;
-        _needButton.Click += (_, _) => Run(_needButton.Text == PanelContent.SignInButton ? _actions.SignIn : _actions.CopyError);
-        _need.Controls.Add(_needText);
-        _need.Controls.Add(_needButton);
-
-        var footer = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 64, ColumnCount = 3, BackColor = Surface };
+        var footer = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 60, ColumnCount = 3, Margin = Padding.Empty };
         for (int column = 0; column < 3; column++)
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
-        footer.Controls.Add(Footer("Open Desktop App", _actions.OpenDesktopApp), 0, 0);
-        footer.Controls.Add(Footer("Open Web App", _actions.OpenWebApp), 1, 0);
-        footer.Controls.Add(Footer("Logs", _actions.OpenLogs), 2, 0);
+        footer.Controls.Add(Footer("Open", "\uE8A7", _actions.Open), 0, 0);
+        footer.Controls.Add(Footer("Settings", "\uE713", _actions.OpenSettings), 1, 0);
+        footer.Controls.Add(Footer("Quit", "\uE7E8", _actions.Quit), 2, 0);
 
-        // Docked last to first, so the list fills what the header, status, need and footer leave.
+        // Docked last to first, so What's New fills what the rest leaves and scrolls on its own.
         Controls.Add(_releases);
-        Controls.Add(_need);
-        Controls.Add(statusRow);
-        Controls.Add(header);
+        Controls.Add(Header("What's New"));
+        Controls.Add(Rule(DockStyle.Top));
+        Controls.Add(_errors);
+        Controls.Add(status);
+        Controls.Add(name);
+        Controls.Add(Rule(DockStyle.Bottom));
         Controls.Add(footer);
-        Deactivate += (_, _) => { if (!_gearOpen) { Hide(); Hidden = DateTimeOffset.Now; } };
+
+        PanelStyle.DarkScrollBar(_errorRows);
+        PanelStyle.DarkScrollBar(_releases);
+        _refresh.Tick += (_, _) => ShowState();
+        VisibleChanged += (_, _) => _refresh.Enabled = Visible;
+        Deactivate += (_, _) => { Hide(); Hidden = DateTimeOffset.Now; };
     }
 
-    // Shown fresh each time: the status and the need as the jobs left them, What's New read again when ten minutes old.
+    // Shown fresh each time, and kept fresh while it is open; What's New is read again when ten minutes old.
     public async void ShowBesideTray()
     {
         var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
         Location = new Point(area.Right - Width - 12, area.Bottom - Height - 12);
-        var jobs = ServiceState.Jobs();
-        bool failing = jobs.Any(job => !job.Succeeded);
-        _status.Text = (failing ? "\u25CF " : "\u2714 ") + PanelContent.StatusLine(ServiceState.Installed, ServiceState.Available, ServiceState.Checked);
-        _status.ForeColor = failing ? Failing : Current;
-        var need = PanelContent.Need(jobs);
-        _need.Visible = need is not null;
-        _needText.Text = need?.Text ?? string.Empty;
-        _needButton.Text = need?.Button ?? string.Empty;
-        _copyError.Visible = failing;
-        _signIn.Visible = SignIn.IsNeeded(jobs);
+        _copyError.Text = "Copy Error";
+        ShowState();
         Show();
         Activate();
         if (_repository is null || DateTimeOffset.Now - _releasesRead < ReleasesKept)
@@ -114,42 +100,91 @@ public sealed class TrayPanel : Form
         if (releases.Count == 0)
             return;
         _releasesRead = DateTimeOffset.Now;
-        DrawReleases(releases);
+        ShowReleases(releases);
     }
 
-    private void DrawReleases(IReadOnlyList<PanelRelease> releases)
+    // The build, the status and the errors as the jobs last left them; the error rows are drawn again only when they changed, so nothing flickers.
+    public void ShowState()
     {
-        _releases.SuspendLayout();
-        _releases.Controls.Clear();
-        int width = _releases.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 12;
-        foreach (var release in releases)
+        if (_checkPressed is { } pressed && ServiceState.Checked > pressed)
+            _checkPressed = null;
+        _build.Text = ServiceState.Installed;
+        _status.Text = PanelContent.Status(ServiceState.Available);
+        _status.ForeColor = ServiceState.Available == ServiceState.NothingNewer ? PanelStyle.Current : PanelStyle.Foreground;
+        _check.Enabled = _checkPressed is null;
+        _check.Text = _checkPressed is null ? "Check for Updates" : "Checking";
+
+        var jobs = ServiceState.Jobs();
+        var errors = PanelContent.Errors(jobs);
+        _signIn.Visible = SignIn.IsNeeded(jobs);
+        if (errors.SequenceEqual(_errorsShown))
+            return;
+        _errorsShown = errors;
+        Fill(_errorRows, errors.Select(error => (error.Name, error.Reason, PanelStyle.Failing)));
+        _errors.Height = Math.Min(TallestErrors, 41 + _errorRows.GetPreferredSize(new Size(Width, 0)).Height);
+        _errors.Visible = errors.Count > 0;
+    }
+
+    public void ShowReleases(IReadOnlyList<PanelRelease> releases)
+        => Fill(_releases, releases.Select(release => (release.Title,
+            $"{release.Build} | {release.When.ToLocalTime().ToString("MMMM d, h:mm tt", CultureInfo.InvariantCulture)}", PanelStyle.Foreground)));
+
+    private void CheckForUpdates()
+    {
+        _checkPressed = DateTimeOffset.Now;
+        ShowState();
+        _actions.CheckForUpdates();
+    }
+
+    // Every list in the panel is drawn here: a line of words and a muted line beneath it, each as tall as its own words.
+    private void Fill(FlowLayoutPanel rows, IEnumerable<(string Title, string Detail, Color Colour)> lines)
+    {
+        rows.SuspendLayout();
+        while (rows.Controls.Count > 0)
+            rows.Controls[0].Dispose();
+        int width = Width - 2 * Side - SystemInformation.VerticalScrollBarWidth;
+        foreach (var (title, detail, colour) in lines)
         {
-            _releases.Controls.Add(new Label { Text = release.Title, AutoSize = false, Width = width, Height = 40, AutoEllipsis = true, Margin = new Padding(0, 6, 0, 0) });
-            _releases.Controls.Add(new Label
-            {
-                Text = $"Build {release.Build} · {release.When.ToLocalTime().ToString("MMMM d, h:mm tt", System.Globalization.CultureInfo.InvariantCulture)}",
-                ForeColor = Muted, Font = Small, AutoSize = false, Width = width, Height = 20, Margin = new Padding(0, 0, 0, 6),
-            });
+            rows.Controls.Add(Wrapped(title, PanelStyle.Body, colour, width, new Padding(0, 0, 0, 2)));
+            rows.Controls.Add(Wrapped(detail, PanelStyle.Caption, PanelStyle.Muted, width, new Padding(0, 0, 0, 12)));
         }
-        _releases.ResumeLayout();
+        rows.ResumeLayout();
     }
 
-    private Button Footer(string text, Action action)
+    private static Label Wrapped(string text, Font font, Color colour, int width, Padding margin)
+        => new() { Text = text, Font = font, ForeColor = colour, AutoSize = true, MaximumSize = new Size(width, 0), Margin = margin, UseMnemonic = false };
+
+    private static Label Line(string text, Font font, Color colour)
+        => new() { Text = text, Font = font, ForeColor = colour, AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, Padding = Padding.Empty };
+
+    private static Label AtTop(Label line, int height)
     {
-        var button = FlatButton(text, (_, _) => Run(action));
-        button.Dock = DockStyle.Fill;
-        return button;
+        line.Dock = DockStyle.Top;
+        line.Height = height;
+        return line;
     }
 
-    private static Button FlatButton(string text, EventHandler click)
+    private static FlowLayoutPanel Rows()
+        => new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(Side, 0, 0, 0) };
+
+    private static Panel Rule(DockStyle side) => new() { Dock = side, Height = 1, BackColor = PanelStyle.Rule };
+
+    private static Panel Header(string text, params PanelButton[] buttons)
     {
-        var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, ForeColor = Foreground, BackColor = Color.Transparent };
-        button.FlatAppearance.BorderSize = 0;
-        button.Click += click;
-        return button;
+        var header = new Panel { Dock = DockStyle.Top, Height = 40, Padding = new Padding(Side, 6, Side, 6) };
+        header.Controls.Add(Line(text, PanelStyle.Heading, PanelStyle.Foreground));
+        foreach (var button in buttons)
+        {
+            header.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 8 });
+            header.Controls.Add(button);
+        }
+        return header;
     }
 
-    // Every action closes the panel first, as OneDrive's does, so what it opens is in front.
+    private PanelButton Footer(string text, string icon, Action action)
+        => new(text, () => Run(action), icon) { Dock = DockStyle.Fill, Margin = Padding.Empty };
+
+    // An action that opens something closes the panel first, as OneDrive's does, so what it opens is in front.
     private void Run(Action action)
     {
         Hide();
@@ -159,7 +194,7 @@ public sealed class TrayPanel : Form
     protected override void Dispose(bool disposing)
     {
         if (disposing)
-            _gear.Dispose();
+            _refresh.Dispose();
         base.Dispose(disposing);
     }
 }

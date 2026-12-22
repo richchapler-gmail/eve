@@ -69,8 +69,8 @@ public static class LogLevels
 
     // The Types whose INFO is kept for who said it rather than how bad it was: something the owner does, not something on a timer. A list so adding to it
     // is a visible decision; Start is one row per launch, Prepare one per conversation, Trial two per trial, its start and its end, Update the lines of an
-    // Update the owner pressed, and Test a run's start and outcome.
-    public static readonly string[] NarratedTypes = [LogTypes.Deploy, LogTypes.Start, LogTypes.Prepare, LogTypes.Transcribe, LogTypes.Trial, LogTypes.Update, LogTypes.Test, LogTypes.Import];
+    // Update the owner pressed, Test a run's start and outcome, and Enrich one row per call with its time, as Transcribe has one per turn.
+    public static readonly string[] NarratedTypes = [LogTypes.Deploy, LogTypes.Start, LogTypes.Prepare, LogTypes.Transcribe, LogTypes.Enrich, LogTypes.Trial, LogTypes.Update, LogTypes.Test, LogTypes.Import];
 
     // Asked at every seam that could put a row in Logs. An unknown level is written, because an unknown
     // severity is a question for the owner rather than something to drop.
