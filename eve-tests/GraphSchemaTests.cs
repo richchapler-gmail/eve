@@ -373,6 +373,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(item.Approved == expected && QueueTable.Json(item)["approved"]!.GetValue<bool>() == expected, equivalenceClass);
     }
 
+    // A save answers approved as get_queue_items will read the item next, from every row's comment, so a run is not told the owner's yes was lost.
+    [Theory]
+    [InlineData("Approved by the owner: yes", "a later note", true, "an earlier row carries the yes and the new comment does not")]
+    [InlineData("a note", "approved by the owner: yes, by voice", true, "the new comment carries the yes, in another case")]
+    [InlineData("a note", "Approved, Completed", false, "no row carries the mark")]
+    public void ASaveAnswersApprovedAsItsHistoryReads(string earlier, string comment, bool expected, string equivalenceClass)
+    {
+        var row = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "owner", "Eve", "web-interface", "Badge", "its words", 1, "Open", "", "") { Comment = earlier };
+        var history = new[] { row, row with { SavedAt = DateTimeOffset.UnixEpoch.AddHours(1), Comment = earlier + " then progress" } };
+
+        var (item, _) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { ["comment"] = comment }, QueueTable.Latest(history), "owner", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+
+        Assert.True(item!.Approved == expected && QueueTable.Json(item)["approved"]!.GetValue<bool>() == expected, equivalenceClass);
+    }
+
     // A subject is stored as resources are named, lowercase and hyphenated, so "Web Interface" and "web-interface" are one subject.
     [Theory]
     [InlineData("Web Interface", "web-interface", "two words in Proper Case")]
