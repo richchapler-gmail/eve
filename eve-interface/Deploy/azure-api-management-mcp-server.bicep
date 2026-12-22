@@ -13,6 +13,7 @@ param mcpServerExists string = 'false'
 param sharesGateway string
 
 var shared = sharesGateway == 'true'
+var displayNamePrefix = shared ? '${namePrefix} ' : ''
 param restApiPolicy string
 param mcpServerPolicy string
 param protectedResourcePolicy string
@@ -27,6 +28,7 @@ module apiRest 'azure-api-management-api-rest.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    displayName: '${displayNamePrefix}Eve Functions'
     functionAppHost: functionAppHost
     apiPath: shared ? '${namePrefix}-functions' : 'functions'
   }
@@ -49,6 +51,7 @@ module apiMcpServer 'azure-api-management-api-mcp-server.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    displayName: '${displayNamePrefix}eve'
     exists: mcpServerExists == 'true'
   }
 }
@@ -930,6 +933,7 @@ module apiProtectedResource 'azure-api-management-api-protected-resource.bicep' 
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    displayName: '${displayNamePrefix}Eve MCP Protected Resource Metadata'
     apiPath: shared ? '.well-known/oauth-protected-resource/${namePrefix}-mcp' : '.well-known/oauth-protected-resource'
   }
 }
@@ -952,6 +956,7 @@ module apiOauth 'azure-api-management-api-oauth.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    displayName: '${displayNamePrefix}Eve Sign-In'
   }
 }
 
@@ -1020,6 +1025,7 @@ module apiOauthMetadata 'azure-api-management-api-oauth-metadata.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    displayName: '${displayNamePrefix}Eve Sign-In Metadata'
     apiPath: shared ? '.well-known/oauth-authorization-server/${namePrefix}-oauth' : '.well-known/oauth-authorization-server'
   }
 }
@@ -1042,6 +1048,7 @@ module apiWebInterface 'azure-api-management-api-web-interface.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    displayName: '${displayNamePrefix}eve Web Interface'
   }
 }
 

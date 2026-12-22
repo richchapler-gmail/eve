@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Unique across the gateway: a sharing instance\'s carries its prefix, since API Management refuses a second API of one display name')
+param displayName string = 'Eve MCP Protected Resource Metadata'
+
 @description('The well-known path for the instance that owns the gateway; a sharing instance\'s is its server\'s own, inserted after it as RFC 9728 allows')
 param apiPath string = '.well-known/oauth-protected-resource'
 
@@ -10,7 +13,7 @@ var protectedResourceApiName = '${namePrefix}-oauth-protected-resource'
 resource api 'Microsoft.ApiManagement/service/apis@2024-05-01' = {
   name: '${serviceName}/${protectedResourceApiName}'
   properties: {
-    displayName: 'Eve MCP Protected Resource Metadata'
+    displayName: displayName
     description: 'Where Claude learns which sign-in Eve MCP asks for (RFC 9728).'
     path: apiPath
     protocols: [

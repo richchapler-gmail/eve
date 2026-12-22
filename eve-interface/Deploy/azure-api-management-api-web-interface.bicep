@@ -2,12 +2,15 @@
 param serviceName string
 param namePrefix string
 
+@description('Unique across the gateway: a sharing instance\'s carries its prefix, since API Management refuses a second API of one display name')
+param displayName string = 'eve Web Interface'
+
 var webInterfaceApiName = '${namePrefix}-web-interface'
 
 resource api 'Microsoft.ApiManagement/service/apis@2024-05-01' = {
   name: '${serviceName}/${webInterfaceApiName}'
   properties: {
-    displayName: 'eve Web Interface'
+    displayName: displayName
     description: 'The web interface, version zero: one page the gateway serves itself, signing in through the gateway\'s own OAuth and reading eve through Eve MCP alone.'
     path: namePrefix
     protocols: [

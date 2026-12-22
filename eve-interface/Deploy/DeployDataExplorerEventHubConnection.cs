@@ -116,12 +116,16 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
             // eve-documentation/DECISIONS.md#platform-data-explorer-refuses-to-rewrite-a-matching-data-connection
             using (var existing = await http.GetAsync(DataConnectionUri(context), cancellationToken))
             {
-                if (existing.IsSuccessStatusCode && DataConnectionDifferences(await existing.Content.ReadAsStringAsync(cancellationToken), context).Count == 0)
+                var differences = existing.IsSuccessStatusCode ? DataConnectionDifferences(await existing.Content.ReadAsStringAsync(cancellationToken), context) : Array.Empty<string>();
+                if (existing.IsSuccessStatusCode && differences.Count == 0)
                 {
                     string matched = $"{DataConnectionName} already reads {DeployAzureEventHub.RecordsHub(context)} into {DataExplorerTables.RecordsTable}; not written again";
                     log.Success(matched);
                     return DeployStepResult.SkippedAsAlreadyMatched(matched);
                 }
+                log.Detail(existing.IsSuccessStatusCode
+                    ? $"{DataConnectionName} differs, so it is written: {string.Join("; ", differences)}"
+                    : $"{DataConnectionName} read {(int)existing.StatusCode}, so it is written");
             }
 
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context));
