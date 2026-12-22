@@ -1019,7 +1019,28 @@ public sealed class TranscribeFunctionTests
         Assert.Single(sent);
     }
 
-    // A turn that never lands within the wait embeds nothing and says so as the land step.
+    // A turn in Transcripts that said no noun or place is nothing to embed, logged INFO, not an ERROR that triage_errors files.
+    [Fact]
+    public async Task A_turn_with_no_nouns_or_places_is_nothing_to_embed()
+    {
+        var sent = new List<JsonNode>();
+        var piece = new EmbedEntityVectors(
+            (query, _) => Task.FromResult<IReadOnlyList<JsonObject>>(query.StartsWith("TranscriptEntities", StringComparison.Ordinal)
+                ? (query.Contains("Landed", StringComparison.Ordinal) ? [new JsonObject { ["Landed"] = 0 }] : [])
+                : [new JsonObject { ["Landed"] = 1 }]),
+            Embedded(Vector),
+            (bytes, _) => { sent.Add(JsonNode.Parse(bytes)!); return Task.CompletedTask; },
+            (_, _) => Task.CompletedTask);
+
+        var result = await piece.RunAsync(["d0881f"], null, TimeSpan.FromSeconds(10), CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Equal(0, result["asked"]!.GetValue<int>());
+        Assert.Equal("INFO", EmbedEntityVectors.TimingsLevel(result));
+        Assert.Empty(sent);
+    }
+
+    // A turn not in Transcripts within the wait embeds nothing and says so as the land step.
     [Fact]
     public async Task A_turn_that_never_lands_is_reported_as_the_land_step()
     {
