@@ -4880,8 +4880,8 @@ API Management refuses a new API whose display name another API in the same serv
 
 ## platform-api-management-refuses-two-mcp-tools-of-one-name
 
-In one API Management service an MCP tool's name is unique across every MCP server, not within its own: the test copy's evetest-mcp, in prod's gateway eveapim, was refused its send_event, "Violation of UNIQUE KEY constraint 'IX_McpTool__Id' ... The duplicate key value is (send_event)" (run 51147015364, 19:23Z). So an instance sharing a gateway cannot offer tools of the same names as the instance it shares with; either it has a gateway of its own or its tools take other names, and the standard that a tool and its function are one name rules out the second.
-- **What breaks if undone**: nothing yet; this records why the test copy's MCP server stays red while it shares prod's gateway
+In one API Management service an MCP tool's name is unique across every MCP server, not within its own: the test copy's evetest-mcp, in prod's gateway eveapim, was refused its send_event, "Violation of UNIQUE KEY constraint 'IX_McpTool__Id' ... The duplicate key value is (send_event)" (run 51147015364, 19:23Z). So an instance sharing a gateway cannot offer tools of the same names as the instance it shares with; either it has a gateway of its own or its tools take other names. The owner chose the second, the free one, over a gateway of its own at about $48 a month: an instance that shares another's gateway leads each tool's name with its prefix and an underscore, `evetest_send_event`, and its web page calls them so (`DeployApiManagementMcpServer.ToolNamePrefix`); the display name, the operation and the function keep the plain name, and prod's names never change. The standard that a tool and its function are one name holds everywhere but in a test copy on a shared gateway.
+- **What breaks if undone**: the test copy's Deploy All fails on API Management MCP Server, IX_McpTool__Id on send_event, and its web page calls tools its MCP server does not offer
 
 ## decision-memory-is-kept-ten-years
 

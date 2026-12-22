@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var getTranscriptsName = 'get_transcripts'
 var mcpServerName = '${namePrefix}-mcp'
 var operationalSchemaName = 'operationalRequest'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getTranscriptsName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getTranscriptsName}'
   properties: {
     displayName: 'get_transcripts'
     description: 'A page of fifty of the turns recorded for the person asking, newest first, each with when, the channel, the prompt, the response and the model; searched. Only an admin may call it. Call it when the person asks to look through what was recorded.'

@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var mcpServerName = '${namePrefix}-mcp'
 var operationalSchemaName = 'operationalRequest'
 var restApiName = '${namePrefix}-functions'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${compareChunkingModelsName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${compareChunkingModelsName}'
   properties: {
     displayName: 'compare_chunking_models'
     description: 'Chunks the person asking\'s newest turns again, five unless turns says otherwise, or the turns named by transcriptIds, as a live turn is chunked, once on Haiku 5.5 with thinking off as live turns run, once on Haiku 5.5 at low effort and once on Sonnet 5.6 at low effort, and writes nothing to Chunks; each call still writes its Costs row. Returns, for each model, the chunks made, how many pieces it answered NONE, the kinds it filed, failures, tokens, seconds and cost per turn, and for each turn every model\'s chunks side by side. Only an admin may call it. Call it when the person asks to compare models for chunking.'

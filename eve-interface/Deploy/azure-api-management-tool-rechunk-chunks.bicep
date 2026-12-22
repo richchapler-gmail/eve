@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var mcpServerName = '${namePrefix}-mcp'
 var operationalSchemaName = 'operationalRequest'
 var restApiName = '${namePrefix}-functions'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${rechunkChunksName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${rechunkChunksName}'
   properties: {
     displayName: 'rechunk_chunks'
     description: 'Reads the person asking\'s next Bronze chunks, up to six whole turns written since their last Re-Chunk, oldest first, or with a subject given, the chunks naming it in the newest six turns that do, and has Haiku rewrite each worth keeping as one sentence that stands alone, its subject named, using the two turns before it. Each fact that passes the gates is appended to Silver with the Bronze chunks behind it, a fact Silver already holds becoming a new version; one that fails is kept in the quarantine with its reason. Returns how many chunks were read, each Silver fact with its subject, kind and count, and each quarantined one with its reason. Only an admin may call it. Call it when the person asks to rechunk their chunks or make Silver.'

@@ -1194,6 +1194,12 @@ public sealed class DeployNamingAndCascadeTests
              DeployApiManagementMcpServer.TemplateParameters(test, "host", "client", "group")["sharesGateway"]));
         Assert.Equal("https://eveapim.azure-api.net/.well-known/oauth-protected-resource/evetest-mcp/mcp", DeployApiManagementMcpServer.ProtectedResourceUrl(test));
 
+        // A tool's name is unique across one gateway, so the test instance's tools, and the calls its web page makes, lead with its prefix; prod's keep the function's name.
+        Assert.Equal(("", "evetest_"),
+            (DeployApiManagementMcpServer.TemplateParameters(prod, "host", "client", "group")["toolNamePrefix"],
+             DeployApiManagementMcpServer.TemplateParameters(test, "host", "client", "group")["toolNamePrefix"]));
+        Assert.Contains("const TOOL_PREFIX = \"evetest_\";", WebInterface.Page("o", "m", "h", toolNamePrefix: DeployApiManagementMcpServer.ToolNamePrefix(test)), StringComparison.Ordinal);
+
         // On the shared namespace the test instance's hubs carry its prefix, so it never reads or writes prod's; prod's names are as before.
         Assert.Equal(("records", "lexicon-jobs", "benchmark-jobs"), (DeployAzureEventHub.RecordsHub(prod), DeployAzureEventHub.LexiconJobsHub(prod), DeployAzureEventHub.BenchmarkJobsHub(prod)));
         Assert.Equal(("evetest-records", "evetest-lexicon-jobs", "evetest-benchmark-jobs"), (DeployAzureEventHub.RecordsHub(test), DeployAzureEventHub.LexiconJobsHub(test), DeployAzureEventHub.BenchmarkJobsHub(test)));

@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var benchmarksSchemaName = 'benchmarksRequest'
 var getQuestionSetsName = 'get_question_sets'
 var mcpServerName = '${namePrefix}-mcp'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getQuestionSetsName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getQuestionSetsName}'
   properties: {
     displayName: 'get_question_sets'
     description: 'How a benchmark set\'s questions are dealt into the question sets at the latest version: each stratum, how many the benchmark holds, its share and how many each set takes. Only an admin may call it. Call it when the person asks how the question sets are made up.'
