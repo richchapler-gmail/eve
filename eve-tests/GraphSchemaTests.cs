@@ -1127,6 +1127,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("dashboard", "", true)] // no corpus counts it, so the lexicons' noun stands
     [InlineData("think", "VERB", false)] // a noun in Wiktionary, a verb in use
     [InlineData("just", "ADV", false)] // a noun nowhere anyone speaks
+    [InlineData("two", "NUM", false)] // a noun in Wiktionary, a number in use: the graph held it in 360 turns
     [InlineData("ox", "NOUN", false)] // two letters, the length of every contraction stub
     public void ANounIsWhatTheCorporaMostlyUseAsOne(string word, string leans, bool noun)
         => Assert.Equal(noun, QuestionWords.IsNoun(["NOUN", "VERB"], word, leans));
@@ -1137,6 +1138,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         Assert.Contains(QuestionWords.IsVerbKql, DataExplorerTables.EdgesBody(), StringComparison.Ordinal);
         Assert.Contains(QuestionWords.LeaningQuery(DataExplorerTables.LexiconFunction), DataExplorerTables.NounParserBody(), StringComparison.Ordinal);
+        // fnParse writes its own leaning, which Edges reads; it must count the same parts, or a number leans noun to edges and number to nodes.
+        Assert.Contains(QuestionWords.LeaningQuery(DataExplorerTables.LexiconFunction), DataExplorerTables.RowParserBody(), StringComparison.Ordinal);
     }
 
     // A name is a kind of noun: the noun parser and the edge rule both ask the name rule beside the noun rule, and parse_names is the noun parser's

@@ -79,8 +79,9 @@ public static class QuestionWords
     public static string TagsInclude(IReadOnlyList<string> parts)
         => $"array_length(set_intersect(Tags, dynamic([{Quoted(parts)}]))) > 0";
 
-    // The content parts the tagged corpora count, and the corpora: a word's Leans is the one they count most, empty where neither holds it.
-    public static readonly IReadOnlyList<string> CountedParts = ["NOUN", "VERB", "ADJ", "ADV"];
+    // The content parts and number the tagged corpora count, and the corpora: a word's Leans is the one they count most, empty where neither
+    // holds it; NUM is counted so "two", a noun to Wiktionary and a number in use, leans number and is never a node.
+    public static readonly IReadOnlyList<string> CountedParts = ["NOUN", "VERB", "ADJ", "ADV", "NUM"];
     public static readonly IReadOnlyList<string> CountedLexicons = [LexiconSources.Brown, LexiconSources.Treebank];
 
     // The shortest word that can be a node or an edge: "is", "it" and the stubs a contraction leaves are never one.

@@ -150,9 +150,9 @@
 
 // Word lists only, apples to apples: eve-documentation/DECISIONS.md#decision-lexicons-are-word-lists-only. Words reads the four fuzzily,
 // so a database without one still tags by the rest rather than failing every turn's graph.
-.create-or-alter function with (docstring = "Each word with every Universal Dependencies part any loaded lexicon gives it, read through Words, the treebank, WordNet, Wiktionary and Brown as one; nothing is chosen between them and no lexicon comes first, a word none holds has no parts, a word on the stop list ExcludedWords has none whatever they say, and TaggedBy says which: lexicon, excluded or none. ASCII word tokens with sentence and text-wide position, both zero-based. Leans is the content part the tagged corpora, Brown and the treebank, count most for the word, empty where neither counts it. Every word is kept; a text's nouns are parse_nouns'.", folder = "graph", skipvalidation = true) fnParse(text:string) {
+.create-or-alter function with (docstring = "Each word with every Universal Dependencies part any loaded lexicon gives it, read through Words, the treebank, WordNet, Wiktionary and Brown as one; nothing is chosen between them and no lexicon comes first, a word none holds has no parts, a word on the stop list ExcludedWords has none whatever they say, and TaggedBy says which: lexicon, excluded or none. ASCII word tokens with sentence and text-wide position, both zero-based. Leans is the content part or number the tagged corpora, Brown and the treebank, count most for the word, empty where neither counts it. Every word is kept; a text's nouns are parse_nouns'.", folder = "graph", skipvalidation = true) fnParse(text:string) {
 	// A reader asks whether the part it wants is among a word's Tags; the union is the answer, not the first lexicon to hold the word, and Leans
-	// keeps a word the corpora mostly use as a verb from being a noun. A contraction is one token, so "don't" never leaves "don" behind.
+	// keeps a word the corpora mostly use as a verb or a number ("two") from being a noun. A contraction is one token, so "don't" never leaves "don" behind.
 	// eve-documentation/DECISIONS.md#decision-fnparse-gives-every-part-the-lexicons-hold
 	let ud = dynamic(["NOUN", "PROPN", "VERB", "AUX", "ADJ", "ADV", "PRON", "DET", "ADP", "CCONJ", "SCONJ", "PART", "NUM", "INTJ", "SYM", "PUNCT", "X"]);
 	let Tokens = materialize(print Text = text
@@ -169,7 +169,7 @@
 	// Case is ignored, because a lexicon keeps a name capitalized ("Maria", a name) beside the same word lowercase ("maria", a noun).
 	| lookup kind=leftouter (Words | where Word in~ (Said) and Tag in (ud) | summarize Tags = array_sort_asc(make_set(Tag)) by Lowered = tolower(Word)) on Lowered
 	| lookup kind=leftouter (parse_excluded_words() | project Lowered = Word, IsExcluded = true) on Lowered
-	| lookup kind=leftouter (Words | where Word in~ (Said) and Tag in ("NOUN", "VERB", "ADJ", "ADV") and Source in ("Brown", "Treebank") | summarize Counted = sum(Count) by Lowered = tolower(Word), Tag | summarize arg_max(Counted, Tag) by Lowered | project Lowered, Leans = Tag) on Lowered
+	| lookup kind=leftouter (Words | where Word in~ (Said) and Tag in ("NOUN", "VERB", "ADJ", "ADV", "NUM") and Source in ("Brown", "Treebank") | summarize Counted = sum(Count) by Lowered = tolower(Word), Tag | summarize arg_max(Counted, Tag) by Lowered | project Lowered, Leans = Tag) on Lowered
 	| extend Tags = iff(IsExcluded == true or isnull(Tags), dynamic([]), Tags), Leans = iff(IsExcluded == true, "", Leans)
 	| extend TaggedBy = case(IsExcluded == true, "excluded", array_length(Tags) > 0, "lexicon", "none")
 	| sort by SentenceIndex asc, TokenIndex asc
