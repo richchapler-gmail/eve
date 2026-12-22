@@ -4710,6 +4710,7 @@ eve keeps a journal, the table Journal, of her own thoughts, observations and in
 ## decision-data-explorer-is-exported-to-private-storage-every-hour
 
 Version zero of protecting Data Explorer: each kept table exports its new rows every hour as Parquet into the storage account's private export container, a folder per table. These are the tables a person or eve wrote and a purge keeps. The cluster writes as its own system-assigned identity with Storage Blob Data Contributor, never a key. Tenant policy keeps the account closed to public networks and the cluster is not in the virtual network, so the cluster reaches the account through a managed private endpoint of its own, which Deploy All asks for and approves on the account by its request message. Blob and container soft delete keep a deleted file 14 days. It protects against a dropped or emptied table, not against losing the tenant, which decision-eve-is-kept-hybrid-never-in-one-place answers. A container per user is the next step, once each table's rows say whose they are.
+- **Set up is not running**: every Deploy All reads each export's last run and restores QueueItems from its Parquet into RestoreCheckQueueItems, never over the live table, counts it against the live one and drops it; a failing export or an empty restore is a Logs error, since nothing else watches the hourly runs
 
 **Breaks if undone.** A purge or a bad command against a kept table is lost for good, since Data Explorer keeps no copy of its own outside the cluster.
 

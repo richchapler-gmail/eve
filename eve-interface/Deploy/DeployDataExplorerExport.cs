@@ -140,6 +140,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
             }
 
             string summary = $"{ExportedTables.Count} tables export every {ExportInterval} as Parquet to {context.CallHandlerStorageName}/{ContainerName}, as the cluster's identity, through its managed private endpoint";
+            summary += " | " + await CheckBackupAsync(kusto, log, cancellationToken);
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string> { ["Container"] = ContainerName, ["Tables"] = string.Join(", ", ExportedTables) });
         }
@@ -154,6 +155,110 @@ public sealed class DeployDataExplorerExport : IDeployStep
             return DeployStepResult.Failed(ex.Message);
         }
     }
+
+    public const string RestoreDrillTable = EveTables.QueueItems;
+    public const string RestoreCheckPrefix = "RestoreCheck";
+
+    // A restore lands in a table of its own, never over the live one it was copied from.
+    public static string RestoreCheckTableName(string table) => RestoreCheckPrefix + table;
+
+    public static string RestoreCommand(string table) => $".set-or-replace {RestoreCheckTableName(table)} <| external_table('{ExternalTableName(table)}')";
+
+    public static string DropRestoreCommand(string table) => $".drop table {RestoreCheckTableName(table)} ifexists";
+
+    public sealed record ExportRun(string Name, string? LastRunResult, DateTimeOffset? LastRunTime, bool IsDisabled);
+
+    public static IReadOnlyList<ExportRun> ReadExportRuns(string showResponse)
+        => KustoTable.Read(showResponse)
+            .Select(row => new ExportRun(row.Text("Name") ?? "", row.Text("LastRunResult"), row.Time("LastRunTime"), row.Flag("IsDisabled")))
+            .ToList();
+
+    // Set up is not the same as running: each kept table's export is judged by its last run, and one that has not run for two intervals is as
+    // failed as one that says so, while one not yet run since it was made is only waiting.
+    public static (string Line, IReadOnlyList<string> Failing) DescribeExportRuns(IReadOnlyList<ExportRun> runs, DateTimeOffset now)
+    {
+        var failing = new List<string>();
+        var waiting = new List<string>();
+        foreach (string table in ExportedTables)
+        {
+            var run = runs.FirstOrDefault(candidate => candidate.Name == ExternalTableName(table));
+            if (run is null || run.IsDisabled || string.Equals(run.LastRunResult, "Failed", StringComparison.OrdinalIgnoreCase))
+                failing.Add(table);
+            else if (run.LastRunTime is null)
+                waiting.Add(table);
+            else if (now - run.LastRunTime.Value > TimeSpan.FromHours(2))
+                failing.Add(table);
+        }
+
+        int clean = ExportedTables.Count - failing.Count - waiting.Count;
+        var details = new List<string> { $"{clean} of {ExportedTables.Count} ran clean" };
+        if (failing.Count > 0)
+            details.Add("failing " + string.Join(", ", failing));
+        if (waiting.Count > 0)
+            details.Add("first run pending " + string.Join(", ", waiting));
+        return ("Exports: " + string.Join(", ", details), failing);
+    }
+
+    // The drill's verdict: a copy that restores no rows of a table that has them is a backup that would not have saved it.
+    public static (string Line, bool Failed) DescribeRestore(string table, long restored, long live)
+        => ($"Restore drill: {table} {restored} of {live} rows read back", restored == 0 && live > 0);
+
+    // What each deploy proves about the backup, written where the deploy writes, since nothing else reads the hourly runs: each export's last run,
+    // then one kept table restored from its Parquet into a table of its own, counted and dropped. A failure is logged as an error so triage takes it.
+    private static async Task<string> CheckBackupAsync(DataExplorerClient kusto, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        var parts = new List<string>();
+        try
+        {
+            var (line, failing) = DescribeExportRuns(
+                ReadExportRuns(await kusto.ShowAsync(".show continuous-exports | project Name, LastRunResult, LastRunTime, IsDisabled", cancellationToken)),
+                DateTimeOffset.UtcNow);
+            parts.Add(line);
+            if (failing.Count > 0)
+                log.Error($"The backup is not running clean: {line}");
+            else
+                log.Detail(line);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            parts.Add("Exports: unread");
+            log.Error($"The exports' last runs could not be read: {exception.Message}");
+        }
+
+        try
+        {
+            await kusto.ExecuteAsync($"{RestoreDrillTable} restores from its export into {RestoreCheckTableName(RestoreDrillTable)}", RestoreCommand(RestoreDrillTable), cancellationToken);
+            long restored = await CountRowsAsync(kusto, RestoreCheckTableName(RestoreDrillTable), cancellationToken);
+            long live = await CountRowsAsync(kusto, RestoreDrillTable, cancellationToken);
+            var (line, failed) = DescribeRestore(RestoreDrillTable, restored, live);
+            parts.Add(line);
+            if (failed)
+                log.Error($"The backup restored nothing: {line}");
+            else
+                log.Detail(line);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            parts.Add("Restore drill: failed");
+            log.Error($"The restore drill failed: {exception.Message}");
+        }
+        finally
+        {
+            try
+            {
+                await kusto.ExecuteAsync($"{RestoreCheckTableName(RestoreDrillTable)} is dropped", DropRestoreCommand(RestoreDrillTable), CancellationToken.None);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                log.Error($"The restore drill's table was left behind: {exception.Message}");
+            }
+        }
+
+        return string.Join(" | ", parts);
+    }
+
+    private static async Task<long> CountRowsAsync(DataExplorerClient kusto, string table, CancellationToken cancellationToken)
+        => long.Parse(KustoTable.Read(await kusto.QueryAsync($"{table} | count", cancellationToken)).First().Raw("Count"));
 
     // The managed private endpoint asks the storage account for a connection, and the account approves it here, so no one approves it by hand.
     private static async Task<int> ApprovePendingAsync(HttpClient http, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
