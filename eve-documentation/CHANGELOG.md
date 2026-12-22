@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-21 · Build 1.2026.1221.1847 · A subject's Re-Chunk runs: top sorts by one column
+
+Follows #428, build 1.2026.1221.1759, which had a subject's Re-Chunk take the six turns naming the subject most, newest first among equals. Its query used top with two sort columns, which Data Explorer refuses (SYN0002), so rechunk_chunks with a subject failed on its first call after the deploy; nothing was written. The turns are now ordered by both columns and the first six taken. Tests unchanged in count; the proof's test checks the new form. Needs main's deploy, for the function.
+Substrate: Azure, Data Explorer, code and tests unchanged in count.
+
 ### 2026-12-21 · Build 1.2026.1221.1840 · Every error goes on the queue: the errors pipeline's spike
 
 ⚠️ Big change, on the owner's recorded yes for the errors pipeline (q-5089893bd1, "Sure", 2026-12-21), taken by Hourly 30 as the next unclaimed item after the medallion and the web cluster, which other runs held. The spike the standing order asks for: a new Data Factory pipeline, pipeline_errors, with its trigger every fifteen minutes, makes one call as the factory's identity to triage_errors, a new private function, which reads Logs' ERROR rows of the last two hours, groups them by cause (the message's first line with ids and numbers made #) and puts each cause on one queue item, subject errors, titled "Error in <Type>: <cause>", above every open item, so the next worker takes it first. A repeat is counted on the same item, only rows newer than the item's last seen; a done item whose error comes back is reopened at the top. No model call. Not yet: rerunning a failed pipeline run, GitHub run or deploy, restarting the function app, and waking a worker at once; they follow once the owner has seen this one work. Back out by reverting this pull request and deleting pipeline_errors and trigger_errors in the factory. Tests: three cases and three rows more.
