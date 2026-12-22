@@ -9,7 +9,7 @@ public static class ServiceState
     public static string Installed { get; private set; } = "unknown";
     public static string Available { get; private set; } = "not looked yet";
 
-    // When the service last looked at main, so the panel says how stale its Current is.
+    // When the service last looked at main, so the panel's Check for Updates knows its look is done.
     public static DateTimeOffset? Checked { get; private set; }
 
     public const string NothingNewer = "nothing newer";
