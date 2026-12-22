@@ -39,7 +39,7 @@ public static class TableColumns
                 Tag = ColumnLineTag,
                 BorderBrush = Microsoft.UI.Xaml.Application.Current?.Resources.TryGetValue("RuleBrush", out object? rule) == true && rule is Microsoft.UI.Xaml.Media.Brush ruled ? ruled : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xE5, 0xE7, 0xEB)),
                 BorderThickness = new Thickness(0, 0, 1, 0),
-                Margin = new Thickness(0, -2, 4, -2),
+                Margin = new Thickness(0, -2, StyleSizes.GapSmall, -2),
                 IsHitTestVisible = false
             };
             Grid.SetColumn(line, column);

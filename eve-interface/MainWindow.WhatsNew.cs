@@ -55,7 +55,7 @@ public sealed partial class MainWindow
             heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             heading.Children.Add(new TextBlock { Text = $"Build {release.Build}", FontSize = (double)Application.Current.Resources["BodyFontSize"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = ink, VerticalAlignment = VerticalAlignment.Bottom });
-            var when = new TextBlock { Text = release.When, FontSize = (double)Application.Current.Resources["HintFontSize"], Foreground = quiet, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 2) };
+            var when = new TextBlock { Text = release.When, FontSize = (double)Application.Current.Resources["HintFontSize"], Foreground = quiet, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(StyleSizes.GapMedium, 0, 0, 2) };
             Grid.SetColumn(when, 1);
             heading.Children.Add(when);
             card.Children.Add(heading);
@@ -67,7 +67,7 @@ public sealed partial class MainWindow
                 BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE3, 0xE8, 0xEF)),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(10, 5, 10, 5),
+                Padding = new Thickness(StyleSizes.GapMedium, StyleSizes.GapSmall, StyleSizes.GapMedium, StyleSizes.GapSmall),
                 Child = card
             };
             string copy = string.Join("\n", new[] { $"Build {release.Build}", release.When }.Concat(changes.Select(line => "- " + line)));
