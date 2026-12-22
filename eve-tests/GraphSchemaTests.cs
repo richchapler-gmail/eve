@@ -404,23 +404,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("nowhere", refusal);
     }
 
-    // What's Next takes only what eve can start now: hers, open, with nothing open beneath it and nothing it waits on still undone, most
-    // important first, then soonest due.
+    // What's Next takes only what eve can start now: hers, open, with nothing open beneath it, nothing it waits on still undone, not built and
+    // only waiting on a test, and not a recurring job, most important first, then soonest due.
     [Fact]
     public void WhatsNextIsEvesOpenLeavesWithNothingLeftToWaitOnInOrder()
     {
-        QueueItem Item(string id, double priority, string status = "Open", string owner = "Eve", string parent = "", string[]? waitsOn = null, string due = "")
-            => new(id, DateTimeOffset.UnixEpoch, "eve", owner, "web-interface", id, "", priority, status, "", "", parent, waitsOn) { Due = due };
+        QueueItem Item(string id, double priority, string status = "Open", string owner = "Eve", string parent = "", string[]? waitsOn = null, string due = "",
+            string recurrence = "", string progress = "")
+            => new(id, DateTimeOffset.UnixEpoch, "eve", owner, "web-interface", id, "", priority, status, "", recurrence, parent, waitsOn) { Due = due, Progress = progress };
         var latest = new[]
         {
             Item("later-due", 2, due: "2026-12-30"), Item("sooner-due", 2, due: "2026-12-22"), Item("first", 1),
             Item("the-owners", 0, owner: "Owner"), Item("waiting", 0, status: "Waiting"), Item("done", 0, status: "Done"),
             Item("a-parent", 0), Item("its-child", 3, parent: "a-parent"),
             Item("blocked", 0, waitsOn: ["first"]), Item("unblocked", 4, waitsOn: ["done"]),
+            Item("tested-only", 0, progress: "Merged as #423; waiting on the owner's test"), Item("a-schedule", 0, recurrence: "hourly at :00"),
+            Item("building", 5, progress: "Building #430"),
         };
 
         Assert.Equal(new[] { "first", "sooner-due", "later-due" }, QueueTable.Next(latest, 3).Select(item => item.ItemId));
-        Assert.Equal(new[] { "first", "sooner-due", "later-due", "its-child", "unblocked" }, QueueTable.Next(latest, 10).Select(item => item.ItemId));
+        Assert.Equal(new[] { "first", "sooner-due", "later-due", "its-child", "unblocked", "building" }, QueueTable.Next(latest, 10).Select(item => item.ItemId));
     }
 
     // In Flight is each open item whose Progress says a run is at work on it, since the row its present stretch of work began, with the median
@@ -1329,7 +1332,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(gaps.Count >= 100);
         Assert.All(gaps, gap => Assert.All(gap.Split(' '), part => Assert.True(part is "0" or "var(--gap-small)" or "var(--gap-medium)" or "var(--gap-large)", $"gap {gap}")));
         Assert.Contains("--gap-small: calc(4px * var(--spacing));", page, StringComparison.Ordinal);
-        Assert.Contains("<h3>The Gap</h3>", page, StringComparison.Ordinal);
+        Assert.Contains("[\"gap\", \"The Gap\"]", page, StringComparison.Ordinal);
 
         // A margin between stacked elements is a gap too; a nudge under 4px aligns rather than spaces, and a left margin of 10px or more indents.
         string styles = page[page.IndexOf("<style>", StringComparison.Ordinal)..page.IndexOf("</style>", StringComparison.Ordinal)];
@@ -1483,14 +1486,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("align-items: center", Rule(".toolbar button, .toolbar button.quiet, .dialog button.secondary"), StringComparison.Ordinal);
     }
 
-    // The Primitives page draws each Primitive with the functions the pages call, and its queue tree never drags, since a drop writes to the real queue.
+    // The Interface page draws each Primitive on its own tab with the functions the pages call, and its queue tree never drags, since a drop writes
+    // to the real queue.
     [Fact]
-    public void ThePrimitivesPageDrawsThePillWithThePagesOwnFunctions()
+    public void TheInterfacePageDrawsThePillWithThePagesOwnFunctions()
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("{ group: \"Manage\", name: \"Primitives\", id: \"primitives\", load: loadPrimitives }", page, StringComparison.Ordinal);
-        Assert.Contains("<section id=\"page-primitives\" class=\"page\" hidden>", page, StringComparison.Ordinal);
+        Assert.Contains("children: [[\"spacing\", \"Spacing\"], [\"pill\", \"The Pill\"], [\"gap\", \"The Gap\"]] },", page, StringComparison.Ordinal);
+        Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
         Assert.Contains("queuePill(example(\"primitive-example-chosen\", \"A chosen pill\"), \" chosen\")", page, StringComparison.Ordinal);
     }
