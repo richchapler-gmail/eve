@@ -79,6 +79,7 @@ public sealed partial class MainWindow : Window
         _liveDeploymentValues = new DeployLiveValueCache(ReadLiveDeploymentValuesAsync, TimeSpan.FromSeconds(15));
 
         this.InitializeComponent();
+        InitializeZoom();
 
         // Held until the log's sink is attached, then sent with the rest.
         if (maas.Diagnostics.CrashRecord.TakeLast() is { } crash)

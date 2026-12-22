@@ -80,7 +80,9 @@ public static class WebInterface
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
             .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal)
             .Replace("__DIAGRAM__", DiagramUrl(repository), StringComparison.Ordinal)
-            .Replace("__DOCUMENTATION__", DocumentationUrl(repository), StringComparison.Ordinal);
+            .Replace("__DOCUMENTATION__", DocumentationUrl(repository), StringComparison.Ordinal)
+            .Replace("__FONTSIZES__", FontScale.CssSizes(), StringComparison.Ordinal)
+            .Replace("__MAGNIFICATIONS__", FontScale.MagnificationsJson(), StringComparison.Ordinal);
         if (page.Contains("{{", StringComparison.Ordinal) || page.Contains("@(", StringComparison.Ordinal) || page.Contains("@{", StringComparison.Ordinal))
             throw new InvalidOperationException("The web interface page holds text the gateway's policy would read as a named value or an expression.");
         return page;
@@ -103,8 +105,7 @@ public static class WebInterface
           --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: var(--background); --raised: #162741; --line: #23344d;
           --panel: var(--surface); --accent: var(--selected); --control-line: #c3c9d1; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --control-ink: #1b2738; --header: 56px;
           /* Every font is one of five sizes, each a multiple of the Zoom slider's setting, so one slider resizes every page. */
-          --magnification: 1; --font-extra-small: calc(11px * var(--magnification)); --font-small: calc(13px * var(--magnification));
-          --font-medium: calc(14px * var(--magnification)); --font-large: calc(16px * var(--magnification)); --font-extra-large: calc(24px * var(--magnification));
+          --magnification: 1; __FONTSIZES__
           /* Each thing on a page takes its role's size and never names one of the five itself, so a role is resized in one place. */
           --font-page-heading: var(--font-extra-large); --font-panel-heading: var(--font-large); --font-body: var(--font-medium); --font-label: var(--font-small);
           --font-caption: var(--font-extra-small); --font-pill: var(--font-medium); --font-pill-inside-pill: var(--font-extra-small);
@@ -1035,7 +1036,7 @@ const NAMED_SERIES = { Anthropic: 0, Azure: 1, Worked: 2, Idle: 7, Other: 7 };
 const seriesColor = (name, index) => SERIES_COLORS[NAMED_SERIES[name] !== undefined ? NAMED_SERIES[name] : index % SERIES_COLORS.length];
 // The Zoom slider: five positions, two steps either side of the default in the middle, setting the Magnification every font is a multiple of
 // and kept in this browser alone.
-const MAGNIFICATIONS = { "-2": 0.8, "-1": 0.9, "0": 1, "1": 1.15, "2": 1.3 };
+const MAGNIFICATIONS = __MAGNIFICATIONS__;
 function applyMagnification(step) {
   const kept = MAGNIFICATIONS[String(step)] !== undefined ? String(step) : "0";
   document.documentElement.style.setProperty("--magnification", String(MAGNIFICATIONS[kept]));
