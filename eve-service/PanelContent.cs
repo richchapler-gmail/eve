@@ -44,8 +44,8 @@ public static class PanelContent
     }
 
     // What happens next, so a reader knows whether it is theirs to act on.
-    public static string Next(bool signInNeeded)
-        => signInNeeded ? "Press Sign In, then eve tries again" : $"eve tries again every {RunJobs.PassInterval.TotalMinutes.ToString("0", CultureInfo.InvariantCulture)} minutes";
+    public static string Next(bool signInNeeded, TimeSpan passInterval)
+        => signInNeeded ? "Press Sign In, then eve tries again" : $"eve tries again every {passInterval.TotalMinutes.ToString("0", CultureInfo.InvariantCulture)} minutes";
 
     // When a build came out as a person says it: the time alone today, Yesterday, else the day.
     public static string When(DateTimeOffset when, DateTimeOffset now)

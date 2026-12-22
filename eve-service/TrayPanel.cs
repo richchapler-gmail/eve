@@ -124,7 +124,7 @@ public sealed class TrayPanel : Form
         var jobs = ServiceState.Jobs();
         var errors = PanelContent.Errors(jobs);
         _signIn.Visible = SignIn.IsNeeded(jobs);
-        _next.Text = PanelContent.Next(_signIn.Visible);
+        _next.Text = PanelContent.Next(_signIn.Visible, RunJobs.PassInterval);
         if (errors.SequenceEqual(_errorsShown))
             return;
         _errorsShown = errors;
