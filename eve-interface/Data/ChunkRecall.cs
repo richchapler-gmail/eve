@@ -39,6 +39,18 @@ public static class ChunkRecall
     // its subject's name scores what any chunk that merely names the subject scores, and must win that tie.
     public static int Tier(int position) => position >= SilverPositions ? 1 : position >= GoldPositions ? 0 : 2;
 
+    // What a subject matched only by how it sounds scores, under a match by its name, so the name said exactly wins and a color word does not outrank it.
+    public const double SpokenScore = 0.95;
+
+    // A name's spoken key in KQL: its first letter, then its consonants, the letters speech-to-text spells differently left out.
+    public static string SpokenKey(string column) => $"strcat(substring({column}, 0, 1), replace_regex(substring({column}, 1), \"[aeiouyhw]\", \"\"))";
+
+    // Two names with one spoken key are one name only when they also share their first two letters and differ in length by one at most: Blu and blue, not Bill and ball.
+    public static string SoundsLike(string column)
+        => $"({column} == Word or (substring({column}, 0, 2) == substring(Word, 0, 2) and abs(strlen({column}) - strlen(Word)) <= 1))";
+
+    public static string NameScore(string column) => $"iff({column} == Word, 1.0, {SpokenScore.ToString("0.0#", CultureInfo.InvariantCulture)})";
+
     // The confidence given an answer from before confidence was kept, when its words do not say it did not know.
     public const int Unrated = 50;
 
@@ -57,8 +69,11 @@ public static class ChunkRecall
             rows.Length == 0
                 ? "let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [];"
                 : $"let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [{string.Join(", ", rows)}];",
+            QueueAsks.ScheduledTurns(userId),
             $"let Mine = materialize({EveTables.Chunks}",
             $"| where UserId == {KustoText.Quote(userId)} and Author in (\"{TranscriptLanes.UserSummaryAuthor}\", \"{TranscriptLanes.EveSummaryAuthor}\") and TranscriptId != {KustoText.Quote(currentTurnId)}",
+            // A scheduled run's report says what it did about a subject, never what the subject is, so its chunks are not memories.
+            "  and TranscriptId !in (ScheduledTurns)",
             // Each side numbers its chunks from 1, so the answer's are set past the person's or the two sides would collapse into one.
             $"| extend Written = ingestion_time(), Position = iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position + {AnswerPositions}, Position));",
             $"let Latest = materialize({Chunks.LatestWrite("Mine")}",
@@ -84,22 +99,25 @@ public static class ChunkRecall
             "| join kind=inner hint.strategy=broadcast (Words | project Noun, Kind, WordVector = Embedding) on Kind",
             "| project TranscriptId, Position, Noun, Similarity = series_cosine_similarity(Embedding, WordVector), Matched = Entity;",
             "let Hits = union Sentences, Nouns | summarize arg_max(Similarity, Matched) by TranscriptId, Position, Noun;",
-            // Gold has no vector: a subject's current Gold joins the pile when a prompt word is that subject, matched by name, its meaning unread.
+            // Gold has no vector: a subject's current Gold joins the pile when a prompt word is that subject, by name or by how it sounds, its meaning unread.
+            // eve-documentation/DECISIONS.md#decision-a-subject-is-matched-by-how-it-sounds
+            $"let SubjectWords = Words | extend Word = tolower(Noun) | extend Spoken = {SpokenKey("Word")} | project Noun, Word, Spoken;",
             $"let Gold = {ChunkDistilling.CurrentQuery} | where UserId == {KustoText.Quote(userId)}",
-            "| join kind=inner (Words | project Noun, Subject = tolower(Noun)) on Subject",
+            $"| extend Spoken = {SpokenKey("Subject")}",
+            $"| join kind=inner SubjectWords on Spoken | where {SoundsLike("Subject")}",
             $"| serialize Position = toint({GoldPositions} + row_number())",
             "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = LastSaid, Chunk, Kind, PromptSimilarity = 0.0,",
-            "  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject)), Evidence = ChunkKeys;",
+            $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)), Evidence = ChunkKeys;",
             // A recalled Gold row stands for the Silver and Bronze it was made from, so those leave the pile and are counted as its Evidence, never packed beside it.
             "let UnderGold = toscalar(Gold | mv-expand BronzeKey = Evidence to typeof(string) | summarize make_set(BronzeKey));",
             // Silver has no vector either: a subject's current Silver joins by name as Gold does, unless a recalled Gold row already holds all its Bronze.
             $"let Silver = {ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk)",
-            "| extend Subject = tolower(Subject)",
-            "| join kind=inner (Words | project Noun, Subject = tolower(Noun)) on Subject",
+            $"| extend Subject = tolower(Subject) | extend Spoken = {SpokenKey("Subject")}",
+            $"| join kind=inner SubjectWords on Spoken | where {SoundsLike("Subject")}",
             "| where array_length(set_difference(BronzeKeys, coalesce(UnderGold, dynamic([])))) > 0",
             $"| serialize Position = toint({SilverPositions} + row_number())",
             "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = ValidFrom, Chunk, Kind, PromptSimilarity = 0.0,",
-            "  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject)), Evidence = BronzeKeys;",
+            $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)), Evidence = BronzeKeys;",
             "let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;",
             "let Bronze = Latest",
             $"| where strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position))) !in (Beneath)",

@@ -77,7 +77,8 @@ public static class ErrorTriage
         foreach (var cause in rows.GroupBy(Title, StringComparer.Ordinal))
         {
             byTitle.TryGetValue(cause.Key, out var item);
-            var unseen = cause.Where(row => item is null || row.Timestamp > LastSeenOf(item)).OrderBy(row => row.Timestamp).ToList();
+            // Last seen is written to the second, so a row is compared to the second too, or the row it was stamped from counts again every run.
+            var unseen = cause.Where(row => item is null || ToTheSecond(row.Timestamp) > LastSeenOf(item)).OrderBy(row => row.Timestamp).ToList();
             if (unseen.Count == 0)
                 continue;
 
@@ -129,6 +130,8 @@ public static class ErrorTriage
         string line = (message ?? "").Split('\n')[0].Trim();
         return line.Length <= 300 ? line : line[..300];
     }
+
+    private static DateTimeOffset ToTheSecond(DateTimeOffset when) => new(when.Ticks - when.Ticks % TimeSpan.TicksPerSecond, when.Offset);
 
     private static string Stamp(DateTimeOffset when) => when.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 }

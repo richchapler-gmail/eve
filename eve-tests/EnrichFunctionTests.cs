@@ -1107,8 +1107,13 @@ public sealed class EnrichFunctionTests
         Assert.Contains("\"Remender\", \"Noun\", dynamic([0.5,0.5])", query, StringComparison.Ordinal);
         Assert.Contains("PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)", query, StringComparison.Ordinal);
         Assert.Contains("| where Chunk contains Entity", query, StringComparison.Ordinal);
-        // A subject's current Gold joins the pile by name when a prompt word is that subject, its positions past both sides' Bronze.
-        Assert.Contains("| join kind=inner (Words | project Noun, Subject = tolower(Noun)) on Subject", query, StringComparison.Ordinal);
+        // A subject's current Gold joins the pile when a prompt word is that subject by name or by how it sounds, its positions past both sides' Bronze.
+        Assert.Contains($"| extend Spoken = {maas.Data.ChunkRecall.SpokenKey("Subject")}", query, StringComparison.Ordinal);
+        Assert.Contains($"| join kind=inner SubjectWords on Spoken | where {maas.Data.ChunkRecall.SoundsLike("Subject")}", query, StringComparison.Ordinal);
+        Assert.Contains($"\"Similarity\", {maas.Data.ChunkRecall.NameScore("Subject")}", query, StringComparison.Ordinal);
+        // A scheduled run's own report is never read as a memory.
+        Assert.Contains("and TranscriptId !in (ScheduledTurns)", query, StringComparison.Ordinal);
+        Assert.Contains(maas.Data.QueueAsks.ScheduledTurns("ash"), query, StringComparison.Ordinal);
         Assert.Contains($"Position = toint({maas.Data.ChunkRecall.GoldPositions} + row_number())", query, StringComparison.Ordinal);
         Assert.EndsWith("union Bronze, Silver, Gold", query, StringComparison.Ordinal);
         // A subject's current Silver joins the same way, past Gold's positions, less what a recalled Gold row already holds.

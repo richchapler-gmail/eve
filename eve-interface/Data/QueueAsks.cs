@@ -20,6 +20,10 @@ public static class QueueAsks
     // The Hourly and other scheduled runs record their own turns with a prompt that opens this way; they are eve's, not the person's asks.
     public const string ScheduledPrefix = "(scheduled task";
 
+    // The person's turns that were a scheduled run's own report, as a KQL let named ScheduledTurns, so what a run said of its work is never read as what the person said.
+    public static string ScheduledTurns(string userId)
+        => $"let ScheduledTurns = {EveTables.Transcripts} | where ExchangeId in (({EveTables.Transcripts} | where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))} and Prompt startswith {KustoText.Quote(ScheduledPrefix)} | distinct ExchangeId)) | distinct TranscriptId;";
+
     public const string Instruction =
         "You are eve's queue manager. You are given the queue's open items, each as its id, subject and title, and then one turn the person said "
         + "to eve. Find every ask, correction or decision in the turn about what eve should do, build, change or stop: leave out questions answered "
