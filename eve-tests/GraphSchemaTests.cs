@@ -1180,6 +1180,53 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["a"], DeployDataExplorerExport.PendingExportConnections(list));
     }
 
+    // A restore lands in a table of its own read from the export, never over a live table, and the drill's table is dropped by name.
+    [Fact]
+    public void TheRestoreDrillReadsTheExportIntoATableOfItsOwn()
+    {
+        string restored = DeployDataExplorerExport.RestoreCheckTableName(DeployDataExplorerExport.RestoreDrillTable);
+
+        Assert.DoesNotContain(restored, DeployDataExplorerExport.ExportedTables);
+        Assert.Equal($".set-or-replace {restored} <| external_table('ExportQueueItems')", DeployDataExplorerExport.RestoreCommand(DeployDataExplorerExport.RestoreDrillTable));
+        Assert.Equal($".drop table {restored} ifexists", DeployDataExplorerExport.DropRestoreCommand(DeployDataExplorerExport.RestoreDrillTable));
+    }
+
+    // Set up is not running: an export is judged by its last run as `.show continuous-exports` returns it.
+    [Theory]
+    [InlineData("Completed", 1, false, false, "a run in the last hour is clean")]
+    [InlineData("Failed", 1, false, true, "a failed run fails")]
+    [InlineData("Completed", 3, false, true, "a run older than two intervals fails as stale")]
+    [InlineData("Completed", 1, true, true, "a disabled export fails")]
+    [InlineData(null, null, false, false, "a new export not yet run only waits")]
+    public void AnExportIsJudgedByItsLastRun(string? result, int? hoursAgo, bool disabled, bool failing, string equivalenceClass)
+    {
+        var now = new DateTimeOffset(2026, 12, 22, 15, 0, 0, TimeSpan.Zero);
+        string time = hoursAgo is null ? "null" : $"\"{now.AddHours(-hoursAgo.Value):O}\"";
+        string resultText = result is null ? "null" : $"\"{result}\"";
+        string rows = string.Join(",", DeployDataExplorerExport.ExportedTables.Select(table => table == "Journal"
+            ? $"[\"ExportJournal\",{resultText},{time},{(disabled ? "true" : "false")}]"
+            : $"[\"Export{table}\",\"Completed\",\"{now.AddMinutes(-20):O}\",false]"));
+        string show = $$"""[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Name"},{"ColumnName":"LastRunResult"},{"ColumnName":"LastRunTime"},{"ColumnName":"IsDisabled"}],"Rows":[{{rows}}]}]""";
+
+        var (line, failingTables) = DeployDataExplorerExport.DescribeExportRuns(DeployDataExplorerExport.ReadExportRuns(show), now);
+
+        Assert.True(failingTables.Contains("Journal") == failing, equivalenceClass);
+        Assert.StartsWith("Exports: ", line);
+    }
+
+    // A table with no export at all is failing, and a restore that reads back nothing of a table holding rows fails the drill.
+    [Fact]
+    public void AMissingExportAndAnEmptyRestoreFail()
+    {
+        var (line, failing) = DeployDataExplorerExport.DescribeExportRuns([], DateTimeOffset.UtcNow);
+
+        Assert.Equal(DeployDataExplorerExport.ExportedTables.Count, failing.Count);
+        Assert.StartsWith($"Exports: 0 of {DeployDataExplorerExport.ExportedTables.Count} ran clean, failing ", line);
+        Assert.True(DeployDataExplorerExport.DescribeRestore("QueueItems", 0, 12).Failed);
+        Assert.False(DeployDataExplorerExport.DescribeRestore("QueueItems", 10, 12).Failed);
+        Assert.False(DeployDataExplorerExport.DescribeRestore("QueueItems", 0, 0).Failed);
+    }
+
     // Every parameter each template declares is supplied, so a deployment cannot fail on a missing value.
     [Theory]
     [InlineData("eve.Deploy.azure-data-explorer-event-hub.json", "connection", "the data connection template")]
