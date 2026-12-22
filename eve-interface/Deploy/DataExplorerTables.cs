@@ -423,11 +423,11 @@ public static class DataExplorerTables
         return body;
     }
 
-    private const string ExchangeTexts = """
+    private const string ExchangeTexts = $"""
         let Exchanges = Transcripts | where Role == "Exchange";
         let Texts = union
-            (Exchanges | project TranscriptId, Author = "User", Text = Prompt),
-            (Exchanges | project TranscriptId, Author = "Eve", Text = Response);
+            (Exchanges | project TranscriptId, Author = "{TranscriptLanes.UserAuthor}", Text = Prompt),
+            (Exchanges | project TranscriptId, Author = "{TranscriptLanes.EveAuthor}", Text = Response);
         """;
 
     // The per-turn edge query the row-wise body below is derived from; EdgesBody patches EdgeQuery by exact match counts, so its text is load-bearing.
@@ -462,24 +462,28 @@ public static class DataExplorerTables
         | project SourceId = tolower(Source), Type = tolower(Verb), TargetId = tolower(Target), Author
         """;
 
-    // A turn's nouns are parse_nouns', so a node and a recalled noun are found alike; each place a turn names is a node too, by the name GeoNames
-    // knows it by, as "European" is Europe, unless the turn's nouns already hold it, so England is not weighed twice.
+    // A turn's nouns and places by the one rule TranscriptEntities is written by, a node per noun as said and per place by the name GeoNames knows
+    // it by, as "European" is Europe; a word that is both is a node by each, and readers count a node's turns, so it is not weighed twice.
     public static string NodesBody()
     {
-        return "{\n" + ExchangeTexts + "\n" + $"let PlacesNamed = {GeoNamesLocations.ParserFunction}(Texts);" + "\n"
-            + $"let NounNodes = {NounParserFunction}(Texts)\n    | project NodeId = Noun, TranscriptId, Author;\n"
-            + "let PlaceNodes = PlacesNamed\n    | project NodeId = tolower(Location), TranscriptId, Author\n    | distinct NodeId, TranscriptId, Author\n    | join kind=leftanti NounNodes on NodeId, TranscriptId, Author;\n"
-            + "union NounNodes, PlaceNodes\n| project NodeId, TranscriptId, Created = now(), Author\n}";
+        return "{\n" + ExchangeTexts + "\n" + NounsAndPlacesNamed()
+            + "union (NounsNamed | project NodeId = Noun, TranscriptId, Author),\n"
+            + "    (PlacesNamed | project NodeId = tolower(Location), TranscriptId, Author | distinct NodeId, TranscriptId, Author)\n"
+            + "| project NodeId, TranscriptId, Created = now(), Author\n}";
     }
 
-    // The lets that find a set of Texts' nouns and places, ending in Found, by the rules Nodes is written by: parse_nouns and the
-    // places rule, a place never also a noun.
+    // The one extraction rule over a set of Texts: parse_nouns' nouns and parse_locations' places, each kept whatever the other finds.
+    // eve-documentation/DECISIONS.md#decision-recall-is-a-scored-pile
+    public static string NounsAndPlacesNamed()
+        => $"let PlacesNamed = {GeoNamesLocations.ParserFunction}(Texts);" + "\n"
+            + $"let NounsNamed = {NounParserFunction}(Texts);\n";
+
+    // The lets that find a set of Texts' nouns and places, ending in Found, by the rule Nodes is written by; a word both find is kept as both.
     public static string EntitiesFound()
     {
-        return $"let PlacesNamed = {GeoNamesLocations.ParserFunction}(Texts);" + "\n"
+        return NounsAndPlacesNamed()
             + $"let Places = PlacesNamed | project TranscriptId, Author, Entity = Name, Kind = \"{TranscriptEntities.LocationKind}\" | distinct TranscriptId, Author, Entity, Kind;\n"
-            + $"let Nouns = {NounParserFunction}(Texts)\n    | project TranscriptId, Author, Entity = Noun, Kind = \"{TranscriptEntities.NounKind}\" | distinct TranscriptId, Author, Entity, Kind\n"
-            + "    | join kind=leftanti (Places | project TranscriptId, Author, Entity = tolower(Entity)) on TranscriptId, Author, Entity;\n"
+            + $"let Nouns = NounsNamed | project TranscriptId, Author, Entity = Noun, Kind = \"{TranscriptEntities.NounKind}\" | distinct TranscriptId, Author, Entity, Kind;\n"
             + "let Found = materialize(union Nouns, Places);\n";
     }
 
