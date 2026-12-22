@@ -2393,7 +2393,13 @@ function turnSection(label, sub, inner) {
   return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value">${inner}</div>`;
 }
 
-// A side reads its text, then Parsed, then Chunked, each chunk with its tier as the medallion badge; the Prompt adds Packed past Chunked.
+// The prompt the parse read, each word the spelling pass changed in bold and what it was typed as on its hover; otherwise why there is none.
+function turnCorrected(corrected) {
+  if (corrected.state) return `<div class="text one missing">${escapeText(corrected.state)}</div>`;
+  return `<div class="text one" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? `<b>${escapeText(part.text)}</b>` : escapeText(part.text)).join("")}</div>`;
+}
+
+// A side reads its text, then Corrected on the Prompt, then Parsed, then Chunked, each chunk with its tier as the medallion badge; the Prompt adds Packed past Chunked.
 function turnSide(side, label, response, packed) {
   const entities = side.entities.length
     ? `<div class="pills">${side.entities.map(entity => kindPill(entity.entity, entity.kind, entity.tip, true)).join("")}</div>`
@@ -2402,6 +2408,7 @@ function turnSide(side, label, response, packed) {
     ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, chunk.tip, false, true, null, chunk.tier)).join("")}</div>`
     : `<div class="text one ${side.chunksTextWritten ? "packed" : "missing"}">${escapeText(side.chunksText)}</div>${side.chunksVector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.chunksVector)}</div>` : ""}`);
   return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`)
+    + (side.corrected ? turnSection("└ Corrected", true, turnCorrected(side.corrected)) : "")
     + turnSection("└ Parsed", true, entities)
     + turnSection(side.chunksLabel, true, chunks)
     + (packed ? turnSection("└ Packed", true, packed) : "");

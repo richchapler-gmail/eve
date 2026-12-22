@@ -191,6 +191,7 @@ public sealed class EnrichEntryPoints
 
     private static readonly (string Key, string Label)[] ShownLines =
     [
+        (maas.Data.PromptCorrection.CorrectedKey, maas.Data.PromptCorrection.CorrectedLabel), (maas.Data.PromptCorrection.WordsKey, maas.Data.PromptCorrection.WordsLabel),
         ("nouns", "nouns"), ("locations", "locations"), ("turns", "turns"), ("embedding", "vector"),
         ("recallError", "recall failed"), ("instructionError", "instructions not read"), ("nounError", "nouns not read"),
         ("locationError", "locations not read"), ("embeddingError", "vector not made"), ("cacheError", "cache"), ("packedPromptError", "packed prompt not kept"),
@@ -301,6 +302,14 @@ public sealed class EnrichEntryPoints
         };
         if (JsonKinds.StringOrNull(embedStep?["cacheError"]) is { Length: > 0 } cacheError)
             shown["cacheError"] = cacheError;
+        // The prompt the parse read, kept with the turn so the Transcripts page's Corrected row shows it.
+        if (steps.FirstOrDefault(step => step.Name == EnrichPrompt.StepParse).Detail is { } parseStep && JsonKinds.StringOrNull(parseStep["corrected"]) is { } corrected)
+        {
+            var fixes = (parseStep["fixes"] as JsonObject ?? new JsonObject()).Select(fix => new KeyValuePair<string, string>(fix.Key, JsonKinds.StringOrNull(fix.Value) ?? string.Empty));
+            var (correctedLine, wordsLine) = maas.Data.PromptCorrection.Lines(corrected, fixes, JsonKinds.StringOrNull(parseStep["correctError"]));
+            shown[maas.Data.PromptCorrection.CorrectedKey] = correctedLine;
+            shown[maas.Data.PromptCorrection.WordsKey] = wordsLine;
+        }
         return shown;
     }
 
