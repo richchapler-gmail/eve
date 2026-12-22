@@ -29,7 +29,10 @@ static async Task<int> RunAsync(string[] args)
         return await TestReport.RunAsync(resultsFolder);
     // service-failure writes one eve-service job's failure to Logs as Type service, run by the service on the device it failed on.
     if (args is ["service-failure", string failure])
-        return await SendServiceFailure.RunAsync(failure);
+        return await SendServiceRow.RunAsync(failure);
+    // service-started writes the service's start to Logs as an INFO row of Type service, so a device whose jobs never run is still seen.
+    if (args is ["service-started", string started])
+        return await SendServiceRow.RunAsync(started, "INFO");
     // sign-in opens the browser sign-in the person rows and service-failure then use silently; the tray's Sign In runs it.
     if (args is ["sign-in"])
     {
@@ -58,6 +61,7 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy person <folder or none>");
     Console.Error.WriteLine("eve-deploy sign-in");
     Console.Error.WriteLine("eve-deploy service-failure \"<job> failed: <reason>\"");
+    Console.Error.WriteLine("eve-deploy service-started \"eve-service started: <detail>\"");
     Console.Error.WriteLine("eve-deploy update-desktop");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");

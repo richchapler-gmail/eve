@@ -12,6 +12,7 @@ eve's service on a device, the desktop app's successor: it runs the jobs that ne
 - **UpdateDesktop.cs**: while the desktop is closed, runs `eve-deploy update-desktop`, which pulls the clone beside `eve-installed` to the newest push, a branch under test included, packages it and installs it, as the desktop does for itself when open
 - **SignIn.cs**: the tray's Sign In, which runs `eve-deploy sign-in`, and whether a failure asks for it
 - **RunDeploy.cs**: eve-deploy run with the device's tenant and subscription and no window, for the person rows, Logs and Sign In
+- **SendStartToLogs.cs**: the service's start, its build and the jobs this device registered, sent once to eve's Logs as an INFO row of Type service by `eve-deploy service-started`, so a device whose jobs never run is still seen
 - **SendFailureToLogs.cs**: a failed job's whole reason, sent to eve's Logs as an ERROR row of Type service by `eve-deploy service-failure`, once each time the reason is new
 - **UpdateSelf.cs**: when main moves past the commit the service was built from, builds main in a clone of its own (`source` beside the install), and hands the swap to `update-eve-service.cmd`, which waits for the service to end, puts the new folders in, records `installed-commit.txt` and `installed-build.txt` only when every folder moved, and starts the new copy itself; a move that failed leaves its reason in `update-failed.txt`, which the next pass reports as Update failed and then builds again
 
