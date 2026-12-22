@@ -231,4 +231,34 @@ public sealed class ServiceTests
     [Fact]
     public void APathIsQuotedForPowerShell()
         => Assert.Equal("'C:\\Owner''s\\maas.appinstaller'", maas.DeployFromGitHub.UpdateDesktop.Quoted("C:\\Owner's\\maas.appinstaller"));
+
+    // The state file is how the desktop sees a service whose own sign-in fails, so what the service writes is what the desktop reads back.
+    [Fact]
+    public void TheStateFileReadsBackWhatThePassWrote()
+    {
+        var jobs = new[] { new ServiceJobState("Start", false, "eve-deploy service-started exited 1"), new ServiceJobState("Update", true, "") };
+
+        var read = ServiceStateFile.Read(ServiceStateFile.Write("1.2026.1221.2232", new DateTimeOffset(2026, 12, 22, 4, 40, 0, TimeSpan.Zero), jobs));
+
+        Assert.NotNull(read);
+        Assert.Equal("1.2026.1221.2232", read.Value.Build);
+        Assert.Equal(new DateTimeOffset(2026, 12, 22, 4, 40, 0, TimeSpan.Zero), read.Value.PassAt);
+        Assert.Equal(jobs, read.Value.Jobs);
+    }
+
+    // A file caught mid-write, or one from another shape, is no news rather than a failure to report.
+    [Theory]
+    [InlineData("")] // nothing written yet
+    [InlineData("{\"build\":\"1.2026.1221.2232\",\"pass")] // caught mid-write
+    [InlineData("{\"build\":7,\"passAt\":\"2026-12-22T04:40:00Z\",\"jobs\":[]}")] // a field of the wrong kind
+    public void AStateFileThatIsNotWholeReadsAsNothing(string text)
+        => Assert.Null(ServiceStateFile.Read(text));
+
+    // The Logs row names each failed job with its reason, by the status standard, and when every job ran, which ran.
+    [Theory]
+    [InlineData(false, "eve-service: build 1.2 | Start: failed, eve-deploy exited 1 - not signed in")] // a failure names the job and its reason
+    [InlineData(true, "eve-service: build 1.2 | Start, Update: done")] // every job ran
+    public void TheReportNamesWhatFailed(bool succeeded, string expected)
+        => Assert.Equal(expected, ServiceStateFile.Summary("1.2",
+            [new ServiceJobState("Start", succeeded, succeeded ? "" : "eve-deploy exited 1: not signed in."), new ServiceJobState("Update", true, "")]));
 }

@@ -24,6 +24,9 @@ public static partial class EveServiceInstall
 
     public static string ServiceExecutable(string root) => Path.Combine(Folder(root), "service", "eve-service.exe");
 
+    // Where the service writes each pass's results, beside its folders so a swap of them on update keeps it.
+    public static string StatePath(string root) => Path.Combine(Folder(root), ServiceStateFile.FileName);
+
     public static string DeployExecutable(string root) => Path.Combine(Folder(root), "deploy", "eve-deploy.exe");
 
     // The task as Task Scheduler's XML: started at this account's own sign-in, as it at the lowest rights, never stopped for time or battery.
