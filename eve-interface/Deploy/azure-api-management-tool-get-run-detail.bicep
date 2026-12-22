@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var evaluationSchemaName = 'evaluationRequest'
 var mcpServerName = '${namePrefix}-mcp'
 var getRunDetailName = 'get_run_detail'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getRunDetailName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getRunDetailName}'
   properties: {
     displayName: 'get_run_detail'
     description: 'One run as data, for the web interface\'s Run tab: each memory\'s tally, each trial, and each question, misses first, with every answer\'s response, verdict, judges\' line, criteria and Packed Prompt. Call read_run instead to read a run in words.'

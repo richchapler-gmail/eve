@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var costSchemaName = 'costRequest'
 var getCostName = 'get_cost'
 var mcpServerName = '${namePrefix}-mcp'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getCostName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getCostName}'
   properties: {
     displayName: 'get_cost'
     description: 'What eve has cost: a row per UTC day with Claude, Azure and the total, the month to date and the projected month, each vendor over a range with the last day it reported, cost per turn, who was paid this month, and the month by vendor, part and day, in USD, from the same figures as the desktop\'s Costs page; a figure the data cannot reach is null, not zero. Only an admin may call it. Call it when the person asks what eve costs or a page draws its costs.'

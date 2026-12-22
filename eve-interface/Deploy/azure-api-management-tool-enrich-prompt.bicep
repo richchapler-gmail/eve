@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var enrichPromptName = 'enrich_prompt'
 var enrichSchemaName = 'enrichPromptRequest'
 var mcpServerName = '${namePrefix}-mcp'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${enrichPromptName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${enrichPromptName}'
   properties: {
     displayName: 'enrich_prompt'
     description: 'Eve\'s memory, read before every answer: call it first on every message, before writing anything, since an answer given without it has no memory and is recorded as Not Enriched. Call it with only the words the user typed as prompt; it returns that prompt packed with Eve\'s instructions in force and the person\'s past turns closest to it, as the Packed Prompt to answer from. Never call it from an incognito chat: asking it records the prompt in the cache and the logs.'

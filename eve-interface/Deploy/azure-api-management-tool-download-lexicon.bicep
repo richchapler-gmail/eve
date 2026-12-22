@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var downloadLexiconName = 'download_lexicon'
 var lexiconSchemaName = 'lexiconRequest'
 var mcpServerName = '${namePrefix}-mcp'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${downloadLexiconName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${downloadLexiconName}'
   properties: {
     displayName: 'download_lexicon'
     description: 'Downloads one of eve\'s lexicons, Treebank, WordNet, Wiktionary or Brown, from its published source and converts it, ready for stage_lexicon. Only an admin may call it; it starts the work and answers at once, and read_logs with type import shows how far it has got. Call it only when the person asks to download a lexicon.'

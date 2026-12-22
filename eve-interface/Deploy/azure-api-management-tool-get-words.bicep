@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var getWordsName = 'get_words'
 var mcpServerName = '${namePrefix}-mcp'
 var metadataSchemaName = 'metadataRequest'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getWordsName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getWordsName}'
   properties: {
     displayName: 'get_words'
     description: 'A page of fifty of the words Eve\'s four lexicons hold, Treebank, WordNet, Wiktionary and Brown: what each gives a word, every part any gives it, and how many turns made it part of the graph; searched, sorted and narrowed by part and lexicon. Only an admin may call it. Call it when the person asks what the lexicons say of a word or to look through them.'

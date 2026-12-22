@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var evaluationSchemaName = 'evaluationRequest'
 var mcpServerName = '${namePrefix}-mcp'
 var restApiName = '${namePrefix}-functions'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${runEvaluationName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${runEvaluationName}'
   properties: {
     displayName: 'run_evaluation'
     description: 'Runs an evaluation\'s latest version: queues each of its trials and starts the trial pipeline for each, as the desktop\'s Run does, and answers with the run\'s id at once; the run plays in Azure afterward. Held to Smoke Test sizes, 20 questions and 4 trials; a bigger run is started on the desktop. Only an admin or eve may call it. Watch it with read_run and its cost with read_logs.'
