@@ -80,7 +80,8 @@ public static class ChunkRechunking
             $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) and TranscriptId !in (ScheduledTurns) | extend Written = ingestion_time()",
             "  | summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
             $"  | where Chunk has {KustoText.Quote(subject.Trim())};",
-            $"let Turns = Latest | summarize Naming = count() by Created | top {MostTurnsPerCall.ToString(CultureInfo.InvariantCulture)} by Naming desc, Created desc | project Created;",
+            // top sorts by one column only, so two are ordered and then taken.
+            $"let Turns = Latest | summarize Naming = count() by Created | order by Naming desc, Created desc | take {MostTurnsPerCall.ToString(CultureInfo.InvariantCulture)} | project Created;",
             "Latest | where Created in (Turns)",
             "| order by Created asc, TranscriptId asc, Author asc, Position asc",
             "| project TranscriptId, Author, Position, Kind, Chunk, Created");

@@ -2,10 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-21 · Build 1.2026.1221.1850 · A Transcripts turn reads Parsed, Chunked, Packed, each memory carrying its own why
+### 2026-12-21 · Build 1.2026.1221.1854 · A Transcripts turn reads Parsed, Chunked, Packed, each memory carrying its own why
 
 q-8457ee752b, the owner's "Words and Locations to Parsed... Summary goes away... Chunks becomes Chunked... medallion pills... all font sizes consistently small... Packed Prompt becomes Packed and is just another thing past Chunked... not applicable", and his "put the pill specific why in a rollover popup tooltip", taken by Hourly 45 as the medallion's own interface while Hourly 30 holds the Blu proof. Under Prompt a turn now reads Parsed, Chunked and Packed as sub-rows; under Response, Parsed and Chunked. The Summary row and the Why row are gone. Each chunk pill carries its tier as a medallion badge, Bronze for a turn's own chunks; a packed memory's pill shows its why, its score and formula, as a tooltip when the pointer rests on it, and pressed opens the same why in a box that stays until Close; the how-picked line is the Packed row's own tooltip, and when nothing was packed it reads in the row. Headings and pills inside a turn are one small size. Nothing packed reads "not applicable". get_transcript_turn now gives each packed memory its own why and its chunks their tier, and no longer sends the turn's summary; TurnSummary.Halves and the summary placeholders, read by nothing else, are deleted with their tests. Not yet: Corrected, which waits on a corrected copy being kept (q-70b46945c6), and a packed Silver or Gold memory's tier, which the Packed Prompt does not yet say. Not built here, no .NET in this session; the web script checked with node. Tests 2 methods and 9 cases fewer: three summary theories (10 rows) gone, one case added.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines fewer; tests 9 cases fewer.
+### 2026-12-21 · Build 1.2026.1221.1847 · A subject's Re-Chunk runs: top sorts by one column
+
+Follows #428, build 1.2026.1221.1759, which had a subject's Re-Chunk take the six turns naming the subject most, newest first among equals. Its query used top with two sort columns, which Data Explorer refuses (SYN0002), so rechunk_chunks with a subject failed on its first call after the deploy; nothing was written. The turns are now ordered by both columns and the first six taken. Tests unchanged in count; the proof's test checks the new form. Needs main's deploy, for the function.
+Substrate: Azure, Data Explorer, code and tests unchanged in count.
 
 ### 2026-12-21 · Build 1.2026.1221.1840 · Every error goes on the queue: the errors pipeline's spike
 
