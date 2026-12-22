@@ -7,6 +7,26 @@ Every round of work on eve, newest first. Each entry says what the round was and
 ⚠️ Big change, approved by the owner ("Sure", 2026-12-21, on q-5089893bd1), following 1.2026.1222.602 and 1.2026.1222.618 on the same item. Beside its call to triage_errors, pipeline_errors now reads the factory's runs that failed in the quarter hour before it fired (ARM's queryPipelineRuns), keeps each schedule's first run that no rerun has followed (a Filter: runId equals runGroupId, isLatest, invoked by a ScheduleTrigger, not pipeline_errors itself), and reruns each once from where it failed (a ForEach of createRun with isRecovery and startFromFailure). A rerun that fails again, a child of the nightly and a trial a person started are not rerun; they stay for triage_errors and the queue. The factory's identity is granted Data Factory Contributor on the factory alone by a new row, Role Assignment Data Factory Data Factory, using the factory's existing role Bicep. DECISIONS.md#decision-the-errors-pipeline-reruns-a-scheduled-run-once says why only first scheduled runs. Left on the item: waking a worker, GitHub reruns (the GitHub token of q-2628a70c7b), a Test box for triage_errors. Not built here, no .NET in this session; GitHub's build and test is the check. Tests: 1 case rewritten, 1 row added. Deploy All publishes the new role row and the errors pipeline.
 Substrate: Azure one role assignment more; Data Explorer unchanged; code about 70 lines more, eve-interface; tests 1 row more.
 
+### 2026-12-22 · Build 1.2026.1222.1156 · The Queue page's toolbar wraps instead of running off the window
+
+q-89e2b2c68c. At 1343 pixels wide the Queue page's Approved filter ran past its toolbar and off the window. Every toolbar now wraps onto a second line rather than run past its box (WebInterface.cs, .toolbar). Not drawn here: the page is built by .NET, which this session lacks; GitHub's build and test is the first compile. Deploy All publishes the web interface. Tests: 1 assertion added to an existing case, no new case.
+Substrate: Azure, Data Explorer unchanged; code 2 lines more, eve-interface; tests unchanged in cases.
+
+### 2026-12-22 · Build 1.2026.1222.1151 · The person rows aim at the right group, and say which
+
+q-ecaa2f8e3a, following 1.2026.1222.1129. The device's first person run to reach Logs, at 17:42Z, did 5 of 31 rows: every row aimed at resource group "eve", which does not exist, while GitHub's run of the same commit aims at everg, so 33 error items opened. "eve" is the bare prefix DeployContext composes when the settings read name no gitHubDeploy resourceGroup: either eve-deploy found no appsettings.json, or an appsettings.local.json whose gitHubDeploy replaced the tracked one whole. DeclaredSettings.LoadLayered now lays a local object over the tracked one key by key; eve-deploy refuses to deploy when it finds no appsettings.json rather than deploy to names nobody chose; the person run's started row in Logs names its group and settings file; a failed run's last line names the first row that failed, not "Sent 53 lines to Logs"; a run's Logs rows name the device it ran on rather than github. Update Desktop, which stopped at "more than one clone" because an archive clone beside the install also holds the solution, now counts only a clone of the repository the service follows. Assumed, since the device cannot be reached from here: which of the two causes it was; the next run's started row says. The Anthropic Key row (evekv holds no eve-anthropic-key) is checked once the group is right, since copyFrom, which copies it, is read from the same settings. Not built or run here: no .NET in this session; GitHub's build and test is the check. Tests: 11 cases more.
+Substrate: Azure, Data Explorer unchanged; code about 40 lines more, eve-deploy and eve-interface; tests 11 cases more.
+
+### 2026-12-22 · Build 1.2026.1222.1146 · What's New and Errors are tabs
+
+Following 1.2026.1222.1129, whose panel stacked Errors over What's New, each in its own scrolling box; the owner asked for a tab each. The panel opens on Errors when there is one, its tab in the error colour with the count, and has no Errors tab when nothing failed; Copy Error and Sign In stand at the bottom of the Errors tab. The panel is one height on either tab, so nothing moves under the pointer. PanelButton gains Chosen, for a tab. Drawn on GitHub's Windows runner and looked at, through a scratch project and workflow deleted before the merge. Deploy All publishes nothing; the device takes it when its service updates. Tests unchanged.
+Substrate: Azure, Data Explorer unchanged; code about 25 lines more, eve-service; tests unchanged.
+
+### 2026-12-22 · Build 1.2026.1222.1141 · A fact that lost its detail never reaches Silver or Gold
+
+q-56e7363d3f. Gold held "Blu was born on a certain date.", made from two Bronze chunks: neither Re-Chunk's gates nor Distill checked that a fact says anything. ChunkRechunking gains a Placeholder gate, PlaceholderIn matching "a certain", "someone", "something" and their kin as whole words, so such a fact goes to SilverQuarantine with that reason; ChunkDistilling.Distill leaves it out of Gold and distill_chunks lists it under quarantined (ChunkDistilling.LeftOut, OperationalTools.cs, since Gold has no quarantine table); both models' instructions ask them to leave such a fact out rather than write it. DECISIONS' decision-silver-is-gated-and-quarantined says so. Blu's current Gold is replaced only when she is distilled again after this deploys, which the next run does. Not compiled here (no .NET); GitHub's build and test is the first compile. Deploy All publishes the function app. Tests: 6 cases more in DataFactoryPipelineTests, 1 row added to the quarantine case.
+Substrate: Azure, Data Explorer unchanged; code about 20 lines more, eve-interface and eve-functions; tests 6 cases more.
+
 ### 2026-12-22 · Build 1.2026.1222.1129 · The panel says what matters, and the person rows find their files
 
 q-ecaa2f8e3a, following 1.2026.1222.936, which rebuilt the tray's panel. On the device it showed two errors with one cause, cut off, in exit codes. The cause: eve-deploy, published by the service into a folder with no clone above it, could not find deploy-manifest.json, so Deploy Person Rows and the service's start row never once ran there. eve-deploy is now stamped with the source it was built from, as the desktop is, and a crash off GitHub ends in its reason. The person's run leaves the Desktop Package row to the service's Update Desktop job, which makes it from the owner's clone. The panel lists each cause once in plain words and says what happens next, says when it last checked, names builds by the time a person would say, lists merged pull requests alone, grows to fit without cutting a line, and closes on Escape. The job Start is named Send Start to Logs. Drawn on GitHub's Windows runner and looked at, and eve-deploy run there from outside the clone: it got past the missing file to asking for a sign-in; both through a scratch project and workflow, draw-panel, deleted before the merge. Deploy All publishes nothing; the device takes it when its service updates. Tests: 9 cases more.
@@ -65,7 +85,7 @@ Substrate: Azure, Data Explorer unchanged; code about 5 lines fewer, eve-interfa
 ### 2026-12-22 · Build 1.2026.1222.833 · The backup proves itself on every deploy
 
 q-bb1c804f87, assigned to Hourly 30 by the Coordinator. Logs showed the hourly export set up (11 tables) but nothing showed whether any hourly run succeeded, and no restore had been tried. The Data Explorer Export step now ends each deploy by reading every export's last run from `.show continuous-exports` (failed, disabled, missing or older than two hours is failing; not yet run is pending) and by a restore drill: QueueItems read back from its Parquet into RestoreCheckQueueItems, a table of its own, counted against the live table and dropped. Both land in the step's summary in Logs, and a failure is logged as an error so the errors pipeline takes it. No resource, role or kept table changes. Not built here (no .NET); GitHub's build and test is the first compile. Left on the item: a container per user, a storage change that waits on the owner's approval.
-Substrate: Azure, Data Explorer unchanged; code about 105 lines more, eve-interface; tests 7 cases more.
+Substrate: Azure, Data Explorer unchanged; code about 105 lines more, eve-interface; tests 6 cases more.
 
 ### 2026-12-22 · Build 1.2026.1222.822 · Delete on a queue item's panel, and Primitive in the rules
 
@@ -255,7 +275,7 @@ Substrate: Azure, Data Explorer unchanged; code about 25 lines more; tests uncha
 ### 2026-12-21 · Build 1.2026.1221.2054 · The Transcripts turn shows the prompt the parse read
 
 The owner asked for "Corrected" before "Parsed", showing the spell-checked version of the prompt (q-70b46945c6, q-8457ee752b). enrich_prompt now keeps two more bullets in the text it keeps with each turn, "corrected" and "corrected words", read from the parse step's CorrectPrompt.Detail; the Transcripts turn's Prompt has a Corrected row above Parsed, each changed word in bold and what it was typed as on its hover, "no changes" when nothing changed, "not kept" for a turn packed before this, "not applicable" when nothing was packed. One reader and writer, PromptCorrection, serves both. Grammar with Harper is still to come. Not built with NuGet here, as api.nuget.org is out of this session's reach; PromptCorrection compiled and run against the .NET reference pack; GitHub's build and test is the check. Tests: 7 cases more. Deploy All publishes the function app and the gateway's page.
-Substrate: Azure, Data Explorer unchanged; code about 105 lines more; tests 7 cases more.
+Substrate: Azure, Data Explorer unchanged; code about 105 lines more; tests 6 cases more.
 
 ### 2026-12-21 · Build 1.2026.1221.2042 · Every font on the web takes its role's size
 
@@ -1930,7 +1950,7 @@ Substrate: Azure unchanged, Data Explorer unchanged, code about the same, tests 
 - set_prices appends a new price for one model Rates already prices, in force from now, keeping a rate left out at its price in force. It refuses an unknown model, a negative or unreadable rate, and a price that changes nothing.
 
 Rates stays append-only, so every earlier call keeps the price it ran at. The one Rates append moves from DeployModelRates into Data's PriceAnswer, so Deploy All and set_prices write it the same way. A price set this way is newer than the Configure price Deploy All compares against, so Model Rates reports it as a difference and appends nothing over it. BACKLOG gains a Dashboard the web interface lands on, and the header as the desktop's. Tests 3,078 to 3,085.
-Substrate: Azure 2 functions and 2 tools more, Data Explorer unchanged, code about 150 lines more, tests 7 cases more.
+Substrate: Azure 2 functions and 2 tools more, Data Explorer unchanged, code about 150 lines more, tests 6 cases more.
 
 ### 2026-12-11 · Build 1.2026.1211.837 · The web Cost page shows what Budget shows
 
@@ -2051,7 +2071,7 @@ Substrate: Azure unchanged, Data Explorer unchanged, code about 60 lines more, t
 ### 2026-12-11 · Build 1.2026.1211.554 · get_cost
 
 The first step of web console version zero, at the owner's word that the console reaches eve through MCP alone: get_cost, a new function and MCP tool, admin-only, answers each UTC day's Claude and Azure cost and their total, oldest first through today, one to thirty days, with the month to date and the projected month, in USD, a figure the data cannot reach being null. It reads the same five tables through the same DataExplorerCostStore and prices them through the same CostAnalysis as the desktop's Costs page; the answer is built in CostAnswer, in Data, so it is tested on its own. New section: decision-a-web-console-reads-eve-through-mcp-alone. Not built here; tests 3,067 to 3,074.
-Substrate: Azure 1 function, 1 operation and 1 tool more, Data Explorer unchanged, code about 190 lines more, tests 7 cases more.
+Substrate: Azure 1 function, 1 operation and 1 tool more, Data Explorer unchanged, code about 190 lines more, tests 6 cases more.
 
 ### 2026-12-11 · Build 1.2026.1211.546 · Benchmarks loads nothing itself
 

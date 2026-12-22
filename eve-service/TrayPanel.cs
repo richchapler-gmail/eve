@@ -4,7 +4,7 @@ using System.Windows.Forms;
 
 namespace maas.Service;
 
-// The panel the tray icon opens, laid out as OneDrive's: eve and her build, whether it is current, Errors when a job failed, What's New, and Open,
+// The panel the tray icon opens, laid out as OneDrive's: eve and her build, whether it is current, tabs for What's New and Errors, and Open,
 // Settings and Quit. It hides when focus leaves it. eve-documentation/DECISIONS.md#decision-the-tray-opens-a-panel-laid-out-as-onedrives
 public sealed class TrayPanel : Form
 {
@@ -12,8 +12,7 @@ public sealed class TrayPanel : Form
 
     private const int Side = 16;
     private const int Tallest = 640;
-    private const int TallestErrors = 220;
-    private const int HeaderHeight = 40;
+    private const int TabHeight = 36;
     private static readonly TimeSpan ReleasesKept = TimeSpan.FromMinutes(10);
 
     private readonly Actions _actions;
@@ -24,9 +23,11 @@ public sealed class TrayPanel : Form
     private readonly PanelButton _copyError;
     private readonly PanelButton _signIn;
     private readonly Label _next = Line(string.Empty, PanelStyle.Caption, PanelStyle.Muted);
-    private readonly Panel _errors = new() { Dock = DockStyle.Top, Visible = false };
+    private readonly PanelButton _releasesTab;
+    private readonly PanelButton _errorsTab;
+    private readonly Panel _errors = new() { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(0, 12, 0, 0) };
     private readonly FlowLayoutPanel _errorRows = Rows();
-    private readonly FlowLayoutPanel _releases = Rows();
+    private readonly FlowLayoutPanel _releases = Rows(12);
     private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 1000 };
     private IReadOnlyList<PanelError> _errorsShown = [];
     private DateTimeOffset _releasesRead = DateTimeOffset.MinValue;
@@ -60,14 +61,19 @@ public sealed class TrayPanel : Form
 
         _copyError = new PanelButton("Copy Error", () => { if (_actions.CopyError()) _copyError!.Text = "Copied"; }, outlined: true) { Dock = DockStyle.Right, Width = 88 };
         _signIn = new PanelButton("Sign In", () => Run(_actions.SignIn), outlined: true) { Dock = DockStyle.Right, Width = 72 };
-        _next.Dock = DockStyle.Bottom;
-        _next.Height = 28;
-        _next.TextAlign = ContentAlignment.TopLeft;
-        _next.Padding = new Padding(Side, 0, 0, 0);
+        var act = new Panel { Dock = DockStyle.Bottom, Height = 40, Padding = new Padding(Side, 6, Side, 6) };
+        act.Controls.Add(_next);
+        act.Controls.Add(_signIn);
+        act.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 8 });
+        act.Controls.Add(_copyError);
         _errors.Controls.Add(_errorRows);
-        _errors.Controls.Add(_next);
-        _errors.Controls.Add(Header("Errors", _copyError, _signIn));
-        _errors.Controls.Add(Rule(DockStyle.Top));
+        _errors.Controls.Add(act);
+
+        _releasesTab = new PanelButton("What's New", () => ShowTab(errors: false)) { Dock = DockStyle.Left, Width = 92, Font = PanelStyle.Tab, Chosen = true };
+        _errorsTab = new PanelButton("Errors", () => ShowTab(errors: true)) { Dock = DockStyle.Left, Width = 92, Font = PanelStyle.Tab, Chosen = false, Visible = false };
+        var tabs = new Panel { Dock = DockStyle.Top, Height = TabHeight, Padding = new Padding(Side - 8, 0, Side, 0) };
+        tabs.Controls.Add(_errorsTab);
+        tabs.Controls.Add(_releasesTab);
 
         var footer = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 60, ColumnCount = 3, Margin = Padding.Empty };
         for (int column = 0; column < 3; column++)
@@ -76,11 +82,12 @@ public sealed class TrayPanel : Form
         footer.Controls.Add(Footer("Settings", "\uE713", _actions.OpenSettings), 1, 0);
         footer.Controls.Add(Footer("Quit", "\uE7E8", _actions.Quit), 2, 0);
 
-        // Docked last to first, so What's New fills what the rest leaves and scrolls on its own.
+        // Docked last to first, so the open tab fills what the rest leaves and scrolls on its own.
         Controls.Add(_releases);
-        Controls.Add(Header("What's New"));
-        Controls.Add(Rule(DockStyle.Top));
         Controls.Add(_errors);
+        Controls.Add(Rule(DockStyle.Top));
+        Controls.Add(tabs);
+        Controls.Add(Rule(DockStyle.Top));
         Controls.Add(status);
         Controls.Add(name);
         Controls.Add(Rule(DockStyle.Bottom));
@@ -98,6 +105,7 @@ public sealed class TrayPanel : Form
     {
         _copyError.Text = "Copy Error";
         ShowState();
+        ShowTab(errors: _errorsShown.Count > 0);
         Fit();
         Show();
         Activate();
@@ -129,9 +137,20 @@ public sealed class TrayPanel : Form
             return;
         _errorsShown = errors;
         Fill(_errorRows, errors.Select(error => (error.Name, error.Reason, PanelStyle.Failing)));
-        _errors.Height = Math.Min(TallestErrors, 1 + HeaderHeight + _next.Height + Heights(_errorRows).Sum());
-        _errors.Visible = errors.Count > 0;
-        Fit();
+        _errorsTab.Text = $"Errors: {errors.Count}";
+        _errorsTab.ForeColor = PanelStyle.Failing;
+        _errorsTab.Visible = errors.Count > 0;
+        if (errors.Count == 0)
+            ShowTab(errors: false);
+    }
+
+    // One tab at a time. The panel opens on Errors when there is one, and with none there is no Errors tab.
+    public void ShowTab(bool errors)
+    {
+        _errorsTab.Chosen = errors;
+        _releasesTab.Chosen = !errors;
+        _errors.Visible = errors;
+        _releases.Visible = !errors;
     }
 
     public void ShowReleases(IReadOnlyList<PanelRelease> releases)
@@ -140,12 +159,13 @@ public sealed class TrayPanel : Form
         Fit();
     }
 
-    // As tall as the screen and the panel's limit allow, less what would cut a line of What's New in half at the bottom.
+    // As tall as the screen and the panel's limit allow, less what would cut a line of What's New in half at the bottom; the height is the same on
+    // either tab, so the tabs never move from under the pointer.
     private void Fit()
     {
         var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
         int tallest = Math.Min(Tallest, area.Height - 24);
-        int others = Controls.Cast<Control>().Where(control => control != _releases && (control != _errors || _errorsShown.Count > 0)).Sum(control => control.Height);
+        int others = Controls.Cast<Control>().Where(control => control != _releases && control != _errors).Sum(control => control.Height) + _releases.Padding.Vertical;
         int whole = 0;
         foreach (int height in Heights(_releases))
         {
@@ -205,22 +225,10 @@ public sealed class TrayPanel : Form
         return line;
     }
 
-    private static FlowLayoutPanel Rows()
-        => new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(Side, 0, 0, 0) };
+    private static FlowLayoutPanel Rows(int above = 0)
+        => new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(Side, above, 0, 0) };
 
     private static Panel Rule(DockStyle side) => new() { Dock = side, Height = 1, BackColor = PanelStyle.Rule };
-
-    private static Panel Header(string text, params PanelButton[] buttons)
-    {
-        var header = new Panel { Dock = DockStyle.Top, Height = HeaderHeight, Padding = new Padding(Side, 6, Side, 6) };
-        header.Controls.Add(Line(text, PanelStyle.Heading, PanelStyle.Foreground));
-        foreach (var button in buttons)
-        {
-            header.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 8 });
-            header.Controls.Add(button);
-        }
-        return header;
-    }
 
     private PanelButton Footer(string text, string icon, Action action)
         => new(text, () => Run(action), icon) { Dock = DockStyle.Fill, Margin = Padding.Empty };
