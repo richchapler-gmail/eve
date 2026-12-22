@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var configureSchemaName = 'configureRequest'
 var getEnrichSettingsName = 'get_enrich_settings'
 var mcpServerName = '${namePrefix}-mcp'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getEnrichSettingsName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getEnrichSettingsName}'
   properties: {
     displayName: 'get_enrich_settings'
     description: 'The six settings Enrich packs memories by, each its live value, bounds and what it does. Only an admin may call it. Call it when the person asks how packing is set.'

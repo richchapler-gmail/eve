@@ -13,6 +13,9 @@ param mcpServerExists string = 'false'
 param sharesGateway string
 
 var shared = sharesGateway == 'true'
+
+@description('Leads each tool\'s name on a shared gateway, empty for an instance with a gateway of its own; eve-documentation/DECISIONS.md#platform-api-management-refuses-two-mcp-tools-of-one-name')
+param toolNamePrefix string = ''
 param restApiPolicy string
 param mcpServerPolicy string
 param protectedResourcePolicy string
@@ -72,6 +75,7 @@ module toolSendEvent 'azure-api-management-tool-send-event.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaTranscribe
@@ -95,6 +99,7 @@ module toolEnrichPrompt 'azure-api-management-tool-enrich-prompt.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaEnrich
@@ -118,6 +123,7 @@ module toolReadLogs 'azure-api-management-tool-read-logs.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaReadLogs
@@ -141,6 +147,7 @@ module toolGetCitation 'azure-api-management-tool-get-citation.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaGetCitation
@@ -164,6 +171,7 @@ module toolDownloadLexicon 'azure-api-management-tool-download-lexicon.bicep' = 
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaLexicon
@@ -176,6 +184,7 @@ module toolStageLexicon 'azure-api-management-tool-stage-lexicon.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaLexicon
@@ -188,6 +197,7 @@ module toolImportLexicon 'azure-api-management-tool-import-lexicon.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaLexicon
@@ -211,6 +221,7 @@ module toolListEvaluations 'azure-api-management-tool-list-evaluations.bicep' = 
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaEvaluation
@@ -223,6 +234,7 @@ module toolCreateEvaluation 'azure-api-management-tool-create-evaluation.bicep' 
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaEvaluation
@@ -235,6 +247,7 @@ module toolRunEvaluation 'azure-api-management-tool-run-evaluation.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaEvaluation
@@ -247,6 +260,7 @@ module toolReadRun 'azure-api-management-tool-read-run.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaEvaluation
@@ -259,6 +273,7 @@ module toolGetRunDetail 'azure-api-management-tool-get-run-detail.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaEvaluation
@@ -271,6 +286,7 @@ module toolSetThumb 'azure-api-management-tool-set-thumb.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaEvaluation
@@ -283,6 +299,7 @@ module toolListThumbs 'azure-api-management-tool-list-thumbs.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaEvaluation
@@ -306,6 +323,7 @@ module toolDownloadBenchmark 'azure-api-management-tool-download-benchmark.bicep
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaBenchmark
@@ -318,6 +336,7 @@ module toolImportBenchmark 'azure-api-management-tool-import-benchmark.bicep' = 
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaBenchmark
@@ -330,6 +349,7 @@ module toolStageBenchmark 'azure-api-management-tool-stage-benchmark.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaBenchmark
@@ -353,6 +373,7 @@ module toolGetCost 'azure-api-management-tool-get-cost.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaCost
@@ -376,6 +397,7 @@ module toolGetPrices 'azure-api-management-tool-get-prices.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaPrices
@@ -388,6 +410,7 @@ module toolSetPrices 'azure-api-management-tool-set-prices.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaPrices
@@ -411,6 +434,7 @@ module toolGetQueueItems 'azure-api-management-tool-get-queue-items.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaQueue
@@ -423,6 +447,7 @@ module toolSetQueueItem 'azure-api-management-tool-set-queue-item.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaQueue
@@ -435,6 +460,7 @@ module toolEnterQueueAsks 'azure-api-management-tool-enter-queue-asks.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaQueue
@@ -458,6 +484,7 @@ module toolReadJournal 'azure-api-management-tool-read-journal.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaJournal
@@ -470,6 +497,7 @@ module toolWriteJournalEntry 'azure-api-management-tool-write-journal-entry.bice
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaJournal
@@ -493,6 +521,7 @@ module toolGetExcludedWords 'azure-api-management-tool-get-excluded-words.bicep'
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaMetadata
@@ -505,6 +534,7 @@ module toolSetExcludedWords 'azure-api-management-tool-set-excluded-words.bicep'
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaMetadata
@@ -517,6 +547,7 @@ module toolGetWords 'azure-api-management-tool-get-words.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaMetadata
@@ -529,6 +560,7 @@ module toolListLocations 'azure-api-management-tool-list-locations.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaMetadata
@@ -541,6 +573,7 @@ module toolListNames 'azure-api-management-tool-list-names.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaMetadata
@@ -564,6 +597,7 @@ module toolGetInstructions 'azure-api-management-tool-get-instructions.bicep' = 
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaConfigure
@@ -576,6 +610,7 @@ module toolSetInstruction 'azure-api-management-tool-set-instruction.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaConfigure
@@ -588,6 +623,7 @@ module toolGetEnrichSettings 'azure-api-management-tool-get-enrich-settings.bice
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaConfigure
@@ -600,6 +636,7 @@ module toolSetEnrichSettings 'azure-api-management-tool-set-enrich-settings.bice
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaConfigure
@@ -612,6 +649,7 @@ module toolGetAssistantName 'azure-api-management-tool-get-assistant-name.bicep'
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaConfigure
@@ -624,6 +662,7 @@ module toolSetAssistantName 'azure-api-management-tool-set-assistant-name.bicep'
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaConfigure
@@ -636,6 +675,7 @@ module toolPurgeData 'azure-api-management-tool-purge-data.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaConfigure
@@ -659,6 +699,7 @@ module toolListBenchmarks 'azure-api-management-tool-list-benchmarks.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaBenchmarks
@@ -671,6 +712,7 @@ module toolGetQuestions 'azure-api-management-tool-get-questions.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaBenchmarks
@@ -683,6 +725,7 @@ module toolGetQuestionSets 'azure-api-management-tool-get-question-sets.bicep' =
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaBenchmarks
@@ -706,6 +749,7 @@ module toolGetTranscripts 'azure-api-management-tool-get-transcripts.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational
@@ -718,6 +762,7 @@ module toolGetChunks 'azure-api-management-tool-get-chunks.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational
@@ -730,6 +775,7 @@ module toolGetCache 'azure-api-management-tool-get-cache.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational
@@ -742,6 +788,7 @@ module toolGetGraph 'azure-api-management-tool-get-graph.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational
@@ -754,6 +801,7 @@ module toolGetTranscriptTurn 'azure-api-management-tool-get-transcript-turn.bice
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational
@@ -766,6 +814,7 @@ module toolGetGraphDrawing 'azure-api-management-tool-get-graph-drawing.bicep' =
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational
@@ -778,6 +827,7 @@ module toolGetGraphSelection 'azure-api-management-tool-get-graph-selection.bice
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational
@@ -790,6 +840,7 @@ module toolGetLogs 'azure-api-management-tool-get-logs.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational
@@ -802,6 +853,7 @@ module toolGetNightly 'azure-api-management-tool-get-nightly.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational
@@ -814,6 +866,7 @@ module toolDistillChunks 'azure-api-management-tool-distill-chunks.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational
@@ -826,6 +879,7 @@ module toolRechunkChunks 'azure-api-management-tool-rechunk-chunks.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational
@@ -838,6 +892,7 @@ module toolCompareChunkingModels 'azure-api-management-tool-compare-chunking-mod
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational
@@ -850,6 +905,7 @@ module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational
@@ -862,6 +918,7 @@ module toolAddQuestionSetVersion 'azure-api-management-tool-add-question-set-ver
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
   }
   dependsOn: [
     schemaOperational

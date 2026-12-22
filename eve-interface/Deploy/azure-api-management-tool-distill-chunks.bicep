@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var mcpServerName = '${namePrefix}-mcp'
 var operationalSchemaName = 'operationalRequest'
 var restApiName = '${namePrefix}-functions'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${distillChunksName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${distillChunksName}'
   properties: {
     displayName: 'distill_chunks'
     description: 'Reads up to 200 of the person asking\'s current Silver facts about one subject, the one given or their most rechunked subject with no Gold yet, has Haiku write the atomic facts two or more Bronze chunks in two or more turns behind them support, and appends each to Gold, Distilled Chunks, with the Bronze behind it. Returns the subject, how many Silver facts were read, and each Gold chunk with its kind, count, the Silver it was made from and the Bronze keys behind it. Only an admin may call it. Call it when the person asks to distill, consolidate or find what their chunks about something say.'

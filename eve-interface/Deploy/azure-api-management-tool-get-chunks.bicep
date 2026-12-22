@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var getChunksName = 'get_chunks'
 var mcpServerName = '${namePrefix}-mcp'
 var operationalSchemaName = 'operationalRequest'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getChunksName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getChunksName}'
   properties: {
     displayName: 'get_chunks'
     description: 'A page of fifty of the chunks recall reads, newest first, each with its tier, whose words, kind and text, its sources counted and named, and how many of each tier there are; searched and narrowed by tier. Given a row\'s sourceKeys and sourceTurnIds, it reads the Bronze chunks and turns behind that row instead. Only an admin may call it. Call it when the person asks what chunks memory holds or what a chunk came from.'

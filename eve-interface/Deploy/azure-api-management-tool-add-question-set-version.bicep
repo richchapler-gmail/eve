@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var addQuestionSetVersionName = 'add_question_set_version'
 var mcpServerName = '${namePrefix}-mcp'
 var operationalSchemaName = 'operationalRequest'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${addQuestionSetVersionName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${addQuestionSetVersionName}'
   properties: {
     displayName: 'add_question_set_version'
     description: 'Deals the questions into ten new question sets with a fresh shuffle, saved as the next version; earlier versions and the evaluations drawn from them stay as they are. Only an admin may call it. Call it when the person asks for a new question set version.'

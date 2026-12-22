@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var getCacheName = 'get_cache'
 var mcpServerName = '${namePrefix}-mcp'
 var operationalSchemaName = 'operationalRequest'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getCacheName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getCacheName}'
   properties: {
     displayName: 'get_cache'
     description: 'A page of fifty of the texts the embedding cache holds, newest first, with how many it holds and when the newest arrived; searched. Only an admin may call it. Call it when the person asks what the cache holds.'
