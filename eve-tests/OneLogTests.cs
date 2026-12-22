@@ -287,11 +287,14 @@ public sealed class NoInfoRowsTests
         // One start row per launch, so a healthy start is distinguishable from a dead sink.
         Assert.True(LogLevels.IsWritten(LogLevels.Info, LogTypes.Start));
 
+        // One enrich row per call, its time, read back as transcribe's per turn is; without it no call's time could be read.
+        Assert.True(LogLevels.IsWritten(LogLevels.Info, LogTypes.Enrich));
+
         // Every other narrator's INFO still stops here. The relay and the desktop's own voice are
         // named explicitly because those are the two that narrate most.
         foreach (string type in new[]
         {
-            LogTypes.Windows, LogTypes.Telephone, LogTypes.Enrich, LogTypes.Process,
+            LogTypes.Windows, LogTypes.Telephone, LogTypes.Process,
             LogTypes.Learn, LogTypes.Complete, LogTypes.Probe, LogTypes.Extract, LogTypes.LearnSuperseded, LogTypes.Function,
         })
         {
