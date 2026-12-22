@@ -84,6 +84,7 @@ public sealed class ManagedIdentityArmRoleTests
     [InlineData("role-assignment-call-handler-event-hub")] // the call handler narrates and Transcribe sends
     [InlineData("role-assignment-data-factory-resource-group")] // the costs pipeline reads Cost Management for the group
     [InlineData("role-assignment-data-factory-key-vault")] // the costs pipeline reads the admin key
+    [InlineData("role-assignment-data-factory-function-app")] // the errors pipeline restarts the function app
     [InlineData("role-assignment-call-handler-data-explorer")] // Prepare reads and starts the cluster as the function app, on a row that also grants database roles
     public void EveryRoleTheArmApplierIsHandedIsDeclaredAsAnArmRole(string step)
     {

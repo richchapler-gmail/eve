@@ -1144,14 +1144,21 @@ public sealed class ProvingRunGuardTests
         Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
     }
 
-    // The errors job is one call to triage_errors as the factory's identity every fifteen minutes, so an error is on the queue within a quarter hour.
+    // The errors job calls triage_errors as the factory's identity every fifteen minutes, so an error is on the queue within a quarter hour; only
+    // when that call fails does the factory restart the function app through ARM, then call again, so a stopped app does not wait on a person.
     [Fact]
-    public void TheErrorsJobCallsTriageErrorsAsTheFactoryEveryFifteenMinutes()
+    public void TheErrorsJobCallsTriageErrorsAndRestartsTheFunctionAppOnlyWhenItFails()
     {
-        string content = DataFactoryPipelinePublication.BuildErrorsContent(DeployDataFactoryErrorsPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
-        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
-        Assert.Equal((DataFactoryPipelinePublication.TriageErrorsActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
+        var context = DeployContexts.Create();
+        string content = DataFactoryPipelinePublication.BuildErrorsContent(DeployDataFactoryErrorsPipeline.Settings(context, "evefunc.azurewebsites.net", "client-id"));
+        var activities = DataFactoryPipelinePublication.ActivitiesIn(content);
+        Assert.Equal(
+            [DataFactoryPipelinePublication.TriageErrorsActivity, DataFactoryPipelinePublication.RestartFunctionAppActivity, DataFactoryPipelinePublication.TriageAfterRestartActivity],
+            activities.Select(activity => activity.Name));
+        Assert.All(activities, activity => Assert.Equal((DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Type, activity.Authentication)));
+        Assert.Equal([[], ["Put each error on the queue:Failed"], ["Restart the function app:Succeeded"]], DependsOn(content));
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/triage_errors/invoke", content, StringComparison.Ordinal);
+        Assert.Contains($"https://management.azure.com{DeployManifest.ArmIdFor("azure-call-handler", context)}/restart?synchronous=true", content, StringComparison.Ordinal);
         var parameters = DeployDataFactoryErrorsPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
     }
