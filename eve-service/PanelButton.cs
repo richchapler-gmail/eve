@@ -13,7 +13,8 @@ public sealed class PanelButton : Button
     private bool _pressed;
     private bool? _chosen;
 
-    // Set for a tab alone: true for the one open, whose words are white over a line; false for one that is not, whose words are muted.
+    // Set for a tab alone: true for the one open, whose words are white over a line; false for one that is not, whose words are
+    // muted unless they have a colour of their own, as Errors does.
     public bool? Chosen
     {
         get => _chosen;
@@ -49,7 +50,7 @@ public sealed class PanelButton : Button
     {
         const TextFormatFlags Centred = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
         e.Graphics.Clear(!Enabled ? BackColor : _pressed ? PanelStyle.Pressed : _over ? PanelStyle.Hover : BackColor);
-        var foreground = Enabled && _chosen != false ? ForeColor : PanelStyle.Muted;
+        var foreground = !Enabled || (_chosen == false && ForeColor == PanelStyle.Foreground) ? PanelStyle.Muted : ForeColor;
         if (_chosen == true)
         {
             using var line = new SolidBrush(PanelStyle.Foreground);
