@@ -120,6 +120,43 @@ public static class QueueTable
             .Select(item => (item, started.TryGetValue(item.ItemId, out var since) ? since : item.SavedAt, usual)).ToList();
     }
 
+    // Burndown reads each item once: when it was opened, when it was first Done and first closed, and whose it is and where it stands now, so a
+    // day's counts come from the queue's own history and an item reopened since is counted open.
+    public static string BurndownQuery()
+        => $"{EveTables.QueueItems} | extend Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')) | summarize arg_max(SavedAt, Owner, Status), "
+            + "Opened = min(SavedAt), Completed = minif(SavedAt, Status == 'Done'), Closed = minif(SavedAt, Status in ('Done', 'Dropped')) by ItemId "
+            + "| project ItemId, Owner, Status, Opened, Completed, Closed";
+
+    public const int BurndownMostDays = 90;
+
+    // Each of the last days, oldest first, for each owner: the items opened that day, the items completed that day, and the items open at its end,
+    // each day read in the zone given so a day ends at the person's midnight.
+    public static IReadOnlyList<(DateOnly Date, string Owner, int Opened, int Completed, int Open)> Burndown(IReadOnlyList<KustoRow> rows, int days, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        var items = rows.Where(row => row.Time("Opened") is not null).Select(row =>
+        {
+            string status = row.Text("Status") ?? "";
+            DateOnly Day(DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
+            DateOnly? completed = status == "Done" && row.Time("Completed") is { } done ? Day(done) : null;
+            DateOnly? closed = status is "Done" or "Dropped" && row.Time("Closed") is { } shut ? Day(shut) : null;
+            return (Owner: string.IsNullOrEmpty(row.Text("Owner")) ? Eve : row.Text("Owner")!, Opened: Day(row.Time("Opened")!.Value), Completed: completed, Closed: closed);
+        }).ToList();
+        DateOnly today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
+        var owners = items.Select(item => item.Owner).Distinct(StringComparer.Ordinal).OrderBy(owner => owner == Eve ? 0 : 1).ThenBy(owner => owner, StringComparer.Ordinal).ToList();
+        var result = new List<(DateOnly Date, string Owner, int Opened, int Completed, int Open)>();
+        for (int back = Math.Clamp(days, 1, BurndownMostDays) - 1; back >= 0; back--)
+        {
+            DateOnly date = today.AddDays(-back);
+            foreach (string owner in owners)
+            {
+                var mine = items.Where(item => item.Owner == owner).ToList();
+                result.Add((date, owner, mine.Count(item => item.Opened == date), mine.Count(item => item.Completed == date),
+                    mine.Count(item => item.Opened <= date && (item.Closed is null || item.Closed > date))));
+            }
+        }
+        return result;
+    }
+
     private static double Median(List<double> values)
     {
         var sorted = values.OrderBy(value => value).ToList();
