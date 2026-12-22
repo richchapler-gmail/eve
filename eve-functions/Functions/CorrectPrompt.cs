@@ -91,9 +91,44 @@ public static class CorrectPrompt
         }
     }
 
-    // The prompt as it is parsed, and each word changed; any failure parses the prompt as typed and says why, since a turn never fails on spelling.
+    // The prompt as it is parsed, and each word changed, a doubled word taken out after the spelling pass; any failure parses the prompt as typed
+    // and says why, since a turn never fails on spelling.
     public static async Task<(string Corrected, IReadOnlyDictionary<string, string> Fixes, string? Error)> CorrectAsync(
         string text, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken, string? userId = null)
+    {
+        var (spelled, fixes, error) = await SpellAsync(text, kusto, cancellationToken, userId).ConfigureAwait(false);
+        var (undoubled, doubled) = RemoveDoubledWords(spelled);
+        if (doubled.Count == 0)
+            return (spelled, fixes, error);
+        var all = new Dictionary<string, string>(fixes, StringComparer.Ordinal);
+        foreach (var (typed, kept) in doubled)
+            all[typed] = kept;
+        return (undoubled, all, error);
+    }
+
+    // A word typed twice in a row, "It it takes", the one grammar mistake the owner's prompts showed that changes nothing else when mended.
+    private static readonly Regex DoubledWord = new(@"(?<![\p{L}\p{N}'’])(\p{L}+)\s+\1(?![\p{L}\p{N}'’])", RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    // Words English says twice on purpose, "that that" and "had had", which stay as typed.
+    private static readonly HashSet<string> SaidTwiceOnPurpose = new(StringComparer.OrdinalIgnoreCase) { "that", "had", "is", "do", "very", "no", "so", "bye", "ha" };
+
+    // The prompt with each doubled word said once, its first spelling kept, and each change as typed and as kept.
+    public static (string Text, IReadOnlyDictionary<string, string> Fixes) RemoveDoubledWords(string text)
+    {
+        var fixes = new Dictionary<string, string>(StringComparer.Ordinal);
+        string undoubled = DoubledWord.Replace(text ?? string.Empty, match =>
+        {
+            string word = match.Groups[1].Value;
+            if (SaidTwiceOnPurpose.Contains(word))
+                return match.Value;
+            fixes[match.Value] = word;
+            return word;
+        });
+        return (undoubled, fixes);
+    }
+
+    private static async Task<(string Corrected, IReadOnlyDictionary<string, string> Fixes, string? Error)> SpellAsync(
+        string text, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken, string? userId)
     {
         var none = new Dictionary<string, string>(StringComparer.Ordinal);
         try
