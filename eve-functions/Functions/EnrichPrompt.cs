@@ -32,12 +32,11 @@ public static class EnrichPrompt
     public const string StepParse = "parse prompt";
     public const string StepEmbedWords = "embed words";
     public const string StepLocations = "find locations";
-    public const string StepQueryTranscripts = "query transcripts";
     public const string StepQueryChunks = "query chunks";
     public const string StepSaid = "read turns";
     public const string StepSettings = "read settings";
     public const string StepInstructions = "read instructions";
-    public static readonly IReadOnlyList<string> Steps = [StepEmbed, StepQuery, StepSimilar, StepEnrich, StepParse, StepEmbedWords, StepQueryTranscripts, StepLocations, StepSaid, StepSettings, StepInstructions];
+    public static readonly IReadOnlyList<string> Steps = [StepEmbed, StepQuery, StepSimilar, StepEnrich, StepParse, StepEmbedWords, StepLocations, StepSaid, StepSettings, StepInstructions];
 
     // Without a user there is no memory to read, and reading everyone's would leak one user's turns into another's prompt.
     public const string NoUserMessage = "No user was named, so there is no memory to recall.";
@@ -342,8 +341,7 @@ public static class EnrichPrompt
     }
 
     // query_chunks, private, no route and no tool: by words and by chunk, every chunk of the person scored by the prompt's words and by the whole
-    // prompt; and by transcript, the whole prompt against each of the person's turns; none, and why, when the read fails, so the list is the words'
-    // transcripts alone. eve-documentation/DECISIONS.md#decision-recall-is-one-list-of-transcripts-and-chunks
+    // prompt; none, and why, when the read fails. eve-documentation/DECISIONS.md#decision-recall-is-one-list-of-transcripts-and-chunks
     private static async Task<(IReadOnlyList<maas.Data.ChunkCandidate> Chunks, IReadOnlyDictionary<string, double> PromptTurns, string? Error)> QueryChunksAsync(
         string prompt, IReadOnlyList<double> promptVector, IReadOnlyList<maas.Data.PromptWord> words, double rarityBar, double eveWeight, string userId, string currentTurnId,
         QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
@@ -354,16 +352,10 @@ public static class EnrichPrompt
         long started = clock.Start(StepQueryChunks);
         try
         {
-            var chunkRows = kusto(maas.Data.ChunkRecall.Pile(promptVector, words, userId, currentTurnId, rarityBar, prompt), cancellationToken);
-            var turnRows = kusto(maas.Data.RecallQueries.PromptTurns(promptVector, userId, currentTurnId, eveWeight), cancellationToken);
-            var chunks = maas.Data.ChunkRecall.ReadPile(await chunkRows.ConfigureAwait(false));
-            var promptTurns = (await turnRows.ConfigureAwait(false))
-                .Select(row => (TurnId: JsonKinds.PythonText(row["TurnId"]).Trim(), Similarity: JsonKinds.TryReadPythonFloat(row["PromptSimilarity"], out double similarity) ? similarity : 0))
-                .Where(row => row.TurnId.Length > 0)
-                .GroupBy(row => row.TurnId, StringComparer.Ordinal)
-                .ToDictionary(group => group.Key, group => group.Max(row => row.Similarity), StringComparer.Ordinal);
-            clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = chunks.Count, ["transcripts"] = promptTurns.Count });
-            return (chunks, promptTurns, null);
+            // The whole prompt is matched against chunks alone; no turn is read by its vectors. eve-documentation/DECISIONS.md#decision-recall-reads-chunks-alone
+            var chunks = maas.Data.ChunkRecall.ReadPile(await kusto(maas.Data.ChunkRecall.Pile(promptVector, words, userId, currentTurnId, rarityBar, prompt), cancellationToken).ConfigureAwait(false));
+            clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = chunks.Count });
+            return (chunks, none, null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -850,10 +842,10 @@ public static class EnrichPrompt
             ["terms"] = new JsonArray(terms.Select(term => (JsonNode?)term.Noun).ToArray()),
             ["embedded"] = words.Count(word => word.Embedding is JsonArray { Count: > 0 }),
         });
-        string pileQuery = maas.Data.RecallQueries.Pile(words, userId, currentTurnId, settings.EveWeight);
-        var pileRows = words.Any(word => word.Embedding is JsonArray { Count: > 0 })
-            ? await Read(StepQueryTranscripts, pileQuery, "query_transcript", rows => new JsonObject { ["pairs"] = rows.Count }).ConfigureAwait(false)
-            : [];
+        // No transcript is searched: recall reads chunks alone, so the pile query_transcript made for the transcripts is not asked for.
+        // eve-documentation/DECISIONS.md#decision-recall-reads-chunks-alone
+        string pileQuery = string.Empty;
+        IReadOnlyList<JsonObject> pileRows = [];
 
         var saidRows = await saidRead.ConfigureAwait(false);
         var placeRows = await placesRead.ConfigureAwait(false);
@@ -884,6 +876,11 @@ public static class EnrichPrompt
             Words = words,
             Said = inputs.Said.GroupBy(turn => turn.TurnId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal),
             RarityBar = settings.RarityBar,
+            // The bar and the cap are the settings' own, since with no pile RankTurns may rank no turn to carry them.
+            Threshold = settings.Bar,
+            Cap = settings.Cap,
+            EveWeight = settings.EveWeight,
+            TurnsBefore = settings.TurnsBefore,
         };
         clock.Mark(StepSimilar, ranked, new JsonObject
         {
