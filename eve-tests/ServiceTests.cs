@@ -54,6 +54,13 @@ public sealed class ServiceTests
         Assert.Equal(due, DeployPersonRows.IsDue(lastCommit, mainCommit, hoursAgo is null ? null : now.AddHours(-hoursAgo.Value), now));
     }
 
+    // A service whose jobs never ran left no row in Logs, so its start names its build and the jobs it registered.
+    [Theory]
+    [InlineData("1.2026.1221.1905\r\n", "eve-service started: build 1.2026.1221.1905, jobs Deploy Person Rows, Update")] // an installed build, its file's line end trimmed
+    [InlineData("", "eve-service started: build unknown, jobs Deploy Person Rows, Update")]                                // installed before the build was written
+    public void TheServicesStartNamesItsBuildAndJobs(string build, string expected)
+        => Assert.Equal(expected, SendStartToLogs.Message(build, ["Deploy Person Rows", "Update"]));
+
     // The service follows the repository the desktop updates from, whichever way the clone was made.
     [Theory]
     [InlineData("https://github.com/example-owner/example-repo.git", "example-owner/example-repo")]  // HTTPS with .git

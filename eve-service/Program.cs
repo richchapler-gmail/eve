@@ -17,6 +17,7 @@ using (var self = System.Diagnostics.Process.GetCurrentProcess())
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(options => options.ServiceName = "Eve");
+string installFolder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) ?? AppContext.BaseDirectory;
 // The rows only the owner can run, when this device names eve-deploy, the directory it deploys into and the repository whose main it follows;
 // without them the job is not registered.
 if (builder.Configuration["Eve:DeployExecutable"] is { Length: > 0 } deployExecutable
@@ -24,6 +25,8 @@ if (builder.Configuration["Eve:DeployExecutable"] is { Length: > 0 } deployExecu
     && builder.Configuration["Eve:SubscriptionId"] is { Length: > 0 } subscriptionId
     && builder.Configuration["Eve:Repository"] is { Length: > 0 } repository)
 {
+    string installedBuild = File.Exists(Path.Combine(installFolder, UpdateSelf.BuildFile)) ? File.ReadAllText(Path.Combine(installFolder, UpdateSelf.BuildFile)) : string.Empty;
+    builder.Services.AddSingleton<IServiceJob>(new SendStartToLogs(deployExecutable, tenantId, subscriptionId, installedBuild, ["Deploy Person Rows", "Update Desktop", "Update"]));
     builder.Services.AddSingleton<IServiceJob>(new DeployPersonRows(deployExecutable, tenantId, subscriptionId, repository, () => DateTimeOffset.UtcNow));
     builder.Services.AddSingleton(new SendFailureToLogs(deployExecutable, tenantId, subscriptionId));
     builder.Services.AddSingleton(new SignIn(deployExecutable, tenantId));
@@ -31,7 +34,7 @@ if (builder.Configuration["Eve:DeployExecutable"] is { Length: > 0 } deployExecu
 }
 // Last in the pass, since an update ends this copy once the new one is built.
 if (builder.Configuration["Eve:Repository"] is { Length: > 0 } followed)
-    builder.Services.AddSingleton<IServiceJob>(new UpdateSelf(followed, Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) ?? AppContext.BaseDirectory));
+    builder.Services.AddSingleton<IServiceJob>(new UpdateSelf(followed, installFolder));
 builder.Services.AddHostedService<RunJobs>();
 var host = builder.Build();
 
