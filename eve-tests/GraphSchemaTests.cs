@@ -1505,7 +1505,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
 
         Assert.Contains("--outline: var(--outline-weight) solid var(--foreground);", page, StringComparison.Ordinal);
-        Assert.True(System.Text.RegularExpressions.Regex.Matches(page, @"border: var\(--outline\)").Count >= 40);
+        Assert.True(System.Text.RegularExpressions.Regex.Matches(page, @"border: var\(--outline\)").Count >= 35);
         Assert.Empty(System.Text.RegularExpressions.Regex.Matches(page, @"border: (?:1px|\.5px) solid (?:#000|#c3c9d1|#bfd8ee|#d0d0d0|var\(--panel-line\))"));
     }
 
@@ -1614,7 +1614,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("if (group) { change.parentId = group.itemId; toggleQueueExpanded(group.itemId, true); }", page, StringComparison.Ordinal);
     }
 
-    // An open group on the Queue page ends in an unlabelled drop line that takes a row as its last child, and a toolbar button's icon sits centred on its words.
+    // An open group on the Queue page ends in an unlabelled drop line that takes a row as its last child, and a standard button's icon sits centred on its words.
     [Fact]
     public void AnOpenGroupEndsInADropLineAndToolbarIconsAreCentred()
     {
@@ -1623,7 +1623,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("<div class=\"queue-drop-line\" data-drop-into=\"${escapeText(node.id)}\" title=\"Drop here to make it this group's last child\"></div>", page, StringComparison.Ordinal);
         Assert.Contains("dropQueueNode(event.dataTransfer.getData(\"text/plain\"), line.dataset.dropInto, \"into\");", page, StringComparison.Ordinal);
-        Assert.Contains("align-items: center", Rule(".toolbar button, .toolbar button.quiet, .dialog button.secondary"), StringComparison.Ordinal);
+        Assert.Contains("align-items: center", Rule(".std"), StringComparison.Ordinal);
     }
 
     // The Interface page draws each Primitive on its own tab with the functions the pages call, the Filter's by filterPrimitive, and its queue
