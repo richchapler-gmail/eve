@@ -2,10 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-22 · Build 1.2026.1222.1028 · ⚠️ The costs capture runs from its queue item
+### 2026-12-22 · Build 1.2026.1222.1044 · ⚠️ The costs capture runs from its queue item
 
 q-b98c571c9b, approved by the owner: the queue is the schedule, and Data Factory runs the recurring items that are due. The Claude jobs became queue items in 1.2026.1221.1817; this is the first Data Factory job to follow, as the standing order's spike, one job end to end before the rest. pipeline_nightly now reads the queue item Capture costs under scheduled-jobs with a Lookup, runs pipeline_costs only while it is Open (no item, or a failed read, runs it as before), and saves the item's latest row again with "Last run <time> UTC: <status>, run <id>" in Progress, every other column carried (DataFactoryPipelinePublication.cs, ScheduledJobItems in QueueTable.cs, DeployDataFactoryNightlyPipeline.cs). The nightly row now requires Role Assignment Data Factory Data Explorer and QueueItems, and declares its five activities and four types (deploy-manifest.json). DECISIONS gains decision-a-data-factory-job-runs-while-its-queue-item-is-open; the diagram's Capture costs box says so. A big change: it changes how a scheduled job starts; backed out by reverting this pull request and running Deploy All, which writes the old pipeline back. Not built here, no .NET in this session; GitHub's build and test is the first compile. Tests: 1 case added, 2 rewritten (DataFactoryPipelineTests).
 Substrate: Azure, Data Explorer unchanged; code about 85 lines more, eve-interface; tests 1 case more.
+### 2026-12-22 · Build 1.2026.1222.1035 · Recall works again, and a query that gives up says so
+
+q-ed33ba7530, fixing 1.2026.1222.1024, which cut a prompt into Prompt Chunks and widened the chunk pile to every author's nouns: on the real memories every prompt, the dog question among them, recalled nothing and showed no error. The pile carried each word's whole vector through its joins and Data Explorer gave up, which it says only in the reply's last frame, and nothing read that frame. Now each distinct word is scored once and its vector dropped before any chunk is joined, a match under half the Rarity Bar is left out (ChunkRecall.cs), Enrich fails a read the cluster did not finish (KustoTable.Unfinished, EnrichEntryPoints.cs), and a failed chunk read shows the cluster's own words (EnrichPrompt.cs). Deploy All publishes the function app. Tests: 4 cases more.
+Substrate: Azure, Data Explorer unchanged; code about 30 lines more, eve-interface and eve-functions; tests 4 cases more.
 
 ### 2026-12-22 · Build 1.2026.1222.1024 · Prompt Chunks: each thing a prompt says is recalled for
 

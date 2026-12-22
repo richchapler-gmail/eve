@@ -204,6 +204,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-backfill-is-summarize-for-many-turns](#decision-backfill-is-summarize-for-many-turns)
 - [decision-the-question-comes-last](#decision-the-question-comes-last)
 - [decision-each-prompt-chunk-is-recalled-for](#decision-each-prompt-chunk-is-recalled-for)
+- [platform-a-query-that-runs-out-of-memory-answers-with-no-rows](#platform-a-query-that-runs-out-of-memory-answers-with-no-rows)
 - [decision-a-noun-counts-as-much-as-the-lexicons-agree](#decision-a-noun-counts-as-much-as-the-lexicons-agree)
 - [decision-every-turn-is-restated-as-one-summary](#decision-every-turn-is-restated-as-one-summary)
 - [decision-a-turns-memory-is-its-atomic-chunks](#decision-a-turns-memory-is-its-atomic-chunks)
@@ -4814,6 +4815,10 @@ A prompt that says several things is cut into its Prompt Chunks, and each is rec
 What breaks if undone: a whole prompt's vector sits near none of the things it says, and its words' weights are shared among all its subjects, so a long prompt recalled nothing while each of its sentences alone found its memory.
 
 The pile's nouns and places are read from every author's TranscriptEntities rows, not UserSummary's alone: no turn has a summary since decision-recall-reads-chunks-alone, so a chunk of a newer turn would match no noun at all.
+
+## platform-a-query-that-runs-out-of-memory-answers-with-no-rows
+
+Data Explorer answers 200 as soon as a query starts, so one that runs past a memory or time limit still reads as a success, with whatever rows it had, often none, and says so only in its last frame, HasErrors with OneApiErrors. enrich_prompt read that as nothing found: when the chunk pile was widened to every author's words in 1.2026.1222.1024 every prompt recalled nothing and no error was shown. KustoTable.Unfinished reads that frame and Enrich fails the read with the cluster's words. The cause was carrying 3,072-number vectors through joins and an arg_max; the pile now scores each distinct word once, drops its vector, and only then joins it to chunks. What breaks if undone: a failed read looks like an empty memory, and nobody goes looking.
 
 ## decision-recall-reads-chunks-alone
 

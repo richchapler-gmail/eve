@@ -328,6 +328,15 @@ public sealed class KustoTableLifetimeTests
     public void AResponseWithNoResultTableReadsAsNoRows(string responseText)
         => Assert.Empty(KustoTable.Read(responseText));
 
+    // A query the cluster gave up on answers 200 with the rows it had, often none, so its last frame's word is what tells that from nothing found.
+    [Theory]
+    [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":true,"OneApiErrors":[{"error":{"message":"low memory"}}]}]""", """[{"error":{"message":"low memory"}}]""")] // given up on
+    [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":true}]""", "no reason given")] // given up on, no reason sent
+    [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":false}]""", null)] // finished
+    [InlineData("", null)] // no text
+    public void AQueryTheClusterGaveUpOnSaysWhy(string responseText, string? expected)
+        => Assert.Equal(expected, KustoTable.Unfinished(responseText));
+
     // The function app reads the same rows as JSON objects, every column in the result's order with its value as it arrived.
     [Fact]
     public void TheFunctionAppReadsTheSameRowsAsJsonObjects()

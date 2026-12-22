@@ -39,6 +39,25 @@ public static class KustoTable
             .ToList();
     }
 
+    // Why a response that answered 200 did not finish, in the cluster's words, or null when it did: a query past a limit sends what rows it had, often none.
+    // eve-documentation/DECISIONS.md#platform-a-query-that-runs-out-of-memory-answers-with-no-rows
+    public static string? Unfinished(string responseText)
+    {
+        if (string.IsNullOrWhiteSpace(responseText))
+            return null;
+        using var document = JsonDocument.Parse(responseText);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+            return null;
+        foreach (var frame in document.RootElement.EnumerateArray())
+        {
+            if (frame.ValueKind != JsonValueKind.Object || !frame.TryGetProperty("HasErrors", out var hasErrors) || hasErrors.ValueKind != JsonValueKind.True)
+                continue;
+            string said = frame.TryGetProperty("OneApiErrors", out var errors) ? errors.GetRawText() : "no reason given";
+            return said.Length <= 600 ? said : said[..600];
+        }
+        return null;
+    }
+
     // The same rows as JSON objects keyed by column name, for the functions whose results carry the rows on as JSON.
     public static IReadOnlyList<JsonObject> ReadObjects(string responseText)
         => Read(responseText).Select(row => row.ToJsonObject()).ToList();
