@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var benchmarkSchemaName = 'benchmarkRequest'
 var downloadBenchmarkName = 'download_benchmark'
 var mcpServerName = '${namePrefix}-mcp'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${downloadBenchmarkName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${downloadBenchmarkName}'
   properties: {
     displayName: 'download_benchmark'
     description: 'Downloads one benchmark set from its published source into eve\'s storage, fetching a file again only when its source has changed since the copy kept, ready for import_benchmark. Only an admin may call it; it starts the work and answers at once, and read_logs with type import shows how far it has got. Call it only when the person asks to download a benchmark.'

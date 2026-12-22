@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var createEvaluationName = 'create_evaluation'
 var evaluationSchemaName = 'evaluationRequest'
 var mcpServerName = '${namePrefix}-mcp'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${createEvaluationName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${createEvaluationName}'
   properties: {
     displayName: 'create_evaluation'
     description: 'Saves an evaluation from its JSON, as list_evaluations writes one: the same id saves a new version, no id a new evaluation; checked as the desktop\'s editor checks it and refused with the reason when it is wrong. Only an admin or eve may call it. A benchmark evaluation with no questionIds draws them at random from the set\'s staged questions, one for a Smoke Test and five for a Mega Smoke Test.'

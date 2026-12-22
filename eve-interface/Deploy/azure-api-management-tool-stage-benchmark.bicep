@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var benchmarkSchemaName = 'benchmarkRequest'
 var mcpServerName = '${namePrefix}-mcp'
 var restApiName = '${namePrefix}-functions'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${stageBenchmarkName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${stageBenchmarkName}'
   properties: {
     displayName: 'stage_benchmark'
     description: 'Stages an imported benchmark set\'s questions so evaluations can play them. Only an admin may call it; it starts the work and answers at once, and read_logs with type import shows when its questions are ready. Call it only when the person asks to stage a benchmark.'

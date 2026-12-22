@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var mcpServerName = '${namePrefix}-mcp'
 var metadataSchemaName = 'metadataRequest'
 var restApiName = '${namePrefix}-functions'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${setExcludedWordsName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${setExcludedWordsName}'
   properties: {
     displayName: 'set_excluded_words'
     description: 'Excludes words from Eve\'s graph, or brings them back with excluded false; each is a new row, so the latest stands. Only an admin may call it. Call it when the person asks to exclude a word or bring one back.'

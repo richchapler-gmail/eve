@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var getGraphDrawingName = 'get_graph_drawing'
 var mcpServerName = '${namePrefix}-mcp'
 var operationalSchemaName = 'operationalRequest'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getGraphDrawingName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getGraphDrawingName}'
   properties: {
     displayName: 'get_graph_drawing'
     description: 'The person asking\'s graph as the Graph page draws it: every node and edge with its author, type and counts, the status line, and the nodes a search reaches within its hops. Only an admin may call it. Call it when a page draws the graph.'

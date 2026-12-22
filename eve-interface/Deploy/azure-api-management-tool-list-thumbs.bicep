@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var evaluationSchemaName = 'evaluationRequest'
 var mcpServerName = '${namePrefix}-mcp'
 var listThumbsName = 'list_thumbs'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${listThumbsName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${listThumbsName}'
   properties: {
     displayName: 'list_thumbs'
     description: 'Every evaluation answer whose thumb is down, or up when asked, across the newest runs that hold one, each with its question, what was expected, what was answered and the judges\' line, so the answers judged bad are read together for what they share. Only an admin may call it. Call it when the person asks what the bad answers have in common, or eve reviews what she gets wrong.'

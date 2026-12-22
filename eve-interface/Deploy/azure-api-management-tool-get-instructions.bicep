@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var configureSchemaName = 'configureRequest'
 var getInstructionsName = 'get_instructions'
 var mcpServerName = '${namePrefix}-mcp'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getInstructionsName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getInstructionsName}'
   properties: {
     displayName: 'get_instructions'
     description: 'The instructions in force, in the order they are packed, each with its id, who saved it and when. Only an admin may call it. Call it when the person asks what Eve\'s instructions are.'

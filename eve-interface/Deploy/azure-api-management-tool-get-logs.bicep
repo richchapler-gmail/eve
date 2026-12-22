@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var getLogsName = 'get_logs'
 var mcpServerName = '${namePrefix}-mcp'
 var operationalSchemaName = 'operationalRequest'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${getLogsName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getLogsName}'
   properties: {
     displayName: 'get_logs'
     description: 'A page of two hundred Logs rows as the Logs page draws them, newest first, consecutive repeats collapsed with their count and window, each row\'s detail formatted, narrowed by range, Types, Levels and a search. Only an admin may call it. Call it when a page draws Logs.'
