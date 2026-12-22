@@ -535,7 +535,41 @@ public sealed class TranscribeEntryPoints
         ArgumentNullException.ThrowIfNull(body);
         if (RefusedKind(body) is { } refused)
             return new JsonObject { ["ok"] = false, ["turnId"] = string.Empty, ["failure"] = new JsonObject { ["step"] = "kind", ["message"] = refused } };
+        if (ScheduledPrompt(body) is { } prompt)
+            return await LogScheduledRunAsync(body, prompt, channel, cancellationToken).ConfigureAwait(false);
         return await SendTurnAsync(body, channel, user, embedEntities: true, cancellationToken, userName).ConfigureAwait(false);
+    }
+
+    // The prompt of a scheduled run's report, read from the turn as CompleteTurn reads it, or null for anyone else's turn.
+    public static string? ScheduledPrompt(JsonObject body)
+    {
+        try
+        {
+            var turn = body["turn"] is null ? body : TranscribeTurn.ReadTurn(body["turn"]);
+            string? prompt = JsonKinds.StringOrNull(turn["Prompt"]) ?? JsonKinds.StringOrNull(turn["prompt"]);
+            return maas.Data.ScheduledRun.Is(prompt) ? prompt : null;
+        }
+        catch (TranscribeRecordError)
+        {
+            return null;
+        }
+    }
+
+    // A scheduled run's report becomes one Logs row and nothing else: no transcript, chunk, vector or cost, since a worker's thoughts are not memory.
+    private async Task<JsonObject> LogScheduledRunAsync(JsonObject body, string prompt, string? channel, CancellationToken cancellationToken)
+    {
+        var turn = body["turn"] is null ? body : TranscribeTurn.ReadTurn(body["turn"]);
+        string? response = JsonKinds.StringOrNull(turn["Response"]) ?? JsonKinds.StringOrNull(turn["response"]);
+        var row = maas.Data.ScheduledRun.LogRow(prompt, response, channel, DateTimeOffset.UtcNow);
+        try
+        {
+            await _send(maas.Data.SendEvent.Encode(row, maas.Data.SendEvent.LogKind), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            return new JsonObject { ["ok"] = false, ["turnId"] = string.Empty, ["failure"] = new JsonObject { ["step"] = "log", ["message"] = ExceptionText.Of(error) } };
+        }
+        return new JsonObject { ["ok"] = true, ["turnId"] = string.Empty, ["logged"] = row.Activity, ["logId"] = row.LogId };
     }
 
     // What a caller is shown: the whole record when it asks for detail, as the desktop does; otherwise one line, since an MCP client draws every field
@@ -546,6 +580,8 @@ public sealed class TranscribeEntryPoints
             return record;
         if (!(record["ok"] is JsonValue ok && ok.TryGetValue(out bool sent) && sent))
             return JsonValue.Create($"Not recorded: {JsonKinds.StringOrNull(record["failure"]?["step"])} failed, {JsonKinds.StringOrNull(record["failure"]?["message"])}");
+        if (record["logged"] is not null)
+            return JsonValue.Create($"Logged the run of {JsonKinds.StringOrNull(record["logged"])}; a scheduled run writes no memory.");
         return JsonValue.Create($"Sent turn {JsonKinds.StringOrNull(record["turnId"])} in {record["totalMs"]} ms; it is embedded as it lands.");
     }
 
