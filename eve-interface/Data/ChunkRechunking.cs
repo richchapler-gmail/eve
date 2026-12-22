@@ -75,8 +75,7 @@ public static class ChunkRechunking
             "| order by Created asc, TranscriptId asc, Author asc, Position asc",
             "| project TranscriptId, Author, Position, Kind, Chunk, Created")
         : string.Join("\n",
-            $"let Scheduled = {EveTables.Transcripts} | where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))} and Prompt startswith {KustoText.Quote(QueueAsks.ScheduledPrefix)} | distinct ExchangeId;",
-            $"let ScheduledTurns = {EveTables.Transcripts} | where ExchangeId in (Scheduled) | distinct TranscriptId;",
+            QueueAsks.ScheduledTurns(userId),
             $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) and TranscriptId !in (ScheduledTurns) | extend Written = ingestion_time()",
             "  | summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
             $"  | where Chunk has {KustoText.Quote(subject.Trim())};",

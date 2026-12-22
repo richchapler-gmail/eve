@@ -424,6 +424,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Row("10", "function", "get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within 60 s."),
             Row("12", "function", "get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within 60 s."),
             Row("20", "deploy", "Deploy of eve: 96 of 97 rows done, 1 not"),
+            // The row its item's last seen was stamped from, to the second, never counts again.
+            new ErrorRow(DateTimeOffset.Parse("2026-12-22T00:20:00.3313502Z", System.Globalization.CultureInfo.InvariantCulture), "deploy", "eve-functions", "Deploy of eve: 96 of 97 rows done, 1 not"),
             Row("05", "test", "Language: 4 found"),
             Row("40", "test", "Language: 4 found"),
         };
