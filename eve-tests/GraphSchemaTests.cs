@@ -654,9 +654,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("fnParseRows", "Words", "the row parser reads the four as one")]
     [InlineData("fnFindCompounds", "fnParse", "compounds are read from the parser's tags")]
     [InlineData("fnFindTriples", "fnParse", "triples are read from the parser's tags")]
-    [InlineData("query_transcript", "Transcripts", "the query reads the users' past turns")]
-    [InlineData("query_transcript", "TranscriptEntities", "the pile scores the turns' own nouns and places")]
-    [InlineData("query_transcript", "EntityVectors", "each text's one vector")]
     public void AFunctionRowRequiresTheTablesItReads(string function, string table, string equivalenceClass)
         => Assert.True(DataExplorerTables.Functions("account").Single(definition => definition.Name == function).Requires.Contains(table), equivalenceClass);
 
@@ -1019,7 +1016,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(page, asked);
     }
 
-    // A prompt's places go through embed_text and query_transcript with its nouns, each as the prompt said it and typed a Location.
+    // A prompt's places are read by parse_locations, each as the prompt said it, with the place GeoNames calls it.
     [Fact]
     public void APromptsPlacesAreEmbeddedAsSaidWithItsNouns()
     {
