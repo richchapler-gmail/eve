@@ -1962,6 +1962,19 @@ public sealed class CorrectPromptTests
         Assert.Equal(new Dictionary<string, string> { ["teh"] = "the" }, fixes);
     }
 
+    // A word typed twice in a row is said once, its first spelling kept; a word English says twice on purpose, or a word inside another, stays.
+    [Theory]
+    [InlineData("It it takes us", "It takes us", "It it")]      // a doubled word: said once
+    [InlineData("I know that that works", "I know that that works", "")] // that that is English
+    [InlineData("the theme is there", "the theme is there", "")] // a word that begins the next is not doubled
+    [InlineData("go\ngo home", "go home", "go\ngo")]           // a doubled word across a line break
+    public void RemoveDoubledWords_SaysEachOnce(string text, string expected, string typed)
+    {
+        var (undoubled, fixes) = CorrectPrompt.RemoveDoubledWords(text);
+        Assert.Equal(expected, undoubled);
+        Assert.Equal(typed, string.Join(",", fixes.Keys));
+    }
+
     [Theory]
     [InlineData("teh", 1)] // a short word moves one letter, since two would reach too many other words
     [InlineData("recieve", 2)] // a longer word may move two
