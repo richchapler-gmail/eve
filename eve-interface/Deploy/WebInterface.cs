@@ -373,8 +373,9 @@ public static class WebInterface
   .rules { padding: var(--gap-medium) var(--gap-large); font-size: var(--font-panel-heading); line-height: 1.55; }
   .rules .rule-heading { margin: var(--gap-large) 0 var(--gap-small); color: var(--panel-ink); } .rules .rule-heading.level-1 { font-size: var(--font-page-heading); } .rules .rule-heading.level-2 { font-size: var(--font-panel-heading); } .rules .rule-heading.level-3 { font-size: var(--font-body); }
   .rules .rule { margin: var(--gap-small) 0; padding-left: 14px; border-left: 3px solid var(--panel-line); } .rules .rule.sub { margin-left: 22px; }
-  .nightly-card { margin: 0 0 var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); } .nightly-head { display: flex; gap: var(--gap-medium); align-items: baseline; }
-  .nightly-name { font-size: var(--font-panel-heading); } .nightly-step { margin-left: 18px; } .nightly-error { color: #b42318; margin-left: 18px; font-size: var(--font-body); }
+  .nightly-card { margin: 0 0 var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); background: var(--selected); color: #fff; border: 0; border-radius: var(--corner-radius); padding: var(--gap-medium); }
+  .nightly-name { font-size: var(--font-panel-heading); } .nightly-quiet { color: #c9d7e8; font-size: var(--font-label); } .nightly-step { margin-left: 18px; } .nightly-result { background: #b42318; color: #fff; border-radius: var(--corner-radius); padding: 0 var(--gap-small); font-size: var(--font-label); }
+  .nightly-card.failing { outline: 3px solid #f97066; } .nightly-error { color: #fff; background: #b42318; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-body); }
   .description-view { padding: var(--gap-small) var(--gap-small); font-size: var(--font-body); line-height: 1.45; cursor: text; min-height: 40px; border: var(--outline); border-radius: var(--corner-radius); }
   .rules .rule-name { color: #1f5fa8; } .rules code { font-size: var(--font-code); color: #8a4b00; } .rules .match { background: #fff1a8; }
   .reading { padding: 24px; font-size: var(--font-body); color: var(--panel-quiet); }
@@ -1513,25 +1514,45 @@ async function loadActivity() {
   } catch (error) { $("activityStatus").textContent = "get_transcripts failed: " + error.message; }
 }
 
-// One line per job: its name, when it runs and runs next, and its last run; each pipeline's latest run lists its steps beneath it.
+// Each job is a blue panel named for when it runs and what it is, then why it matters; a run that worked is one quiet line after it,
+// and a failure stands out in red with the step that failed and its error, each step's result after its name.
+const PIPELINE_NAMES = { evepipeline_wake: "Data Explorer: Wake", evepipeline_errors: "Errors: Onto the Queue" };
+const centralClock = iso => new Date(iso).toLocaleTimeString("en-US", { timeZone: CENTRAL, hour: "numeric", minute: "2-digit" });
+const sentence = text => text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+function pipelineName(schedule) {
+  if (schedule.pipeline === "evepipeline_nightly") return schedule.next ? `Every Night: ${centralClock(schedule.next)} Central` : "Every Night";
+  return PIPELINE_NAMES[schedule.pipeline] || sentence((schedule.pipeline || "").replace(/^evepipeline_/, "").replace(/_/g, " "));
+}
+function scheduleCard(schedule, when) {
+  const latest = schedule.latest, failed = !!schedule.error || (latest && (latest.status || "").toLowerCase() === "failed")
+    || (schedule.triggerState && schedule.triggerState !== "Started");
+  const step = step => {
+    const status = (step.status || "").toLowerCase();
+    return `<div class="nightly-step">${escapeText(step.name)} <span class="nightly-quiet">elapsed ${elapsedClock(step.seconds)}</span>${status === "succeeded" ? "" : ` <span class="nightly-result">${escapeText(sentence(status || "unknown"))}</span>`}`
+      + `${step.error ? `<div class="nightly-error">${escapeText(step.error)}</div>` : ""}</div>`;
+  };
+  const quiet = [latest ? `Last ran ${when(latest.start)}, elapsed ${elapsedClock(latest.seconds)}` : "No run in the last three days",
+    `Next: ${when(schedule.next) || "not scheduled"}`];
+  const trouble = schedule.error ? `<div class="nightly-error">${escapeText(schedule.error)}</div>`
+    : schedule.triggerState && schedule.triggerState !== "Started" ? `<div class="nightly-error">Trigger: ${escapeText(schedule.triggerState)}, so it will not run</div>`
+    : latest && failed ? `<div class="nightly-error">Last run failed ${escapeText(when(latest.start))}${latest.message ? ": " + escapeText(latest.message) : ""}</div>`
+      + (latest.steps || []).map(step).join("")
+    : latest && (latest.status || "").toLowerCase() !== "succeeded" ? `<div>Running since ${escapeText(when(latest.start))}</div>` + (latest.steps || []).map(step).join("") : "";
+  return `<div class="card nightly-card${failed ? " failing" : ""}"><div class="nightly-name">${escapeText(pipelineName(schedule))}</div>`
+    + `<div>${escapeText(sentence(schedule.purpose || ""))}</div>${trouble}<div class="nightly-quiet">${escapeText(quiet.join(" | "))}</div></div>`;
+}
+
 function drawScheduledJobs(jobs, nightly, runs) {
   const when = iso => iso ? formatWhen(iso) : "";
   const lastOf = title => runs.filter(run => run.Task === title).sort((a, b) => String(b.When).localeCompare(String(a.When)))[0];
   const workers = jobs.map(({ item, next }) => {
     const last = lastOf(item.title);
-    return `<div class="card nightly-card"><div class="nightly-head"><span class="nightly-name">${escapeText(item.title)}</span><span class="dim">${escapeText(item.recurrence)}</span></div>`
-      + `<div class="dim">Next: ${escapeText(next ? formatWhen(next) : "not scheduled")}${last ? ` | Last run: ${escapeText(when(last.When))}, ${escapeText(last.Outcome)}` : ""}</div></div>`;
+    return `<div class="card nightly-card"><div class="nightly-name">${escapeText(item.title)}</div>`
+      + (item.description ? `<div>${escapeText(item.description)}</div>` : "")
+      + `<div class="nightly-quiet">${escapeText((last ? `Last ran ${when(last.When)}, ${last.Outcome} | ` : "") + `Next: ${next ? formatWhen(next) : "not scheduled"}`)}</div></div>`;
   });
-  const pipelines = nightly.message ? [`<div class="note">${escapeText(nightly.message)}</div>`] : (nightly.schedules || []).map(schedule => {
-    const latest = schedule.latest;
-    const steps = latest ? (latest.steps || []).map(step => `<div class="nightly-step">${runBadge((step.status || "").toLowerCase())} <span>${escapeText(step.name)}</span> <span class="dim">elapsed ${elapsedClock(step.seconds)}</span>${step.error ? `<div class="nightly-error">${escapeText(step.error)}</div>` : ""}</div>`).join("") : "";
-    return `<div class="card nightly-card"><div class="nightly-head"><span class="nightly-name">${escapeText(schedule.pipeline)}</span><span class="dim">${escapeText(schedule.purpose || "")}</span></div>`
-      + `<div class="dim">Next: ${escapeText(when(schedule.next) || "not scheduled")} | Trigger: ${escapeText(schedule.triggerState || "unread")}</div>`
-      + (schedule.error ? `<div class="nightly-error">${escapeText(schedule.error)}</div>`
-        : latest ? `<div class="nightly-run">${runBadge((latest.status || "").toLowerCase())} Last run: ${escapeText(when(latest.start))}, elapsed ${elapsedClock(latest.seconds)}${latest.message ? `<div class="nightly-error">${escapeText(latest.message)}</div>` : ""}</div>${steps}`
-        : `<div class="dim">No run in the last three days.</div>`) + `</div>`;
-  });
-  $("activityJobs").innerHTML = workers.concat(pipelines).join("") || `<div class="note">No scheduled jobs recorded</div>`;
+  const pipelines = nightly.message ? [`<div class="nightly-error">${escapeText(nightly.message)}</div>`] : (nightly.schedules || []).map(schedule => scheduleCard(schedule, when));
+  $("activityJobs").innerHTML = pipelines.concat(workers).join("") || `<div class="note">No scheduled jobs recorded</div>`;
 }
 
 // The repository's Markdown as committed on main, a tab a file: the rules eve is built by first, then the records, then each folder's README,
