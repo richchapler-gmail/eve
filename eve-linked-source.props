@@ -112,7 +112,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphKeywordFilter.cs" Link="Graph\GraphKeywordFilter.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphAuthorPalette.cs" Link="Graph\GraphAuthorPalette.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphMatchHighlight.cs" Link="Graph\GraphMatchHighlight.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\AppTab.cs" Link="Graph\AppTab.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\BuildNumber.cs" Link="App\BuildNumber.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Azure\SignedInPerson.cs" Link="Azure\SignedInPerson.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KustoRowRenderer.cs" Link="Graph\KustoRowRenderer.cs" />

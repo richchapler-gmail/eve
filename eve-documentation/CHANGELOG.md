@@ -2,9 +2,9 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-22 · Build 1.2026.1222.648 · The desktop's leftover page names go
+### 2026-12-22 · Build 1.2026.1222.653 · The desktop's leftover page names go
 
-q-509236d59f, q-b9d008b796 and q-ab34c4b1c0 asked for the desktop's Words, Locations and Exclusions tabs to go. They already had: the desktop window has one page, and the web's Metadata page holds Words, Locations, Names and Exclusions. What was left was AppTab, an enum of nineteen page names of which only Logs, History and Evaluations were still written, and only to key the status bar's page line. AppTab.cs is deleted, and the status bar keeps one page line, the latest said (MainWindow.Footer.cs, MainWindow.Zoom.cs); the window shows the same line as before. The three items leave the queue as done. Desktop only; Deploy All publishes nothing. Not built here, no .NET in this session; GitHub's build and test is the check. Tests unchanged.
+q-509236d59f, q-b9d008b796 and q-ab34c4b1c0 asked for the desktop's Words, Locations and Exclusions tabs to go. They already had: the desktop window has one page, and the web's Metadata page holds Words, Locations, Names and Exclusions. What was left was AppTab, an enum of nineteen page names of which only Logs, History and Evaluations were still written, and only to key the status bar's page line. AppTab.cs and its line in eve-linked-source.props are deleted, and the status bar keeps one page line, the latest said (MainWindow.Footer.cs, MainWindow.Zoom.cs); the window shows the same line as before. The three items leave the queue as done. Desktop only; Deploy All publishes nothing. Not built here, no .NET in this session; GitHub's build and test is the check. Tests unchanged.
 Substrate: Azure, Data Explorer unchanged; code about 40 lines fewer, eve-interface; tests unchanged.
 
 ### 2026-12-22 · Build 1.2026.1222.618 · The errors pipeline waits out Data Explorer instead of restarting the function app
