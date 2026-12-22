@@ -1462,10 +1462,9 @@ const PAGES = [
 // Every job eve runs on a schedule, on one page: each worker and nightly task as a recurring queue item of subject scheduled-jobs, its next run
 // read from its recurrence, and each Data Factory pipeline as get_nightly gives it, with its latest run's steps.
 const elapsedClock = seconds => seconds == null ? "" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-// eve's own work by the hour, read from the Logs rows of type scheduled that send_event writes for each run's report, and from the transcripts
-// older runs left until they are deleted, so idle hours and stalls show at a glance.
+// eve's own work by the hour, read from the Logs rows of type scheduled that send_event writes for each run's report, so idle hours and stalls
+// show at a glance.
 // A run that answers "Nothing to do" or "Nothing changed" is Idle and any other Worked; the chart stacks the runs by the job that ran them.
-const ACTIVITY_PREFIX = "(scheduled task: ";
 const ACTIVITY_PAGES = 4;
 const SCHEDULED_JOBS = "scheduled-jobs";
 // What Happened reads as plain words: a run's report is written in Markdown for a chat, so its marks are taken out.
@@ -1477,10 +1476,8 @@ const activityRun = (when, task, report) => ({
   Response: plainWords(report)
 });
 
-function activityRuns(transcripts, logs) {
+function activityRuns(logs) {
   return (logs || []).filter(row => row.type === "scheduled").map(row => activityRun(row.to, row.activity, row.message))
-    .concat(transcripts.filter(row => (row.Prompt || "").startsWith(ACTIVITY_PREFIX))
-      .map(row => activityRun(row.Timestamp, row.Prompt.slice(ACTIVITY_PREFIX.length).split(")")[0], row.Response)))
     .sort((a, b) => String(b.When).localeCompare(String(a.When)));
 }
 
@@ -1513,21 +1510,16 @@ async function scheduledJobs() {
 }
 
 async function loadActivity() {
-  $("activityStatus").textContent = "Reading get_logs, get_transcripts, get_queue_items, get_nightly";
+  $("activityStatus").textContent = "Reading get_logs, get_queue_items, get_nightly";
   try {
-    let rows = [], logs = [], before = null;
-    for (let page = 0; page < ACTIVITY_PAGES; page++) {
-      const answer = await callTool("get_transcripts", { page: page, search: ACTIVITY_PREFIX });
-      rows = rows.concat(answer.rows || []);
-      if (!answer.more) break;
-    }
+    let logs = [], before = null;
     for (let page = 0; page < ACTIVITY_PAGES; page++) {
       const answer = await callTool("get_logs", Object.assign({ range: "Last 7 Days", types: "scheduled", offsetMinutes: -new Date().getTimezoneOffset() }, before ? { before: before } : {}));
       logs = logs.concat(answer.rows || []);
       if (!answer.more || !answer.oldest) break;
       before = answer.oldest;
     }
-    const runs = activityRuns(rows, logs), hours = activityHours(runs, new Date());
+    const runs = activityRuns(logs), hours = activityHours(runs, new Date());
     const [jobs, nightly] = await Promise.all([scheduledJobs().catch(() => []), callTool("get_nightly", {}).catch(error => ({ message: "get_nightly failed: " + error.message }))]);
     drawScheduledJobs(jobs, nightly, runs);
     stackedBarChart($("activityChart"), hours.labels, hours.series, value => String(value));

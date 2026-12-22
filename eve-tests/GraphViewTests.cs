@@ -245,9 +245,6 @@ public sealed class GraphViewTests
         foreach (string query in new[] { nodes.BuildNodesQuery(), nodes.BuildNodeTurnsQuery("dog"), trails.BuildTrailsQuery(), trails.BuildTrailOccurrencesQuery("dog", "park") })
         {
             Assert.Contains("| where isempty(Author) or tolower(Author) == \"user\"", query, StringComparison.Ordinal);
-            // A scheduled run's own report is recorded as the person's turn, so its words would top Most Frequent.
-            Assert.StartsWith(GraphUserScope.ScheduledLet("Transcripts"), query, StringComparison.Ordinal);
-            Assert.Contains("| where TranscriptId !in (ScheduledTurns)", query, StringComparison.Ordinal);
         }
         Assert.Equal(userId is null, nodes.BuildNodesQuery().Contains("| join kind=inner authors on Id", StringComparison.Ordinal));
     }
@@ -448,7 +445,7 @@ public sealed class GraphViewTests
         var occurrences = await reader.ReadTrailOccurrencesAsync("dog", "park");
         var detail = GraphTrailDetails.ForTrail(trail, occurrences);
 
-        Assert.StartsWith(GraphUserScope.ScheduledLet("Transcripts") + "Edges", query, StringComparison.Ordinal);
+        Assert.StartsWith("Edges", query, StringComparison.Ordinal);
         Assert.Contains("Transcripts", query, StringComparison.Ordinal);
         Assert.Contains(detail.Rows, row => row.Label == "Source" && row.Text == "dog");
         Assert.Contains(detail.Rows, row => row.Label == "Target" && row.Text == "park");

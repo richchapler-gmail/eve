@@ -92,8 +92,7 @@ public static class ChunkRechunking
     }
 
     // The person's Bronze written after their read-through mark, each chunk as recall reads it, its latest write, in whole turns, oldest first; with a
-    // subject, the chunks naming it in the turns that name it most, read-through mark or not and the scheduled runs' own turns left out, since the
-    // newest turns naming a subject were the runs reporting on it, not the person saying anything of it.
+    // subject, the chunks naming it in the turns that name it most, read-through mark or not.
     public static string BronzeQuery(string userId, string subject = "")
         => subject.Trim().Length == 0 ? string.Join("\n",
             $"let Since = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
@@ -105,8 +104,7 @@ public static class ChunkRechunking
             "| order by Created asc, TranscriptId asc, Author asc, Position asc",
             "| project TranscriptId, Author, Position, Kind, Chunk, Created")
         : string.Join("\n",
-            QueueAsks.ScheduledTurns(userId),
-            $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) and TranscriptId !in (ScheduledTurns) | extend Written = ingestion_time()",
+            $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | extend Written = ingestion_time()",
             "  | summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
             $"  | where Chunk has {KustoText.Quote(subject.Trim())};",
             // top sorts by one column only, so two are ordered and then taken.

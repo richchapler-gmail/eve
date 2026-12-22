@@ -1144,9 +1144,6 @@ public sealed class EnrichFunctionTests
         // The prompt's own words join a subject too, a prompt noun keeping its spelling, since the parse makes no noun of "blue" in "What is blue like?".
         Assert.Contains("let SaidWords = datatable(Noun:string) [\"what\", \"is\", \"blue\", \"like\"];", query, StringComparison.Ordinal);
         Assert.Contains("| summarize arg_min(First, Noun) by Word", query, StringComparison.Ordinal);
-        // A scheduled run's own report is never read as a memory.
-        Assert.Contains("and TranscriptId !in (ScheduledTurns)", query, StringComparison.Ordinal);
-        Assert.Contains(maas.Data.QueueAsks.ScheduledTurns("ash"), query, StringComparison.Ordinal);
         Assert.Contains($"Position = toint({maas.Data.ChunkRecall.GoldPositions} + row_number())", query, StringComparison.Ordinal);
         // A subject's Gold and Silver are numbered best-known first, by the Bronze behind each, so a tie among them goes to what was said most.
         Assert.Contains($"| order by Count desc, LastSaid desc\n| serialize Position = toint({maas.Data.ChunkRecall.GoldPositions}", query, StringComparison.Ordinal);

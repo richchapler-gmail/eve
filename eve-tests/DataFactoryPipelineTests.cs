@@ -614,7 +614,6 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains("Subject =~ \"Rex\" or Chunk has \"Rex\"", ChunkDistilling.SilverQuery("u1", " Rex "));
         Assert.Contains($"order by Naming desc, Created desc | take {ChunkRechunking.MostTurnsPerCall}", ChunkRechunking.BronzeQuery("u1", "Rex"));
         Assert.Contains($"| top {ChunkRechunking.MostChunksPerCall} by Created desc", ChunkRechunking.BronzeQuery("u1", "Rex"));
-        Assert.Contains($"Prompt startswith \"{QueueAsks.ScheduledPrefix}\"", ChunkRechunking.BronzeQuery("u1", "Rex"));
         Assert.DoesNotContain(ChunkRechunking.ReadThroughId, ChunkRechunking.BronzeQuery("u1", "Rex"));
         Assert.Contains("set_intersect(BronzeKeys, dynamic([\"t1|UserSummary|0\"]))", ChunkTiers.SourceSilverQuery(["t1|UserSummary|0"], "u1"));
     }
