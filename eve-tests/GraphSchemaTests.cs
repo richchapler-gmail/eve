@@ -102,8 +102,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string template = DeployAzureDataExplorer.ReadDatabaseTemplate();
 
-        Assert.Empty(DeployAzureDataExplorer.DatabaseDifferences(template, """{"properties":{"softDeletePeriod":"P365D","hotCachePeriod":"P31D","provisioningState":"Succeeded"}}"""));
-        Assert.Equal(["hotCachePeriod is P7D, expected P31D"], DeployAzureDataExplorer.DatabaseDifferences(template, """{"properties":{"softDeletePeriod":"P365D","hotCachePeriod":"P7D"}}"""));
+        Assert.Empty(DeployAzureDataExplorer.DatabaseDifferences(template, """{"properties":{"softDeletePeriod":"P3650D","hotCachePeriod":"P31D","provisioningState":"Succeeded"}}"""));
+        Assert.Equal(["hotCachePeriod is P7D, expected P31D"], DeployAzureDataExplorer.DatabaseDifferences(template, """{"properties":{"softDeletePeriod":"P3650D","hotCachePeriod":"P7D"}}"""));
     }
 
     // Every cluster setting the manifest declares is read off the live body; a guard that Azure omits reads as its default, and Kusto's display-name region reads as the declared one.
