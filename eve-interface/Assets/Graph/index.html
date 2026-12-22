@@ -21,6 +21,13 @@
           content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'" />
     <title>Graph</title>
     <style>
+        /* The web interface's two roles this page uses, at the same sizes; its parent sets --magnification so the Zoom slider reaches it. */
+        :root {
+            --magnification: 1;
+            --font-body: calc(14px * var(--magnification));
+            --font-label: calc(13px * var(--magnification));
+        }
+
         html, body {
             margin: 0;
             padding: 0;
@@ -59,8 +66,8 @@
             border-radius: 6px;
             background: rgba(11, 22, 34, 0.94);
             color: #D6E2EE;
-            font-size: 12px;
-            line-height: 16px;
+            font-size: var(--font-label);
+            line-height: 1.25;
             pointer-events: none;
             z-index: 10;
             white-space: pre-wrap;
@@ -69,8 +76,8 @@
 
         #hover .name {
             display: block;
-            font-size: 13px;
-            font-weight: 600;
+            font-size: var(--font-body);
+            font-weight: 700;
             color: #FFFFFF;
         }
 

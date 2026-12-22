@@ -54,13 +54,13 @@ public sealed partial class MainWindow
             var heading = new Grid();
             heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            heading.Children.Add(new TextBlock { Text = $"Build {release.Build}", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = ink, VerticalAlignment = VerticalAlignment.Bottom });
-            var when = new TextBlock { Text = release.When, FontSize = 8, Foreground = quiet, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 2) };
+            heading.Children.Add(new TextBlock { Text = $"Build {release.Build}", FontSize = (double)Application.Current.Resources["BodyFontSize"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = ink, VerticalAlignment = VerticalAlignment.Bottom });
+            var when = new TextBlock { Text = release.When, FontSize = (double)Application.Current.Resources["HintFontSize"], Foreground = quiet, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 2) };
             Grid.SetColumn(when, 1);
             heading.Children.Add(when);
             card.Children.Add(heading);
             foreach (string line in changes)
-                card.Children.Add(new TextBlock { Text = changes.Count > 1 ? "- " + line : line, FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = ink });
+                card.Children.Add(new TextBlock { Text = changes.Count > 1 ? "- " + line : line, FontSize = (double)Application.Current.Resources["HintFontSize"], TextWrapping = TextWrapping.Wrap, Foreground = ink });
             var frame = new Border
             {
                 Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE7, 0xEC, 0xF3)),
