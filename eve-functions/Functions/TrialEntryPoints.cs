@@ -84,7 +84,7 @@ public sealed class TrialEntryPoints
                 var reply = await kusto.QueryV2Async(csl, KustoTimeout, token).ConfigureAwait(false);
                 if (!reply.IsSuccess)
                     throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
-                return KustoTable.Read(reply.Text);
+                return KustoTable.Read(reply.Finished().Text);
             },
             async (csl, token) =>
             {
