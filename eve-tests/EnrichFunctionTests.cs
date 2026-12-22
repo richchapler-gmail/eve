@@ -1761,6 +1761,23 @@ public sealed class EnrichFunctionTests
         Assert.NotNull(result["_meta"]);
     }
 
+    // A scheduled run's prompt is packed but leaves only its Logs row behind: no cache row and no kept Packed Prompt, since it is not the person's.
+    [Theory]
+    [InlineData("(scheduled task: Hourly 15) run of 4:17 PM", false, "a worker's run keeps nothing")]
+    [InlineData("Ask about a frog", true, "the person's prompt keeps its Packed Prompt")]
+    public async Task Enrich_prompt_keeps_nothing_of_a_scheduled_run(string prompt, bool kept, string equivalenceClass)
+    {
+        var sent = new ConcurrentQueue<byte[]>();
+        var host = Host(sent: sent);
+
+        await host.EntryPoints.EnrichPromptAsync(Wire(prompt), CancellationToken.None);
+
+        var kinds = sent.Select(record => JsonNode.Parse(record)![maas.Data.SendEvent.RecordKindField]?.GetValue<string>()).ToList();
+        Assert.True(kept == kinds.Contains(maas.Data.SendEvent.PackedPromptKind), equivalenceClass);
+        if (!kept)
+            Assert.All(kinds, kind => Assert.Equal(maas.Data.SendEvent.LogKind, kind));
+    }
+
     // An MCP client is shown plain text in sections a rule apart: the Packed Prompt with its recalled turns a line each, the time taken and each step
     // slowest first, then a bullet for each thing that made it, and no table, since a chat shows one as raw pipes.
     [Fact]
@@ -1949,7 +1966,7 @@ public sealed class EnrichFunctionTests
 
     private sealed record EnrichHost(EnrichEntryPoints EntryPoints, RoutedKustoScript Kusto, ScriptedFoundry Foundry);
 
-    private static EnrichHost Host(int foundryStatus = 200, bool unreachable = false, TokenCredential? credential = null)
+    private static EnrichHost Host(int foundryStatus = 200, bool unreachable = false, TokenCredential? credential = null, ConcurrentQueue<byte[]>? sent = null)
     {
         var kusto = new RoutedKustoScript();
         var foundry = new ScriptedFoundry(text => text == "frog" ? [0.5] : [0.125, -0.25, 0.5], foundryStatus);
@@ -1975,7 +1992,13 @@ public sealed class EnrichFunctionTests
 
         var client = new NonRetryingKustoClient(new HttpClient(kusto), credential ?? new ScopeEchoCredential(), KustoUri, "evededb");
         var embed = foundry.Embed(credential ?? new ScopeEchoCredential());
-        return new EnrichHost(new EnrichEntryPoints(client, embed, (_, _) => Task.CompletedTask, () => new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc), () => "log-1"), kusto, foundry);
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task> send = (records, _) =>
+        {
+            foreach (var record in records)
+                sent?.Enqueue(record);
+            return Task.CompletedTask;
+        };
+        return new EnrichHost(new EnrichEntryPoints(client, embed, send, () => new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc), () => "log-1"), kusto, foundry);
     }
 
     // Each query is answered by what it contains, because the embedding and fnPack's choice run in parallel.
