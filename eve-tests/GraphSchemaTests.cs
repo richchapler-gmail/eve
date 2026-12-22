@@ -1433,16 +1433,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("callTool(\"get_transcripts\", { page: page, search: ACTIVITY_PREFIX })", page, StringComparison.Ordinal);
     }
 
-    // The Chunks page is one horizontal funnel, Transcripts to Gold, and a pressed stage fills the one framed table below, Transcripts from get_transcripts.
+    // Transcripts is one page for every tier: a row of extra-large pills, Transcripts to Gold, with no Chunks item beside it; Transcripts shows the
+    // turns, and each other tier its chunks from get_chunks.
     [Fact]
-    public void TheChunksPageIsAFunnelFromTranscriptsToGold()
+    public void TranscriptsIsOnePageOfTierPillsFromTranscriptsToGold()
     {
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"chunk-table fill\" id=\"chunksTableFrame\" hidden>", page, StringComparison.Ordinal);
-        Assert.Contains("box.onclick = () => { chunksTier = chunksTier === stage ? \"\" : stage;", page, StringComparison.Ordinal);
-        Assert.Contains("callTool(\"get_transcripts\", { page: chunksPage, search: chunksSearch })", page, StringComparison.Ordinal);
+        Assert.Contains("children: [[\"transcripts\", \"Transcripts\"], [\"graph\", \"Graph\"], [\"cache\", \"Cache\"]] },", page, StringComparison.Ordinal);
+        Assert.Contains(".tier-pills .pill { font-size: var(--font-extra-large);", page, StringComparison.Ordinal);
+        Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
+        Assert.Contains("callTool(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier })", page, StringComparison.Ordinal);
     }
 
     // Who reads as a name: the signed-in person's sign-in id shows as the name on their token, the id only on hover, and the queue's history uses the same helper.
