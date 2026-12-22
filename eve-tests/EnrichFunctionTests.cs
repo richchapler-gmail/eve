@@ -1110,9 +1110,12 @@ public sealed class EnrichFunctionTests
         // A subject's current Gold joins the pile by name when a prompt word is that subject, its positions past both sides' Bronze.
         Assert.Contains("| join kind=inner (Words | project Noun, Subject = tolower(Noun)) on Subject", query, StringComparison.Ordinal);
         Assert.Contains($"Position = toint({maas.Data.ChunkRecall.GoldPositions} + row_number())", query, StringComparison.Ordinal);
-        Assert.EndsWith("union Bronze, Gold", query, StringComparison.Ordinal);
-        // A recalled Gold row's Bronze leave the pile, keyed as distill_chunks keys them, the answer's by their own position.
-        Assert.Contains("let Beneath = Gold | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;", query, StringComparison.Ordinal);
+        Assert.EndsWith("union Bronze, Silver, Gold", query, StringComparison.Ordinal);
+        // A subject's current Silver joins the same way, past Gold's positions, less what a recalled Gold row already holds.
+        Assert.Contains($"Position = toint({maas.Data.ChunkRecall.SilverPositions} + row_number())", query, StringComparison.Ordinal);
+        Assert.Contains("| where array_length(set_difference(BronzeKeys, coalesce(UnderGold, dynamic([])))) > 0", query, StringComparison.Ordinal);
+        // A recalled Gold or Silver row's Bronze leave the pile, keyed as rechunk_chunks and distill_chunks key them, the answer's by their own position.
+        Assert.Contains("let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;", query, StringComparison.Ordinal);
         Assert.Contains("| where strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"EveSummary\", Position - 1000, Position))) !in (Beneath)", query, StringComparison.Ordinal);
     }
 
