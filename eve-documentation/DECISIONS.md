@@ -1835,7 +1835,7 @@ Since 1.2026.1127.945 Within reads the graph's "in" edges, which every turn's Tr
 
 ## decision-recall-is-a-scored-pile
 
-**Agreed with the owner 2026-12-22; built in 1.2026.1222.847.** Everything found goes in the pile, each with a score, and the best scores are packed; what a thing is called, and how many there are, never decides what is recalled. In his words, "we're raking up a big pile of leaves ... all of the leaves have a score on them. And the best scored leaves surface to the top ... It doesn't matter if it's called a location or a noun".
+**Built in 1.2026.1222.847.** Everything found goes in the pile, each with a score, and the best scores are packed; what a thing is called, and how many there are, never decides what is recalled: a word is recalled by how well it scores, never by whether it was labelled a place or a noun.
 - **A word both parsers find is both**: parse_nouns' nouns and parse_locations' places are one rule, `NounsAndPlacesNamed`, read by Nodes and by TranscriptEntities alike, and neither drops a word the other found; enrich_prompt's own parse, `MergeParsed`, keeps both too
 - **Counted once, at its best**: being both is no advantage, since rank_turns keeps one score per transcript and word and the chunk pile keeps the best per word, and the readers of Nodes count a node's transcripts, not its rows
 - **A place still counts whole**: a word that is a place is left out of the lexicons' noun shares, as it was before it was also kept as a noun (decision-a-noun-counts-as-much-as-the-lexicons-agree)
