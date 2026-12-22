@@ -14,6 +14,9 @@ public sealed record ChunkCandidate(string TurnId, int Position, DateTimeOffset?
 {
     // A Bronze chunk Re-Chunk has not yet read and no Silver row stands on, so it is packed with the turns said before its own.
     public bool Unrefined { get; init; }
+
+    // How close each Prompt Chunk came, in the order said; empty for a prompt of one chunk.
+    public IReadOnlyList<double> PromptSimilarities { get; init; } = [];
 }
 
 // One entry of the recall list: a transcript or a chunk, the score it is sorted by and what earned it.
@@ -147,6 +150,47 @@ public static class RecallList
             listed.Add((entry, true, string.Empty));
         }
         return new RecallPacked(turnIds, packedChunks, listed);
+    }
+
+    // The words each Prompt Chunk says, in the order said; a word none says, one the parse spelled its own way, counts in every one.
+    public static IReadOnlyList<IReadOnlySet<string>> WordsOfEach(IReadOnlyList<string> promptChunks, IEnumerable<string> words)
+    {
+        var said = promptChunks.Select(_ => new HashSet<string>(StringComparer.Ordinal)).ToArray();
+        foreach (string word in words.Distinct(StringComparer.Ordinal))
+        {
+            var sayers = Enumerable.Range(0, promptChunks.Count).Where(index => ChunkPrompt.Says(promptChunks[index], word)).ToList();
+            foreach (int index in sayers.Count > 0 ? sayers : Enumerable.Range(0, promptChunks.Count))
+                said[index].Add(word);
+        }
+        return said;
+    }
+
+    // The pile as one Prompt Chunk sees it: how close that chunk came, and only the words it says.
+    public static IReadOnlyList<ChunkCandidate> For(IReadOnlyList<ChunkCandidate> chunks, int index, IReadOnlySet<string> words)
+        => chunks.Select(chunk => chunk with
+        {
+            PromptSimilarity = index < chunk.PromptSimilarities.Count ? chunk.PromptSimilarities[index] : 0,
+            Terms = chunk.Terms.Where(term => words.Contains(term.Noun)).ToArray(),
+        }).ToArray();
+
+    // The best cap of each Prompt Chunk's own list, in the order said, a memory packed once: one an earlier chunk took leaves room for the next best.
+    // eve-documentation/DECISIONS.md#decision-each-prompt-chunk-is-recalled-for
+    public static RecallPacked PackEach(IReadOnlyList<IReadOnlyList<RecallEntry>> lists, IReadOnlyList<ChunkCandidate> chunks, double bar, int cap)
+    {
+        var taken = new HashSet<(string, int?)>();
+        var packedChunks = new List<RecalledChunk>();
+        var listed = new List<(RecallEntry Entry, bool Packed, string Why)>();
+        for (int index = 0; index < lists.Count; index++)
+        {
+            var packed = Pack(lists[index].Where(entry => !taken.Contains((entry.TurnId, entry.Position))).ToList(), chunks, bar, cap);
+            packedChunks.AddRange(packed.Chunks.Select(chunk => chunk with { PromptChunk = index + 1 }));
+            taken.UnionWith(packed.Entries.Where(item => item.Packed).Select(item => (item.Entry.TurnId, item.Entry.Position)));
+            listed.AddRange(packed.Entries);
+        }
+        var entries = listed.GroupBy(item => (item.Entry.TurnId, item.Entry.Position))
+            .Select(group => group.OrderByDescending(item => item.Packed).ThenByDescending(item => item.Entry.Score).First())
+            .OrderByDescending(item => item.Entry.Score).ToList();
+        return new RecallPacked([], packedChunks, entries);
     }
 
     private static string Text(double value) => value.ToString("0.####", Invariant);
