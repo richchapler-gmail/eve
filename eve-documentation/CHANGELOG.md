@@ -2,10 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-22 · Build 1.2026.1222.1408 · ⚠️ The costs capture runs from its queue item
+### 2026-12-22 · Build 1.2026.1222.1418 · ⚠️ The costs capture runs from its queue item
 
 q-b98c571c9b, approved by the owner: the queue is the schedule, and Data Factory runs the recurring items that are due. The Claude jobs became queue items in 1.2026.1221.1817; this is the first Data Factory job to follow, as the standing order's spike, one job end to end before the rest. pipeline_nightly now reads the queue item Capture costs under scheduled-jobs with a Lookup, runs pipeline_costs only while it is Open (no item, or a failed read, runs it as before), and saves the item's latest row again with "Last run <time> UTC: <status>, run <id>" in Progress, every other column carried (DataFactoryPipelinePublication.cs, ScheduledJobItems in QueueTable.cs, DeployDataFactoryNightlyPipeline.cs). The nightly row now requires Role Assignment Data Factory Data Explorer and QueueItems, and declares its five activities and four types (deploy-manifest.json). DECISIONS gains decision-a-data-factory-job-runs-while-its-queue-item-is-open; the diagram's Capture costs box says so. A big change: it changes how a scheduled job starts; backed out by reverting this pull request and running Deploy All, which writes the old pipeline back. Not built here, no .NET in this session; GitHub's build and test is the first compile. Tests: 1 case added, 2 rewritten (DataFactoryPipelineTests).
 Substrate: Azure, Data Explorer unchanged; code about 85 lines more, eve-interface; tests 1 case more.
+
+### 2026-12-22 · Build 1.2026.1222.1408 · A test deploy that cannot read its group fails instead of passing green
+
+q-1d141bc3aa, found by the Error Manager. Until 18:22Z every test deploy passed green while deploying nothing: eve-deploy logged "evetestrg could not be read (403 AuthorizationFailed)" as a warning, wrote no rows and exited 0, so the test copy's naming conflicts waited days and surfaced all at once. Now the names, deploy and health steps stop red with that reason when the group exists but refuses the run; only a group not found (404) stays the not-made-yet notice, and the person run on the owner's device is never stopped by it. New DECISIONS decision-a-test-deploy-that-cannot-read-its-group-fails. Not compiled here (no .NET); GitHub's build and test is the first compile.
+Substrate: Azure, Data Explorer unchanged; code about 30 lines more, eve-deploy; tests 3 cases more.
 
 ### 2026-12-22 · Build 1.2026.1222.1350 · A branch whose only conflict is the version is leveled by GitHub
 

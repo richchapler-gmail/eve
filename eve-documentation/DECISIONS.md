@@ -4741,6 +4741,13 @@ GitHub deploys a whole instance of Eve, named by appsettings.json's gitHubDeploy
 A dated branch's deploy into the test instance, while its resource group is not yet made and tagged by the owner's person rows, deploys nothing and ends green with one notice from the names step saying so; it fails only when the group exists and a row fails. Until 1.2026.1221.1813 it failed, so that a green run never read as a deploy, and every pull request carried a red failure nobody could act on, hiding the real ones.
 - **What breaks if undone**: every branch push shows a failed deploy again, and the owner learns to ignore red
 - **The notice is the record**: a green test deploy is read with its notice; the instance is made by the person rows (q-ecaa2f8e3a), not by a run
+- **Not made is not unreadable**: only a group not found (404) is a notice; one that answers 403 or any other refusal fails the run, as the next section says
+
+## decision-a-test-deploy-that-cannot-read-its-group-fails
+
+The names, deploy and health steps stop red with an error naming the group and its status when the instance's resource group exists but cannot be read, a 403 above all; only a group not found is the not-made-yet notice above. Until 1.2026.1222.1408 a 403 was a warning, and every test deploy passed green for days while deploying nothing, so the conflicts it should have met all surfaced the first time it could read the group.
+- **What breaks if undone**: a deploy identity that has lost or never had its roles reads as a healthy deploy, and what is waiting to break stays hidden
+- **The person run is not stopped**: eve-deploy person makes the group and grants the roles, so it goes on past a group it cannot read yet
 
 ## decision-infrastructure-is-bicep-one-file-per-resource
 
