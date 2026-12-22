@@ -1190,8 +1190,8 @@ public sealed class EnrichFunctionTests
         Assert.Equal(page, string.Join(" ", chunks));
     }
 
-    // A memory's score is its scores against every Prompt Chunk added up, and the highest sums are packed, so one that two chunks find rises; each is
-    // set under the chunk it came closest to, once, one under the bar on every chunk is left out, and a chunk with no memory is set out too.
+    // A memory's score is its scores against every Prompt Chunk added up, and the highest sums are packed after each chunk's own best, so one that two chunks
+    // find rises and one that a single chunk finds is never crowded out by memories vaguely about them all; each is set under the chunk it came closest to, once, one under the bar on every chunk is left out, and a chunk with no memory is set out too.
     [Fact]
     public void A_memorys_scores_add_up_over_the_prompt_chunks()
     {
@@ -1207,18 +1207,18 @@ public sealed class EnrichFunctionTests
         [
             Memory("d1", "Moose is a dog.", [0.9, 0.1, 0.1]), Memory("d2", "Blu is a dog.", [0.85, 0.1, 0.1]), Memory("d3", "XOXO is a dog.", [0.8, 0.1, 0.1]),
             Memory("both", "The lease allows dogs.", [0.95, 0.7, 0.1]),
-            Memory("vague", "Something was signed.", [0.45, 0.45, 0.45]),
+            Memory("vague", "Something was signed.", [0.45, 0.45, 0.45]), Memory("broad", "Everything is somewhat fine.", [0.5, 0.5, 0.49]),
             Memory("l1", "The lease runs a year.", [0.1, 0.2, 0.1], new maas.Data.ChunkTerm("lease", 1.0, "lease")),
         ];
 
         var (_, _, chunks, _, notPacked) = EnrichPrompt.PackList(read, pile, new Dictionary<string, double>(StringComparer.Ordinal));
 
-        Assert.Equal(new[] { ("both", 1, 1.75), ("l1", 2, 1.2), ("d1", 1, 1.1) }, chunks.Select(chunk => (chunk.TurnId, chunk.PromptChunk, chunk.Similarity)));
-        Assert.Equal("Σ Sᵢ = 0.1 + 1 + 0.1 = 1.2", chunks[1].Equation); // its Word Score counts the lease chunk's own word alone, not dogs
-        Assert.Equal(new[] { "Something was signed.", "Blu is a dog.", "XOXO is a dog." }, notPacked.Select(memory => memory!["text"]!.ToString()));
+        Assert.Equal(new[] { ("both", 1, 1.75), ("broad", 1, 1.49), ("l1", 2, 1.2) }, chunks.Select(chunk => (chunk.TurnId, chunk.PromptChunk, chunk.Similarity)));
+        Assert.Equal("Σ Sᵢ = 0.1 + 1 + 0.1 = 1.2", chunks[2].Equation); // the lease chunk's own best, packed though its sum is lower; its Word Score counts the lease chunk's own word alone, not dogs
+        Assert.Equal(new[] { "Something was signed.", "Moose is a dog.", "Blu is a dog." }, notPacked.Select(memory => memory!["text"]!.ToString()));
 
         string packed = EnrichPrompt.PackPrompt("the whole prompt", null, chunks: chunks, promptChunks: promptChunks);
-        Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Fact (undated): The lease allows dogs.\n\n#2, Fact (undated): Moose is a dog.\n\n"
+        Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Fact (undated): The lease allows dogs.\n\n#2, Fact (undated): Everything is somewhat fine.\n\n"
             + "Prompt Chunk 2: is the lease signed yet\n\n#3, Fact (undated): The lease runs a year.\n\nPrompt Chunk 3: nothing matches this one\n\nthe whole prompt", packed);
         Assert.Equal(new[] { "Prompt Chunk 1: how are my dogs doing", "Prompt Chunk 1: how are my dogs doing", "Prompt Chunk 2: is the lease signed yet" },
             maas.Data.PackedMemories.Read(packed).Select(memory => memory.PromptChunk));

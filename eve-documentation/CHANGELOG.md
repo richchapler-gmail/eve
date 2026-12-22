@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.1231 · A memory's scores add up beside each chunk's own best
+
+q-eab67f6941, following 1.2026.1222.1222, where a prompt of several chunks came to pack the highest sums of a memory's scores. Asked on the owner's real memories as soon as it was live, the security manager and the shipment from China, both found that morning, were gone: memories vaguely about every chunk added up past the one memory only one chunk matched. Now both choose: each Prompt Chunk packs its own best memory, then the highest sums fill the rest, three for each chunk in all (RecallList.PackSum). Deploy All publishes the function app. Tests: 1 case widened.
+Substrate: Azure, Data Explorer unchanged; code about 12 lines more, eve-interface; tests unchanged in count.
+
 ### 2026-12-22 · Build 1.2026.1222.1222 · A memory's scores add up
 
 q-eab67f6941, following 1.2026.1222.1035, where each Prompt Chunk kept its own best three and nothing was added up. Now a memory's score is the sum of its scores against every Prompt Chunk and the highest sums are packed, three for each chunk of the prompt as before, each set under the chunk it came closest to (RecallList.PackSum, in place of PackEach). Every score is added, however low; the bar leaves out only a memory that is under it on every chunk. The report writes the sum out, a score for each chunk, for the Transcripts page and the dissertation. A prompt of one chunk packs as it did. Its effect on answers is not measured yet. Deploy All publishes the function app. Tests: 1 case rewritten.

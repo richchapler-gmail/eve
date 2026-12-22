@@ -173,8 +173,9 @@ public static class RecallList
             Terms = chunk.Terms.Where(term => words.Contains(term.Noun)).ToArray(),
         }).ToArray();
 
-    // One list for a prompt of several chunks: a memory's score is the sum of its scores against every Prompt Chunk, and the highest sums are packed,
-    // cap for each Prompt Chunk, each set under the one it came closest to. Every score is added; only a memory under the bar on every one is left out.
+    // One list for a prompt of several chunks, both ways of choosing at once: each Prompt Chunk's own best memory is packed, so none it asks about is
+    // crowded out, then the highest sums of a memory's scores against every Prompt Chunk, cap for each Prompt Chunk in all, each under the one it came
+    // closest to. Every score is added; only a memory under the bar on every one is left out.
     // eve-documentation/DECISIONS.md#decision-each-prompt-chunk-is-recalled-for
     public static RecallPacked PackSum(IReadOnlyList<IReadOnlyList<RecallEntry>> lists, IReadOnlyList<ChunkCandidate> chunks, double bar, int cap)
     {
@@ -188,13 +189,25 @@ public static class RecallList
                 var closest = group.OrderByDescending(item => item.Entry.Score).ThenBy(item => item.Index).First();
                 return (Entry: closest.Entry with { Score = Math.Round(scores.Sum(), 4), Equation = SumEquation(scores) }, Closest: closest.Entry.Score, closest.Index);
             })
-            .OrderByDescending(item => item.Entry.Score).ThenBy(item => ChunkRecall.Tier(item.Entry.Position ?? 0)).ThenBy(item => item.Entry.TurnId, StringComparer.Ordinal);
+            .OrderByDescending(item => item.Entry.Score).ThenBy(item => ChunkRecall.Tier(item.Entry.Position ?? 0)).ThenBy(item => item.Entry.TurnId, StringComparer.Ordinal)
+            .ToList();
+        var own = new HashSet<(string TurnId, int Position)>();
+        foreach (var list in lists)
+        {
+            var best = list.Where(entry => entry.Score >= bar && !own.Contains((entry.TurnId, entry.Position ?? 0))).OrderByDescending(entry => entry.Score)
+                .ThenBy(entry => ChunkRecall.Tier(entry.Position ?? 0)).ThenBy(entry => entry.TurnId, StringComparer.Ordinal).FirstOrDefault();
+            if (best is not null)
+                own.Add((best.TurnId, best.Position ?? 0));
+        }
+        int room = cap * lists.Count - own.Count;
         var packedChunks = new List<RecalledChunk>();
         var listed = new List<(RecallEntry Entry, bool Packed, string Why)>();
-        int most = cap * lists.Count;
         foreach (var (entry, closest, index) in summed)
         {
-            string why = closest < bar ? $"under the {Text(bar)} bar on every Prompt Chunk" : packedChunks.Count >= most ? $"past the {most} packed" : string.Empty;
+            bool isOwn = own.Contains((entry.TurnId, entry.Position ?? 0));
+            string why = closest < bar ? $"under the {Text(bar)} bar on every Prompt Chunk" : !isOwn && room <= 0 ? $"past the {cap * lists.Count} packed" : string.Empty;
+            if (why.Length == 0 && !isOwn)
+                room--;
             listed.Add((entry, why.Length == 0, why));
             if (why.Length > 0)
                 continue;
