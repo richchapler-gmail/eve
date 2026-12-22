@@ -333,6 +333,7 @@ Every instruction carries For: "all", or the user id of the person signed in whe
 - [incident-a-doubled-quote-drops-the-apostrophe](#incident-a-doubled-quote-drops-the-apostrophe)
 - [incident-a-single-deploy-step-recorded-nothing](#incident-a-single-deploy-step-recorded-nothing)
 - [incident-a-superseded-run-must-cancel-without-disposing](#incident-a-superseded-run-must-cancel-without-disposing)
+- [incident-a-fix-to-the-update-script-cannot-reach-a-device-whose-look-times-out](#incident-a-fix-to-the-update-script-cannot-reach-a-device-whose-look-times-out)
 - [incident-a-truncated-xaml-comment-is-a-silent-compiler-exit](#incident-a-truncated-xaml-comment-is-a-silent-compiler-exit)
 - [incident-extract-stopped-when-process-began-billing](#incident-extract-stopped-when-process-began-billing)
 - [incident-heuristic-entries-are-a-version-not-a-set](#incident-heuristic-entries-are-a-version-not-a-set)
@@ -3157,6 +3158,26 @@ that published something the app then cannot call has not finished the job it wa
 The shared decision is `DeployResultWrite.WithheldStepIds` — a failed step's outputs are withheld
 rather than written stale — so the two paths cannot drift onto different rules about what a failure
 means for the file.
+
+---
+
+## incident-a-fix-to-the-update-script-cannot-reach-a-device-whose-look-times-out
+
+The device's look for a newer build runs `tools/publish-package.ps1` from its own clone, and only a
+look that succeeds pulls that clone. So a fix to the look itself reaches the device only through a
+look that already works: when the look on the device is the thing broken, merging its fix changes
+nothing there.
+
+On 2026-12-22 the old Find-OpenBranch, two git calls per dated branch over about 450 squash-merged
+branches, ran past the look's one-minute limit whenever no newest-named branch was open and ahead of
+main; the clone had been pulled minutes before the fix merged, so every look after it timed out, and
+no build reached the desktop or the service for five hours. It was unblocked by opening a dated
+branch ahead of main, which the old script finds first and stops at, so one look succeeded and
+pulled the fixed script.
+
+The lesson: a change to `publish-package.ps1`'s look must keep the old look working on the way in,
+and when it does not, open a newest-named branch ahead of main and leave it open until Logs show the
+device has pulled; pruning merged branches (housekeeping 1a) keeps the old look fast too.
 
 ---
 
