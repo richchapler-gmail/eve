@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-22 · Build 1.2026.1222.1141 · What's New and Errors are tabs
+### 2026-12-22 · Build 1.2026.1222.1146 · What's New and Errors are tabs
 
 Following 1.2026.1222.1129, whose panel stacked Errors over What's New, each in its own scrolling box; the owner asked for a tab each. The panel opens on Errors when there is one, its tab in the error colour with the count, and has no Errors tab when nothing failed; Copy Error and Sign In stand at the bottom of the Errors tab. The panel is one height on either tab, so nothing moves under the pointer. PanelButton gains Chosen, for a tab. Drawn on GitHub's Windows runner and looked at, through a scratch project and workflow deleted before the merge. Deploy All publishes nothing; the device takes it when its service updates. Tests unchanged.
 Substrate: Azure, Data Explorer unchanged; code about 25 lines more, eve-service; tests unchanged.
