@@ -417,7 +417,7 @@ public static class EnrichPrompt
         if (read.PromptChunks.Count > 1)
         {
             var said = maas.Data.RecallList.WordsOfEach(read.PromptChunks, nouns.Concat(chunkCandidates.SelectMany(chunk => chunk.Terms).Select(term => term.Noun)));
-            packed = maas.Data.RecallList.PackEach(said.Select((words, index) => Scored(maas.Data.RecallList.For(chunkCandidates, index, words), nouns.Where(words.Contains))).ToList(),
+            packed = maas.Data.RecallList.PackSum(said.Select((words, index) => Scored(maas.Data.RecallList.For(chunkCandidates, index, words), nouns.Where(words.Contains))).ToList(),
                 chunkCandidates, read.Threshold, read.Cap);
         }
         else
