@@ -62,7 +62,8 @@ public static class ChunkRechunking
     public const string MoreThanOneFact = "holds more than one sentence";
 
     // The person's Bronze written after their read-through mark, each chunk as recall reads it, its latest write, in whole turns, oldest first; with a
-    // subject, the chunks naming it in the newest turns that do, read-through mark or not, so one subject can be taken through every tier at once.
+    // subject, the chunks naming it in the turns that name it most, read-through mark or not and the scheduled runs' own turns left out, since the
+    // newest turns naming a subject were the runs reporting on it, not the person saying anything of it.
     public static string BronzeQuery(string userId, string subject = "")
         => subject.Trim().Length == 0 ? string.Join("\n",
             $"let Since = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
@@ -74,10 +75,12 @@ public static class ChunkRechunking
             "| order by Created asc, TranscriptId asc, Author asc, Position asc",
             "| project TranscriptId, Author, Position, Kind, Chunk, Created")
         : string.Join("\n",
-            $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | extend Written = ingestion_time()",
+            $"let Scheduled = {EveTables.Transcripts} | where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))} and Prompt startswith {KustoText.Quote(QueueAsks.ScheduledPrefix)} | distinct ExchangeId;",
+            $"let ScheduledTurns = {EveTables.Transcripts} | where ExchangeId in (Scheduled) | distinct TranscriptId;",
+            $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) and TranscriptId !in (ScheduledTurns) | extend Written = ingestion_time()",
             "  | summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
             $"  | where Chunk has {KustoText.Quote(subject.Trim())};",
-            $"let Turns = Latest | summarize by Created | top {MostTurnsPerCall.ToString(CultureInfo.InvariantCulture)} by Created desc;",
+            $"let Turns = Latest | summarize Naming = count() by Created | top {MostTurnsPerCall.ToString(CultureInfo.InvariantCulture)} by Naming desc, Created desc | project Created;",
             "Latest | where Created in (Turns)",
             "| order by Created asc, TranscriptId asc, Author asc, Position asc",
             "| project TranscriptId, Author, Position, Kind, Chunk, Created");

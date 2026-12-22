@@ -32,6 +32,9 @@ public static class ChunkRecall
     // Where a Gold row's positions start, past both sides' Bronze, so a Gold row never collapses into a Bronze chunk of the turn it names.
     public const int GoldPositions = 2000;
 
+    // Where a Silver row's positions start, past Gold's, so the two tiers never share a key for the turn they name.
+    public const int SilverPositions = 5000;
+
     // The confidence given an answer from before confidence was kept, when its words do not say it did not know.
     public const int Unrated = 50;
 
@@ -83,8 +86,17 @@ public static class ChunkRecall
             $"| serialize Position = toint({GoldPositions} + row_number())",
             "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = LastSaid, Chunk, Kind, PromptSimilarity = 0.0,",
             "  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject)), Evidence = ChunkKeys;",
-            // A recalled Gold row stands for the Bronze it was made from, so those leave the pile and are counted as its Evidence, never packed beside it.
-            "let Beneath = Gold | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;",
+            // A recalled Gold row stands for the Silver and Bronze it was made from, so those leave the pile and are counted as its Evidence, never packed beside it.
+            "let UnderGold = toscalar(Gold | mv-expand BronzeKey = Evidence to typeof(string) | summarize make_set(BronzeKey));",
+            // Silver has no vector either: a subject's current Silver joins by name as Gold does, unless a recalled Gold row already holds all its Bronze.
+            $"let Silver = {ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk)",
+            "| extend Subject = tolower(Subject)",
+            "| join kind=inner (Words | project Noun, Subject = tolower(Noun)) on Subject",
+            "| where array_length(set_difference(BronzeKeys, coalesce(UnderGold, dynamic([])))) > 0",
+            $"| serialize Position = toint({SilverPositions} + row_number())",
+            "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = ValidFrom, Chunk, Kind, PromptSimilarity = 0.0,",
+            "  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject)), Evidence = BronzeKeys;",
+            "let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;",
             "let Bronze = Latest",
             $"| where strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position))) !in (Beneath)",
             "| extend PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)",
@@ -96,7 +108,7 @@ public static class ChunkRecall
             "| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0)) * Trust",
             $"| top {MostShown.ToString(CultureInfo.InvariantCulture)} by Closest desc",
             "| project TurnId = TranscriptId, Position = toint(Position), Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms;",
-            "union Bronze, Gold");
+            "union Bronze, Silver, Gold");
     }
 
     // The chunk pile's rows as candidates.
