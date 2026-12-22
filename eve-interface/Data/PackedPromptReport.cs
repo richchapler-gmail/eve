@@ -302,9 +302,9 @@ public sealed class PackedPromptReport
         string least = bar is double floor ? $" that scored at least {floor.ToString("0.00", CultureInfo.InvariantCulture)}" : string.Empty;
         if (eachChunk)
         {
-            string most = cap is int each ? $"the {each.ToString(CultureInfo.InvariantCulture)} highest sums for each chunk" : "the highest sums";
-            string floor = bar is double under ? $", leaving out any that scored under {under.ToString("0.00", CultureInfo.InvariantCulture)} on every chunk" : string.Empty;
-            yield return $"How memories were picked: every saved fact was scored from 0 to 1 against each chunk of your message, by its words or its meaning, whichever came closer; its scores were added up, and {most} were packed{floor}.";
+            string highest = cap is int each ? $"the {each.ToString(CultureInfo.InvariantCulture)} highest sums for each chunk" : "the highest sums";
+            string leftOut = bar is double under ? $", leaving out any that scored under {under.ToString("0.00", CultureInfo.InvariantCulture)} on every chunk" : string.Empty;
+            yield return $"How memories were picked: every saved fact was scored from 0 to 1 against each chunk of your message, by its words or its meaning, whichever came closer; its scores were added up, and {highest} were packed{leftOut}.";
             yield break;
         }
         yield return $"How memories were picked: every saved fact was scored from 0 to 1 by its words or its meaning, whichever came closer to your message, and {best}{least} were packed.";
