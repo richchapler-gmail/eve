@@ -450,6 +450,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain(changes, change => change["itemId"]?.ToString() == "q-open");
     }
 
+    // The queue as it stood at a moment leaves out every row saved after it before taking each item's latest, so a later change cannot show early.
+    [Fact]
+    public void TheQueueAsItStoodLeavesOutLaterRowsBeforeTakingEachLatest()
+    {
+        string query = QueueTable.LatestQuery(null, null, null, DateTimeOffset.Parse("2026-12-21T15:00:00Z"));
+        string now = QueueTable.LatestQuery(null, null, null);
+
+        int before = query.IndexOf("| where SavedAt <= datetime(2026-12-21T15:00:00.0000000Z)", StringComparison.Ordinal);
+        Assert.True(before > 0 && before < query.IndexOf("summarize arg_max", StringComparison.Ordinal));
+        Assert.DoesNotContain("where SavedAt <=", now);
+    }
+
     // What's Next takes only what eve can start now: hers, open, with nothing open beneath it, nothing it waits on still undone, not built and
     // only waiting on a test, and not a recurring job, most important first, then soonest due.
     [Fact]
