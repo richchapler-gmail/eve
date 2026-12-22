@@ -108,7 +108,7 @@ public sealed class TurnEntryPoints
                 var reply = await kusto.QueryV2Async(CostQuery.BuildRates(EveTables.Rates), GenerateEntryPoints.LedgerTimeout, token).ConfigureAwait(false);
                 if (!reply.IsSuccess)
                     throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status} to the Rates read: {JsonKinds.Truncate(reply.Text, 300)}");
-                return CostRateTable.ParseRates(reply.Text);
+                return CostRateTable.ParseRates(reply.Finished().Text);
             },
             settings.BaselineModel,
             functionBuild,
