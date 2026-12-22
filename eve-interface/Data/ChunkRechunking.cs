@@ -82,7 +82,9 @@ public static class ChunkRechunking
             $"  | where Chunk has {KustoText.Quote(subject.Trim())};",
             // top sorts by one column only, so two are ordered and then taken.
             $"let Turns = Latest | summarize Naming = count() by Created | order by Naming desc, Created desc | take {MostTurnsPerCall.ToString(CultureInfo.InvariantCulture)} | project Created;",
+            // A subject's turns can hold sixty chunks naming it, more than one reply has room to answer, so a call reads MostChunksPerCall of them.
             "Latest | where Created in (Turns)",
+            $"| top {MostChunksPerCall.ToString(CultureInfo.InvariantCulture)} by Created desc",
             "| order by Created asc, TranscriptId asc, Author asc, Position asc",
             "| project TranscriptId, Author, Position, Kind, Chunk, Created");
 
