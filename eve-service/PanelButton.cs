@@ -11,6 +11,20 @@ public sealed class PanelButton : Button
     private readonly bool _outlined;
     private bool _over;
     private bool _pressed;
+    private bool? _chosen;
+
+    // Set for a tab alone: true for the one open, whose words are white over a line; false for one that is not, whose words are muted.
+    public bool? Chosen
+    {
+        get => _chosen;
+        set
+        {
+            if (_chosen == value)
+                return;
+            _chosen = value;
+            Invalidate();
+        }
+    }
 
     public PanelButton(string text, Action pressed, string icon = "", bool outlined = false)
     {
@@ -35,7 +49,12 @@ public sealed class PanelButton : Button
     {
         const TextFormatFlags Centred = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
         e.Graphics.Clear(!Enabled ? BackColor : _pressed ? PanelStyle.Pressed : _over ? PanelStyle.Hover : BackColor);
-        var foreground = Enabled ? ForeColor : PanelStyle.Muted;
+        var foreground = Enabled && _chosen != false ? ForeColor : PanelStyle.Muted;
+        if (_chosen == true)
+        {
+            using var line = new SolidBrush(PanelStyle.Foreground);
+            e.Graphics.FillRectangle(line, 0, Height - 2, Width, 2);
+        }
         if (_icon.Length == 0)
             TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, foreground, Centred);
         else
