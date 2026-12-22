@@ -16,7 +16,7 @@ public sealed record ErrorRow(DateTimeOffset Timestamp, string Type, string Sour
 // Data Explorer answered a status a later ask may not get, so a caller can wait it out; still the refusal every other caller catches.
 public sealed class DataExplorerUnavailableException(string message) : InvalidOperationException(message);
 
-// Private, run by Data Factory's errors pipeline every quarter hour: triage_errors reads Logs' ERROR rows and puts each cause on one "Error in"
+// MCP tool: run by Data Factory's errors pipeline every quarter hour and by the Logs page's Test box: triage_errors reads Logs' ERROR rows and puts each cause on one "Error in"
 // queue item at the top of Priority, so a worker takes it first and an error is handled, not only written down.
 public static class ErrorTriage
 {

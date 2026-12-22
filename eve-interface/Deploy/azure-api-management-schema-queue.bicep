@@ -144,6 +144,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          TriageErrorsRequest: {
+            type: 'object'
+            properties: {}
+          }
         }
       }
     }
