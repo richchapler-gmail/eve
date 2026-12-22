@@ -151,7 +151,7 @@ public sealed class QueueItems
         QueueItem? latest = null;
         if (Text(body, "itemId") is { Length: > 0 } itemId)
         {
-            latest = QueueTable.Read(await _query(QueueTable.HistoryQuery(itemId), cancellationToken).ConfigureAwait(false)).LastOrDefault();
+            latest = QueueTable.Latest(QueueTable.Read(await _query(QueueTable.HistoryQuery(itemId), cancellationToken).ConfigureAwait(false)));
             if (latest is null)
                 return new JsonObject { ["saved"] = false, ["message"] = $"Not saved: no item {itemId}; leave itemId out to add a new one." };
         }
