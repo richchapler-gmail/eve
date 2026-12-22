@@ -1,0 +1,72 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace maas.Data;
+
+// Private, run by an MCP tool: chunk_prompt, a long rambling prompt cut into its Prompt Chunks with no model call, each recalled for on its own.
+// eve-documentation/DECISIONS.md#decision-each-prompt-chunk-is-recalled-for
+public static class ChunkPrompt
+{
+    // A piece of fewer words says too little to be recalled for, so it goes with its neighbour.
+    public const int LeastWords = 4;
+
+    // A sentence longer than this, as speech runs on, is cut where a comma or a joining word falls nearest its middle.
+    public const int MostWords = 40;
+
+    // Each chunk costs a vector in the chunk pile's query and its own memories in the Packed Prompt, so a pasted page stops here.
+    public const int MostChunks = 8;
+
+    // The end of a sentence, a run of dots as one trails off, a semicolon or a line break.
+    private static readonly Regex Ends = new(@"(?<=[.!?…;][""'”’)\]]*)\s+|(?<=\.{2,}|…)(?=[^\s.…])|[\r\n]+", RegexOptions.CultureInvariant);
+
+    private static readonly Regex Joins = new(@",\s+|\s+(?=(?:and|but|so|then|also)\b)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static readonly Regex Abbreviation = new(@"\b(?:Dr|Mr|Mrs|Ms|St|vs|e\.g|i\.e)\.$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static readonly Regex Word = new(@"[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*", RegexOptions.CultureInvariant);
+
+    private static int Words(string text) => Word.Matches(text).Count;
+
+    // The prompt's chunks in the order said, every word kept; a prompt that says one thing is one chunk.
+    public static IReadOnlyList<string> Split(string? prompt)
+    {
+        var pieces = new List<string>();
+        string held = string.Empty;
+        foreach (string part in Ends.Split(prompt ?? string.Empty).Select(PackedMemories.OneLine).Where(part => part.Length > 0))
+        {
+            held = held.Length == 0 ? part : held + " " + part;
+            if (Words(held) < LeastWords || Abbreviation.IsMatch(held))
+                continue;
+            pieces.AddRange(Shorter(held));
+            held = string.Empty;
+        }
+        if (held.Length > 0)
+        {
+            if (pieces.Count == 0)
+                pieces.Add(held);
+            else
+                pieces[^1] += " " + held;
+        }
+        while (pieces.Count > MostChunks)
+        {
+            int at = Enumerable.Range(0, pieces.Count - 1).MinBy(index => Words(pieces[index]) + Words(pieces[index + 1]));
+            pieces[at] += " " + pieces[at + 1];
+            pieces.RemoveAt(at + 1);
+        }
+        return pieces;
+    }
+
+    private static IEnumerable<string> Shorter(string sentence)
+    {
+        if (Words(sentence) <= MostWords)
+            return [sentence];
+        var cut = Joins.Matches(sentence)
+            .Where(join => Words(sentence[..join.Index]) >= LeastWords && Words(sentence[(join.Index + join.Length)..]) >= LeastWords)
+            .MinBy(join => Math.Abs(join.Index - sentence.Length / 2));
+        return cut is null ? [sentence] : Shorter(sentence[..(cut.Index + cut.Length)].Trim()).Concat(Shorter(sentence[(cut.Index + cut.Length)..].Trim()));
+    }
+
+    // Whether a chunk says a word, standing on its own, so each of the prompt's nouns and places counts only toward the chunk it was said in.
+    public static bool Says(string chunk, string word)
+        => word.Length > 0 && Regex.IsMatch(chunk, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(word)}(?![\p{{L}}\p{{N}}])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+}

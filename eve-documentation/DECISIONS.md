@@ -203,6 +203,8 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-instructions-are-packed-into-every-prompt](#decision-instructions-are-packed-into-every-prompt)
 - [decision-backfill-is-summarize-for-many-turns](#decision-backfill-is-summarize-for-many-turns)
 - [decision-the-question-comes-last](#decision-the-question-comes-last)
+- [decision-each-prompt-chunk-is-recalled-for](#decision-each-prompt-chunk-is-recalled-for)
+- [platform-a-query-that-runs-out-of-memory-answers-with-no-rows](#platform-a-query-that-runs-out-of-memory-answers-with-no-rows)
 - [decision-a-noun-counts-as-much-as-the-lexicons-agree](#decision-a-noun-counts-as-much-as-the-lexicons-agree)
 - [decision-every-turn-is-restated-as-one-summary](#decision-every-turn-is-restated-as-one-summary)
 - [decision-a-turns-memory-is-its-atomic-chunks](#decision-a-turns-memory-is-its-atomic-chunks)
@@ -2509,6 +2511,8 @@ that is late or fails, or a chunks read that fails, packs the turns and says why
 
 ## decision-recall-is-one-list-of-transcripts-and-chunks
 
+**A prompt of several chunks has a list for each (decision-each-prompt-chunk-is-recalled-for), and a word is compared only with the nouns and places a chunk says, never its vector.**
+
 **Since recall reads chunks alone (decision-recall-reads-chunks-alone), only chunks are on the list**: the by-words and by-chunk comparisons run, by transcript does not, and no transcript is a candidate.
 
 Recall compares the prompt three ways, every one by vector, and puts what each finds on one list: by words, the prompt's nouns and places against each transcript, as query_transcript always has, and against each chunk, by the chunk's own vector and by the nouns and places the chunk says in TranscriptEntities; by chunk, the whole prompt against each chunk's vector; by transcript, the whole prompt against each turn's four lanes, the Response's weighed by the Eve weight. A candidate, a transcript or a chunk, is scored by its best comparison, the list sorted best first, nothing under the Similarity threshold, and the best Most Packed of it packed, transcripts and chunks counted together (RecallList, EnrichPrompt.PackList).
@@ -4805,6 +4809,22 @@ What breaks if undone: the right-click menu grew an item each time eve needed so
 ## decision-a-chunk-leads-back-to-what-was-said
 
 A Bronze chunk's first job is to lead recall to the turn it came from, so it is accurate when it says what was said, by whom, that day; a joke is kept, since it was said. A wrong kind, a joke filed as a fact, is not worth more model spend, a filter or a rule of its own so long as the turn is found, and no chunk is dropped for not being serious. Chunking is judged by whether recall finds the right turns, not by whether each chunk is perfect; the owner reached this months before, trying to make every memory perfect, and chose best effort with chaos included. What breaks if undone: spend and rules chasing each chunk's kind buy nothing recall uses, and a dropped joke is a turn recall can no longer find.
+
+## decision-each-prompt-chunk-is-recalled-for
+
+A prompt that says several things is cut into its Prompt Chunks, and each is recalled for on its own; the field calls it query decomposition. ChunkPrompt cuts where the speaker paused, a sentence's end, trailing dots, a semicolon or a line break, and a run-on at a comma or joining word near its middle, with no model call; a fragment under 4 words joins its neighbour, and a prompt is 8 chunks at most.
+- **Like with like**: a Prompt Chunk's vector is compared with each stored chunk's, a noun with the nouns a chunk says and a place with its places; a word is no longer compared with a whole chunk's vector, and counts only toward the Prompt Chunk that said it
+- **Its own best**: Most Packed is for each Prompt Chunk, 3 to start, over the same bar; a memory two of them find is packed once, and the later one takes its next best
+- **Set out and answered**: the Packed Prompt gives each Prompt Chunk a line, its memories under it, and a first line asking that each be responded to; one that recalled nothing is still set out; the whole prompt still comes last (decision-the-question-comes-last). A prompt of one chunk is packed as before. Packer v11
+- **One read**: every Prompt Chunk is scored in the one chunk pile query and embedded in the one call with the whole prompt, so more chunks do not mean more reads
+
+What breaks if undone: a whole prompt's vector sits near none of the things it says, and its words' weights are shared among all its subjects, so a long prompt recalled nothing while each of its sentences alone found its memory.
+
+The pile's nouns and places are read from every author's TranscriptEntities rows, not UserSummary's alone: no turn has a summary since decision-recall-reads-chunks-alone, so a chunk of a newer turn would match no noun at all.
+
+## platform-a-query-that-runs-out-of-memory-answers-with-no-rows
+
+Data Explorer answers 200 as soon as a query starts, so one that runs past a memory or time limit still reads as a success, with whatever rows it had, often none, and says so only in its last frame, HasErrors with OneApiErrors. enrich_prompt read that as nothing found: when the chunk pile was widened to every author's words in 1.2026.1222.1024 every prompt recalled nothing and no error was shown. KustoTable.Unfinished reads that frame; Enrich and transcribe fail the read with the cluster's words, and every other v2 read in the function app, get_citation, read_logs, the queue's, the journal's and the evaluation tools', the Rates read among them, goes through KustoReply.Finished, which does the same. The cause was carrying 3,072-number vectors through joins and an arg_max; the pile now scores each distinct word once, drops its vector, and only then joins it to chunks. What breaks if undone: a failed read looks like an empty memory, and nobody goes looking.
 
 ## decision-recall-reads-chunks-alone
 

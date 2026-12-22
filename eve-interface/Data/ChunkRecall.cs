@@ -19,6 +19,9 @@ public sealed record RecalledChunk(string TurnId, DateTimeOffset? Said, string C
 
     // A Bronze chunk no Silver covers yet, packed with the turns said before its own.
     public bool Unrefined { get; init; }
+
+    // Which of the prompt's chunks it was recalled for, from 1; 0 for a prompt of one chunk.
+    public int PromptChunk { get; init; }
 }
 
 // The chunk pile, and the Chunks block of a Packed Prompt packed before v9: each of the person's chunks scored by the prompt's words and by the whole prompt, for the
@@ -74,8 +77,14 @@ public static class ChunkRecall
     public static IEnumerable<string> SubjectWords(IEnumerable<ChunkCandidate> chunks)
         => (chunks ?? []).Where(chunk => Tier(chunk.Position) < 2).SelectMany(chunk => chunk.Terms).Select(term => term.Noun).Distinct(StringComparer.Ordinal);
 
-    public static string Pile(IReadOnlyList<double> promptVector, IEnumerable<PromptWord> words, string userId, string currentTurnId, double rarityBar, string prompt = "")
+    public static string Pile(IReadOnlyList<double> promptVector, IEnumerable<PromptWord> words, string userId, string currentTurnId, double rarityBar, string prompt = "",
+        IReadOnlyList<IReadOnlyList<double>>? promptChunkVectors = null)
     {
+        // Each Prompt Chunk is scored against every chunk in the one read, so a prompt of eight costs one query, not eight.
+        var each = promptChunkVectors is { Count: > 1 } ? promptChunkVectors : [promptVector];
+        bool chunked = each.Count > 1;
+        string Columns() => string.Join(", ", each.Select((_, index) => $"P{index + 1}"));
+        string Name(int index) => chunked ? $"PromptVector{index + 1}" : "PromptVector";
         var named = PromptNames(prompt).Select(KustoText.Quote).ToArray();
         var rows = (words ?? []).Where(word => word.Embedding is JsonArray { Count: > 0 })
             .Take(RecallQueries.MostWordsSearched)
@@ -83,7 +92,7 @@ public static class ChunkRecall
             .ToArray();
         string near = (rarityBar * 0.5).ToString("0.00##", CultureInfo.InvariantCulture);
         return string.Join("\n",
-            $"let PromptVector = dynamic({RecallQueries.Shortened(new JsonArray(promptVector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()))});",
+            string.Join("\n", each.Select((vector, index) => $"let {Name(index)} = dynamic({RecallQueries.Shortened(new JsonArray(vector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()))});")),
             rows.Length == 0
                 ? "let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [];"
                 : $"let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [{string.Join(", ", rows)}];",
@@ -105,19 +114,20 @@ public static class ChunkRecall
             $"let Sure = {EveTables.Transcripts} | where TranscriptId in ((Latest | distinct TranscriptId)) and Role == '{TranscriptRoles.Exchange}'",
             "| summarize Answered = take_any(Answered), Confidence = max(toint(Payload.Confidence)), Response = take_any(Response) by TranscriptId",
             $"| extend Confidence = coalesce(Confidence, iff(Response matches regex {KustoText.Quote(DidNotKnow)}, 0, {Unrated}));",
-            "let Sentences = Latest | extend Join = 1",
-            "| join kind=inner hint.strategy=broadcast (Words | extend Join = 1 | project Join, Noun, WordVector = Embedding) on Join",
-            "| project TranscriptId, Position, Noun, Similarity = series_cosine_similarity(Embedding, WordVector), Matched = \"\";",
-            $"let Said = materialize({EveTables.TranscriptEntities} | where TranscriptId in ((Latest | distinct TranscriptId)) and Author == \"{TranscriptLanes.UserSummaryAuthor}\"",
-            "| distinct TranscriptId, Entity, Kind",
+            // Like is compared with like: a noun with the nouns a chunk says, a place with its places, and the prompt's chunks with the chunk itself.
+            // A new turn has no summary, so its entities are the ones found in its own words, and each counts only in a chunk that says it.
+            $"let Said = materialize({EveTables.TranscriptEntities} | where TranscriptId in ((Latest | distinct TranscriptId)) | distinct TranscriptId, Entity, Kind);",
+            // Each distinct word is scored once and its vector let go before any chunk is joined; carried through the joins, the vectors ran the
+            // cluster out of memory. eve-documentation/DECISIONS.md#platform-a-query-that-runs-out-of-memory-answers-with-no-rows
+            $"let Close = materialize({EveTables.EntityVectors} | where Entity in ((Said | distinct Entity)) | project Entity, Embedding, Join = 1",
+            "| join kind=inner hint.strategy=broadcast (Words | project Join = 1, Noun, Kind, WordVector = Embedding) on Join",
+            "| project Entity, Noun, Kind, Similarity = series_cosine_similarity(Embedding, WordVector)",
+            $"| where Similarity >= {near} | summarize Similarity = max(Similarity) by Entity, Noun, Kind);",
+            "let Hits = Close | join kind=inner Said on Entity, Kind",
+            "| project TranscriptId, Entity, Noun, Similarity",
             "| join kind=inner (Latest | project TranscriptId, Position, Chunk) on TranscriptId",
             "| where Chunk contains Entity",
-            "| project TranscriptId, Position, Entity, Kind);",
-            "let Nouns = Said",
-            $"| join kind=inner ({EveTables.EntityVectors} | where Entity in ((Said | distinct Entity)) | summarize arg_max(Created, Embedding) by Entity) on Entity",
-            "| join kind=inner hint.strategy=broadcast (Words | project Noun, Kind, WordVector = Embedding) on Kind",
-            "| project TranscriptId, Position, Noun, Similarity = series_cosine_similarity(Embedding, WordVector), Matched = Entity;",
-            "let Hits = union Sentences, Nouns | summarize arg_max(Similarity, Matched) by TranscriptId, Position, Noun;",
+            "| summarize arg_max(Similarity, Entity) by TranscriptId, Position, Noun | project-rename Matched = Entity;",
             // Gold has no vector: a subject's current Gold joins the pile when a prompt word is that subject, by name or by how it sounds, its meaning unread.
             // eve-documentation/DECISIONS.md#decision-a-subject-is-matched-by-how-it-sounds
             // A prompt noun keeps its own spelling, so its weight finds it; any other word of the prompt stands as itself.
@@ -147,15 +157,18 @@ public static class ChunkRecall
             $"| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position)))",
             "| where Key !in (Beneath)",
             "| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))",
-            "| extend PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)",
+            chunked
+                ? "| extend " + string.Join(", ", each.Select((vector, index) => $"P{index + 1} = " + (vector.Count == 0 ? "0.0" : $"round(coalesce(series_cosine_similarity(Embedding, {Name(index)}), 0.0), 4)"))) + "\n"
+                    + $"| extend PromptSimilarities = pack_array({Columns()}), PromptSimilarity = max_of({Columns()})"
+                : "| extend PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)",
             "| join kind=leftouter (Hits | summarize Terms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", round(Similarity, 4), \"Matched\", Matched)), Nearest = max(Similarity) by TranscriptId, Position) on TranscriptId, Position",
             $"| where PromptSimilarity >= {near} or Nearest >= {near}",
             "| join kind=leftouter Sure on TranscriptId",
             $"| extend Trust = iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", iff(Answered == false, 0.0, Confidence / 100.0), 1.0)",
             "| where Trust > 0",
             "| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0)) * Trust",
-            $"| top {MostShown.ToString(CultureInfo.InvariantCulture)} by Closest desc",
-            "| project TurnId = TranscriptId, Position = toint(Position), Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms, Unrefined;",
+            $"| top {(MostShown * each.Count).ToString(CultureInfo.InvariantCulture)} by Closest desc",
+            $"| project TurnId = TranscriptId, Position = toint(Position), Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms, Unrefined{(chunked ? ", PromptSimilarities" : string.Empty)};",
             "union Bronze, Silver, Gold");
     }
 
@@ -169,16 +182,20 @@ public static class ChunkRecall
                 row["Kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact,
                 Number(row["PromptSimilarity"]),
                 Terms(row["Terms"]))
-            { Unrefined = string.Equals(row["Unrefined"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase) })
+            {
+                Unrefined = string.Equals(row["Unrefined"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase),
+                PromptSimilarities = List(row["PromptSimilarities"]).Select(Number).ToArray(),
+            })
             .Where(chunk => chunk.Chunk.Length > 0).ToArray();
 
     private static IReadOnlyList<ChunkTerm> Terms(JsonNode? terms)
-    {
-        var array = terms as JsonArray ?? (terms is JsonValue text && text.TryGetValue(out string? json) && json.TrimStart().StartsWith('[') ? JsonNode.Parse(json) as JsonArray : null);
-        return (array ?? []).OfType<JsonObject>()
+        => List(terms).OfType<JsonObject>()
             .Select(term => new ChunkTerm(term["Noun"]?.ToString() ?? string.Empty, Number(term["Similarity"]), term["Matched"]?.ToString() ?? string.Empty))
             .Where(term => term.Noun.Length > 0).ToArray();
-    }
+
+    // A dynamic column's list, which the cluster returns as an array or as its text.
+    private static JsonArray List(JsonNode? node)
+        => node as JsonArray ?? (node is JsonValue text && text.TryGetValue(out string? json) && json.TrimStart().StartsWith('[') ? JsonNode.Parse(json) as JsonArray : null) ?? [];
 
     private static double Number(JsonNode? node)
         => node is JsonValue value && value.TryGetValue(out double number) ? number
