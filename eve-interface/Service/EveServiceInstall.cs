@@ -58,7 +58,7 @@ public static partial class EveServiceInstall
     private static partial Regex GitHubRemote();
 
     // The service's own appsettings.json: what DeployPersonRows needs to register, written on this device only and never tracked.
-    public static string Settings(string deployExecutable, string tenantId, string subscriptionId, string repository, string webInterface = "", string desktopApp = "")
+    public static string Settings(string deployExecutable, string tenantId, string subscriptionId, string repository, string webInterface = "")
         => new JsonObject
         {
             ["Eve"] = new JsonObject
@@ -67,13 +67,12 @@ public static partial class EveServiceInstall
                 ["TenantId"] = tenantId,
                 ["SubscriptionId"] = subscriptionId,
                 ["Repository"] = repository,
-                ["WebInterface"] = webInterface,
-                ["DesktopApp"] = desktopApp
+                ["WebInterface"] = webInterface
             }
         }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
     // Publishes both, writes the settings, stops the copy running, swaps the folders and starts the new one; returns what happened in one line.
-    public static async Task<string> InstallAsync(string root, string tenantId, string subscriptionId, CancellationToken cancellationToken, string webInterface = "", string build = "", string desktopApp = "")
+    public static async Task<string> InstallAsync(string root, string tenantId, string subscriptionId, CancellationToken cancellationToken, string webInterface = "", string build = "")
     {
         string? repository = RepositoryFromRemote((await RunAsync("git", root, ["remote", "get-url", "origin"], cancellationToken)).Output);
         if (repository is null)
@@ -89,7 +88,7 @@ public static partial class EveServiceInstall
             if (published.ExitCode != 0)
                 throw new InvalidOperationException($"dotnet publish {project} exited {published.ExitCode}");
         }
-        await File.WriteAllTextAsync(Path.Combine(staging, "service", "appsettings.json"), Settings(DeployExecutable(root), tenantId, subscriptionId, repository, webInterface, desktopApp), cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(staging, "service", "appsettings.json"), Settings(DeployExecutable(root), tenantId, subscriptionId, repository, webInterface), cancellationToken);
 
         await RunAsync("schtasks", root, ["/End", "/TN", TaskName], cancellationToken);
         foreach (var running in Process.GetProcessesByName("eve-service"))
