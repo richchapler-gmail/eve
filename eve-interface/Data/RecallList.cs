@@ -129,7 +129,7 @@ public static class RecallList
                     continue;
                 }
                 var chunk = byKey[(entry.TurnId, entry.Position!.Value)];
-                packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind) { Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore, Equation = entry.Equation });
+                packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind) { Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore, Equation = entry.Equation, Tier = ChunkRecall.TierName(chunk.Position) });
                 chunkTurns.Add(chunk.TurnId);
                 listed.Add((entry, true, string.Empty));
                 continue;

@@ -540,7 +540,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     }
 
     // The medallion's proof: Gold is made from Silver only, so a Gold row carries the Bronze keys of the Silver it cites, one Silver fact said in two
-    // Bronze chunks is enough, one said once is not, and the Silver behind a Gold row is found again from those keys; a subject is rechunked newest first.
+    // Bronze chunks is enough, one said once is not, and the Silver behind a Gold row is the Silver it cites, never a neighbour sharing a Bronze chunk; a subject is rechunked newest first.
     [Fact]
     public void AGoldChunkIsDistilledFromSilverAndKeepsTheBronzeBehindIt()
     {
@@ -549,16 +549,18 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         {
             ChunkDistilling.Statement.FromSilver("s1", "fact", "Rex is a beagle.", day, ["t1|UserSummary|0", "t2|UserSummary|3"], ["t1", "t2"]),
             ChunkDistilling.Statement.FromSilver("s2", "fact", "Rex was born in March.", day.AddDays(2), ["t3|UserSummary|1"], ["t3"]),
+            ChunkDistilling.Statement.FromSilver("s3", "fact", "Rex is friendly.", day, ["t2|UserSummary|3"], ["t2"]), // shares a Bronze chunk with s1, cited by nothing
         };
         string reply = "{\"facts\":[{\"fact\":\"Rex is a beagle.\",\"kind\":\"fact\",\"statements\":[1]},{\"fact\":\"Rex was born in March.\",\"kind\":\"fact\",\"statements\":[2]}]}";
 
-        var rows = ChunkDistilling.Rows("u1", "Rex", statements, ChunkDistilling.Parse(reply), day.AddDays(3));
+        var golds = ChunkDistilling.Distill("u1", "Rex", statements, ChunkDistilling.Parse(reply), day.AddDays(3));
+        var rows = golds.Select(gold => gold.Row).ToList();
 
         Assert.Equal(["Rex is a beagle."], rows.Select(row => row.Chunk));
         Assert.Equal(2L, rows[0].Count);
         Assert.Equal(["t1", "t2"], rows[0].TranscriptIds);
         Assert.Equal(["t1|UserSummary|0", "t2|UserSummary|3"], rows[0].ChunkKeys);
-        Assert.Equal(["s1"], ChunkDistilling.Behind(rows[0], statements).Select(statement => statement.SilverId));
+        Assert.Equal(["s1"], golds[0].Silver.Select(statement => statement.SilverId));
         Assert.Equal("person", ChunkDistilling.Speaker(statements[0].Author));
         Assert.Contains("Subject =~ \"Rex\" or Chunk has \"Rex\"", ChunkDistilling.SilverQuery("u1", " Rex "));
         Assert.Contains($"order by Naming desc, Created desc | take {ChunkRechunking.MostTurnsPerCall}", ChunkRechunking.BronzeQuery("u1", "Rex"));

@@ -12,6 +12,9 @@ public sealed record RecallScoreLine(string Name, double Score, double? Words, d
     // Its score written as its sum, "W = (0.8200·3.1000) / 4.0000 = 0.6355 | P = 0.6100 | S = max(W, P) = 0.6355", where the text kept it.
     public string Equation { get; init; } = string.Empty;
 
+    // The packed fact's tier, Gold, Silver or Bronze, where the text kept it; empty for a past conversation and for text from before tiers.
+    public string Tier { get; init; } = string.Empty;
+
     public bool IsFact => What.StartsWith("a saved fact", System.StringComparison.Ordinal);
 }
 
@@ -41,7 +44,7 @@ public static class RecallScoreLines
     public static IReadOnlyList<RecallScoreLine> Read(string? notSent)
     {
         var lines = new List<RecallScoreLine>();
-        string? name = null, what = null, won = null, sum = null, equation = null;
+        string? name = null, what = null, won = null, sum = null, equation = null, tier = null;
         double score = 0;
         double? words = null, meaning = null;
         bool wordsPending = false;
@@ -49,8 +52,8 @@ public static class RecallScoreLines
         void Close()
         {
             if (name is not null)
-                lines.Add(new RecallScoreLine(name, score, words, meaning, won ?? string.Empty, what ?? string.Empty, WordsSum: sum ?? string.Empty) { Equation = equation ?? string.Empty });
-            name = sum = equation = null;
+                lines.Add(new RecallScoreLine(name, score, words, meaning, won ?? string.Empty, what ?? string.Empty, WordsSum: sum ?? string.Empty) { Equation = equation ?? string.Empty, Tier = tier ?? string.Empty });
+            name = sum = equation = tier = null;
             words = meaning = null;
             wordsPending = false;
         }
@@ -68,6 +71,8 @@ public static class RecallScoreLines
             }
             else if (name is not null && line.StartsWith(PackedPromptReport.EquationLabel, StringComparison.Ordinal))
                 equation = line[PackedPromptReport.EquationLabel.Length..].Trim();
+            else if (name is not null && line.StartsWith(PackedPromptReport.TierLabel, StringComparison.Ordinal))
+                tier = line[PackedPromptReport.TierLabel.Length..].Trim();
             else if (name is not null && line.StartsWith("Its words:", StringComparison.Ordinal))
             {
                 // "Its words: 13.6 ÷ 23.5 = 0.5783" is a sum, its score after the equals; "Its words: 0.58, closest…" is the score; the long

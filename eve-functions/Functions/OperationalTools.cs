@@ -135,20 +135,20 @@ public sealed class OperationalTools
         if (error.Length > 0)
             return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = "Distilling failed: " + error };
 
-        var rows = ChunkDistilling.Rows(userId, subject, statements, ChunkDistilling.Parse(text), _now().UtcDateTime);
-        if (rows.Count > 0)
-            await _sendRecords(rows.Select(row => SendEvent.Encode(row, SendEvent.GoldChunkKind)).ToList(), cancellationToken).ConfigureAwait(false);
+        var golds = ChunkDistilling.Distill(userId, subject, statements, ChunkDistilling.Parse(text), _now().UtcDateTime);
+        if (golds.Count > 0)
+            await _sendRecords(golds.Select(gold => SendEvent.Encode(gold.Row, SendEvent.GoldChunkKind)).ToList(), cancellationToken).ConfigureAwait(false);
         return new JsonObject
         {
             ["subject"] = subject,
             ["read"] = statements.Count,
-            ["gold"] = new JsonArray(rows.Select(row => (JsonNode)new JsonObject
+            ["gold"] = new JsonArray(golds.Select(gold => (JsonNode)new JsonObject
             {
-                ["chunk"] = row.Chunk,
-                ["kind"] = row.Kind,
-                ["count"] = row.Count,
-                ["silver"] = new JsonArray(ChunkDistilling.Behind(row, statements).Select(statement => (JsonNode)JsonValue.Create(statement.Chunk)!).ToArray()),
-                ["bronze"] = new JsonArray(row.ChunkKeys.Select(key => (JsonNode)JsonValue.Create(key)!).ToArray())
+                ["chunk"] = gold.Row.Chunk,
+                ["kind"] = gold.Row.Kind,
+                ["count"] = gold.Row.Count,
+                ["silver"] = new JsonArray(gold.Silver.Select(statement => (JsonNode)JsonValue.Create(statement.Chunk)!).ToArray()),
+                ["bronze"] = new JsonArray(gold.Row.ChunkKeys.Select(key => (JsonNode)JsonValue.Create(key)!).ToArray())
             }).ToArray())
         };
     }
