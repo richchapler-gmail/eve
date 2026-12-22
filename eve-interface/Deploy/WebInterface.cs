@@ -807,6 +807,11 @@ public static class WebInterface
       <div class="panel fill" id="activityTable"></div>
       <div class="updated" data-updated></div>
     </section>
+    <section id="page-sources" class="page" hidden>
+      <div class="toolbar"><span class="status" id="sourcesStatus"></span><button class="std small at-right" id="sourcesRefresh" title="Read every source again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="panel fill" id="sourcesTable"></div>
+      <div class="updated" data-updated></div>
+    </section>
     <section id="page-documentation" class="page" hidden>
       <div class="tabs" id="documentationTabs"></div>
       <div class="toolbar"><input id="documentationSearch" placeholder="Search this page" style="width: 260px"><span class="status" id="rulesStatus"></span><button class="std small at-right" id="rulesReload" title="Read it from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
@@ -1418,7 +1423,8 @@ const PAGES = [
   { group: "Manage", name: "Documentation", id: "documentation", load: loadRules },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Evaluate", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks },
-  { group: "Evaluate", name: "Metadata", id: "metadata", load: loadMetadata }
+  { group: "Evaluate", name: "Metadata", id: "metadata", load: loadMetadata },
+  { group: "Evaluate", name: "Sources", id: "sources", load: loadSources }
 ];
 
 // Every job eve runs on a schedule, on one page: each worker and nightly task as a recurring queue item of subject scheduled-jobs, its next run
@@ -1752,6 +1758,61 @@ async function loadWords() {
 }
 
 // Each name list_names finds in the person's turns, with Block, which excludes the word and purges what it made.
+// Every source eve draws on, listed once with what it holds and its state, read from the tools that own each: get_words' lexicons,
+// list_locations' GeoNames, list_benchmarks' sets and get_cost's vendor exports; a tool that fails marks its own rows, not the page.
+async function loadSources() {
+  $("sourcesStatus").textContent = "Reading get_words, list_locations, list_benchmarks, get_cost";
+  const failed = name => error => ({ failed: `${name} failed: ${error.message}` });
+  const [words, locations, benchmarks, cost] = await Promise.all([
+    callTool("get_words", { sources: true }).catch(failed("get_words")),
+    callTool("list_locations", {}).catch(failed("list_locations")),
+    callTool("list_benchmarks", {}).catch(failed("list_benchmarks")),
+    callTool("get_cost", { days: 1 }).catch(failed("get_cost"))]);
+  const rows = sourceRows(words, locations, benchmarks, cost);
+  dataTable($("sourcesTable"), [
+    { field: "Source", width: 260, flex: 0 },
+    { field: "Kind", width: 130, flex: 0 },
+    { field: "Holds", flex: 1, tooltipField: "Holds" },
+    { field: "State", width: 260, flex: 0, tooltipField: "State" },
+    { field: "UsedOn", headerName: "Used On", width: 180, flex: 0 }
+  ], rows);
+  const failures = [words, locations, benchmarks, cost].filter(answer => answer.failed).length;
+  $("sourcesStatus").textContent = `Sources: ${rows.length}` + (failures ? ` | Failed: ${failures}` : "");
+  markUpdated($("sourcesStatus"));
+}
+
+// One row per source from the four answers; an answer that failed is one row saying so, under the kind it would have filled.
+function sourceRows(words, locations, benchmarks, cost) {
+  const count = value => Number(value || 0).toLocaleString();
+  const rows = [];
+  if (words.failed) rows.push({ Source: "Lexicons", Kind: "Lexicon", Holds: "", State: words.failed, UsedOn: "Metadata" });
+  else (words.sources || []).forEach(lexicon => {
+    const parts = Object.entries(lexicon.parts || {}).sort((a, b) => b[1] - a[1]);
+    const total = parts.reduce((sum, part) => sum + part[1], 0);
+    rows.push({ Source: lexicon.source, Kind: "Lexicon", Holds: `${count(total)} entries: ` + parts.map(([part, n]) => `${count(n)} ${part}`).join(", "),
+      State: total ? "Loaded" : "Not loaded", UsedOn: "Metadata" });
+  });
+  if (locations.failed) rows.push({ Source: "GeoNames", Kind: "Locations", Holds: "", State: locations.failed, UsedOn: "Metadata" });
+  else {
+    const levels = locations.levels || [];
+    const names = levels.reduce((sum, level) => sum + Number(level.names || 0), 0);
+    rows.push({ Source: "GeoNames", Kind: "Locations", Holds: levels.map(level => `${count(level.names)} ${level.level}`).join(", "), State: names ? "Loaded" : "Not loaded", UsedOn: "Metadata" });
+  }
+  if (benchmarks.failed) rows.push({ Source: "Benchmarks", Kind: "Benchmark", Holds: "", State: benchmarks.failed, UsedOn: "Benchmarks, Evaluations" });
+  else (benchmarks.benchmarks || []).forEach(set => rows.push({ Source: set.title, Kind: "Benchmark",
+    Holds: `${count(set.published)} questions: ${set.description || ""}`,
+    State: set.loaded ? `Loaded ${count(set.loaded)} of ${count(set.published)}, staged ${count(set.staged)}` : (set.staged ? `Staged ${count(set.staged)}` : "Not loaded"),
+    UsedOn: "Benchmarks, Evaluations" }));
+  const vendors = { anthropic: "Anthropic Cost Export", azure: "Azure Cost Export" };
+  if (cost.failed) rows.push({ Source: "Cost Exports", Kind: "Cost Export", Holds: "", State: cost.failed, UsedOn: "Spend" });
+  else Object.entries(vendors).forEach(([key, title]) => {
+    const vendor = (cost.vendors || {})[key];
+    rows.push({ Source: title, Kind: "Cost Export", Holds: vendor ? `${cost.range ? cost.range.label + ": " : ""}${money(vendor.total)}` : "",
+      State: vendor && vendor.reportedThrough ? `Reported through ${shortDate(vendor.reportedThrough)}` + (vendor.pulledAt ? `, pulled ${formatWhen(vendor.pulledAt)}` : "") : "Not reported", UsedOn: "Spend" });
+  });
+  return rows;
+}
+
 async function loadNames() {
   $("namesStatus").textContent = "Reading list_names";
   try {
@@ -3794,6 +3855,7 @@ $("evaluationsNew").onclick = () => newEvaluation();
 $("purgeRun").onclick = runPurge;
 $("purgeWhose").onchange = drawPurge;
 $("benchmarksRefresh").onclick = () => { benchmarkList = []; loadBenchmarks(); };
+$("sourcesRefresh").onclick = loadSources;
 document.querySelectorAll("#benchmarkSets [data-step]").forEach(button => button.onclick = () => runBenchmarkStep(button.dataset.step));
 $("questionsRefresh").onclick = () => loadQuestions();
 $("questionsFlavor").onchange = () => { questionsPage = 0; loadQuestions(); };
