@@ -188,6 +188,13 @@ public static class DataFactoryPipelinePublication
     public const string RestartFunctionAppActivity = "Restart the function app";
     public const string TriageAfterRestartActivity = "Put each error on the queue after the restart";
     public const string FunctionAppRestartApiVersion = "2024-04-01";
+    public const string ReadFailedRunsActivity = "Read the failed runs of the factory";
+    public const string KeepFirstScheduledRunsActivity = "Keep each first scheduled run";
+    public const string RerunEachActivity = "Rerun each from where it failed";
+    public const string RerunFailedRunActivity = "Rerun one failed run";
+    public const string FilterActivityType = "Filter";
+    public const string ForEachActivityType = "ForEach";
+    public const string DataFactoryApiVersion = "2018-06-01";
 
     // Two calls: the token from Key Vault as the factory's identity, its output kept secure, then GitHub's workflow_dispatch with it, its
     // input kept secure; GitHub answers 204 and runs the workflow itself. eve-documentation/DECISIONS.md#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
@@ -371,7 +378,14 @@ public static class DataFactoryPipelinePublication
         if (string.IsNullOrWhiteSpace(errors.FunctionAppArmId) || !errors.FunctionAppArmId.StartsWith("/subscriptions/", StringComparison.Ordinal))
             throw new InvalidOperationException("The errors pipeline cannot be built: the function app's ARM id was not resolved, so a restart could not name it.");
 
-        string restartUrl = $"{errors.ManagementResource.TrimEnd('/')}{errors.FunctionAppArmId}/restart?synchronous=true&api-version={FunctionAppRestartApiVersion}";
+        if (string.IsNullOrWhiteSpace(errors.FactoryArmId) || !errors.FactoryArmId.StartsWith("/subscriptions/", StringComparison.Ordinal))
+            throw new InvalidOperationException("The errors pipeline cannot be built: the factory's ARM id was not resolved, so its failed runs could not be read or rerun.");
+
+        string management = errors.ManagementResource.TrimEnd('/');
+        string restartUrl = $"{management}{errors.FunctionAppArmId}/restart?synchronous=true&api-version={FunctionAppRestartApiVersion}";
+        string queryRunsUrl = $"{management}{errors.FactoryArmId}/queryPipelineRuns?api-version={DataFactoryApiVersion}";
+        string rerunUrl = $"{management}{errors.FactoryArmId}/pipelines/@{{item().pipelineName}}/createRun?api-version={DataFactoryApiVersion}"
+            + "&referencePipelineRunId=@{item().runId}&isRecovery=true&startFromFailure=true";
 
         return Write(writer =>
         {
@@ -391,10 +405,59 @@ public static class DataFactoryPipelinePublication
                     [ErrorTriage.RestartedAfterField] = $"@{{activity('{TriageErrorsActivity}').error.message}}",
                 }, ErrorsRetryIntervalSeconds);
 
+            // Beside the triage: each schedule's first run that failed this quarter hour is rerun once from where it failed.
+            // eve-documentation/DECISIONS.md#decision-the-errors-pipeline-reruns-a-scheduled-run-once
+            WriteManagedIdentityPost(writer, ReadFailedRunsActivity, null, SucceededCondition, queryRunsUrl, errors.ManagementResource, errors.HttpRequestTimeout,
+                errors.References.ActivityTimeout, 0, new JsonObject
+                {
+                    ["lastUpdatedAfter"] = $"@{{addMinutes(pipeline().TriggerTime, -{ErrorsWindowMinutes})}}",
+                    ["lastUpdatedBefore"] = "@{pipeline().TriggerTime}",
+                    ["filters"] = new JsonArray(new JsonObject { ["operand"] = "Status", ["operator"] = "Equals", ["values"] = new JsonArray("Failed") }),
+                });
+
+            writer.WriteStartObject();
+            writer.WriteString("name", KeepFirstScheduledRunsActivity);
+            writer.WriteString("type", FilterActivityType);
+            WriteDependsOn(writer, ReadFailedRunsActivity, SucceededCondition);
+            writer.WriteStartObject("typeProperties");
+            WriteExpression(writer, "items", $"@activity('{ReadFailedRunsActivity}').output.value");
+            WriteExpression(writer, "condition", FirstScheduledRunCondition);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+
+            writer.WriteStartObject();
+            writer.WriteString("name", RerunEachActivity);
+            writer.WriteString("type", ForEachActivityType);
+            WriteDependsOn(writer, KeepFirstScheduledRunsActivity, SucceededCondition);
+            writer.WriteStartObject("typeProperties");
+            writer.WriteBoolean("isSequential", true);
+            WriteExpression(writer, "items", $"@activity('{KeepFirstScheduledRunsActivity}').output.Value");
+            writer.WriteStartArray("activities");
+            WriteManagedIdentityPost(writer, RerunFailedRunActivity, null, SucceededCondition, rerunUrl, errors.ManagementResource, errors.HttpRequestTimeout,
+                errors.References.ActivityTimeout, 0, new JsonObject());
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+
             writer.WriteEndArray();
             writer.WriteNumber("concurrency", 1);
             writer.WriteEndObject();
         });
+    }
+
+    // The trigger's interval, so each failed run falls in one quarter hour's window and is read once.
+    public const int ErrorsWindowMinutes = 15;
+
+    // The original run of a schedule's trigger that no rerun has followed yet, and not this pipeline's own.
+    public const string FirstScheduledRunCondition =
+        "@and(and(equals(item().runId, item().runGroupId), item().isLatest), and(equals(item().invokedBy.invokedByType, 'ScheduleTrigger'), not(equals(item().pipelineName, pipeline().Pipeline))))";
+
+    private static void WriteExpression(Utf8JsonWriter writer, string property, string expression)
+    {
+        writer.WriteStartObject(property);
+        writer.WriteString("value", expression);
+        writer.WriteString("type", "Expression");
+        writer.WriteEndObject();
     }
 
     public const int ErrorsRetryAfterRestart = 2;
@@ -1117,7 +1180,8 @@ public sealed record DataFactoryWakeSettings(
     string AuthenticationResource,
     string HttpRequestTimeout);
 
-// The errors job: the call that puts each cause of Logs' errors on one queue item, every fifteen minutes, and the function app it restarts when that call fails.
+// The errors job: the call that puts each cause of Logs' errors on one queue item, every fifteen minutes, the function app it restarts when that call fails,
+// and the factory whose failed scheduled runs it reruns once.
 public sealed record DataFactoryErrorsSettings(
     DataFactoryReferences References,
     string Description,
@@ -1125,7 +1189,8 @@ public sealed record DataFactoryErrorsSettings(
     string AuthenticationResource,
     string HttpRequestTimeout,
     string FunctionAppArmId,
-    string ManagementResource);
+    string ManagementResource,
+    string FactoryArmId);
 
 // The nightly redo job: the call that summarizes again the turns an older rule summarized, at most Most a night.
 public sealed record DataFactoryRedoSettings(

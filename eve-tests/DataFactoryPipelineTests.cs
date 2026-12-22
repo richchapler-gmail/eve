@@ -1296,23 +1296,33 @@ public sealed class ProvingRunGuardTests
         Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
     }
 
-    // The errors job calls triage_errors as the factory's identity every fifteen minutes, so an error is on the queue within a quarter hour; only
-    // when that call fails does the factory restart the function app through ARM, then call again, so a stopped app does not wait on a person.
+    // The errors job calls triage_errors as the factory's identity every fifteen minutes; only when that call fails is the function app restarted
+    // through ARM and called again. Beside it, each schedule's first run that failed in the quarter hour is rerun once from where it failed.
     [Fact]
-    public void TheErrorsJobCallsTriageErrorsAndRestartsTheFunctionAppOnlyWhenItFails()
+    public void TheErrorsJobTriagesRestartsOnlyOnFailureAndRerunsFailedScheduledRunsOnce()
     {
         var context = DeployContexts.Create();
         string content = DataFactoryPipelinePublication.BuildErrorsContent(DeployDataFactoryErrorsPipeline.Settings(context, "evefunc.azurewebsites.net", "client-id"));
         var activities = DataFactoryPipelinePublication.ActivitiesIn(content);
         Assert.Equal(
-            [DataFactoryPipelinePublication.TriageErrorsActivity, DataFactoryPipelinePublication.RestartFunctionAppActivity, DataFactoryPipelinePublication.TriageAfterRestartActivity],
+            [DataFactoryPipelinePublication.TriageErrorsActivity, DataFactoryPipelinePublication.RestartFunctionAppActivity, DataFactoryPipelinePublication.TriageAfterRestartActivity,
+             DataFactoryPipelinePublication.ReadFailedRunsActivity, DataFactoryPipelinePublication.KeepFirstScheduledRunsActivity, DataFactoryPipelinePublication.RerunEachActivity,
+             DataFactoryPipelinePublication.RerunFailedRunActivity],
             activities.Select(activity => activity.Name));
-        Assert.All(activities, activity => Assert.Equal((DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Type, activity.Authentication)));
-        Assert.Equal([[], ["Put each error on the queue:Failed"], ["Restart the function app:Succeeded"]], DependsOn(content));
+        Assert.All(activities.Where(activity => activity.Type == DataFactoryPipelinePublication.WebActivityType), activity => Assert.Equal("MSI", activity.Authentication));
+        Assert.Equal(
+            [[], ["Put each error on the queue:Failed"], ["Restart the function app:Succeeded"], [], ["Read the failed runs of the factory:Succeeded"], ["Keep each first scheduled run:Succeeded"]],
+            DependsOn(content));
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/triage_errors/invoke", content, StringComparison.Ordinal);
         Assert.Contains($"https://management.azure.com{DeployManifest.ArmIdFor("azure-call-handler", context)}/restart?synchronous=true", content, StringComparison.Ordinal);
+        string factory = DeployManifest.ArmIdFor("azure-data-factory", context);
+        var values = Strings(JsonDocument.Parse(content).RootElement).ToArray();
+        Assert.Contains($"https://management.azure.com{factory}/queryPipelineRuns?api-version=2018-06-01", values);
+        Assert.Contains($"https://management.azure.com{factory}/pipelines/@{{item().pipelineName}}/createRun?api-version=2018-06-01&referencePipelineRunId=@{{item().runId}}&isRecovery=true&startFromFailure=true", values);
+        Assert.Contains(DataFactoryPipelinePublication.FirstScheduledRunCondition, values);
         var parameters = DeployDataFactoryErrorsPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
+        Assert.Equal(15, DataFactoryPipelinePublication.ErrorsWindowMinutes);
     }
 
     // The redo is one call to redo_outdated_turns as the factory's identity, nightly before the deploy, with the night's budget in its body.
