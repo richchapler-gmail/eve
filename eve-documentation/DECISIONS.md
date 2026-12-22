@@ -3584,6 +3584,7 @@ preference, plan and question lines. The choice is `summaryFamilies` in deploy-m
 Deploy All and written to the function app as `MAAS_RESTATE_MODEL` and `MAAS_SUMMARIZE_MODEL`, so moving a job is a one-word change in the
 repository. TurnSummary's two ids are the fallback only while a setting is unset. Each job writes its own Costs Caller, `restate` or
 `summarize`, with the model it ran on, so the Costs page shows what each job spends. The web Configure page's Packing tab shows each job's model.
+Both ask for thinking off: Haiku 5.5 thinks by default, billed as output, and its thinking can spend the whole reply's MaxTokens.
 
 Why: chunking every live turn on Sonnet was most of eve's model spend, and Haiku costs a twentieth of Sonnet per token. The cost is known: a
 one-day trial in December 2026 found Haiku answered NONE on 16 of 134 extractions where Sonnet found the person's preferences, opinions and

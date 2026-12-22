@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-21 · Build 1.2026.1221.1932 · A turn's chunking calls Haiku with thinking off
+
+Follows #439, build 1.2026.1221.1921, which turned Haiku's thinking off for rechunk_chunks, distill_chunks and enter_queue_asks. The same cause was still in the busiest call of all: every live turn's chunking, the summarize call that writes a side's Bronze chunks, went through fnGenerate with no thinking setting, so Haiku 5.5 thought by default, billed as output, and could spend the 4,096-token reply as it did Re-Chunk's. Logs show a turn's summarize taking 5 to 9 seconds. Found while starting the model spike (q-b6cb0bf0ff), whose "Haiku as it runs now" assumed thinking was already off; it now is, and no job changes model. DECISIONS decision-every-summary-job-runs-on-haiku says so. Not built here, no .NET in this session; GitHub's build and test is the check. Tests unchanged in count. Needs main's deploy, for the function.
+Substrate: Azure, Data Explorer, code and tests unchanged in count.
+
 ### 2026-12-21 · Build 1.2026.1221.1921 · Re-Chunk, Distill and the queue manager call Haiku with thinking off
 
 Follows #438, build 1.2026.1221.1912, which had Re-Chunk show the reply it could not read. Its call on Blu read 40 chunks and showed an empty reply, after a cut-off one of 1,093 characters the call before. The function app's model calls for rechunk_chunks, distill_chunks and enter_queue_asks went through fnGenerate with no thinking setting, so Haiku 5.5 used its default and thought, and its thinking spent the 4,000 tokens the reply was allowed, leaving little or no text. They now ask for thinking off, Haiku's documented "disabled". Tests unchanged, 2,840. Needs main's deploy, for the function.
