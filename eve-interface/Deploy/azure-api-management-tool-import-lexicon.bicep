@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var importLexiconName = 'import_lexicon'
 var lexiconSchemaName = 'lexiconRequest'
 var mcpServerName = '${namePrefix}-mcp'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${importLexiconName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${importLexiconName}'
   properties: {
     displayName: 'import_lexicon'
     description: 'Replaces a lexicon\'s words with the rows stage_lexicon loaded, so fnParse reads the new list. Only an admin may call it; it starts the work and answers at once, and read_logs with type import shows when it is done. Call it only when the person asks to import a lexicon.'

@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var evaluationSchemaName = 'evaluationRequest'
 var listEvaluationsName = 'list_evaluations'
 var mcpServerName = '${namePrefix}-mcp'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${listEvaluationsName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${listEvaluationsName}'
   properties: {
     displayName: 'list_evaluations'
     description: 'Every evaluation eve holds, a line each: its id, version, name, kind, questions, model and trials; with an id, that evaluation written out as create_evaluation takes it, to copy and change. Call it to see what evaluations exist before running or writing one.'

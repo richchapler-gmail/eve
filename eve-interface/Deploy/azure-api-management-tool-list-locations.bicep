@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var listLocationsName = 'list_locations'
 var mcpServerName = '${namePrefix}-mcp'
 var metadataSchemaName = 'metadataRequest'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${listLocationsName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${listLocationsName}'
   properties: {
     displayName: 'list_locations'
     description: 'Every location GeoNames holds for Eve, continents holding countries holding regions, by name, and how many names it holds of each level. Only an admin may call it. Call it when the person asks which locations Eve knows.'
