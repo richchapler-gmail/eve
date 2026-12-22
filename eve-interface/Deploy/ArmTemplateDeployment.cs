@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Reflection;
 using System.Text;
@@ -81,7 +82,16 @@ public static class ArmTemplateDeployment
         TimeSpan timeout,
         IDeployStepLog log,
         CancellationToken cancellationToken)
-        => DeployAsync(http, context.SubscriptionId, context.ParentResourceGroupName, deploymentName, body, timeout, log, cancellationToken);
+        => DeployAsync(http, context.SubscriptionId, context.ParentResourceGroupName, SharedGroupDeploymentName(context, deploymentName), body, timeout, log, cancellationToken);
+
+    // Prod and a test instance deploy into the shared parents' group at once, so each instance's record there carries its own prefix; one name for
+    // both let either run's poll read the other's deployment. eve-documentation/DECISIONS.md#incident-two-instances-shared-one-deployment-name
+    public static string SharedGroupDeploymentName(DeployContext context, string deploymentName)
+    {
+        string prefix = context.PermanentPrefix + "-";
+        string name = deploymentName.StartsWith(prefix, StringComparison.Ordinal) ? deploymentName : prefix + deploymentName;
+        return name.Length <= 64 ? name : name[..64];
+    }
 
     // Into a named group, for a template scoped to a resource outside the instance's own group, as a grant on another instance's group is.
     public static Task DeployAsync(
@@ -146,13 +156,91 @@ public static class ArmTemplateDeployment
             }
 
             if (state is "Failed" or "Canceled")
-                throw new InvalidOperationException($"The ARM deployment {deploymentName} ended {state}: {error}");
+            {
+                string inner = await FailedOperationsAsync(http, uri, depth: 0, cancellationToken);
+                throw new InvalidOperationException($"The ARM deployment {deploymentName} ended {state}: {error}{(inner.Length == 0 ? string.Empty : $"; failed operations: {inner}")}");
+            }
 
             if (DateTimeOffset.UtcNow - started > timeout)
                 throw new TimeoutException($"The ARM deployment {deploymentName} was still {state} after {timeout.TotalMinutes:0} minutes.");
 
             log.Detail($"{deploymentName} is {state}");
         }
+    }
+
+    // ARM's own error on a failed deployment says only "list deployment operations", so the operations are read and a nested deployment's followed,
+    // to name the resource that failed and why; a read that fails adds nothing rather than hide the deployment's own error.
+    private static async Task<string> FailedOperationsAsync(HttpClient http, string deploymentUri, int depth, CancellationToken cancellationToken)
+    {
+        try
+        {
+            int query = deploymentUri.IndexOf('?');
+            string operationsUri = (query < 0 ? deploymentUri : deploymentUri[..query]) + $"/operations?api-version={DeploymentApiVersion}";
+            using var response = await http.GetAsync(operationsUri, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                return string.Empty;
+
+            var parts = new List<string>();
+            foreach (var operation in FailedOperations(await response.Content.ReadAsStringAsync(cancellationToken)))
+            {
+                string nested = operation.IsDeployment && depth < 3 && operation.Id.Length > 0
+                    ? await FailedOperationsAsync(http, $"{DeployArm.BaseUri}{operation.Id}?api-version={DeploymentApiVersion}", depth + 1, cancellationToken)
+                    : string.Empty;
+                parts.Add(nested.Length > 0 ? nested : $"{operation.ResourceType} {operation.ResourceName}: {operation.Message}");
+            }
+            return string.Join(" | ", parts.Distinct().Take(6));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
+        {
+            return string.Empty;
+        }
+    }
+
+    public sealed record FailedOperation(string ResourceType, string ResourceName, string Id, string Message)
+    {
+        public bool IsDeployment => string.Equals(ResourceType, "Microsoft.Resources/deployments", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Each failed operation in a deployment's operations list, with the innermost message its status gives.
+    public static IReadOnlyList<FailedOperation> FailedOperations(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        var failed = new List<FailedOperation>();
+        if (!document.RootElement.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.Array)
+            return failed;
+
+        foreach (var operation in value.EnumerateArray())
+        {
+            if (!operation.TryGetProperty("properties", out var properties) || properties.ValueKind != JsonValueKind.Object)
+                continue;
+            if (!properties.TryGetProperty("provisioningState", out var state) || !string.Equals(state.GetString(), "Failed", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var target = properties.TryGetProperty("targetResource", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
+            string Read(JsonElement element, string name) => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var found) && found.ValueKind == JsonValueKind.String ? found.GetString() ?? string.Empty : string.Empty;
+            string message = properties.TryGetProperty("statusMessage", out var status) ? InnermostMessage(status) : string.Empty;
+            failed.Add(new FailedOperation(Read(target, "resourceType"), Read(target, "resourceName"), Read(target, "id"), message));
+        }
+        return failed;
+    }
+
+    private static string InnermostMessage(JsonElement status)
+    {
+        if (status.ValueKind == JsonValueKind.String)
+            return status.GetString() ?? string.Empty;
+        if (status.ValueKind != JsonValueKind.Object)
+            return status.GetRawText();
+
+        var error = status.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.Object ? e : status;
+        if (error.TryGetProperty("details", out var details) && details.ValueKind == JsonValueKind.Array && details.GetArrayLength() > 0)
+        {
+            string inner = InnermostMessage(details[0]);
+            if (inner.Length > 0)
+                return inner;
+        }
+        string code = error.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() ?? string.Empty : string.Empty;
+        string message = error.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() ?? string.Empty : string.Empty;
+        return code.Length == 0 ? message : $"{code}: {message}";
     }
 
     public static (string State, string Error) ReadState(string body)

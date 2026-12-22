@@ -116,7 +116,7 @@ public static class RecallList
         // One entry a candidate, its best; a tie goes to a chunk over a transcript, then to the purer tier, Gold, Silver, Bronze.
         foreach (var entry in (entries ?? []).GroupBy(entry => (entry.TurnId, entry.Position)).Select(group => group.OrderByDescending(entry => entry.Score).First())
                      .OrderByDescending(entry => entry.Score).ThenBy(entry => entry.IsChunk ? 0 : 1).ThenBy(entry => entry.Position is int at ? ChunkRecall.Tier(at) : 3)
-                     .ThenBy(entry => entry.TurnId, StringComparer.Ordinal))
+                     .ThenBy(entry => entry.Position is int rank ? ChunkRecall.Rank(rank) : 0).ThenBy(entry => entry.TurnId, StringComparer.Ordinal))
         {
             if (entry.Score < bar)
             {
@@ -173,25 +173,57 @@ public static class RecallList
             Terms = chunk.Terms.Where(term => words.Contains(term.Noun)).ToArray(),
         }).ToArray();
 
-    // The best cap of each Prompt Chunk's own list, in the order said, a memory packed once: one an earlier chunk took leaves room for the next best.
+    // One list for a prompt of several chunks, both ways of choosing at once: each Prompt Chunk's own best memory is packed, so none it asks about is
+    // crowded out, then the highest sums of a memory's scores against every Prompt Chunk, cap for each Prompt Chunk in all, each under the one it came
+    // closest to. Every score is added; only a memory under the bar on every one is left out.
     // eve-documentation/DECISIONS.md#decision-each-prompt-chunk-is-recalled-for
-    public static RecallPacked PackEach(IReadOnlyList<IReadOnlyList<RecallEntry>> lists, IReadOnlyList<ChunkCandidate> chunks, double bar, int cap)
+    public static RecallPacked PackSum(IReadOnlyList<IReadOnlyList<RecallEntry>> lists, IReadOnlyList<ChunkCandidate> chunks, double bar, int cap)
     {
-        var taken = new HashSet<(string, int?)>();
+        var byKey = (chunks ?? []).GroupBy(chunk => (chunk.TurnId, chunk.Position)).ToDictionary(group => group.Key, group => group.First());
+        var summed = lists.SelectMany((list, index) => list.Select(entry => (Entry: entry, Index: index)))
+            .GroupBy(item => (item.Entry.TurnId, Position: item.Entry.Position ?? 0))
+            .Where(group => byKey.ContainsKey(group.Key))
+            .Select(group =>
+            {
+                var scores = Enumerable.Range(0, lists.Count).Select(index => group.Where(item => item.Index == index).Select(item => item.Entry.Score).DefaultIfEmpty(0).Max()).ToList();
+                var closest = group.OrderByDescending(item => item.Entry.Score).ThenBy(item => item.Index).First();
+                return (Entry: closest.Entry with { Score = Math.Round(scores.Sum(), 4), Equation = SumEquation(scores) }, Closest: closest.Entry.Score, closest.Index);
+            })
+            .OrderByDescending(item => item.Entry.Score).ThenBy(item => ChunkRecall.Tier(item.Entry.Position ?? 0)).ThenBy(item => ChunkRecall.Rank(item.Entry.Position ?? 0)).ThenBy(item => item.Entry.TurnId, StringComparer.Ordinal)
+            .ToList();
+        var own = new HashSet<(string TurnId, int Position)>();
+        foreach (var list in lists)
+        {
+            var best = list.Where(entry => entry.Score >= bar && !own.Contains((entry.TurnId, entry.Position ?? 0))).OrderByDescending(entry => entry.Score)
+                .ThenBy(entry => ChunkRecall.Tier(entry.Position ?? 0)).ThenBy(entry => ChunkRecall.Rank(entry.Position ?? 0)).ThenBy(entry => entry.TurnId, StringComparer.Ordinal).FirstOrDefault();
+            if (best is not null)
+                own.Add((best.TurnId, best.Position ?? 0));
+        }
+        int room = cap * lists.Count - own.Count;
         var packedChunks = new List<RecalledChunk>();
         var listed = new List<(RecallEntry Entry, bool Packed, string Why)>();
-        for (int index = 0; index < lists.Count; index++)
+        foreach (var (entry, closest, index) in summed)
         {
-            var packed = Pack(lists[index].Where(entry => !taken.Contains((entry.TurnId, entry.Position))).ToList(), chunks, bar, cap);
-            packedChunks.AddRange(packed.Chunks.Select(chunk => chunk with { PromptChunk = index + 1 }));
-            taken.UnionWith(packed.Entries.Where(item => item.Packed).Select(item => (item.Entry.TurnId, item.Entry.Position)));
-            listed.AddRange(packed.Entries);
+            bool isOwn = own.Contains((entry.TurnId, entry.Position ?? 0));
+            string why = closest < bar ? $"under the {Text(bar)} bar on every Prompt Chunk" : !isOwn && room <= 0 ? $"past the {cap * lists.Count} packed" : string.Empty;
+            if (why.Length == 0 && !isOwn)
+                room--;
+            listed.Add((entry, why.Length == 0, why));
+            if (why.Length > 0)
+                continue;
+            var chunk = byKey[(entry.TurnId, entry.Position ?? 0)];
+            packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind)
+            {
+                Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore, Equation = entry.Equation,
+                Tier = ChunkRecall.TierName(entry.Position ?? 0), Unrefined = chunk.Unrefined, PromptChunk = index + 1,
+            });
         }
-        var entries = listed.GroupBy(item => (item.Entry.TurnId, item.Entry.Position))
-            .Select(group => group.OrderByDescending(item => item.Packed).ThenByDescending(item => item.Entry.Score).First())
-            .OrderByDescending(item => item.Entry.Score).ToList();
-        return new RecallPacked([], packedChunks, entries);
+        return new RecallPacked([], packedChunks, listed);
     }
+
+    // The sum written out, a score for each Prompt Chunk in the order said: "Σ Sᵢ = 0.62 + 0.41 + 0.1 = 1.13".
+    public static string SumEquation(IReadOnlyList<double> scores)
+        => $"Σ Sᵢ = {string.Join(" + ", scores.Select(Text))} = {Text(Math.Round(scores.Sum(), 4))}";
 
     private static string Text(double value) => value.ToString("0.####", Invariant);
 }

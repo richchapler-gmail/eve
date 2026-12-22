@@ -2,13 +2,14 @@
 # eve-documentation/DECISIONS.md#decision-every-push-is-built-and-tested-on-github
 name: build and test
 
-# On push only, since a pull request's checks are its head commit's, and running on both billed every push twice at the Windows runner's double rate;
-# a push that touches only the build's notes is not built.
+# On push, not on pull request, since a pull request's checks are its head commit's and running on both billed every push twice at the Windows runner's
+# double rate; a push of only the build's notes is not built, and level branches starts it by hand, since its own push starts nothing.
 on:
   push:
     paths-ignore:
       - 'eve-documentation/**'
       - '**/*.md'
+  workflow_dispatch:
 
 permissions:
   contents: read
