@@ -382,6 +382,8 @@ public static class WebInterface
   .nightly-name { font-size: var(--font-panel-heading); } .nightly-quiet { color: #c9d7e8; font-size: var(--font-label); } .nightly-step { margin-left: 18px; } .nightly-result { background: #b42318; color: #fff; border-radius: var(--corner-radius); padding: 0 var(--gap-small); font-size: var(--font-label); }
   .nightly-card.failing { outline: 3px solid #f97066; } .nightly-error { color: #fff; background: #b42318; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-body); }
   .description-view { padding: var(--gap-small) var(--gap-small); font-size: var(--font-body); line-height: 1.45; cursor: text; min-height: 40px; border: var(--outline); border-radius: var(--corner-radius); }
+  /* Each document's summary, read before the wall of text below it. */
+  .rules .summary { margin: 0 0 var(--gap-large); padding: var(--gap-medium); background: var(--tint); border-left: 3px solid var(--link); color: var(--panel-ink); }
   .rules .rule-name { color: var(--link); } .rules code { font-size: var(--font-code); color: var(--code-ink); } .rules .match { background: #fff1a8; }
   .reading { padding: 24px; font-size: var(--font-body); color: var(--panel-quiet); }
   .words-pager { display: flex; align-items: center; padding: var(--gap-small) var(--gap-medium); border-top: 1px solid var(--panel-line); font-size: var(--font-body); color: var(--panel-quiet); }
@@ -1568,10 +1570,21 @@ function drawScheduledJobs(jobs, nightly, runs) {
 // The repository's Markdown as committed on main, a tab a file: the rules eve is built by first, then the records, then each folder's README,
 // drawn as headings and lines; a name stands out in colour, not bold, and the search marks the lines that hold it.
 const DOCUMENTATION_URL = "__DOCUMENTATION__";
-const DOCUMENTATION = [["Rules", "CLAUDE.md"], ["Decisions", "eve-documentation/DECISIONS.md"], ["Changelog", "eve-documentation/CHANGELOG.md"],
-  ["Backlog", "eve-documentation/BACKLOG.md"], ["Report Card", "eve-documentation/REPORTCARD.md"], ["Read Me", "README.md"],
-  ["eve-interface", "eve-interface/README.md"], ["eve-functions", "eve-functions/README.md"], ["eve-deploy", "eve-deploy/README.md"],
-  ["eve-service", "eve-service/README.md"], ["eve-tests", "eve-tests/README.md"], ["maas-plugin", "maas-plugin/README.md"]];
+// Each tab's third part is its summary, what the file holds and why it matters, drawn above it so the owner need not read the wall below; it
+// says what kind of file it is rather than what it says today, so it stays true as the file grows.
+const DOCUMENTATION = [
+  ["Rules", "CLAUDE.md", "The rules every run builds eve by: source control, reporting, housekeeping, standards and tests. The owner writes them; when a run and a rule disagree, the rule wins."],
+  ["Decisions", "eve-documentation/DECISIONS.md", "Why eve is the way she is: each choice made and what breaks if it is undone, each way Azure surprises, and each mistake easily repeated. Read it before undoing something that looks odd."],
+  ["Changelog", "eve-documentation/CHANGELOG.md", "What each build changed, newest first: the build, what was found and the test count. It is the history that survives losing the GitHub account."],
+  ["Backlog", "eve-documentation/BACKLOG.md", "Work not yet started, most important first, with the substrate count that measures whether eve grows or thins. The queue is where work is ordered now; this is the older list it draws from."],
+  ["Report Card", "eve-documentation/REPORTCARD.md", "Eve grading herself after each housekeeping: how she audited and cleaned herself, how efficient she is, what is wrong with her and what changes because of it."],
+  ["Read Me", "README.md", "What eve is and how the repository is laid out: the projects, what each does and where to start."],
+  ["eve-interface", "eve-interface/README.md", "The desktop app: one window that keeps itself current, shows What's New and installs the service; every page is on the web interface."],
+  ["eve-functions", "eve-functions/README.md", "The function app in Azure: the stages every turn shares, from enriching the prompt to recording the transcript, and the MCP tools behind them."],
+  ["eve-deploy", "eve-deploy/README.md", "Deploy All: the steps GitHub runs on every merge to main and nightly to stand up and update eve in Azure."],
+  ["eve-service", "eve-service/README.md", "The service on a device: the jobs that need that device, keeping itself and the desktop app current, and the eve icon in the notification area."],
+  ["eve-tests", "eve-tests/README.md", "The test suite: how it calls the real code with no network, how to run it, and the rules a test must keep."],
+  ["maas-plugin", "maas-plugin/README.md", "The plugin for clients that run hooks: eve's MCP server and the hook that packs every prompt with her memory before the model reads it."]];
 let documentationTab = 0, documentationText = "";
 // The one Markdown drawing, for Documentation and a queue item's description alike: headings, bullets, a name in colour and code; a search,
 // when given, keeps the headings and the lines that hold it, and marks those lines.
@@ -1588,7 +1601,10 @@ function markdownHtml(text, search) {
   }).join("");
 }
 
-function drawDocumentation() { $("rulesView").innerHTML = markdownHtml(documentationText, $("documentationSearch").value.trim()); }
+function drawDocumentation() {
+  const summary = DOCUMENTATION[documentationTab][2];
+  $("rulesView").innerHTML = `<div class="summary">${escapeText(summary)}</div>` + markdownHtml(documentationText, $("documentationSearch").value.trim());
+}
 async function loadRules() {
   if (!DOCUMENTATION_URL) { $("rulesStatus").textContent = "No repository named at deploy, so there is nothing to read"; return; }
   $("documentationTabs").innerHTML = DOCUMENTATION.map(([name], index) => `<button data-tab="${index}">${escapeText(name)}</button>`).join("");
