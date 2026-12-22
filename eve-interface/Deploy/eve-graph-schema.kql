@@ -168,7 +168,7 @@
 	Tokens
 	// Case is ignored, because a lexicon keeps a name capitalized ("Maria", a name) beside the same word lowercase ("maria", a noun).
 	| lookup kind=leftouter (Words | where Word in~ (Said) and Tag in (ud) | summarize Tags = array_sort_asc(make_set(Tag)) by Lowered = tolower(Word)) on Lowered
-	| lookup kind=leftouter (union isfuzzy=true (ExcludedWords | summarize arg_max(ExcludedAt, Excluded) by Lowered = Word | where Excluded | project Lowered, IsExcluded = true), (datatable(Lowered:string, IsExcluded:bool) [])) on Lowered
+	| lookup kind=leftouter (parse_excluded_words() | project Lowered = Word, IsExcluded = true) on Lowered
 	| lookup kind=leftouter (Words | where Word in~ (Said) and Tag in ("NOUN", "VERB", "ADJ", "ADV") and Source in ("Brown", "Treebank") | summarize Counted = sum(Count) by Lowered = tolower(Word), Tag | summarize arg_max(Counted, Tag) by Lowered | project Lowered, Leans = Tag) on Lowered
 	| extend Tags = iff(IsExcluded == true or isnull(Tags), dynamic([]), Tags), Leans = iff(IsExcluded == true, "", Leans)
 	| extend TaggedBy = case(IsExcluded == true, "excluded", array_length(Tags) > 0, "lexicon", "none")

@@ -39,6 +39,18 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'boolean'
                 description: 'True to give In Flight instead of the list: every open item a run is at work on now, with since, when that work began, and usualMinutes, how long such work has taken before.'
               }
+              burndown: {
+                type: 'integer'
+                description: 'How many days of Burndown to give instead of the list, at most 90: for each day and owner, the items opened, the items completed and the items open at the day\'s end.'
+              }
+              timeZone: {
+                type: 'string'
+                description: 'The person\'s IANA time zone, such as America/Chicago, so a Burndown day ends at their midnight; UTC when left out.'
+              }
+              asOf: {
+                type: 'string'
+                description: 'A moment written as ISO 8601, such as 2026-12-21T15:00:00Z, to give the list as it stood then: each item\'s latest row saved by that moment; now when left out.'
+              }
             }
           }
           SetQueueItemRequest: {

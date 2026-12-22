@@ -450,6 +450,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain(changes, change => change["itemId"]?.ToString() == "q-open");
     }
 
+    // The queue as it stood at a moment leaves out every row saved after it before taking each item's latest, so a later change cannot show early.
+    [Fact]
+    public void TheQueueAsItStoodLeavesOutLaterRowsBeforeTakingEachLatest()
+    {
+        string query = QueueTable.LatestQuery(null, null, null, DateTimeOffset.Parse("2026-12-21T15:00:00Z"));
+        string now = QueueTable.LatestQuery(null, null, null);
+
+        int before = query.IndexOf("| where SavedAt <= datetime(2026-12-21T15:00:00.0000000Z)", StringComparison.Ordinal);
+        Assert.True(before > 0 && before < query.IndexOf("summarize arg_max", StringComparison.Ordinal));
+        Assert.DoesNotContain("where SavedAt <=", now);
+    }
+
     // What's Next takes only what eve can start now: hers, open, with nothing open beneath it, nothing it waits on still undone, not built and
     // only waiting on a test, and not a recurring job, most important first, then soonest due.
     [Fact]
@@ -500,6 +512,32 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(60, only.UsualMinutes);
     }
 
+    // Burndown counts each day from the queue's own history: an item opened, completed or dropped on the day it was in the person's zone, and one
+    // reopened since it was done counted open, not completed.
+    [Fact]
+    public void BurndownCountsEachDayOpenedCompletedAndStillOpenByOwner()
+    {
+        var rows = KustoTable.Read("""
+            [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"ItemId"},{"ColumnName":"Owner"},{"ColumnName":"Status"},{"ColumnName":"Opened"},{"ColumnName":"Completed"},{"ColumnName":"Closed"}],
+              "Rows":[
+                ["done-today","Eve","Done","2026-12-20T15:00:00Z","2026-12-22T15:00:00Z","2026-12-22T15:00:00Z"],
+                ["done-late-yesterday","Eve","Done","2026-12-21T15:00:00Z","2026-12-22T03:00:00Z","2026-12-22T03:00:00Z"],
+                ["dropped","Eve","Dropped","2026-12-21T15:00:00Z",null,"2026-12-21T16:00:00Z"],
+                ["reopened","Eve","Open","2026-12-20T15:00:00Z","2026-12-21T15:00:00Z","2026-12-21T15:00:00Z"],
+                ["the-owners","person-1","Open","2026-12-22T15:00:00Z",null,null]
+              ]}]
+            """);
+        var central = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+
+        var days = QueueTable.Burndown(rows, 2, DateTimeOffset.Parse("2026-12-22T18:00:00Z"), central);
+
+        Assert.Equal(new[]
+        {
+            (new DateOnly(2026, 12, 21), "Eve", 2, 1, 2), (new DateOnly(2026, 12, 21), "person-1", 0, 0, 0),
+            (new DateOnly(2026, 12, 22), "Eve", 0, 1, 1), (new DateOnly(2026, 12, 22), "person-1", 1, 0, 1),
+        }, days);
+    }
+
     // A record routed from the Event Hub carries its table's columns by name and in order, since its fnRoute function reads each column by name.
     [Theory]
     [InlineData(typeof(TurnConfigurationCapture), EveTables.TurnConfigurations, "a turn's configuration")]
@@ -522,10 +560,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("Words", "Words_Wiktionary", "the view reads Wiktionary's table")]
     [InlineData("Words", "Words_Brown", "the view reads Brown's table")]
     [InlineData("Locations", "Locations_GeoNames", "the view reads GeoNames' table")]
-    [InlineData("fnParse", "ExcludedWords", "the parser reads the stop list")]
+    [InlineData("fnParse", "parse_excluded_words", "the parser reads the stop list through its one read")]
+    [InlineData("parse_excluded_words", "ExcludedWords", "the stop list's one read reads its table")]
     [InlineData("get_instructions", "Instructions", "the instructions in force are read from their table")]
     [InlineData("parse_nouns", "Words", "the noun parser reads the four lexicons as one")]
-    [InlineData("parse_nouns", "ExcludedWords", "the noun parser reads the stop list")]
+    [InlineData("parse_nouns", "parse_excluded_words", "the noun parser reads the stop list through its one read")]
     [InlineData("parse_locations", "Locations", "the place parser reads every place source as one")]
     [InlineData("get_locations", "Locations", "the place lookup reads every place source as one")]
     [InlineData("fnParseRows", "Words", "the row parser reads the four as one")]
@@ -536,6 +575,12 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("query_transcript", "EntityVectors", "each text's one vector")]
     public void AFunctionRowRequiresTheTablesItReads(string function, string table, string equivalenceClass)
         => Assert.True(DataExplorerTables.Functions("account").Single(definition => definition.Name == function).Requires.Contains(table), equivalenceClass);
+
+    // The stop list is read one way, so a change to which row stands lands once: only parse_excluded_words reads ExcludedWords itself.
+    [Fact]
+    public void OnlyTheStopListsOneReadReadsItsTable()
+        => Assert.Equal([ExcludedWordsTable.StandingFunction],
+            DataExplorerTables.Functions("account").Where(definition => definition.Requires.Contains(EveTables.ExcludedWords)).Select(definition => definition.Name));
 
     // Transcripts' policy only moves rows, because Data Explorer refuses an update policy that calls out, and refused every row whose vector it tried to make.
     [Fact]
@@ -1430,7 +1475,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(gaps.Count >= 100);
         Assert.All(gaps, gap => Assert.All(gap.Split(' '), part => Assert.True(part is "0" or "var(--gap-small)" or "var(--gap-medium)" or "var(--gap-large)", $"gap {gap}")));
         Assert.Contains("--gap-small: calc(4px * var(--spacing));", page, StringComparison.Ordinal);
-        Assert.Contains("[\"gap\", \"The Gap\"]", page, StringComparison.Ordinal);
+        Assert.Contains("<button data-tab=\"gap\">Gap</button>", page, StringComparison.Ordinal);
 
         // A margin between stacked elements is a gap too; a nudge under 4px aligns rather than spaces, and a left margin of 10px or more indents.
         string styles = page[page.IndexOf("<style>", StringComparison.Ordinal)..page.IndexOf("</style>", StringComparison.Ordinal)];
@@ -1453,7 +1498,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "#c3c9d1", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         Assert.DoesNotContain("#111827", page, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("#6b7280", page, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(7, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
+        Assert.Equal(8, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
         Assert.DoesNotContain("dataset.index", page, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"classList\.toggle\(""current"", button\.dataset\.tab === tab\)"));
     }
@@ -1466,7 +1511,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
 
         Assert.Contains("--outline: var(--outline-weight) solid var(--foreground);", page, StringComparison.Ordinal);
-        Assert.True(System.Text.RegularExpressions.Regex.Matches(page, @"border: var\(--outline\)").Count >= 40);
+        Assert.True(System.Text.RegularExpressions.Regex.Matches(page, @"border: var\(--outline\)").Count >= 35);
         Assert.Empty(System.Text.RegularExpressions.Regex.Matches(page, @"border: (?:1px|\.5px) solid (?:#000|#c3c9d1|#bfd8ee|#d0d0d0|var\(--panel-line\))"));
     }
 
@@ -1520,6 +1565,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("id=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
     }
 
+    // The five font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same five and steps,
+    // every desktop role takes one of the five, and a kept step that is not one of the five reads as the middle.
+    [Fact]
+    public void BothAppsTakeTheFiveFontSizesAndZoomStepsFromFontScale()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("--font-medium: calc(14px * var(--magnification));", page, StringComparison.Ordinal);
+        Assert.Contains("const MAGNIFICATIONS = { \"-2\": 0.8, \"-1\": 0.9, \"0\": 1, \"1\": 1.15, \"2\": 1.3 };", page, StringComparison.Ordinal);
+        Assert.All(FontScale.DesktopRoles.Values, size => Assert.Contains(size, FontScale.Sizes.Select(named => named.Name)));
+        Assert.Equal(14, FontScale.DesktopResources(0).Single(role => role.Key == "BodyFontSize").Value);
+        Assert.Equal(18.2, FontScale.DesktopResources(2).Single(role => role.Key == "BodyFontSize").Value);
+        Assert.Equal(0, FontScale.Step(null)); // nothing kept yet
+        Assert.Equal(0, FontScale.Step("7")); // a step outside the five
+        Assert.Equal(-2, FontScale.Step("-2")); // the smallest of the five
+    }
+
     // Activity sits under Manage and reads eve's scheduled runs through get_transcripts, the MCP tool, so the page and a chat see the same runs.
     [Fact]
     public void TheActivityPageIsUnderManageAndReadsScheduledRuns()
@@ -1557,44 +1619,66 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // The Queue filters and groups by Who rather than an owner pill on each item, a group expands from anywhere on its pill and opens when an item
-    // is dropped or added into it, and an item's date says it is when it last changed.
+    // is dropped or added into it, a row carries no Last Modified badge, and an item saved as Done or Dropped leaves the details pane.
     [Fact]
     public void TheQueueGroupsByWhoAndOpensAGroupAnItemLandsIn()
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("<select id=\"queueWhoFilter\" class=\"filter\">", page, StringComparison.Ordinal);
+        Assert.Contains("<span data-filter=\"queueWhoFilter\"></span>", page, StringComparison.Ordinal);
+        Assert.Contains("queueWhoFilter: { label: \"Who\", kind: \"choose\" },", page, StringComparison.Ordinal);
         Assert.Contains("&& (who === QUEUE_BOTH || (who === \"Eve\") === queueIsEve(item)));", page, StringComparison.Ordinal);
         Assert.DoesNotContain("badge(queueOwnerName(item.owner), \"\", \"Owner\")", page, StringComparison.Ordinal);
-        Assert.Contains("badge(\"Last Modified: \" + formatDate(item.savedAt)", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("Last Modified: ", page, StringComparison.Ordinal);
+        Assert.Contains("const queueClosing = (item, status) => (status === \"Done\" || status === \"Dropped\") && item.status !== status;", page, StringComparison.Ordinal);
+        Assert.Contains("if (answer.saved && close && queueOpen === change.itemId) { queueOpen = null; showQueueEmpty();", page, StringComparison.Ordinal);
         Assert.Contains("toggleQueueExpanded(head.dataset.toggle);", page, StringComparison.Ordinal);
         Assert.Contains("if (zone === \"into\" && parentItemId) toggleQueueExpanded(parentItemId, true);", page, StringComparison.Ordinal);
         Assert.Contains("if (group) { change.parentId = group.itemId; toggleQueueExpanded(group.itemId, true); }", page, StringComparison.Ordinal);
     }
 
-    // An open group on the Queue page ends in a drop line that takes a row as its last child, and a toolbar button's icon sits centred on its words.
+    // An open group on the Queue page ends in an unlabelled drop line that takes a row as its last child, and a standard button's icon sits centred on its words.
     [Fact]
     public void AnOpenGroupEndsInADropLineAndToolbarIconsAreCentred()
     {
         string page = WebInterface.Page("o", "m", "h");
         string Rule(string selector) => System.Text.RegularExpressions.Regex.Match(page, System.Text.RegularExpressions.Regex.Escape(selector) + @" \{([^}]*)\}").Groups[1].Value;
 
-        Assert.Contains("<div class=\"pill pill-full queue-drop-line\" data-drop-into=\"${escapeText(node.id)}\"", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"queue-drop-line\" data-drop-into=\"${escapeText(node.id)}\" title=\"Drop here to make it this group's last child\"></div>", page, StringComparison.Ordinal);
         Assert.Contains("dropQueueNode(event.dataTransfer.getData(\"text/plain\"), line.dataset.dropInto, \"into\");", page, StringComparison.Ordinal);
-        Assert.Contains("align-items: center", Rule(".toolbar button, .toolbar button.quiet, .dialog button.secondary"), StringComparison.Ordinal);
+        Assert.Contains("align-items: center", Rule(".std"), StringComparison.Ordinal);
     }
 
-    // The Interface page draws each Primitive on its own tab with the functions the pages call, and its queue tree never drags, since a drop writes
-    // to the real queue.
+    // The Interface page draws each Primitive on its own tab with the functions the pages call, the Filter's by filterPrimitive, and its queue
+    // tree never drags, since a drop writes to the real queue; Dark or Light sits beside Spacing and Light restyles the Background role.
     [Fact]
     public void TheInterfacePageDrawsThePillWithThePagesOwnFunctions()
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("children: [[\"spacing\", \"Spacing\"], [\"pill\", \"The Pill\"], [\"gap\", \"The Gap\"], [\"font\", \"Fonts\"]] },", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"cassette\" id=\"colourSteps\"><button class=\"std small\" data-colours=\"dark\">Dark</button><button class=\"std small\" data-colours=\"light\">Light</button></span>", page, StringComparison.Ordinal);
+        Assert.Contains(":root[data-colours=\"light\"] { --background: #eef2f7;", page, StringComparison.Ordinal);
+        Assert.Contains("section(\"Search\", \"narrows when Enter is pressed or the box is left\", filterPrimitive({ kind: \"search\" }))", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
         Assert.Contains("queuePill(example(\"primitive-example-chosen\", \"A chosen pill\"), \" chosen\")", page, StringComparison.Ordinal);
+    }
+
+    // The Queue opens on Active, In Flight then What's Next under large headings in one list box, What's Next leaving out what is in flight; and
+    // every queue row's progress and time are one extra-small line under its title, not pills beside it.
+    [Fact]
+    public void TheQueueOpensOnActiveAndARowsStatusIsALineUnderItsTitle()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("open: child => { queueState = child || \"active\"; loadQueue(); },", page, StringComparison.Ordinal);
+        Assert.Contains("children: [[\"active\", \"Active\"], [\"todo\", \"To Do\"],", page, StringComparison.Ordinal);
+        Assert.Contains("container.innerHTML = `<div class=\"active-heading\">In Flight</div><div id=\"activeInFlight\"></div><div class=\"active-heading\">What's Next</div><div id=\"activeNext\"></div>`;", page, StringComparison.Ordinal);
+        Assert.Contains("const next = (answer.items || []).filter(item => !skipped.includes(item.itemId)).slice(0, count);", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"status-line\">${shown.join(\" | \")}</span>", page, StringComparison.Ordinal);
+        Assert.Contains("input.detail-title { font-size: var(--font-body); min-width: 0; }", page, StringComparison.Ordinal);
     }
 
     // Packed Prompt's parts each wear a pastel by what they are, instruction, chunk, conversation or the prompt, with a legend naming each.
@@ -2308,7 +2392,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         => result.RootElement.GetProperty("Tables")[0].GetProperty("Rows").EnumerateArray()
             .Select(row => string.Join('|', row.EnumerateArray().Select(value => value.ToString()))).ToArray();
 
-    private static readonly string ParserLexiconFixture = ParserLexiconTables.Replace("LEXICON_BODY", DataExplorerTables.LexiconBody(), StringComparison.Ordinal);
+    private static readonly string ParserLexiconFixture = ParserLexiconTables.Replace("LEXICON_BODY", DataExplorerTables.LexiconBody(), StringComparison.Ordinal)
+        .Replace("EXCLUDED_BODY", ExcludedWordsTable.StandingBody, StringComparison.Ordinal);
 
     private const string ParserLexiconTables = """
         let Words_Treebank = datatable(Word:string, Tag:string, Count:long) [
@@ -2323,6 +2408,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         let ExcludedWords = datatable(Word:string, Excluded:bool, ExcludedBy:string, ExcludedBecause:string, ExcludedAt:datetime) [
             "aaaagh", true, "ash", "a shout", datetime(2026-11-19), "eyes", true, "ash", "a test", datetime(2026-11-18), "eyes", false, "ash", "back", datetime(2026-11-19)
         ];
+        let parse_excluded_words = () { EXCLUDED_BODY };
 
         """;
 

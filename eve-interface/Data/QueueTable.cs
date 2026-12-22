@@ -56,7 +56,8 @@ public static class QueueTable
     private const string Columns = "ItemId, SavedAt, SavedBy, Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')), Subject, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = tostring(WaitsOn), Comment, Due, Progress";
 
     // Each item's latest row, narrowed by owner, subject and status when given, most important first: the lowest priority number, then oldest.
-    public static string LatestQuery(string? owner, string? subject, string? status)
+    // Given asOf, rows saved after it are left out before each item's latest is taken, so the queue reads as it stood at that moment.
+    public static string LatestQuery(string? owner, string? subject, string? status, DateTimeOffset? asOf = null)
     {
         var filters = new List<string>();
         if (!string.IsNullOrWhiteSpace(owner))
@@ -64,7 +65,8 @@ public static class QueueTable
         if (!string.IsNullOrWhiteSpace(subject)) filters.Add($"replace_regex(tolower(trim(@'[\\s_-]+', Subject)), @'[\\s_-]+', '-') == {KustoText.Quote(SubjectFor(subject))}");
         if (!string.IsNullOrWhiteSpace(status)) filters.Add($"Status == {KustoText.Quote(status.Trim())}");
         string where = filters.Count == 0 ? string.Empty : " | where " + string.Join(" and ", filters);
-        return $"{EveTables.QueueItems} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
+        string before = asOf is { } moment ? $" | where SavedAt <= datetime({moment.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)})" : string.Empty;
+        return $"{EveTables.QueueItems}{before} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
     }
 
     // What's Next: the items eve takes up next, open, hers, with nothing open beneath them and nothing they wait on still undone, most important
@@ -118,6 +120,43 @@ public static class QueueTable
         return latest.Where(item => item.Status is not ("Done" or "Dropped") && IsInFlight(item.Progress))
             .OrderBy(item => item.Priority).ThenBy(item => item.SavedAt)
             .Select(item => (item, started.TryGetValue(item.ItemId, out var since) ? since : item.SavedAt, usual)).ToList();
+    }
+
+    // Burndown reads each item once: when it was opened, when it was first Done and first closed, and whose it is and where it stands now, so a
+    // day's counts come from the queue's own history and an item reopened since is counted open.
+    public static string BurndownQuery()
+        => $"{EveTables.QueueItems} | extend Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')) | summarize arg_max(SavedAt, Owner, Status), "
+            + "Opened = min(SavedAt), Completed = minif(SavedAt, Status == 'Done'), Closed = minif(SavedAt, Status in ('Done', 'Dropped')) by ItemId "
+            + "| project ItemId, Owner, Status, Opened, Completed, Closed";
+
+    public const int BurndownMostDays = 90;
+
+    // Each of the last days, oldest first, for each owner: the items opened that day, the items completed that day, and the items open at its end,
+    // each day read in the zone given so a day ends at the person's midnight.
+    public static IReadOnlyList<(DateOnly Date, string Owner, int Opened, int Completed, int Open)> Burndown(IReadOnlyList<KustoRow> rows, int days, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        var items = rows.Where(row => row.Time("Opened") is not null).Select(row =>
+        {
+            string status = row.Text("Status") ?? "";
+            DateOnly Day(DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
+            DateOnly? completed = status == "Done" && row.Time("Completed") is { } done ? Day(done) : null;
+            DateOnly? closed = status is "Done" or "Dropped" && row.Time("Closed") is { } shut ? Day(shut) : null;
+            return (Owner: string.IsNullOrEmpty(row.Text("Owner")) ? Eve : row.Text("Owner")!, Opened: Day(row.Time("Opened")!.Value), Completed: completed, Closed: closed);
+        }).ToList();
+        DateOnly today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
+        var owners = items.Select(item => item.Owner).Distinct(StringComparer.Ordinal).OrderBy(owner => owner == Eve ? 0 : 1).ThenBy(owner => owner, StringComparer.Ordinal).ToList();
+        var result = new List<(DateOnly Date, string Owner, int Opened, int Completed, int Open)>();
+        for (int back = Math.Clamp(days, 1, BurndownMostDays) - 1; back >= 0; back--)
+        {
+            DateOnly date = today.AddDays(-back);
+            foreach (string owner in owners)
+            {
+                var mine = items.Where(item => item.Owner == owner).ToList();
+                result.Add((date, owner, mine.Count(item => item.Opened == date), mine.Count(item => item.Completed == date),
+                    mine.Count(item => item.Opened <= date && (item.Closed is null || item.Closed > date))));
+            }
+        }
+        return result;
     }
 
     private static double Median(List<double> values)

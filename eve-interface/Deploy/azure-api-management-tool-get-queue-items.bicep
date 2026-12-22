@@ -36,7 +36,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${getQueueItemsName}'
   properties: {
     displayName: 'get_queue_items'
-    description: 'The queue of eve\'s work and the owner\'s: each item, its owner, subject, title, description, position, status and what it waits on, most important first; What\'s Next, the items eve takes up next; In Flight, what eve is at work on now and for how long; or one item\'s whole history of changes with every comment. Only an admin may call it. Call it when the person asks what is in the queue or backlog, what is next, what eve is working on, or what waits on them, or a page draws the queue.'
+    description: 'The queue of eve\'s work and the owner\'s: each item, its owner, subject, title, description, position, status and what it waits on, most important first, or as it stood at any moment; What\'s Next, the items eve takes up next; In Flight, what eve is at work on now and for how long; Burndown, the items opened, completed and still open each day; or one item\'s whole history of changes with every comment. Only an admin may call it. Call it when the person asks what is in the queue or backlog, what is next, what eve is working on, or what waits on them, or a page draws the queue.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, getQueueItemsName)
   }
   dependsOn: [

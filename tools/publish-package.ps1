@@ -45,11 +45,10 @@ function Find-Git {
 }
 
 # The open branch, the dated one cut from main as it is now and not yet merged; an abandoned branch holds neither, so it is never chosen.
+# One list from git rather than two calls a branch, since hundreds of old branches made the look outrun its minute.
 function Find-OpenBranch($git) {
-	& $git -C $root for-each-ref --sort=-refname --format='%(refname:short)' 'refs/remotes/origin/' |
+	& $git -C $root for-each-ref --sort=-refname --contains=origin/main --no-merged=origin/main --format='%(refname:short)' 'refs/remotes/origin/' |
 		Where-Object { $_ -match '^origin/\d{12}$' } |
-		Where-Object { & $git -C $root merge-base --is-ancestor $_ origin/main; $LASTEXITCODE -ne 0 } |
-		Where-Object { & $git -C $root merge-base --is-ancestor origin/main $_; $LASTEXITCODE -eq 0 } |
 		Select-Object -First 1
 }
 

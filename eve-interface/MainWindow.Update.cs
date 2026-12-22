@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -54,6 +55,7 @@ public sealed partial class MainWindow
             return PendingKind.None;
         if (look)
         {
+            ReportServiceState(root);
             var offer = await DesktopPackage.CheckAsync(root, ChosenUpdateTrack(), CancellationToken.None);
             if (offer.Problem is { } problem)
                 _log.Warn("Update: " + problem, maas.Data.LogTypes.Update);
@@ -503,6 +505,28 @@ public sealed partial class MainWindow
         {
             _log.Error($"Service: build {build} could not be installed: {ex.Message}", maas.Data.LogTypes.Update);
         }
+    }
+
+    private string? _serviceStateReported;
+
+    // The service's last pass, reported to Logs as Type service through the desktop's own sign-in whenever its jobs go differently, since the
+    // service's own rows need eve-deploy's sign-in and when that fails nothing of it reached Logs.
+    private void ReportServiceState(string root)
+    {
+        string text;
+        try { text = File.ReadAllText(maas.Service.EveServiceInstall.StatePath(root)); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return; }
+        if (maas.Service.ServiceStateFile.Read(text) is not { } state)
+            return;
+        string fingerprint = maas.Service.ServiceStateFile.Fingerprint(state.Build, state.Jobs);
+        if (fingerprint == _serviceStateReported)
+            return;
+        _serviceStateReported = fingerprint;
+        string summary = maas.Service.ServiceStateFile.Summary(state.Build, state.Jobs);
+        if (state.Jobs.Any(job => !job.Succeeded))
+            _log.Error(summary, maas.Data.LogTypes.Service);
+        else
+            _log.Info(summary, maas.Data.LogTypes.Service);
     }
 
     // The web interface's address for the service's tray; empty when the deploy context cannot be built, and the tray offers no link.

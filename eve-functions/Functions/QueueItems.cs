@@ -8,7 +8,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// MCP tool: get_queue_items, the queue's items, eve's and the owner's, each as its latest row, What's Next, In Flight, or one item's whole history; and MCP tool:
+// MCP tool: get_queue_items, the queue's items, eve's and the owner's, each as its latest row or as it stood at a moment, What's Next, In Flight, Burndown, or one item's whole history; and MCP tool:
 // set_queue_item, a new item or a change to one, appended as a new row so nothing about an item is ever lost; and MCP tool: enter_queue_asks,
 // the queue manager's one turn, each ask the person made in it entered on its item or as a new one.
 public sealed class QueueItems
@@ -108,12 +108,32 @@ public sealed class QueueItems
             }).ToArray()) };
         }
 
+        if (Count(body, "burndown") is int days and > 0)
+        {
+            string asking = Text(body, NameAskingUser.UserIdField) ?? "";
+            var zone = Zone(Text(body, "timeZone"));
+            var burndown = QueueTable.Burndown(await _query(QueueTable.BurndownQuery(), cancellationToken).ConfigureAwait(false), days, _now(), zone);
+            return new JsonObject { ["you"] = asking, ["timeZone"] = zone.Id, ["days"] = new JsonArray(burndown.Select(day => (JsonNode?)new JsonObject
+            {
+                ["date"] = day.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                ["owner"] = QueueTable.OwnerFor(day.Owner, asking),
+                ["opened"] = day.Opened,
+                ["completed"] = day.Completed,
+                ["open"] = day.Open,
+            }).ToArray()) };
+        }
+
         // Owner, the value before sign-ins were named, is read as the person asking, so their queue holds what was theirs before.
         string person = Text(body, NameAskingUser.UserIdField) ?? "";
         string? owner = Text(body, "owner") is { } named ? (QueueTable.OwnerFor(named, person) == person && QueueTable.IsPerson(person) ? $"{person},{QueueTable.OwnerAlias}" : named) : null;
-        var items = QueueTable.Read(await _query(QueueTable.LatestQuery(owner, Text(body, "subject"), Text(body, "status")), cancellationToken).ConfigureAwait(false))
+        if (Text(body, "asOf") is { } asOfText && !DateTimeOffset.TryParse(asOfText, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out _))
+            return new JsonObject { ["you"] = person, ["items"] = new JsonArray(), ["message"] = "asOf is a moment written as ISO 8601, such as 2026-12-21T15:00:00Z." };
+        DateTimeOffset? asOf = Text(body, "asOf") is { } given ? DateTimeOffset.Parse(given, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal) : null;
+        var items = QueueTable.Read(await _query(QueueTable.LatestQuery(owner, Text(body, "subject"), Text(body, "status"), asOf), cancellationToken).ConfigureAwait(false))
             .Select(item => item with { Owner = QueueTable.OwnerFor(item.Owner, person) });
-        return new JsonObject { ["you"] = person, ["items"] = new JsonArray(items.Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
+        var answer = new JsonObject { ["you"] = person, ["items"] = new JsonArray(items.Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
+        if (asOf is { } moment) answer["asOf"] = moment.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+        return answer;
     }
 
     public async Task<JsonNode?> SetAsync(JsonObject body, CancellationToken cancellationToken)
@@ -141,6 +161,14 @@ public sealed class QueueItems
             return new JsonObject { ["saved"] = false, ["message"] = refusal };
         await _command(QueueTable.AppendCommand([item]), cancellationToken).ConfigureAwait(false);
         return new JsonObject { ["saved"] = true, ["item"] = QueueTable.Json(item) };
+    }
+
+    // A zone the host does not know is read as UTC, so a page in an unusual zone still gets its days rather than an error.
+    private static TimeZoneInfo Zone(string? id)
+    {
+        if (id is null) return TimeZoneInfo.Utc;
+        try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
+        catch (Exception exception) when (exception is TimeZoneNotFoundException or InvalidTimeZoneException) { return TimeZoneInfo.Utc; }
     }
 
     private static int? Count(JsonObject body, string name) => body[name] is JsonValue value
