@@ -185,7 +185,7 @@ public static class Program
                     var reply = await kusto.QueryV2Async(CostQuery.BuildRates(EveTables.Rates), GenerateEntryPoints.LedgerTimeout, token).ConfigureAwait(false);
                     if (!reply.IsSuccess)
                         throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status} to the Rates read: {JsonKinds.Truncate(reply.Text, 300)}");
-                    return CostRateTable.ParseRates(reply.Text);
+                    return CostRateTable.ParseRates(reply.Finished().Text);
                 });
         });
 
@@ -219,7 +219,7 @@ public static class Program
                     var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
                     if (!reply.IsSuccess)
                         throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
-                    return KustoTable.Read(reply.Text);
+                    return KustoTable.Read(reply.Finished().Text);
                 },
                 async (csl, token) =>
                 {
@@ -238,7 +238,7 @@ public static class Program
             var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
             if (!reply.IsSuccess)
                 throw Refusal($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}", reply.Status);
-            return KustoTable.Read(reply.Text);
+            return KustoTable.Read(reply.Finished().Text);
         };
         Func<string, CancellationToken, Task> TableCommand(NonRetryingKustoClient kusto) => async (csl, token) =>
         {
@@ -263,7 +263,7 @@ public static class Program
             var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
             if (!reply.IsSuccess)
                 throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
-            return reply.Text;
+            return reply.Finished().Text;
         };
         services.AddSingleton(provider => new OperationalTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TextQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
             readNightly: token => EvaluationTools.ReadNightlyAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),

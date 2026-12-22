@@ -580,6 +580,9 @@ public sealed class TranscribeEntryPoints
         if (!reply.IsSuccess)
             throw new TranscribeRecordError($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
 
+        if (reply.Unfinished is { } unfinished)
+            throw new TranscribeRecordError($"Data Explorer did not finish the query: {unfinished}");
+
         return KustoTable.ReadObjects(reply.Text);
     }
 

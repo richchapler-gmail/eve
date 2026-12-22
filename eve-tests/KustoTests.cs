@@ -337,6 +337,23 @@ public sealed class KustoTableLifetimeTests
     public void AQueryTheClusterGaveUpOnSaysWhy(string responseText, string? expected)
         => Assert.Equal(expected, KustoTable.Unfinished(responseText));
 
+    // Every function app read goes through Finished, so a reply the cluster gave up on fails with its words and one refused outright is left to its caller.
+    [Theory]
+    [InlineData(200, """[{"FrameType":"DataSetCompletion","HasErrors":true,"OneApiErrors":[{"error":{"message":"low memory"}}]}]""", "low memory")] // given up on
+    [InlineData(200, """[{"FrameType":"DataSetCompletion","HasErrors":false}]""", null)] // finished
+    [InlineData(400, """[{"FrameType":"DataSetCompletion","HasErrors":true}]""", null)] // refused outright, which its caller reports
+    public void AReplyTheClusterGaveUpOnFailsWithItsWords(int status, string responseText, string? said)
+    {
+        var reply = new KustoReply(status, null, responseText);
+        if (said is null)
+        {
+            Assert.Same(reply, reply.Finished());
+            return;
+        }
+        var error = Assert.Throws<InvalidOperationException>(() => reply.Finished());
+        Assert.Contains(said, error.Message);
+    }
+
     // The function app reads the same rows as JSON objects, every column in the result's order with its value as it arrived.
     [Fact]
     public void TheFunctionAppReadsTheSameRowsAsJsonObjects()
