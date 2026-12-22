@@ -60,7 +60,8 @@ public static class QueueTable
     private const string Columns = "ItemId, SavedAt, SavedBy, Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')), Subject, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = tostring(WaitsOn), Comment, Due, Progress, Position";
 
     // Each item's latest row, narrowed by owner, subject and status when given, most important first: the lowest priority number, then oldest.
-    public static string LatestQuery(string? owner, string? subject, string? status)
+    // Given asOf, rows saved after it are left out before each item's latest is taken, so the queue reads as it stood at that moment.
+    public static string LatestQuery(string? owner, string? subject, string? status, DateTimeOffset? asOf = null)
     {
         var filters = new List<string>();
         if (!string.IsNullOrWhiteSpace(owner))
@@ -68,7 +69,8 @@ public static class QueueTable
         if (!string.IsNullOrWhiteSpace(subject)) filters.Add($"replace_regex(tolower(trim(@'[\\s_-]+', Subject)), @'[\\s_-]+', '-') == {KustoText.Quote(SubjectFor(subject))}");
         if (!string.IsNullOrWhiteSpace(status)) filters.Add($"Status == {KustoText.Quote(status.Trim())}");
         string where = filters.Count == 0 ? string.Empty : " | where " + string.Join(" and ", filters);
-        return $"{EveTables.QueueItems} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
+        string before = asOf is { } moment ? $" | where SavedAt <= datetime({moment.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)})" : string.Empty;
+        return $"{EveTables.QueueItems}{before} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
     }
 
     // What's Next: the items eve takes up next, open, hers, with nothing open beneath them and nothing they wait on still undone, most important

@@ -6,21 +6,25 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:maas">
 
-    <!-- The type scale: five sizes, nothing between them. -->
-    <x:Double x:Key="PageTitleFontSize">20</x:Double>
-    <x:Double x:Key="DialogTitleFontSize">18</x:Double>
-    <x:Double x:Key="SectionHeadingFontSize">14</x:Double>
-    <!-- One point under its parent's heading: a box inside a box, and a side bar entry inside a group. -->
-    <x:Double x:Key="SubheadingFontSize">13</x:Double>
-    <!-- A side bar page two levels into its group, two points under the entry it sits in. -->
-    <x:Double x:Key="NavPageFontSize">11</x:Double>
-    <x:Double x:Key="BodyFontSize">12</x:Double>
-    <x:Double x:Key="HintFontSize">11</x:Double>
-    <x:Double x:Key="FigureFontSize">26</x:Double>
-    <x:Double x:Key="BrandFontSize">36</x:Double>
-    <x:Double x:Key="ChartLabelFontSize">9</x:Double>
-    <x:Double x:Key="ChartLegendFontSize">9</x:Double>
-    <x:Double x:Key="ChartDataLabelFontSize">8</x:Double>
+    <!-- The type scale: each role takes one of FontScale.cs's five sizes, which the app writes over these at start at this computer's Zoom;
+         these are the five at the middle step. -->
+    <x:Double x:Key="BrandFontSize">24</x:Double>
+    <x:Double x:Key="PageTitleFontSize">24</x:Double>
+    <x:Double x:Key="DialogTitleFontSize">16</x:Double>
+    <x:Double x:Key="SectionHeadingFontSize">16</x:Double>
+    <x:Double x:Key="SubheadingFontSize">14</x:Double>
+    <x:Double x:Key="BodyFontSize">14</x:Double>
+    <x:Double x:Key="HintFontSize">13</x:Double>
+    <x:Double x:Key="CaptionFontSize">11</x:Double>
+    <x:Double x:Key="ChartLabelFontSize">11</x:Double>
+    <x:Double x:Key="ChartLegendFontSize">11</x:Double>
+    <x:Double x:Key="ChartDataLabelFontSize">11</x:Double>
+
+    <!-- The Gap: three sizes and nothing between, the web's gap-small, gap-medium and gap-large; small is the default. -->
+    <x:Double x:Key="GapSmall">4</x:Double>
+    <x:Double x:Key="GapMedium">8</x:Double>
+    <x:Double x:Key="GapLarge">16</x:Double>
+    <Thickness x:Key="GapMediumThickness">8</Thickness>
 
     <SolidColorBrush x:Key="TextBrush" Color="#FF111827" />
     <SolidColorBrush x:Key="HintBrush" Color="#FF6B7280" />
@@ -342,7 +346,7 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style x:Key="KindBoxTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="10" />
+        <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
         <Setter Property="Foreground" Value="{StaticResource HintBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>

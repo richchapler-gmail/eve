@@ -948,7 +948,7 @@ public sealed class AnsweredWithoutMemoryTests
 
         Assert.StartsWith(".set-or-append ExcludedWords <|", command, StringComparison.Ordinal);
         Assert.Contains("\"aaaagh\", true, \"ash\", \"a shout\", datetime(2026-11-19T17:00:00.0000000Z)", command, StringComparison.Ordinal);
-        Assert.Contains("arg_max(ExcludedAt", ExcludedWordsTable.StandingQuery, StringComparison.Ordinal);
+        Assert.StartsWith(ExcludedWordsTable.StandingFunction + "()", ExcludedWordsTable.StandingQuery, StringComparison.Ordinal); // the list shown is the one read the parsers use
         Assert.DoesNotContain(ExcludedWordsTable.Remaining([new ExcludedWord("Lolo", true, "ash", "baby talk repeated", at)]), proposal => proposal.Word == "lolo");
         Assert.Equal(ExcludedWordsTable.Proposed.Count, ExcludedWordsTable.Remaining([]).Count);
         Assert.Contains(ExcludedWordsTable.Proposed, proposal => proposal.Word == "the"); // a word of grammar is proposed
