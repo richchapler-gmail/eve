@@ -59,7 +59,21 @@ public sealed class ServiceTests
     [InlineData("1.2026.1221.1905\r\n", "eve-service started: build 1.2026.1221.1905, jobs Deploy Person Rows, Update")] // an installed build, its file's line end trimmed
     [InlineData("", "eve-service started: build unknown, jobs Deploy Person Rows, Update")]                                // installed before the build was written
     public void TheServicesStartNamesItsBuildAndJobs(string build, string expected)
-        => Assert.Equal(expected, SendStartToLogs.Message(build, ["Deploy Person Rows", "Update"]));
+        => Assert.Equal(expected, SendStartToLogs.Message(build, null, ["Deploy Person Rows", "Update"]));
+
+    // A start that follows a self-update names the build it replaced, so a passing update is read in Logs rather than inferred from silence.
+    [Theory]
+    [InlineData("1.2026.1221.1905\r\n", "eve-service started: build 1.2026.1222.1507, updated from 1.2026.1221.1905, jobs Update")] // the swap's file, its line end trimmed
+    [InlineData("", "eve-service started: build 1.2026.1222.1507, updated from unknown, jobs Update")]                               // replaced an install that named no build
+    public void AStartAfterAnUpdateNamesTheBuildItReplaced(string updatedFrom, string expected)
+        => Assert.Equal(expected, SendStartToLogs.Message("1.2026.1222.1507", updatedFrom, ["Update"]));
+
+    // Update Desktop writes a row only when it installed a build; a desktop already current leaves none.
+    [Theory]
+    [InlineData("Pulled main\r\nDesktop updated: build 1.2026.1222.1507, was 1.2026.1222.1449\r\n", "Desktop updated: build 1.2026.1222.1507, was 1.2026.1222.1449")] // installed a newer build
+    [InlineData("Desktop: build 1.2026.1222.1507 is current\n", null)]                                                                                              // nothing newer
+    public void UpdateDesktopReportsOnlyABuildItInstalled(string output, string? expected)
+        => Assert.Equal(expected, UpdateDesktop.Updated(output));
 
     // The service follows the repository the desktop updates from, whichever way the clone was made.
     [Theory]
@@ -164,17 +178,26 @@ public sealed class ServiceTests
     [Fact]
     public void The_swap_records_the_build_before_it_starts_the_service_again()
     {
-        var lines = UpdateSelf.SwapScript(@"C:\repos\eve-installed", 42, "def456", "1.2026.1215.800").Split('\n').Select(line => line.Trim()).ToList();
+        var lines = UpdateSelf.SwapScript(@"C:\repos\eve-installed", 42, "def456", "1.2026.1215.800", "1.2026.1214.700").Split('\n').Select(line => line.Trim()).ToList();
         int waits = lines.FindIndex(line => line.Contains("PID eq 42")), moves = lines.FindIndex(line => line.StartsWith("move \"C:\\repos\\eve-installed\\staging\\service\""));
         int records = lines.FindIndex(line => line.EndsWith("echo def456")), starts = lines.FindIndex(line => line.StartsWith("start \"\" /D") && line.EndsWith("service\\eve-service.exe\""));
         Assert.True(waits >= 0 && waits < moves && moves < records && records < starts);
+    }
+
+    // The build a swap replaced is written only after the new build is recorded, so a swap that failed leaves no update for the start row to report.
+    [Fact]
+    public void The_swap_leaves_the_build_it_replaced_only_when_it_succeeds()
+    {
+        var lines = UpdateSelf.SwapScript(@"C:\repos\eve-installed", 42, "def456", "1.2026.1215.800", "1.2026.1214.700").Split('\n').Select(line => line.Trim()).ToList();
+        int records = lines.FindIndex(line => line.EndsWith("echo 1.2026.1215.800")), replaced = lines.FindIndex(line => line.Contains(UpdateSelf.UpdatedFromFile) && line.EndsWith("echo 1.2026.1214.700"));
+        Assert.True(records >= 0 && records < replaced && replaced < lines.IndexOf(":start"));
     }
 
     // Every move in the swap has a way out that skips recording the build, so a swap that half failed is built again rather than called current.
     [Fact]
     public void A_failed_move_records_nothing_and_leaves_a_reason()
     {
-        var lines = UpdateSelf.SwapScript(@"C:\repos\eve-installed", 42, "def456", "1.2026.1215.800").Split('\n').Select(line => line.Trim()).ToList();
+        var lines = UpdateSelf.SwapScript(@"C:\repos\eve-installed", 42, "def456", "1.2026.1215.800", "1.2026.1214.700").Split('\n').Select(line => line.Trim()).ToList();
         var moves = lines.Where(line => line.StartsWith("move ") && !line.EndsWith("goto movedaside")).ToList();
         Assert.Equal(2, moves.Count);
         Assert.All(moves, move => Assert.Contains("|| (", move));
@@ -188,7 +211,7 @@ public sealed class ServiceTests
     [Fact]
     public void The_move_aside_is_tried_again_before_it_gives_up()
     {
-        var lines = UpdateSelf.SwapScript(@"C:\repos\eve-installed", 42, "def456", "1.2026.1215.800").Split('\n').Select(line => line.Trim()).ToList();
+        var lines = UpdateSelf.SwapScript(@"C:\repos\eve-installed", 42, "def456", "1.2026.1215.800", "1.2026.1214.700").Split('\n').Select(line => line.Trim()).ToList();
         int loop = lines.IndexOf(":moveaside"), move = lines.FindIndex(line => line.StartsWith("move \"C:\\repos\\eve-installed\\service\""));
         int again = lines.FindIndex(line => line.StartsWith($"if %tries% lss {UpdateSelf.MoveAsideTries} ") && line.EndsWith("goto moveaside)"));
         int gives = lines.FindIndex(line => line.Contains("could not be moved aside") && line.EndsWith("goto start")), moved = lines.IndexOf(":movedaside");
@@ -256,12 +279,12 @@ public sealed class ServiceTests
     // An open desktop updates itself, so the service leaves it alone rather than closing it under the owner.
     [Fact]
     public async Task TheServiceLeavesAnOpenDesktopToUpdateItself()
-        => await new UpdateDesktop("no-such-eve-deploy", "tenant", () => true).RunAsync(CancellationToken.None);
+        => await new UpdateDesktop("no-such-eve-deploy", "tenant", "subscription", () => true).RunAsync(CancellationToken.None);
 
     // A closed desktop is updated through eve-deploy, so a failure to start it is the job's failure, sent to Logs.
     [Fact]
     public async Task TheServiceUpdatesAClosedDesktop()
-        => await Assert.ThrowsAnyAsync<Exception>(() => new UpdateDesktop("no-such-eve-deploy", "tenant", () => false).RunAsync(CancellationToken.None));
+        => await Assert.ThrowsAnyAsync<Exception>(() => new UpdateDesktop("no-such-eve-deploy", "tenant", "subscription", () => false).RunAsync(CancellationToken.None));
 
     // The clone the desktop is built from is the one folder beside eve-installed holding the solution; the service's own source clone is inside it.
     [Theory]
