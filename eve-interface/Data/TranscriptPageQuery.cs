@@ -67,6 +67,7 @@ TranscriptPage
 | extend PackedPromptChars = strlen(PackedPrompt)
 | lookup kind=leftouter ({PageChunks}) on TurnId
 | lookup kind=leftouter ({PageEntities}) on TurnId
+| lookup kind=leftouter ({PageTiers}) on TurnId
 | lookup kind=leftouter ({EveTables.Costs}
     | where Caller == '{CostCallers.Submit}' and isnotempty(TurnId)
     | summarize arg_max(Timestamp, InputTokens, CacheReadTokens, OutputTokens) by TurnId
@@ -76,7 +77,7 @@ TranscriptPage
     AppVersion, Source, PromptToAnswerMs, TimingSpans, BeforeTheClock, InputTokens, CacheReadTokens, OutputTokens,
     PromptSummary, ResponseSummary, PromptVector, ResponseVector, PromptSummaryVector, ResponseSummaryVector,
     PromptVectorStart, ResponseVectorStart, PromptSummaryVectorStart, ResponseSummaryVectorStart, SummarizedAt, PromptChunks, ResponseChunks, TurnSummary, PackedPromptAt,
-    PromptEntities, ResponseEntities";
+    PromptEntities, ResponseEntities, PromptTiers, ResponseTiers";
     }
 
     // A turn whose row has no Packed Prompt, as a claude.ai turn's never does, shows what enrich_prompt kept for the same person in the half hour
@@ -100,6 +101,18 @@ TranscriptPage
     | summarize PromptChunks = make_list_if(Item, Author == '{TranscriptLanes.UserSummaryAuthor}'),
         ResponseChunks = make_list_if(Item, Author == '{TranscriptLanes.EveSummaryAuthor}'),
         TurnSummary = take_anyif(Chunk, Author == '{TranscriptLanes.TurnSummaryAuthor}') by TurnId = TranscriptId";
+
+    // Each page turn's current Silver facts and Gold rows, on the side whose Bronze they were made from, Silver placed before Gold.
+    private static readonly string PageTiers = $@"union
+        ({ChunkRechunking.CurrentRows} | where isnotempty(Chunk) | project Tier = '{ChunkTiers.Silver}', Order = 0, Chunk, Kind, Keys = BronzeKeys),
+        ({ChunkDistilling.CurrentQuery} | project Tier = '{ChunkTiers.Gold}', Order = 1, Chunk, Kind, Keys = ChunkKeys)
+    | mv-expand Key = Keys to typeof(string)
+    | extend TurnId = tostring(split(Key, '|')[0]), Author = tostring(split(Key, '|')[1])
+    | where TurnId in ((TranscriptPage | project TurnId))
+    | distinct TurnId, Author, Tier, Order, Chunk, Kind
+    | extend Item = bag_pack('Position', Order, 'Chunk', Chunk, 'Kind', Kind, 'VectorStart', '', 'Tier', Tier)
+    | summarize PromptTiers = make_list_if(Item, Author == '{TranscriptLanes.UserSummaryAuthor}'),
+        ResponseTiers = make_list_if(Item, Author == '{TranscriptLanes.EveSummaryAuthor}') by TurnId";
 
     // Each page turn's nouns and places, the person's and eve's apart, each with where its vector stood: already in the cache before the turn,
     // made for it, or missing, as when the Event Hub refused it.

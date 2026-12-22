@@ -9,10 +9,12 @@ namespace maas.Data;
 public sealed record ChunkRecord(
     string TranscriptId, string UserId, string Author, int Position, string Chunk, IReadOnlyList<double> Embedding, System.DateTimeOffset Created, string Kind);
 
-// One chunk as Transcripts shows it: its place, its words, its kind and its vector's first numbers.
+// One chunk as Transcripts shows it: its place, its words, its kind, its vector's first numbers and its tier, Bronze unless Re-Chunk or Distill made it.
 public sealed record ChunkShown(int Position, string Chunk, string VectorStart, string Kind = ChunkKinds.Fact)
 {
-    public string Tip => $"{Kind}: {VectorStart}";
+    public string Tier { get; init; } = ChunkTiers.Bronze;
+
+    public string Tip => VectorStart.Length > 0 ? $"{Kind}: {VectorStart}" : $"{Tier} {Kind}";
 }
 
 // One line of a summary as the summarizer marks it: what kind of chunk it is and what it says.
@@ -58,7 +60,8 @@ public static class Chunks
                     item["Position"] is System.Text.Json.Nodes.JsonValue position && position.TryGetValue(out int place) ? place : 0,
                     item["Chunk"]?.ToString() ?? string.Empty,
                     item["VectorStart"]?.ToString() ?? string.Empty,
-                    item["Kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact))
+                    item["Kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact)
+                { Tier = item["Tier"]?.ToString() is { Length: > 0 } tier ? tier : ChunkTiers.Bronze })
                 .Where(chunk => chunk.Chunk.Length > 0)
                 .OrderBy(chunk => chunk.Position)
                 .ToArray();

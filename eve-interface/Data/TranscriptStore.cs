@@ -169,6 +169,8 @@ public sealed class TranscriptStore
                 PromptChunks = Chunks.Read(row.Raw("PromptChunks")),
                 TurnSummary = row.Text("TurnSummary") ?? string.Empty,
                 ResponseChunks = Chunks.Read(row.Raw("ResponseChunks")),
+                PromptTiers = Chunks.Read(row.Raw("PromptTiers")),
+                ResponseTiers = Chunks.Read(row.Raw("ResponseTiers")),
                 PromptEntities = TranscriptEntities.ReadShown(row.Raw("PromptEntities")),
                 ResponseEntities = TranscriptEntities.ReadShown(row.Raw("ResponseEntities")),
                 PromptSummary = row.Text("PromptSummary") ?? string.Empty,
@@ -253,6 +255,10 @@ public sealed record TranscriptExchange(
     // The whole turn restated in one line, "Asked: … Answered: …"; empty for a turn from before summaries.
     public string TurnSummary { get; init; } = string.Empty;
     public IReadOnlyList<ChunkShown> ResponseChunks { get; init; } = [];
+
+    // Each side's current Silver facts and Gold rows made from its Bronze chunks, Silver first, so the turn shows every tier it fed.
+    public IReadOnlyList<ChunkShown> PromptTiers { get; init; } = [];
+    public IReadOnlyList<ChunkShown> ResponseTiers { get; init; } = [];
 
     // Each side's nouns and places from TranscriptEntities, with whether each one's vector was cached, embedded for the turn, or missing.
     public IReadOnlyList<EntityShown> PromptEntities { get; init; } = [];

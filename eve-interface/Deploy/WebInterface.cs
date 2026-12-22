@@ -2399,14 +2399,14 @@ function turnCorrected(corrected) {
   return `<div class="text one" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? `<b>${escapeText(part.text)}</b>` : escapeText(part.text)).join("")}</div>`;
 }
 
-// A side reads its text, then Corrected on the Prompt, then Parsed, then Chunked, each chunk with its tier as the medallion badge; the Prompt adds Packed past Chunked.
+// A side reads its text, then Corrected on the Prompt, then Parsed, then Chunked, its Bronze then the Silver and Gold made from them, each with its tier badge; the Prompt adds Packed past Chunked.
 function turnSide(side, label, response, packed) {
   const entities = side.entities.length
     ? `<div class="pills">${side.entities.map(entity => kindPill(entity.entity, entity.kind, entity.tip, true)).join("")}</div>`
     : `<div class="text missing">No nouns or locations found</div>`;
   const chunks = (side.chunksSpinning ? `<div class="spin"></div>` : "") + (side.chunks.length
     ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, chunk.tip, false, true, null, chunk.tier)).join("")}</div>`
-    : `<div class="text one ${side.chunksTextWritten ? "packed" : "missing"}">${escapeText(side.chunksText)}</div>${side.chunksVector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.chunksVector)}</div>` : ""}`);
+    : `<div class="text one missing">${escapeText(side.chunksText)}</div>`);
   return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`)
     + (side.corrected ? turnSection("└ Corrected", true, turnCorrected(side.corrected)) : "")
     + turnSection("└ Parsed", true, entities)
