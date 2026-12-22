@@ -75,10 +75,15 @@ public static class QueueTable
         var open = latest.Where(item => item.Status == "Open" && item.Owner == Eve).ToList();
         var parents = open.Select(item => item.ParentId).Where(id => id.Length > 0).ToHashSet();
         var known = latest.Select(item => item.ItemId).ToHashSet();
-        return open.Where(item => !parents.Contains(item.ItemId) && item.WaitsOnIds.All(id => settled.Contains(id) || !known.Contains(id)))
+        return open.Where(item => !parents.Contains(item.ItemId) && item.WaitsOnIds.All(id => settled.Contains(id) || !known.Contains(id))
+                && item.Recurrence.Length == 0 && !WaitsOnATest(item.Progress))
             .OrderBy(item => item.Priority).ThenBy(item => item.Due.Length == 0 ? "9999" : item.Due, StringComparer.Ordinal).ThenBy(item => item.SavedAt)
             .Take(Math.Max(0, count)).ToList();
     }
+
+    // Built and only waiting on someone's test is not the next thing eve builds, and a recurring job is a standing one, not a build.
+    public static bool WaitsOnATest(string progress)
+        => System.Text.RegularExpressions.Regex.IsMatch(progress, @"waiting on [^;,.]*\btest", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     // The words a run's Progress opens with while it is at work on an item, as the Hourly writes them; "Merged as #423" or "Waiting on your test"
     // is not at work, so In Flight reads the same words every run writes rather than a column of its own.

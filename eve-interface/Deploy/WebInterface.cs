@@ -134,6 +134,8 @@ public static class WebInterface
   .shell { display: grid; grid-template-columns: max-content 1fr; gap: var(--gap-large); height: 100%; }
   /* As narrow as its words, so a page has the rest of the width. */
   #nav { white-space: nowrap; padding: 0 var(--gap-medium); display: flex; flex-direction: column; min-height: 100%; box-sizing: border-box; }
+  /* A side bar taller than the window scrolls rather than squeezing its boxes into one another. */
+  #nav > * { flex-shrink: 0; }
   header .left { display: flex; align-items: flex-end; gap: var(--gap-medium); }
   header .brand { display: flex; flex-direction: column; line-height: 1.15; }
   header .brand .name { display: flex; align-items: baseline; gap: var(--gap-medium); }
@@ -201,7 +203,7 @@ public static class WebInterface
   .chart { flex: 1; min-height: 0; position: relative; }
   .chart canvas { position: absolute; inset: 0; }
   .activity-chart { height: 220px; flex: none; margin-bottom: var(--gap-medium); }
-  #primitivesView .panel { margin-bottom: var(--gap-medium); }
+  #interfaceView .panel, .activity-jobs { margin-bottom: var(--gap-medium); } .activity-jobs { flex: none; max-height: 40%; overflow: auto; }
   .swatch { display: inline-block; width: 7px; height: 7px; border-radius: var(--corner-radius); margin-right: var(--gap-small); }
   /* A table: headings that stay while its rows scroll, a row with rows beneath it expanding when pressed and collapsing when pressed again. */
   table.tree { width: 100%; border-collapse: collapse; font-size: var(--font-medium); }
@@ -501,7 +503,7 @@ public static class WebInterface
   .queue-node .grip { font-size: var(--font-extra-small); color: var(--panel-quiet); opacity: 0; cursor: move; user-select: none; } .queue-node:hover > .grip, .subject-head:hover > .grip { opacity: .8; }
   /* A pill's grip sits outside it, so a pill starts where a box's heading starts under the same parent. */
   .queue-node > .grip { position: absolute; left: -10px; }
-  .queue-node.dragging { opacity: .5; } #queueRows { min-height: 100%; } #queueNext { flex: none; } .queue-list.drop-top { outline: 1px dashed #000; outline-offset: -1px; } .head-badges { display: inline-flex; gap: var(--gap-small); font-weight: 400; margin-left: auto; }
+  .queue-node.dragging { opacity: .5; } #queueRows { min-height: 100%; } .queue-list.drop-top { outline: 1px dashed #000; outline-offset: -1px; } .head-badges { display: inline-flex; gap: var(--gap-small); font-weight: 400; margin-left: auto; }
   .drop-before { box-shadow: inset 0 3px 0 var(--drop-mark); } .drop-after { box-shadow: inset 0 -3px 0 var(--drop-mark); } .drop-into { outline: 2px solid var(--drop-mark); }
   /* An open group ends in an empty dashed pill to drop a last child on, shown only while a row is dragged. */
   .queue-drop-line { display: none; border-style: dashed; background: transparent; color: var(--panel-quiet); } #queueRows:has(.dragging) .queue-drop-line { display: flex; }
@@ -655,7 +657,6 @@ public static class WebInterface
         <label class="dropdown"><span>Who</span><select id="queueWhoFilter" class="filter"></select></label>
         <label class="dropdown"><span>Approved</span><select id="queueApprovedFilter" class="filter"><option value="">all</option><option value="yes">approved</option><option value="no">not approved</option></select></label>
       </div>
-      <div class="panel whats-next" id="queueNext"></div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
       <div class="updated" data-updated></div>
     </section>
@@ -787,13 +788,9 @@ public static class WebInterface
       </div>
       <div class="updated" data-updated></div>
     </section>
-    <section id="page-nightly" class="page" hidden>
-      <div class="toolbar"><span class="status" id="nightlyStatus"></span><button class="quiet at-right" id="nightlyRefresh" title="Read the factory's runs again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
-      <div class="fill scroll" id="nightlyView"></div>
-      <div class="updated" data-updated></div>
-    </section>
     <section id="page-activity" class="page" hidden>
-      <div class="toolbar"><span class="status" id="activityStatus"></span><button class="quiet at-right" id="activityRefresh" title="Read the scheduled runs again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="toolbar"><span class="status" id="activityStatus"></span><button class="quiet at-right" id="activityRefresh" title="Read the scheduled jobs and their runs again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="panel activity-jobs"><div class="panel-title">Scheduled Jobs</div><div id="activityJobs"></div></div>
       <div class="panel activity-chart"><div class="panel-title">Last 24 Hours</div><div class="chart" id="activityChart"></div></div>
       <div class="panel fill" id="activityTable"></div>
       <div class="updated" data-updated></div>
@@ -803,13 +800,9 @@ public static class WebInterface
       <div class="toolbar"><input id="documentationSearch" placeholder="Search this page" style="width: 260px"><span class="status" id="rulesStatus"></span><button class="quiet at-right" id="rulesReload" title="Read it from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
       <div class="fill scroll rules" id="rulesView"></div>
     </section>
-    <section id="page-formatting" class="page" hidden>
-      <div class="toolbar"><span class="cassette" id="spacingSteps"><button data-step="-1">Tight</button><button data-step="0">Normal</button><button data-step="1">Roomy</button></span><span class="status" id="formattingStatus"></span></div>
-      <div class="fill scroll" id="formattingView"></div>
-    </section>
-    <section id="page-primitives" class="page" hidden>
-      <div class="toolbar"><span class="status" id="primitivesStatus"></span></div>
-      <div class="fill scroll" id="primitivesView"></div>
+    <section id="page-interface" class="page" hidden>
+      <div class="toolbar"><span class="cassette" id="spacingSteps"><button data-step="-1">Tight</button><button data-step="0">Normal</button><button data-step="1">Roomy</button></span><span class="status" id="interfaceStatus"></span></div>
+      <div class="fill scroll" id="interfaceView"></div>
     </section>
     <section id="page-diagram" class="page" hidden>
       <div class="toolbar"><span class="status" id="diagramStatus"></span><button class="quiet at-right" id="diagramReload" title="Read the diagram from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
@@ -1377,51 +1370,71 @@ const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
   { group: "", name: "Memory", id: "memory", load: loadOperational, open: child => openOperationalTab(child || "transcripts"),
     children: [["transcripts", "Transcripts"], ["graph", "Graph"], ["chunks", "Chunks"], ["cache", "Cache"]] },
-  { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "todo"; loadQueue(); },
-    children: [["next", "What's Next"], ["inflight", "In Flight"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
+  { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "inflight"; loadQueue(); },
+    children: [["inflight", "In Flight"], ["next", "What's Next"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Spend", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
-  { group: "Manage", name: "Nightly", id: "nightly", load: loadNightly },
   { group: "Manage", name: "Activity", id: "activity", load: loadActivity },
   { group: "Manage", name: "Diagram", id: "diagram", load: loadDiagram },
-  { group: "Manage", name: "Formatting", id: "formatting", load: loadFormatting },
-  { group: "Manage", name: "Primitives", id: "primitives", load: loadPrimitives },
+  { group: "Manage", name: "Interface", id: "interface", load: () => openInterfaceTab("spacing"), open: child => openInterfaceTab(child || "spacing"),
+    children: [["spacing", "Spacing"], ["pill", "The Pill"], ["gap", "The Gap"]] },
   { group: "Manage", name: "Documentation", id: "documentation", load: loadRules },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Evaluate", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks },
   { group: "Evaluate", name: "Metadata", id: "metadata", load: loadMetadata }
 ];
 
-// What eve does on a schedule without being asked, from get_nightly: each scheduled pipeline, when it runs next, and its latest run's steps
-// in order, each with its result and time taken, so one page answers what ran last night and whether it worked.
+// Every job eve runs on a schedule, on one page: each worker and nightly task as a recurring queue item of subject scheduled-jobs, its next run
+// read from its recurrence, and each Data Factory pipeline as get_nightly gives it, with its latest run's steps.
 const elapsedClock = seconds => seconds == null ? "" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 // eve's own work by the hour, read from the turns each scheduled task records with send_event, so idle hours and stalls show at a glance.
-// A run that answers "Nothing to do" is Idle and any other Worked, since that opening is the one the Hourly Nudge gives when it finds no work.
+// A run that answers "Nothing to do" or "Nothing changed" is Idle and any other Worked; the chart stacks the runs by the job that ran them.
 const ACTIVITY_PREFIX = "(scheduled task: ";
 const ACTIVITY_PAGES = 4;
+const SCHEDULED_JOBS = "scheduled-jobs";
+// What Happened reads as plain words: a run's report is written in Markdown for a chat, so its marks are taken out.
+const plainWords = text => (text || "").replace(/\*\*|__|`/g, "").replace(/^\s*[*#-]+\s+/gm, "").replace(/\s*\n\s*/g, " ").trim();
 
 function activityRuns(rows) {
   return rows.filter(row => (row.Prompt || "").startsWith(ACTIVITY_PREFIX)).map(row => ({
     When: row.Timestamp,
     Task: row.Prompt.slice(ACTIVITY_PREFIX.length).split(")")[0],
-    Outcome: /^\s*nothing to do/i.test(row.Response || "") ? "Idle" : "Worked",
-    Response: row.Response || ""
+    Outcome: /^\W*nothing (to do|changed)/i.test(plainWords((row.Response || "").replace(/^[^\n]*·[^\n]*\n/, ""))) ? "Idle" : "Worked",
+    Response: plainWords(row.Response)
   }));
 }
 
 function activityHours(runs, now) {
   const hours = [...Array(24)].map((_, index) => new Date(now.getTime() - (23 - index) * 3600000));
-  const count = (outcome, hour) => runs.filter(run => run.Outcome === outcome && new Date(run.When) <= hour && new Date(run.When) > new Date(hour.getTime() - 3600000)).length;
-  return {
-    labels: hours.map(formatHour),
-    worked: hours.map(hour => count("Worked", hour)),
-    idle: hours.map(hour => count("Idle", hour))
-  };
+  const tasks = [...new Set(runs.map(run => run.Task))].sort();
+  const count = (task, hour) => runs.filter(run => run.Task === task && new Date(run.When) <= hour && new Date(run.When) > new Date(hour.getTime() - 3600000)).length;
+  return { labels: hours.map(formatHour), series: tasks.map(task => ({ name: task, values: hours.map(hour => count(task, hour)) })) };
+}
+
+// The next time a recurrence comes round, read in Central as the jobs are written: "hourly at :15" or "daily at 2:13 AM".
+const CENTRAL = "America/Chicago";
+function nextRun(recurrence, now) {
+  now = now || new Date();
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: CENTRAL, hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(now).map(part => [part.type, part.value]));
+  const minuteNow = Number(parts.hour) * 60 + Number(parts.minute);
+  const hourly = /hourly at :(\d\d)/i.exec(recurrence || ""), daily = /daily at (\d{1,2}):(\d\d) ?(AM|PM)/i.exec(recurrence || "");
+  let wait;
+  if (hourly) wait = (Number(hourly[1]) - Number(parts.minute) + 60) % 60 || 60;
+  else if (daily) { const at = (Number(daily[1]) % 12 + (daily[3].toUpperCase() === "PM" ? 12 : 0)) * 60 + Number(daily[2]); wait = (at - minuteNow + 1440) % 1440 || 1440; }
+  else return null;
+  return new Date(Math.floor(now.getTime() / 60000) * 60000 + wait * 60000);
+}
+
+// The scheduled jobs the queue records, soonest next run first.
+async function scheduledJobs() {
+  const items = (await callTool("get_queue_items", { subject: SCHEDULED_JOBS })).items || [];
+  return items.filter(item => item.recurrence && item.status !== "Done" && item.status !== "Dropped")
+    .map(item => ({ item: item, next: nextRun(item.recurrence) })).sort((a, b) => (a.next || Infinity) - (b.next || Infinity));
 }
 
 async function loadActivity() {
-  $("activityStatus").textContent = "Reading get_transcripts";
+  $("activityStatus").textContent = "Reading get_transcripts, get_queue_items, get_nightly";
   try {
     let rows = [];
     for (let page = 0; page < ACTIVITY_PAGES; page++) {
@@ -1430,10 +1443,9 @@ async function loadActivity() {
       if (!answer.more) break;
     }
     const runs = activityRuns(rows), hours = activityHours(runs, new Date());
-    stackedBarChart($("activityChart"), hours.labels, [
-      { name: "Worked", values: hours.worked },
-      { name: "Idle", values: hours.idle }
-    ], value => String(value));
+    const [jobs, nightly] = await Promise.all([scheduledJobs().catch(() => []), callTool("get_nightly", {}).catch(error => ({ message: "get_nightly failed: " + error.message }))]);
+    drawScheduledJobs(jobs, nightly, runs);
+    stackedBarChart($("activityChart"), hours.labels, hours.series, value => String(value));
     dataTable($("activityTable"), [
       { field: "When", width: 170, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value) },
       { field: "Task", width: 140, flex: 0 },
@@ -1446,23 +1458,25 @@ async function loadActivity() {
   } catch (error) { $("activityStatus").textContent = "get_transcripts failed: " + error.message; }
 }
 
-async function loadNightly() {
-  $("nightlyStatus").textContent = "Reading get_nightly";
-  try {
-    const answer = await callTool("get_nightly", {});
-    const when = iso => iso ? formatWhen(iso) : "";
-    $("nightlyView").innerHTML = answer.message ? `<div class="note">${escapeText(answer.message)}</div>` : (answer.schedules || []).map(schedule => {
-      const latest = schedule.latest;
-      const steps = latest ? (latest.steps || []).map(step => `<div class="nightly-step">${runBadge((step.status || "").toLowerCase())} <span>${escapeText(step.name)}</span> <span class="dim">elapsed ${elapsedClock(step.seconds)}</span>${step.error ? `<div class="nightly-error">${escapeText(step.error)}</div>` : ""}</div>`).join("") : "";
-      return `<div class="card nightly-card"><div class="nightly-head"><span class="nightly-name">${escapeText(schedule.pipeline)}</span><span class="dim">${escapeText(schedule.purpose || "")}</span></div>`
-        + `<div class="dim">Next: ${escapeText(when(schedule.next) || "not scheduled")} | Trigger: ${escapeText(schedule.triggerState || "unread")}</div>`
-        + (schedule.error ? `<div class="nightly-error">${escapeText(schedule.error)}</div>`
-          : latest ? `<div class="nightly-run">${runBadge((latest.status || "").toLowerCase())} Last run: ${escapeText(when(latest.start))}, elapsed ${elapsedClock(latest.seconds)}${latest.message ? `<div class="nightly-error">${escapeText(latest.message)}</div>` : ""}</div>${steps}`
-          : `<div class="dim">No run in the last three days.</div>`) + `</div>`;
-    }).join("");
-    $("nightlyStatus").textContent = "";
-    markUpdated($("nightlyStatus"));
-  } catch (error) { $("nightlyStatus").textContent = "get_nightly failed: " + error.message; }
+// One line per job: its name, when it runs and runs next, and its last run; each pipeline's latest run lists its steps beneath it.
+function drawScheduledJobs(jobs, nightly, runs) {
+  const when = iso => iso ? formatWhen(iso) : "";
+  const lastOf = title => runs.filter(run => run.Task === title).sort((a, b) => String(b.When).localeCompare(String(a.When)))[0];
+  const workers = jobs.map(({ item, next }) => {
+    const last = lastOf(item.title);
+    return `<div class="card nightly-card"><div class="nightly-head"><span class="nightly-name">${escapeText(item.title)}</span><span class="dim">${escapeText(item.recurrence)}</span></div>`
+      + `<div class="dim">Next: ${escapeText(next ? formatWhen(next) : "not scheduled")}${last ? ` | Last run: ${escapeText(when(last.When))}, ${escapeText(last.Outcome)}` : ""}</div></div>`;
+  });
+  const pipelines = nightly.message ? [`<div class="note">${escapeText(nightly.message)}</div>`] : (nightly.schedules || []).map(schedule => {
+    const latest = schedule.latest;
+    const steps = latest ? (latest.steps || []).map(step => `<div class="nightly-step">${runBadge((step.status || "").toLowerCase())} <span>${escapeText(step.name)}</span> <span class="dim">elapsed ${elapsedClock(step.seconds)}</span>${step.error ? `<div class="nightly-error">${escapeText(step.error)}</div>` : ""}</div>`).join("") : "";
+    return `<div class="card nightly-card"><div class="nightly-head"><span class="nightly-name">${escapeText(schedule.pipeline)}</span><span class="dim">${escapeText(schedule.purpose || "")}</span></div>`
+      + `<div class="dim">Next: ${escapeText(when(schedule.next) || "not scheduled")} | Trigger: ${escapeText(schedule.triggerState || "unread")}</div>`
+      + (schedule.error ? `<div class="nightly-error">${escapeText(schedule.error)}</div>`
+        : latest ? `<div class="nightly-run">${runBadge((latest.status || "").toLowerCase())} Last run: ${escapeText(when(latest.start))}, elapsed ${elapsedClock(latest.seconds)}${latest.message ? `<div class="nightly-error">${escapeText(latest.message)}</div>` : ""}</div>${steps}`
+        : `<div class="dim">No run in the last three days.</div>`) + `</div>`;
+  });
+  $("activityJobs").innerHTML = workers.concat(pipelines).join("") || `<div class="note">No scheduled jobs recorded</div>`;
 }
 
 // The repository's Markdown as committed on main, a tab a file: the rules eve is built by first, then the records, then each folder's README,
@@ -2816,7 +2830,7 @@ const DASHBOARD_WIDGETS = [
   { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawJobChart($("dashboardJobs"), await callTool("get_cost", { days: 5 })) },
   { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawWhatsNew() },
-  { id: "dashboardNext", title: "What's Next", about: "The three items eve takes up next, in the order she builds them, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
+  { id: "dashboardNext", title: "What's Next", about: "The five items eve takes up next, in the order she builds them, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => drawWhatsNext($("dashboardNext")) },
   { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => drawInFlight($("dashboardInFlight")) },
@@ -2961,11 +2975,10 @@ function queueSorted(nodes) {
 
 // Who set to Both groups the tree under Eve and the person, each a collapsed group of its own.
 function drawQueue() {
-  // What's Next is its own list, in the order eve builds it, so its tab draws that and not the tree; the rest are filters over the whole queue.
+  // In Flight and What's Next are lists of their own, drawn in the tab's one list box; the rest are filters over the whole queue.
   delete $("queueRows").dataset.inFlight;
-  $("queueNext").hidden = queueState === "next" || queueState === "inflight";
   if (queueState === "inflight") { drawInFlight($("queueRows")).catch(error => { $("queueRows").innerHTML = `<div class="note">In Flight failed: ${escapeText(error.message)}</div>`; }); return; }
-  if (queueState === "next") { drawWhatsNext($("queueRows"), 100).catch(error => { $("queueRows").innerHTML = `<div class="note">What's Next failed: ${escapeText(error.message)}</div>`; }); return; }
+  if (queueState === "next") { drawWhatsNext($("queueRows")).catch(error => { $("queueRows").innerHTML = `<div class="note">What's Next failed: ${escapeText(error.message)}</div>`; }); return; }
   const options = { open: id => openQueueDetail(id), drag: true };
   if ($("queueWhoFilter").value !== QUEUE_BOTH) { drawQueueTree($("queueRows"), queueItems, options); return; }
   const groups = [["who:eve", "Eve", queueItems.filter(queueIsEve)], ["who:me", queueMe(), queueItems.filter(item => !queueIsEve(item))]].filter(group => group[2].length);
@@ -3054,30 +3067,35 @@ function drawQueueTree(container, items, options) {
   }
 }
 
-// Each Primitive drawn by the functions its pages call, every variant side by side and live, so what shows here is what the pages show.
-// The examples are invented and never saved; the queue tree is drawn without drag, since a drop there writes to the real queue.
-function loadPrimitives() {
+// Interface: each Primitive on a tab of its own, drawn by the functions its pages call, every variant side by side and live, so what shows here is
+// what the pages show; Spacing in the toolbar applies to the whole interface from any tab and is kept. The examples are invented and never saved,
+// and the queue tree is drawn without drag, since a drop there writes to the real queue.
+function openInterfaceTab(tab) {
   const today = new Date().toISOString();
   const example = (itemId, title, more) => Object.assign({ itemId: itemId, title: title, description: "An example item, never saved", status: "Open", savedAt: today }, more || {});
-  const group = example("primitive-example-group", "A group with children");
-  const items = [group, example("primitive-example-child-one", "A child", { parentId: group.itemId }),
-    example("primitive-example-child-two", "A child that waits", { parentId: group.itemId, status: "Waiting", waitingOn: "An example reason" })];
   const section = (title, note, inner) => `<div class="panel"><div class="panel-title">${escapeText(title)}: ${escapeText(note)}</div><div class="pill-area">${inner}</div></div>`;
-  $("primitivesView").innerHTML = `<h3>The Pill</h3>`
-    + section("Width fit", "as wide as its words, pressed to copy them", textPill("A pill as wide as its words") + textPill("Another"))
-    + section("Nested", "a pill inside a pill is the same class, a size smaller", kindPill("A word", "noun", "An example kind", false) + kindPill("A bold word", "location", "", true))
-    + section("Width full", "filling its row, its badges at the right edge", queuePill(example("primitive-example-full", "A pill that fills its row", { due: today.slice(0, 10) })))
-    + section("Chosen", "the one pressed", queuePill(example("primitive-example-chosen", "A chosen pill"), " chosen"))
-    + section("Pending", "waiting on something not yet done", queuePill(example("primitive-example-pending", "A pending pill"), " pending"))
-    + section("Draggable", "the grab hand and the hover outline", queuePill(example("primitive-example-drag", "A pill that drags"), "", ` draggable="true"`))
-    + `<div class="panel"><div class="panel-title">Expand and collapse: a group's pill pressed expands it, pressed again collapses it</div><div id="primitivesTree"></div></div>`;
-  const gap = (size, note) => section(size[0].toUpperCase() + size.slice(1), note, `<div style="display: flex; column-gap: var(--gap-${size})">${textPill("One")}${textPill("Two")}${textPill("Three")}</div>`);
-  $("primitivesView").innerHTML += `<h3>The Gap</h3>`
-    + gap("small", "4px at Normal spacing, the default between things")
-    + gap("medium", "8px, between groups")
-    + gap("large", "16px, between sections");
-  drawQueueTree($("primitivesTree"), items, { drag: false, open: () => { } });
-  $("primitivesStatus").textContent = "Examples only: nothing here is saved";
+  $("interfaceStatus").textContent = "Spacing applies to every page and is kept in this browser";
+  if (tab === "pill") {
+    const group = example("primitive-example-group", "A group with children");
+    const items = [group, example("primitive-example-child-one", "A child", { parentId: group.itemId }),
+      example("primitive-example-child-two", "A child that waits", { parentId: group.itemId, status: "Waiting", waitingOn: "An example reason" })];
+    $("interfaceView").innerHTML = section("Width fit", "as wide as its words, pressed to copy them", textPill("A pill as wide as its words") + textPill("Another"))
+      + section("Nested", "a pill inside a pill is the same class, a size smaller", kindPill("A word", "noun", "An example kind", false) + kindPill("A bold word", "location", "", true))
+      + section("Width full", "filling its row, its badges at the right edge", queuePill(example("primitive-example-full", "A pill that fills its row", { due: today.slice(0, 10) })))
+      + section("Chosen", "the one pressed", queuePill(example("primitive-example-chosen", "A chosen pill"), " chosen"))
+      + section("Pending", "waiting on something not yet done", queuePill(example("primitive-example-pending", "A pending pill"), " pending"))
+      + section("Draggable", "the grab hand and the hover outline", queuePill(example("primitive-example-drag", "A pill that drags"), "", ` draggable="true"`))
+      + `<div class="panel"><div class="panel-title">Expand and collapse: a group's pill pressed expands it, pressed again collapses it</div><div id="primitivesTree"></div></div>`;
+    drawQueueTree($("primitivesTree"), items, { drag: false, open: () => { } });
+    return;
+  }
+  if (tab === "gap") {
+    const gap = (size, note) => section(size[0].toUpperCase() + size.slice(1), note, `<div style="display: flex; column-gap: var(--gap-${size})">${textPill("One")}${textPill("Two")}${textPill("Three")}</div>`);
+    $("interfaceView").innerHTML = gap("small", "4px at Normal spacing, the default between things") + gap("medium", "8px, between groups") + gap("large", "16px, between sections");
+    return;
+  }
+  $("interfaceView").innerHTML = section("Spacing", "every gap, padding and table row", textPill("One") + textPill("Two") + textPill("Three"))
+    + `<div class="panel"><div class="panel-title">The same on a queue pill</div>${queuePill(example("formatting-example", "An example item, never saved"))}</div>`;
 }
 
 // A row dragged near or past a scrolling panel's top or bottom scrolls the panel, so a parent out of sight can still be reached.
@@ -3096,12 +3114,6 @@ function applySpacing(step) {
   document.documentElement.style.setProperty("--spacing", String(SPACINGS[kept]));
   document.querySelectorAll("#spacingSteps button").forEach(button => button.classList.toggle("down", button.dataset.step === kept));
   return kept;
-}
-// The Formatting page shows its settings on the Primitives every page builds from, so what is tried here is how every page will look.
-function loadFormatting() {
-  $("formattingView").innerHTML = `<div class="panel"><div class="panel-title">Spacing: every gap, padding and table row</div><div class="pill-area">${textPill("One")}${textPill("Two")}${textPill("Three")}</div></div>`
-    + `<div class="panel"><div class="panel-title">The same on a queue pill</div>${queuePill({ itemId: "formatting-example", title: "An example item, never saved", status: "Open", savedAt: new Date().toISOString() })}</div>`;
-  $("formattingStatus").textContent = "Kept in this browser";
 }
 
 // A dropped row moves before or after another, as its sibling under the same parent, or into it, as its last child; only the moved item gets a
@@ -3247,10 +3259,11 @@ function showQueueFiltered() {
   drawQueue();
 }
 
-// What's Next, on the Dashboard, across the Queue page and as its own tab: eve's own items in the order she takes them up, as get_queue_items
-// orders them for the hourly run too, so each shows what will be built; each pressed opens the item on the Queue page.
+// What's Next, on the Dashboard and as the Queue's tab: the five items eve takes up next, in the order get_queue_items gives the hourly runs too,
+// so each shows what will be built; each pressed opens the item.
+const WHATS_NEXT_COUNT = 5;
 async function drawWhatsNext(element, count) {
-  const next = (await callTool("get_queue_items", { next: count || 3 })).items || [];
+  const next = (await callTool("get_queue_items", { next: count || WHATS_NEXT_COUNT })).items || [];
   element.innerHTML = `<div class="queue-list">`
     + (next.length ? next.map(item => `<div class="queue-node">${queuePill(item, "", "", { quiet: true })}</div>`).join("") : `<div class="note">Nothing open.</div>`) + `</div>`;
   element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => {
@@ -3259,18 +3272,29 @@ async function drawWhatsNext(element, count) {
   });
 }
 
-// In Flight, on the Dashboard and as the Queue's tab: what eve is at work on now, each item as get_queue_items gives it, and each scheduled
-// pipeline running now as get_nightly gives it; each says how long it has run and, from how long such work took before, how long it has left.
+// In Flight, on the Dashboard and as the Queue's tab: what eve is at work on now, each item as get_queue_items gives it, a run's or a
+// conversation's alike, and each scheduled pipeline running now as get_nightly gives it; each says how long it has run and, from how long such
+// work took before, how long it has left. When nothing is, it says when each scheduled job runs next and what each worker will take up.
 async function drawInFlight(element) {
   element.dataset.inFlight = "drawing";
-  const [answer, nightly] = await Promise.all([callTool("get_queue_items", { inFlight: true }), callTool("get_nightly", {}).catch(() => ({ schedules: [] }))]);
+  const [answer, nightly, jobs, next] = await Promise.all([callTool("get_queue_items", { inFlight: true }), callTool("get_nightly", {}).catch(() => ({ schedules: [] })),
+    scheduledJobs().catch(() => []), callTool("get_queue_items", { next: WHATS_NEXT_COUNT }).catch(() => ({ items: [] }))]);
   const running = (nightly.schedules || []).filter(schedule => schedule.latest && ["InProgress", "Queued"].includes(schedule.latest.status));
   const lines = (answer.items || []).map(item => `<div class="queue-node">${queuePill(item, "", "", { quiet: true, inFlight: true })}</div>`)
     .concat(running.map(schedule => `<div class="queue-node"><span class="pill pill-full" title="${escapeText(schedule.purpose || "")}">${escapeText(schedule.pipeline)} `
       + `<span class="pill badge progress">${escapeText(schedule.latest.status === "Queued" ? "Queued" : "Running")}</span>${inFlightBadge(schedule.latest.start, null)}</span></div>`));
   // A tab changed while the lists were read takes the mark away, so a late answer never draws over the tab now showing.
   if (!element.dataset.inFlight) return;
-  element.innerHTML = `<div class="queue-list">${lines.join("") || `<div class="note">Nothing in flight.</div>`}</div>`;
+  if (!lines.length) {
+    const waiting = [...(next.items || [])];
+    lines.push(...jobs.map(({ item, next: at }) => {
+      const takes = /^hourly/i.test(item.title) ? waiting.shift() : null;
+      return `<div class="queue-node"><span class="pill pill-full" title="${escapeText(item.description || "")}">${escapeText(item.title)} `
+        + `<span class="pill badge">${escapeText(at ? "Next " + formatClock(at) : item.recurrence)}</span>`
+        + (takes ? `<span class="pill badge progress" title="${escapeText(takes.title)}">Will take: ${escapeText(takes.title)}</span>` : "") + `</span></div>`;
+    }));
+  }
+  element.innerHTML = `<div class="queue-list">${lines.join("") || `<div class="note">No scheduled jobs recorded</div>`}</div>`;
   element.querySelectorAll(".in-flight-time").forEach(badge => badge.textContent = inFlightTimeText(badge));
   element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => {
     if (location.hash.startsWith("#queue")) { openQueueDetail(pill.dataset.open); return; }
@@ -3303,7 +3327,6 @@ async function loadQueue() {
   if (!queueOpen && !$("queueNew")) showQueueEmpty();
   $("queueStatus").textContent = "Reading get_queue_items";
   try {
-    drawWhatsNext($("queueNext")).catch(error => { $("queueNext").innerHTML = `<div class="note">What's Next failed: ${escapeText(error.message)}</div>`; });
     const answer = await callTool("get_queue_items", {});
     queueYou = answer.you || "";
     queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
@@ -3388,6 +3411,10 @@ function navArrangement() {
   try { settingsLed = localStorage.getItem("maas.nav.settingsFirst") === "1"; localStorage.setItem("maas.nav.settingsFirst", "1"); } catch (error) { settingsLed = true; }
   if (!settingsLed) arrangement.sections.forEach(section => { const at = section.items.indexOf("settings"); if (at > 0) { section.items.splice(at, 1); section.items.unshift("settings"); } });
   if (!settingsLed && saved) saveNavArrangement(arrangement);
+  // In Flight leads the Queue's tabs; a browser that kept its own tab order before 1.2026.1221.1805 has it dropped once.
+  let inFlightLed = false;
+  try { inFlightLed = localStorage.getItem("maas.nav.inFlightFirst") === "1"; localStorage.setItem("maas.nav.inFlightFirst", "1"); } catch (error) { inFlightLed = true; }
+  if (!inFlightLed && arrangement.children && arrangement.children.queue) { delete arrangement.children.queue; saveNavArrangement(arrangement); }
   const placed = new Set(arrangement.sections.flatMap(section => section.items));
   arrangement.sections.forEach(section => section.items = section.items.filter(id => visible.some(page => page.id === id) && id !== "dashboard"));
   visible.filter(page => !placed.has(page.id) && page.id !== "dashboard").forEach(page => {
@@ -3430,10 +3457,12 @@ function drawNav(current) {
     const chevron = page.children ? `<span class="chevron">${open ? "&#xE70E;" : "&#xE70D;"}</span>` : "";
     return `<div class="nav-item${top ? "" : " in-group"}${page.children ? " nav-box" + (open ? " open" : "") : ""}" data-page="${id}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><a href="#${id}" draggable="false" data-name="${id}" data-open="page:${id}" class="${top ? "top" : ""}${id === current.id && !page.children ? " current" : ""}"><span>${escapeText(navName(arrangement, id))}</span>${chevron}</a>${page.children && open ? children(page) : ""}</div>`;
   };
+  // A group is open when pressed open or when a page with tabs inside it is.
+  const sectionOpen = section => navOpen === "group:" + section.name || section.items.some(id => navOpen === "page:" + id);
   $("nav").innerHTML = `<a href="#dashboard" class="top pinned${current.id === "dashboard" ? " current" : ""}">${escapeText(navName(arrangement, "dashboard"))}</a>`
     + arrangement.sections.map((section, index) =>
-      (section.name ? `<div class="nav-box${navOpen === "group:" + section.name ? " open" : ""}" data-box="${index}"><div class="group" data-section="${index}" data-open="group:${escapeText(section.name)}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><span class="group-name" title="Double-press to rename">${escapeText(section.name)}</span><span class="chevron">${navOpen === "group:" + section.name ? "&#xE70E;" : "&#xE70D;"}</span></div>` : "")
-      + `<div class="nav-section" data-section="${index}"${section.name && navOpen !== "group:" + section.name ? " hidden" : ""}>${section.items.map(id => item(id, section.name === "")).join("")}</div>`
+      (section.name ? `<div class="nav-box${sectionOpen(section) ? " open" : ""}" data-box="${index}"><div class="group" data-section="${index}" data-open="group:${escapeText(section.name)}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><span class="group-name" title="Double-press to rename">${escapeText(section.name)}</span><span class="chevron">${sectionOpen(section) ? "&#xE70E;" : "&#xE70D;"}</span></div>` : "")
+      + `<div class="nav-section" data-section="${index}"${section.name && !sectionOpen(section) ? " hidden" : ""}>${section.items.map(id => item(id, section.name === "")).join("")}</div>`
       + (section.name ? `</div>` : "")).join("")
     + `<div class="nav-tools"><button class="link" id="navAddGroup">+ Group</button><button class="link" id="navReset">Reset</button></div>`
     + `<img class="nav-mark" src="${EVE_MARK_WHITE}" alt="Eve"><div class="motto">best response at minimum cost</div><div id="navUpdated">${escapeText((document.querySelector(".page:not([hidden]) [data-updated]") || {}).textContent || "")}</div>`;
@@ -3462,7 +3491,9 @@ function drawNav(current) {
     rename(link, name => { const next = collect(); if (name) next.names[id] = name; saveNavArrangement(next); drawNav(current); });
   });
   $("nav").querySelectorAll(".group-name").forEach(name => name.ondblclick = () => rename(name, () => { saveNavArrangement(collect()); drawNav(current); }));
-  const toggle = key => { navOpen = navOpen === key ? "" : key; drawNav(current); };
+  // A page with tabs inside a group, pressed shut, leaves its group open around it.
+  const groupOf = key => { const section = arrangement.sections.find(each => each.name && each.items.some(id => key === "page:" + id)); return section ? "group:" + section.name : ""; };
+  const toggle = key => { navOpen = navOpen === key ? groupOf(key) : key; drawNav(current); };
   $("nav").querySelectorAll(".group").forEach(head => head.onclick = event => { if (!event.target.matches(".grip, [contenteditable='true']")) toggle(head.dataset.open); });
   // A page with tabs pressed opens as it is shown; pressed again while open, it collapses and the page stays.
   $("nav").querySelectorAll(".nav-box > a[data-open]").forEach(link => link.onclick = event => { if (navOpen === link.dataset.open) { event.preventDefault(); toggle(link.dataset.open); } });
@@ -3553,7 +3584,6 @@ window.addEventListener("hashchange", () => closePopovers());
 $("logsCopy").onclick = () => copyLogs(false);
 $("diagramReload").onclick = () => loadDiagram();
 $("rulesReload").onclick = () => loadRules();
-$("nightlyRefresh").onclick = () => loadNightly();
 $("activityRefresh").onclick = () => loadActivity();
 $("documentationSearch").oninput = () => drawDocumentation();
 $("logsCopyErrors").onclick = () => copyLogs(true);
