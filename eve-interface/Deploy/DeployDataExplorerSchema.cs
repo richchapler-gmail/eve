@@ -80,12 +80,31 @@ public sealed class DeployDataExplorerSchema : IDeployStep
         return (Text("forceUpdateTag"), Text("provisioningState"));
     }
 
+    // Each ordered rename the live table still needs, run one at a time so a deploy stopped part way resumes; a cluster not yet made has nothing to rename.
+    private async Task RenameColumnsAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        var credential = _credentialFactory(context.TenantId);
+        var located = await DataExplorerDatabase.LocateAsync(credential, context, cancellationToken);
+        if (located is null)
+            return;
+        var kusto = new DataExplorerClient(located.Value.QueryUri, located.Value.DatabaseName, credential, log);
+        foreach (var rename in DataExplorerSchemaScript.ColumnRenames)
+        {
+            string? schema = await kusto.ReadExistingSchemaAsync(rename.Table, cancellationToken);
+            var live = schema is null ? null : DataExplorerSchemaScript.ColumnNames(schema);
+            if (DataExplorerSchemaScript.RenameCommand(rename, live) is { } command)
+                await kusto.ExecuteAsync($"Renaming {rename.Table}.{rename.From} to {rename.To}", command, cancellationToken);
+        }
+    }
+
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
         context.Validate();
 
         try
         {
+            await RenameColumnsAsync(context, log, cancellationToken);
+
             using var http = await DeployArmCredential.CreateClientAsync(_credentialFactory(context.TenantId), TimeSpan.FromMinutes(2), cancellationToken);
             var commands = DataExplorerSchemaScript.Commands(context.FoundryAccountName);
             string content = DataExplorerSchemaScript.Content(commands);

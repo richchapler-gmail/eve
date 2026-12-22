@@ -1451,6 +1451,17 @@ Every table's and function's create and alter commands, policies included, go to
 
 ---
 
+## decision-a-column-rename-runs-before-the-schema-script
+
+A column a person has ordered renamed is listed in `DataExplorerSchemaScript.ColumnRenames` as table, old name and new, and the Data Explorer Schema row renames it with `.rename column` before it applies the script, one rename at a time and only while the old name stands. The schema file declares the new name alone.
+- **Why before**: the script's `.create-merge` adds any declared column the table lacks (platform-kusto-create-merge-adds-a-renamed-column-at-the-end), so run after it, the new name arrives empty beside the old, the rename then fails on a name that exists, and the table row's conform offers to drop the old column and its values
+- **Why not in the script**: an ARM database script refuses `.rename` (platform-an-arm-database-script-takes-only-create-and-alter)
+- **Run again, changes nothing**: an absent table is made by the script with the new name, and a table already renamed runs no command, so a deploy stopped part way resumes
+- **Both names standing is refused**: each could hold rows, and joining them is a person's decision, never a deploy's guess
+- **What breaks if undone**: a renamed column declared without its rename leaves the old column's values stranded under a name nothing reads, or lost on the conform's drop
+
+---
+
 ## decision-every-table-in-data-explorer-is-its-own-deploy-row
 
 Under the Azure Data Explorer row, which holds only the cluster and its database, every table and every shared
