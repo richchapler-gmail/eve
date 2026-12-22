@@ -35,6 +35,10 @@ public static class ChunkRecall
     // Where a Silver row's positions start, past Gold's, so the two tiers never share a key for the turn they name.
     public const int SilverPositions = 5000;
 
+    // A pile row's tier read from its position, Gold 0, Silver 1, Bronze 2, so a tie in the recall list goes to the purer row: a Gold row matched by
+    // its subject's name scores what any chunk that merely names the subject scores, and must win that tie.
+    public static int Tier(int position) => position >= SilverPositions ? 1 : position >= GoldPositions ? 0 : 2;
+
     // The confidence given an answer from before confidence was kept, when its words do not say it did not know.
     public const int Unrated = 50;
 
