@@ -9,6 +9,8 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
     public const string CommitFile = "installed-commit.txt";
     public const string BuildFile = "installed-build.txt";
     public const string FailureFile = "update-failed.txt";
+    // The build a swap replaced, left for the new copy's start row and removed once that row is written.
+    public const string UpdatedFromFile = "updated-from.txt";
     public const string TaskName = "eve";
     // Windows can hold a just-ended process's folder a moment after its id leaves tasklist, so the move aside is tried for a minute.
     public const int MoveAsideTries = 30;
@@ -51,7 +53,7 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
             File.Copy(settings, Path.Combine(staging, "service", "appsettings.json"), overwrite: true);
 
         string script = Path.Combine(installFolder, "update-eve-service.cmd");
-        await File.WriteAllTextAsync(script, SwapScript(installFolder, Environment.ProcessId, main, mainBuild ?? main[..7]), cancellationToken);
+        await File.WriteAllTextAsync(script, SwapScript(installFolder, Environment.ProcessId, main, mainBuild ?? main[..7], installed), cancellationToken);
         Process.Start(new ProcessStartInfo("cmd.exe", ["/c", script]) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = installFolder });
         Environment.Exit(0);
     }
@@ -64,7 +66,7 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
     // Waits for this process to end, swaps the published folders in, records what is installed and starts the new copy itself. A move that fails,
     // or one that lands inside a folder it could not clear, records nothing and leaves a reason, so the next pass reports it and builds again.
     // See eve-documentation/DECISIONS.md#platform-a-scheduled-task-ignores-a-run-asked-for-by-its-own-child
-    public static string SwapScript(string folder, int processId, string commit, string build) => $"""
+    public static string SwapScript(string folder, int processId, string commit, string build, string fromBuild) => $"""
         @echo off
         :wait
         tasklist /FI "PID eq {processId}" | find "{processId}" >nul && (timeout /t 1 /nobreak >nul & goto wait)
@@ -84,6 +86,7 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
         move "{folder}\staging\deploy" "{folder}\deploy" >nul || (>"{folder}\{FailureFile}" echo the new eve-deploy could not be moved in & goto start)
         >"{folder}\{CommitFile}" echo {commit}
         >"{folder}\{BuildFile}" echo {build}
+        >"{folder}\{UpdatedFromFile}" echo {fromBuild}
         :start
         start "" /D "{folder}\service" "{folder}\service\eve-service.exe"
         """;
