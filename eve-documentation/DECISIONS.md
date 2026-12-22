@@ -64,6 +64,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-every-push-is-built-and-tested-on-github](#decision-every-push-is-built-and-tested-on-github)
 - [decision-deploy-all-moves-to-github-one-step-at-a-time](#decision-deploy-all-moves-to-github-one-step-at-a-time)
 - [decision-github-deploys-a-second-instance-beside-the-desktops](#decision-github-deploys-a-second-instance-beside-the-desktops)
+- [decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure](#decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure)
 - [decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces](#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces)
 - [decision-azure-resources-are-named-prefix-and-microsofts-abbreviation](#decision-azure-resources-are-named-prefix-and-microsofts-abbreviation)
 - [decision-read-logs-reads-what-the-logs-page-reads](#decision-read-logs-reads-what-the-logs-page-reads)
@@ -4683,6 +4684,12 @@ GitHub deploys a whole instance of Eve, named by appsettings.json's gitHubDeploy
 - **The group is eve; the names Azure holds globally are evememory**: the first names check found evevault, eveapimanagement, evefunctionapp, eveeventhub and evefoundry answering in public DNS for another subscription, so gitHubDeploy declares the group eve and the prefix evememory, and every name composes from the prefix while the group keeps its own; the directory's names, not global, follow the group, eveappregistration and eveusers
 - **The run reports where the desktop reads**: eve-deploy sends its lines to the instance's own records hub as deploy rows, so that instance's Logs page shows a GitHub run beside a desktop one; the public run log masks the publisher's address and shows the subscription only as the masked secret
 - **Since 1.2026.1214.615 they are one instance**: the desktop's appsettings.json names the same group and prefix as gitHubDeploy, eve and evememory, so the desktop deploys and reads the instance GitHub deploys, its person rows make GitHub's identity, evememorygithubdeploy, in eve itself, and maas is left for the owner to delete; a later instance would be a new gitHubDeploy beside it, as eve was beside maas
+
+## decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure
+
+A dated branch's deploy into the test instance, while its resource group is not yet made and tagged by the owner's person rows, deploys nothing and ends green with one notice from the names step saying so; it fails only when the group exists and a row fails. Until 1.2026.1221.1813 it failed, so that a green run never read as a deploy, and every pull request carried a red failure nobody could act on, hiding the real ones.
+- **What breaks if undone**: every branch push shows a failed deploy again, and the owner learns to ignore red
+- **The notice is the record**: a green test deploy is read with its notice; the instance is made by the person rows (q-ecaa2f8e3a), not by a run
 
 ## decision-infrastructure-is-bicep-one-file-per-resource
 

@@ -29,12 +29,10 @@ public static class DeployAll
 
         string objectId = await SignedInObjectIdAsync(credential);
         var (context, administrator) = await ContextAsync(credential, tenant, subscription);
-        // A run that would deploy nothing fails, so a branch's check is never green over an instance that was not deployed.
+        // The test instance not made yet deploys nothing and fails nothing; the names step gave the one notice saying so.
+        // eve-documentation/DECISIONS.md#decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure
         if (WaitsOnThePerson(context))
-        {
-            Console.WriteLine($"::error::{NotMadeYet(context)}");
-            return 1;
-        }
+            return 0;
         var only = (Environment.GetEnvironmentVariable("EVE_DEPLOY_ONLY") ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
 
@@ -147,7 +145,7 @@ public static class DeployAll
     {
         var credential = Credential(Required("AZURE_TENANT_ID"));
         var (context, _) = await ContextAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
-        return NoticeWaitsOnThePerson(context) ? 0 : await CheckHealth.RunAsync(credential, context);
+        return WaitsOnThePerson(context) ? 0 : await CheckHealth.RunAsync(credential, context);
     }
 
     // The instance's globally unique names, each asked of DNS, before anything is made under one a stranger holds.
@@ -246,7 +244,7 @@ public static class DeployAll
     public static bool WaitsOnThePerson(DeployContext context)
         => context.SharesParents && context.ApplicationClientId is null;
 
-    // The checks after a deploy pass over an instance not made yet, since the deploy itself has already failed and said why.
+    // The names check, the run's first step, says once that the instance is not made yet; the deploy and health steps then pass over it quietly.
     private static bool NoticeWaitsOnThePerson(DeployContext context)
     {
         if (WaitsOnThePerson(context))
