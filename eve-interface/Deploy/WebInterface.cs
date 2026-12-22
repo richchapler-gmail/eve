@@ -97,8 +97,11 @@ public static class WebInterface
 <style>
   /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
      so a new page or chart takes this look without styling of its own. */
-  :root { --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: #0f1b2d; --raised: #162741; --line: #23344d;
-          --panel: #fff; --accent: #23446e; --control-line: #c3c9d1; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --control-ink: #1b2738; --header: 56px;
+  /* Colours are four roles, Background, Surface, Foreground and Selected; Colours on Manage's Interface page picks Dark or Light, which sets
+     Background and the ink drawn on it, and every page draws from the roles rather than naming a colour itself. */
+  :root { --background: #0f1b2d; --surface: #fff; --selected: #23446e; --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35);
+          --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: var(--background); --raised: #162741; --line: #23344d;
+          --panel: var(--surface); --accent: var(--selected); --control-line: #c3c9d1; --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: #e3e8ef; --control-ink: #1b2738; --header: 56px;
           /* Every font is one of five sizes, each a multiple of the Zoom slider's setting, so one slider resizes every page. */
           --magnification: 1; --font-extra-small: calc(11px * var(--magnification)); --font-small: calc(13px * var(--magnification));
           --font-medium: calc(14px * var(--magnification)); --font-large: calc(16px * var(--magnification)); --font-extra-large: calc(24px * var(--magnification));
@@ -114,6 +117,10 @@ public static class WebInterface
           --foreground: #000; --outline-weight: .5px; --outline: var(--outline-weight) solid var(--foreground);
           /* Every gap between elements is one of three, small the default, each a multiple of Spacing: Tight 0.75, Normal 1, Roomy 1.25. */
           --spacing: 1; --gap-small: calc(4px * var(--spacing)); --gap-medium: calc(8px * var(--spacing)); --gap-large: calc(16px * var(--spacing)); }
+  :root[data-colours="light"] { --background: #eef2f7; --ink-strong: #000; --ink: #1b2738; --ink-quiet: #5b6b80; --ink-soft: #3a5878; --raised: #dde5ef; --line: #c8d3e0;
+          --nav-line: rgba(0, 0, 0, .2); --nav-line-open: rgba(0, 0, 0, .4); --grip: #5b6b80; --nav-line-edit: rgba(0, 0, 0, .35); }
+  /* On a light Background, Selected keeps its white words and Eve's mark is drawn dark. */
+  :root[data-colours="light"] #nav a.current:not(.top) { color: #fff; } :root[data-colours="light"] #nav .nav-mark { filter: invert(1); }
   html, body { height: 100%; }
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
   /* The build under eve and acting as under the name share one bottom line. */
@@ -125,9 +132,9 @@ public static class WebInterface
   main { height: calc(100% - var(--header) - var(--footer)); box-sizing: border-box; padding: var(--gap-large) var(--gap-large); }
   .corner { display: flex; align-items: flex-end; gap: var(--gap-large); font-size: var(--font-label); color: var(--ink-quiet); }
   .corner .who { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
-  .corner button.person { font-size: var(--font-control); color: #fff; }
+  .corner button.person { font-size: var(--font-control); color: var(--ink-strong); }
   .corner #acting { font-size: var(--font-caption); color: var(--ink-quiet); }
-  .corner #acting:hover { color: #fff; }
+  .corner #acting:hover { color: var(--ink-strong); }
   /* The page's foot holds Zoom at its centre, out of the way of who is signed in. */
   footer.page-foot { height: var(--footer); box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-top: 1px solid var(--line); }
   footer.page-foot label { display: flex; align-items: center; gap: var(--gap-medium); font-size: var(--font-label); color: var(--ink-quiet); }
@@ -205,6 +212,7 @@ public static class WebInterface
   .chart { flex: 1; min-height: 0; position: relative; }
   .chart canvas { position: absolute; inset: 0; }
   .activity-chart { height: 220px; flex: none; margin-bottom: var(--gap-medium); }
+  .colour-swatch { display: inline-block; width: 28px; height: 14px; vertical-align: middle; margin-right: var(--gap-medium); border: var(--outline); border-radius: var(--corner-radius); }
   #interfaceView .panel, .activity-jobs { margin-bottom: var(--gap-medium); } .activity-jobs { flex: none; max-height: 40%; overflow: auto; }
   .swatch { display: inline-block; width: 7px; height: 7px; border-radius: var(--corner-radius); margin-right: var(--gap-small); }
   /* A table: headings that stay while its rows scroll, a row with rows beneath it expanding when pressed and collapsing when pressed again. */
@@ -530,25 +538,25 @@ public static class WebInterface
   .nav-tools { margin-top: var(--gap-large); display: flex; gap: var(--gap-medium); } .nav-tools button { font-size: var(--font-compact-control); color: var(--ink-quiet); }
   .nav-section { min-height: 6px; }
   .nav-item { position: relative; } .nav-item.dragging { opacity: .5; }
-  .nav-item .grip { position: absolute; left: -12px; top: 5px; font-size: var(--font-caption); color: #a9bdd3; opacity: .6; cursor: move; user-select: none; }
-  .nav-item:hover > .grip { opacity: 1; color: #fff; }
+  .nav-item .grip { position: absolute; left: -12px; top: 5px; font-size: var(--font-caption); color: var(--grip); opacity: .6; cursor: move; user-select: none; }
+  .nav-item:hover > .grip { opacity: 1; color: var(--ink-strong); }
   /* A group moves by its grip as a page does, and a page inside a group sits as a child does under its page, so every level lines up. */
-  #nav .group { position: relative; } #nav .group > .grip { position: absolute; left: -12px; top: 3px; font-size: var(--font-caption); color: #a9bdd3; opacity: .6; cursor: move; user-select: none; } #nav .group:hover > .grip { opacity: 1; color: #fff; } #nav .group.dragging { opacity: .5; }
+  #nav .group { position: relative; } #nav .group > .grip { position: absolute; left: -12px; top: 3px; font-size: var(--font-caption); color: var(--grip); opacity: .6; cursor: move; user-select: none; } #nav .group:hover > .grip { opacity: 1; color: var(--ink-strong); } #nav .group.dragging { opacity: .5; }
   /* A page in a group, and a tab under its page, start a step in from the group's name, past their grip. */
   .nav-item.in-group > .grip { left: 2px; top: 6px; opacity: .45; } #nav .nav-item.in-group > a { padding-left: 26px; }
-  .nav-child { position: relative; } .nav-child .grip { left: 2px; top: 4px; opacity: .45; } .nav-child:hover .grip { opacity: 1; color: #fff; } .nav-child.dragging { opacity: .5; }
+  .nav-child { position: relative; } .nav-child .grip { left: 2px; top: 4px; opacity: .45; } .nav-child:hover .grip { opacity: 1; color: var(--ink-strong); } .nav-child.dragging { opacity: .5; }
   #nav a.child { padding: 3px var(--gap-medium) 3px 26px; font-size: var(--font-body); }
   /* A group or a page with tabs is a box, as the desktop draws them: its name pressed expands or collapses it, its chevron at the right says which,
      its grip at the left moves it; collapsed until opened, and only one open at a time, so the side bar stays one short list. */
-  #nav .nav-box { position: relative; border: 1px solid rgba(255, 255, 255, .22); border-radius: var(--corner-radius); margin: var(--gap-small) 0; padding: 2px var(--gap-small) var(--gap-small); }
-  #nav .nav-box.open { border-color: rgba(255, 255, 255, .45); }
+  #nav .nav-box { position: relative; border: 1px solid var(--nav-line); border-radius: var(--corner-radius); margin: var(--gap-small) 0; padding: 2px var(--gap-small) var(--gap-small); }
+  #nav .nav-box.open { border-color: var(--nav-line-open); }
   #nav .nav-box > .grip, #nav .nav-box > .group > .grip { position: absolute; left: 2px; top: 9px; font-size: var(--font-caption); color: #a9bdd3; opacity: 0; cursor: move; user-select: none; }
   #nav .nav-box:hover > .grip, #nav .nav-box:hover > .group > .grip { opacity: .8; }
   /* A grip stands one gap from its word at every level, so a group's name starts past its grip as a child's does. */
   #nav .nav-box .group, #nav .nav-box > a.top { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-large); margin: 0; padding: var(--gap-small) var(--gap-small) var(--gap-small) 18px; cursor: pointer; }
   #nav .chevron { font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: #a9bdd3; }
   /* Settings sits at the foot of the side bar, as an app's settings do, rather than beside who is signed in. */
-  #nav [contenteditable="true"] { outline: 1px dashed rgba(255, 255, 255, .35); border-radius: var(--corner-radius); }
+  #nav [contenteditable="true"] { outline: 1px dashed var(--nav-line-edit); border-radius: var(--corner-radius); }
   /* Configure as the desktop drew it: Packing's blue box of six callouts, and Instructions' add box over a card per instruction. */
   .lead { font-size: var(--font-body); color: var(--panel-quiet); }
   .blue-box { background: #1f4466; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); }
@@ -621,8 +629,8 @@ public static class WebInterface
   /* When the page last read Eve, ghost text at the foot of every page, the same way on each. */
   .updated { display: none; }
   /* eve's goal under her mark, as the owner set it; a goal to argue over time, so it is one line of the page and nothing reads it. */
-  #nav .motto { font-size: var(--font-body); color: #fff; text-align: center; white-space: normal; max-width: 140px; margin: 0 auto var(--gap-small); }
-  #nav #navUpdated { font-size: var(--font-caption); color: #fff; text-align: center; margin-bottom: var(--gap-medium); min-height: 13px; }
+  #nav .motto { font-size: var(--font-body); color: var(--ink-strong); text-align: center; white-space: normal; max-width: 140px; margin: 0 auto var(--gap-small); }
+  #nav #navUpdated { font-size: var(--font-caption); color: var(--ink-strong); text-align: center; margin-bottom: var(--gap-medium); min-height: 13px; }
   /* A light box on the blue page takes the dark ink back, for itself and all it holds, so white text never sits on a pale ground. */
   .release, .test-box, .tier-Bronze, .tier-Silver, .tier-Gold, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .location-pill,
   .exclusion-area.excluded, .exclusion-area.proposed, .log-detail, .badge-hang, .contest-box, .qs-row, .widget-picker, .subject-head, .white-box,
@@ -819,8 +827,8 @@ public static class WebInterface
       <div class="fill scroll rules" id="rulesView"></div>
     </section>
     <section id="page-interface" class="page" hidden>
-      <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="font">Fonts</button></div>
-      <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="status" id="interfaceStatus"></span></div>
+      <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
+      <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="cassette" id="colourSteps"><button class="std small" data-colours="dark">Dark</button><button class="std small" data-colours="light">Light</button></span><span class="status" id="interfaceStatus"></span></div>
       <div class="fill scroll" id="interfaceView"></div>
     </section>
     <section id="page-diagram" class="page" hidden>
@@ -3217,7 +3225,7 @@ const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figu
   ["pill", "Medium", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Medium", "a button or a field"],
   ["compact-control", "Small", "a toolbar's or a row's button"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
 // Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.
-const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "font"];
+const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "font", "colour"];
 function keptInterfaceTab() {
   try { const kept = localStorage.getItem("eve.interfaceTab"); return INTERFACE_TABS.includes(kept) ? kept : "spacing"; } catch (error) { return "spacing"; }
 }
@@ -3228,7 +3236,14 @@ function openInterfaceTab(tab) {
   const today = new Date().toISOString();
   const example = (itemId, title, more) => Object.assign({ itemId: itemId, title: title, description: "An example item, never saved", status: "Open", savedAt: today }, more || {});
   const section = (title, note, inner) => `<div class="panel"><div class="panel-title">${escapeText(title)}: ${escapeText(note)}</div><div class="pill-area">${inner}</div></div>`;
-  $("interfaceStatus").textContent = "Spacing applies to every page and is kept in this browser";
+  $("interfaceStatus").textContent = "Spacing and Colours apply to every page and are kept in this browser";
+  if (tab === "colour") {
+    const swatch = (role, where) => `<div class="body-line"><span class="colour-swatch" style="background: var(--${role})"></span>${escapeText(role[0].toUpperCase() + role.slice(1))}: ${escapeText(where)}, ${escapeText(getComputedStyle(document.documentElement).getPropertyValue("--" + role).trim())}</div>`;
+    $("interfaceView").innerHTML = `<div class="panel"><div class="panel-title">Roles: each thing on a page takes one, so Dark or Light changes them together</div>`
+      + swatch("background", "behind the side bar and every page, dark in Dark and light in Light") + swatch("surface", "a page, a panel and a pill")
+      + swatch("foreground", "the outline of every box, control and pill") + swatch("selected", "the page open in the side bar") + `</div>`;
+    return;
+  }
   if (tab === "pill") {
     const group = example("primitive-example-group", "A group with children");
     const items = [group, example("primitive-example-child-one", "A child", { parentId: group.itemId }),
@@ -3278,6 +3293,14 @@ document.addEventListener("dragover", event => {
   if (event.clientY < box.top + edge) scroller.scrollTop -= Math.min(25, box.top + edge - event.clientY);
   else if (event.clientY > box.bottom - edge) scroller.scrollTop += Math.min(25, event.clientY - box.bottom + edge);
 }, true);
+
+// Colours, Dark or Light, set on the page's root so every role follows; kept in this browser alone as Spacing is, Dark until one is picked.
+function applyColours(choice) {
+  const kept = choice === "light" ? "light" : "dark";
+  document.documentElement.dataset.colours = kept;
+  document.querySelectorAll("#colourSteps button").forEach(button => button.classList.toggle("down", button.dataset.colours === kept));
+  return kept;
+}
 
 // Spacing, the multiple every gap, padding and table row is drawn at: Tight, Normal or Roomy, kept in this browser alone as Zoom is.
 const SPACINGS = { "-1": 0.75, "0": 1, "1": 1.25 };
@@ -3826,6 +3849,12 @@ function keepSlider(id, apply) {
 keepSlider("magnification", applyMagnification);
 document.querySelectorAll("#spacingSteps button").forEach(button => button.onclick = () => { const step = applySpacing(button.dataset.step); try { localStorage.setItem("eve.spacing", step); } catch (error) { /* the setting lasts the visit */ } });
 try { applySpacing(localStorage.getItem("eve.spacing") || "0"); } catch (error) { applySpacing("0"); }
+document.querySelectorAll("#colourSteps button").forEach(button => button.onclick = () => {
+  const kept = applyColours(button.dataset.colours);
+  try { localStorage.setItem("eve.colours", kept); } catch (error) { /* the setting lasts the visit */ }
+  if (location.hash.startsWith("#interface/colour")) openInterfaceTab("colour");
+});
+try { applyColours(localStorage.getItem("eve.colours")); } catch (error) { applyColours("dark"); }
 // Charts draw on canvases, which do not follow a style, so the page is drawn again once the Zoom slider is let go.
 $("magnification").onchange = () => { if (token()) openPage(); };
 $("refresh").onclick = loadCost;
