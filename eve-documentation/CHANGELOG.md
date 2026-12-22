@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-21 · Build 1.2026.1221.1912 · Re-Chunk shows the reply it could not read
+
+Follows #436, build 1.2026.1221.1857, which capped a subject's Re-Chunk at forty chunks and said so when a reply's JSON never closed. Its call on Blu read 40 chunks and got a reply of 1,093 characters that never closed, far under the 4,000 tokens it may use, so a reply cut off by its length was not the cause. The answer now carries the reply itself, up to 4,000 characters, so the next call shows what the model wrote. Tests unchanged, 2,840. Needs main's deploy, for the function.
+Substrate: Azure, Data Explorer, code and tests unchanged in count.
+
 ### 2026-12-21 · Build 1.2026.1221.1857 · A subject's Re-Chunk reads at most forty chunks a call
 
 Follows #434, build 1.2026.1221.1847, which made a subject's Re-Chunk run. Its first call on Blu read 59 Bronze chunks, the six turns naming Blu most, and wrote no Silver at all, every chunk passing as worth nothing alone. The cause is taken to be the reply being cut off at its 4,000 tokens, which leaves JSON that parses to nothing; the logs keep no reply to confirm it. Now a subject's call reads at most ChunkRechunking.MostChunksPerCall, forty, the newest of those turns' chunks. A reply that never closes its JSON is now said so in the answer and writes nothing, read-through mark included, rather than passing every chunk. One test assertion more; tests unchanged in count. Needs main's deploy, for the function.
