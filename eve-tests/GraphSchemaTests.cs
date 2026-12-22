@@ -1565,7 +1565,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("children: [[\"spacing\", \"Spacing\"], [\"pill\", \"The Pill\"], [\"gap\", \"The Gap\"]] },", page, StringComparison.Ordinal);
+        Assert.Contains("children: [[\"spacing\", \"Spacing\"], [\"pill\", \"The Pill\"], [\"gap\", \"The Gap\"], [\"font\", \"Fonts\"]] },", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
         Assert.Contains("queuePill(example(\"primitive-example-chosen\", \"A chosen pill\"), \" chosen\")", page, StringComparison.Ordinal);
