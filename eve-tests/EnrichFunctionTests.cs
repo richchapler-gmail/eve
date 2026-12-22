@@ -1100,7 +1100,7 @@ public sealed class EnrichFunctionTests
     public void The_chunk_pile_reads_the_persons_own_chunks_by_words_and_by_prompt()
     {
         var words = new[] { new maas.Data.PromptWord("Remender", "Noun", new JsonArray(0.5, 0.5), string.Empty) };
-        string query = maas.Data.ChunkRecall.Pile([0.1, -0.2], words, "ash", "current", 0.9);
+        string query = maas.Data.ChunkRecall.Pile([0.1, -0.2], words, "ash", "current", 0.9, "What is blue like?");
 
         Assert.Contains("| where UserId == \"ash\" and Author in (\"UserSummary\", \"EveSummary\") and TranscriptId != \"current\"", query, StringComparison.Ordinal);
         Assert.Contains("let PromptVector = dynamic([0.1,-0.2]);", query, StringComparison.Ordinal);
@@ -1111,6 +1111,9 @@ public sealed class EnrichFunctionTests
         Assert.Contains($"| extend Spoken = {maas.Data.ChunkRecall.SpokenKey("Subject")}", query, StringComparison.Ordinal);
         Assert.Contains($"| join kind=inner SubjectWords on Spoken | where {maas.Data.ChunkRecall.SoundsLike("Subject")}", query, StringComparison.Ordinal);
         Assert.Contains($"\"Similarity\", {maas.Data.ChunkRecall.NameScore("Subject")}", query, StringComparison.Ordinal);
+        // The prompt's own words join a subject too, a prompt noun keeping its spelling, since the parse makes no noun of "blue" in "What is blue like?".
+        Assert.Contains("let SaidWords = datatable(Noun:string) [\"what\", \"is\", \"blue\", \"like\"];", query, StringComparison.Ordinal);
+        Assert.Contains("| summarize arg_min(First, Noun) by Word", query, StringComparison.Ordinal);
         // A scheduled run's own report is never read as a memory.
         Assert.Contains("and TranscriptId !in (ScheduledTurns)", query, StringComparison.Ordinal);
         Assert.Contains(maas.Data.QueueAsks.ScheduledTurns("ash"), query, StringComparison.Ordinal);
@@ -1122,6 +1125,18 @@ public sealed class EnrichFunctionTests
         // A recalled Gold or Silver row's Bronze leave the pile, keyed as rechunk_chunks and distill_chunks key them, the answer's by their own position.
         Assert.Contains("let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;", query, StringComparison.Ordinal);
         Assert.Contains("| where strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"EveSummary\", Position - 1000, Position))) !in (Beneath)", query, StringComparison.Ordinal);
+    }
+
+    // A word that named a recalled Gold or Silver row weighs in the chunks' Word Score; a word that only reached a Bronze chunk is already a prompt noun or nothing.
+    [Theory]
+    [InlineData(2001, true, "a Gold row")]
+    [InlineData(5001, true, "a Silver row")]
+    [InlineData(1001, false, "an answer's Bronze chunk")]
+    [InlineData(3, false, "the person's Bronze chunk")]
+    public void A_word_that_names_a_recalled_subject_weighs_in_its_word_score(int position, bool weighs, string equivalenceClass)
+    {
+        var chunk = new maas.Data.ChunkCandidate("t", position, null, "Blu is a husky.", "fact", 0, [new maas.Data.ChunkTerm("blue", 0.95, "blu")]);
+        Assert.True(maas.Data.ChunkRecall.SubjectWords([chunk]).Contains("blue") == weighs, equivalenceClass);
     }
 
     // In a question, the noun another noun leads into is what is asked for, and recall weighs it down to look for its owner instead.

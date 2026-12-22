@@ -57,8 +57,18 @@ public static class ChunkRecall
     // An old answer that said it did not know, in the ways eve has said it.
     public const string DidNotKnow = @"(?i)\bI (don't|do not|didn't|did not) (know|have)\b|\b(never|not) (told|given|mentioned|said)\b|\bno record\b";
 
-    public static string Pile(IReadOnlyList<double> promptVector, IEnumerable<PromptWord> words, string userId, string currentTurnId, double rarityBar)
+    // The prompt's own words, lowercase, so a subject named in a word the parse does not call a noun, "What is blue like?", is still found by name.
+    public static IReadOnlyList<string> PromptNames(string prompt)
+        => System.Text.RegularExpressions.Regex.Matches(prompt ?? string.Empty, @"\p{L}+").Select(match => match.Value.ToLowerInvariant())
+            .Where(word => word.Length >= 2).Distinct(StringComparer.Ordinal).Take(RecallQueries.MostWordsSearched).ToArray();
+
+    // The words that named a recalled Gold or Silver row, so each weighs in its rows' Word Score though the parse never made it a prompt noun.
+    public static IEnumerable<string> SubjectWords(IEnumerable<ChunkCandidate> chunks)
+        => (chunks ?? []).Where(chunk => Tier(chunk.Position) < 2).SelectMany(chunk => chunk.Terms).Select(term => term.Noun).Distinct(StringComparer.Ordinal);
+
+    public static string Pile(IReadOnlyList<double> promptVector, IEnumerable<PromptWord> words, string userId, string currentTurnId, double rarityBar, string prompt = "")
     {
+        var named = PromptNames(prompt).Select(KustoText.Quote).ToArray();
         var rows = (words ?? []).Where(word => word.Embedding is JsonArray { Count: > 0 })
             .Take(RecallQueries.MostWordsSearched)
             .Select(word => $"{KustoText.Quote(word.Noun)}, {KustoText.Quote(word.Kind)}, dynamic({RecallQueries.Shortened((JsonArray)word.Embedding!)})")
@@ -69,6 +79,7 @@ public static class ChunkRecall
             rows.Length == 0
                 ? "let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [];"
                 : $"let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [{string.Join(", ", rows)}];",
+            $"let SaidWords = datatable(Noun:string) [{string.Join(", ", named)}];",
             QueueAsks.ScheduledTurns(userId),
             $"let Mine = materialize({EveTables.Chunks}",
             $"| where UserId == {KustoText.Quote(userId)} and Author in (\"{TranscriptLanes.UserSummaryAuthor}\", \"{TranscriptLanes.EveSummaryAuthor}\") and TranscriptId != {KustoText.Quote(currentTurnId)}",
@@ -101,7 +112,9 @@ public static class ChunkRecall
             "let Hits = union Sentences, Nouns | summarize arg_max(Similarity, Matched) by TranscriptId, Position, Noun;",
             // Gold has no vector: a subject's current Gold joins the pile when a prompt word is that subject, by name or by how it sounds, its meaning unread.
             // eve-documentation/DECISIONS.md#decision-a-subject-is-matched-by-how-it-sounds
-            $"let SubjectWords = Words | extend Word = tolower(Noun) | extend Spoken = {SpokenKey("Word")} | project Noun, Word, Spoken;",
+            // A prompt noun keeps its own spelling, so its weight finds it; any other word of the prompt stands as itself.
+            "let SubjectWords = union (Words | project Noun, First = 0), (SaidWords | extend First = 1) | extend Word = tolower(Noun)",
+            $"| summarize arg_min(First, Noun) by Word | extend Spoken = {SpokenKey("Word")} | project Noun, Word, Spoken;",
             $"let Gold = {ChunkDistilling.CurrentQuery} | where UserId == {KustoText.Quote(userId)}",
             $"| extend Spoken = {SpokenKey("Subject")}",
             $"| join kind=inner SubjectWords on Spoken | where {SoundsLike("Subject")}",
