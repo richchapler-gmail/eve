@@ -3657,6 +3657,10 @@ off switch. Sonnet 5.5 takes `thinking: {"type": "between_tools"}` and refuses `
 is a 400, which is a dead turn, so `ModelThinking.RequestFor` sends a model's switch only when the model is
 listed and sends nothing for any other. A model added to the catalog has thinking left on until its switch is added
 there. Sources: the Sonnet 5 migration guide and the Haiku 5.5 and Opus 5.5 "what's new" pages, read 2026-10-24.
+Sonnet 5.6 always thinks and cannot turn thinking off, so its off is `output_config: {"effort": "low"}` as Opus 5.5's is.
+Every current model, Haiku 5.5 included, takes `output_config.effort` from low to max, so the call-only value low,
+`ModelThinking.Low`, leaves thinking on at the lowest effort on any model; it is never a stored setting. Sources: the
+Turn off thinking and Effort pages of the Claude Platform docs, read 2026-12-22.
 
 ## decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions
 

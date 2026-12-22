@@ -1166,4 +1166,25 @@ public sealed class TranscribeFunctionTests
 
         Assert.Equal(expected, maas.Providers.TranscribeClient.DescribeResponseEmbedding(document.RootElement));
     }
+
+    // compare_chunking_models asks every model the pieces a live turn would be asked, counts each model's chunks, kinds, NONE answers and
+    // failures apart, and prices only a model the Rates table holds, since an unpriced model must never read as free.
+    [Fact]
+    public void Compare_chunking_models_asks_the_live_pieces_and_counts_and_prices_each_model_apart()
+    {
+        var turn = new maas.Data.ChunkingComparison.Turn("t-1", DateTime.UnixEpoch, "Alex", "Blu is a husky.", "", "Noted: Blu is a husky.");
+        var rates = new maas.Data.CostRateTable([new maas.Data.CostRate("claude-haiku-5-5", DateTimeOffset.UnixEpoch, 1m, 0m, 0m, 1m)]);
+
+        var pieces = maas.Data.ChunkingComparison.Pieces(turn, "Alex");
+        var answered = maas.Data.ChunkingComparison.Tally([
+            ("fact: Alex says Blu is a husky\npreference: Alex likes Blu", "", 500_000L, 500_000L),
+            ("NONE", "", 500_000L, 500_000L),
+            ("", "overloaded", 0L, 0L)], 1200);
+
+        Assert.Equal(new[] { "Speaking: Alex\nBlu is a husky.", "Speaking: the answer\nNoted: Blu is a husky." }, pieces);
+        Assert.Equal((2, 1, "overloaded", "preference"), (answered.Chunks.Count, answered.NoneAnswers, answered.Error, answered.Chunks[1].Kind));
+        // a million tokens in and a million out at a dollar a million each
+        Assert.Equal(2m, maas.Data.ChunkingComparison.Cost(rates, "claude-haiku-5-5", DateTimeOffset.UnixEpoch.AddDays(1), answered.InputTokens, answered.OutputTokens));
+        Assert.Null(maas.Data.ChunkingComparison.Cost(rates, "claude-sonnet-5-6", DateTimeOffset.UnixEpoch.AddDays(1), 1, 1));
+    }
 }
