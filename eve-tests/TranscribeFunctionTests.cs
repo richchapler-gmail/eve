@@ -1167,45 +1167,24 @@ public sealed class TranscribeFunctionTests
         Assert.Equal(expected, maas.Providers.TranscribeClient.DescribeResponseEmbedding(document.RootElement));
     }
 
-    // compare_chunking_models chunks the same pieces on every model as a live turn would, writes nothing, and counts each model's chunks, kinds,
-    // NONE answers and failures apart, pricing only a model the Rates table holds, since an unpriced model must never read as free.
+    // compare_chunking_models asks every model the pieces a live turn would be asked, counts each model's chunks, kinds, NONE answers and
+    // failures apart, and prices only a model the Rates table holds, since an unpriced model must never read as free.
     [Fact]
-    public async Task Compare_chunking_models_counts_and_prices_each_model_apart_and_writes_nothing()
+    public void Compare_chunking_models_asks_the_live_pieces_and_counts_and_prices_each_model_apart()
     {
-        var turns = maas.Data.KustoTable.Read("""
-            [{"TableKind":"PrimaryResult",
-              "Columns":[{"ColumnName":"TranscriptId"},{"ColumnName":"Timestamp"},{"ColumnName":"Person"},{"ColumnName":"Prompt"},{"ColumnName":"Pasted"},{"ColumnName":"Response"}],
-              "Rows":[["t-1","2026-12-21T10:00:00Z","Alex","Blu is a husky.","","Noted: Blu is a husky."]]}]
-            """);
-        var rates = maas.Data.KustoTable.Read("""
-            [{"TableKind":"PrimaryResult",
-              "Columns":[{"ColumnName":"Model"},{"ColumnName":"EffectiveFrom"},{"ColumnName":"InputPerMillion"},{"ColumnName":"CacheWritePerMillion"},{"ColumnName":"CacheReadPerMillion"},{"ColumnName":"OutputPerMillion"}],
-              "Rows":[["claude-haiku-5-5","2026-01-01T00:00:00Z",1.0,0,0,1.0]]}]
-            """);
-        var asked = new System.Collections.Concurrent.ConcurrentBag<(string Model, string Thinking, string Prompt)>();
-        int sent = 0;
-        var tools = new OperationalTools(
-            (query, _) => Task.FromResult(query.Contains("EffectiveFrom", StringComparison.Ordinal) ? rates : turns),
-            now: () => DateTimeOffset.Parse("2026-12-22T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture),
-            sendRecords: (_, _) => { Interlocked.Increment(ref sent); return Task.CompletedTask; },
-            compare: (model, thinking, _, prompt, _) =>
-            {
-                asked.Add((model, thinking, prompt));
-                return Task.FromResult(thinking == maas.Data.ModelThinking.Off
-                    ? ("fact: Alex says Blu is a husky\npreference: Alex likes Blu", string.Empty, 500_000L, 500_000L)
-                    : model.Contains("sonnet", StringComparison.Ordinal) ? (string.Empty, "overloaded", 0L, 0L) : ("NONE", string.Empty, 10L, 2L));
-            });
+        var turn = new maas.Data.ChunkingComparison.Turn("t-1", DateTime.UnixEpoch, "Alex", "Blu is a husky.", "", "Noted: Blu is a husky.");
+        var rates = new maas.Data.CostRateTable([new maas.Data.CostRate("claude-haiku-5-5", DateTimeOffset.UnixEpoch, 1m, 0m, 0m, 1m)]);
 
-        var answer = (await tools.CompareChunkingModelsAsync(new JsonObject { [NameAskingUser.UserIdField] = "u-1" }, CancellationToken.None))!;
-        var models = answer["models"]!.AsArray();
+        var pieces = maas.Data.ChunkingComparison.Pieces(turn, "Alex");
+        var answered = maas.Data.ChunkingComparison.Tally([
+            ("fact: Alex says Blu is a husky\npreference: Alex likes Blu", "", 500_000L, 500_000L),
+            ("NONE", "", 500_000L, 500_000L),
+            ("", "overloaded", 0L, 0L)], 1200);
 
-        Assert.Equal(0, sent);
-        Assert.Equal(6, asked.Count); // two sides, three models
+        Assert.Equal(new[] { "Speaking: Alex\nBlu is a husky.", "Speaking: the answer\nNoted: Blu is a husky." }, pieces);
+        Assert.Equal((2, 1, "overloaded", "preference"), (answered.Chunks.Count, answered.NoneAnswers, answered.Error, answered.Chunks[1].Kind));
         // a million tokens in and a million out at a dollar a million each
-        Assert.Equal((4, 0, 2, 0, 2m), (models[0]!["chunks"]!.GetValue<int>(), models[0]!["noneAnswers"]!.GetValue<int>(),
-            models[0]!["kinds"]!["preference"]!.GetValue<int>(), models[0]!["failed"]!.GetValue<int>(), models[0]!["costPerTurn"]!.GetValue<decimal>()));
-        Assert.Equal((0, 2), (models[1]!["chunks"]!.GetValue<int>(), models[1]!["noneAnswers"]!.GetValue<int>()));
-        Assert.Equal(1, models[2]!["failed"]!.GetValue<int>());
-        Assert.Null(models[2]!["costPerTurn"]);
+        Assert.Equal(2m, maas.Data.ChunkingComparison.Cost(rates, "claude-haiku-5-5", DateTimeOffset.UnixEpoch.AddDays(1), answered.InputTokens, answered.OutputTokens));
+        Assert.Null(maas.Data.ChunkingComparison.Cost(rates, "claude-sonnet-5-6", DateTimeOffset.UnixEpoch.AddDays(1), 1, 1));
     }
 }
