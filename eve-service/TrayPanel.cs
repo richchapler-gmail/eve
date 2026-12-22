@@ -11,7 +11,7 @@ public sealed class TrayPanel : Form
     public sealed record Actions(Action Open, Action OpenSettings, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit);
 
     private const int Side = 16;
-    private const int TallestErrors = 132;
+    private const int TallestErrors = 172;
     private static readonly TimeSpan ReleasesKept = TimeSpan.FromMinutes(10);
 
     private readonly Actions _actions;
@@ -174,7 +174,10 @@ public sealed class TrayPanel : Form
         var header = new Panel { Dock = DockStyle.Top, Height = 40, Padding = new Padding(Side, 6, Side, 6) };
         header.Controls.Add(Line(text, PanelStyle.Heading, PanelStyle.Foreground));
         foreach (var button in buttons)
+        {
+            header.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 8 });
             header.Controls.Add(button);
+        }
         return header;
     }
 
