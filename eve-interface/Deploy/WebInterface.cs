@@ -248,6 +248,9 @@ public static class WebInterface
   .turn .sections { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: var(--gap-medium); row-gap: var(--gap-small); }
   .turn .label { font-size: var(--font-small); line-height: 15px; color: #d6e2ee; margin-top: 2px; }
   .turn .label.sub { margin-left: var(--gap-small); }
+  .turn .pill, .turn .pill .pill, .turn-why .pill, .turn-why .pill .pill { font-size: var(--font-small); }
+  .turn-why { display: flex; flex-direction: column; gap: var(--gap-medium); font-size: var(--font-small); }
+  .tpill[data-why] { cursor: pointer; }
   .turn .value { background: #fff; border-radius: var(--corner-radius); padding: 2px var(--gap-large) 2px var(--gap-small); display: flex; gap: var(--gap-medium); align-items: flex-start; min-width: 0; cursor: pointer; }
   .turn .value .text { flex: 1; min-width: 0; font-size: var(--font-small); line-height: 15px; color: #000; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .turn .value .text.one { max-height: 38px; overflow-y: auto; }
@@ -632,6 +635,7 @@ public static class WebInterface
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="actingMenu" class="popover menu" hidden><button class="link" id="actingMe"></button><br><button class="link" id="actingEve">Eve</button></div>
 <div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><button class="link" id="chunkSourcesClose">Close</button></div><div id="chunkSourcesList"></div></div>
+<div id="whyPopover" class="popover sources" hidden><div class="panel-title"><span>Why</span><button class="link" id="whyClose">Close</button></div><div id="whyList"></div></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
 <main>
   <div id="signedOut" hidden>
@@ -2354,7 +2358,19 @@ const boldMarkdown = text => escapeText(text).replace(/\*\*([^*]+)\*\*/g, "<b>$1
 const turnWhen = iso => formatWhen(iso);
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
 const textPill = (text, half, role) => `<span class="pill pill-fit tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
-const kindPill = (words, kind, tip, bold, half, role) => `<span class="pill pill-fit tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="pill kindbox">${escapeText(kind)}</span></span>`;
+const tierBadge = tier => tier ? `<span class="pill kindbox tier-${escapeText(tier)}">${escapeText(tier)}</span>` : "";
+const kindPill = (words, kind, tip, bold, half, role, tier) => `<span class="pill pill-fit tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="pill kindbox">${escapeText(kind)}</span>${tierBadge(tier)}</span>`;
+// A packed memory's pill carries its own why: resting on it shows the why as its tooltip, and pressing it opens the same why until Close is pressed.
+const whyTip = why => why ? `${why.name}: ${why.numbers}${why.equation && why.equation.formula ? "\n" + why.equation.formula + " = " + why.equation.score : ""}` : "";
+const packedPill = (memory, index, role) => `<span class="pill pill-fit tpill kind packed-${role}" data-why="${index}" title="${escapeText(memory.chunk)}${memory.why ? "\n\n" + escapeText(whyTip(memory.why)) : ""}\n\nPress for why"><span class="words">${escapeText(memory.chunk)}</span><span class="pill kindbox">${escapeText(memory.kind)}</span>${tierBadge(memory.why && memory.why.tier)}</span>`;
+document.addEventListener("click", event => {
+  const pill = event.target.closest && event.target.closest(".tpill[data-why]");
+  if (!pill || !turnShown) return;
+  const memory = turnShown.packed.memories[Number(pill.dataset.why)];
+  if (!memory) return;
+  $("whyList").innerHTML = `<div class="turn-why"><div class="text">${escapeText(memory.tip)}</div>${memory.why ? turnScores([memory.why]) : `<div class="text missing">${escapeText(turnShown.packed.why)}</div>`}</div>`;
+  $("whyPopover").hidden = false;
+});
 document.addEventListener("click", async event => {
   const pill = event.target.closest && event.target.closest(".tpill[data-copy]");
   if (!pill) return;
@@ -2366,30 +2382,27 @@ function turnSection(label, sub, inner) {
   return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value">${inner}</div>`;
 }
 
-function turnSide(side, label, response) {
+// A side reads its text, then Parsed, then Chunked, each chunk with its tier as the medallion badge; the Prompt adds Packed past Chunked.
+function turnSide(side, label, response, packed) {
   const entities = side.entities.length
     ? `<div class="pills">${side.entities.map(entity => kindPill(entity.entity, entity.kind, entity.tip, true)).join("")}</div>`
     : `<div class="text missing">No nouns or locations found</div>`;
-  const summary = (side.summarySpinning ? `<div class="spin"></div>` : "") + (side.summaryFacts.length
-    ? `<div class="pills">${side.summaryFacts.map(fact => textPill(fact, true)).join("")}</div>`
-    : `<div class="text one${turnSummaryWritten ? "" : " missing"}">${escapeText(side.summary)}</div>`);
   const chunks = (side.chunksSpinning ? `<div class="spin"></div>` : "") + (side.chunks.length
-    ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, chunk.tip, false, true)).join("")}</div>`
+    ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, chunk.tip, false, true, null, chunk.tier)).join("")}</div>`
     : `<div class="text one ${side.chunksTextWritten ? "packed" : "missing"}">${escapeText(side.chunksText)}</div>${side.chunksVector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.chunksVector)}</div>` : ""}`);
   return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`)
-    + turnSection("└ Words and Locations", true, entities)
-    + turnSection("└ Summary", true, summary)
-    + turnSection(side.chunksLabel, true, chunks);
+    + turnSection("└ Parsed", true, entities)
+    + turnSection(side.chunksLabel, true, chunks)
+    + (packed ? turnSection("└ Packed", true, packed) : "");
 }
 
-function turnScores(why) {
-  return why.scores.map(score => {
+function turnScores(scores) {
+  return scores.map(score => {
     const equation = score.equation ? `<div class="equation">${score.equation.labelled
       ? `<b>Words (W) </b>${escapeText(score.equation.words)}<b>  |  Meaning (M) </b>${escapeText(score.equation.meaning)}<b>  |  Score (S) </b>${escapeText(score.equation.formula)}`
       : escapeText(score.equation.words)}<span class="total">${escapeText(score.equation.score)}</span></div>` : "";
-    const tier = score.tier ? `<span class="pill kindbox tier-${escapeText(score.tier)}">${escapeText(score.tier)}</span>` : "";
     return `<div class="score"><span>${escapeText(score.name)}</span><div class="bar"><span style="width:${score.share * 100}%"></span></div>`
-      + `<span class="pill pill-fit tpill kind"><span class="words">${escapeText(score.pulled)}</span><span class="pill kindbox">${escapeText(score.kind)}</span>${tier}</span>`
+      + `<span class="pill pill-fit tpill kind"><span class="words">${escapeText(score.pulled)}</span><span class="pill kindbox">${escapeText(score.kind)}</span>${tierBadge(score.tier)}</span>`
       + `<span class="numbers">${escapeText(score.numbers)}</span>${equation}</div>`;
   }).join("");
 }
@@ -2423,28 +2436,23 @@ function turnTimeline(timeline) {
 // The legend's words for each part of a Packed Prompt, in the order the parts are drawn.
 const PACKED_ROLE_NAMES = { instruction: "Instruction", chunk: "Chunk", conversation: "Conversation", prompt: "Prompt" };
 
-let turnPage = 0, turnMore = false, turnShown = null, turnSummaryWritten = false, turnTimer = null;
+let turnPage = 0, turnMore = false, turnShown = null, turnTimer = null;
 
 // Into Memory's Transcripts by default, or into any widget that shows a turn.
 function drawTurn(turn, host) {
   const into = host || $("turnView");
   if (!host) turnShown = turn;
   if (!turn) { into.innerHTML = `<div class="note">No turns recorded${!host && $("turnSearch").value.trim() ? " that hold that" : ""}.</div>`; return; }
-  turnSummaryWritten = turn.summaryWritten;
   const packed = turn.packed;
   const memoryRole = memory => memory.kind === "conversation" ? "conversation" : "chunk";
   const roles = [packed.instructions.length && "instruction", ...new Set(packed.memories.map(memoryRole)), packed.has && packed.text.trim() && "prompt"].filter(Boolean);
-  const packedInner = `<div class="stack">${roles.length ? `<div class="packed-legend">${roles.map(role => `<span><i class="packed-${role}"></i>${PACKED_ROLE_NAMES[role]}</span>`).join("")}</div>` : ""}`
+  const packedInner = `<div class="stack" title="${escapeText(packed.why)}">${roles.length ? `<div class="packed-legend">${roles.map(role => `<span><i class="packed-${role}"></i>${PACKED_ROLE_NAMES[role]}</span>`).join("")}</div>` : ""}`
     + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map(text => textPill(text, true, "instruction")).join("")}</div>` : ""}`
-    + `${packed.memories.length ? `<div class="pills">${packed.memories.map(memory => kindPill(memory.chunk, memory.kind, memory.tip, false, false, memoryRole(memory))).join("")}</div>` : ""}`
+    + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
     + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
-  const why = turn.why;
-  const whyInner = `<div class="stack"><div class="text ${why.written ? "packed" : "missing"}">${escapeText(why.brief)}</div>${turnScores(why)}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
   into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
-    + `<div class="sections">${turnSide(turn.prompt, "Prompt", false)}`
-    + turnSection("Packed Prompt", false, packedInner)
-    + turnSection("└ Why", true, whyInner)
+    + `<div class="sections">${turnSide(turn.prompt, "Prompt", false, packedInner)}`
     + turnSide(turn.response, "Response", true)
     + lanes + turnTimeline(turn.timeline) + `</div>`
     + (turn.footer.length ? `<div class="footer">${turn.footer.map(part => `<span class="pill pill-fit tpill"><b>${escapeText(part.header)}</b>: ${escapeText(part.value)}</span>`).join("")}</div>` : "")
@@ -2668,6 +2676,7 @@ async function openChunkSources(row) {
 }
 
 $("chunkSourcesClose").onclick = () => { $("chunkSourcesPopover").hidden = true; };
+$("whyClose").onclick = () => { $("whyPopover").hidden = true; };
 
 let cachePage = 0, cacheMore = false, cacheSearch = "";
 
@@ -3570,7 +3579,7 @@ document.querySelectorAll("#logsViews button").forEach(button => button.onclick 
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 // Every popover, each with the button that opens it, closes on Escape, on a press outside both and on a page change, so none stays open on its own;
 // the press is read on pointerdown, before the click that may open another, such as a row opening its Sources.
-const POPOVERS = [["personMenu", "person"], ["actingMenu", "acting"], ["chunkSourcesPopover", null], ["whatsNewPopover", "buildLink"], ["widgetPicker", "dashboardAdd"]];
+const POPOVERS = [["personMenu", "person"], ["actingMenu", "acting"], ["chunkSourcesPopover", null], ["whyPopover", null], ["whatsNewPopover", "buildLink"], ["widgetPicker", "dashboardAdd"]];
 const closePopovers = keep => POPOVERS.forEach(([id, opener]) => { if (!keep || !keep(id, opener)) $(id).hidden = true; });
 document.addEventListener("pointerdown", event => closePopovers((id, opener) => $(id).contains(event.target) || (opener && $(opener).contains(event.target))));
 document.addEventListener("keydown", event => { if (event.key === "Escape") closePopovers(); });

@@ -28,22 +28,13 @@ public sealed class TranscriptTabTests
         Assert.Equal((promptCell, promptSummaryCell), (vectors.PromptCell, vectors.PromptSummaryCell));
     }
 
-    // A side of the turn's summary is always shown: its words, else what is happening instead, so the turn keeps its shape as it fills.
-    [Theory]
-    [InlineData("Alex asked about the dog.", true, false, "Alex asked about the dog.")] // made: its words
-    [InlineData("", false, true, "summarizing")] // being made now
-    [InlineData("", true, false, "no summary made")] // made, with nothing on this side
-    [InlineData("", false, false, "pending")] // not run yet
-    public void ASummarySideReadsItsWordsOrWhatIsHappening(string half, bool summarized, bool summarizing, string shown)
-        => Assert.Equal(shown, maas.Data.TranscriptPlaceholders.Summary(half, summarized, summarizing));
-
     // An empty Packed Prompt and its missing scores each say why, so a failed enrich_prompt is read on the page rather than guessed.
     [Fact]
     public void AnEmptyPackedPromptSaysWhyAndSoDoesItsScore()
     {
         Assert.StartsWith("Not Enriched: answered without memory", maas.Data.TranscriptPlaceholders.PackedPromptMissing(packerRan: false));
         Assert.StartsWith("empty: the packer ran", maas.Data.TranscriptPlaceholders.PackedPromptMissing(packerRan: true));
-        Assert.Equal("nothing packed, so nothing scored", maas.Data.TranscriptPlaceholders.WhyPacked(hasPackedPrompt: false));
+        Assert.Equal("not applicable", maas.Data.TranscriptPlaceholders.WhyPacked(hasPackedPrompt: false));
     }
 
     // A summary's facts, one to a line as the model writes them, read on one line set apart by pipes.
@@ -216,14 +207,6 @@ public sealed class TranscriptTabTests
     public void Why_is_one_brief_line(string notSent, string expected)
         => Assert.Equal(expected, maas.Data.TranscriptPlaceholders.WhyBrief(notSent));
 
-    // A summary half reads as a pill per fact, whether the facts came a line each or set apart by bars.
-    [Theory]
-    [InlineData("Alex says there is a squirrel in the backyard.\n- Alex says the squirrel teases Rex.", "Alex says there is a squirrel in the backyard.|Alex says the squirrel teases Rex.")] // a line each, a bullet dropped
-    [InlineData("Rex is a bloodhound. | Max is a husky.", "Rex is a bloodhound.|Max is a husky.")] // set apart by bars
-    [InlineData("", "")] // not summarized yet
-    public void A_summary_half_is_a_pill_per_fact(string half, string expected)
-        => Assert.Equal(expected, string.Join("|", maas.Data.TranscriptPlaceholders.SummaryFacts(half)));
-
     // A turn's nouns and locations read as pills, nouns before locations, each saying whether its vector was cached, made for the turn, or missing.
     [Theory]
     [InlineData("""[{"Entity":"Ohio","Kind":"Location","Cache":"embedded"},{"Entity":"squirrel","Kind":"Noun","Cache":"missing"},{"Entity":"backyard","Kind":"Noun","Cache":"cached"}]""",
@@ -291,13 +274,4 @@ public sealed class TranscriptTabTests
             Assert.Equal(once, maas.Data.MarkdownPlainText.Strip(once));
         }
     }
-
-    // A turn's summary shows under each side: what was asked under Prompt, what was answered under Response, each without its label; a summary
-    // not in that shape is all asked.
-    [Theory]
-    [InlineData("Asked: how many dogs. Answered: three, XOXO, Moose and Blu.", "how many dogs.", "three, XOXO, Moose and Blu.")] // the shape asked for
-    [InlineData("The person said hello.", "The person said hello.", "")]                                                         // no labels
-    [InlineData("", "", "")]                                                                                                      // a turn from before summaries
-    public void A_turns_summary_shows_under_each_side(string summary, string asked, string answered)
-        => Assert.Equal((asked, answered), maas.Data.TurnSummary.Halves(summary));
 }

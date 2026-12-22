@@ -23,13 +23,11 @@ public static class TranscriptTurnView
         string summarizingText = usual is { } typical ? $"Summarizing: usually {Math.Max(1, (int)Math.Round(typical.TotalSeconds))}s" : "Summarizing";
         string missing = summarized ? TranscriptVectors.NoFacts : summarizing ? summarizingText : TranscriptVectors.Pending;
 
-        var (asked, answered) = TurnSummary.Halves(exchange.TurnSummary);
-        bool turnSummarized = asked.Length > 0 || answered.Length > 0 || summarized;
-
         bool hasPacked = exchange.PackedPrompt.Length > 0;
         var (sent, notSent) = PackedPromptReport.Halves(PackedPromptReport.WithoutHeading(exchange.PackedPrompt));
         var memories = PackedMemories.Read(sent);
         var timeline = TurnTimingAnalysis.Timeline(exchange.Timing, exchange.Timestamp, exchange.SummarizedAt, exchange.PackedPromptAt);
+        var scores = RecallScoreLines.Read(notSent).Select(line => (Place: Place(line), Score: Score(line, memories))).ToList();
 
         return new JsonObject
         {
@@ -37,26 +35,25 @@ public static class TranscriptTurnView
             ["exchangeId"] = exchange.ExchangeId,
             ["headline"] = exchange.Timing.HasTimings ? TurnTimingAnalysis.Seconds(TurnTimingAnalysis.AnswerMs(exchange.Timing)) : "",
             ["prompt"] = Side(TranscriptPlaceholders.Prompt(exchange.Prompt, exchange.Pasted), exchange.Prompt.Trim().Length > 0 ? vectors.PromptCell : "",
-                exchange.PromptEntities, TranscriptPlaceholders.Summary(asked, turnSummarized, summarizing), TranscriptPlaceholders.SummaryFacts(asked),
-                exchange.PromptChunks, exchange.PromptSummary, exchange.PromptSummary.Length > 0 && exchange.PromptChunks.Count == 0 ? vectors.PromptSummaryCell : "",
-                missing, summarizing && exchange.PromptSummary.Length == 0, summarizing && asked.Length == 0 && answered.Length == 0),
+                exchange.PromptEntities, exchange.PromptChunks, exchange.PromptSummary,
+                exchange.PromptSummary.Length > 0 && exchange.PromptChunks.Count == 0 ? vectors.PromptSummaryCell : "",
+                missing, summarizing && exchange.PromptSummary.Length == 0),
             ["response"] = Side(MarkdownPlainText.Strip(exchange.Response), vectors.ResponseCell,
-                exchange.ResponseEntities, TranscriptPlaceholders.Summary(answered, turnSummarized, summarizing), TranscriptPlaceholders.SummaryFacts(answered),
-                exchange.ResponseChunks, exchange.ResponseSummary, exchange.ResponseSummary.Length > 0 && exchange.ResponseChunks.Count == 0 ? vectors.ResponseSummaryCell : "",
-                missing, summarizing && exchange.ResponseSummary.Length == 0, summarizing && asked.Length == 0 && answered.Length == 0),
-            ["summaryWritten"] = asked.Length > 0 || answered.Length > 0,
+                exchange.ResponseEntities, exchange.ResponseChunks, exchange.ResponseSummary,
+                exchange.ResponseSummary.Length > 0 && exchange.ResponseChunks.Count == 0 ? vectors.ResponseSummaryCell : "",
+                missing, summarizing && exchange.ResponseSummary.Length == 0),
+            // Each memory packed carries its own why, its score line, so the page shows it on the pill rather than in a box of its own.
             ["packed"] = new JsonObject
             {
                 ["has"] = hasPacked,
                 ["instructions"] = Strings(hasPacked ? PackedInstructions.Of(sent) : []),
-                ["memories"] = new JsonArray((hasPacked ? PackedMemoryPills.Of(sent) : []).Select(pill => (JsonNode?)new JsonObject { ["kind"] = pill.Kind, ["chunk"] = pill.Chunk, ["tip"] = pill.Tip }).ToArray()),
-                ["text"] = hasPacked ? RunReview.PackedMarkdown(PackedMemories.Lead(PackedInstructions.Without(sent))) : TranscriptPlaceholders.PackedPromptMissing(exchange.PackerVersion.Length > 0)
-            },
-            ["why"] = new JsonObject
-            {
-                ["brief"] = notSent.Length > 0 ? TranscriptPlaceholders.WhyBrief(notSent) : TranscriptPlaceholders.WhyPacked(hasPacked),
-                ["written"] = notSent.Length > 0,
-                ["scores"] = new JsonArray(RecallScoreLines.Read(notSent).Select(line => (JsonNode?)Score(line, memories)).ToArray())
+                ["memories"] = new JsonArray((hasPacked ? PackedMemoryPills.Of(sent) : []).Select(pill => (JsonNode?)new JsonObject
+                {
+                    ["kind"] = pill.Kind, ["chunk"] = pill.Chunk, ["tip"] = pill.Tip,
+                    ["why"] = scores.FirstOrDefault(score => score.Place == pill.Place && pill.Place > 0).Score?.DeepClone()
+                }).ToArray()),
+                ["text"] = hasPacked ? RunReview.PackedMarkdown(PackedMemories.Lead(PackedInstructions.Without(sent))) : TranscriptPlaceholders.PackedPromptMissing(exchange.PackerVersion.Length > 0),
+                ["why"] = notSent.Length > 0 ? TranscriptPlaceholders.WhyBrief(notSent) : TranscriptPlaceholders.WhyPacked(hasPacked)
             },
             ["timeline"] = Timeline(timeline),
             ["footer"] = new JsonArray(string.IsNullOrWhiteSpace(exchange.Analyze) ? []
@@ -64,25 +61,26 @@ public static class TranscriptTurnView
         };
     }
 
-    private static JsonObject Side(string text, string vectorCell, IReadOnlyList<EntityShown> entities, string summaryText, IReadOnlyList<string> summaryFacts,
-        IReadOnlyList<ChunkShown> chunks, string chunkSummary, string chunkSummaryCell, string missing, bool chunksSpinning, bool summarySpinning)
+    // A side's text, then what parsing found, then its Bronze chunks, each with its tier as the medallion badge.
+    private static JsonObject Side(string text, string vectorCell, IReadOnlyList<EntityShown> entities, IReadOnlyList<ChunkShown> chunks,
+        string chunkSummary, string chunkSummaryCell, string missing, bool chunksSpinning)
         => new()
         {
             ["text"] = text,
             ["vector"] = vectorCell,
             ["entities"] = new JsonArray(entities.Select(entity => (JsonNode?)new JsonObject { ["entity"] = entity.Entity, ["kind"] = entity.Kind, ["tip"] = entity.Tip, ["line"] = entity.Line }).ToArray()),
-            ["summary"] = summaryText,
-            ["summaryFacts"] = Strings(summaryFacts),
-            ["summarySpinning"] = summarySpinning,
-            ["chunks"] = new JsonArray(chunks.Select(chunk => (JsonNode?)new JsonObject { ["chunk"] = chunk.Chunk, ["kind"] = chunk.Kind, ["tip"] = chunk.Tip }).ToArray()),
-            ["chunksLabel"] = chunks.Count > 0 ? $"└ Chunks ({chunks.Count})" : "└ Chunks",
+            ["chunks"] = new JsonArray(chunks.Select(chunk => (JsonNode?)new JsonObject { ["chunk"] = chunk.Chunk, ["kind"] = chunk.Kind, ["tip"] = chunk.Tip, ["tier"] = ChunkTiers.Bronze }).ToArray()),
+            ["chunksLabel"] = chunks.Count > 0 ? $"└ Chunked ({chunks.Count})" : "└ Chunked",
             ["chunksText"] = chunkSummary.Length > 0 ? TranscriptLanes.OneLine(chunkSummary) : missing,
             ["chunksTextWritten"] = chunkSummary.Length > 0,
             ["chunksVector"] = chunkSummaryCell,
             ["chunksSpinning"] = chunksSpinning
         };
 
-    // A score line as the Why box draws it: a bar its score long, a pill of what it pulled, its numbers, and the sum behind it in parts.
+    private static int Place(RecallScoreLine line)
+        => int.TryParse(line.Name.Replace("Memory ", string.Empty, StringComparison.Ordinal), out int number) ? number : 0;
+
+    // A score line as a packed pill's why draws it: a bar its score long, a pill of what it pulled, its numbers, and the sum behind it in parts.
     private static JsonObject Score(RecallScoreLine line, IReadOnlyList<PackedMemory> memories)
     {
         var (kind, text) = Pulled(line, memories);
@@ -109,7 +107,7 @@ public static class TranscriptTurnView
 
     private static (string Kind, string Text) Pulled(RecallScoreLine line, IReadOnlyList<PackedMemory> memories)
     {
-        int place = int.TryParse(line.Name.Replace("Memory ", string.Empty, StringComparison.Ordinal), out int number) ? number : 0;
+        int place = Place(line);
         if (memories.FirstOrDefault(memory => memory.Place == place) is not { } memory)
             return (line.IsFact ? "fact" : "transcript", string.Empty);
         if (memory.IsChunk && memory.Lines[0].Split(" · ", 3) is { Length: 3 } parts)
