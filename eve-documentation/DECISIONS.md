@@ -328,6 +328,7 @@ Every instruction carries For: "all", or the user id of the person signed in whe
 - [platform-a-materialized-view-holds-its-source-until-it-catches-up](#platform-a-materialized-view-holds-its-source-until-it-catches-up)
 - [platform-each-model-turns-thinking-off-its-own-way](#platform-each-model-turns-thinking-off-its-own-way)
 - [platform-an-api-management-api-display-name-is-unique-in-its-service](#platform-an-api-management-api-display-name-is-unique-in-its-service)
+- [platform-a-dispatched-check-does-not-satisfy-a-required-check](#platform-a-dispatched-check-does-not-satisfy-a-required-check)
 
 ## Incidents
 
@@ -4800,7 +4801,7 @@ A run that opens a pull request it may merge on the standing word turns on GitHu
 
 ## decision-github-levels-a-branch-whose-only-conflict-is-the-version
 
-The ruleset on main does not require a branch to be up to date, so a passing pull request is held back only by a true conflict, and the one every pull request meets is the manifest's Version line. The workflow level branches runs on every push to main and does the merger's leveling for each open pull request from this repository: it merges main in, and when the manifest is the only conflicted file and differs from main's in nothing but its version, takes main's manifest with the version set to the merge minute, gives the changelog's union join its blank line, pushes, restamps the title's build and starts the branch's build and test by workflow_dispatch, since a push by the workflow's own token starts no workflow. A branch that merges cleanly is left alone, and one with any other conflict is left for its own run with a warning in the workflow's log. A run working on a branch the workflow has just pushed finds its own push refused, and fetches and merges as for any moved branch.
+The ruleset on main does not require a branch to be up to date, so a passing pull request is held back only by a true conflict, and the one every pull request meets is the manifest's Version line. The workflow level branches runs on every push to main and does the merger's leveling for each open pull request from this repository: it merges main in, and when the manifest is the only conflicted file and differs from main's in nothing but its version, takes main's manifest with the version set to the merge minute, gives the changelog's union join its blank line, pushes, restamps the title's build and starts the branch's build and test by workflow_dispatch, since a push by the workflow's own token starts no workflow. That dispatched run posts its verdict as the commit status build-and-test, since its check alone does not open main's gate (platform-a-dispatched-check-does-not-satisfy-a-required-check). A branch that merges cleanly is left alone, and one with any other conflict is left for its own run with a warning in the workflow's log. A run working on a branch the workflow has just pushed finds its own push refused, and fetches and merges as for any moved branch.
 
 Undone, every merge puts each other passing branch in conflict on that one line, and auto-merge waits until a scheduled run comes by to level it, one run's quarter hour per merge.
 
@@ -4887,6 +4888,12 @@ In one API Management service an MCP tool's name is unique across every MCP serv
 The database keeps every row for 3650 days, softDeletePeriod in azure-data-explorer-database.bicep, and no memory table sets a shorter retention of its own. It was 365 days until build 1.2026.1222.1610, unseen because the schema's comment said nothing expired and no row was yet a year old.
 - **What it costs**: storage alone, which is cheap; what is paid for is the cluster running, whatever it holds. Rows past the hot cache's 31 days are cold and still answer a query
 - **What breaks if undone**: Data Explorer deletes memory by age with no error and no log row, the oldest first, and only the backup's export still holds it
+
+## platform-a-dispatched-check-does-not-satisfy-a-required-check
+
+A build-and-test started by workflow_dispatch writes a check named build-and-test on the branch's head commit, from GitHub Actions, and it passes, yet main's ruleset still holds the pull request as "Required status check build-and-test is expected" and auto-merge never fires: #481 at 22:05Z and #530 at 22:31Z on 2026-12-22, each blocked with a green check on its head. The check suite a dispatch makes carries no pull request, unlike one a push makes. So a run level branches starts ends by posting its own verdict, success or failure, as the commit status build-and-test with the workflow's token, which GitHub Actions owns as it owns the check.
+
+Undone, every branch level branches touches stays unmergeable until a person or a run pushes to it with a token whose push starts a build, and auto-merge waits on that push however green the branch is.
 
 ## decision-a-scheduled-run-logs-and-never-writes-memory
 
