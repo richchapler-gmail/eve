@@ -69,7 +69,7 @@ public static class DeployAll
 
         // The person's run says it started before any row runs, so a run that never finishes is still seen in Logs; one that cannot reach Logs
         // fails, since a run nobody can see is how two days of them went unnoticed.
-        if (asPerson && !await SendToLogsAsync(credential, context, [Entry(LogLevels.Info, $"Deploy of {context.PermanentPrefix} as the person: started, {selected.Length} rows")]))
+        if (asPerson && !await SendToLogsAsync(credential, context, [Entry(LogLevels.Info, StartedLine(context, selected.Length, DeclaredSettings.FindPath()))]))
             return 4;
 
         var outcomes = new List<Outcome>();
@@ -138,8 +138,25 @@ public static class DeployAll
         }
 
         bool reachedLogs = await SendToLogsAsync(credential, context, log);
+        // Last on standard error, since eve-service shows a failed job's last line there as its reason.
+        if (failedCount > 0)
+            Console.Error.WriteLine(FailureLine(verdict, outcomes.Select(outcome => (outcome.Title, outcome.State, outcome.Summary))));
         return failedCount > 0 ? 1 : asPerson && !reachedLogs ? 4 : 0;
     }
+
+    // The person run's first row names the group and the settings file it read, so a run aimed at the wrong group is read in Logs, not guessed.
+    internal static string StartedLine(DeployContext context, int rows, string? settingsPath)
+        => $"Deploy of {context.PermanentPrefix} as the person: started, {rows} rows, group {context.PermanentResourceGroupName}, settings {settingsPath ?? "none found"}";
+
+    // The verdict and the first row that failed in its own right, since the rows not attempted only repeat it.
+    internal static string FailureLine(string verdict, IEnumerable<(string Title, string State, string Summary)> outcomes)
+        => outcomes.FirstOrDefault(outcome => outcome.State == "Failed") is { Title: { } title } first
+            ? $"{verdict}, first {title}: {OneLine(first.Summary)}"
+            : verdict;
+
+    // With no appsettings.json every name is composed from defaults, the resource group "eve" among them, so nothing is deployed to names nobody chose.
+    internal static string RequireSettings(string? settingsPath, string searched)
+        => settingsPath ?? throw new InvalidOperationException($"{DeclaredSettings.FileName} was not found above {searched}, so nothing is deployed to names made up without it");
 
     // The instance asked from outside once a run has finished.
     public static async Task<int> CheckHealthAsync()
@@ -203,6 +220,7 @@ public static class DeployAll
     // The instance's context: its prefix and storage from the workflow or appsettings.json's gitHubDeploy, and the directory ids from its group's tags.
     internal static async Task<(DeployContext Context, string? Administrator)> ContextAsync(TokenCredential credential, string tenant, string subscription)
     {
+        RequireSettings(DeclaredSettings.FindPath(), RepositoryFolder.Searched());
         var naming = DeployNaming.ReadFromAppSettings(out _);
         var desktop = DeployContextBuilder.Compose(tenant, subscription, GenerateTimestamp.Generate(), naming, signedInUser: null,
             storageAccountName: null, new ConfigureSettingsStore(_ => null, (_, _) => { }));
@@ -302,7 +320,11 @@ public static class DeployAll
     }
 
     internal static LogEntry Entry(string level, string message)
-        => new(DateTimeOffset.UtcNow, Guid.NewGuid().ToString("n"), level, message, LogTypes.Deploy, Source: "github");
+        => new(DateTimeOffset.UtcNow, Guid.NewGuid().ToString("n"), level, message, LogTypes.Deploy, Source: LogSource(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")));
+
+    // A person run on the owner's device is named for the device, so Logs do not read it as GitHub's.
+    internal static string LogSource(string? gitHubActions)
+        => string.IsNullOrEmpty(gitHubActions) ? Environment.MachineName : "github";
 
     private static string Summary(IReadOnlyList<Outcome> outcomes, string verdict)
     {

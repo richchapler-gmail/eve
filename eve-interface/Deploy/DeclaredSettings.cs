@@ -94,10 +94,21 @@ public static class DeclaredSettings
             return local;
 
         var merged = (JsonObject)tracked.Root.DeepClone();
-        foreach (var pair in local.Root)
-            merged[pair.Key] = pair.Value?.DeepClone();
+        LayOver(merged, local.Root);
 
         return new Snapshot(merged, localPath, null, local.Root, tracked.Root);
+    }
+
+    // An object in both files is laid over key by key, so a local gitHubDeploy naming only its prefix keeps the tracked file's resource group.
+    internal static void LayOver(JsonObject under, JsonObject over)
+    {
+        foreach (var pair in over)
+        {
+            if (pair.Value is JsonObject overObject && under[pair.Key] is JsonObject underObject)
+                LayOver(underObject, overObject);
+            else
+                under[pair.Key] = pair.Value?.DeepClone();
+        }
     }
 
     public static Snapshot LoadFrom(string? path)
