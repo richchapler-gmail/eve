@@ -15,7 +15,12 @@ namespace maas.Deploy;
 public sealed class DeployDataExplorerEventHubConnection : IDeployStep
 {
     public const string StepId = "data-explorer-event-hub-connection";
-    public const string DataConnectionName = "eventhubrecords";
+    public const string RecordsConnectionName = "eventhubrecords";
+
+    // An instance sharing another's cluster names its connection for itself: Data Explorer refused the test database's "eventhubrecords" while the name was prod's.
+    // eve-documentation/DECISIONS.md#platform-data-explorer-refuses-to-rewrite-a-matching-data-connection
+    public static string DataConnectionName(DeployContext context)
+        => context.SharesParents ? $"{context.PermanentPrefix}-{RecordsConnectionName}" : RecordsConnectionName;
 
     private const string TemplateResource = "eve.Deploy.azure-data-explorer-event-hub.json";
     private const string ClusterApiVersion = "2023-08-15";
@@ -29,7 +34,7 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
 
     public string Id => StepId;
 
-    public string? ExpectedName(DeployContext context) => DataConnectionName;
+    public string? ExpectedName(DeployContext context) => DataConnectionName(context);
 
     public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(120);
 
@@ -38,13 +43,13 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
            $"/providers/Microsoft.Kusto/clusters/{DeployAzureDataExplorer.ClusterName(context)}";
 
     private static string DataConnectionUri(DeployContext context)
-        => $"{ClusterPath(context)}/databases/{DeployAzureDataExplorer.DatabaseName(context)}/dataConnections/{DataConnectionName}?api-version={ClusterApiVersion}";
+        => $"{ClusterPath(context)}/databases/{DeployAzureDataExplorer.DatabaseName(context)}/dataConnections/{DataConnectionName(context)}?api-version={ClusterApiVersion}";
 
     public static Dictionary<string, string> TemplateParameters(DeployContext context) => new()
     {
         ["clusterName"] = DeployAzureDataExplorer.ClusterName(context),
         ["databaseName"] = DeployAzureDataExplorer.DatabaseName(context),
-        ["dataConnectionName"] = DataConnectionName,
+        ["dataConnectionName"] = DataConnectionName(context),
         ["location"] = context.Location,
         ["eventHubResourceId"] = DeployAzureEventHub.EventHubResourceId(context),
         ["consumerGroupName"] = DeployAzureEventHub.ConsumerGroupName,
@@ -63,13 +68,13 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
             var evidence = new List<string>();
 
             using var connection = await http.GetAsync(DataConnectionUri(context), cancellationToken);
-            evidence.Add($"GET dataConnections/{DataConnectionName} -> {(int)connection.StatusCode}");
+            evidence.Add($"GET dataConnections/{DataConnectionName(context)} -> {(int)connection.StatusCode}");
             if (connection.StatusCode == HttpStatusCode.NotFound)
-                return DeployStepPresence.Missing(DataConnectionName).Showing([.. evidence]);
+                return DeployStepPresence.Missing(DataConnectionName(context)).Showing([.. evidence]);
             var differences = DataConnectionDifferences(await connection.Content.ReadAsStringAsync(cancellationToken), context);
             evidence.AddRange(differences.Count == 0 ? ["the data connection matches the template"] : differences);
             if (differences.Count > 0)
-                return DeployStepPresence.Differs($"{DataConnectionName}: {string.Join("; ", differences)}").Showing([.. evidence]);
+                return DeployStepPresence.Differs($"{DataConnectionName(context)}: {string.Join("; ", differences)}").Showing([.. evidence]);
 
             // Reported, not judged: a failure is a fact about a past record, and the row is about what is configured.
             var located = await DataExplorerDatabase.LocateAsync(credential, context, cancellationToken);
@@ -77,7 +82,7 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
             string? failures = kusto is null ? null : await kusto.TryShowAsync(".show ingestion failures | where FailedOn > ago(1d) | count", cancellationToken);
             evidence.Add($"ingestion failures in the last day: {(failures is null ? "unreadable" : DataExplorerTables.ReadCell(failures, "Count"))}");
 
-            return DeployStepPresence.Exists($"{DataConnectionName} reads {DeployAzureEventHub.RecordsHub(context)} into {DataExplorerTables.RecordsTable}").Showing([.. evidence]);
+            return DeployStepPresence.Exists($"{DataConnectionName(context)} reads {DeployAzureEventHub.RecordsHub(context)} into {DataExplorerTables.RecordsTable}").Showing([.. evidence]);
         });
 
     public static IReadOnlyList<string> DataConnectionDifferences(string body, DeployContext context)
@@ -106,7 +111,7 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
     {
         string body = await existing.Content.ReadAsStringAsync(cancellationToken);
         if (!existing.IsSuccessStatusCode)
-            return $"GET dataConnections/{DataConnectionName} answered {(int)existing.StatusCode}{(existing.StatusCode == HttpStatusCode.NotFound ? "" : ": " + (body.Length > 300 ? body[..300] : body))}";
+            return $"GET dataConnections/{DataConnectionName(context)} answered {(int)existing.StatusCode}{(existing.StatusCode == HttpStatusCode.NotFound ? "" : ": " + (body.Length > 300 ? body[..300] : body))}";
         var differences = DataConnectionDifferences(body, context);
         return differences.Count == 0 ? "" : string.Join("; ", differences);
     }
@@ -129,34 +134,34 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
                 string reason = await WhyWrittenAsync(existing, context, cancellationToken);
                 if (reason.Length == 0)
                 {
-                    string matched = $"{DataConnectionName} already reads {DeployAzureEventHub.RecordsHub(context)} into {DataExplorerTables.RecordsTable}; not written again";
+                    string matched = $"{DataConnectionName(context)} already reads {DeployAzureEventHub.RecordsHub(context)} into {DataExplorerTables.RecordsTable}; not written again";
                     log.Success(matched);
                     return DeployStepResult.SkippedAsAlreadyMatched(matched);
                 }
                 // Said before the write, so a refused write still shows what the read found.
-                log.Step($"{DataConnectionName} is written because {reason}");
+                log.Step($"{DataConnectionName(context)} is written because {reason}");
             }
 
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context));
-            await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-{DataConnectionName}", body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-{DataConnectionName(context)}", body, TimeSpan.FromMinutes(15), log, cancellationToken);
 
-            string summary = $"{DataConnectionName} reads {DeployAzureEventHub.RecordsHub(context)} into {DataExplorerTables.RecordsTable}";
+            string summary = $"{DataConnectionName(context)} reads {DeployAzureEventHub.RecordsHub(context)} into {DataExplorerTables.RecordsTable}";
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string>
             {
-                ["Name"] = DataConnectionName,
+                ["Name"] = DataConnectionName(context),
                 ["Table"] = DataExplorerTables.RecordsTable,
                 ["Consumer group"] = DeployAzureEventHub.ConsumerGroupName
             });
         }
         catch (OperationCanceledException)
         {
-            log.Error($"{DataConnectionName} was cancelled.");
+            log.Error($"{DataConnectionName(context)} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
         catch (Exception ex)
         {
-            log.Error($"{DataConnectionName} failed: {ex.Message}");
+            log.Error($"{DataConnectionName(context)} failed: {ex.Message}");
             return DeployStepResult.Failed(ex.Message);
         }
     }
