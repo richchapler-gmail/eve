@@ -888,7 +888,7 @@ Heuristics
 .alter table HeuristicEntries docstring "One row per entry per version of every heuristic that declares a list. Append-only, keyed by Id plus Timestamp, so a query copied off an old turn joins the entries that turn ran with and not today's. Kind is 'word' or 'phrase'; Position is the entry's place in the list as it was saved, because a set of rows has no order of its own."
 .alter table HeuristicScores docstring "One row per scored turn per heuristic, on the one 0-100 scale every heuristic is read on. Split out of Learnings so that a learning is a suggestion and a score is evidence, and so the anti-join that stops a turn being scored twice survives Learn writing no row for a quiet turn. HeuristicTimestamp is the version the score was given under, so the curve of a heuristic's scores over time is a query."
 
-// Caching is not retention: nothing is deleted or expires, and Logs alone is kept hot for seven days.
+// Caching is not retention: every row is kept the ten years the database declares, and Logs alone is kept hot for seven days.
 // Every other table keeps the inherited default, because their read patterns differ.
 .alter table Logs policy caching hot = 7d
 
