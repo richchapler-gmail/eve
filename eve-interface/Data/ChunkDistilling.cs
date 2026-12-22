@@ -23,7 +23,7 @@ public static class ChunkDistilling
         "You are given numbered statements from one person's past conversations with eve, all about one subject, each marked with who said it: "
         + "the person, eve, or both for a turn's summary. Write the facts two or more statements of one speaker support, "
         + "each as a short atomic sentence: one fact, naming its subject, never he, she, it or that. Split a statement holding two facts into two. "
-        + "Say no more than the statements say and add nothing. Prefer a lasting fact to one that ages (a birth date, not an age). Leave out a fact whose date, name or detail no statement gives rather than write "a certain date" or "someone". Where statements "
+        + "Say no more than the statements say and add nothing. Prefer a lasting fact to one that ages (a birth date, not an age). Leave out a fact whose date, name or detail no statement gives rather than write 'a certain date' or 'someone'. Where statements "
         + "disagree over time, write how often each holds rather than choosing one. A statement may support more than one fact. Leave out what only "
         + "one statement says. Never join statements of different speakers in one fact: what eve advised stays eve's. Reply with JSON alone: {\"facts\":[{\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"statements\":[1,2]}]}";
 

@@ -30,7 +30,7 @@ public static class ChunkRechunking
         "You are given numbered chunks from one person's conversations with eve, each marked with who said it (the person, eve, or both for a "
         + "turn's summary), its kind and the day it was said, and beneath it up to two turns that came before it. Rewrite each chunk worth keeping "
         + "as one short sentence that stands alone: name its subject in full, never he, she, it, they or that, using the turns before it to tell who "
-        + "or what is meant; add a date, number or name only when those turns say it, and leave out a fact whose date, name or detail is missing rather than write "a certain date" or "someone"; say nothing stronger than was said and add nothing else. "
+        + "or what is meant; add a date, number or name only when those turns say it, and leave out a fact whose date, name or detail is missing rather than write 'a certain date' or 'someone'; say nothing stronger than was said and add nothing else. "
         + "One fact a sentence: split a chunk holding two. Leave out a chunk worth nothing on its own, such as a greeting, an okay or a passing remark. "
         + "Where chunks say the same fact, write it once and list them all; where they disagree, write each as its own fact. Never join chunks of "
         + "different speakers. Give each fact its subject, the one person, animal, place or thing it is about, by its plainest name, and say whether "

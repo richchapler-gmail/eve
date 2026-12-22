@@ -6,7 +6,7 @@ public sealed class SendStartToLogs(string deployExecutable, string tenantId, st
 {
     private bool _sent;
 
-    public string Name => "Start";
+    public string Name => "Send Start to Logs";
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {

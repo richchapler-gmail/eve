@@ -14,6 +14,13 @@ catch (AuthenticationFailedException exception) when (Environment.GetEnvironment
     Console.Error.WriteLine($"{SignInNeeded}: {exception.Message.Split('\n')[0].Trim()}");
     return 3;
 }
+// Off GitHub the caller is eve-service, whose panel shows the last line, so a crash ends in its reason rather than a stack and an exit code.
+catch (Exception exception) when (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") is null)
+{
+    Console.WriteLine(exception);
+    Console.Error.WriteLine(exception.Message.ReplaceLineEndings(" ").Trim());
+    return 1;
+}
 
 static async Task<int> RunAsync(string[] args)
 {

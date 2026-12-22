@@ -11,7 +11,9 @@ public sealed class TrayPanel : Form
     public sealed record Actions(Action Open, Action OpenSettings, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit);
 
     private const int Side = 16;
-    private const int TallestErrors = 172;
+    private const int Tallest = 640;
+    private const int TallestErrors = 220;
+    private const int HeaderHeight = 40;
     private static readonly TimeSpan ReleasesKept = TimeSpan.FromMinutes(10);
 
     private readonly Actions _actions;
@@ -21,6 +23,7 @@ public sealed class TrayPanel : Form
     private readonly PanelButton _check;
     private readonly PanelButton _copyError;
     private readonly PanelButton _signIn;
+    private readonly Label _next = Line(string.Empty, PanelStyle.Caption, PanelStyle.Muted);
     private readonly Panel _errors = new() { Dock = DockStyle.Top, Visible = false };
     private readonly FlowLayoutPanel _errorRows = Rows();
     private readonly FlowLayoutPanel _releases = Rows();
@@ -41,7 +44,7 @@ public sealed class TrayPanel : Form
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.None;
-        Size = new Size(360, 540);
+        Size = new Size(360, Tallest);
         BackColor = PanelStyle.Background;
         ForeColor = PanelStyle.Foreground;
         Font = PanelStyle.Body;
@@ -57,7 +60,12 @@ public sealed class TrayPanel : Form
 
         _copyError = new PanelButton("Copy Error", () => { if (_actions.CopyError()) _copyError!.Text = "Copied"; }, outlined: true) { Dock = DockStyle.Right, Width = 88 };
         _signIn = new PanelButton("Sign In", () => Run(_actions.SignIn), outlined: true) { Dock = DockStyle.Right, Width = 72 };
+        _next.Dock = DockStyle.Bottom;
+        _next.Height = 28;
+        _next.TextAlign = ContentAlignment.TopLeft;
+        _next.Padding = new Padding(Side, 0, 0, 0);
         _errors.Controls.Add(_errorRows);
+        _errors.Controls.Add(_next);
         _errors.Controls.Add(Header("Errors", _copyError, _signIn));
         _errors.Controls.Add(Rule(DockStyle.Top));
 
@@ -88,10 +96,9 @@ public sealed class TrayPanel : Form
     // Shown fresh each time, and kept fresh while it is open; What's New is read again when ten minutes old.
     public async void ShowBesideTray()
     {
-        var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
-        Location = new Point(area.Right - Width - 12, area.Bottom - Height - 12);
         _copyError.Text = "Copy Error";
         ShowState();
+        Fit();
         Show();
         Activate();
         if (_repository is null || DateTimeOffset.Now - _releasesRead < ReleasesKept)
@@ -109,7 +116,7 @@ public sealed class TrayPanel : Form
         if (_checkPressed is { } pressed && ServiceState.Checked > pressed)
             _checkPressed = null;
         _build.Text = ServiceState.Installed;
-        _status.Text = PanelContent.Status(ServiceState.Available);
+        _status.Text = PanelContent.Status(ServiceState.Available, ServiceState.Checked);
         _status.ForeColor = ServiceState.Available == ServiceState.NothingNewer ? PanelStyle.Current : PanelStyle.Foreground;
         _check.Enabled = _checkPressed is null;
         _check.Text = _checkPressed is null ? "Check for Updates" : "Checking";
@@ -117,17 +124,51 @@ public sealed class TrayPanel : Form
         var jobs = ServiceState.Jobs();
         var errors = PanelContent.Errors(jobs);
         _signIn.Visible = SignIn.IsNeeded(jobs);
+        _next.Text = PanelContent.Next(_signIn.Visible, RunJobs.PassInterval);
         if (errors.SequenceEqual(_errorsShown))
             return;
         _errorsShown = errors;
         Fill(_errorRows, errors.Select(error => (error.Name, error.Reason, PanelStyle.Failing)));
-        _errors.Height = Math.Min(TallestErrors, 41 + _errorRows.GetPreferredSize(new Size(Width, 0)).Height);
+        _errors.Height = Math.Min(TallestErrors, 1 + HeaderHeight + _next.Height + Heights(_errorRows).Sum());
         _errors.Visible = errors.Count > 0;
+        Fit();
     }
 
     public void ShowReleases(IReadOnlyList<PanelRelease> releases)
-        => Fill(_releases, releases.Select(release => (release.Title,
-            $"{release.Build} | {release.When.ToLocalTime().ToString("MMMM d, h:mm tt", CultureInfo.InvariantCulture)}", PanelStyle.Foreground)));
+    {
+        Fill(_releases, releases.Select(release => (release.Title, $"{PanelContent.When(release.When.ToLocalTime(), DateTimeOffset.Now)} | {release.Build}", PanelStyle.Foreground)));
+        Fit();
+    }
+
+    // As tall as the screen and the panel's limit allow, less what would cut a line of What's New in half at the bottom.
+    private void Fit()
+    {
+        var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
+        int tallest = Math.Min(Tallest, area.Height - 24);
+        int others = Controls.Cast<Control>().Where(control => control != _releases && (control != _errors || _errorsShown.Count > 0)).Sum(control => control.Height);
+        int whole = 0;
+        foreach (int height in Heights(_releases))
+        {
+            if (others + whole + height > tallest)
+                break;
+            whole += height;
+        }
+        Height = whole == 0 ? tallest : others + whole;
+        Location = new Point(area.Right - Width - 12, area.Bottom - Height - 12);
+    }
+
+    // Each entry's height, its line of words and the muted line beneath it together.
+    private static IEnumerable<int> Heights(FlowLayoutPanel rows)
+        => rows.Controls.Cast<Control>().Select(line => line.GetPreferredSize(line.MaximumSize).Height + line.Margin.Vertical).Chunk(2).Select(entry => entry.Sum());
+
+    // Escape closes it, as it does any flyout.
+    protected override bool ProcessCmdKey(ref Message message, Keys key)
+    {
+        if (key != Keys.Escape)
+            return base.ProcessCmdKey(ref message, key);
+        Hide();
+        return true;
+    }
 
     private void CheckForUpdates()
     {
@@ -171,7 +212,7 @@ public sealed class TrayPanel : Form
 
     private static Panel Header(string text, params PanelButton[] buttons)
     {
-        var header = new Panel { Dock = DockStyle.Top, Height = 40, Padding = new Padding(Side, 6, Side, 6) };
+        var header = new Panel { Dock = DockStyle.Top, Height = HeaderHeight, Padding = new Padding(Side, 6, Side, 6) };
         header.Controls.Add(Line(text, PanelStyle.Heading, PanelStyle.Foreground));
         foreach (var button in buttons)
         {

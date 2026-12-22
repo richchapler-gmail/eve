@@ -57,7 +57,8 @@ public static class DeployAll
         var titles = steps.ToDictionary(step => step.Id, step => step.Title, StringComparer.Ordinal);
 
         bool ForPerson(IDeployStep step) => parentOf[step.Id].NeedsPerson || parentOf[step.Id].Instance is not null;
-        var selected = steps.Where(step => ForPerson(step) == asPerson && (only.Count == 0 || only.Contains(step.Id) || only.Contains(parentOf[step.Id].Id))).ToArray();
+        // The desktop's package is eve-service's own Update Desktop job, which makes it from the owner's clone.
+        var selected = steps.Where(step => ForPerson(step) == asPerson && step.Id != DeployDesktopPackage.StepId && (only.Count == 0 || only.Contains(step.Id) || only.Contains(parentOf[step.Id].Id))).ToArray();
         var selectedIds = selected.Select(step => step.Id).ToHashSet(StringComparer.Ordinal);
 
         // A row left to the person, or outside a narrowed run, is taken as done; a row that needs it and finds it missing says so itself.

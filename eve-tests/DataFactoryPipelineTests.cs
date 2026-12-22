@@ -648,7 +648,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var distillates = ChunkDistilling.Parse("{\"facts\":[{\"fact\":\"Rex was born on a certain date.\",\"statements\":[1,2]},{\"fact\":\"Rex is a beagle.\",\"statements\":[1,2]}]}");
 
         Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day).Select(row => row.Chunk));
-        Assert.Equal([("Rex was born on a certain date.", ChunkRechunking.Placeholder + ": a certain")], ChunkDistilling.LeftOut(distillates));
+        Assert.Equal(new[] { ("Rex was born on a certain date.", ChunkRechunking.Placeholder + ": a certain") }, ChunkDistilling.LeftOut(distillates));
     }
 
     // A later turn that says a fact Silver holds reopens it as a new version with every Bronze chunk behind both and the earliest ValidFrom; one
