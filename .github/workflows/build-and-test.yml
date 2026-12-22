@@ -17,6 +17,8 @@ permissions:
   actions: read
   # On main the run signs in as eve's GitHub identity to write its verdict to Logs.
   id-token: write
+  # A run level branches started posts its verdict as a commit status, the one form of it main's required check reads.
+  statuses: write
 
 concurrency:
   group: build-and-test-${{ github.ref }}
@@ -78,6 +80,17 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           EVE_DEPLOY_PREFIX: ${{ vars.EVE_DEPLOY_PREFIX }}
         run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- test-report TestResults
+      # A workflow_dispatch run's check has no pull request, and main's ruleset held such a branch as "expected" though it passed, so the run's
+      # own verdict is posted as the status build-and-test: eve-documentation/DECISIONS.md#platform-a-dispatched-check-does-not-satisfy-a-required-check
+      - name: post the verdict to the pull request's gate
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !cancelled()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $state = if ('${{ job.status }}' -eq 'success') { 'success' } else { 'failure' }
+          gh api -X POST "repos/${{ github.repository }}/statuses/${{ github.sha }}" -f state=$state -f context=build-and-test `
+            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" -f description="build and test, started by level branches" --silent
       - name: keep the results
         if: always()
         uses: actions/upload-artifact@v6
