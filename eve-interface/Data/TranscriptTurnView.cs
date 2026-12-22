@@ -91,7 +91,7 @@ public static class TranscriptTurnView
             ["name"] = line.Name,
             ["share"] = Math.Clamp(line.Score, 0, 1),
             ["kind"] = kind,
-            ["tier"] = kind == "transcript" ? "" : ChunkTiers.Bronze,
+            ["tier"] = kind == "transcript" ? "" : line.Tier.Length > 0 ? line.Tier : ChunkTiers.Bronze,
             ["pulled"] = text.Length <= PulledLength ? text : text[..PulledLength].TrimEnd() + "…",
             ["numbers"] = Numbers(line),
             ["equation"] = line.Equation.Length == 0 ? null : new JsonObject

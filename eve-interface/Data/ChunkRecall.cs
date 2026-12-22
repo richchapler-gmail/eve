@@ -13,6 +13,9 @@ public sealed record RecalledChunk(string TurnId, DateTimeOffset? Said, string C
     public double? WordScore { get; init; }
     public double? PromptScore { get; init; }
     public string Equation { get; init; } = string.Empty;
+
+    // Gold, Silver or Bronze, read from the pile's position, so the Transcripts page badges a packed memory with the tier it came from.
+    public string Tier { get; init; } = string.Empty;
 }
 
 // The chunk pile, and the Chunks block of a Packed Prompt packed before v9: each of the person's chunks scored by the prompt's words and by the whole prompt, for the
@@ -38,6 +41,8 @@ public static class ChunkRecall
     // A pile row's tier read from its position, Gold 0, Silver 1, Bronze 2, so a tie in the recall list goes to the purer row: a Gold row matched by
     // its subject's name scores what any chunk that merely names the subject scores, and must win that tie.
     public static int Tier(int position) => position >= SilverPositions ? 1 : position >= GoldPositions ? 0 : 2;
+
+    public static string TierName(int position) => Tier(position) switch { 0 => ChunkTiers.Gold, 1 => ChunkTiers.Silver, _ => ChunkTiers.Bronze };
 
     // What a subject matched only by how it sounds scores, under a match by its name, so the name said exactly wins and a color word does not outrank it.
     public const double SpokenScore = 0.95;
@@ -200,7 +205,7 @@ public static class ChunkRecall
                 DateTimeOffset.TryParse(chunk["said"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null,
                 chunk["chunk"]?.ToString() ?? string.Empty,
                 chunk["similarity"] is JsonValue value && value.TryGetValue(out double similarity) ? similarity : 0,
-                chunk["kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact) { Reason = chunk["reason"]?.ToString() ?? string.Empty, WordScore = Score(chunk["wordScore"]), PromptScore = Score(chunk["promptScore"]), Equation = chunk["equation"]?.ToString() ?? string.Empty })
+                chunk["kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact) { Reason = chunk["reason"]?.ToString() ?? string.Empty, WordScore = Score(chunk["wordScore"]), PromptScore = Score(chunk["promptScore"]), Equation = chunk["equation"]?.ToString() ?? string.Empty, Tier = chunk["tier"]?.ToString() ?? string.Empty })
             .Where(chunk => chunk.Chunk.Length > 0).ToArray();
 
     public static JsonObject ToJson(RecalledChunk chunk) => new()
@@ -214,6 +219,7 @@ public static class ChunkRecall
         ["wordScore"] = chunk.WordScore,
         ["promptScore"] = chunk.PromptScore,
         ["equation"] = chunk.Equation,
+        ["tier"] = chunk.Tier,
     };
 
     private static double? Score(JsonNode? node) => node is JsonValue value && value.TryGetValue(out double score) ? score : null;

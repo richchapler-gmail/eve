@@ -130,6 +130,7 @@ public sealed class PackedPromptReport
                     WordScore = kept?.WordScore,
                     PromptScore = kept?.PromptScore,
                     Equation = kept?.Equation ?? string.Empty,
+                    Tier = kept?.Tier ?? string.Empty,
                 });
                 continue;
             }
@@ -305,6 +306,9 @@ public sealed class PackedPromptReport
     // The line under a memory that writes its score as its sum, read back by RecallScoreLines.
     public const string EquationLabel = "Equation:";
 
+    // The line under a packed fact that names its tier, Gold, Silver or Bronze, read back by RecallScoreLines.
+    public const string TierLabel = "Tier:";
+
     // Each word's part, said once in full so the rest can be read as numbers.
     public const string HowWordsScore = "Each of your words was matched to the closest word in this memory, where 1.000 is an exact match, then multiplied by "
         + "how much that word counts. A word counts more when few past conversations have it, and less when the word lists doubt it is a noun.";
@@ -331,6 +335,8 @@ public sealed class PackedPromptReport
                 lines.Add($"  Its meaning: {Number(chunk?.PromptScore)}");
                 if (chunk?.Equation is { Length: > 0 } equation)
                     lines.Add($"  {EquationLabel} {equation}");
+                if (chunk?.Tier is { Length: > 0 } tier)
+                    lines.Add($"  {TierLabel} {tier}");
                 continue;
             }
             if (!selections.TryGetValue(memory.Place, out var selection))

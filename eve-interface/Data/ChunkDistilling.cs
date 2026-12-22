@@ -127,8 +127,14 @@ public static class ChunkDistilling
     // Each fact two or more Bronze chunks of one speaker stand behind, through the statements it cites, one row a fact; a statement may stand behind
     // several facts, since a compound one is split, and a fact the model joined across speakers is dropped, so eve's advice is never the person's.
     public static IReadOnlyList<GoldRow> Rows(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled)
+        => Distill(userId, subject, statements, distillates, distilled).Select(gold => gold.Row).ToList();
+
+    // A Gold row beside the Silver facts it cites, so distill_chunks lists what each fact was made from and never a neighbour sharing one Bronze chunk.
+    public sealed record Distilled(GoldRow Row, IReadOnlyList<Statement> Silver);
+
+    public static IReadOnlyList<Distilled> Distill(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled)
     {
-        var rows = new List<GoldRow>();
+        var rows = new List<Distilled>();
         foreach (var distillate in distillates)
         {
             var behind = distillate.Statements.Where(number => number <= statements.Count).Select(number => statements[number - 1]).ToList();
@@ -136,14 +142,10 @@ public static class ChunkDistilling
             if (bronze.Count < FewestBehind || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1)
                 continue;
             string kind = distillate.Kind.Length > 0 ? distillate.Kind : behind[^1].Kind;
-            rows.Add(new GoldRow(userId, subject.Trim().ToLowerInvariant(), distillate.Fact, kind, bronze.Count, behind.Min(statement => statement.Created),
+            rows.Add(new Distilled(new GoldRow(userId, subject.Trim().ToLowerInvariant(), distillate.Fact, kind, bronze.Count, behind.Min(statement => statement.Created),
                 behind.Max(statement => statement.Created), behind.SelectMany(statement => statement.TranscriptIds).Distinct(StringComparer.Ordinal).ToList(),
-                bronze, Model, distilled));
+                bronze, Model, distilled), behind.Where(statement => statement.SilverId.Length > 0).Distinct().ToList()));
         }
         return rows;
     }
-
-    // The Silver facts a Gold row was made from: every Silver statement whose Bronze it carries.
-    public static IReadOnlyList<Statement> Behind(GoldRow row, IReadOnlyList<Statement> statements)
-        => statements.Where(statement => statement.SilverId.Length > 0 && statement.BronzeKeys.Any(key => row.ChunkKeys.Contains(key, StringComparer.Ordinal))).ToList();
 }

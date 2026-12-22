@@ -2,10 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-21 · Build 1.2026.1221.2022 · A subject named in any word of the prompt is recalled
+### 2026-12-21 · Build 1.2026.1221.2028 · A subject named in any word of the prompt is recalled
 
 Follows #442, build 1.2026.1221.2010, which let recall join a subject's Gold and Silver by how its name sounds, so "blue" said by voice finds Blu. Deployed and tried, "What is blue like?" still packed nothing: the parse makes no noun of "blue" there, so the prompt had no words at all for the join to read. The pile now also reads the prompt's own words (ChunkRecall.PromptNames), a noun keeping its own spelling, and a word that named a recalled Gold or Silver row weighs in the chunks' Word Score (ChunkRecall.SubjectWords), since without a weight such a row scores only its prompt closeness, 0. DECISIONS decision-a-subject-is-matched-by-how-it-sounds says so. Not built with NuGet here; Data compiled against the .NET reference pack with no new errors; GitHub's build and test is the check. Tests 4 cases more. Needs main's deploy, for the function.
 Substrate: Azure, Data Explorer unchanged; code 13 lines more; tests 4 cases more.
+### 2026-12-21 · Build 1.2026.1221.2018 · A packed memory shows its tier, and Gold lists only the Silver it was made from
+
+Two of the medallion's loose ends. The Transcripts page badged every packed memory Bronze, since the Packed Prompt never said which tier a recalled fact came from (q-8457ee752b): RecalledChunk now carries Gold, Silver or Bronze, read from the chunk pile's position by ChunkRecall.TierName, kept in the recall record's packedChunks, written under each packed fact in Not Sent as "Tier: Gold", read back by RecallScoreLines and badged on the pill; a turn packed before this reads Bronze as before. distill_chunks listed under each Gold row every Silver fact sharing a Bronze chunk with it, so a neighbour showed ("Blu is female." under "Blu is a husky.", q-ea93011943): ChunkDistilling.Distill now returns each Gold row with the Silver facts it cites, and Behind is gone. Nothing Deploy All publishes changed beyond the function app's code; no table column changed. Not built here, no .NET in this session; GitHub's build and test is the check. Tests: no new cases, the tie, equation and distill cases each check more.
+Substrate: Azure, Data Explorer unchanged; code about 20 lines more; tests unchanged in count.
 
 ### 2026-12-21 · Build 1.2026.1221.2010 · A name said by voice finds its subject, and a run's report is not a memory
 

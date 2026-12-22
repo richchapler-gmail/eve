@@ -1242,6 +1242,7 @@ public sealed class EnrichFunctionTests
         var packed = maas.Data.RecallList.Pack(entries, chunks, 0.5, 2);
 
         Assert.Equal(["Blu is a husky.", "Blu will be asked about."], packed.Chunks.Select(chunk => chunk.Chunk));
+        Assert.Equal(["Gold", "Silver"], packed.Chunks.Select(chunk => chunk.Tier));
         Assert.Equal("past the 2 packed", packed.Entries.Single(item => item.Entry.TurnId == "a-bronze").Why);
     }
 
@@ -1286,7 +1287,7 @@ public sealed class EnrichFunctionTests
         => Assert.Equal(expected, maas.Data.RecallEquation.Parts(equation) is { } parts ? $"{parts.Words}|{parts.Meaning}|{parts.Formula}|{parts.Score}" : null);
 
     // A score written as its sum, each matched word's similarity times its rarity over every word's rarity, beside the prompt's cosine, and read
-    // back onto the packed memory it sits under, never onto one left out, so the Transcript page shows how each score was made.
+    // back onto the packed memory it sits under with its tier, never onto one left out, so the Transcript page shows how each score was made.
     [Fact]
     public void Each_score_is_written_as_its_equation_and_read_back()
     {
@@ -1295,12 +1296,13 @@ public sealed class EnrichFunctionTests
         Assert.Equal("W = (0.9·0.8 + 0.5·0.2) / 2 = 0.41 | P = 0.61 | S = max(W, P) = 0.61", equation);
 
         string notSent = "Memory 1, a saved fact: score 0.6100, from its meaning\n"
-            + "  Its words: 0.4100\n  Its meaning: 0.6100\n  Equation: " + equation + "\n\n"
+            + "  Its words: 0.4100\n  Its meaning: 0.6100\n  Equation: " + equation + "\n  Tier: Gold\n\n"
             + "Not packed, the next 1:\n"
             + "  0.3000, a saved fact: \"Alex has a husky.\"; words 0.3000, meaning 0.2000; past the 3 packed\n"
             + "    Equation: W = 0.6·0.5 / 1 = 0.3 | P = 0.2 | S = max(W, P) = 0.3\n";
         var lines = maas.Data.RecallScoreLines.Read(notSent);
         Assert.Equal(equation, Assert.Single(lines).Equation);
+        Assert.Equal("Gold", lines[0].Tier);
     }
 
     // Not Sent's scores read back from the kept text, a line per memory packed and none for those left out, so the Transcript page draws them.
