@@ -505,6 +505,7 @@ public static class WebInterface
   .history-row { margin: 2px 0; } .history-row .when { color: var(--panel-quiet); }
   .timeline { display: flex; flex-direction: column; gap: var(--gap-small); } .timeline input[type=range] { width: 100%; }
   .timeline-at { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); } .timeline-at .when { color: var(--panel-quiet); }
+  .queue-as-of { display: inline-flex; align-items: center; gap: var(--gap-small); } .queue-as-of input { width: 160px; }
   .timeline-at .changed { font-weight: 600; } .timeline-at .comment-text { margin-top: var(--gap-small); }
   .comment { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); margin: var(--gap-small) 0; color: var(--panel-ink); }
   .comment.completed { border-color: rgba(27, 127, 75, .55); background: rgba(27, 127, 75, .05); }
@@ -664,6 +665,7 @@ public static class WebInterface
         <button id="queueAdd" class="std small"><span class="mdl">&#xE710;</span>Add</button>
         <button id="queueRefresh" class="std small" title="Read the queue again"><span class="mdl">&#xE72C;</span>Refresh</button>
         <span class="status" id="queueStatus"></span>
+        <span class="queue-as-of"><input type="range" id="queueAsOf" min="0" max="720" step="1" value="720" aria-label="As Of" title="Move to see the whole queue as it stood then, hour by hour over the last thirty days"><span id="queueAsOfText">Now</span></span>
         <span data-filter="queueSort"></span><span data-filter="queueTimeFilter"></span><span data-filter="queueSubjectFilter"></span><span data-filter="queueWhoFilter"></span><span data-filter="queueApprovedFilter"></span>
       </div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
@@ -3456,11 +3458,25 @@ function tickInFlight() {
 }
 setInterval(tickInFlight, AUTO_REFRESH_MILLISECONDS);
 
+// The As Of slider replays the whole queue: its right end is now, each step back an hour, and released, the list reads as it stood then.
+function queueAsOf() {
+  const slider = $("queueAsOf"), back = Number(slider.max) - Number(slider.value);
+  if (!back) return null;
+  const moment = new Date(Date.now() - back * 3600000);
+  moment.setMinutes(0, 0, 0);
+  return moment;
+}
+function showQueueAsOf() {
+  const moment = queueAsOf();
+  $("queueAsOfText").textContent = moment ? "As of " + formatWhen(moment) : "Now";
+}
+
 async function loadQueue() {
   if (!queueOpen && !$("queueNew")) showQueueEmpty();
   $("queueStatus").textContent = "Reading get_queue_items";
   try {
-    const answer = await callTool("get_queue_items", {});
+    const moment = queueAsOf();
+    const answer = await callTool("get_queue_items", moment ? { asOf: moment.toISOString() } : {});
     queueYou = answer.you || "";
     queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
     queueDone = (answer.items || []).filter(item => item.status === "Done" || item.status === "Dropped").sort((a, b) => b.savedAt.localeCompare(a.savedAt));
@@ -3816,6 +3832,8 @@ $("queueSort").onchange = showQueueFiltered;
 $("queueSplitter").onmousedown = dragQueueSplitter;
 $("queueAdd").onclick = () => addQueueItem();
 $("queueRefresh").onclick = () => loadQueue();
+$("queueAsOf").oninput = showQueueAsOf;
+$("queueAsOf").onchange = () => { showQueueAsOf(); loadQueue(); };
 $("copy").onclick = copyCost;
 
 (async () => {

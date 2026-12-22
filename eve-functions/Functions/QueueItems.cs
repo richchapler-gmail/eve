@@ -8,7 +8,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// MCP tool: get_queue_items, the queue's items, eve's and the owner's, each as its latest row, What's Next, In Flight, Burndown, or one item's whole history; and MCP tool:
+// MCP tool: get_queue_items, the queue's items, eve's and the owner's, each as its latest row or as it stood at a moment, What's Next, In Flight, Burndown, or one item's whole history; and MCP tool:
 // set_queue_item, a new item or a change to one, appended as a new row so nothing about an item is ever lost; and MCP tool: enter_queue_asks,
 // the queue manager's one turn, each ask the person made in it entered on its item or as a new one.
 public sealed class QueueItems
@@ -126,9 +126,14 @@ public sealed class QueueItems
         // Owner, the value before sign-ins were named, is read as the person asking, so their queue holds what was theirs before.
         string person = Text(body, NameAskingUser.UserIdField) ?? "";
         string? owner = Text(body, "owner") is { } named ? (QueueTable.OwnerFor(named, person) == person && QueueTable.IsPerson(person) ? $"{person},{QueueTable.OwnerAlias}" : named) : null;
-        var items = QueueTable.Read(await _query(QueueTable.LatestQuery(owner, Text(body, "subject"), Text(body, "status")), cancellationToken).ConfigureAwait(false))
+        if (Text(body, "asOf") is { } asOfText && !DateTimeOffset.TryParse(asOfText, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out _))
+            return new JsonObject { ["you"] = person, ["items"] = new JsonArray(), ["message"] = "asOf is a moment written as ISO 8601, such as 2026-12-21T15:00:00Z." };
+        DateTimeOffset? asOf = Text(body, "asOf") is { } given ? DateTimeOffset.Parse(given, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal) : null;
+        var items = QueueTable.Read(await _query(QueueTable.LatestQuery(owner, Text(body, "subject"), Text(body, "status"), asOf), cancellationToken).ConfigureAwait(false))
             .Select(item => item with { Owner = QueueTable.OwnerFor(item.Owner, person) });
-        return new JsonObject { ["you"] = person, ["items"] = new JsonArray(items.Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
+        var answer = new JsonObject { ["you"] = person, ["items"] = new JsonArray(items.Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
+        if (asOf is { } moment) answer["asOf"] = moment.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+        return answer;
     }
 
     public async Task<JsonNode?> SetAsync(JsonObject body, CancellationToken cancellationToken)
