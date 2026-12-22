@@ -4,8 +4,8 @@ using System.Windows.Forms;
 
 namespace maas.Service;
 
-// The eve icon in the notification area while the service runs: pressed, it opens the desktop app; right-pressed, a menu to open the desktop
-// app or the web app, check for a newer build now, sign in, or stop the service.
+// The eve icon in the notification area while the service runs: pressed with either button, it opens the panel, laid out as OneDrive's, that holds
+// everything the right-click menu once did. eve-documentation/DECISIONS.md#decision-the-tray-opens-a-panel-laid-out-as-onedrives
 public sealed class Tray : ApplicationContext
 {
     private readonly NotifyIcon _icon;
@@ -13,36 +13,18 @@ public sealed class Tray : ApplicationContext
     private readonly string? _desktopApp;
     private readonly Action _stop;
     private readonly SignIn? _signIn;
+    private readonly TrayPanel _panel;
 
-    public Tray(string? webInterface, string? desktopApp, SignIn? signIn, Action stop)
+    public Tray(string? webInterface, string? desktopApp, string? repository, SignIn? signIn, Action stop)
     {
         _webInterface = webInterface;
         _desktopApp = desktopApp;
         _signIn = signIn;
         _stop = stop;
-        var menu = new ContextMenuStrip();
-        if (!string.IsNullOrWhiteSpace(desktopApp))
-            menu.Items.Add("Open Desktop App", null, (_, _) => OpenDesktopApp());
-        if (!string.IsNullOrWhiteSpace(webInterface))
-            menu.Items.Add("Open Web App", null, (_, _) => OpenWebInterface());
-        menu.Items.Add("Check for Updates", null, (_, _) => CheckForUpdates());
-        var copyError = new ToolStripMenuItem("Copy Error", null, (_, _) => CopyError());
-        menu.Items.Add(copyError);
-        var signInItem = new ToolStripMenuItem(SignIn.MenuText(needed: false), null, async (_, _) => await SignInAsync()) { Visible = signIn is not null };
-        menu.Items.Add(signInItem);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Exit", null, (_, _) => Exit());
-        // Copy Error shows only when a job has failed, and copies each failure whole, since the hover is cut at 127 characters.
-        // Sign In reads Sign In needed while a job failed for want of one.
-        menu.Opening += (_, _) =>
-        {
-            var jobs = ServiceState.Jobs();
-            copyError.Visible = jobs.Any(job => !job.Succeeded);
-            signInItem.Text = SignIn.MenuText(SignIn.IsNeeded(jobs));
-        };
-        _icon = new NotifyIcon { Icon = LoadIcon(), Text = "eve", ContextMenuStrip = menu, Visible = true };
-        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenDesktopApp(); };
-        // Hovered, the icon says the build and anything that failed, read as the pointer arrives rather than on a timer.
+        _panel = new TrayPanel(new TrayPanel.Actions(OpenDesktopApp, OpenWebInterface, OpenLogs, CheckForUpdates, CopyError, async () => await SignInAsync(), Exit), repository);
+        _icon = new NotifyIcon { Icon = LoadIcon(), Text = "eve", Visible = true };
+        _icon.MouseClick += (_, _) => { if (_panel.Visible) _panel.Hide(); else if (DateTimeOffset.Now - _panel.Hidden > TimeSpan.FromMilliseconds(400)) _panel.ShowBesideTray(); };
+        // Hovered, the icon says the build and whether it is current, read as the pointer arrives rather than on a timer.
         _icon.MouseMove += (_, _) => _icon.Text = HoverText();
     }
 
@@ -93,6 +75,12 @@ public sealed class Tray : ApplicationContext
             Process.Start(new ProcessStartInfo(_webInterface) { UseShellExecute = true });
     }
 
+    private void OpenLogs()
+    {
+        if (!string.IsNullOrWhiteSpace(_webInterface))
+            Process.Start(new ProcessStartInfo(_webInterface.TrimEnd('/') + "/#logs") { UseShellExecute = true });
+    }
+
     private void Exit()
     {
         _icon.Visible = false;
@@ -103,7 +91,10 @@ public sealed class Tray : ApplicationContext
     protected override void Dispose(bool disposing)
     {
         if (disposing)
+        {
             _icon.Dispose();
+            _panel.Dispose();
+        }
         base.Dispose(disposing);
     }
 }
