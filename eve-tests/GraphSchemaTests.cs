@@ -1898,6 +1898,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("font-size: var(--font-body)", Rule(".item-title"), StringComparison.Ordinal);
     }
 
+    // The Dashboard's Queue widget has no details pane, so each item there shows its Priority, its place among the items drawn, and its Due,
+    // ??? where it has none; the Queue page's pills keep only a Due that is set, written with its colon as every status part is.
+    [Fact]
+    public void TheQueueWidgetShowsEachItemsPriorityAndDue()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("drag: false, fields: true });", page, StringComparison.Ordinal);
+        Assert.Contains("const ranks = options.fields ? queuePriorityRanks(items) : null;", page, StringComparison.Ordinal);
+        Assert.Contains("badge(\"Due: \" + formatDate(item.due + \"T12:00\")", page, StringComparison.Ordinal);
+        Assert.Contains(": ranks ? badge(\"Due: ???\", \"due\", \"No due date\") : \"\";", page, StringComparison.Ordinal);
+        Assert.Contains("badge(\"Priority: \" + (ranks.has(item.itemId) ? ranks.get(item.itemId) : \"???\")", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("badge(\"Due \" +", page, StringComparison.Ordinal);
+    }
+
     // A widget added from Add Widget arrives small and is kept that size, and a dashboard taller than its page scrolls in its own box rather than
     // running under Add Widget, as Spend by Job did when it was added at full size.
     [Fact]
