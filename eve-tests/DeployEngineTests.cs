@@ -1131,6 +1131,19 @@ public sealed class DeployNamingAndCascadeTests
     public void GitHubsOpenPullRequestsAreWrittenAsOneRowInFlightCanSplit(string list, string expected)
         => Assert.Equal(expected, maas.DeployFromGitHub.PullRequestReport.Line(maas.DeployFromGitHub.PullRequestReport.Read(list)));
 
+    // Prod and a test instance deploy into the shared parents' group at the same time, so the same step gives each its own deployment record there.
+    [Theory]
+    [InlineData("eve", "eveapim-mcp-server", "eve-eveapim-mcp-server")] // prod, a step's name gains the instance
+    [InlineData("evetest", "eveapim-mcp-server", "evetest-eveapim-mcp-server")] // the test instance, the same step, another record
+    [InlineData("evetest", "evetest-evedec-eventhubrecords", "evetest-evedec-eventhubrecords")] // already carrying the instance, kept
+    public void EachInstanceHasItsOwnDeploymentInTheSharedGroup(string prefix, string step, string expected)
+        => Assert.Equal(expected, ArmTemplateDeployment.SharedGroupDeploymentName(DeployContexts.Create() with { PermanentPrefix = prefix }, step));
+
+    // ARM refuses a deployment name over 64 characters, so a long one is cut rather than refused.
+    [Fact]
+    public void ASharedGroupDeploymentNameFitsArmsLimit()
+        => Assert.Equal(64, ArmTemplateDeployment.SharedGroupDeploymentName(DeployContexts.Create() with { PermanentPrefix = "evetest" }, new string('x', 80)).Length);
+
     // A test instance names and finds the three hourly-billed parents by prod's prefix and group, and everything of its own by its own, so it
     // costs nothing idle; prod, sharing nothing, names both from its own prefix exactly as before.
     [Fact]
