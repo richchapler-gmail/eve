@@ -1139,6 +1139,13 @@ public sealed class DeployNamingAndCascadeTests
     public void EachInstanceHasItsOwnDeploymentInTheSharedGroup(string prefix, string step, string expected)
         => Assert.Equal(expected, ArmTemplateDeployment.SharedGroupDeploymentName(DeployContexts.Create() with { PermanentPrefix = prefix }, step));
 
+    // Data Explorer refused the test database's "eventhubrecords" while prod held that name in the same cluster, so an instance sharing the cluster names its own.
+    [Theory]
+    [InlineData("eve", null, "eventhubrecords")] // prod, its own cluster, the name unchanged
+    [InlineData("evetest", "eve", "evetest-eventhubrecords")] // the test instance in prod's cluster, its own name
+    public void AnInstanceSharingTheClusterNamesItsOwnDataConnection(string prefix, string? sharedParentsPrefix, string expected)
+        => Assert.Equal(expected, DeployDataExplorerEventHubConnection.DataConnectionName(DeployContexts.Create() with { PermanentPrefix = prefix, SharedParentsPrefix = sharedParentsPrefix }));
+
     // ARM refuses a deployment name over 64 characters, so a long one is cut rather than refused.
     [Fact]
     public void ASharedGroupDeploymentNameFitsArmsLimit()
