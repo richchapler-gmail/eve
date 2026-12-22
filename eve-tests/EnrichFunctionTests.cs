@@ -1139,7 +1139,35 @@ public sealed class EnrichFunctionTests
         Assert.Contains("| where array_length(set_difference(BronzeKeys, coalesce(UnderGold, dynamic([])))) > 0", query, StringComparison.Ordinal);
         // A recalled Gold or Silver row's Bronze leave the pile, keyed as rechunk_chunks and distill_chunks key them, the answer's by their own position.
         Assert.Contains("let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;", query, StringComparison.Ordinal);
-        Assert.Contains("| where strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"EveSummary\", Position - 1000, Position))) !in (Beneath)", query, StringComparison.Ordinal);
+        Assert.Contains("| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"EveSummary\", Position - 1000, Position)))\n| where Key !in (Beneath)", query, StringComparison.Ordinal);
+        // A Bronze chunk past the person's read-through mark that no Silver row stands on is unrefined, so it is packed with the turns before its own.
+        Assert.Contains("SilverId == 'read-through' | summarize max(ValidFrom)", query, StringComparison.Ordinal);
+        Assert.Contains("| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))", query, StringComparison.Ordinal);
+    }
+
+    // A Bronze chunk no Silver covers yet is packed with the two turns said before its own, as Re-Chunk reads it; a refined one, and a Gold row, stand alone.
+    [Fact]
+    public void An_unrefined_bronze_chunk_is_packed_with_the_two_turns_before_its_own()
+    {
+        maas.Data.SaidTurn Turn(string id, string previous, int hour) => new(id, new DateTimeOffset(2026, 12, 21, hour, 0, 0, TimeSpan.Zero),
+            $"2026-12-21T{hour:00}:00:00Z", "c", previous, $"asked {id}", $"answered {id}", true);
+        var said = new[] { Turn("t0", "", 1), Turn("t1", "t0", 2), Turn("t2", "t1", 3), Turn("t3", "t2", 4), Turn("t8", "", 8), Turn("t9", "t8", 9) }
+            .ToDictionary(turn => turn.TurnId, StringComparer.Ordinal);
+        var read = new EnrichPrompt.PackRead([], [], [], 0.0, 5, 1.0, [], [], 0) { Said = said };
+        var unrefined = new maas.Data.ChunkCandidate("t3", 1, null, "When I get back the HOA is next.", maas.Data.ChunkKinds.Fact, 0.8, []) { Unrefined = true };
+        var refined = new maas.Data.ChunkCandidate("t9", 1, null, "Blu is a husky.", maas.Data.ChunkKinds.Fact, 0.7, []);
+        var gold = new maas.Data.ChunkCandidate("t9", maas.Data.ChunkRecall.GoldPositions + 1, null, "Blu is sweet.", maas.Data.ChunkKinds.Fact, 0.6, []) { Unrefined = true };
+
+        var (packed, _, chunks, leadIns, _) = EnrichPrompt.PackList(read, [unrefined, refined, gold], new Dictionary<string, double>(StringComparer.Ordinal));
+
+        Assert.Equal(new[] { "t1", "t2" }, packed.Select(turn => turn["turnId"]!.ToString()));
+        Assert.All(packed, turn => Assert.Equal("t3", turn["precedes"]!.ToString()));
+        Assert.Equal(2, leadIns);
+        string prompt = EnrichPrompt.PackPrompt("when i get back", packed, chunks: chunks);
+        Assert.Contains("When I get back the HOA is next.\n" + maas.Data.PackedMemories.SaidBefore + "\n", prompt, StringComparison.Ordinal);
+        Assert.Contains("you: asked t1\neve: answered t1\n", prompt, StringComparison.Ordinal);
+        Assert.Contains("Blu is a husky.\n\n", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Transcript", prompt, StringComparison.Ordinal);
     }
 
     // A word that named a recalled Gold or Silver row weighs in the chunks' Word Score; a word that only reached a Bronze chunk is already a prompt noun or nothing.

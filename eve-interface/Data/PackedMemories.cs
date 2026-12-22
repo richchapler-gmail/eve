@@ -60,6 +60,9 @@ public static class PackedMemories
 
     public const string TranscriptKind = "Transcript";
 
+    // Under a chunk no Silver covers yet, the turns said before its own, which it may lean on.
+    public const string SaidBefore = "Said before it:";
+
     // Said before the memories, so a model reads them as recall that may miss rather than as context it must use.
     public const string Header = "Recalled memories, which may or may not bear on the prompt; use what fits and ignore the rest:";
 

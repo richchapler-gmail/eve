@@ -16,6 +16,9 @@ public sealed record RecalledChunk(string TurnId, DateTimeOffset? Said, string C
 
     // Gold, Silver or Bronze, read from the pile's position, so the Transcripts page badges a packed memory with the tier it came from.
     public string Tier { get; init; } = string.Empty;
+
+    // A Bronze chunk no Silver covers yet, packed with the turns said before its own.
+    public bool Unrefined { get; init; }
 }
 
 // The chunk pile, and the Chunks block of a Packed Prompt packed before v9: each of the person's chunks scored by the prompt's words and by the whole prompt, for the
@@ -137,8 +140,13 @@ public static class ChunkRecall
             "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = ValidFrom, Chunk, Kind, PromptSimilarity = 0.0,",
             $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)), Evidence = BronzeKeys;",
             "let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;",
+            // A Bronze chunk is unrefined while Re-Chunk has not read past it and no Silver row stands on it: it alone carries the turns before its own.
+            $"let ReadThrough = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ChunkRechunking.ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
+            $"let Refined = toscalar({ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} | mv-expand BronzeKey = BronzeKeys to typeof(string) | summarize make_set(BronzeKey));",
             "let Bronze = Latest",
-            $"| where strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position))) !in (Beneath)",
+            $"| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position)))",
+            "| where Key !in (Beneath)",
+            "| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))",
             "| extend PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)",
             "| join kind=leftouter (Hits | summarize Terms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", round(Similarity, 4), \"Matched\", Matched)), Nearest = max(Similarity) by TranscriptId, Position) on TranscriptId, Position",
             $"| where PromptSimilarity >= {near} or Nearest >= {near}",
@@ -147,7 +155,7 @@ public static class ChunkRecall
             "| where Trust > 0",
             "| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0)) * Trust",
             $"| top {MostShown.ToString(CultureInfo.InvariantCulture)} by Closest desc",
-            "| project TurnId = TranscriptId, Position = toint(Position), Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms;",
+            "| project TurnId = TranscriptId, Position = toint(Position), Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms, Unrefined;",
             "union Bronze, Silver, Gold");
     }
 
@@ -160,7 +168,8 @@ public static class ChunkRecall
                 (row["Chunk"]?.ToString() ?? string.Empty).Trim(),
                 row["Kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact,
                 Number(row["PromptSimilarity"]),
-                (Terms(row["Terms"]))))
+                Terms(row["Terms"]))
+            { Unrefined = string.Equals(row["Unrefined"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase) })
             .Where(chunk => chunk.Chunk.Length > 0).ToArray();
 
     private static IReadOnlyList<ChunkTerm> Terms(JsonNode? terms)
