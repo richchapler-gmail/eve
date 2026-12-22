@@ -41,6 +41,13 @@ public static class QueueTable
 
     // The words a comment opens with when it records the owner's yes, the one mark every run and the Queue read as approved.
     public const string ApprovalPrefix = "Approved by the owner";
+
+    // Read as the latest query's countif reads it, Kusto's startswith ignoring case, so a save answers approved as the next read will.
+    public static bool CarriesApproval(string? comment) => comment?.StartsWith(ApprovalPrefix, StringComparison.OrdinalIgnoreCase) == true;
+
+    // An item's latest row from its history, approved when any row's comment carries the mark, since the history query returns no Approved.
+    public static QueueItem? Latest(IReadOnlyList<QueueItem> history)
+        => history.LastOrDefault() is { } latest ? latest with { Approved = history.Any(row => CarriesApproval(row.Comment)) } : null;
     // Whose move it is, Eve's or a person's by their sign-in id, so an item is passed back and forth by changing its owner and each empties their
     // own; Owner, the value before sign-ins were named, stands for the person asking. A new item is Eve's unless named.
     public const string Eve = "Eve";
@@ -227,7 +234,8 @@ public static class QueueTable
             Field("waitingOn") ?? latest?.WaitingOn ?? "",
             Field("recurrence") ?? latest?.Recurrence ?? "",
             Field("parentId")?.Trim() ?? latest?.ParentId ?? "",
-            waitsOn ?? latest?.WaitsOnIds ?? []) { Comment = comment, Due = due ?? latest?.Due ?? "", Progress = Field("progress")?.Trim() ?? latest?.Progress ?? "", Position = position ?? latest?.Position };
+            waitsOn ?? latest?.WaitsOnIds ?? []) { Comment = comment, Due = due ?? latest?.Due ?? "", Progress = Field("progress")?.Trim() ?? latest?.Progress ?? "", Position = position ?? latest?.Position,
+            Approved = latest?.Approved == true || CarriesApproval(comment) };
         if (item.ParentId == item.ItemId || item.WaitsOnIds.Contains(item.ItemId))
             return (null, "Not saved: an item cannot be its own parent or wait on itself.");
         if (latest is not null && comment.Length == 0 && Same(item, latest))
