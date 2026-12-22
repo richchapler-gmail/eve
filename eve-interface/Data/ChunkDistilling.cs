@@ -23,7 +23,7 @@ public static class ChunkDistilling
         "You are given numbered statements from one person's past conversations with eve, all about one subject, each marked with who said it: "
         + "the person, eve, or both for a turn's summary. Write the facts two or more statements of one speaker support, "
         + "each as a short atomic sentence: one fact, naming its subject, never he, she, it or that. Split a statement holding two facts into two. "
-        + "Say no more than the statements say and add nothing. Prefer a lasting fact to one that ages (a birth date, not an age). Where statements "
+        + "Say no more than the statements say and add nothing. Prefer a lasting fact to one that ages (a birth date, not an age). Leave out a fact whose date, name or detail no statement gives rather than write 'a certain date' or 'someone'. Where statements "
         + "disagree over time, write how often each holds rather than choosing one. A statement may support more than one fact. Leave out what only "
         + "one statement says. Never join statements of different speakers in one fact: what eve advised stays eve's. Reply with JSON alone: {\"facts\":[{\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"statements\":[1,2]}]}";
 
@@ -73,6 +73,11 @@ public static class ChunkDistilling
     }
 
     public sealed record Distillate(string Fact, string Kind, IReadOnlyList<int> Statements);
+
+    // The facts the model wrote that never reach Gold because a placeholder stands where their detail was, each with that reason, so distill_chunks says so.
+    public static IReadOnlyList<(string Fact, string Reason)> LeftOut(IReadOnlyList<Distillate> distillates)
+        => distillates.Where(distillate => ChunkRechunking.PlaceholderIn(distillate.Fact).Length > 0)
+            .Select(distillate => (distillate.Fact, $"{ChunkRechunking.Placeholder}: {ChunkRechunking.PlaceholderIn(distillate.Fact)}")).ToList();
 
     public static string Prompt(string subject, IReadOnlyList<Statement> statements)
     {
@@ -125,7 +130,8 @@ public static class ChunkDistilling
         IReadOnlyList<string> TranscriptIds, IReadOnlyList<string> ChunkKeys, string Model, DateTime Distilled);
 
     // Each fact two or more Bronze chunks of one speaker stand behind, through the statements it cites, one row a fact; a statement may stand behind
-    // several facts, since a compound one is split, and a fact the model joined across speakers is dropped, so eve's advice is never the person's.
+    // several facts, since a compound one is split; a fact the model joined across speakers is dropped, so eve's advice is never the person's, and so is one
+    // standing on a placeholder, which says nothing.
     public static IReadOnlyList<GoldRow> Rows(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled)
         => Distill(userId, subject, statements, distillates, distilled).Select(gold => gold.Row).ToList();
 
@@ -139,7 +145,7 @@ public static class ChunkDistilling
         {
             var behind = distillate.Statements.Where(number => number <= statements.Count).Select(number => statements[number - 1]).ToList();
             var bronze = behind.SelectMany(statement => statement.BronzeKeys).Distinct(StringComparer.Ordinal).ToList();
-            if (bronze.Count < FewestBehind || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1)
+            if (bronze.Count < FewestBehind || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1 || ChunkRechunking.PlaceholderIn(distillate.Fact).Length > 0)
                 continue;
             string kind = distillate.Kind.Length > 0 ? distillate.Kind : behind[^1].Kind;
             rows.Add(new Distilled(new GoldRow(userId, subject.Trim().ToLowerInvariant(), distillate.Fact, kind, bronze.Count, behind.Min(statement => statement.Created),
