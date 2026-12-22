@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
-// Gold, Distilled Chunks: Haiku is handed a person's Silver about one subject and writes the atomic facts two or more Bronze chunks support, appended
+// Gold, Distilled Chunks: Haiku is handed a person's Silver about one subject and writes the atomic facts two or more Bronze chunks in two or more turns support, appended
 // to GoldChunks through the Event Hub, a subject's newest distillation its current Gold. eve-documentation/DECISIONS.md#decision-gold-chunks-are-distilled-by-subject
 public static class ChunkDistilling
 {
@@ -49,6 +49,11 @@ public static class ChunkDistilling
     // A Gold fact stands for two or more Bronze chunks; one behind a single chunk only copied it.
     public const int FewestBehind = 2;
 
+    // And for two or more turns: two chunks of one turn are one saying split, and build talk using a dog as its example reached the dog's Gold that way.
+    // eve-documentation/DECISIONS.md#decision-a-gold-fact-was-said-in-two-or-more-turns
+    public const int FewestTurns = 2;
+    public const string OneTurn = "was said in one turn only";
+
     // A subject's current Gold is its newest distillation; older rows stay as its history.
     public static string CurrentQuery
         => string.Join("\n",
@@ -74,9 +79,18 @@ public static class ChunkDistilling
 
     public sealed record Distillate(string Fact, string Kind, IReadOnlyList<int> Statements);
 
-    // The facts the model wrote that never reach Gold, a placeholder where their detail was or talk of eve's own build, each with its reason, so distill_chunks says so.
-    public static IReadOnlyList<(string Fact, string Reason)> LeftOut(IReadOnlyList<Distillate> distillates, string subject = "")
-        => distillates.Select(distillate => (distillate.Fact, Reason: Refused(distillate.Fact, subject))).Where(left => left.Reason.Length > 0).ToList();
+    // The facts the model wrote that never reach Gold, a placeholder where their detail was, talk of eve's own build or, given the statements, one turn
+    // behind it, each with its reason, so distill_chunks says so.
+    public static IReadOnlyList<(string Fact, string Reason)> LeftOut(IReadOnlyList<Distillate> distillates, string subject = "", IReadOnlyList<Statement>? statements = null)
+        => distillates.Select(distillate => (distillate.Fact, Reason: Refused(distillate.Fact, subject) is { Length: > 0 } refused ? refused
+                : statements is not null && Turns(Behind(distillate, statements)) < FewestTurns ? OneTurn : string.Empty))
+            .Where(left => left.Reason.Length > 0).ToList();
+
+    static IReadOnlyList<Statement> Behind(Distillate distillate, IReadOnlyList<Statement> statements)
+        => distillate.Statements.Where(number => number <= statements.Count).Select(number => statements[number - 1]).ToList();
+
+    static int Turns(IReadOnlyList<Statement> behind)
+        => behind.SelectMany(statement => statement.TranscriptIds).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).Count();
 
     // Why a fact may not be Gold about the subject, or empty when it may.
     public static string Refused(string fact, string subject)
@@ -138,7 +152,7 @@ public static class ChunkDistilling
     public sealed record GoldRow(string UserId, string Subject, string Chunk, string Kind, long Count, DateTime FirstSaid, DateTime LastSaid,
         IReadOnlyList<string> TranscriptIds, IReadOnlyList<string> ChunkKeys, string Model, DateTime Distilled);
 
-    // Each fact two or more Bronze chunks of one speaker stand behind, through the statements it cites, one row a fact; a statement may stand behind
+    // Each fact two or more Bronze chunks of one speaker in two or more turns stand behind, through the statements it cites, one row a fact; a statement may stand behind
     // several facts, since a compound one is split; a fact the model joined across speakers is dropped, so eve's advice is never the person's, and so is one
     // standing on a placeholder, which says nothing.
     public static IReadOnlyList<GoldRow> Rows(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled)
@@ -152,9 +166,9 @@ public static class ChunkDistilling
         var rows = new List<Distilled>();
         foreach (var distillate in distillates)
         {
-            var behind = distillate.Statements.Where(number => number <= statements.Count).Select(number => statements[number - 1]).ToList();
+            var behind = Behind(distillate, statements);
             var bronze = behind.SelectMany(statement => statement.BronzeKeys).Distinct(StringComparer.Ordinal).ToList();
-            if (bronze.Count < FewestBehind || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1 || Refused(distillate.Fact, subject).Length > 0)
+            if (bronze.Count < FewestBehind || Turns(behind) < FewestTurns || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1 || Refused(distillate.Fact, subject).Length > 0)
                 continue;
             string kind = distillate.Kind.Length > 0 ? distillate.Kind : behind[^1].Kind;
             rows.Add(new Distilled(new GoldRow(userId, subject.Trim().ToLowerInvariant(), distillate.Fact, kind, bronze.Count, behind.Min(statement => statement.Created),

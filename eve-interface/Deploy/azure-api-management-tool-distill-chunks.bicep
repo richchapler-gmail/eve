@@ -11,7 +11,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
   name: '${serviceName}/${restApiName}/${distillChunksName}'
   properties: {
     displayName: 'distill_chunks'
-    description: 'Atomic facts two or more of the person\'s Bronze chunks about one subject support, distilled by Haiku from that subject\'s Silver into Gold.'
+    description: 'Atomic facts two or more of the person\'s Bronze chunks in two or more turns about one subject support, distilled by Haiku from that subject\'s Silver into Gold.'
     method: 'POST'
     urlTemplate: '/distill_chunks/invoke'
     request: {
@@ -36,7 +36,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${distillChunksName}'
   properties: {
     displayName: 'distill_chunks'
-    description: 'Reads up to 200 of the person asking\'s current Silver facts about one subject, the one given or their most rechunked subject with no Gold yet, has Haiku write the atomic facts two or more Bronze chunks behind them support, and appends each to Gold, Distilled Chunks, with the Bronze behind it. Returns the subject, how many Silver facts were read, and each Gold chunk with its kind, count, the Silver it was made from and the Bronze keys behind it. Only an admin may call it. Call it when the person asks to distill, consolidate or find what their chunks about something say.'
+    description: 'Reads up to 200 of the person asking\'s current Silver facts about one subject, the one given or their most rechunked subject with no Gold yet, has Haiku write the atomic facts two or more Bronze chunks in two or more turns behind them support, and appends each to Gold, Distilled Chunks, with the Bronze behind it. Returns the subject, how many Silver facts were read, and each Gold chunk with its kind, count, the Silver it was made from and the Bronze keys behind it. Only an admin may call it. Call it when the person asks to distill, consolidate or find what their chunks about something say.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, distillChunksName)
   }
   dependsOn: [
