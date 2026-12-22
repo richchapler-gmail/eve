@@ -9,15 +9,22 @@ public static class RunDeploy
 
     public static async Task<Finished> RunAsync(string deployExecutable, string tenantId, string? subscriptionId, IEnumerable<string> arguments, CancellationToken cancellationToken)
     {
-        // No window: eve-deploy is a console program, and started from the tray's WinExe without this it opens a terminal on the owner's screen.
-        var start = new ProcessStartInfo(deployExecutable, arguments) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-        start.Environment["AZURE_TENANT_ID"] = tenantId;
-        if (subscriptionId is not null)
-            start.Environment["AZURE_SUBSCRIPTION_ID"] = subscriptionId;
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{deployExecutable} could not be started.");
+        using var process = Process.Start(StartInfo(deployExecutable, tenantId, subscriptionId, arguments)) ?? throw new InvalidOperationException($"{deployExecutable} could not be started.");
         var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var error = process.StandardError.ReadToEndAsync(cancellationToken);
         await process.WaitForExitAsync(cancellationToken);
         return new Finished(process.ExitCode, await output, await error);
+    }
+
+    // It runs in its own folder: in the service's it found the service's appsettings.json, which names no instance, before its source's, and aimed
+    // every row at a resource group that does not exist.
+    public static ProcessStartInfo StartInfo(string deployExecutable, string tenantId, string? subscriptionId, IEnumerable<string> arguments)
+    {
+        // No window: eve-deploy is a console program, and started from the tray's WinExe without this it opens a terminal on the owner's screen.
+        var start = new ProcessStartInfo(deployExecutable, arguments) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(deployExecutable) ?? string.Empty };
+        start.Environment["AZURE_TENANT_ID"] = tenantId;
+        if (subscriptionId is not null)
+            start.Environment["AZURE_SUBSCRIPTION_ID"] = subscriptionId;
+        return start;
     }
 }
