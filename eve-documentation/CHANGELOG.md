@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-22 · Build 1.2026.1222.1618 · A scheduled run logs and never writes memory
+### 2026-12-22 · Build 1.2026.1222.1624 · A scheduled run logs and never writes memory
 
 q-f524587c20, step one, the owner's word of 2026-12-22, "the workers can log, but they can't write to memory". send_event given a prompt that opens "(scheduled task" now writes one Logs row of a new type, scheduled, with the job as Activity and the report as Message, and sends no turn, so no transcript, chunk, vector or cost follows; the chat is told "Logged the run of Hourly 15; a scheduled run writes no memory". enrich_prompt given such a prompt still packs it but keeps no cache row and no Packed Prompt. The Activity page reads the scheduled Logs rows beside the old runs' transcripts, which stay until step three deletes them; then the leave-outs by prefix go. New DECISIONS decision-a-scheduled-run-logs-and-never-writes-memory. Deploy All publishes the function app and the page. Not compiled here (no .NET); the page's script was checked by node; GitHub's build and test is the first compile. Tests 5 cases more.
 Substrate: Azure, Data Explorer unchanged; code about 70 lines more, one Logs type more; tests 5 cases more.
