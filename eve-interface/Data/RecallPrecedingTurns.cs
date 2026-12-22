@@ -59,5 +59,5 @@ public static class RecallPrecedingTurns
 
     // The live count in KQL, or the default when no version is saved.
     public static string LiveValueKql
-        => $"toint(coalesce(toscalar({EveTables.Heuristics} | where Id == {KustoText.Quote(HeuristicId)} | summarize arg_max(Timestamp, Threshold, Retired) | where Retired == false | project Threshold), real({Default})))";
+        => $"toint(coalesce({RecallSetting.LiveThresholdKql(HeuristicId)}, real({Default})))";
 }

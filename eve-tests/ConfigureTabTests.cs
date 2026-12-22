@@ -309,6 +309,17 @@ public sealed class ConfigureTabTests
         Assert.Equal("Last saved: similarity threshold 2026-11-21 19:57 by Alex · turns before each not saved, its default in force", line);
     }
 
+    // Enrich ranks with each setting through the one shared live read, so a change to how a version retires lands once for all six.
+    [Fact]
+    public void EnrichReadsEverySettingThroughTheSharedLiveRead()
+    {
+        string[] ids = [RecallSimilarity.HeuristicId, RecallPackedTurns.HeuristicId, RecallEveWeight.HeuristicId,
+            RecallPrecedingTurns.HeuristicId, RecallRankSetting.RarityBar.HeuristicId, RecallRankSetting.PackDeviations.HeuristicId];
+
+        foreach (string id in ids)
+            Assert.Contains(RecallSetting.LiveThresholdKql(id), PackFunction.SettingsKql);
+    }
+
     // Turns Before saves only a count the walk back can reach.
     [Theory]
     [InlineData("2", "offsets", null)] // a count inside the range saves
