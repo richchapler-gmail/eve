@@ -1144,6 +1144,24 @@ public sealed class DeployNamingAndCascadeTests
     public void ASharedGroupDeploymentNameFitsArmsLimit()
         => Assert.Equal(64, ArmTemplateDeployment.SharedGroupDeploymentName(DeployContexts.Create() with { PermanentPrefix = "evetest" }, new string('x', 80)).Length);
 
+    // ARM's own failure says only "list deployment operations", so a failed deploy names the failed resource and its innermost message itself.
+    [Fact]
+    public void AFailedDeploymentNamesItsFailedOperationAndItsInnermostMessage()
+    {
+        const string body = """
+            {"value":[
+              {"properties":{"provisioningState":"Succeeded","targetResource":{"resourceType":"Microsoft.ApiManagement/service/apis","resourceName":"eveapim/evetest-functions"}}},
+              {"properties":{"provisioningState":"Failed","targetResource":{"id":"/subscriptions/s/resourceGroups/everg/providers/Microsoft.Resources/deployments/tools","resourceType":"Microsoft.Resources/deployments","resourceName":"tools"},
+                "statusMessage":{"status":"Failed","error":{"code":"DeploymentFailed","message":"At least one resource deployment operation failed.","details":[{"code":"ValidationError","message":"Tool name is taken"}]}}}}
+            ]}
+            """;
+
+        var failed = Assert.Single(ArmTemplateDeployment.FailedOperations(body));
+        Assert.True(failed.IsDeployment);
+        Assert.Equal("/subscriptions/s/resourceGroups/everg/providers/Microsoft.Resources/deployments/tools", failed.Id);
+        Assert.Equal("ValidationError: Tool name is taken", failed.Message);
+    }
+
     // A test instance names and finds the three hourly-billed parents by prod's prefix and group, and everything of its own by its own, so it
     // costs nothing idle; prod, sharing nothing, names both from its own prefix exactly as before.
     [Fact]
