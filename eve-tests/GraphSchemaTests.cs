@@ -1689,6 +1689,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("queuePill(example(\"primitive-example-chosen\", \"A chosen pill\"), \" chosen\")", page, StringComparison.Ordinal);
     }
 
+    // Each scheduled job is a blue panel named for when it runs and what it is, why it matters beneath; a run that worked is one quiet line,
+    // and a failure, a stopped trigger or a step's error stands out in red after the step's name.
+    [Fact]
+    public void AScheduledJobIsNamedForWhenItRunsAndOnlyAFailureStandsOut()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("const PIPELINE_NAMES = { evepipeline_wake: \"Data Explorer: Wake\", evepipeline_errors: \"Errors: Onto the Queue\" };", page, StringComparison.Ordinal);
+        Assert.Contains("return schedule.next ? `Every Night: ${formatClock(schedule.next, CENTRAL)} Central` : \"Every Night\";", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"card nightly-card${failed ? \" failing\" : \"\"}\"><div class=\"nightly-name\">${escapeText(pipelineName(schedule))}</div>", page, StringComparison.Ordinal);
+        Assert.Contains(".nightly-card { margin: 0 0 var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); background: var(--selected); color: #fff;", page, StringComparison.Ordinal);
+        Assert.Contains("${status === \"succeeded\" ? \"\" : ` <span class=\"nightly-result\">", page, StringComparison.Ordinal);
+    }
+
     // The Queue opens on Active, In Flight then What's Next under large headings in one list box, What's Next leaving out what is in flight; and
     // every queue row's progress and time are one extra-small line under its title, not pills beside it.
     [Fact]
