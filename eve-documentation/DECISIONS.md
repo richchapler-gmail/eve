@@ -4894,3 +4894,8 @@ The database keeps every row for 3650 days, softDeletePeriod in azure-data-explo
 A build-and-test started by workflow_dispatch writes a check named build-and-test on the branch's head commit, from GitHub Actions, and it passes, yet main's ruleset still holds the pull request as "Required status check build-and-test is expected" and auto-merge never fires: #481 at 22:05Z and #530 at 22:31Z on 2026-12-22, each blocked with a green check on its head. The check suite a dispatch makes carries no pull request, unlike one a push makes. So a run level branches starts ends by posting its own verdict, success or failure, as the commit status build-and-test with the workflow's token, which GitHub Actions owns as it owns the check.
 
 Undone, every branch level branches touches stays unmergeable until a person or a run pushes to it with a token whose push starts a build, and auto-merge waits on that push however green the branch is.
+
+## decision-a-scheduled-run-logs-and-never-writes-memory
+
+A scheduled run's report reaches eve through send_event like any turn, but a prompt that opens "(scheduled task" (ScheduledRun.Is, at the start only, since the person has quoted the prefix mid-sentence) becomes one Logs row of type scheduled, its job as Activity and its report as Message, and no transcript, chunk, vector or cost; enrich_prompt given such a prompt keeps no cache row and no Packed Prompt. The rule sits at the one door so no run has to remember it: a worker's thoughts are not the person's memory.
+- **What breaks if undone**: every run's report is transcribed, cut into Bronze, embedded and recalled as if the person had said it, and each reader has to leave it out by prefix again
