@@ -206,9 +206,9 @@ public sealed class TranscribeEntryPoints
         }
 
         long built = clock.ElapsedMilliseconds;
-        // Each speaker's summary is asked for and embedded while the raw words are, so it costs the turn no time of its own.
+        // Each speaker's chunks are asked for and embedded while the raw words are, so they cost the turn no time of their own.
         var summaries = SummarizeAsync(row, cancellationToken);
-        // The Response is read through its summary and chunks, never matched whole, so its own vector is not made: one embedding call and a
+        // The Response is read through its chunks, never matched whole, so its own vector is not made: one embedding call and a
         // quarter of the row saved a turn. eve-documentation/DECISIONS.md#decision-the-response-is-read-through-its-summary-and-chunks
         var embedding = TranscribeTurn.ResponseNotEmbedded();
         long responseEmbedded = clock.ElapsedMilliseconds;
@@ -333,8 +333,8 @@ public sealed class TranscribeEntryPoints
         };
     }
 
-    // Each speaker's summary and its vector, as the row's columns to set, each chunk of it as a Chunks row with its own vector, and
-    // how long they took; nothing when no model is reached. A summary that fails leaves its lane empty and says why, so the turn is still recorded.
+    // Each speaker's chunks as Chunks rows, each with its own vector, any reason a side made none as an Error column, and how long they took;
+    // nothing when no model is reached. A side that fails makes no chunks and says why, so the turn is still recorded.
     private async Task<(List<(string Column, JsonNode? Value)> Columns, List<ChunkRecord> Chunks, long Ms)> SummarizeAsync(JsonObject row, CancellationToken cancellationToken)
     {
         var columns = new List<(string Column, JsonNode? Value)>();
@@ -361,7 +361,7 @@ public sealed class TranscribeEntryPoints
         {
             string text = side.Item1 == "Prompt" ? SaidOf(row) : JsonKinds.StringOrNull(row[side.Item1]) ?? string.Empty;
             if (string.IsNullOrWhiteSpace(text) || (side.Item1 == "Prompt" && TurnSummary.HoldsNothing(text)))
-                return (side.Item2, Summary: string.Empty, Error: string.Empty, Vector: (JsonNode?)null, Chunks: (IReadOnlyList<ChunkRecord>)[]);
+                return (side.Item2, Error: string.Empty, Chunks: (IReadOnlyList<ChunkRecord>)[]);
             // Every piece of a long side is summarized, so chunks are made with no cap; a piece with no fact adds nothing, and the first failure is kept.
             var replies = new List<string>();
             string error = string.Empty;
@@ -374,22 +374,15 @@ public sealed class TranscribeEntryPoints
                     replies.Add(pieceReply.Trim());
             }
             string reply = string.Join("\n", replies);
-            // The summary column keeps the words alone; the chunks are read from the reply, each with the kind the model marked it with.
-            string summary = TurnSummary.Clean(reply);
-            if (summary.Length == 0)
-                return (side.Item2, Summary: string.Empty, Error: error, Vector: null, Chunks: []);
-            var holder = new JsonObject { [side.Item2] = summary };
-            var embedded = TranscribeTurn.EmbedSummaryAsync(holder, side.Item2, Embed, cancellationToken);
-            var sideChunks = EmbedChunksAsync(turnId, userId, side.Item3, reply, said, cancellationToken);
-            string embedError = JsonKinds.StringOrNull((await embedded.ConfigureAwait(false))["error"]) ?? string.Empty;
-            var (made, chunkError) = await sideChunks.ConfigureAwait(false);
-            string errors = string.Join("; ", new[] { embedError, chunkError }.Where(reason => reason.Length > 0));
-            return (side.Item2, Summary: summary, Error: errors, Vector: holder[side.Item2 + "Embedding"]?.DeepClone(), Chunks: made);
+            // No prose summary is kept beside the chunks: recall reads the chunks alone. eve-documentation/DECISIONS.md#decision-recall-reads-chunks-alone
+            if (TurnSummary.Clean(reply).Length == 0)
+                return (side.Item2, Error: error, Chunks: (IReadOnlyList<ChunkRecord>)[]);
+            var (made, chunkError) = await EmbedChunksAsync(turnId, userId, side.Item3, reply, said, cancellationToken).ConfigureAwait(false);
+            string errors = string.Join("; ", new[] { error, chunkError }.Where(reason => reason.Length > 0));
+            return (side.Item2, Error: errors, Chunks: made);
         })).ConfigureAwait(false);
         foreach (var side in sides)
         {
-            columns.Add((side.Item1, side.Summary));
-            columns.Add((side.Item1 + "Embedding", side.Vector));
             if (side.Error.Length > 0)
                 columns.Add((side.Item1 + "Error", side.Error));
             chunks.AddRange(side.Chunks);

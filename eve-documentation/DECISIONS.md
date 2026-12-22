@@ -1834,6 +1834,8 @@ Coverage and Score By Sentence are still returned and shown on a record from bef
 
 ## decision-recall-scores-a-pile-of-pairs
 
+**Not asked for since recall reads chunks alone (decision-recall-reads-chunks-alone).** query_transcript and RecallQueries.Pile stay until the owner says the function goes; what follows is how the pile scores when it is asked.
+
 query_transcript returns a pile, a row per past turn and pair that can find it, each the best of that pair: the prompt's nouns and places against the turn's sentence vectors (Noun>Sentence, Location>Sentence) and against the turn's own nouns and places in TranscriptEntities, by each text's one vector in EntityVectors (Noun>Noun, Location>Location).The join on Kind is that rule, so a noun never meets a place. RankTurns ranks each turn by its best row of any pair, packs as before under one bar and one cap, and the turn's Reason names the pair, the prompt's word and the turn's word that matched. The prompt's places are embedded as the prompt said them, as the turns' are; the graph lane still follows GeoNames' name for each. RankTurns ranks a turn by coverage, how many of the prompt's words find it (decision-recall-ranks-a-turn-by-its-word-sum).
 
 Word-to-word scores run higher than word-to-sentence, so one bar favours the word pairs; a bar per pair, and tracking how often each pair's packed turns led to a correct answer so a pair of low value can be skipped, are the next steps. Scoring a noun against a place, or ranking the pile without saying which pair found a turn, undoes what the pile is.
@@ -2486,6 +2488,8 @@ that is late or fails, or a chunks read that fails, packs the turns and says why
 ---
 
 ## decision-recall-is-one-list-of-transcripts-and-chunks
+
+**Since recall reads chunks alone (decision-recall-reads-chunks-alone), only chunks are on the list**: the by-words and by-chunk comparisons run, by transcript does not, and no transcript is a candidate.
 
 Recall compares the prompt three ways, every one by vector, and puts what each finds on one list: by words, the prompt's nouns and places against each transcript, as query_transcript always has, and against each chunk, by the chunk's own vector and by the nouns and places the chunk says in TranscriptEntities; by chunk, the whole prompt against each chunk's vector; by transcript, the whole prompt against each turn's four lanes, the Response's weighed by the Eve weight. A candidate, a transcript or a chunk, is scored by its best comparison, the list sorted best first, nothing under the Similarity threshold, and the best Most Packed of it packed, transcripts and chunks counted together (RecallList, EnrichPrompt.PackList).
 - **One scale**: a Word Sum runs past 1, so the words' score is its Word Score, the Word Sum over the sum of every prompt word's rarity weight, which reads on a cosine's 0 to 1; a chunk's words are weighed by their rarity among the chunks, as a turn's are among the turns
@@ -3590,7 +3594,9 @@ preference, plan and question lines. The choice is `summaryFamilies` in deploy-m
 Deploy All and written to the function app as `MAAS_RESTATE_MODEL` and `MAAS_SUMMARIZE_MODEL`, so moving a job is a one-word change in the
 repository. TurnSummary's two ids are the fallback only while a setting is unset. Each job writes its own Costs Caller, `restate` or
 `summarize`, with the model it ran on, so the Costs page shows what each job spends. The web Configure page's Packing tab shows each job's model.
-Both ask for thinking off: Haiku 5.5 thinks by default, billed as output, and its thinking can spend the whole reply's MaxTokens.
+Summarize runs Haiku at its lowest effort, thinking left on: on ten of the owner's turns in December 2026 it filed 7 plans and 5 preferences
+where thinking off called nearly every line a fact, for about 1.7 times the cost, some $0.0005 a turn; the owner chose it. Restate, dormant,
+and the other jobs that share the call ask for thinking off, since Haiku's default thinking is billed as output and can spend the whole reply's MaxTokens.
 
 Why: chunking every live turn on Sonnet was most of eve's model spend, and Haiku costs a twentieth of Sonnet per token. The cost is known: a
 one-day trial in December 2026 found Haiku answered NONE on 16 of 134 extractions where Sonnet found the person's preferences, opinions and
@@ -4581,7 +4587,7 @@ Every vector MaaS stores, a turn's prompt, each summary, each chunk and each nou
 
 ## decision-the-response-is-read-through-its-summary-and-chunks
 
-embed_turn embeds the Prompt, each side's summary and each chunk, and not the Response: recall reads an answer through what its summary and chunks say, as it reads a whole transcript, never by matching the answer's own words. query_transcript and the recall list score no Response lane. A Response vector cost an embedding call and about a quarter of every Transcripts row on the Event Hub; rows written before 1.2026.1209.1600 keep theirs, unread. Undoing it brings back the call, the weight and a lane that lets a long answer outscore the facts drawn from it.
+embed_turn embeds the Prompt and each chunk, and not the Response: recall reads an answer through what its chunks say, never by matching the answer's own words, and since recall reads chunks alone (decision-recall-reads-chunks-alone) no lane of the Response is scored at all. A Response vector cost an embedding call and about a quarter of every Transcripts row on the Event Hub; rows written before 1.2026.1209.1600 keep theirs, unread. Undoing it brings back the call, the weight and a lane that lets a long answer outscore the facts drawn from it.
 
 ## platform-a-function-name-cannot-start-with-an-underscore
 
@@ -4771,3 +4777,11 @@ Data Factory calls a run Succeeded when an activity fails and the activity that 
 The tray icon has no menu: a press with either button opens TrayPanel, laid out as OneDrive's panel, which the owner chose as the model. Top to bottom: eve and the gear; the status line, the hover's words plus when main was last looked at (PanelContent.StatusLine); one line naming what eve needs with its one button, a sign-in before anything else, then the first failed job with Copy Error, and no line when nothing is needed (PanelContent.Need); What's New, main's builds from GitHub's commits API, read when the panel opens and at most every ten minutes (PanelContent.Releases), since sixty unsigned calls an hour is the limit the update jobs already moved off; Open Desktop App, Open Web App and Logs along the bottom. The gear holds Settings, Check for Updates, Copy Error and Sign In when they apply, and Quit eve. The panel hides when focus leaves it, except while the gear's menu is open, and a press on the icon within moments of that is taken as closing it.
 
 What breaks if undone: the right-click menu grew an item each time eve needed something, Sign In and Copy Error among them, with nothing saying which one was needed; reading What's New on a timer would spend the API's unsigned calls that main's look once ran out of.
+
+## decision-a-chunk-leads-back-to-what-was-said
+
+A Bronze chunk's first job is to lead recall to the turn it came from, so it is accurate when it says what was said, by whom, that day; a joke is kept, since it was said. A wrong kind, a joke filed as a fact, is not worth more model spend, a filter or a rule of its own so long as the turn is found, and no chunk is dropped for not being serious. Chunking is judged by whether recall finds the right turns, not by whether each chunk is perfect; the owner reached this months before, trying to make every memory perfect, and chose best effort with chaos included. What breaks if undone: spend and rules chasing each chunk's kind buy nothing recall uses, and a dropped joke is a turn recall can no longer find.
+
+## decision-recall-reads-chunks-alone
+
+Recall is about chunks alone. embed_turn writes no prose summary: Transcripts' PromptSummary and ResponseSummary stay empty for new turns and get no vector, which saves two embedding calls a turn, and each side's chunks are sent as before. enrich_prompt searches no transcript: no query_transcript pile and no whole prompt against each turn's vectors, two Data Explorer reads off every prompt that fed nothing packed once a whole transcript stopped being packed (decision-recall-packs-chunks-not-transcripts). Recall's bar, cap and turns before are read from the settings rather than from RankTurns' rows. The person's turns are still read, by id and never searched, so an unrefined Bronze chunk carries its two turns before (decision-an-unrefined-chunk-carries-its-turns-before). The columns, the rows written before, query_transcript and its caller RecallQueries.Pile stay until the owner says they go, since dropping them is a deletion. What breaks if undone: a summary column and two transcript reads spend calls and time on every turn and prompt for a lane nothing packs.

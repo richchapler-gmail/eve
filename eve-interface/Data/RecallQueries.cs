@@ -59,8 +59,8 @@ public static class RecallQueries
                 "UserDisplayName = tostring(Payload.UserDisplayName)"),
             "| project TurnId, Timestamp, ConversationId, PreviousTurnId, Prompt, Response, Answered, PromptSummary, ResponseSummary, UserDisplayName");
 
-    // query_transcript's pile for the embedded words: every pair that can find each turn, scored. Each vector is written inline, so the words are
-    // capped and each number cut to five places: 35 words at full precision made a query over 2 MB, which Data Explorer refused with a 400.
+    // query_transcript's pile, every pair that can find a turn, scored; unasked since recall reads chunks alone, and kept with query_transcript
+    // until the owner says that function goes. Each vector is inline, so words are capped and cut to five places, or the query passes 2 MB.
     public const int MostWordsSearched = 30;
     public const int VectorPlaces = 5;
 
@@ -73,25 +73,6 @@ public static class RecallQueries
             $"let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [{string.Join(", ", rows)}];",
             $"{TranscriptQueryFunction.Name}(Words, {Users(userId)}, {KustoText.Quote(currentTurnId)}, {Real(eveWeight)})");
     }
-
-    // By transcript: the whole prompt against each of the user's turns, the best of its four texts, the Response's and its summary's weighed by
-    // the Eve weight as the pile weighs them; the closest MostTranscriptsShown, for the recall list.
-    public const int MostTranscriptsShown = 50;
-
-    public static string PromptTurns(IReadOnlyList<double> promptVector, string userId, string currentTurnId, double eveWeight)
-        => string.Join("\n",
-            $"let userIds = {Users(userId)};",
-            $"let currentTurnId = {KustoText.Quote(currentTurnId)};",
-            $"let PromptVector = dynamic({Shortened(new System.Text.Json.Nodes.JsonArray(promptVector.Select(value => (System.Text.Json.Nodes.JsonNode?)System.Text.Json.Nodes.JsonValue.Create(value)).ToArray()))});",
-            TranscriptQueryFunction.SaidKql("PromptEmbedding, PromptSummaryEmbedding, ResponseSummaryEmbedding, Answered"),
-            "| where isnull(Answered) or Answered == true",
-            "| extend PromptLane = iff(array_length(PromptEmbedding) > 0, series_cosine_similarity(PromptEmbedding, PromptVector), -1.0),",
-            "    PromptSummaryLane = iff(array_length(PromptSummaryEmbedding) > 0, series_cosine_similarity(PromptSummaryEmbedding, PromptVector), -1.0),",
-            $"    ResponseSummaryLane = iff(array_length(ResponseSummaryEmbedding) > 0, series_cosine_similarity(ResponseSummaryEmbedding, PromptVector) * {Real(eveWeight)}, -1.0)",
-            "| extend PromptSimilarity = max_of(PromptLane, PromptSummaryLane, ResponseSummaryLane)",
-            "| where PromptSimilarity > 0",
-            $"| top {MostTranscriptsShown.ToString(Invariant)} by PromptSimilarity desc",
-            "| project TurnId, PromptSimilarity = round(PromptSimilarity, 4)");
 
     // A vector as a short JSON array, each number to VectorPlaces places, close enough that a cosine moves in its fourth place at most.
     public static string Shortened(System.Text.Json.Nodes.JsonArray vector)
