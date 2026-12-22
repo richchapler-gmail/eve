@@ -247,6 +247,7 @@ public static class WebInterface
   .test-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); }
   .test-title { font-weight: 400; color: var(--panel-ink); }
   .test-row { display: flex; gap: var(--gap-medium); }
+  .test-result { white-space: pre-line; }
   .test-row input { flex: 1; border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-control); }
   /* The Pill, eve's first Primitive: .pill alone gives every pill its shape, size and type, one legible size on every page. What a pill is for
      is a variant class beside it, tpill, location-pill, exclusion-pill, subject-head, badge or kindbox, setting colour and behaviour only. A pill
@@ -867,6 +868,7 @@ public static class WebInterface
       <div class="table-footer" data-view-not="deploy"><span class="status" id="logsStatus"></span><label class="switch"><input type="checkbox" id="logsAuto" checked>Auto Refresh</label><button id="logsNewer" class="std small">‹ Newer</button><button id="logsOlder" class="std small">Older ›</button></div>
       <div class="log-detail" data-view-not="deploy"><div class="log-detail-head"><span id="logDetailHeading">Press a row to read it whole here.</span><button class="std small" id="logDetailCopy" disabled title="Copy everything shown here"><span class="mdl">&#xE8C8;</span></button><button class="std small" id="logDetailClose" disabled title="Clear the detail"><span class="mdl">&#xE711;</span></button></div>
         <div class="log-detail-facts" id="logDetailFacts"></div><div class="log-detail-text" id="logDetailText"></div></div>
+      <div class="test-box" data-view-only="errors" hidden><div class="test-title">Test: triage_errors</div><div class="test-row"><button id="triageRun" class="std small accent">▶ Run</button></div><div id="triageResult" class="test-result"></div></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-cost" class="page" hidden>
@@ -2932,6 +2934,18 @@ async function checkCache() {
   finally { $("cacheCheck").disabled = false; }
 }
 
+// The errors pipeline's own call, run now: what it read and each cause it put on the queue, as the next quarter hour would have.
+async function triageErrors() {
+  $("triageRun").disabled = true;
+  $("triageResult").textContent = "Running triage_errors";
+  try {
+    const answer = await callTool("triage_errors", {});
+    const items = (answer.items || []).map(item => `${item.itemId} ${item.status}: ${item.title}`);
+    $("triageResult").textContent = [answer.message, ...items].join("\n");
+  } catch (error) { $("triageResult").textContent = "triage_errors failed. " + error.message; }
+  finally { $("triageRun").disabled = false; }
+}
+
 // Logs as the desktop drew it, through get_logs: a page of rows newest first, repeats collapsed with their count and window, the Time heading
 // choosing the range, Type and Level each choosing several, Message searching; a row pressed is read whole in the panel under the table; Newer
 // and Older page by the oldest row read, and the newest page refreshes itself.
@@ -4012,6 +4026,7 @@ $("chunksOlder").onclick = () => { if (chunksMore) { chunksPage++; loadChunks();
 $("cacheNewer").onclick = () => { if (cachePage > 0) { cachePage--; loadCache(); } };
 $("cacheOlder").onclick = () => { if (cacheMore) { cachePage++; loadCache(); } };
 $("cacheCheck").onclick = checkCache;
+$("triageRun").onclick = triageErrors;
 $("cacheCheckText").onkeydown = event => { if (event.key === "Enter") checkCache(); };
 $("evaluationsRefresh").onclick = loadEvaluations;
 wireTabs("benchmarkTabs", openBenchmarkTab);
