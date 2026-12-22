@@ -33,7 +33,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               next: {
                 type: 'integer'
-                description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone, most important first.'
+                description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone, neither recurring nor only waiting on a test, most important first.'
               }
               inFlight: {
                 type: 'boolean'
