@@ -290,7 +290,7 @@ public sealed class ConfigureTabTests
     // Packed Turns saves only a count in range with a reason.
     [Theory]
     [InlineData("3", "fewer", null)] // a count inside the range saves
-    [InlineData("0", "none", "The cap is a count of past turns, so it must be from 1 to 20.")] // zero would switch memory off by another name
+    [InlineData("0", "none", "The cap is a count of memories, so it must be from 1 to 20.")] // zero would switch memory off by another name
     [InlineData("five", "words", "\"five\" is not a whole number, so the cap cannot be saved.")] // not a number
     [InlineData("3", " ", HeuristicEdit.ReasonRequired)] // no reason, whatever the value
     public void ThePackedTurnCapSavesOnlyAReasonedCountInRange(string typed, string reason, string? expected)
