@@ -27,7 +27,7 @@ public static class WebInterface
             + "<set-header name=\"Content-Type\" exists-action=\"override\"><value>text/html; charset=utf-8</value></set-header>"
             + "<set-header name=\"Cache-Control\" exists-action=\"override\"><value>no-store</value></set-header>"
             + "<set-body>" + SecurityElement.Escape(Page(EveOAuth.Issuer(context), DeployApiManagementMcpServer.Endpoint(context), Url(context), build, whatsNew,
-                Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") ?? string.Empty)) + "</set-body>"
+                Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") ?? string.Empty, DeployApiManagementMcpServer.ToolNamePrefix(context))) + "</set-body>"
             + "</return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>";
 
     // The releases as JSON the page reads, every @ written as its escape so no subject can read to the gateway as an expression.
@@ -71,10 +71,11 @@ public static class WebInterface
     public static string DocumentationUrl(string repository)
         => repository.Length == 0 ? string.Empty : $"https://raw.githubusercontent.com/{repository}/main/";
 
-    public static string Page(string oauth, string mcp, string home, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null, string repository = "")
+    public static string Page(string oauth, string mcp, string home, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null, string repository = "", string toolNamePrefix = "")
     {
         string page = Template.Replace("__OAUTH__", oauth, StringComparison.Ordinal)
             .Replace("__MCP__", mcp, StringComparison.Ordinal)
+            .Replace("__TOOLPREFIX__", toolNamePrefix, StringComparison.Ordinal)
             .Replace("__HOME__", home, StringComparison.Ordinal)
             .Replace("__BUILD__", build, StringComparison.Ordinal)
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
@@ -890,6 +891,8 @@ public static class WebInterface
 <script>
 const OAUTH = "__OAUTH__";
 const MCP = "__MCP__";
+// What leads each tool's name on a gateway this instance shares, empty on its own. eve-documentation/DECISIONS.md#platform-api-management-refuses-two-mcp-tools-of-one-name
+const TOOL_PREFIX = "__TOOLPREFIX__";
 const HOME = "__HOME__";
 let session = null;
 
@@ -1010,7 +1013,7 @@ async function callRaw(name, args) {
     let result;
     // The gateway answers "Resource not found" now and then while the function app warms or a deploy replaces the server; one more try a
     // moment later finds it.
-    try { result = await rpc("tools/call", { name: name, arguments: args }, nextRequestId++); }
+    try { result = await rpc("tools/call", { name: TOOL_PREFIX + name, arguments: args }, nextRequestId++); }
     catch (error) {
       if (attempt > 0 || !/Resource not found/.test(error.message)) throw error;
       await new Promise(resolve => setTimeout(resolve, 2000));

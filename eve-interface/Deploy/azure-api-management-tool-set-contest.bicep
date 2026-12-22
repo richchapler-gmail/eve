@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var mcpServerName = '${namePrefix}-mcp'
 var operationalSchemaName = 'operationalRequest'
 var restApiName = '${namePrefix}-functions'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${setContestName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${setContestName}'
   properties: {
     displayName: 'set_contest'
     description: 'Contests a benchmark question, setting it aside from every draw because its expected answer is wrong, or withdraws its contest, with the reason, as the Questions page does. Only an admin may call it. Call it when the person contests a question or withdraws a contest.'

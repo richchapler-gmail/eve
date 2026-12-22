@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var benchmarkSchemaName = 'benchmarkRequest'
 var importBenchmarkName = 'import_benchmark'
 var mcpServerName = '${namePrefix}-mcp'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${importBenchmarkName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${importBenchmarkName}'
   properties: {
     displayName: 'import_benchmark'
     description: 'Loads a downloaded benchmark set\'s questions and sessions into Data Explorer, rewriting a set that is not LongMemEval\'s own first, ready for stage_benchmark; a set already loaded from the same files is left as it is. Only an admin may call it; it starts the work and answers at once, and read_logs with type import shows how far it has got. Call it only when the person asks to import a benchmark.'

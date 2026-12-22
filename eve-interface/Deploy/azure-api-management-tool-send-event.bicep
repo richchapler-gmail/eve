@@ -2,6 +2,9 @@
 param serviceName string
 param namePrefix string
 
+@description('Leads each tool\'s name on a shared gateway, where a tool\'s name is unique across every MCP server')
+param toolNamePrefix string = ''
+
 var mcpServerName = '${namePrefix}-mcp'
 var restApiName = '${namePrefix}-functions'
 var sendEventName = 'send_event'
@@ -33,7 +36,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
 }
 
 resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = {
-  name: '${serviceName}/${mcpServerName}/${sendEventName}'
+  name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${sendEventName}'
   properties: {
     displayName: 'send_event'
     description: 'Eve\'s memory of this conversation: records one turn, with only the words the user typed as prompt, anything they pasted or attached as pasted, and the whole answer as response, so Eve remembers it. Write nothing before calling it: call it with the answer you are about to give as response, then give that answer once, after it. Never call it from an incognito chat: nothing from one is recorded.'
