@@ -211,6 +211,19 @@ public class DeploySurfaceTests
         => Assert.Equal("repo:owner@456/repo@123:ref:refs/heads/main",
             DeployGitHubDeployIdentity.SubjectFromRepositoryJson("owner/repo", """{"id":123,"name":"repo","owner":{"login":"owner","id":456}}"""));
 
+    // Each person run is a new process, so the subject is kept on disk for a day and used past that only when GitHub cannot be read.
+    [Theory]
+    [InlineData("repo:owner@456/repo@123:ref:refs/heads/main", 1, true, "repo:owner@456/repo@123:ref:refs/heads/main")]  // fresh, used
+    [InlineData("repo:owner@456/repo@123:ref:refs/heads/main", 25, true, null)]                                         // a day old, read again
+    [InlineData("repo:owner@456/repo@123:ref:refs/heads/main", 25, false, "repo:owner@456/repo@123:ref:refs/heads/main")] // a day old, GitHub refused
+    [InlineData("repo:other@456/fork@123:ref:refs/heads/main", 1, true, null)]                                          // another repository's
+    [InlineData("", 1, false, null)]                                                                                     // nothing kept
+    public void TheGitHubDeployIdentityKeepsItsSubjectForADay(string text, int hoursOld, bool requireFresh, string? expected)
+    {
+        var now = new DateTime(2026, 12, 22, 20, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(expected, DeployGitHubDeployIdentity.KeptSubject(text, "owner/repo", now.AddHours(-hoursOld), now, requireFresh));
+    }
+
     // Azure refuses a second credential with a subject the identity already trusts under another name, so the row reads trust by subject, not by name.
     [Theory]
     [InlineData("""{"value":[{"name":"github-main","properties":{"subject":"repo:o@1/r@2:ref:refs/heads/main"}},{"name":"env","properties":{"subject":"repo:o@1/r@2:environment:test"}}]}""", true)] // both, under other names
