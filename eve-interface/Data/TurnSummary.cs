@@ -37,6 +37,7 @@ public static class TurnSummary
         "\"Alex thinks the Purge page should be named Governance\", never \"Alex thinks it should be Governance\". " +
         "A reply word such as agreed, yes, okay or no says what it answers: \"agreed the page should be named Governance\", never \"Agreed\" alone. ";
 
+    // The chunk prompt: best effort, a joke kept since it was said, judged by whether recall finds the turn. eve-documentation/DECISIONS.md#decision-a-chunk-leads-back-to-what-was-said
     public const string Instruction =
         "A line \"Speaking:\" says who is speaking. Break the rest of the text into its salient chunks, one per line, each a short plain sentence: the nouns, " +
         "proper nouns, places, dates and numbers a later question might ask about, in the speaker's own words for names. Name the person each chunk " +

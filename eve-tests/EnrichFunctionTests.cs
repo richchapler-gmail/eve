@@ -213,7 +213,7 @@ public sealed class EnrichFunctionTests
         var last = heard.Last();
         var states = last["steps"]!.AsArray().ToDictionary(step => step!["name"]!.GetValue<string>(), step => step!["state"]!.GetValue<string>());
         Assert.True(heard.Count >= 2);
-        Assert.Equal("done", states[EnrichPrompt.StepQueryTranscripts]);
+        Assert.Equal("done", states[EnrichPrompt.StepSaid]);
         Assert.Equal("done", states[EnrichPrompt.StepEnrich]);
     }
 
@@ -429,7 +429,7 @@ public sealed class EnrichFunctionTests
         Assert.True(shown["ok"]!.GetValue<bool>());
         Assert.DoesNotContain("My frog is Kermit", shown["enrichedPrompt"]!.GetValue<string>());
         Assert.Contains(maas.Data.PackedPromptReport.NotSentBanner, shown["report"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Contains(EnrichPrompt.StepQueryTranscripts, shown["steps"]!.GetValue<string>());
+        Assert.Contains(EnrichPrompt.StepSaid, shown["steps"]!.GetValue<string>());
         Assert.False(shown.ContainsKey("recallError"));
     }
 
@@ -653,9 +653,9 @@ public sealed class EnrichFunctionTests
         Assert.Contains("\"frog\" has no vector", warning["message"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
-    // Enrich's trace holds the nouns, their vectors, the close turns and the exact Packed Prompt, so a turn's memory can be checked.
+    // Enrich's trace holds the nouns, their vectors, the bar and the exact Packed Prompt, so a turn's memory can be checked.
     [Fact]
-    public async Task The_trace_holds_the_nouns_their_vectors_the_close_turns_and_the_exact_packed_prompt()
+    public async Task The_trace_holds_the_nouns_their_vectors_the_bar_and_the_exact_packed_prompt()
     {
         var kusto = new ScriptedKusto
         {
@@ -670,14 +670,14 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal("""["frog"]""", steps[1]!["terms"]!.ToJsonString());
         Assert.Equal(1, steps[1]!["embedded"]!.GetValue<int>());
-        Assert.Equal("past-1", steps[2]!["turns"]![0]!["turnId"]!.GetValue<string>());
+        Assert.Empty(steps[2]!["turns"]!.AsArray()); // no transcript is searched, so no turn is close
         Assert.Equal(result["enrichedPrompt"]!.GetValue<string>(), steps[3]!["packedPrompt"]!.GetValue<string>());
         Assert.Equal(3, steps[0]!["dimensions"]!.GetValue<int>());
         Assert.Equal("""[{"noun":"frog","embedding":[0.5,0.25],"embeddingError":""}]""", result["nounEmbeddings"]!.ToJsonString());
         Assert.Contains("embed prompt", lines[0]["message"]!.GetValue<string>());
         Assert.Contains("3 dimensions", lines[0]["message"]!.GetValue<string>());
         Assert.Contains("prompt nouns [frog]; 1 embedded", lines[1]["message"]!.GetValue<string>());
-        Assert.Contains("threshold 0.5; candidates: past-1 similarity=0.6 packed", lines[2]["message"]!.GetValue<string>());
+        Assert.Contains("threshold 0.5; candidates: none", lines[2]["message"]!.GetValue<string>());
         Assert.Contains(result["enrichedPrompt"]!.GetValue<string>(), lines[3]["message"]!.GetValue<string>());
     }
 
@@ -826,16 +826,17 @@ public sealed class EnrichFunctionTests
         Assert.Empty(kusto.Queries);
     }
 
-    // Enrich reads the asking user's turns alone, the turn being asked left out, so a test cell never recalls another cell or a person.
+    // Enrich reads the asking user's turns alone, the turn being asked left out, so a test cell never recalls another cell or a person; and it
+    // searches no transcript, since recall reads chunks alone.
     [Fact]
-    public async Task Enrich_reads_the_asking_users_turns_alone()
+    public async Task Enrich_reads_the_asking_users_turns_alone_and_searches_no_transcript()
     {
         var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
 
         await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "current", userId: "user-7", embed: kusto.EmbedAsync);
 
         Assert.Equal(maas.Data.RecallQueries.Said("user-7", "current"), kusto.Query("| project TurnId, Timestamp, ConversationId"));
-        Assert.Contains("dynamic([\"user-7\"]), \"current\"", kusto.Query("query_transcript("));
+        Assert.DoesNotContain(kusto.Queries, query => query.Contains("query_transcript(", StringComparison.Ordinal) || query.Contains("PromptSummaryLane", StringComparison.Ordinal));
     }
 
     // ---- spelling a float ----
@@ -930,18 +931,18 @@ public sealed class EnrichFunctionTests
     public void A_similarity_that_is_not_a_number_is_none(string json)
         => Assert.Null(EnrichPrompt.Similarity(JsonNode.Parse(json)));
 
-    // A refused transcript query names its own step and Data Explorer's words, so the orange line says where recall broke.
+    // A refused read names its own step and Data Explorer's words, so the orange line says where recall broke.
     [Fact]
-    public async Task A_refused_pile_query_names_its_own_step()
+    public async Task A_refused_read_names_its_own_step()
     {
         var scripted = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
         var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
-            query.Contains("query_transcript(", StringComparison.Ordinal)
+            query.Contains("PreviousTurnId, Prompt, Response, Answered", StringComparison.Ordinal)
                 ? throw new EnrichFailure(EnrichPrompt.StepQuery, "Azure Data Explorer answered 400.", "Failed to resolve column")
                 : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
 
-        Assert.Equal(EnrichPrompt.StepQueryTranscripts, result["failure"]!["step"]!.GetValue<string>());
-        Assert.Equal("query_transcript failed: Azure Data Explorer answered 400.", result["failure"]!["message"]!.GetValue<string>());
+        Assert.Equal(EnrichPrompt.StepSaid, result["failure"]!["step"]!.GetValue<string>());
+        Assert.Equal("Reading the user's turns failed: Azure Data Explorer answered 400.", result["failure"]!["message"]!.GetValue<string>());
         Assert.Equal("Failed to resolve column", result["failure"]!["detail"]!.GetValue<string>());
     }
 
@@ -969,11 +970,11 @@ public sealed class EnrichFunctionTests
         var scripted = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
 
         var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
-            query.Contains("query_transcript(", StringComparison.Ordinal) ? throw error : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
+            query.Contains("PreviousTurnId, Prompt, Response, Answered", StringComparison.Ordinal) ? throw error : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
 
         Assert.False(result["ok"]!.GetValue<bool>());
-        Assert.Equal(EnrichPrompt.StepQueryTranscripts, result["failure"]!["step"]!.GetValue<string>());
-        Assert.Equal("query_transcript failed: " + error.Message, result["failure"]!["message"]!.GetValue<string>());
+        Assert.Equal(EnrichPrompt.StepSaid, result["failure"]!["step"]!.GetValue<string>());
+        Assert.Equal("Reading the user's turns failed: " + error.Message, result["failure"]!["message"]!.GetValue<string>());
         Assert.Equal(Prompt, result["enrichedPrompt"]!.GetValue<string>());
     }
 
@@ -984,12 +985,12 @@ public sealed class EnrichFunctionTests
         var scripted = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
 
         var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
-            query.Contains("query_transcript(", StringComparison.Ordinal)
+            query.Contains("PreviousTurnId, Prompt, Response, Answered", StringComparison.Ordinal)
                 ? throw new InvalidOperationException("refused")
                 : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
 
         var steps = result["steps"]!.AsArray();
-        Assert.DoesNotContain(EnrichPrompt.StepQueryTranscripts, steps.Select(step => step!["name"]!.GetValue<string>()));
+        Assert.DoesNotContain(EnrichPrompt.StepSaid, steps.Select(step => step!["name"]!.GetValue<string>()));
         Assert.Equal(steps.Sum(step => step!["ms"]!.GetValue<long>()), result["totalMs"]!.GetValue<long>());
     }
 
@@ -1028,7 +1029,7 @@ public sealed class EnrichFunctionTests
     public void The_step_names_are_the_ones_the_client_reads()
         => Assert.Equal(
             [EnrichSteps.EmbedPrompt, EnrichSteps.RecallTurns, EnrichSteps.RecallSimilarTurns, EnrichSteps.PackPrompt, EnrichSteps.ParsePrompt, EnrichSteps.EmbedWords,
-             EnrichSteps.QueryTranscripts, EnrichSteps.FindLocations, EnrichSteps.ReadTurns, EnrichSteps.ReadSettings, EnrichSteps.ReadInstructions],
+             EnrichSteps.FindLocations, EnrichSteps.ReadTurns, EnrichSteps.ReadSettings, EnrichSteps.ReadInstructions],
             EnrichPrompt.Steps.ToArray());
 
     // ---- the entry point: Data Explorer, the findings, the logs outcome ----
@@ -1621,9 +1622,8 @@ public sealed class EnrichFunctionTests
         // The prompt and its noun are embedded by Foundry directly, as the same identity, not through Data Explorer.
         Assert.All(host.Foundry.Sent, request => Assert.Equal("Bearer token-for-" + EmbedText.Scope, request.Headers["Authorization"]));
         Assert.Equal(2, host.Foundry.Sent.Count);
-        // The turn read through Data Explorer is a close turn not picked, scored by its noun.
-        Assert.Equal("past-1", result["similarCandidates"]![0]!["turnId"]!.GetValue<string>());
-        Assert.Equal("frog", result["similarCandidates"]![0]!["noun"]!.GetValue<string>());
+        // No transcript is searched, so no turn is a candidate; recall reads chunks alone.
+        Assert.Empty(result["similarCandidates"]!.AsArray());
         Assert.Equal("""{"channel":"windows","turnId":"turn-9","queryUri":"https://evedec.westus3.kusto.windows.net"}""",
             result["_meta"]!.ToJsonString());
     }
@@ -1639,7 +1639,7 @@ public sealed class EnrichFunctionTests
         var result = (await host.EntryPoints.EnrichPromptAsync(body, CancellationToken.None))!.AsObject();
 
         Assert.True(result["ok"]!.GetValue<bool>(), result.ToJsonString());
-        Assert.Equal("past-1", result["similarCandidates"]![0]!["turnId"]!.GetValue<string>());
+        Assert.Empty(result["similarCandidates"]!.AsArray());
         Assert.NotNull(result["_meta"]);
     }
 

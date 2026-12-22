@@ -142,8 +142,8 @@ public static class Program
                 summarize: SummarizeThrough(provider, TurnSummary.Instruction));
         });
 
-        // A speaker's words boiled to facts, or the turn restated, on the job's model with its own Costs row; thinking off, since Haiku's default
-        // thinking is billed as output and can spend the reply's MaxTokens, as it did Re-Chunk's.
+        // A speaker's words cut into chunks on the job's model with its own Costs row, at the lowest effort: it files wishes, plans and jokes as
+        // such where thinking off called nearly all of them fact. eve-documentation/DECISIONS.md#decision-every-summary-job-runs-on-haiku
         static Func<string, string, CancellationToken, Task<(string Summary, string Error)>> SummarizeThrough(IServiceProvider provider, string instruction)
             => async (turnId, text, token) =>
             {
@@ -152,7 +152,7 @@ public static class Program
                     var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
                         Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: provider.GetRequiredService<FunctionSettings>().SummaryModelFor(instruction),
                         MaxTokens: TurnSummary.MaxTokens, Instruction: instruction, Caller: TurnSummary.CallerFor(instruction), Channel: CostChannels.Automated, TurnId: turnId,
-                        Thinking: ModelThinking.Off), token).ConfigureAwait(false);
+                        Thinking: ModelThinking.Low), token).ConfigureAwait(false);
                     if (!JsonKinds.IsTruthy(output["ok"]))
                         return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the summary's model call failed");
                     return (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty);
