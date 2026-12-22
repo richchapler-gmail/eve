@@ -2,6 +2,10 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.1231 · A memory's scores add up beside each chunk's own best
+
+q-eab67f6941, following 1.2026.1222.1222, where a prompt of several chunks came to pack the highest sums of a memory's scores. Asked on the owner's real memories as soon as it was live, the security manager and the shipment from China, both found that morning, were gone: memories vaguely about every chunk added up past the one memory only one chunk matched. Now both choose: each Prompt Chunk packs its own best memory, then the highest sums fill the rest, three for each chunk in all (RecallList.PackSum). Deploy All publishes the function app. Tests: 1 case widened.
+Substrate: Azure, Data Explorer unchanged; code about 12 lines more, eve-interface; tests unchanged in count.
 ### 2026-12-22 · Build 1.2026.1222.1226 · Update Desktop builds the clone named for the repository
 
 q-9c663c36bf, following 1.2026.1222.1151, which counted only clones of the repository the service follows: the device still stopped at "more than one clone is beside eve-installed: eve, eve-archive", so the archive clone follows the same repository. Of two such clones the one named for the repository is now built; with none so named, or the repository unread, it still stops and says so. Also seen: the device's person run now does 30 of 31 rows, its one failure the test instance's Data Factory grant, since evetestdf is not made yet; a branch deploy into the test instance makes it. Not built here; GitHub's build and test is the check. Tests: 3 cases more.
