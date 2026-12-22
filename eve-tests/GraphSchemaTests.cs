@@ -500,6 +500,32 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(60, only.UsualMinutes);
     }
 
+    // Burndown counts each day from the queue's own history: an item opened, completed or dropped on the day it was in the person's zone, and one
+    // reopened since it was done counted open, not completed.
+    [Fact]
+    public void BurndownCountsEachDayOpenedCompletedAndStillOpenByOwner()
+    {
+        var rows = KustoTable.Read("""
+            [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"ItemId"},{"ColumnName":"Owner"},{"ColumnName":"Status"},{"ColumnName":"Opened"},{"ColumnName":"Completed"},{"ColumnName":"Closed"}],
+              "Rows":[
+                ["done-today","Eve","Done","2026-12-20T15:00:00Z","2026-12-22T15:00:00Z","2026-12-22T15:00:00Z"],
+                ["done-late-yesterday","Eve","Done","2026-12-21T15:00:00Z","2026-12-22T03:00:00Z","2026-12-22T03:00:00Z"],
+                ["dropped","Eve","Dropped","2026-12-21T15:00:00Z",null,"2026-12-21T16:00:00Z"],
+                ["reopened","Eve","Open","2026-12-20T15:00:00Z","2026-12-21T15:00:00Z","2026-12-21T15:00:00Z"],
+                ["the-owners","person-1","Open","2026-12-22T15:00:00Z",null,null]
+              ]}]
+            """);
+        var central = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+
+        var days = QueueTable.Burndown(rows, 2, DateTimeOffset.Parse("2026-12-22T18:00:00Z"), central);
+
+        Assert.Equal(new[]
+        {
+            (new DateOnly(2026, 12, 21), "Eve", 2, 1, 2), (new DateOnly(2026, 12, 21), "person-1", 0, 0, 0),
+            (new DateOnly(2026, 12, 22), "Eve", 0, 1, 1), (new DateOnly(2026, 12, 22), "person-1", 1, 0, 1),
+        }, days);
+    }
+
     // A record routed from the Event Hub carries its table's columns by name and in order, since its fnRoute function reads each column by name.
     [Theory]
     [InlineData(typeof(TurnConfigurationCapture), EveTables.TurnConfigurations, "a turn's configuration")]
