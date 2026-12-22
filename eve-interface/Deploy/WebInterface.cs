@@ -171,7 +171,6 @@ public static class WebInterface
   .toolbar button:hover { border-color: #8f98a3; }
   .toolbar button .glyph { color: var(--panel-quiet); }
   button { background: #2f6fb3; color: #fff; border: 0; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-control); cursor: pointer; }
-  button.quiet { background: transparent; border: 1px solid #3a5272; }
   button.link { background: transparent; border: 0; padding: 0; font-size: var(--font-control); color: #c8d6e8; }
   button.link:hover { text-decoration: underline; }
   select, .toolbar input { background: #fff; color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
@@ -427,7 +426,7 @@ public static class WebInterface
   .evaluation-box .head .evaluation-score { margin-left: auto; font-weight: 400; } .evaluation-box .head .evaluation-trend { margin-left: auto; color: #cfe0f5; }
   .evaluation-box .head .evaluation-trend + .evaluation-score { margin-left: var(--gap-medium); } .evaluation-box > .head .evaluation-score + .evaluation-buttons { margin-left: 12px; }
   .run-card .run-score { margin-left: auto; font-size: var(--font-body); font-weight: 400; } .run-card .run-title .state-badge { margin-left: var(--gap-medium); }
-  .run-card .run-foot { display: flex; align-items: center; gap: var(--gap-medium); } .run-card .run-foot button { margin-left: auto; font-size: var(--font-compact-control); padding: 1px var(--gap-medium); }
+  .run-card .run-foot { display: flex; align-items: center; gap: var(--gap-medium); } .run-card .run-foot button { margin-left: auto; }
   .question-box { margin-bottom: var(--gap-medium); border: var(--outline); } .question-box > .head { cursor: default; } .question-box > .head .state-badge { margin-left: auto; background: #fff; }
   /* A question's answer as a chat: what was sent on the right, the reply on the left, each pressed to expand. */
   .answer-card { display: flex; flex-direction: column; gap: var(--gap-medium); margin: var(--gap-medium) 0; }
@@ -2230,7 +2229,7 @@ function drawEvaluations() {
           + `<div class="run-title"><span class="name">${escapeText(run.id)}</span><span class="line">${escapeText(run.model)}</span>`
           + `<span class="run-score">${run.score ? "Score " + escapeText(run.score) : ""}</span>${runBadge(run.status)}</div>`
           + `<div class="run-foot"><span class="facts">${escapeText(run.started)}${run.ended ? " to " + escapeText(run.ended) : ""}</span>`
-          + (finished ? `<button class="quiet" data-detail="${escapeText(run.id)}">Detail ›</button>` : "") + `</div>`
+          + (finished ? `<button class="std small" data-detail="${escapeText(run.id)}">Detail ›</button>` : "") + `</div>`
           + `</div></div>`;
       }).join("")) : "") + `</div>`;
   }).join(""))
