@@ -116,7 +116,7 @@ public static class RecallList
         // One entry a candidate, its best; a tie goes to a chunk over a transcript, then to the purer tier, Gold, Silver, Bronze.
         foreach (var entry in (entries ?? []).GroupBy(entry => (entry.TurnId, entry.Position)).Select(group => group.OrderByDescending(entry => entry.Score).First())
                      .OrderByDescending(entry => entry.Score).ThenBy(entry => entry.IsChunk ? 0 : 1).ThenBy(entry => entry.Position is int at ? ChunkRecall.Tier(at) : 3)
-                     .ThenBy(entry => entry.TurnId, StringComparer.Ordinal))
+                     .ThenBy(entry => entry.Position is int rank ? ChunkRecall.Rank(rank) : 0).ThenBy(entry => entry.TurnId, StringComparer.Ordinal))
         {
             if (entry.Score < bar)
             {
@@ -189,13 +189,13 @@ public static class RecallList
                 var closest = group.OrderByDescending(item => item.Entry.Score).ThenBy(item => item.Index).First();
                 return (Entry: closest.Entry with { Score = Math.Round(scores.Sum(), 4), Equation = SumEquation(scores) }, Closest: closest.Entry.Score, closest.Index);
             })
-            .OrderByDescending(item => item.Entry.Score).ThenBy(item => ChunkRecall.Tier(item.Entry.Position ?? 0)).ThenBy(item => item.Entry.TurnId, StringComparer.Ordinal)
+            .OrderByDescending(item => item.Entry.Score).ThenBy(item => ChunkRecall.Tier(item.Entry.Position ?? 0)).ThenBy(item => ChunkRecall.Rank(item.Entry.Position ?? 0)).ThenBy(item => item.Entry.TurnId, StringComparer.Ordinal)
             .ToList();
         var own = new HashSet<(string TurnId, int Position)>();
         foreach (var list in lists)
         {
             var best = list.Where(entry => entry.Score >= bar && !own.Contains((entry.TurnId, entry.Position ?? 0))).OrderByDescending(entry => entry.Score)
-                .ThenBy(entry => ChunkRecall.Tier(entry.Position ?? 0)).ThenBy(entry => entry.TurnId, StringComparer.Ordinal).FirstOrDefault();
+                .ThenBy(entry => ChunkRecall.Tier(entry.Position ?? 0)).ThenBy(entry => ChunkRecall.Rank(entry.Position ?? 0)).ThenBy(entry => entry.TurnId, StringComparer.Ordinal).FirstOrDefault();
             if (best is not null)
                 own.Add((best.TurnId, best.Position ?? 0));
         }
