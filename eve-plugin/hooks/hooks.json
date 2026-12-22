@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "mcp_tool",
-            "server": "plugin:maas:maas",
+            "server": "plugin:eve:eve",
             "tool": "enrich_prompt",
             "input": { "prompt": "${prompt}" },
             "timeout": 60
