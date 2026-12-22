@@ -559,19 +559,19 @@ public sealed class EnrichFunctionTests
         Assert.False(packed.ContainsKey("nounError"));
     }
 
-    // Enrich's parse reads parse_nouns beside parse_locations and keeps the rule one query once applied: a word both find is a place.
+    // Enrich's parse reads parse_nouns beside parse_locations and keeps what each finds: a word both find is a noun and a place, nouns first.
     [Theory]
     [InlineData("dogs", "", "dogs:Noun:", "a noun no place names")]
-    [InlineData("paris", "paris", "paris:Location:paris", "a noun that is also a place, which is a place")]
+    [InlineData("paris", "paris", "paris:Noun:,paris:Location:paris", "a noun that is also a place, kept as both")]
     [InlineData("", "boston", "boston:Location:boston", "a place parse_nouns did not find, added after the nouns")]
-    public void Enrichs_parse_makes_a_word_both_find_a_place(string noun, string place, string expected, string equivalenceClass)
+    public void Enrichs_parse_keeps_a_word_both_find_as_both(string noun, string place, string expected, string equivalenceClass)
     {
         string[] nouns = noun.Length > 0 ? [noun] : [];
         (string Name, string Location)[] places = place.Length > 0 ? [(place, place)] : [];
 
         var terms = EnrichPrompt.MergeParsed(nouns, places);
 
-        Assert.True(terms.Select(term => $"{term.Noun}:{term.Kind}:{term.Location}").SequenceEqual([expected]), equivalenceClass);
+        Assert.True(terms.Select(term => $"{term.Noun}:{term.Kind}:{term.Location}").SequenceEqual(expected.Split(',')), equivalenceClass);
     }
 
     // get_instructions runs beside the prompt's vector and recall rather than ahead of them, and its instructions are packed either way.

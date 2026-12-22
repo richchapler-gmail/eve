@@ -551,31 +551,27 @@ public static class EnrichPrompt
 
         string query = maas.Data.RecallQueries.ParseNouns(corrected) + "\n\n" + maas.Data.RecallQueries.ParseLocations(corrected);
         var parsed = CorrectPrompt.Detail(corrected, fixes, correctError);
-        parsed["terms"] = new JsonArray(terms.Select(term => (JsonNode?)term.Noun).ToArray());
+        parsed["terms"] = new JsonArray(terms.Select(term => term.Noun).Distinct(StringComparer.Ordinal).Select(noun => (JsonNode?)noun).ToArray());
         parsed["query"] = query.Length > 4000 ? query[..4000] + "…" : query;
         clock.Mark(StepParse, started, parsed);
-        // A place is a place whatever the lexicons call its name, so it counts whole.
-        var known = terms.Where(term => term.Location.Length == 0 && shares.ContainsKey(term.Noun)).Select(term => term.Noun)
-            .Distinct(StringComparer.Ordinal).ToDictionary(noun => noun, noun => shares[noun], StringComparer.Ordinal);
+        // A place is a place whatever the lexicons call its name, so it counts whole, kept as a noun too or not.
+        var placeWords = terms.Where(term => term.Location.Length > 0).Select(term => term.Noun).ToHashSet(StringComparer.Ordinal);
+        var nounsOnly = terms.Where(term => term.Location.Length == 0 && !placeWords.Contains(term.Noun)).Select(term => term.Noun).ToList();
+        var known = nounsOnly.Where(noun => shares.ContainsKey(noun)).Distinct(StringComparer.Ordinal).ToDictionary(noun => noun, noun => shares[noun], StringComparer.Ordinal);
         // What a question asks for is weighed down, so recall looks for what it is about. eve-documentation/DECISIONS.md#decision-a-question-is-about-its-owner-not-what-it-asks-for
-        var nounShares = maas.Data.AskedFor.Weighed(corrected, terms.Where(term => term.Location.Length == 0).Select(term => term.Noun), known);
+        var nounShares = maas.Data.AskedFor.Weighed(corrected, nounsOnly, known);
         return (terms, nounShares);
     }
 
-    // parse_nouns' nouns and the prompt's places as one list: a word both find is a place, a place no noun named is added after the nouns.
+    // parse_nouns' nouns and the prompt's places as one list, a word both find kept as both, since recall counts a word once at its best score.
+    // eve-documentation/DECISIONS.md#decision-recall-is-a-scored-pile
     public static List<(string Noun, string Kind, string Location)> MergeParsed(IReadOnlyList<string> nouns, IReadOnlyList<(string Name, string Location)> found)
     {
         var places = found.Select(place => (Noun: place.Name, place.Location)).Where(place => place.Noun.Length > 0)
             .GroupBy(place => place.Noun, StringComparer.Ordinal)
-            .Select(group => (Noun: group.Key, Location: group.Select(place => place.Location).Max(StringComparer.Ordinal) ?? string.Empty))
-            .ToList();
-        var placed = places.ToDictionary(place => place.Noun, place => place.Location, StringComparer.Ordinal);
-        var said = new HashSet<string>(nouns, StringComparer.Ordinal);
-        return nouns.Distinct(StringComparer.Ordinal)
-            .Select(noun => placed.TryGetValue(noun, out string? location)
-                ? (noun, maas.Data.TranscriptEntities.LocationKind, location)
-                : (noun, maas.Data.TranscriptEntities.NounKind, string.Empty))
-            .Concat(places.Where(place => !said.Contains(place.Noun)).Select(place => (place.Noun, maas.Data.TranscriptEntities.LocationKind, place.Location)))
+            .Select(group => (Noun: group.Key, Location: group.Select(place => place.Location).Max(StringComparer.Ordinal) ?? string.Empty));
+        return nouns.Distinct(StringComparer.Ordinal).Select(noun => (noun, maas.Data.TranscriptEntities.NounKind, string.Empty))
+            .Concat(places.Select(place => (place.Noun, maas.Data.TranscriptEntities.LocationKind, place.Location)))
             .ToList();
     }
 
@@ -839,7 +835,7 @@ public static class EnrichPrompt
         // The prompt's words as the client reads them, from parsing to the last vector, named as the step that once did both.
         clock.Mark(StepQuery, wordsStarted, new JsonObject
         {
-            ["terms"] = new JsonArray(terms.Select(term => (JsonNode?)term.Noun).ToArray()),
+            ["terms"] = new JsonArray(terms.Select(term => term.Noun).Distinct(StringComparer.Ordinal).Select(noun => (JsonNode?)noun).ToArray()),
             ["embedded"] = words.Count(word => word.Embedding is JsonArray { Count: > 0 }),
         });
         // No transcript is searched: recall reads chunks alone, so the pile query_transcript made for the transcripts is not asked for.
@@ -852,7 +848,7 @@ public static class EnrichPrompt
         long ranked = clock.Start(StepSimilar);
         var inputs = new maas.Data.RankInputs(
             words,
-            terms.Select(term => term.Noun).ToList(),
+            terms.Select(term => term.Noun).Distinct(StringComparer.Ordinal).ToList(),
             saidRows.Select(row => new maas.Data.SaidTurn(Text(row, "TurnId"),
                 DateTimeOffset.TryParse(Text(row, "Timestamp"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null,
                 Text(row, "Timestamp"), Text(row, "ConversationId"), Text(row, "PreviousTurnId"),
