@@ -733,6 +733,36 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void TheScriptsTagFollowsItsContent(string before, string after, bool same, string equivalenceClass)
         => Assert.True((DataExplorerSchemaScript.Tag(before) == DataExplorerSchemaScript.Tag(after)) == same, equivalenceClass);
 
+    // A rename runs once, against what the table holds now, so a second deploy changes nothing and two filled names are never merged by guess.
+    [Theory]
+    [InlineData("Watermark:datetime, TurnId:string, Stage:string", ".rename column LearnState.TurnId to TranscriptId", "the old name alone, renamed")]
+    [InlineData("Watermark:datetime, TranscriptId:string, Stage:string", null, "already renamed, nothing run")]
+    [InlineData(null, null, "an absent table, made with the new name by the script")]
+    public void AColumnRenameRunsOnlyWhileTheOldNameStands(string? schema, string? expected, string equivalenceClass)
+    {
+        var live = schema is null ? null : DataExplorerSchemaScript.ColumnNames(schema);
+
+        Assert.True(DataExplorerSchemaScript.RenameCommand(("LearnState", "TurnId", "TranscriptId"), live) == expected, equivalenceClass);
+    }
+
+    // Both names standing means rows on each side, which a deploy may not join or drop on its own.
+    [Fact]
+    public void AColumnRenameRefusesWhenBothNamesStand()
+        => Assert.Throws<InvalidOperationException>(() => DataExplorerSchemaScript.RenameCommand(
+            ("LearnState", "TurnId", "TranscriptId"), DataExplorerSchemaScript.ColumnNames("TurnId:string, TranscriptId:string")));
+
+    // Every ordered rename names a column the schema declares under its new name, so the script and the rename agree.
+    [Fact]
+    public void EveryColumnRenameEndsInADeclaredColumn()
+    {
+        foreach (var (table, from, to) in DataExplorerSchemaScript.ColumnRenames)
+        {
+            var declared = GraphSchemaScript.DeclaredTableColumns(table);
+            Assert.Contains(declared, column => column.StartsWith(to + ":", StringComparison.Ordinal) || column == to);
+            Assert.DoesNotContain(declared, column => column.StartsWith(from + ":", StringComparison.Ordinal) || column == from);
+        }
+    }
+
     // ---- records reach Data Explorer through the Event Hub ------------------------------------------
 
     // Each record field is typed by its column's declared type, and a type with no declared conversion is refused rather than guessed.

@@ -204,7 +204,7 @@
 
 .create-merge table LearnState (
 	Watermark: datetime,
-	TurnId: string,
+	TranscriptId: string,
 	UpdatedAt: datetime,
 	Stage: string
 )

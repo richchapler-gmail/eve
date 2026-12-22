@@ -217,6 +217,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-packing-is-proved-by-the-marked-turn](#decision-packing-is-proved-by-the-marked-turn)
 - [decision-eve-mcp-names-the-person-the-gateway-signed-in](#decision-eve-mcp-names-the-person-the-gateway-signed-in)
 - [decision-one-nightly-trigger-runs-every-nightly-job](#decision-one-nightly-trigger-runs-every-nightly-job)
+- [decision-a-data-factory-job-runs-while-its-queue-item-is-open](#decision-a-data-factory-job-runs-while-its-queue-item-is-open)
 - [decision-the-redo-is-paused-while-summaries-are-retired](#decision-the-redo-is-paused-while-summaries-are-retired)
 - [decision-every-scheduled-job-is-the-factorys-but-the-memory-graph](#decision-every-scheduled-job-is-the-factorys-but-the-memory-graph)
 - [decision-a-turn-worth-nothing-is-skipped-without-a-model-call](#decision-a-turn-worth-nothing-is-skipped-without-a-model-call)
@@ -257,6 +258,10 @@ Every job that runs on a schedule, a stall check, a fold, a summary or a theme s
 ## decision-one-nightly-trigger-runs-every-nightly-job
 
 Every job that runs once a night runs from one schedule: trigger_nightly at 07:47 UTC starts pipeline_nightly, which runs each job's own pipeline by ExecutePipeline, the costs capture and the redo side by side, then Validate eve, the deploy pipeline, once both have completed, whatever they did. A job keeps its own pipeline, proved by its own deploy row, and has no trigger of its own; the deploy deletes the one it had, and the job's row reads DIFFERS while it is still there. A dependency is drawn only where one job reads what another writes or must not overlap it; everything else runs side by side. A schedule that is not nightly keeps its own trigger: the wake every fifteen minutes and the fold every hour. A new nightly job is a new activity in pipeline_nightly, never a new trigger. Undone, each job picks its own hour, a deploy can land mid-batch, and two triggers can run one job twice a night.
+
+## decision-a-data-factory-job-runs-while-its-queue-item-is-open
+
+The queue is the schedule: a Data Factory job has a recurring queue item under the subject scheduled-jobs, titled as its activity is named, and the pipeline that runs it first reads that item's latest row with a Lookup, runs the job only while the item is Open, then saves the item's latest row again, every column carried, with SavedBy Data Factory and Progress "Last run <time> UTC: <status>, run <run id>". The item is found by subject and title, not id, because one definition is deployed to every instance and each instance's queue holds its own ids; renaming the item unlinks it. No item, or a read that fails, runs the job as before, so a queue that cannot be read never stops the night. The write goes straight to QueueItems with .set-or-append, as set_queue_item writes, since the queue is read back at once. The costs capture is the first job so gated; the trigger still sets the hour, so moving a job's time by editing its item is the next step. Undone, a job can only be stopped by stopping its trigger in the factory, and its runs leave no history where the owner reads the queue.
 
 ## decision-the-redo-is-paused-while-summaries-are-retired
 
@@ -1444,6 +1449,17 @@ A Microsoft.Kusto/clusters/databases/scripts resource refuses its whole script, 
 ## decision-the-database-schema-is-one-arm-script
 
 Every table's and function's create and alter commands, policies included, go to Data Explorer as one database script, the ARM resource Microsoft.Kusto/clusters/databases/scripts named eveschema, deployed by the Data Explorer Schema row; the cluster runs the commands one after another in an order that puts each table or function after what it reads. Sent as 49 rows of commands, two at a time, the guarded seeds still met as ingestions, which a one-node Dev cluster takes about one at a time, and Deploy All failed on 429s. The script's forceUpdateTag is its own hash, so ARM runs it again only when it changes; every command in it is create-merge, create-or-alter or a guarded seed, so a run with nothing new changes nothing. A database script holds only create and alter commands at database level that finish in order (platform-an-arm-database-script-takes-only-create-and-alter), so the guarded seeds, the drops and renames of retired objects, fnEmbed's cluster callout policy and Nodes' async materialized view still run in their own rows, after it; an ingestion, a seed included, waits for one ingestion slot, so two seeds never meet. The table and function rows stay, each confirming what it holds. A script stops at its first failing command, so one bad command fails every object after it in that run; sending the rows one by one again brings the 429s back.
+
+---
+
+## decision-a-column-rename-runs-before-the-schema-script
+
+A column a person has ordered renamed is listed in `DataExplorerSchemaScript.ColumnRenames` as table, old name and new, and the Data Explorer Schema row renames it with `.rename column` before it applies the script, one rename at a time and only while the old name stands. The schema file declares the new name alone.
+- **Why before**: the script's `.create-merge` adds any declared column the table lacks (platform-kusto-create-merge-adds-a-renamed-column-at-the-end), so run after it, the new name arrives empty beside the old, the rename then fails on a name that exists, and the table row's conform offers to drop the old column and its values
+- **Why not in the script**: an ARM database script refuses `.rename` (platform-an-arm-database-script-takes-only-create-and-alter)
+- **Run again, changes nothing**: an absent table is made by the script with the new name, and a table already renamed runs no command, so a deploy stopped part way resumes
+- **Both names standing is refused**: each could hold rows, and joining them is a person's decision, never a deploy's guess
+- **What breaks if undone**: a renamed column declared without its rename leaves the old column's values stranded under a name nothing reads, or lost on the conform's drop
 
 ---
 
