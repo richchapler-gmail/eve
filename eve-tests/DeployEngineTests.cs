@@ -168,6 +168,28 @@ public class DeployStateWriteTests
         }
     }
 
+    // A local gitHubDeploy naming only its prefix once replaced the tracked one whole, so its resource group fell back to the bare prefix "eve".
+    [Fact]
+    public void A_local_object_is_laid_over_the_tracked_one_key_by_key()
+    {
+        string directory = TempDirectory();
+
+        try
+        {
+            string tracked = Path.Combine(directory, DeclaredSettings.FileName);
+            File.WriteAllText(tracked, """{ "gitHubDeploy": { "resourceGroup": "everg", "permanentPrefix": "eve" } }""");
+            File.WriteAllText(Path.Combine(directory, DeclaredSettings.LocalFileName), """{ "gitHubDeploy": { "permanentPrefix": "evenew" } }""");
+
+            var root = DeclaredSettings.LoadLayered(tracked).Root;
+            Assert.Equal("everg", DeployContextBuilder.GitHubDeployText(root, "resourceGroup"));
+            Assert.Equal("evenew", DeployContextBuilder.GitHubDeployText(root, "permanentPrefix"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     // A value a deploy records that the tracked file already holds stays out of the local file, so the tracked file's next change is not shadowed.
     [Fact]
     public void A_value_the_tracked_file_holds_is_not_repeated_in_the_local_file()
