@@ -2,10 +2,19 @@
 # eve-documentation/DECISIONS.md#decision-github-levels-a-branch-whose-only-conflict-is-the-version
 name: level branches
 
+# Only a pull request set to merge itself is leveled, since each push emails the owner and starts a build and test nobody waits on for one held for him;
+# a held one is leveled once, when it is about to merge: by arming its auto-merge, or by Run workflow with its number.
 on:
   push:
     branches: [main]
+  pull_request_target:
+    types: [auto_merge_enabled]
   workflow_dispatch:
+    inputs:
+      pull:
+        description: The one pull request to level, by number, whether or not it is set to merge itself
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -25,6 +34,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: ${{ github.repository }}
+      # Never checked out or run: pull_request_target only names which pull request to level.
+      ONE_PULL: ${{ github.event.pull_request.number || inputs.pull }}
       MANIFEST: eve-interface/Package.appxmanifest
       CHANGELOG: eve-documentation/CHANGELOG.md
     steps:
@@ -37,8 +48,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch --quiet origin
-          gh api "repos/$REPOSITORY/pulls?state=open&base=main&per_page=100" \
-            --jq ".[] | select(.draft == false and .head.repo.full_name == \"$REPOSITORY\") | \"\(.number) \(.head.ref)\"" > pulls.txt
+          if [ -n "$ONE_PULL" ]; then
+            gh api "repos/$REPOSITORY/pulls/$((10#$ONE_PULL))" \
+              --jq "select(.state == \"open\" and .base.ref == \"main\" and .head.repo.full_name == \"$REPOSITORY\") | \"\(.number) \(.head.ref)\"" > pulls.txt
+          else
+            gh api "repos/$REPOSITORY/pulls?state=open&base=main&per_page=100" \
+              --jq ".[] | select(.draft == false and .auto_merge != null and .head.repo.full_name == \"$REPOSITORY\") | \"\(.number) \(.head.ref)\"" > pulls.txt
+          fi
           while read -r number branch; do
             git checkout --quiet -B "$branch" "origin/$branch"
             if git merge --no-ff --no-commit --quiet origin/main >/dev/null 2>&1; then
