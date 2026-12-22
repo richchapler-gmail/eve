@@ -1362,6 +1362,32 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(DeployApiManagementMcpServer.ToolNames.Order(StringComparer.Ordinal), offered.Order(StringComparer.Ordinal));
     }
 
+    // API Management refuses a second API of one display name, so the test copy sharing prod's gateway could not create its APIs while
+    // any API's display name was a fixed literal; each must come from its module's parameter, which the parent sets per instance.
+    [Fact]
+    public void EveryApiInTheCompiledMcpServerTemplateTakesItsDisplayNameFromAParameter()
+    {
+        using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded("eve.Deploy.azure-api-management-mcp-server.json"));
+        var displayNames = new List<string>();
+        void Walk(JsonElement element)
+        {
+            if (element.ValueKind == JsonValueKind.Object)
+            {
+                if (element.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() == "Microsoft.ApiManagement/service/apis")
+                    displayNames.Add(element.GetProperty("properties").GetProperty("displayName").GetString()!);
+                foreach (var property in element.EnumerateObject())
+                    Walk(property.Value);
+            }
+            else if (element.ValueKind == JsonValueKind.Array)
+                foreach (var item in element.EnumerateArray())
+                    Walk(item);
+        }
+        Walk(document.RootElement);
+
+        Assert.Equal(6, displayNames.Count);
+        Assert.All(displayNames, name => Assert.Equal("[parameters('displayName')]", name));
+    }
+
     // The hub and consumer group are compared with the template's declared properties.
     [Fact]
     public void TheEventHubIsComparedWithTheTemplate()

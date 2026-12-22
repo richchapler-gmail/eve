@@ -74,10 +74,19 @@ public static class ChunkDistilling
 
     public sealed record Distillate(string Fact, string Kind, IReadOnlyList<int> Statements);
 
-    // The facts the model wrote that never reach Gold because a placeholder stands where their detail was, each with that reason, so distill_chunks says so.
-    public static IReadOnlyList<(string Fact, string Reason)> LeftOut(IReadOnlyList<Distillate> distillates)
-        => distillates.Where(distillate => ChunkRechunking.PlaceholderIn(distillate.Fact).Length > 0)
-            .Select(distillate => (distillate.Fact, $"{ChunkRechunking.Placeholder}: {ChunkRechunking.PlaceholderIn(distillate.Fact)}")).ToList();
+    // The facts the model wrote that never reach Gold, a placeholder where their detail was or talk of eve's own build, each with its reason, so distill_chunks says so.
+    public static IReadOnlyList<(string Fact, string Reason)> LeftOut(IReadOnlyList<Distillate> distillates, string subject = "")
+        => distillates.Select(distillate => (distillate.Fact, Reason: Refused(distillate.Fact, subject))).Where(left => left.Reason.Length > 0).ToList();
+
+    // Why a fact may not be Gold about the subject, or empty when it may.
+    public static string Refused(string fact, string subject)
+        => ChunkRechunking.PlaceholderIn(fact) is { Length: > 0 } placeholder ? $"{ChunkRechunking.Placeholder}: {placeholder}"
+            : ChunkRechunking.BuildTermIn(fact, subject) is { Length: > 0 } term ? $"{ChunkRechunking.AboutEve}: {term}"
+            : string.Empty;
+
+    // The Silver a distillation may read: a fact made before Re-Chunk's gate on eve's own build, talking of it with the subject as its example, is left out.
+    public static IReadOnlyList<Statement> AboutTheSubject(IReadOnlyList<Statement> statements, string subject)
+        => statements.Where(statement => ChunkRechunking.BuildTermIn(statement.Chunk, subject).Length == 0).ToList();
 
     public static string Prompt(string subject, IReadOnlyList<Statement> statements)
     {
@@ -145,7 +154,7 @@ public static class ChunkDistilling
         {
             var behind = distillate.Statements.Where(number => number <= statements.Count).Select(number => statements[number - 1]).ToList();
             var bronze = behind.SelectMany(statement => statement.BronzeKeys).Distinct(StringComparer.Ordinal).ToList();
-            if (bronze.Count < FewestBehind || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1 || ChunkRechunking.PlaceholderIn(distillate.Fact).Length > 0)
+            if (bronze.Count < FewestBehind || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1 || Refused(distillate.Fact, subject).Length > 0)
                 continue;
             string kind = distillate.Kind.Length > 0 ? distillate.Kind : behind[^1].Kind;
             rows.Add(new Distilled(new GoldRow(userId, subject.Trim().ToLowerInvariant(), distillate.Fact, kind, bronze.Count, behind.Min(statement => statement.Created),
