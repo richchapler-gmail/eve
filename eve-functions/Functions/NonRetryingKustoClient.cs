@@ -122,4 +122,12 @@ public sealed class NonRetryingKustoClient
 public sealed record KustoReply(int Status, JsonNode? Body, string Text)
 {
     public bool IsSuccess => Status >= 200 && Status < 300;
+
+    // Why a reply that answered 200 did not finish, in the cluster's words, or null when it did or was refused outright.
+    // eve-documentation/DECISIONS.md#platform-a-query-that-runs-out-of-memory-answers-with-no-rows
+    public string? Unfinished => IsSuccess ? KustoTable.Unfinished(Text) : null;
+
+    // This reply when the cluster finished it; one it gave up on throws with its words, so a failed read never looks like nothing found.
+    public KustoReply Finished()
+        => Unfinished is { } said ? throw new InvalidOperationException($"Data Explorer did not finish the query: {said}") : this;
 }

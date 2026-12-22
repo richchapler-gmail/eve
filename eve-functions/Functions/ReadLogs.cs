@@ -33,7 +33,7 @@ public sealed class ReadLogs
         var reply = await kusto.QueryV2Async(query, KustoTimeout, cancellationToken).ConfigureAwait(false);
         if (!reply.IsSuccess)
             throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}.");
-        return KustoTable.ReadObjects(reply.Text);
+        return KustoTable.ReadObjects(reply.Finished().Text);
     });
 
     // The Logs page's query for the last `minutes`, one Type and one Level when named, at most `limit` rows, newest first.
