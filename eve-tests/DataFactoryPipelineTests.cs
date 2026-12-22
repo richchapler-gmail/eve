@@ -713,6 +713,27 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(new[] { ("Rex's birthday reaches Gold.", ChunkRechunking.AboutEve + ": Gold") }, ChunkDistilling.LeftOut(distillates, "Rex"));
     }
 
+    // eve's line about filing advice under the asker's name reached a dog's Gold from two chunks of one turn about eve's build: a fact said in one turn
+    // is left out and listed with its reason, while two chunks of two turns still make Gold.
+    [Fact]
+    public void AFactSaidInOneTurnIsLeftOutOfGold()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var statements = new List<ChunkDistilling.Statement>
+        {
+            ChunkDistilling.Statement.FromSilver("s1", "opinion", "Filing advice about Rex under the asker's name is a defect.", day, ["t1|EveSummary|23"], ["t1"]),
+            ChunkDistilling.Statement.FromSilver("s2", "opinion", "Advice about Rex filed under the asker is a defect.", day, ["t1|EveSummary|24"], ["t1"]),
+            ChunkDistilling.Statement.FromSilver("s3", "fact", "Rex is a beagle.", day, ["t1|EveSummary|2"], ["t1"]),
+            ChunkDistilling.Statement.FromSilver("s4", "fact", "Rex is a beagle pup.", day.AddDays(1), ["t2|EveSummary|1"], ["t2"]),
+        };
+        var distillates = ChunkDistilling.Parse("{\"facts\":[{\"fact\":\"Filing advice about Rex under the asker's name is a defect.\",\"statements\":[1,2]},"
+            + "{\"fact\":\"Rex is a beagle.\",\"statements\":[3,4]}]}");
+
+        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day).Select(row => row.Chunk));
+        Assert.Equal(new[] { ("Filing advice about Rex under the asker's name is a defect.", ChunkDistilling.OneTurn) }, ChunkDistilling.LeftOut(distillates, "Rex", statements));
+        Assert.Empty(ChunkDistilling.LeftOut(distillates, "Rex"));
+    }
+
     // A distilled fact standing on a placeholder never reaches Gold, and distill_chunks lists it with its reason instead.
     [Fact]
     public void ADistilledFactStandingOnAPlaceholderIsLeftOutOfGold()
