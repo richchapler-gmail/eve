@@ -116,7 +116,7 @@ public sealed class OperationalTools
     public Task<JsonNode?> GetNightlyAsync(JsonObject body, CancellationToken cancellationToken) => _readNightly(cancellationToken);
 
     // MCP tool: the person asking's Silver about one subject, the one asked or their most rechunked one with no Gold yet, handed to Haiku, and each
-    // atomic fact two or more Bronze chunks support appended to GoldChunks through the Event Hub; Gold is made from Silver only.
+    // atomic fact two or more Bronze chunks in two or more turns support appended to GoldChunks through the Event Hub; Gold is made from Silver only.
     public async Task<JsonNode?> DistillChunksAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Person(body) is not { } userId)
@@ -155,7 +155,7 @@ public sealed class OperationalTools
                 ["silver"] = new JsonArray(gold.Silver.Select(statement => (JsonNode)JsonValue.Create(statement.Chunk)!).ToArray()),
                 ["bronze"] = new JsonArray(gold.Row.ChunkKeys.Select(key => (JsonNode)JsonValue.Create(key)!).ToArray())
             }).ToArray()),
-            ["quarantined"] = new JsonArray(ChunkDistilling.LeftOut(distillates, subject).Select(left => (JsonNode)new JsonObject { ["chunk"] = left.Fact, ["reason"] = left.Reason }).ToArray())
+            ["quarantined"] = new JsonArray(ChunkDistilling.LeftOut(distillates, subject, statements).Select(left => (JsonNode)new JsonObject { ["chunk"] = left.Fact, ["reason"] = left.Reason }).ToArray())
         };
     }
 
