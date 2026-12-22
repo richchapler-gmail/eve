@@ -675,7 +675,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string query = ChunkTiers.CountQuery;
 
         Assert.StartsWith("let ChunkRows = union isfuzzy=true", query);
-        Assert.Contains("(ChunkRows | summarize Chunks = count() by Tier)", query);
+        Assert.Contains($"(ChunkRows | where Kind != '{ChunkTiers.Quarantined}' | summarize Chunks = count() by Tier)", query);
         Assert.Contains($"{EveTables.Transcripts} | where Role != '{TranscriptRoles.Feedback}' | summarize Chunks = count_distinct(ExchangeId) | extend Tier = '{ChunkTiers.Transcripts}'", query);
     }
 
@@ -685,11 +685,21 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         string query = ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Everyone);
 
-        foreach (string column in new[] { "SourceBronze", "SourceTurns", "FirstTurn", "LastTurn", "SourceKeys", "SourceTurnIds" })
+        foreach (string column in new[] { "SourceBronze", "SourceTurns", "FirstTurn", "LastTurn", "SourceKeys", "SourceTurnIds", "Reason" })
         {
             Assert.Contains(column, OperationalAnswer.ChunkColumns);
-            Assert.Equal(3, query.Split($"{column} = ").Length - 1);
+            Assert.Equal(column == "Reason" ? 3 : 4, query.Split($"{column} = ").Length - 1);
         }
+    }
+
+    // Re-Chunk's quarantine is shown in the Silver tier as it lands: each subject's latest run only, marked Quarantined with its Reason, and never counted as Silver, as TheChunkCountsStartTheFunnelWithTranscripts checks.
+    [Fact]
+    public void TheSilverTierShowsEachSubjectsLatestQuarantine()
+    {
+        string page = ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Silver);
+
+        Assert.Contains($"({ChunkTiers.CurrentQuarantine} | project Tier = '{ChunkTiers.Silver}', Who = UserId, Kind = '{ChunkTiers.Quarantined}'", page);
+        Assert.EndsWith("summarize Rechunked = max(Rechunked) by UserId, Subject) on UserId, Subject, Rechunked", ChunkTiers.CurrentQuarantine);
     }
 
     // Pressing Sources sends back the lists a row gave, so they must arrive as arrays, not as the JSON text Data Explorer wrote them as.

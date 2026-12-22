@@ -2625,6 +2625,8 @@ let chunksPage = 0, chunksMore = false, chunksTier = "Transcripts", chunksSearch
 const chunkSources = row => [Number(row.SourceBronze || 0) ? `Bronze: ${Number(row.SourceBronze).toLocaleString()}` : "", `Turns: ${Number(row.SourceTurns || 0).toLocaleString()}`].filter(Boolean).join(" | ");
 const turnRange = (first, last) => { const from = first ? formatDate(first) : "", to = last ? formatDate(last) : ""; return !from || from === to ? to : `${from} to ${to}`; };
 const CHUNK_STAGES = ["Transcripts", "Bronze", "Silver", "Gold"];
+// A fact Re-Chunk kept out of Silver reads with the gate it failed, so the Silver tier shows why it was left out.
+const quarantinedChunk = row => row.Reason ? `${row.Chunk || ""} | Kept out: ${row.Reason}` : row.Chunk || "";
 let chunkCounts = {};
 
 // One row of ordinary pills in extra-large text, each tier with its count; pressing one shows its turns or chunks below.
@@ -2653,8 +2655,8 @@ async function loadChunkTier() {
   chunkCounts = answer.tiers || {};
   dataTable($("chunksTable"), [
     { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a turn's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
-    { field: "Kind", width: 90, flex: 0, cellClass: "dim" },
-    { field: "Chunk", flex: 1, tooltipField: "Chunk", headerComponent: searchHeader() },
+    { field: "Kind", width: 110, flex: 0, cellClass: "dim", headerTooltip: "What the chunk says; Quarantined is a fact Re-Chunk kept out of Silver" },
+    { field: "Chunk", flex: 1, tooltipValueGetter: params => quarantinedChunk(params.data), valueGetter: params => quarantinedChunk(params.data), headerComponent: searchHeader() },
     { field: "Sources", width: 170, flex: 0, cellClass: "link-cell", headerTooltip: "The Silver, Bronze chunks and turns behind it; press to open them", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data), onCellClicked: params => openChunkSources(params.data) },
     { field: "TurnRange", headerName: "Turn Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last turn behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
   ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
