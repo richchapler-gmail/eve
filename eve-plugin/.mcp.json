@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "maas": {
+    "eve": {
       "type": "http",
-      "url": "${MAAS_MCP_URL}"
+      "url": "${EVE_MCP_URL}"
     }
   }
 }
