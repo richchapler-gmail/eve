@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.1449 · A Gold fact must have been said in two turns
+
+q-b5e82d5f8c, following 1.2026.1222.1219 (#509), which kept talk of eve's build naming a tier out of Silver and Gold. One line with no build term still reached a dog's Gold, eve's "filing advice under the asker's name is a defect", made from two EveSummary chunks of one turn about eve's build; every true Gold fact about her stood on two or more turns. distill_chunks now keeps a fact only when the Bronze behind it comes from two or more turns (ChunkDistilling.FewestTurns), and lists one that does not as "was said in one turn only"; the tool's description says so. New DECISIONS decision-a-gold-fact-was-said-in-two-or-more-turns. Not compiled here (no .NET); GitHub's build and test is the first compile.
+Substrate: Azure unchanged but the distill_chunks tool's description; Data Explorer unchanged; code about 15 lines more, ChunkDistilling; tests 1 case more.
+
 ### 2026-12-22 · Build 1.2026.1222.1416 · The person run stops spending GitHub's hourly allowance on one unchanging read
 
 q-19d24f9744, with q-a7bd344ed1, q-bb1b856b0f and the eight rows that went Not attempted behind it. The device's person run at 19:57Z stopped at 8 of 31 on "GitHub Deploy Identity: 403 (rate limit exceeded)": the row read the repository's two ids from GitHub's API unsigned once per process, and the person run is a new process every time main moves, so today's merges spent GitHub's sixty unsigned reads an hour. The subject is now kept in a file under the device's local application data for a day, and a refused read uses the kept one. New DECISIONS platform-github-allows-sixty-unsigned-api-reads-an-hour. Not compiled here (no .NET); GitHub's build and test is the first compile.
