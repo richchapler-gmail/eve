@@ -178,6 +178,7 @@ public static class DataFactoryPipelinePublication
     public const string ReadGitHubTokenActivity = "Read the GitHub token";
     public const string StartDeployActivity = "Start deploy eve";
     public const string RedoActivity = "Redo the outdated turns";
+    public const string TriageErrorsActivity = "Put each error on the queue";
 
     // Two calls: the token from Key Vault as the factory's identity, its output kept secure, then GitHub's workflow_dispatch with it, its
     // input kept secure; GitHub answers 204 and runs the workflow itself. eve-documentation/DECISIONS.md#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
@@ -307,6 +308,14 @@ public static class DataFactoryPipelinePublication
         ArgumentNullException.ThrowIfNull(redo);
         return BuildFunctionCallContent("redo", redo.Description, RedoActivity, redo.RedoUrl, redo.AuthenticationResource, redo.HttpRequestTimeout,
             redo.References.ActivityTimeout, new JsonObject { ["most"] = redo.Most, ["pipelineRunId"] = "@{pipeline().RunId}" });
+    }
+
+    // One call to triage_errors as the factory's identity, which puts each cause of Logs' errors on one queue item at the top of Priority.
+    public static string BuildErrorsContent(DataFactoryErrorsSettings errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        return BuildFunctionCallContent("errors", errors.Description, TriageErrorsActivity, errors.TriageUrl, errors.AuthenticationResource, errors.HttpRequestTimeout,
+            errors.References.ActivityTimeout, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
     }
 
     // A job that is one POST to a function in the function app as the factory's identity, which Easy Auth accepts by the caller role.
@@ -997,6 +1006,14 @@ public sealed record DataFactoryWakeSettings(
     DataFactoryReferences References,
     string Description,
     string PrepareUrl,
+    string AuthenticationResource,
+    string HttpRequestTimeout);
+
+// The errors job: the call that puts each cause of Logs' errors on one queue item, every fifteen minutes.
+public sealed record DataFactoryErrorsSettings(
+    DataFactoryReferences References,
+    string Description,
+    string TriageUrl,
     string AuthenticationResource,
     string HttpRequestTimeout);
 

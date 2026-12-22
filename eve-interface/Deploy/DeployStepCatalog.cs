@@ -55,6 +55,7 @@ public static class DeployStepCatalog
             ["data-factory-costs-pipeline"] = () => new DeployDataFactoryCostsPipeline(credential),
             [DeployDataFactoryTrialPipeline.StepId] = () => new DeployDataFactoryTrialPipeline(credential),
             [DeployDataFactoryWakePipeline.StepId] = () => new DeployDataFactoryWakePipeline(credential),
+            [DeployDataFactoryErrorsPipeline.StepId] = () => new DeployDataFactoryErrorsPipeline(credential),
             [DeployDataFactoryRedoPipeline.StepId] = () => new DeployDataFactoryRedoPipeline(credential),
             [DeployDataFactoryDeployPipeline.StepId] = () => new DeployDataFactoryDeployPipeline(credential),
             [DeployDataFactoryNightlyPipeline.StepId] = () => new DeployDataFactoryNightlyPipeline(credential),

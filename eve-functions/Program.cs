@@ -247,6 +247,7 @@ public static class Program
         };
         services.AddSingleton(provider => new QueueItems(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             ask: ModelWithUsageThrough(provider, QueueAsks.Model, QueueAsks.MaxTokens, QueueAsks.Caller)));
+        services.AddSingleton(provider => new TriageErrors(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new Journal(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ExcludedWords(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new Metadata(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
