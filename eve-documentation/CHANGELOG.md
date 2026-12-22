@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.1204 · eve-deploy runs in its own folder
+
+q-ecaa2f8e3a, following 1.2026.1222.1151, which made the person run name the settings file it reads and left open which of two causes sent every row to resource group "eve". The device's next run says: it read eve-installed\service\appsettings.json, the service's own settings, since the service starts eve-deploy in its own working folder and RepositoryFolder looks there before the source the build came from. RunDeploy now starts eve-deploy in eve-deploy's own folder, so it goes on to its source's appsettings.json, as it did when run from outside the clone on GitHub's runner. Deploy All publishes nothing; the device takes it when its service updates. Tests: 1 case more.
+Substrate: Azure, Data Explorer unchanged; code about 5 lines more, eve-service; tests 1 case more.
+
 ### 2026-12-22 · Build 1.2026.1222.1156 · The Queue page's toolbar wraps instead of running off the window
 
 q-89e2b2c68c. At 1343 pixels wide the Queue page's Approved filter ran past its toolbar and off the window. Every toolbar now wraps onto a second line rather than run past its box (WebInterface.cs, .toolbar). Not drawn here: the page is built by .NET, which this session lacks; GitHub's build and test is the first compile. Deploy All publishes the web interface. Tests: 1 assertion added to an existing case, no new case.

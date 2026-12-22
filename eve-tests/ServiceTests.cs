@@ -298,6 +298,17 @@ public sealed class ServiceTests
         => Assert.Equal(expected, ServiceStateFile.Summary("1.2",
             [new ServiceJobState("Start", succeeded, succeeded ? "" : "eve-deploy exited 1: not signed in."), new ServiceJobState("Update", true, "")]));
 
+    // eve-deploy runs in its own folder, never the service's, whose appsettings.json is not the one it deploys from.
+    [Fact]
+    public void EveDeployRunsInItsOwnFolder()
+    {
+        string executable = Path.Combine(Path.GetTempPath(), "eve-installed", "deploy", "eve-deploy.exe");
+
+        var start = RunDeploy.StartInfo(executable, "tenant", null, ["person", "none"]);
+
+        Assert.Equal(Path.GetDirectoryName(executable), start.WorkingDirectory);
+    }
+
     // The panel's status says whether eve is current, in words that need no build beside them unless one is on its way.
     [Theory]
     [InlineData("nothing newer", "Up to date")] // current
