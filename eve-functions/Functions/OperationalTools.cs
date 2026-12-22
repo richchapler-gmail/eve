@@ -10,7 +10,7 @@ namespace maas.Functions;
 
 // MCP tools: get_transcripts, the turns recorded for the person asking, a page at a time, and get_transcript_turn, one of them whole as the
 // Transcripts page draws it; get_chunks, the chunks recall reads with their tiers, rechunk_chunks, Silver made now; get_cache, the texts
-// the embedding cache holds; get_graph, the graph's nodes most named first; get_graph_drawing and get_graph_selection, the drawn graph.
+// the embedding cache holds; compare_chunking_models, recent turns chunked again by each model worth comparing; get_graph, the graph's nodes most named first; get_graph_drawing and get_graph_selection, the drawn graph.
 public sealed class OperationalTools
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
@@ -20,12 +20,15 @@ public sealed class OperationalTools
     private readonly Func<string, string, CancellationToken, Task<(string Text, string Error)>> _distill;
     private readonly Func<string, string, CancellationToken, Task<(string Text, string Error)>> _rechunk;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
+    private readonly Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _compare;
 
     public OperationalTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task<string>>? text = null,
         Func<DateTimeOffset>? now = null, Func<CancellationToken, Task<JsonNode?>>? readNightly = null,
         Func<string, string, CancellationToken, Task<(string Text, string Error)>>? distill = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendRecords = null,
-        Func<string, string, CancellationToken, Task<(string Text, string Error)>>? rechunk = null)
+        Func<string, string, CancellationToken, Task<(string Text, string Error)>>? rechunk = null,
+        Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? compare = null)
     {
+        _compare = compare ?? ((_, _, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _rechunk = rechunk ?? ((_, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
         _distill = distill ?? ((_, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
         _sendRecords = sendRecords ?? ((_, _) => Task.CompletedTask);
@@ -217,6 +220,98 @@ public sealed class OperationalTools
             ["passed"] = outcome.Passed.Count,
             ["message"] = $"Re-Chunk: {chunks.Count} Bronze read, {written.Count} Silver written, {outcome.Quarantine.Count} quarantined",
         };
+    }
+
+    // MCP tool: the person asking's recent turns, or the ones named, chunked again by each of ChunkingComparison.Variants as a live turn is
+    // chunked, with each model's chunks, kinds, NONE answers, tokens, seconds and cost; nothing is written but each call's Costs row.
+    public async Task<JsonNode?> CompareChunkingModelsAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Person(body) is not { } userId)
+            return new JsonObject { ["message"] = "No person was named, so no turns are read." };
+        int asked = ChunkingComparison.TurnsAsked(body[ChunkingComparison.TurnsField] is JsonValue count && count.TryGetValue(out int number) ? number : null);
+        var ids = OperationalAnswer.Strings(body, ChunkingComparison.TranscriptIdsField);
+        var rows = _query(ChunkingComparison.TurnsQuery(userId, asked, ids), cancellationToken);
+        var ratesRead = _query(CostQuery.BuildRates(EveTables.Rates), cancellationToken);
+        var turns = (await rows.ConfigureAwait(false))
+            .Select(row => new ChunkingComparison.Turn(row.Text("TranscriptId") ?? string.Empty, (row.Time("Timestamp") ?? DateTimeOffset.MinValue).UtcDateTime,
+                row.Text("Person") ?? string.Empty, row.Text("Prompt") ?? string.Empty, row.Text("Pasted") ?? string.Empty, row.Text("Response") ?? string.Empty))
+            .OrderBy(turn => turn.Said)
+            .ToList();
+        if (turns.Count == 0)
+            return new JsonObject { ["message"] = "No turn of the person asking was found, so nothing was chunked." };
+        var rates = CostRateTable.FromRateRows(await ratesRead.ConfigureAwait(false));
+        string person = turns.Select(turn => turn.Person.Trim()).LastOrDefault(name => name.Length > 0) ?? string.Empty;
+
+        using var gate = new SemaphoreSlim(ChunkingComparison.MostCallsAtOnce);
+        async Task<(string, string, long, long)> Ask(ChunkingComparison.Variant variant, string piece)
+        {
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try { return await _compare(variant.Model, variant.Thinking, TurnSummary.Instruction, piece, cancellationToken).ConfigureAwait(false); }
+            finally { gate.Release(); }
+        }
+        async Task<ChunkingComparison.Outcome> Chunk(ChunkingComparison.Variant variant, ChunkingComparison.Turn turn)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var replies = await Task.WhenAll(ChunkingComparison.Pieces(turn, person).Select(piece => Ask(variant, piece))).ConfigureAwait(false);
+            return ChunkingComparison.Tally(replies, clock.ElapsedMilliseconds);
+        }
+        var outcomes = await Task.WhenAll(turns.Select(async turn =>
+            (Turn: turn, ByVariant: await Task.WhenAll(ChunkingComparison.Variants.Select(variant => Chunk(variant, turn))).ConfigureAwait(false)))).ConfigureAwait(false);
+
+        DateTimeOffset now = _now();
+        JsonNode? Money(decimal? cost) => cost is { } priced ? JsonValue.Create(Math.Round(priced, 6)) : null;
+        var totals = ChunkingComparison.Variants.Select((variant, index) =>
+        {
+            var all = outcomes.Select(outcome => outcome.ByVariant[index]).ToList();
+            long input = all.Sum(one => one.InputTokens), output = all.Sum(one => one.OutputTokens);
+            var cost = ChunkingComparison.Cost(rates, variant.Model, now, input, output);
+            return (JsonNode)new JsonObject
+            {
+                ["model"] = variant.Name,
+                ["chunks"] = all.Sum(one => one.Chunks.Count),
+                ["noneAnswers"] = all.Sum(one => one.NoneAnswers),
+                ["kinds"] = Kinds(all.SelectMany(one => one.Chunks)),
+                ["failed"] = all.Count(one => one.Error.Length > 0),
+                ["inputTokens"] = input,
+                ["outputTokens"] = output,
+                ["costPerTurn"] = Money(cost is { } priced ? (decimal?)(priced / all.Count) : null),
+                ["secondsPerTurn"] = Math.Round(all.Average(one => one.Milliseconds) / 1000.0, 1),
+            };
+        }).ToArray();
+        return new JsonObject
+        {
+            ["message"] = $"Compared {turns.Count} turns on {ChunkingComparison.Variants.Count} models; nothing was written to Chunks",
+            ["models"] = new JsonArray(totals),
+            ["turns"] = new JsonArray(outcomes.Select(outcome => (JsonNode)new JsonObject
+            {
+                ["transcriptId"] = outcome.Turn.TranscriptId,
+                ["said"] = outcome.Turn.Said.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                ["prompt"] = outcome.Turn.Prompt.Length <= 200 ? outcome.Turn.Prompt : outcome.Turn.Prompt[..200],
+                ["models"] = new JsonArray(ChunkingComparison.Variants.Select((variant, index) =>
+                {
+                    var one = outcome.ByVariant[index];
+                    return (JsonNode)new JsonObject
+                    {
+                        ["model"] = variant.Name,
+                        ["chunks"] = new JsonArray(one.Chunks.Select(line => (JsonNode)JsonValue.Create($"{line.Kind}: {line.Text}")!).ToArray()),
+                        ["noneAnswers"] = one.NoneAnswers,
+                        ["error"] = one.Error.Length > 0 ? one.Error : null,
+                        ["inputTokens"] = one.InputTokens,
+                        ["outputTokens"] = one.OutputTokens,
+                        ["cost"] = Money(ChunkingComparison.Cost(rates, variant.Model, now, one.InputTokens, one.OutputTokens)),
+                        ["seconds"] = Math.Round(one.Milliseconds / 1000.0, 1),
+                    };
+                }).ToArray()),
+            }).ToArray()),
+        };
+    }
+
+    private static JsonObject Kinds(IEnumerable<ChunkLine> chunks)
+    {
+        var kinds = new JsonObject();
+        foreach (var group in chunks.GroupBy(line => line.Kind, StringComparer.Ordinal).OrderByDescending(group => group.Count()))
+            kinds[group.Key] = group.Count();
+        return kinds;
     }
 
     // Only the person asking's own turns, as the desktop shows only the person it acts as.

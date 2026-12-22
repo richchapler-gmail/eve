@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace maas.Data;
+
+// compare_chunking_models: the person's own recent turns chunked again by each model and thinking setting worth comparing, as a live turn is
+// chunked, the replies counted and priced and nothing written to Chunks, so which model chunks best for its cost is read from one table.
+public static class ChunkingComparison
+{
+    public const string FunctionName = "compare_chunking_models";
+    public const string Caller = "compare-chunking";
+    public const string TurnsField = "turns";
+    public const string TranscriptIdsField = "transcriptIds";
+    public const int DefaultTurns = 5;
+    public const int MostTurns = 10;
+    // Calls in flight at once, so ten turns on three models finish inside the gateway's wait without a burst the API refuses.
+    public const int MostCallsAtOnce = 6;
+
+    public sealed record Variant(string Name, string Model, string Thinking);
+
+    // Haiku as live turns run it, Haiku at its lowest effort with thinking left on, and Sonnet 5.6, which always thinks, at its lowest effort.
+    public static readonly IReadOnlyList<Variant> Variants =
+    [
+        new("Haiku 5.5, thinking off", TurnSummary.SummarizeModel, ModelThinking.Off),
+        new("Haiku 5.5, low effort", TurnSummary.SummarizeModel, ModelThinking.Low),
+        new("Sonnet 5.6, low effort", "claude-sonnet-5-6", ModelThinking.Low),
+    ];
+
+    public sealed record Turn(string TranscriptId, DateTime Said, string Person, string Prompt, string Pasted, string Response);
+
+    public static int TurnsAsked(int? asked) => Math.Clamp(asked is > 0 ? asked.Value : DefaultTurns, 1, MostTurns);
+
+    // The person's newest exchanges, or the ones named, the scheduled runs' own reports left out since they are not the person saying anything.
+    public static string TurnsQuery(string userId, int turns, IReadOnlyList<string> transcriptIds)
+        => string.Join("\n",
+            $"{EveTables.Transcripts} | where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))} and isnotempty(Prompt)",
+            transcriptIds.Count > 0
+                ? $"| where TranscriptId in ({string.Join(", ", transcriptIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))})"
+                : $"| where not(Prompt startswith {KustoText.Quote(QueueAsks.ScheduledPrefix)})",
+            "| extend Person = tostring(Payload.UserDisplayName)",
+            "| summarize arg_min(Timestamp, TranscriptId, Prompt, Pasted, Response, Person) by ExchangeId",
+            $"| top {(transcriptIds.Count > 0 ? MostTurns : turns).ToString(CultureInfo.InvariantCulture)} by Timestamp desc",
+            "| project TranscriptId, Timestamp, Person, Prompt, Pasted, Response");
+
+    // Each piece the live summarize call would be asked, both sides, the prompt side skipped when it says nothing, as transcribe skips it.
+    public static IReadOnlyList<string> Pieces(Turn turn, string person)
+    {
+        string said = TranscriptPlaceholders.Prompt(turn.Prompt, turn.Pasted);
+        var pieces = new List<string>();
+        if (!string.IsNullOrWhiteSpace(said) && !TurnSummary.HoldsNothing(said))
+            pieces.AddRange(TurnSummary.Prompts(said, person));
+        if (!string.IsNullOrWhiteSpace(turn.Response))
+            pieces.AddRange(TurnSummary.Prompts(turn.Response, TurnSummary.AnswerSpeaker));
+        return pieces;
+    }
+
+    // One model's replies to one turn's pieces: its chunks with their kinds, how many pieces it answered NONE, the first failure and its tokens.
+    public sealed record Outcome(IReadOnlyList<ChunkLine> Chunks, int NoneAnswers, string Error, long InputTokens, long OutputTokens, long Milliseconds);
+
+    public static Outcome Tally(IEnumerable<(string Reply, string Error, long InputTokens, long OutputTokens)> replies, long milliseconds)
+    {
+        var chunks = new List<ChunkLine>();
+        int none = 0;
+        string error = string.Empty;
+        long input = 0, output = 0;
+        foreach (var reply in replies)
+        {
+            input += reply.InputTokens;
+            output += reply.OutputTokens;
+            if (reply.Error.Length > 0)
+            {
+                if (error.Length == 0)
+                    error = reply.Error;
+                continue;
+            }
+            if (TurnSummary.Clean(reply.Reply).Length == 0)
+                none++;
+            else
+                chunks.AddRange(Chunks.Lines(reply.Reply));
+        }
+        return new Outcome(chunks, none, error, input, output, milliseconds);
+    }
+
+    // What the tokens cost at the rate in force, or null when the model has no rate, which must never read as free.
+    public static decimal? Cost(CostRateTable rates, string model, DateTimeOffset when, long inputTokens, long outputTokens)
+        => rates.Resolve(model, when)?.Price((int)Math.Min(inputTokens, int.MaxValue), 0, 0, (int)Math.Min(outputTokens, int.MaxValue));
+}

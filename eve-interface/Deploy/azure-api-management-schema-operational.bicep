@@ -154,6 +154,22 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          CompareChunkingModelsRequest: {
+            type: 'object'
+            properties: {
+              turns: {
+                type: 'integer'
+                description: 'How many of the person\'s newest turns to chunk again, five when left out, ten at most.'
+              }
+              transcriptIds: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The turns to chunk again, as an earlier comparison named them, so a comparison can be run again on the same turns; up to ten.'
+              }
+            }
+          }
           DistillChunksRequest: {
             type: 'object'
             properties: {

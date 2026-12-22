@@ -831,6 +831,18 @@ module toolRechunkChunks 'azure-api-management-tool-rechunk-chunks.bicep' = {
   ]
 }
 
+module toolCompareChunkingModels 'azure-api-management-tool-compare-chunking-models.bicep' = {
+  name: '${namePrefix}-mcp-tool-compare-chunking-models'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolRechunkChunks
+  ]
+}
+
 module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
   name: '${namePrefix}-mcp-tool-set-contest'
   params: {
@@ -839,7 +851,7 @@ module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
   }
   dependsOn: [
     schemaOperational
-    toolRechunkChunks
+    toolCompareChunkingModels
   ]
 }
 
@@ -907,6 +919,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolGetNightly
     toolDistillChunks
     toolRechunkChunks
+    toolCompareChunkingModels
     toolSetContest
     toolAddQuestionSetVersion
   ]
