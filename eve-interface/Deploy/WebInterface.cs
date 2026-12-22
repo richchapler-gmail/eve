@@ -162,9 +162,9 @@ public static class WebInterface
   .fill { flex: 1; min-height: 0; }
   .scroll { overflow: auto; }
   /* The page bar: the desktop's light rounded bar of standard buttons, each a glyph and a word, with the page's status at its right. */
-  /* Every dropdown carries its header above it, small, so what it narrows is read before what it is set to. */
-  /* A dropdown's name sits beside it on the toolbar's one line, so it lines up with the buttons next to it. */
-  label.dropdown { display: inline-flex; align-items: center; gap: var(--gap-small); } label.dropdown > span { font-size: var(--font-body); color: var(--panel-quiet); }
+  /* The Filter Primitive, drawn by filterPrimitive alone: its name beside its control on the bar's one line, so it lines up with the buttons
+     next to it. A dropdown that chooses rather than narrows takes the same look. */
+  label.filter, label.dropdown { display: inline-flex; align-items: center; gap: var(--gap-small); } label.filter > span, label.dropdown > span { font-size: var(--font-body); color: var(--panel-quiet); }
   .toolbar { display: flex; gap: var(--gap-small); align-items: center; background: #f1f3f6; border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
   .toolbar .status { margin-left: auto; color: var(--panel-quiet); font-size: var(--font-body); }
   /* The standard button, as the desktop's: small type and a silver outline on white, whatever bar it sits on, its icon centred on its words. */
@@ -219,7 +219,8 @@ public static class WebInterface
   /* Tabs: what sits beneath a navigation item, a strip of words above the page bar, the open one underlined, as the desktop's are. */
   .tabs { display: flex; gap: var(--gap-large); border-bottom: 1px solid var(--panel-line); padding: 0 var(--gap-small); }
   /* A filter sits at the page bar's right, after its buttons and status, as on the desktop. */
-  .toolbar select.filter { margin-left: var(--gap-small); max-width: 16em; text-overflow: ellipsis; }
+  .filter-control, .hf-pop input.filter-control, .hf-pop select.filter-control { background: #fff; color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
+  select.filter-control { max-width: 16em; text-overflow: ellipsis; } input.filter-control { width: 260px; } .toolbar label.filter.at-right { width: auto; }
   .page-part { display: flex; flex-direction: column; gap: var(--gap-medium); min-height: 0; }
   .page-part[hidden], #page-logs [hidden] { display: none; }
   /* Operational's tabs as the desktop drew them: the transcript's turn in its blue box, the drawn graph on its dark ground, and each table's
@@ -334,7 +335,7 @@ public static class WebInterface
   .header-filter .funnel { color: var(--panel-quiet); font-size: var(--font-caption); }
   .header-filter .hf-value { font-weight: 400; color: var(--panel-quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hf-pop { position: fixed; z-index: 70; background: #fff; border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); box-shadow: 0 4px 14px rgba(0, 0, 0, .15); }
-  .hf-pop input, .hf-pop select { font-size: var(--font-control); padding: 3px var(--gap-small); width: 260px; }
+  .hf-pop input.filter-control, .hf-pop select.filter-control { width: 260px; max-width: none; }
   .hf-pop .hf-list { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); }
   .hf-pop .hf-list label { display: flex; gap: var(--gap-small); align-items: center; } .hf-pop .hf-list input { width: auto; }
   .node-menu .hf-option { font-size: var(--font-control); padding: 3px var(--gap-medium); cursor: pointer; border-radius: var(--corner-radius); } .node-menu .hf-option:hover { background: #eef2f7; }
@@ -664,11 +665,7 @@ public static class WebInterface
         <button id="queueAdd" class="quiet"><span class="mdl">&#xE710;</span>Add</button>
         <button id="queueRefresh" class="quiet" title="Read the queue again"><span class="mdl">&#xE72C;</span>Refresh</button>
         <span class="status" id="queueStatus"></span>
-        <label class="dropdown"><span>Sort</span><select id="queueSort" class="filter"><option value="">priority</option><option value="due">due date</option><option value="changed">last changed</option></select></label>
-        <label class="dropdown"><span>Time</span><select id="queueTimeFilter" class="filter"><option value="">all</option><option value="1">today</option><option value="7">last 7 days</option><option value="30">last 30 days</option></select></label>
-        <label class="dropdown"><span>Subject</span><select id="queueSubjectFilter" class="filter"></select></label>
-        <label class="dropdown"><span>Who</span><select id="queueWhoFilter" class="filter"></select></label>
-        <label class="dropdown"><span>Approved</span><select id="queueApprovedFilter" class="filter"><option value="">all</option><option value="yes">approved</option><option value="no">not approved</option></select></label>
+        <span data-filter="queueSort"></span><span data-filter="queueTimeFilter"></span><span data-filter="queueSubjectFilter"></span><span data-filter="queueWhoFilter"></span><span data-filter="queueApprovedFilter"></span>
       </div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
       <div class="updated" data-updated></div>
@@ -676,9 +673,9 @@ public static class WebInterface
     <section id="page-metadata" class="page" hidden>
       <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="locations">Locations</button><button data-tab="names">Names</button><button data-tab="exclusions">Exclusions</button></div>
       <div class="page-part fill" id="metadataWords">
-        <div class="toolbar"><label class="dropdown"><span>Lexicon</span><select id="lexiconChoice" class="filter"></select></label>
+        <div class="toolbar"><span data-filter="lexiconChoice"></span>
           <button class="quiet" data-lexicon-step="download_lexicon" title="Download the lexicon from its published source and convert it"><span class="mdl">&#xE896;</span> Download</button><button class="quiet" data-lexicon-step="stage_lexicon" title="Load the downloaded rows into Data Explorer beside its table"><span class="mdl">&#xE8F4;</span> Stage</button><button class="quiet" data-lexicon-step="import_lexicon" title="Replace the lexicon's words with the staged rows"><span class="mdl">&#xE8B5;</span> Import</button><span class="status" id="lexiconStatus"></span>
-          <input id="wordsSearch" class="filter at-right" placeholder="Search" title="Every word holding what you typed, in the lexicons chosen"></div>
+          <span data-filter="wordsSearch"></span></div>
         <div class="words-body fill">
           <div class="words-frame"><div class="fill" id="wordsTable"></div>
             <div class="words-pager"><button class="std" id="wordsPrevious"><span class="mdl">&#xE76B;</span>Previous</button><span id="wordsStatus"></span><button class="std" id="wordsNext"><span class="mdl">&#xE76C;</span>Next</button></div></div>
@@ -711,7 +708,7 @@ public static class WebInterface
         <div class="lead">Empties recorded rows through purge_data, one kind at a time. The tables, functions and what a deploy seeds all stay. This cannot be undone.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Purge</span><button class="std accent" id="purgeRun"><span class="mdl">&#xE74D;</span>Purge</button></div>
           <div class="white-box"><div id="purgeKinds"></div>
-            <label class="dropdown"><span>Whose</span><select id="purgeWhose" class="filter"><option value="me">Mine</option><option value="others">Everyone's but mine</option><option value="trials">Every trial user's</option><option value="everyone">Everyone's</option></select></label>
+            <label class="dropdown"><span>Whose</span><select id="purgeWhose" class="filter-control"><option value="me">Mine</option><option value="others">Everyone's but mine</option><option value="trials">Every trial user's</option><option value="everyone">Everyone's</option></select></label>
             <div class="body-line" id="purgeStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configurePacking">
@@ -721,7 +718,7 @@ public static class WebInterface
       </div>
       <div class="page-part fill scroll" id="configureInstructions" hidden>
         <div class="lead" id="instructionsStatus" hidden></div>
-        <div class="add-box"><input id="newInstruction" placeholder="A new instruction, said as you would say it to her"><label class="dropdown"><span>For</span><select id="newInstructionFor" class="filter"><option value="all">Everyone</option><option value="me">Only me</option></select></label><button class="std small accent" id="addInstruction"><span class="mdl">&#xE710;</span>Add</button></div>
+        <div class="add-box"><input id="newInstruction" placeholder="A new instruction, said as you would say it to her"><label class="dropdown"><span>For</span><select id="newInstructionFor" class="filter-control"><option value="all">Everyone</option><option value="me">Only me</option></select></label><button class="std small accent" id="addInstruction"><span class="mdl">&#xE710;</span>Add</button></div>
         <div id="instructionList"></div>
       </div>
       <div class="updated" data-updated></div>
@@ -736,9 +733,9 @@ public static class WebInterface
         <div class="set-detail fill scroll" id="benchmarkDetail"></div>
       </div>
       <div class="page-part fill" id="benchmarkQuestions" hidden>
-        <div class="toolbar"><button id="questionsRefresh" class="quiet"><span class="mdl">&#xE72C;</span> Refresh</button><label class="dropdown"><span>Flavor</span><select id="questionsFlavor" class="filter"></select></label>
+        <div class="toolbar"><button id="questionsRefresh" class="quiet"><span class="mdl">&#xE72C;</span> Refresh</button><span data-filter="questionsFlavor"></span>
           <label class="check at-right" title="Show the questions in play"><input type="checkbox" id="questionsUncontested" checked>Uncontested</label><label class="check" title="Show the contested questions"><input type="checkbox" id="questionsContested" checked>Contested</label>
-          <input id="questionsSearch" class="filter" placeholder="Search" style="width:320px"></div>
+          <span data-filter="questionsSearch"></span></div>
         <div class="fill scroll"><div class="question-cards" id="questionCards"></div></div>
         <div class="table-footer"><span class="status" id="questionsStatus"></span><button id="questionsPrevious" class="quiet">‹ Previous</button><button id="questionsNext" class="quiet">Next ›</button></div>
       </div>
@@ -774,7 +771,7 @@ public static class WebInterface
         <div class="toolbar">
           <button id="turnCopy" class="quiet"><span class="glyph">⧉</span>Copy</button>
           <button id="turnRefresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
-          <input id="turnSearch" class="filter at-right" placeholder="Search">
+          <span data-filter="turnSearch"></span>
         </div>
         <div class="fill scroll" id="turnView"></div>
         <div class="table-footer"><span class="status" id="turnStatus"></span><label class="switch"><input type="checkbox" id="turnAuto" checked>Auto Refresh</label><button id="turnNewer" class="quiet">‹ Newer</button><button id="turnOlder" class="quiet">Older ›</button></div>
@@ -815,7 +812,7 @@ public static class WebInterface
       <div class="fill scroll rules" id="rulesView"></div>
     </section>
     <section id="page-interface" class="page" hidden>
-      <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="font">Fonts</button></div>
+      <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="font">Fonts</button></div>
       <div class="toolbar"><span class="cassette" id="spacingSteps"><button data-step="-1">Tight</button><button data-step="0">Normal</button><button data-step="1">Roomy</button></span><span class="status" id="interfaceStatus"></span></div>
       <div class="fill scroll" id="interfaceView"></div>
     </section>
@@ -847,7 +844,7 @@ public static class WebInterface
         <button id="refresh" class="quiet"><span class="glyph">↻</span>Refresh</button>
         <button id="copy" class="quiet"><span class="glyph">⧉</span>Copy</button>
         <span class="status" id="status"></span>
-        <label class="dropdown"><span>Range</span><select id="range" class="filter"><option value="MonthToDate" selected>Month-to-Date (MTD)</option><option value="Last30Days">Last 30 Days</option><option value="Last7Days">Last 7 Days</option><option value="Last2Days">Last 2 Days</option></select></label>
+        <span data-filter="range"></span>
       </div>
       <div class="grid-stack fill" id="costSpend"></div>
       <div class="page-part fill" id="costPrices" hidden>
@@ -1223,6 +1220,19 @@ function drawJobChart(element, answer) {
   if (!jobs.length) { element.innerHTML = `<div class="note">No priced calls in these days.</div>`; return; }
   stackedBarChart(element, days.map(day => shortDate(day.date)),
     jobs.map(job => ({ name: job.job, values: job.amounts.slice(-5) })), dollars);
+}
+
+// Burndown: each day's completed items, eve's and the person's, on the standard bar chart; its status says what the days opened and what is open now.
+const BURNDOWN_DAYS = 14;
+function drawBurndown(element, answer) {
+  const rows = answer.days || [], you = answer.you || "";
+  const whose = owner => owner === "Eve" ? "eve" : owner === you ? "You" : owner;
+  const dates = [...new Set(rows.map(row => row.date))], names = [...new Set(rows.map(row => whose(row.owner)))];
+  const total = (picked, field) => picked.reduce((sum, row) => sum + (row[field] || 0), 0);
+  stackedBarChart(element, dates.map(shortDate), names.map(name => ({ name: name, values: dates.map(date => total(rows.filter(row => row.date === date && whose(row.owner) === name), "completed")) })),
+    count => Number(count).toLocaleString());
+  const status = $("dashboardBurndownStatus");
+  if (status) status.textContent = `Opened: ${total(rows, "opened")} | Completed: ${total(rows, "completed")} | Open: ${total(rows.filter(row => row.date === dates[dates.length - 1]), "open")}`;
 }
 
 function drawChart(element, days) {
@@ -2630,8 +2640,8 @@ function openHeaderFilter(anchor, spec, redraw) {
     pop.querySelectorAll("input").forEach(box => box.onchange = () => { if (box.checked) chosen.add(box.value); else chosen.delete(box.value); spec.apply([...chosen]); redraw(); });
     document.body.appendChild(pop);
   } else {
-    pop.innerHTML = spec.choices ? `<select>${spec.choices.map(choice => `<option${choice === (spec.value() || spec.choices[0]) ? " selected" : ""}>${escapeText(choice)}</option>`).join("")}</select>`
-      : `<input placeholder="Search" value="${escapeText(spec.value())}">`;
+    pop.innerHTML = spec.choices ? `<select class="filter-control">${spec.choices.map(choice => `<option${choice === (spec.value() || spec.choices[0]) ? " selected" : ""}>${escapeText(choice)}</option>`).join("")}</select>`
+      : `<input class="filter-control" placeholder="Search" value="${escapeText(spec.value())}">`;
     const field = pop.firstChild;
     const apply = () => { spec.apply(field.value.trim()); pop.remove(); redraw(); };
     if (spec.choices) field.onchange = apply; else field.onkeydown = event => { if (event.key === "Enter") apply(); if (event.key === "Escape") pop.remove(); };
@@ -2880,6 +2890,8 @@ const DASHBOARD_WIDGETS = [
     draw: async () => drawWhatsNext($("dashboardNext")) },
   { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => drawInFlight($("dashboardInFlight")) },
+  { id: "dashboardBurndown", title: "Burndown", about: "Items completed each of the last fourteen days, eve's and yours, with how many were opened and are still open, from the Queue", body: "chart", position: { w: 8, h: 6 },
+    draw: async () => drawBurndown($("dashboardBurndown"), await callTool("get_queue_items", { burndown: BURNDOWN_DAYS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })) },
   { id: "dashboardQueue", title: "Queue", about: "The open items of whom you are acting as, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
       const answer = await callTool("get_queue_items", {});
@@ -2895,7 +2907,7 @@ const DASHBOARD_WIDGETS = [
       let range = "Last 24 Hours";
       try { range = localStorage.getItem("maas.dashboard.errorsRange") || range; } catch (error) { /* the default */ }
       if (status && !status.querySelector("select")) {
-        status.innerHTML = `<label class="dropdown"><span>Range</span><select>${["Last Hour", "Last 24 Hours", "Today", "Last 7 Days", "Last 30 Days"].map(choice => `<option${choice === range ? " selected" : ""}>${choice}</option>`).join("")}</select></label>`;
+        status.innerHTML = filterPrimitive({ label: "Range", kind: "choose", choices: ["Last Hour", "Last 24 Hours", "Today", "Last 7 Days", "Last 30 Days"], value: range });
         status.querySelector("select").onchange = event => { try { localStorage.setItem("maas.dashboard.errorsRange", event.target.value); } catch (error) { /* kept for this visit */ } DASHBOARD_WIDGETS.find(widget => widget.id === "dashboardErrors").draw(); };
       }
       const rows = (await callTool("get_logs", { range: range, levels: "ERROR", offsetMinutes: -new Date().getTimezoneOffset() })).rows || [];
@@ -3123,7 +3135,7 @@ const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figu
   ["pill", "Medium", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Medium", "a button or a field"],
   ["compact-control", "Small", "a toolbar's or a row's button"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
 // Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.
-const INTERFACE_TABS = ["spacing", "pill", "gap", "font"];
+const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "font"];
 function keptInterfaceTab() {
   try { const kept = localStorage.getItem("eve.interfaceTab"); return INTERFACE_TABS.includes(kept) ? kept : "spacing"; } catch (error) { return "spacing"; }
 }
@@ -3152,6 +3164,19 @@ function openInterfaceTab(tab) {
   if (tab === "font") {
     $("interfaceView").innerHTML = `<div class="panel">${FONT_ROLES.map(([role, size, note]) => `<div class="body-line"><span data-role="${role}">${escapeText(role.split("-").map(word => word[0].toUpperCase() + word.slice(1)).join(" "))}</span>: ${escapeText(size)}, ${escapeText(note)}, ${fontPixels(role)}px at this Zoom</div>`).join("")}</div>`;
     $("interfaceView").querySelectorAll("[data-role]").forEach(sample => { sample.style.fontSize = `var(--font-${sample.dataset.role})`; });
+    return;
+  }
+  if (tab === "filter") {
+    const shown = $("interfaceView");
+    shown.innerHTML = section("Choose", "one of a list, what it is set to read in its control", filterPrimitive({ label: "Example", kind: "choose", choices: ["all", "one", "another"] }))
+      + section("Search", "narrows when Enter is pressed or the box is left", filterPrimitive({ kind: "search" }))
+      + `<div class="panel"><div class="panel-title">Heading: a table's column narrowed from its heading, pressed to open a list or a search</div><div id="primitivesHeader"></div></div>`
+      + `<div class="panel"><div class="panel-title">What it is set to</div><div class="note" id="primitivesFilterSet">Nothing chosen yet</div></div>`;
+    const said = () => $("primitivesFilterSet").textContent = [...shown.querySelectorAll(".filter-control")].map(control => `${control.closest("label").firstChild.textContent}: ${control.value || "all"}`).join(" | ");
+    shown.querySelectorAll(".filter-control").forEach(control => control.onchange = said);
+    let headerValue = "";
+    const Header = headerFilter({ title: "Example", choices: ["all", "one", "another"], value: () => headerValue, apply: value => { headerValue = value === "all" ? "" : value; $("primitivesFilterSet").textContent = `Heading: ${headerValue || "all"}`; } });
+    const header = new Header(); header.init(); $("primitivesHeader").appendChild(header.getGui());
     return;
   }
   if (tab === "gap") {
@@ -3627,6 +3652,33 @@ function show() {
   if (signedIn) openPage();
 }
 
+
+// The Filter Primitive: every filter on the web, a name beside its control, choose one of a list or search; each narrows as it changes and
+// shows what it is set to. A choice is a value or [value, words]; the page's slots are filled from FILTERS before anything is wired.
+function filterPrimitive(spec) {
+  const id = spec.id ? ` id="${escapeText(spec.id)}"` : "";
+  const title = spec.title ? ` title="${escapeText(spec.title)}"` : "";
+  const place = spec.atRight ? " at-right" : "";
+  if (spec.kind === "search")
+    return `<label class="filter${place}"${title}><span>${escapeText(spec.label || "Search")}</span><input${id} class="filter-control" value="${escapeText(spec.value || "")}"></label>`;
+  const options = (spec.choices || []).map(choice => { const [value, words] = Array.isArray(choice) ? choice : [choice, choice];
+    return `<option value="${escapeText(value)}"${value === spec.value ? " selected" : ""}>${escapeText(words)}</option>`; }).join("");
+  return `<label class="filter${place}"${title}><span>${escapeText(spec.label)}</span><select${id} class="filter-control">${options}</select></label>`;
+}
+const FILTERS = {
+  queueSort: { label: "Sort", kind: "choose", choices: [["", "Priority"], ["due", "Due Date"], ["changed", "Last Changed"]] },
+  queueTimeFilter: { label: "Time", kind: "choose", choices: [["", "all"], ["1", "today"], ["7", "last 7 days"], ["30", "last 30 days"]] },
+  queueSubjectFilter: { label: "Subject", kind: "choose" },
+  queueWhoFilter: { label: "Who", kind: "choose" },
+  queueApprovedFilter: { label: "Approved", kind: "choose", choices: [["", "all"], ["yes", "approved"], ["no", "not approved"]] },
+  lexiconChoice: { label: "Lexicon", kind: "choose" },
+  wordsSearch: { kind: "search", atRight: true, title: "Every word holding what you typed, in the lexicons chosen" },
+  questionsFlavor: { label: "Flavor", kind: "choose" },
+  questionsSearch: { kind: "search" },
+  turnSearch: { kind: "search", atRight: true },
+  range: { label: "Range", kind: "choose", value: "MonthToDate", choices: [["MonthToDate", "Month-to-Date (MTD)"], ["Last30Days", "Last 30 Days"], ["Last7Days", "Last 7 Days"], ["Last2Days", "Last 2 Days"]] }
+};
+document.querySelectorAll("[data-filter]").forEach(slot => { slot.outerHTML = filterPrimitive(Object.assign({ id: slot.dataset.filter }, FILTERS[slot.dataset.filter])); });
 
 window.addEventListener("hashchange", () => { if (token()) openPage(); });
 

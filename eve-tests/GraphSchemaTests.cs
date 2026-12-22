@@ -512,6 +512,32 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(60, only.UsualMinutes);
     }
 
+    // Burndown counts each day from the queue's own history: an item opened, completed or dropped on the day it was in the person's zone, and one
+    // reopened since it was done counted open, not completed.
+    [Fact]
+    public void BurndownCountsEachDayOpenedCompletedAndStillOpenByOwner()
+    {
+        var rows = KustoTable.Read("""
+            [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"ItemId"},{"ColumnName":"Owner"},{"ColumnName":"Status"},{"ColumnName":"Opened"},{"ColumnName":"Completed"},{"ColumnName":"Closed"}],
+              "Rows":[
+                ["done-today","Eve","Done","2026-12-20T15:00:00Z","2026-12-22T15:00:00Z","2026-12-22T15:00:00Z"],
+                ["done-late-yesterday","Eve","Done","2026-12-21T15:00:00Z","2026-12-22T03:00:00Z","2026-12-22T03:00:00Z"],
+                ["dropped","Eve","Dropped","2026-12-21T15:00:00Z",null,"2026-12-21T16:00:00Z"],
+                ["reopened","Eve","Open","2026-12-20T15:00:00Z","2026-12-21T15:00:00Z","2026-12-21T15:00:00Z"],
+                ["the-owners","person-1","Open","2026-12-22T15:00:00Z",null,null]
+              ]}]
+            """);
+        var central = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+
+        var days = QueueTable.Burndown(rows, 2, DateTimeOffset.Parse("2026-12-22T18:00:00Z"), central);
+
+        Assert.Equal(new[]
+        {
+            (new DateOnly(2026, 12, 21), "Eve", 2, 1, 2), (new DateOnly(2026, 12, 21), "person-1", 0, 0, 0),
+            (new DateOnly(2026, 12, 22), "Eve", 0, 1, 1), (new DateOnly(2026, 12, 22), "person-1", 1, 0, 1),
+        }, days);
+    }
+
     // A record routed from the Event Hub carries its table's columns by name and in order, since its fnRoute function reads each column by name.
     [Theory]
     [InlineData(typeof(TurnConfigurationCapture), EveTables.TurnConfigurations, "a turn's configuration")]
@@ -1576,7 +1602,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("<select id=\"queueWhoFilter\" class=\"filter\">", page, StringComparison.Ordinal);
+        Assert.Contains("<span data-filter=\"queueWhoFilter\"></span>", page, StringComparison.Ordinal);
+        Assert.Contains("queueWhoFilter: { label: \"Who\", kind: \"choose\" },", page, StringComparison.Ordinal);
         Assert.Contains("&& (who === QUEUE_BOTH || (who === \"Eve\") === queueIsEve(item)));", page, StringComparison.Ordinal);
         Assert.DoesNotContain("badge(queueOwnerName(item.owner), \"\", \"Owner\")", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Last Modified: ", page, StringComparison.Ordinal);
@@ -1599,15 +1626,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("align-items: center", Rule(".toolbar button, .toolbar button.quiet, .dialog button.secondary"), StringComparison.Ordinal);
     }
 
-    // The Interface page draws each Primitive on its own tab with the functions the pages call, and its queue tree never drags, since a drop writes
-    // to the real queue.
+    // The Interface page draws each Primitive on its own tab with the functions the pages call, the Filter's by filterPrimitive, and its queue
+    // tree never drags, since a drop writes to the real queue.
     [Fact]
     public void TheInterfacePageDrawsThePillWithThePagesOwnFunctions()
     {
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"font\">Fonts</button></div>", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"font\">Fonts</button></div>", page, StringComparison.Ordinal);
+        Assert.Contains("section(\"Search\", \"narrows when Enter is pressed or the box is left\", filterPrimitive({ kind: \"search\" }))", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
         Assert.Contains("queuePill(example(\"primitive-example-chosen\", \"A chosen pill\"), \" chosen\")", page, StringComparison.Ordinal);
