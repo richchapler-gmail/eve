@@ -86,6 +86,33 @@ public sealed class ServiceTests
     public void APersonRowsFailureSaysWhy(string output, string reason)
         => Assert.Equal(reason, DeployPersonRows.Reason(output));
 
+    // The service shows a failed person run's last line on standard error, so it names the first row that failed, not "Sent 53 lines to Logs".
+    [Theory]
+    [InlineData("Failed", "Deploy of eve as the person: 5 of 31 rows done, 26 not, first GitHub Deploy Identity: group eve could not be found")] // a row failed
+    [InlineData("Not attempted", "Deploy of eve as the person: 5 of 31 rows done, 26 not")]                                                       // only rows not attempted
+    public void APersonRunsFailureNamesTheFirstRowThatFailed(string state, string expected)
+        => Assert.Equal(expected, maas.DeployFromGitHub.DeployAll.FailureLine("Deploy of eve as the person: 5 of 31 rows done, 26 not",
+            [("Test Deploy Users", "Not attempted", "waits"), ("GitHub Deploy Identity", state, "group eve\ncould not be found")]));
+
+    // With no appsettings.json every name, the group "eve" among them, is made up, so the run stops before deploying anything.
+    [Fact]
+    public void APersonRunWithNoSettingsFileDeploysNothing()
+        => Assert.Contains("appsettings.json was not found above C:\\eve-installed\\deploy", Assert.Throws<InvalidOperationException>(
+            () => maas.DeployFromGitHub.DeployAll.RequireSettings(null, "C:\\eve-installed\\deploy")).Message);
+
+    // The person run's first Logs row names its group and settings file, so a run aimed at the wrong group is read rather than guessed.
+    [Fact]
+    public void APersonRunSaysWhichGroupAndSettingsItUses()
+        => Assert.Equal("Deploy of eve as the person: started, 31 rows, group everg, settings none found",
+            maas.DeployFromGitHub.DeployAll.StartedLine(DeployContexts.Create() with { PermanentPrefix = "eve", DeclaredResourceGroupName = "everg" }, 31, null));
+
+    // A run on the owner's device is named for the device in Logs, a run in a workflow for GitHub.
+    [Theory]
+    [InlineData("true", "github")] // in a workflow
+    [InlineData(null, null)]       // on a device: its machine name
+    public void ARunsLogRowsNameWhereItRan(string? gitHubActions, string? expected)
+        => Assert.Equal(expected ?? Environment.MachineName, maas.DeployFromGitHub.DeployAll.LogSource(gitHubActions));
+
     [Fact]
     public void TheServicesSettingsNameWhatItsJobNeeds()
     {
@@ -227,6 +254,15 @@ public sealed class ServiceTests
             Assert.Contains(problem, why ?? string.Empty);
     }
 
+    // An archive clone of an older repository also holds the solution, so a clone beside the install counts only when it follows the service's repository.
+    [Theory]
+    [InlineData("owner/eve", "OWNER/eve", true)]          // the followed repository, any case
+    [InlineData("owner/eve", "owner/eve-archive", false)] // an archive clone
+    [InlineData("owner/eve", null, false)]                // a folder with no GitHub origin
+    [InlineData(null, "owner/eve-archive", true)]         // the service's own clone unread
+    public void OnlyACloneOfTheFollowedRepositoryCounts(string? followed, string? clone, bool counts)
+        => Assert.Equal(counts, maas.DeployFromGitHub.UpdateDesktop.IsOf(followed, clone));
+
     // A path is handed to PowerShell in single quotes, so a quote in a folder name is doubled rather than ending the string.
     [Fact]
     public void APathIsQuotedForPowerShell()
@@ -261,6 +297,17 @@ public sealed class ServiceTests
     public void TheReportNamesWhatFailed(bool succeeded, string expected)
         => Assert.Equal(expected, ServiceStateFile.Summary("1.2",
             [new ServiceJobState("Start", succeeded, succeeded ? "" : "eve-deploy exited 1: not signed in."), new ServiceJobState("Update", true, "")]));
+
+    // eve-deploy runs in its own folder, never the service's, whose appsettings.json is not the one it deploys from.
+    [Fact]
+    public void EveDeployRunsInItsOwnFolder()
+    {
+        string executable = Path.Combine(Path.GetTempPath(), "eve-installed", "deploy", "eve-deploy.exe");
+
+        var start = RunDeploy.StartInfo(executable, "tenant", null, ["person", "none"]);
+
+        Assert.Equal(Path.GetDirectoryName(executable), start.WorkingDirectory);
+    }
 
     // The panel's status says whether eve is current, in words that need no build beside them unless one is on its way.
     [Theory]

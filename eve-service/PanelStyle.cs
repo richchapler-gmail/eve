@@ -17,7 +17,7 @@ public static class PanelStyle
     public static readonly Color Failing = Color.FromArgb(255, 153, 164);
 
     public static readonly Font Name = new("Segoe Script", 24, GraphicsUnit.Pixel);
-    public static readonly Font Heading = new("Segoe UI Semibold", 16, GraphicsUnit.Pixel);
+    public static readonly Font Tab = new("Segoe UI Semibold", 13, GraphicsUnit.Pixel);
     public static readonly Font Body = new("Segoe UI", 13, GraphicsUnit.Pixel);
     public static readonly Font Caption = new("Segoe UI", 11, GraphicsUnit.Pixel);
     public static readonly Font Icons = new("Segoe MDL2 Assets", 16, GraphicsUnit.Pixel);
