@@ -3555,12 +3555,15 @@ async function drawWhatsNext(element, count, skip) {
 // It answers with the ids of the items it drew, so Active leaves them out of What's Next.
 async function drawInFlight(element) {
   element.dataset.inFlight = "drawing";
-  const [answer, nightly, jobs, next] = await Promise.all([callTool("get_queue_items", { inFlight: true }), callTool("get_nightly", {}).catch(() => ({ schedules: [] })),
-    scheduledJobs().catch(() => []), callTool("get_queue_items", { next: WHATS_NEXT_COUNT }).catch(() => ({ items: [] }))]);
+  const [answer, nightly, jobs, next, pulls] = await Promise.all([callTool("get_queue_items", { inFlight: true }), callTool("get_nightly", {}).catch(() => ({ schedules: [] })),
+    scheduledJobs().catch(() => []), callTool("get_queue_items", { next: WHATS_NEXT_COUNT }).catch(() => ({ items: [] })),
+    callTool("get_logs", { range: "Last 7 Days", types: "test", search: PULL_REQUESTS_OPEN, offsetMinutes: -new Date().getTimezoneOffset() }).catch(() => ({ rows: [] }))]);
   const running = (nightly.schedules || []).filter(schedule => schedule.latest && ["InProgress", "Queued"].includes(schedule.latest.status));
   const lines = (answer.items || []).map(item => `<div class="queue-node">${queuePill(item, "", "", { inFlight: true })}</div>`)
     .concat(running.map(schedule => `<div class="queue-node"><span class="pill pill-full" title="${escapeText(schedule.purpose || "")}">`
-      + queuePillText(schedule.pipeline, [escapeText(schedule.latest.status === "Queued" ? "Queued" : "Running"), inFlightTime(schedule.latest.start, null)]) + `</span></div>`));
+      + queuePillText(schedule.pipeline, [escapeText(schedule.latest.status === "Queued" ? "Queued" : "Running"), inFlightTime(schedule.latest.start, null)]) + `</span></div>`))
+    .concat(openPullRequests(pulls.rows || []).map(pull => `<div class="queue-node"><span class="pill pill-full" title="${escapeText(pull.check)}">`
+      + queuePillText(`#${pull.number} ${pull.title}`, [escapeText(pull.check)]) + `</span></div>`));
   // A tab changed while the lists were read takes the mark away, so a late answer never draws over the tab now showing.
   if (!element.dataset.inFlight) return [];
   if (!lines.length) {
@@ -3580,6 +3583,17 @@ async function drawInFlight(element) {
   return (answer.items || []).map(item => item.itemId);
 }
 
+// The pull requests open on GitHub, from the newest row GitHub's workflow wrote to Logs: "Pull requests open | #481 build and test passed: Title | …",
+// each part its number and build and test before the first colon and its title after; eve-documentation/DECISIONS.md#decision-github-writes-its-open-pull-requests-to-logs
+const PULL_REQUESTS_OPEN = "Pull requests open";
+function openPullRequests(rows) {
+  const newest = rows.find(row => (row.message || "").startsWith(PULL_REQUESTS_OPEN));
+  if (!newest || !newest.message.startsWith(PULL_REQUESTS_OPEN + " | ")) return [];
+  return newest.message.split(" | ").slice(1).map(part => {
+    const match = /^#(\d+) ([^:]*): (.*)$/.exec(part);
+    return match ? { number: match[1], check: match[2], title: match[3] } : null;
+  }).filter(Boolean);
+}
 // How long a line has run, and how long it has left or that it runs past its usual time; the one ticker below keeps it current.
 function inFlightTime(since, usualMinutes) {
   if (!since) return "";
