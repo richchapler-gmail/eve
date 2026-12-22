@@ -6,6 +6,10 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Following 1.2026.1222.1129, whose panel stacked Errors over What's New, each in its own scrolling box; the owner asked for a tab each. The panel opens on Errors when there is one, its tab in the error colour with the count, and has no Errors tab when nothing failed; Copy Error and Sign In stand at the bottom of the Errors tab. The panel is one height on either tab, so nothing moves under the pointer. PanelButton gains Chosen, for a tab. Drawn on GitHub's Windows runner and looked at, through a scratch project and workflow deleted before the merge. Deploy All publishes nothing; the device takes it when its service updates. Tests unchanged.
 Substrate: Azure, Data Explorer unchanged; code about 25 lines more, eve-service; tests unchanged.
+### 2026-12-22 · Build 1.2026.1222.1141 · A fact that lost its detail never reaches Silver or Gold
+
+q-56e7363d3f. Gold held "Blu was born on a certain date.", made from two Bronze chunks: neither Re-Chunk's gates nor Distill checked that a fact says anything. ChunkRechunking gains a Placeholder gate, PlaceholderIn matching "a certain", "someone", "something" and their kin as whole words, so such a fact goes to SilverQuarantine with that reason; ChunkDistilling.Distill leaves it out of Gold and distill_chunks lists it under quarantined (ChunkDistilling.LeftOut, OperationalTools.cs, since Gold has no quarantine table); both models' instructions ask them to leave such a fact out rather than write it. DECISIONS' decision-silver-is-gated-and-quarantined says so. Blu's current Gold is replaced only when she is distilled again after this deploys, which the next run does. Not compiled here (no .NET); GitHub's build and test is the first compile. Deploy All publishes the function app. Tests: 6 cases more in DataFactoryPipelineTests, 1 row added to the quarantine case.
+Substrate: Azure, Data Explorer unchanged; code about 20 lines more, eve-interface and eve-functions; tests 6 cases more.
 
 ### 2026-12-22 · Build 1.2026.1222.1129 · The panel says what matters, and the person rows find their files
 
@@ -63,7 +67,7 @@ Substrate: Azure, Data Explorer unchanged; code about 5 lines fewer, eve-interfa
 ### 2026-12-22 · Build 1.2026.1222.833 · The backup proves itself on every deploy
 
 q-bb1c804f87, assigned to Hourly 30 by the Coordinator. Logs showed the hourly export set up (11 tables) but nothing showed whether any hourly run succeeded, and no restore had been tried. The Data Explorer Export step now ends each deploy by reading every export's last run from `.show continuous-exports` (failed, disabled, missing or older than two hours is failing; not yet run is pending) and by a restore drill: QueueItems read back from its Parquet into RestoreCheckQueueItems, a table of its own, counted against the live table and dropped. Both land in the step's summary in Logs, and a failure is logged as an error so the errors pipeline takes it. No resource, role or kept table changes. Not built here (no .NET); GitHub's build and test is the first compile. Left on the item: a container per user, a storage change that waits on the owner's approval.
-Substrate: Azure, Data Explorer unchanged; code about 105 lines more, eve-interface; tests 7 cases more.
+Substrate: Azure, Data Explorer unchanged; code about 105 lines more, eve-interface; tests 6 cases more.
 
 ### 2026-12-22 · Build 1.2026.1222.822 · Delete on a queue item's panel, and Primitive in the rules
 
@@ -253,7 +257,7 @@ Substrate: Azure, Data Explorer unchanged; code about 25 lines more; tests uncha
 ### 2026-12-21 · Build 1.2026.1221.2054 · The Transcripts turn shows the prompt the parse read
 
 The owner asked for "Corrected" before "Parsed", showing the spell-checked version of the prompt (q-70b46945c6, q-8457ee752b). enrich_prompt now keeps two more bullets in the text it keeps with each turn, "corrected" and "corrected words", read from the parse step's CorrectPrompt.Detail; the Transcripts turn's Prompt has a Corrected row above Parsed, each changed word in bold and what it was typed as on its hover, "no changes" when nothing changed, "not kept" for a turn packed before this, "not applicable" when nothing was packed. One reader and writer, PromptCorrection, serves both. Grammar with Harper is still to come. Not built with NuGet here, as api.nuget.org is out of this session's reach; PromptCorrection compiled and run against the .NET reference pack; GitHub's build and test is the check. Tests: 7 cases more. Deploy All publishes the function app and the gateway's page.
-Substrate: Azure, Data Explorer unchanged; code about 105 lines more; tests 7 cases more.
+Substrate: Azure, Data Explorer unchanged; code about 105 lines more; tests 6 cases more.
 
 ### 2026-12-21 · Build 1.2026.1221.2042 · Every font on the web takes its role's size
 
@@ -1928,7 +1932,7 @@ Substrate: Azure unchanged, Data Explorer unchanged, code about the same, tests 
 - set_prices appends a new price for one model Rates already prices, in force from now, keeping a rate left out at its price in force. It refuses an unknown model, a negative or unreadable rate, and a price that changes nothing.
 
 Rates stays append-only, so every earlier call keeps the price it ran at. The one Rates append moves from DeployModelRates into Data's PriceAnswer, so Deploy All and set_prices write it the same way. A price set this way is newer than the Configure price Deploy All compares against, so Model Rates reports it as a difference and appends nothing over it. BACKLOG gains a Dashboard the web interface lands on, and the header as the desktop's. Tests 3,078 to 3,085.
-Substrate: Azure 2 functions and 2 tools more, Data Explorer unchanged, code about 150 lines more, tests 7 cases more.
+Substrate: Azure 2 functions and 2 tools more, Data Explorer unchanged, code about 150 lines more, tests 6 cases more.
 
 ### 2026-12-11 · Build 1.2026.1211.837 · The web Cost page shows what Budget shows
 
@@ -2049,7 +2053,7 @@ Substrate: Azure unchanged, Data Explorer unchanged, code about 60 lines more, t
 ### 2026-12-11 · Build 1.2026.1211.554 · get_cost
 
 The first step of web console version zero, at the owner's word that the console reaches eve through MCP alone: get_cost, a new function and MCP tool, admin-only, answers each UTC day's Claude and Azure cost and their total, oldest first through today, one to thirty days, with the month to date and the projected month, in USD, a figure the data cannot reach being null. It reads the same five tables through the same DataExplorerCostStore and prices them through the same CostAnalysis as the desktop's Costs page; the answer is built in CostAnswer, in Data, so it is tested on its own. New section: decision-a-web-console-reads-eve-through-mcp-alone. Not built here; tests 3,067 to 3,074.
-Substrate: Azure 1 function, 1 operation and 1 tool more, Data Explorer unchanged, code about 190 lines more, tests 7 cases more.
+Substrate: Azure 1 function, 1 operation and 1 tool more, Data Explorer unchanged, code about 190 lines more, tests 6 cases more.
 
 ### 2026-12-11 · Build 1.2026.1211.546 · Benchmarks loads nothing itself
 

@@ -4573,9 +4573,11 @@ What breaks if undone: overwriting a fact loses what was true then, which the da
 
 ## decision-silver-is-gated-and-quarantined
 
-Checks sit between layers, not inside them: a fact enters Silver only if it names a subject, says it in its own words, holds one sentence, joins no two speakers and has a Bronze chunk behind it. One that fails goes to the quarantine with its reason, ChunkRechunking's NoSubject, NoBronze, MixedSpeakers, SubjectUnnamed or MoreThanOneFact, so a bad reply from the model is seen and counted rather than silently dropped or silently kept.
+Checks sit between layers, not inside them: a fact enters Silver only if it names a subject, says it in its own words, holds one sentence, says its detail rather than a placeholder such as "a certain date" or "someone", joins no two speakers and has a Bronze chunk behind it. One that fails goes to the quarantine with its reason, ChunkRechunking's NoSubject, NoBronze, MixedSpeakers, SubjectUnnamed, MoreThanOneFact or Placeholder, so a bad reply from the model is seen and counted rather than silently dropped or silently kept.
 
-What breaks if undone: a gate inside Bronze would judge what was said before anything could be made of it; with no quarantine a model that starts writing "she" instead of the name loses facts with no trace.
+Gold has the placeholder gate too: distill_chunks leaves such a fact out of GoldChunks and lists it under quarantined in its answer, since Gold has no quarantine table of its own.
+
+What breaks if undone: a gate inside Bronze would judge what was said before anything could be made of it; with no quarantine a model that starts writing "she" instead of the name loses facts with no trace; without the placeholder gate "Blu was born on a certain date" reached Gold, a fact that says nothing.
 
 ## decision-silver-is-incremental-and-rebuildable-from-bronze
 
