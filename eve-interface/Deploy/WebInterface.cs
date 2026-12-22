@@ -3290,7 +3290,7 @@ async function drawInFlight(element) {
     lines.push(...jobs.map(({ item, next: at }) => {
       const takes = /^hourly/i.test(item.title) ? waiting.shift() : null;
       return `<div class="queue-node"><span class="pill pill-full" title="${escapeText(item.description || "")}">${escapeText(item.title)} `
-        + `<span class="pill badge">${escapeText(at ? "Next " + at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : item.recurrence)}</span>`
+        + `<span class="pill badge">${escapeText(at ? "Next " + formatClock(at) : item.recurrence)}</span>`
         + (takes ? `<span class="pill badge progress" title="${escapeText(takes.title)}">Will take: ${escapeText(takes.title)}</span>` : "") + `</span></div>`;
     }));
   }
