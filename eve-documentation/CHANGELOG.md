@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.1205 · eve-deploy on the device reads the repository's settings, not the service's
+
+q-ecaa2f8e3a, following 1.2026.1222.1151, whose started row answered which settings the device's person run read: the service's own appsettings.json in eve-installed's service folder, found first because eve-deploy inherited the service's working folder, and naming no gitHubDeploy group, so every row aimed at "eve". The service's RunDeploy now starts eve-deploy in eve-deploy's own folder, so its search reaches the clone it was built from, whose appsettings.json names everg. The 1.2026.1222.1151 change to lay a local object over the tracked one key by key was not this cause and stays, since it was a defect of its own. The same run's first failed row is the Anthropic Key, whose copy from the older vault is read from the same settings, so it is read again after this. Not built here; GitHub's build and test is the check. Tests: 1 case more.
+Substrate: Azure, Data Explorer unchanged; code about 8 lines more, eve-service; tests 1 case more.
+
 ### 2026-12-22 · Build 1.2026.1222.1156 · The Queue page's toolbar wraps instead of running off the window
 
 q-89e2b2c68c. At 1343 pixels wide the Queue page's Approved filter ran past its toolbar and off the window. Every toolbar now wraps onto a second line rather than run past its box (WebInterface.cs, .toolbar). Not drawn here: the page is built by .NET, which this session lacks; GitHub's build and test is the first compile. Deploy All publishes the web interface. Tests: 1 assertion added to an existing case, no new case.

@@ -254,6 +254,14 @@ public sealed class ServiceTests
             Assert.Contains(problem, why ?? string.Empty);
     }
 
+    // Started in the service's folder, eve-deploy read the service's own appsettings.json, which names no group, and aimed every row at "eve".
+    [Fact]
+    public void EveDeployStartsInItsOwnFolder()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "eve-installed", "deploy");
+        Assert.Equal(folder, RunDeploy.WorkingFolder(Path.Combine(folder, "eve-deploy.exe")));
+    }
+
     // An archive clone of an older repository also holds the solution, so a clone beside the install counts only when it follows the service's repository.
     [Theory]
     [InlineData("owner/eve", "OWNER/eve", true)]          // the followed repository, any case

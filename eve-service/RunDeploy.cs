@@ -10,7 +10,11 @@ public static class RunDeploy
     public static async Task<Finished> RunAsync(string deployExecutable, string tenantId, string? subscriptionId, IEnumerable<string> arguments, CancellationToken cancellationToken)
     {
         // No window: eve-deploy is a console program, and started from the tray's WinExe without this it opens a terminal on the owner's screen.
-        var start = new ProcessStartInfo(deployExecutable, arguments) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        // Started in its own folder: started in the service's, eve-deploy found the service's appsettings.json first and deployed to group "eve".
+        var start = new ProcessStartInfo(deployExecutable, arguments)
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = WorkingFolder(deployExecutable)
+        };
         start.Environment["AZURE_TENANT_ID"] = tenantId;
         if (subscriptionId is not null)
             start.Environment["AZURE_SUBSCRIPTION_ID"] = subscriptionId;
@@ -20,4 +24,8 @@ public static class RunDeploy
         await process.WaitForExitAsync(cancellationToken);
         return new Finished(process.ExitCode, await output, await error);
     }
+
+    // eve-deploy's own folder, so its search for appsettings.json starts from it and then the clone it was built from.
+    public static string WorkingFolder(string deployExecutable)
+        => Path.GetDirectoryName(Path.GetFullPath(deployExecutable)) ?? string.Empty;
 }
