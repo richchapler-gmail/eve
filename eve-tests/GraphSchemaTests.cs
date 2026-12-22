@@ -778,6 +778,28 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(TranscriptPlaceholders.PackedPromptMissing(false), turn["packed"]!["text"]!.GetValue<string>());
     }
 
+    // get_transcript_turn gives each packed memory its own why, the score line of its place, so the page shows it on the pill; a side's chunks read
+    // Chunked with their tier as a medallion badge, and nothing packed says its why does not apply.
+    [Fact]
+    public void ATranscriptTurnCarriesEachPackedMemorysWhyAndItsChunksTier()
+    {
+        var said = DateTimeOffset.UnixEpoch.AddDays(1);
+        string packed = PackedPromptReport.SentBanner + " =====\n#1, Fact (202612100558): The dog is in the yard\n\nWhere is the dog?\n"
+            + PackedPromptReport.NotSentBanner + "\nHow memories were picked: the 5 best.\n\nMemory 1, a saved fact: score 0.6100, from its meaning\n  Its words: 0.4100\n  Its meaning: 0.6100\n";
+        var exchange = new TranscriptExchange(said, "c-1", "x-1", "t-1", "Where is the dog?", packed, "In the yard.", "v1", packed.Length, "", "", "a-model")
+        {
+            PromptChunks = [new ChunkShown(0, "The person asks where the dog is", "")]
+        };
+
+        var turn = TranscriptTurnView.Of(exchange, said.AddHours(1), null);
+        var unpacked = TranscriptTurnView.Of(exchange with { PackedPrompt = "", PackerVersion = "" }, said.AddHours(1), null);
+
+        Assert.Equal("Memory 1", turn["packed"]!["memories"]![0]!["why"]!["name"]!.GetValue<string>());
+        Assert.Equal("How memories were picked: the 5 best.", turn["packed"]!["why"]!.GetValue<string>());
+        Assert.Equal(("└ Chunked (1)", ChunkTiers.Bronze), (turn["prompt"]!["chunksLabel"]!.GetValue<string>(), turn["prompt"]!["chunks"]![0]!["tier"]!.GetValue<string>()));
+        Assert.Equal(TranscriptPlaceholders.NotApplicable, unpacked["packed"]!["why"]!.GetValue<string>());
+    }
+
     // The line under the graph's search tells an empty box, a word that names nothing and a word that names something apart, and says the walk
     // stops at the speaker only when it met the speaker without the word naming it.
     [Theory]
@@ -1551,7 +1573,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("const PACKED_ROLE_NAMES = { instruction: \"Instruction\", chunk: \"Chunk\", conversation: \"Conversation\", prompt: \"Prompt\" };", page, StringComparison.Ordinal);
         Assert.Contains("textPill(text, true, \"instruction\")", page, StringComparison.Ordinal);
-        Assert.Contains("kindPill(memory.chunk, memory.kind, memory.tip, false, false, memoryRole(memory))", page, StringComparison.Ordinal);
+        Assert.Contains("packedPill(memory, index, memoryRole(memory))", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"packed-legend\">", page, StringComparison.Ordinal);
         Assert.Contains(".tpill.packed-instruction,", page, StringComparison.Ordinal);
     }
