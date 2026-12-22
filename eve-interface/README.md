@@ -116,7 +116,7 @@ A depth-first walk of the manifest's tree is what `eve-deploy` runs. Dependencie
 
 - **Clients of the function app**: `Providers/GenerateClient.cs`, `Providers/EnrichClient.cs`, `Providers/TranscribeClient.cs`, `Providers/TurnRunner.cs` and `Providers/FunctionAppRoutes.cs`
 - **Data Explorer**: `Data/KustoStore.cs` (query and command transport), `Data/KustoTable.cs` (the one reader of query responses), `Data/SendEvent.cs` (send_event, the one sender to the records hub, with `Data/EventRecords.cs`)
-- **Recall and packing**: `Data/RecallQueries.cs`, `Data/RankTurns.cs`, `Data/PackFunction.cs`, `Data/TranscriptQueryFunction.cs` and `Deploy/eve-graph-schema.kql`
+- **Recall and packing**: `Data/RecallQueries.cs`, `Data/RankTurns.cs`, `Data/PackFunction.cs` and `Deploy/eve-graph-schema.kql`
 - **Costs**: `Data/CostLedger.cs`, `Data/CostAnalysis.cs`, `Data/CostTree.cs`, `Data/CostAnswer.cs`, `Data/CostStore.cs`
 - **Deploy**: `Deploy/IDeployStep.cs`, `Deploy/DeployProbe.cs`, `Deploy/DeployStepCatalog.cs`, `Deploy/DeployScheduler.cs` and `Deploy/DeployState.cs`, run by `eve-deploy`; `Deploy/WebInterface.cs`, the web interface's one page
 - **The window**: `MainWindow.Update.cs` (looking for and installing a newer build), `MainWindow.WhatsNew.cs`, `MainWindow.Footer.cs` with `Data/FooterStatus.cs`, and `Service/EveServiceInstall.cs`

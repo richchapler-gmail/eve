@@ -452,7 +452,7 @@ public sealed class DeployRoundTests
     // Each step follows the source it publishes; the desktop package always runs, since it answers from its own record.
     [Theory]
     [InlineData("azure-call-handler-code", "FunctionApp")] // the function app's code
-    [InlineData("data-explorer-function-query_transcript", "DataExplorer")] // a Data Explorer function
+    [InlineData("data-explorer-function-parse_nouns", "DataExplorer")] // a Data Explorer function
     [InlineData("data-factory-costs-pipeline", "DataExplorer")] // a pipeline whose command is written in Data
     [InlineData("azure-event-hub", "Azure")] // a resource from a template
     [InlineData("eve-desktop-package", "Always")] // never skipped

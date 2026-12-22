@@ -50,6 +50,7 @@ public static class DataExplorerTables
     public const string BatchingTimeSpan = "00:00:10";
 
     public const string TranscriptsFunction = "fnTranscriptsFromEventHub";
+    public const string RetiredTranscriptQueryFunction = "query_transcript";
     public const string LogsFunction = "fnLogsFromEventHub";
     public const string CostsFunction = "fnRouteCosts";
     public const string TurnConfigurationsFunction = "fnRouteTurnConfigurations";
@@ -128,7 +129,9 @@ public static class DataExplorerTables
                 ($"creating {EveTables.Transcripts}", $".create-merge table {EveTables.Transcripts} ({TranscriptsSchema})"),
                 .. TranscriptsVectorEncoding.Commands().Select(command => ($"storing {command.Split(' ')[2]} as {TranscriptsVectorEncoding.EncodingType}", command)),
                 PolicyFunction(TranscriptsFunction, "Transcript records from the Event Hub, typed by the Transcripts columns.", TranscriptsFunctionBody()),
-                UpdatePolicyCommand(EveTables.Transcripts, RecordsTable, TranscriptsFunction)
+                UpdatePolicyCommand(EveTables.Transcripts, RecordsTable, TranscriptsFunction),
+                // The transcript search recall stopped asking for, retired on the owner's word; the drop finds nothing once it has run.
+                ($"dropping the retired {RetiredTranscriptQueryFunction}", $".drop function {RetiredTranscriptQueryFunction} ifexists")
             ], (RecordsTable, TranscriptsFunction))
         };
 
@@ -199,10 +202,6 @@ public static class DataExplorerTables
             Function(RowParserFunction, [($"declaring {RowParserFunction}", $".create-or-alter function with (folder = \"graph\", docstring = \"fnParse over many texts at once, positions numbered within each TranscriptId and Author.\", skipvalidation = true) {RowParserFunction}(Texts:(TranscriptId:string, Author:string, Text:string)) {RowParserBody()}")]),
             Function(CompoundsFunction, [($"declaring {CompoundsFunction}", $".create-or-alter function with (folder = \"graph\", docstring = \"Runs of two or more adjacent nouns or names in one sentence, read from fnParse, each with its words in order.\", skipvalidation = true) {CompoundsFunction}(text:string) {CompoundsBody()}")]),
             Function(TriplesFunction, [($"declaring {TriplesFunction}", $".create-or-alter function with (folder = \"graph\", docstring = \"Each verb with the nearest noun before and after it in its sentence, read from fnParse by the rule Edges is written by.\", skipvalidation = true) {TriplesFunction}(text:string) {TriplesBody()}")]),
-            Function(TranscriptQueryFunction.Name,
-            [
-                ($"declaring {TranscriptQueryFunction.Name}", TranscriptQueryFunction.Command)
-            ]),
             Function(EmbeddingFunction.Name,
             [
                 ($"admitting {foundryAccountName} in the callout policy", EmbeddingFunction.CalloutPolicyCommand(foundryAccountName)),
@@ -221,7 +220,7 @@ public static class DataExplorerTables
     public static string LexiconRowsLine(string count) => $"{count} rows, loaded by Import on Sources";
 
     // The names of the functions, which do not depend on the Foundry account, for building the rows before any deployment is known.
-    public static IReadOnlyList<string> FunctionNames() => [LexiconFunction, LocationsFunction, ExcludedWordsFunction, InstructionTable.InForceFunction, TextCache.CheckFunction, ParserFunction, NounParserFunction, NameParserFunction, GeoNamesLocations.ParserFunction, GeoNamesLocations.LookupFunction, RowParserFunction, CompoundsFunction, TriplesFunction, TranscriptQueryFunction.Name, EmbeddingFunction.Name];
+    public static IReadOnlyList<string> FunctionNames() => [LexiconFunction, LocationsFunction, ExcludedWordsFunction, InstructionTable.InForceFunction, TextCache.CheckFunction, ParserFunction, NounParserFunction, NameParserFunction, GeoNamesLocations.ParserFunction, GeoNamesLocations.LookupFunction, RowParserFunction, CompoundsFunction, TriplesFunction, EmbeddingFunction.Name];
 
     // The tables whose script commands read this one while this one's read them.
     private static IReadOnlyList<string> Partners(string name, IReadOnlyList<(string Owner, string Command)> script)
