@@ -1855,6 +1855,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("font-size: var(--font-body)", Rule(".item-title"), StringComparison.Ordinal);
     }
 
+    // A widget added from Add Widget arrives small and is kept that size, and a dashboard taller than its page scrolls in its own box rather than
+    // running under Add Widget, as Spend by Job did when it was added at full size.
+    [Fact]
+    public void ANewWidgetArrivesSmallAndADashboardScrollsInItsBox()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+        string Rule(string selector) => System.Text.RegularExpressions.Regex.Match(page, System.Text.RegularExpressions.Regex.Escape(selector) + @" \{([^}]*)\}").Groups[1].Value;
+
+        Assert.Contains("overflow-y: auto", Rule(".grid-stack.fill"), StringComparison.Ordinal);
+        Assert.Contains("const NEW_WIDGET_SIZE = { w: 4, h: 2 };", page, StringComparison.Ordinal);
+        Assert.Contains("widget.id === dashboardAdded ? { position: NEW_WIDGET_SIZE, arrived: true } : {}", page, StringComparison.Ordinal);
+        Assert.Contains("if (arrived) keep();", page, StringComparison.Ordinal);
+    }
+
     // The gateway step's lineage holds the web interface's page, so a change to the page alone redeploys the gateway, which it did not when the
     // lineage was the step's own file; the build is shown on the page but left out of the lineage, so a new build alone does not redeploy it.
     [Fact]
