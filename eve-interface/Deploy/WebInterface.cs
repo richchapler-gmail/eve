@@ -322,6 +322,9 @@ public static class WebInterface
   .graph-hops input { width: 80px; }
   .graph-search-line { font-size: var(--font-label); }
   .graph-search button { background: #fff; color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-control); }
+  .graph-side-content { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-height: 0; }
+  .graph-frequent { display: flex; flex-direction: column; flex: 1; min-height: 160px; }
+  .graph-frequent .panel-title { color: rgba(255, 255, 255, .6); }
   .graph-rule { height: 1px; background: rgba(255, 255, 255, .2); margin: var(--gap-small) 0; }
   .graph-selection .heading { font-weight: 400; color: #fff; margin: var(--gap-medium) 0 2px; overflow-wrap: anywhere; }
   .graph-selection .row-label { font-size: var(--font-label); color: rgba(255, 255, 255, .6); }
@@ -783,8 +786,9 @@ public static class WebInterface
           <div class="graph-side-content" id="graphSideContent">
             <div class="graph-search"><input id="graphSearch" placeholder="Search"><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
               <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo"><span class="glyph">⌕</span>Go</button></div>
-            <div class="graph-rule"></div>
             <div class="graph-selection" id="graphSelection"></div>
+            <div class="graph-rule"></div>
+            <div class="graph-frequent"><div class="panel-title">Most Frequent</div><div class="chart" id="graphFrequent"></div></div>
           </div></div>
       </div>
       <div class="page-part fill" id="opChunks" hidden>
@@ -1069,9 +1073,10 @@ const barLabels = {
         if (!value) return;
         sums[index] += value;
         ends[index] = Math.max(ends[index] ?? element.x, element.x);
-        if (element.x - element.base >= 44 && element.height >= 14) { ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(options.format(value), (element.x + element.base) / 2, element.y + 4); }
+        const parts = chart.data.datasets.filter(other => other.data[index]).length;
+        if (parts > 1 && element.x - element.base >= 44 && element.height >= 14) { ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(options.format(value), (element.x + element.base) / 2, element.y + 4); }
       }));
-      ctx.fillStyle = "#1b2738"; ctx.textAlign = "left";
+      ctx.fillStyle = options.ink || "#1b2738"; ctx.textAlign = "left";
       chart.getDatasetMeta(0).data.forEach((element, index) => { if (ends[index] !== null) ctx.fillText(options.format(sums[index]), ends[index] + 4, element.y + 4); });
       ctx.restore();
       return;
@@ -1110,8 +1115,10 @@ function chartIn(element, config) {
 
 function stackedBarChart(element, categories, series, format, settings) {
   const horizontal = !!(settings && settings.horizontal);
-  const valueAxis = { stacked: true, grid: { color: "#eef1f5" }, border: { display: false }, ticks: { font: CHART_FONT, color: "#5b6b80", callback: value => format(value), maxTicksLimit: 5 } };
-  const categoryAxis = { stacked: true, grid: { display: false }, ticks: { font: CHART_FONT, color: "#5b6b80" } };
+  // On a dark panel the chart's words take the panel's own ink; a bar pressed hands its category's index to onPick.
+  const ink = (settings && settings.ink) || "#5b6b80", onPick = settings && settings.onPick;
+  const valueAxis = { stacked: true, grid: { color: settings && settings.ink ? "rgba(255, 255, 255, .12)" : "#eef1f5" }, border: { display: false }, ticks: { font: CHART_FONT, color: ink, callback: value => format(value), maxTicksLimit: 5 } };
+  const categoryAxis = { stacked: true, grid: { display: false }, ticks: { font: CHART_FONT, color: ink, autoSkip: !onPick } };
   chartIn(element, {
     type: "bar",
     data: {
@@ -1123,11 +1130,13 @@ function stackedBarChart(element, categories, series, format, settings) {
       responsive: true, maintainAspectRatio: false, animation: false,
       indexAxis: horizontal ? "y" : "x",
       layout: { padding: horizontal ? { right: 56 } : { top: 14 } },
+      onClick: onPick ? (event, elements) => { if (elements.length) onPick(elements[0].index); } : undefined,
+      onHover: onPick ? (event, elements) => { event.native.target.style.cursor = elements.length ? "pointer" : "default"; } : undefined,
       scales: horizontal ? { x: valueAxis, y: categoryAxis } : { x: categoryAxis, y: valueAxis },
       plugins: {
-        legend: { position: "bottom", labels: { font: CHART_FONT, color: "#5b6b80", boxWidth: 7, boxHeight: 7, padding: 10 } },
+        legend: { display: !(settings && settings.legend === false), position: "bottom", labels: { font: CHART_FONT, color: ink, boxWidth: 7, boxHeight: 7, padding: 10 } },
         tooltip: { callbacks: { label: context => `${context.dataset.label}: ${format(context.raw)}` } },
-        barLabels: { format: format, horizontal: horizontal }
+        barLabels: { format: format, horizontal: horizontal, ink: settings && settings.ink }
       }
     },
     plugins: [barLabels]
@@ -2542,8 +2551,20 @@ async function loadGraph() {
     if (answer.overlay) { graphOverlay(answer.overlay.title, answer.overlay.detail); return; }
     graphOverlay("Drawing", "Drawing the nodes and edges.");
     sendGraph(answer);
+    drawMostFrequent(answer.snapshot);
   } catch (error) { graphOverlay("Could not read the graph", "get_graph_drawing failed: " + error.message); }
   finally { $("graphGo").disabled = false; }
+}
+
+// The nodes the most turns made, most first, as many as the panel's height holds; "user" is left out since it is in every turn. A bar pressed
+// searches for its node, as typing it into Search and pressing Go would.
+function drawMostFrequent(snapshot) {
+  const element = $("graphFrequent"), rows = Math.max(5, Math.floor((element.clientHeight || 220) / 22));
+  const nodes = ((snapshot && snapshot.nodes) || []).filter(node => String(node.id).toLowerCase() !== "user")
+    .sort((a, b) => (b.count || 0) - (a.count || 0) || String(a.label).localeCompare(String(b.label))).slice(0, rows);
+  if (!nodes.length) { if (element.chart) element.chart.destroy(); element.chart = null; element.innerHTML = ""; return; }
+  stackedBarChart(element, nodes.map(node => node.label), [{ name: "Turns", values: nodes.map(node => node.count || 0) }], value => Number(value).toLocaleString("en-US"),
+    { horizontal: true, legend: false, ink: "#d6e2ee", onPick: index => { $("graphSearch").value = nodes[index].label; loadGraph(); } });
 }
 
 // A node right-clicked offers Delete: the word is excluded, so no turn captures it again, then purge_data rejected takes it and its edges out.
