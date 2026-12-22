@@ -1362,18 +1362,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Throws<InvalidOperationException>(() => WebInterface.Page("https://gateway/{{secret}}", "m", "h"));
     }
 
-    // Every font on the web interface is one of the five named sizes, so the Magnification Slider resizes all of it; a size in pixels would not
-    // follow. The Graph tab's frame is the desktop's page, sized by its own app, so it is left out.
+    // Every font on the web interface is set by its role, and each role is one of the five named sizes, so a role resizes in one place and the
+    // Magnification Slider resizes all of it; a size in pixels, or one of the five named by a page's own rule, would not. The Graph tab's frame is
+    // its own document and is left out.
     [Fact]
-    public void EveryWebInterfaceFontIsOneOfTheFiveSizes()
+    public void EveryWebInterfaceFontIsSetByItsRole()
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
         string[] sizes = ["extra-small", "small", "medium", "large", "extra-large"];
+        string[] roles = ["page-heading", "panel-heading", "body", "label", "caption", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
 
         var named = System.Text.RegularExpressions.Regex.Matches(page, @"font-size: ?([^;""}]+)").Select(match => match.Groups[1].Value.Trim()).ToList();
         Assert.NotEmpty(named);
-        Assert.All(named, size => Assert.True(size == "1em" || sizes.Any(name => size == $"var(--font-{name})"), $"font-size {size}"));
+        Assert.All(named, size => Assert.True(size == "1em" || roles.Any(name => size == $"var(--font-{name})"), $"font-size {size}"));
         Assert.All(sizes, name => Assert.Contains($"--font-{name}: calc(", page, StringComparison.Ordinal));
+        Assert.All(roles, role => Assert.Matches($@"--font-{role}: var\(--font-({string.Join("|", sizes)})\);", page));
+        Assert.DoesNotMatch(@"line-height: \d+px", page);
     }
 
     // Every rounded corner on the web interface is the one radius, so pills, boxes and buttons share one roundness; a radius in pixels would
@@ -1510,7 +1514,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
         Assert.Contains("children: [[\"transcripts\", \"Transcripts\"], [\"graph\", \"Graph\"], [\"cache\", \"Cache\"]] },", page, StringComparison.Ordinal);
-        Assert.Contains(".tier-pills .pill { font-size: var(--font-extra-large);", page, StringComparison.Ordinal);
+        Assert.Contains(":where(.tier-pills) .pill { font-size: var(--font-page-heading);", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
         Assert.Contains("callTool(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier })", page, StringComparison.Ordinal);
     }
@@ -1561,7 +1565,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("children: [[\"spacing\", \"Spacing\"], [\"pill\", \"The Pill\"], [\"gap\", \"The Gap\"]] },", page, StringComparison.Ordinal);
+        Assert.Contains("children: [[\"spacing\", \"Spacing\"], [\"pill\", \"The Pill\"], [\"gap\", \"The Gap\"], [\"font\", \"Fonts\"]] },", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
         Assert.Contains("queuePill(example(\"primitive-example-chosen\", \"A chosen pill\"), \" chosen\")", page, StringComparison.Ordinal);
@@ -1587,9 +1591,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
         string Rule(string selector) => System.Text.RegularExpressions.Regex.Match(page, System.Text.RegularExpressions.Regex.Escape(selector) + @" \{([^}]*)\}").Groups[1].Value;
 
-        Assert.Contains("font-size: var(--font-large)", Rule(".widget .panel-title"), StringComparison.Ordinal);
+        Assert.Contains("font-size: var(--font-panel-heading)", Rule(".widget .panel-title"), StringComparison.Ordinal);
         Assert.Contains("font-weight: 700", Rule(".widget .panel-title"), StringComparison.Ordinal);
-        Assert.Contains("font-size: var(--font-medium)", Rule(".item-title"), StringComparison.Ordinal);
+        Assert.Contains("font-size: var(--font-body)", Rule(".item-title"), StringComparison.Ordinal);
     }
 
     // The gateway step's lineage holds the web interface's page, so a change to the page alone redeploys the gateway, which it did not when the
