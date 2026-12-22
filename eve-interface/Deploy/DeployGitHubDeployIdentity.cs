@@ -144,20 +144,16 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
             if (verdict.Outcome != PermanentResourceOutcome.PresentAndCorrect)
                 return DeployStepPresence.Differs($"{IdentityName(context)}: {verdict.Describe()}").Showing([.. evidence]);
 
-            using var credentialResponse = await http.GetAsync($"{DeployArm.BaseUri}{IdentityResourceId(context)}/federatedIdentityCredentials/{CredentialName}?api-version={ApiVersion}", cancellationToken);
-            evidence.Add($"GET federatedIdentityCredentials/{CredentialName} -> {(int)credentialResponse.StatusCode}");
-            if (credentialResponse.StatusCode == HttpStatusCode.NotFound)
-                return DeployStepPresence.Missing($"{IdentityName(context)} trusts no GitHub branch").Showing([.. evidence]);
-            string trusted = SubjectIn(await credentialResponse.Content.ReadAsStringAsync(cancellationToken)) ?? "nothing";
             string subject = await SubjectOfAsync(repository, cancellationToken);
-            evidence.Add($"trusts {trusted}");
-            if (!string.Equals(trusted, subject, StringComparison.Ordinal))
-                return DeployStepPresence.Differs($"{IdentityName(context)} trusts {trusted}, expected {subject}").Showing([.. evidence]);
-
-            using var testResponse = await http.GetAsync($"{DeployArm.BaseUri}{IdentityResourceId(context)}/federatedIdentityCredentials/{TestCredentialName}?api-version={ApiVersion}", cancellationToken);
-            evidence.Add($"GET federatedIdentityCredentials/{TestCredentialName} -> {(int)testResponse.StatusCode}");
-            string trustedTest = testResponse.IsSuccessStatusCode ? SubjectIn(await testResponse.Content.ReadAsStringAsync(cancellationToken)) ?? "nothing" : "nothing";
-            if (!string.Equals(trustedTest, TestSubject(subject), StringComparison.Ordinal))
+            using var credentialsResponse = await http.GetAsync(CredentialsUri(context), cancellationToken);
+            evidence.Add($"GET federatedIdentityCredentials -> {(int)credentialsResponse.StatusCode}");
+            var trusted = credentialsResponse.IsSuccessStatusCode ? TrustedSubjects(await credentialsResponse.Content.ReadAsStringAsync(cancellationToken)) : new HashSet<string>();
+            evidence.Add($"trusts {(trusted.Count == 0 ? "nothing" : string.Join(", ", trusted))}");
+            if (trusted.Count == 0)
+                return DeployStepPresence.Missing($"{IdentityName(context)} trusts no GitHub branch").Showing([.. evidence]);
+            if (!trusted.Contains(subject))
+                return DeployStepPresence.Differs($"{IdentityName(context)} trusts {string.Join(", ", trusted)}, expected {subject}").Showing([.. evidence]);
+            if (!trusted.Contains(TestSubject(subject)))
                 return DeployStepPresence.Differs($"{IdentityName(context)} does not trust the test environment yet").Showing([.. evidence]);
 
             return DeployStepPresence.Exists($"{IdentityName(context)} trusts {repository} main and test, client id {clientId}").Showing([.. evidence]);
@@ -178,6 +174,19 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
             var credential = _credentialFactory(context.TenantId);
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
             string subject = await SubjectOfAsync(repository, cancellationToken);
+
+            // Trusted under any credential's name is enough: Azure refuses a second credential with the same subject, so the template would fail.
+            using (var existing = await http.GetAsync(CredentialsUri(context), cancellationToken))
+            {
+                if (existing.IsSuccessStatusCode && TrustsBoth(TrustedSubjects(await existing.Content.ReadAsStringAsync(cancellationToken)), subject))
+                {
+                    using var found = await http.GetAsync($"{DeployArm.BaseUri}{IdentityResourceId(context)}?api-version={ApiVersion}", cancellationToken);
+                    string matched = $"{IdentityName(context)} already trusts {repository} main and test, client id {ClientIdIn(await found.Content.ReadAsStringAsync(cancellationToken))}";
+                    log.Success(matched);
+                    return DeployStepResult.SkippedAsAlreadyMatched(matched);
+                }
+            }
+
             var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, subject));
             await ArmTemplateDeployment.DeployAsync(http, context, IdentityName(context), body, TimeSpan.FromMinutes(5), log, cancellationToken);
 
@@ -210,7 +219,30 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
 
     public static string? PrincipalIdIn(string body) => PropertyIn(body, "principalId");
 
-    private static string? SubjectIn(string body) => PropertyIn(body, "subject");
+    private static string CredentialsUri(DeployContext context)
+        => $"{DeployArm.BaseUri}{IdentityResourceId(context)}/federatedIdentityCredentials?api-version={ApiVersion}";
+
+    // Every subject the identity's federated credentials trust, whatever each credential is named, from ARM's list {"value":[{"properties":{"subject":…}}]}.
+    public static HashSet<string> TrustedSubjects(string listJson)
+    {
+        var subjects = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            using var document = JsonDocument.Parse(listJson);
+            if (document.RootElement.TryGetProperty("value", out var credentials) && credentials.ValueKind == JsonValueKind.Array)
+                foreach (var credential in credentials.EnumerateArray())
+                    if (credential.TryGetProperty("properties", out var properties) && properties.TryGetProperty("subject", out var subject) && subject.GetString() is { Length: > 0 } text)
+                        subjects.Add(text);
+        }
+        catch (JsonException)
+        {
+        }
+        return subjects;
+    }
+
+    // Main and the test environment both trusted, so there is nothing for the template to write.
+    public static bool TrustsBoth(IReadOnlySet<string> trusted, string mainSubject)
+        => trusted.Contains(mainSubject) && trusted.Contains(TestSubject(mainSubject));
 
     private static string? PropertyIn(string body, string name)
     {

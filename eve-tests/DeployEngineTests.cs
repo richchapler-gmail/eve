@@ -1131,6 +1131,44 @@ public sealed class DeployNamingAndCascadeTests
     public void GitHubsOpenPullRequestsAreWrittenAsOneRowInFlightCanSplit(string list, string expected)
         => Assert.Equal(expected, maas.DeployFromGitHub.PullRequestReport.Line(maas.DeployFromGitHub.PullRequestReport.Read(list)));
 
+    // Prod and a test instance deploy into the shared parents' group at the same time, so the same step gives each its own deployment record there.
+    [Theory]
+    [InlineData("eve", "eveapim-mcp-server", "eve-eveapim-mcp-server")] // prod, a step's name gains the instance
+    [InlineData("evetest", "eveapim-mcp-server", "evetest-eveapim-mcp-server")] // the test instance, the same step, another record
+    [InlineData("evetest", "evetest-evedec-eventhubrecords", "evetest-evedec-eventhubrecords")] // already carrying the instance, kept
+    public void EachInstanceHasItsOwnDeploymentInTheSharedGroup(string prefix, string step, string expected)
+        => Assert.Equal(expected, ArmTemplateDeployment.SharedGroupDeploymentName(DeployContexts.Create() with { PermanentPrefix = prefix }, step));
+
+    // Data Explorer refused the test database's "eventhubrecords" while prod held that name in the same cluster, so an instance sharing the cluster names its own.
+    [Theory]
+    [InlineData("eve", null, "eventhubrecords")] // prod, its own cluster, the name unchanged
+    [InlineData("evetest", "eve", "evetest-eventhubrecords")] // the test instance in prod's cluster, its own name
+    public void AnInstanceSharingTheClusterNamesItsOwnDataConnection(string prefix, string? sharedParentsPrefix, string expected)
+        => Assert.Equal(expected, DeployDataExplorerEventHubConnection.DataConnectionName(DeployContexts.Create() with { PermanentPrefix = prefix, SharedParentsPrefix = sharedParentsPrefix }));
+
+    // ARM refuses a deployment name over 64 characters, so a long one is cut rather than refused.
+    [Fact]
+    public void ASharedGroupDeploymentNameFitsArmsLimit()
+        => Assert.Equal(64, ArmTemplateDeployment.SharedGroupDeploymentName(DeployContexts.Create() with { PermanentPrefix = "evetest" }, new string('x', 80)).Length);
+
+    // ARM's own failure says only "list deployment operations", so a failed deploy names the failed resource and its innermost message itself.
+    [Fact]
+    public void AFailedDeploymentNamesItsFailedOperationAndItsInnermostMessage()
+    {
+        const string body = """
+            {"value":[
+              {"properties":{"provisioningState":"Succeeded","targetResource":{"resourceType":"Microsoft.ApiManagement/service/apis","resourceName":"eveapim/evetest-functions"}}},
+              {"properties":{"provisioningState":"Failed","targetResource":{"id":"/subscriptions/s/resourceGroups/everg/providers/Microsoft.Resources/deployments/tools","resourceType":"Microsoft.Resources/deployments","resourceName":"tools"},
+                "statusMessage":{"status":"Failed","error":{"code":"DeploymentFailed","message":"At least one resource deployment operation failed.","details":[{"code":"ValidationError","message":"Tool name is taken"}]}}}}
+            ]}
+            """;
+
+        var failed = Assert.Single(ArmTemplateDeployment.FailedOperations(body));
+        Assert.True(failed.IsDeployment);
+        Assert.Equal("/subscriptions/s/resourceGroups/everg/providers/Microsoft.Resources/deployments/tools", failed.Id);
+        Assert.Equal("ValidationError: Tool name is taken", failed.Message);
+    }
+
     // A test instance names and finds the three hourly-billed parents by prod's prefix and group, and everything of its own by its own, so it
     // costs nothing idle; prod, sharing nothing, names both from its own prefix exactly as before.
     [Fact]

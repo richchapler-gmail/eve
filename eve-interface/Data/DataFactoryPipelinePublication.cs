@@ -1187,7 +1187,9 @@ public sealed record DataFactoryTrigger(
     int? Interval,
     string? TimeZone,
     string? StartTime,
-    string? PipelineName)
+    string? PipelineName,
+    string? Description = null,
+    string? EndTime = null)
 {
     public const string Started = "Started";
     public const string Stopped = "Stopped";
@@ -1237,7 +1239,9 @@ public sealed record DataFactoryTrigger(
                     : null,
                 Text(recurrence, "timeZone"),
                 Text(recurrence, "startTime"),
-                pipeline);
+                pipeline,
+                Text(properties, "description"),
+                Text(recurrence, "endTime"));
         }
         catch (JsonException)
         {

@@ -229,6 +229,55 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(stops, DataFactoryTriggerRules.StopBeforeWrite(existing));
     }
 
+    // A running trigger that already holds the schedule is left running, since stopping it across its minute loses that run; any difference still stops it.
+    [Theory]
+    [InlineData("Started", "2026-12-10T07:47:00Z", "2036-12-22T08:00:00Z", "The one schedule", true)] // the same schedule: left running
+    [InlineData("Stopped", "2026-12-10T07:47:00Z", "2036-12-22T08:00:00Z", "The one schedule", false)] // stopped: written and started
+    [InlineData("Started", "2026-12-11T07:47:00Z", "2036-12-22T08:00:00Z", "The one schedule", false)] // a moved start: rewritten
+    [InlineData("Started", "2026-12-10T07:47:00Z", "2027-03-01T00:00:00Z", "The one schedule", false)] // an end within the year: renewed
+    [InlineData("Started", "2026-12-10T07:47:00Z", "2036-12-22T08:00:00Z", "An older description", false)] // a changed description: rewritten
+    public void ARunningTriggerThatHoldsTheScheduleIsLeftRunning(string state, string start, string end, string description, bool holds)
+    {
+        var existing = new DataFactoryTrigger(state, "ScheduleTrigger", "Day", 1, "UTC", start, "evepipeline_nightly", description, end);
+        var recurrence = new System.Collections.Generic.Dictionary<string, JsonNode?>
+        {
+            ["frequency"] = "Day",
+            ["interval"] = 1,
+            ["timeZone"] = "UTC",
+            ["startTime"] = "2026-12-10T07:47:00Z",
+            ["endTime"] = "2036-12-22T18:00:00Z"
+        };
+
+        Assert.Equal(holds, DataFactoryTriggerRules.HoldsSchedule(existing, recurrence, "evepipeline_nightly", "The one schedule", DateTimeOffset.Parse("2026-12-22T18:00:00Z")));
+        Assert.False(DataFactoryTriggerRules.HoldsSchedule(null, recurrence, "evepipeline_nightly", "The one schedule", DateTimeOffset.Parse("2026-12-22T18:00:00Z")));
+    }
+
+    // A run due while the trigger was stopped is named, so a missed nightly is an error and not silence.
+    [Theory]
+    [InlineData("Day", 1, "2026-12-22T07:46:56Z", "2026-12-22T07:47:22Z", "2026-12-22T07:47:00Z")] // the night it was missed: stopped across 07:47
+    [InlineData("Day", 1, "2026-12-22T07:57:49Z", "2026-12-22T07:58:17Z", "")] // stopped between runs: nothing missed
+    [InlineData("Minute", 15, "2026-12-22T17:59:50Z", "2026-12-22T18:00:10Z", "2026-12-22T18:00:00Z")] // a quarter-hourly trigger across the hour
+    [InlineData("Fortnight", 1, "2026-12-22T07:46:56Z", "2026-12-22T07:47:22Z", "")] // a recurrence it cannot read: none named
+    public void ARunDueWhileTheTriggerWasStoppedIsNamed(string frequency, int interval, string stopped, string started, string expected)
+    {
+        var trigger = new DataFactoryTrigger("Started", "ScheduleTrigger", frequency, interval, "UTC", "2026-12-10T07:47:00Z", "evepipeline_nightly");
+        if (frequency == "Minute")
+            trigger = trigger with { StartTime = "2026-12-10T00:00:00Z" };
+
+        var missed = DataFactoryTriggerRules.MissedRuns(trigger, DateTimeOffset.Parse(stopped), DateTimeOffset.Parse(started));
+
+        Assert.Equal(expected, string.Join(",", missed.Select(time => time.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture))));
+    }
+
+    // The probe reads the description and end the template wrote, which the schedule comparison needs.
+    [Fact]
+    public void ATriggerReadsItsDescriptionAndEnd()
+    {
+        var trigger = DataFactoryTrigger.Parse("""{"properties":{"type":"ScheduleTrigger","description":"The one schedule","runtimeState":"Started","typeProperties":{"recurrence":{"frequency":"Day","interval":1,"startTime":"2026-12-10T07:47:00Z","endTime":"2036-12-22T08:00:00Z","timeZone":"UTC"}}}}""");
+
+        Assert.Equal(("The one schedule", "2036-12-22T08:00:00Z"), (trigger!.Description, trigger.EndTime));
+    }
+
     // A pipeline that matches its manifest reads CONFIRMED only while its schedule runs, because Deploy starts the costs trigger.
     [Theory]
     [InlineData("Started", DeployStepPresenceState.Exists)] // the costs schedule is running: confirmed
@@ -616,13 +665,14 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             new("Rex", "She is a beagle.", "fact", true, [1]),                                // the subject left as a pronoun
             new("Rex", "Rex is a beagle. Rex was born in March.", "fact", true, [1]),         // two facts in one row
             new("Rex", "Rex was born on a certain date.", "fact", true, [1]),                 // the detail lost to a placeholder
+            new("Rex", "Rex is an example of a Gold fact.", "fact", true, [1]),               // talk of eve's build with the dog as its example
         };
 
         var outcome = ChunkRechunking.Gate("u1", chunks, refinements, day);
 
         Assert.Empty(outcome.Rows);
         Assert.Equal([ChunkRechunking.NoSubject, ChunkRechunking.NoBronze, ChunkRechunking.MixedSpeakers, ChunkRechunking.SubjectUnnamed, ChunkRechunking.MoreThanOneFact,
-            ChunkRechunking.Placeholder], outcome.Quarantine.Select(row => row.Reason));
+            ChunkRechunking.Placeholder, ChunkRechunking.AboutEve], outcome.Quarantine.Select(row => row.Reason));
     }
 
     // "Blu was born on a certain date" reached Gold: a fact whose detail a placeholder stands in for is matched as whole words, never inside another word.
@@ -634,6 +684,34 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [InlineData("Rex is a certainty at the vet.", "")]                // a placeholder's letters inside another word
     public void APlaceholderIsFoundAsWholeWords(string fact, string placeholder)
         => Assert.Equal(placeholder, ChunkRechunking.PlaceholderIn(fact));
+
+    // Talk of building eve that used a dog as its example became Silver and Gold about the dog: a fact naming a term of eve's build is about eve.
+    [Theory]
+    [InlineData("Re-Chunk turns she's a beagle into Rex is a beagle.", "Rex", "Re-Chunk")]   // the Silver row that was found
+    [InlineData("Rex's birthday reaches Gold.", "rex", "Gold")]                              // a tier at the stop
+    [InlineData("Rex wears a gold collar.", "Rex", "")]                                       // gold as a colour, in lower case
+    [InlineData("Re-Chunk names the subject of every fact.", "eve", "")]                     // a fact about eve herself
+    [InlineData("Silver is Rex's sister.", "Silver", "")]                                     // a term that is the subject's own name
+    public void ATermOfEvesBuildIsFoundWithItsCapitals(string fact, string subject, string term)
+        => Assert.Equal(term, ChunkRechunking.BuildTermIn(fact, subject));
+
+    // Gold never reads or writes talk of eve's build about the subject, so Silver made before Re-Chunk's gate cannot carry it into Gold.
+    [Fact]
+    public void TalkOfEvesBuildIsLeftOutOfGold()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var statements = new List<ChunkDistilling.Statement>
+        {
+            new("t1", "user", 0, "fact", "Rex is a beagle.", day),
+            new("t2", "user", 0, "fact", "Rex's birthday reaches Gold.", day.AddDays(1)),
+            new("t3", "user", 0, "fact", "Rex is a beagle born in spring.", day.AddDays(2)),
+        };
+        var distillates = ChunkDistilling.Parse("{\"facts\":[{\"fact\":\"Rex's birthday reaches Gold.\",\"statements\":[1,3]},{\"fact\":\"Rex is a beagle.\",\"statements\":[1,3]}]}");
+
+        Assert.Equal(["Rex is a beagle.", "Rex is a beagle born in spring."], ChunkDistilling.AboutTheSubject(statements, "Rex").Select(statement => statement.Chunk));
+        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day).Select(row => row.Chunk));
+        Assert.Equal(new[] { ("Rex's birthday reaches Gold.", ChunkRechunking.AboutEve + ": Gold") }, ChunkDistilling.LeftOut(distillates, "Rex"));
+    }
 
     // A distilled fact standing on a placeholder never reaches Gold, and distill_chunks lists it with its reason instead.
     [Fact]

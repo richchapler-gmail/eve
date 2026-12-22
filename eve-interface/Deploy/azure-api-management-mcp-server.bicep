@@ -9,7 +9,7 @@ param functionAppHost string
 @description('true when the MCP server already exists, so its own resource is not written again and its tools stay standing while the rest is')
 param mcpServerExists string = 'false'
 
-@description('true for an instance sharing another\'s gateway: its REST API and its two well-known APIs take paths of their own, since two APIs cannot share one')
+@description('true for an instance sharing another\'s gateway: its REST API and its two well-known APIs take paths of their own, and their display names lead with its prefix, since two APIs cannot share either')
 param sharesGateway string
 
 var shared = sharesGateway == 'true'
@@ -27,6 +27,7 @@ module apiRest 'azure-api-management-api-rest.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    displayName: shared ? '${namePrefix} Eve Functions' : 'Eve Functions'
     functionAppHost: functionAppHost
     apiPath: shared ? '${namePrefix}-functions' : 'functions'
   }
@@ -49,6 +50,7 @@ module apiMcpServer 'azure-api-management-api-mcp-server.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    displayName: shared ? '${namePrefix} eve' : 'eve'
     exists: mcpServerExists == 'true'
   }
 }
@@ -930,6 +932,7 @@ module apiProtectedResource 'azure-api-management-api-protected-resource.bicep' 
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    displayName: shared ? '${namePrefix} Eve MCP Protected Resource Metadata' : 'Eve MCP Protected Resource Metadata'
     apiPath: shared ? '.well-known/oauth-protected-resource/${namePrefix}-mcp' : '.well-known/oauth-protected-resource'
   }
 }
@@ -952,6 +955,7 @@ module apiOauth 'azure-api-management-api-oauth.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    displayName: shared ? '${namePrefix} Eve Sign-In' : 'Eve Sign-In'
   }
 }
 
@@ -1020,6 +1024,7 @@ module apiOauthMetadata 'azure-api-management-api-oauth-metadata.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    displayName: shared ? '${namePrefix} Eve Sign-In Metadata' : 'Eve Sign-In Metadata'
     apiPath: shared ? '.well-known/oauth-authorization-server/${namePrefix}-oauth' : '.well-known/oauth-authorization-server'
   }
 }
@@ -1042,6 +1047,7 @@ module apiWebInterface 'azure-api-management-api-web-interface.bicep' = {
   params: {
     serviceName: serviceName
     namePrefix: namePrefix
+    displayName: shared ? '${namePrefix} eve Web Interface' : 'eve Web Interface'
   }
 }
 
