@@ -21,6 +21,11 @@
     <None Include="Data\EvaluationStart.cs" />
   </ItemGroup>
 
+  <!-- The service's state file, read here to report the service to Logs; the service writes it. -->
+  <ItemGroup>
+    <Compile Include="..\eve-service\ServiceStateFile.cs" Link="Service\ServiceStateFile.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <Content Include="Assets\SplashScreen.scale-200.png" />
     <Content Include="Assets\Wide310x150Logo.scale-200.png" />
