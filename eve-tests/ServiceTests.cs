@@ -162,12 +162,26 @@ public sealed class ServiceTests
     public void A_failed_move_records_nothing_and_leaves_a_reason()
     {
         var lines = UpdateSelf.SwapScript(@"C:\repos\eve-installed", 42, "def456", "1.2026.1215.800").Split('\n').Select(line => line.Trim()).ToList();
-        var moves = lines.Where(line => line.StartsWith("move ")).ToList();
-        Assert.Equal(3, moves.Count);
+        var moves = lines.Where(line => line.StartsWith("move ") && !line.EndsWith("goto movedaside")).ToList();
+        Assert.Equal(2, moves.Count);
         Assert.All(moves, move => Assert.Contains("|| (", move));
         Assert.All(moves, move => Assert.Contains(UpdateSelf.FailureFile + "\" echo", move));
         Assert.All(moves, move => Assert.EndsWith("goto start)", move));
         Assert.True(lines.IndexOf(":start") > lines.FindIndex(line => line.EndsWith("echo def456")));
+    }
+
+    // The move aside is tried again every two seconds, since Windows can hold the old copy's folder a moment after it ends, and only after
+    // the last try does it leave its reason and start the old copy, so the build is not recorded.
+    [Fact]
+    public void The_move_aside_is_tried_again_before_it_gives_up()
+    {
+        var lines = UpdateSelf.SwapScript(@"C:\repos\eve-installed", 42, "def456", "1.2026.1215.800").Split('\n').Select(line => line.Trim()).ToList();
+        int loop = lines.IndexOf(":moveaside"), move = lines.FindIndex(line => line.StartsWith("move \"C:\\repos\\eve-installed\\service\""));
+        int again = lines.FindIndex(line => line.StartsWith($"if %tries% lss {UpdateSelf.MoveAsideTries} ") && line.EndsWith("goto moveaside)"));
+        int gives = lines.FindIndex(line => line.Contains("could not be moved aside") && line.EndsWith("goto start")), moved = lines.IndexOf(":movedaside");
+        Assert.True(loop >= 0 && loop < move && move < again && again < gives && gives < moved);
+        Assert.EndsWith("&& goto movedaside", lines[move]);
+        Assert.True(moved < lines.FindIndex(line => line.EndsWith("echo def456")));
     }
 
     // A reason the swap left is reported once and then removed, so the pass after it builds again; no note is no failure.
@@ -252,6 +266,19 @@ public sealed class ServiceTests
             Assert.Null(why);
         else
             Assert.Contains(problem, why ?? string.Empty);
+    }
+
+    // The owner's archive clone follows the same repository as his working one, so the clone named for the repository is the one built.
+    [Theory]
+    [InlineData("eve,eve-archive", "eve", "eve")]  // two clones, one named for the repository
+    [InlineData("eve,eve-archive", null, null)]    // the repository unread: still two to choose between
+    [InlineData("work,eve-archive", "eve", null)]  // neither named for it
+    public void OfTwoClonesTheOneNamedForTheRepositoryIsBuilt(string clones, string? repositoryName, string? found)
+    {
+        string parent = Path.Combine(Path.GetTempPath(), "devices");
+        var holding = clones.Split(',').Select(name => Path.Combine(parent, name)).ToHashSet();
+        var (root, _) = maas.DeployFromGitHub.UpdateDesktop.FindClone(Path.Combine(parent, "eve-installed"), _ => holding, holding.Contains, repositoryName);
+        Assert.Equal(found is null ? null : Path.Combine(parent, found), root);
     }
 
     // An archive clone of an older repository also holds the solution, so a clone beside the install counts only when it follows the service's repository.

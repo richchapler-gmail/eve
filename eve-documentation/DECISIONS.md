@@ -225,6 +225,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-a-test-instance-shares-prods-billed-parents](#decision-a-test-instance-shares-prods-billed-parents)
 - [decision-several-pull-requests-at-once-meet-only-where-they-settle-themselves](#decision-several-pull-requests-at-once-meet-only-where-they-settle-themselves)
 - [decision-github-merges-a-passing-pull-request-itself](#decision-github-merges-a-passing-pull-request-itself)
+- [decision-github-levels-a-branch-whose-only-conflict-is-the-version](#decision-github-levels-a-branch-whose-only-conflict-is-the-version)
 
 ## decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
 
@@ -3131,6 +3132,11 @@ start_evaluation is refused until they return.
  proven by a chat with memory, not only by its own functions appearing in the portal's list
 - **Before it comes back**: read the host's own start-up error first, because nothing Eve writes runs early enough to see it
 
+## incident-a-deploy-that-stops-a-trigger-across-its-minute-loses-that-run
+
+The night of 2026-12-22 the nightly pipeline never ran and nothing said so: a GitHub deploy stopped evetrigger_nightly at 07:46:56 UTC to rewrite it and started it again at 07:47:22, and a schedule trigger that is stopped at its minute skips that run and does not make it up. Every deploy rewrote every trigger, unchanged or not, so with deploys every few minutes any schedule could fall in the gap. WriteWithTriggerAsync now leaves a running trigger alone when it already holds the schedule (DataFactoryTriggerRules.HoldsSchedule) and writes only the pipeline, which the factory accepts while its trigger runs; when a trigger is rewritten, a run due inside the stop is logged as an error (MissedRuns), so it reaches the queue.
+- **Lesson**: stopping a trigger is not free; touch it only when it changes, and say when a stop cost a run
+
 ## incident-a-future-dated-seed-suppressed-a-real-save
 
 ### A seed stamped at a round future time suppresses a real edit
@@ -4780,6 +4786,12 @@ Undone, the union line makes every second pull request conflict on its changelog
 
 A run that opens a pull request it may merge on the standing word turns on GitHub's auto-merge for it, and GitHub merges it once its checks pass; no scheduled model session waits to press merge. Two repository settings make this work, both set by the owner, since no agent session may change repository settings: Allow auto-merge, under Settings, General, Pull Requests; and a branch ruleset named main, active on the default branch, requiring the build-and-test check to pass, restricting deletions and blocking force pushes, with no bypass list. Auto-merge waits only for checks a rule marks required, so without the ruleset a pull request would merge before its build and test. Undoing either setting returns merging to the Hourly, which falls back to merging a passing pull request itself when auto-merge is refused. deploy-evetest is not required, since it fails until the test environment's access exists.
 
+## decision-github-levels-a-branch-whose-only-conflict-is-the-version
+
+The ruleset on main does not require a branch to be up to date, so a passing pull request is held back only by a true conflict, and the one every pull request meets is the manifest's Version line. The workflow level branches runs on every push to main and does the merger's leveling for each open pull request from this repository: it merges main in, and when the manifest is the only conflicted file and differs from main's in nothing but its version, takes main's manifest with the version set to the merge minute, gives the changelog's union join its blank line, pushes, restamps the title's build and starts the branch's build and test by workflow_dispatch, since a push by the workflow's own token starts no workflow. A branch that merges cleanly is left alone, and one with any other conflict is left for its own run with a warning in the workflow's log. A run working on a branch the workflow has just pushed finds its own push refused, and fetches and merges as for any moved branch.
+
+Undone, every merge puts each other passing branch in conflict on that one line, and auto-merge waits until a scheduled run comes by to level it, one run's quarter hour per merge.
+
 ## decision-a-subject-is-matched-by-how-it-sounds
 
 Recall joins a subject's Gold and Silver to a prompt word by name or by how it sounds, since a name said by voice arrives spelled as speech writes it: Blu comes in as "blue". ChunkRecall.SpokenKey is the name's first letter and then its letters other than a, e, i, o, u, y, h and w; two names with one key are one name only when they share their first two letters and differ in length by one at most (SoundsLike), so Blu and blue match and Bill and ball do not. A match by sound scores SpokenScore, 0.95, under the 1.0 of a match by name. The join reads the prompt's own words beside its nouns (ChunkRecall.PromptNames), a noun keeping its own spelling, since the parse makes no noun of "blue" in "What is blue like?"; a word that named a recalled Gold or Silver row weighs in the chunks' Word Score (ChunkRecall.SubjectWords), or that row would score only its prompt closeness, 0 for a row with no vector. The same pile leaves out the chunks of every turn a scheduled run recorded, its prompt opening "(scheduled task", as Re-Chunk already did (QueueAsks.ScheduledTurns), since a run's report says what it did about a subject, never what the subject is.
@@ -4812,7 +4824,9 @@ A Bronze chunk's first job is to lead recall to the turn it came from, so it is 
 
 A prompt that says several things is cut into its Prompt Chunks, and each is recalled for on its own; the field calls it query decomposition. ChunkPrompt cuts where the speaker paused, a sentence's end, trailing dots, a semicolon or a line break, and a run-on at a comma or joining word near its middle, with no model call; a fragment under 4 words joins its neighbour, and a prompt is 8 chunks at most.
 - **Like with like**: a Prompt Chunk's vector is compared with each stored chunk's, a noun with the nouns a chunk says and a place with its places; a word is no longer compared with a whole chunk's vector, and counts only toward the Prompt Chunk that said it
-- **Its own best**: Most Packed is for each Prompt Chunk, 3 to start, over the same bar; a memory two of them find is packed once, and the later one takes its next best
+- **Scores add up**: a memory's score is the sum of its scores against every Prompt Chunk, S = Σ Sᵢ, and the highest sums are packed, Most Packed for each Prompt Chunk, 3 to start, so a memory several chunks find rises above one that a single chunk does; each is packed once, under the chunk it came closest to
+- **Each chunk's own best comes first**: on the owner's real memories sums alone gave a prompt's places to memories vaguely about all of it, and a chunk whose memory only it matched got none; so each Prompt Chunk packs its own best before the sums fill the rest
+- **Every score is added**: none is dropped from the sum for being low, since the best rise on their own; the bar only leaves out a memory that is under it on every Prompt Chunk
 - **Set out and answered**: the Packed Prompt gives each Prompt Chunk a line, its memories under it, and a first line asking that each be responded to; one that recalled nothing is still set out; the whole prompt still comes last (decision-the-question-comes-last). A prompt of one chunk is packed as before. Packer v11
 - **One read**: every Prompt Chunk is scored in the one chunk pile query and embedded in the one call with the whole prompt, so more chunks do not mean more reads
 
@@ -4827,3 +4841,28 @@ Data Explorer answers 200 as soon as a query starts, so one that runs past a mem
 ## decision-recall-reads-chunks-alone
 
 Recall is about chunks alone. embed_turn writes no prose summary: Transcripts' PromptSummary and ResponseSummary stay empty for new turns and get no vector, which saves two embedding calls a turn, and each side's chunks are sent as before. enrich_prompt searches no transcript: no query_transcript pile and no whole prompt against each turn's vectors, two Data Explorer reads off every prompt that fed nothing packed once a whole transcript stopped being packed (decision-recall-packs-chunks-not-transcripts). Recall's bar, cap and turns before are read from the settings rather than from RankTurns' rows. The person's turns are still read, by id and never searched, so an unrefined Bronze chunk carries its two turns before (decision-an-unrefined-chunk-carries-its-turns-before). The columns, the rows written before, query_transcript and its caller RecallQueries.Pile stay until the owner says they go, since dropping them is a deletion. What breaks if undone: a summary column and two transcript reads spend calls and time on every turn and prompt for a lane nothing packs.
+
+---
+
+## incident-two-instances-shared-one-deployment-name
+
+Prod's deploy and a test instance's deploy can run at the same time, in different GitHub queues, and both write under the parents they share (the gateway, the Event Hub namespace and the Data Explorer cluster) through ARM deployments in prod's resource group. Three of those deployments had one name for both instances (`eveapim-mcp-server`, `eveapim-web-interface-page`, `evedec-eventhubrecords`), so a run could submit or poll a record the other instance had just replaced. On 2026-12-22 the test copy began failing every deploy, and the shared names were taken for the cause; they were renamed, and the failures went on under the new names with no deploy of main running, so they were a hazard but not that day's cause (see platform-data-explorer-refuses-to-rewrite-a-matching-data-connection). The lesson: a cause is proven by the run after the fix passing, not by the timing of the runs before it.
+- **The rule**: every deployment into the shared parents' group carries its instance's prefix, `ArmTemplateDeployment.SharedGroupDeploymentName`, applied in `DeployUnderParentsAsync` so no step can forget it
+- **What breaks if undone**: two instances deploying at once can read each other's deployment record as their own
+
+## platform-data-explorer-refuses-to-rewrite-a-matching-data-connection
+
+GitHub's deploy runs every row's RunAsync, so a row that always PUTs its template writes it again on every push. Data Explorer accepts that for prod's `eventhubrecords` connection, but from 2026-12-22 refused it for the test database's in the same cluster, InvalidDataConnectionName, "Data Connection eventhubrecords already exists in database evetestdedb", though the connection matched the template; why one database and not the other is not known. The Event Hub connection row now reads the connection first and writes nothing when it matches, and a failed ARM deployment lists its failed operations, nested deployments followed, since ARM's own error says only to go and list them.
+- **What breaks if undone**: every test deploy fails on a connection that is already right, and every pull request shows its test deploy red
+- **What the read found**: from build 1.2026.1222.1316 the row logs it, and in run 51147015364 (19:22Z) the test database's GET answered 404 while the PUT was still refused as "already exists in evetestdedb": the name is held where ARM does not show it, whether prod's connection of that name in the same cluster or one left behind. From build 1.2026.1222.1328 an instance sharing another's cluster names its connection `<prefix>-eventhubrecords`; prod keeps `eventhubrecords`
+
+## platform-api-management-refuses-two-apis-of-one-display-name
+
+API Management refuses a new API whose display name another API in the same service already has, ValidationError "API with specified name 'eve' already exists", even when the two APIs' names and paths differ. The test copy shares prod's gateway, eveapim, so every one of its six APIs (evetest-mcp, evetest-oauth, evetest-oauth-authorization-server, evetest-oauth-protected-resource, evetest-web-interface, evetest-functions) was refused while their display names were the same literals as prod's; ARM reported only a nested DeploymentFailed until the failed operations were listed (run 51144795631). Each API's display name is now a parameter, which the MCP server template sets to the instance's prefix followed by prod's name when the instance shares a gateway, as it already does for paths.
+- **What breaks if undone**: the test copy's MCP server, sign-in and web page are never created, and its sign-in discovery and web page answer 404
+
+## platform-api-management-refuses-two-mcp-tools-of-one-name
+
+In one API Management service an MCP tool's name is unique across every MCP server, not within its own: the test copy's evetest-mcp, in prod's gateway eveapim, was refused its send_event, "Violation of UNIQUE KEY constraint 'IX_McpTool__Id' ... The duplicate key value is (send_event)" (run 51147015364, 19:23Z). So an instance sharing a gateway cannot offer tools of the same names as the instance it shares with; either it has a gateway of its own or its tools take other names, and the standard that a tool and its function are one name rules out the second.
+- **What breaks if undone**: nothing yet; this records why the test copy's MCP server stays red while it shares prod's gateway
+

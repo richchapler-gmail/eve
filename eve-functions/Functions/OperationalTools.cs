@@ -131,6 +131,7 @@ public sealed class OperationalTools
             .Select(row => ChunkDistilling.Statement.FromSilver(row.Text("SilverId") ?? string.Empty, row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
                 (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, row.Strings("BronzeKeys"), row.Strings("TranscriptIds")))
             .ToList();
+        statements = ChunkDistilling.AboutTheSubject(statements, subject).ToList();
         if (statements.Sum(statement => statement.BronzeKeys.Count) < ChunkDistilling.FewestBehind)
             return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = $"Fewer than {ChunkDistilling.FewestBehind} Bronze chunks stand behind {subject}'s Silver, so nothing was distilled; rechunk_chunks with subject {subject} makes its Silver." };
 
@@ -154,7 +155,7 @@ public sealed class OperationalTools
                 ["silver"] = new JsonArray(gold.Silver.Select(statement => (JsonNode)JsonValue.Create(statement.Chunk)!).ToArray()),
                 ["bronze"] = new JsonArray(gold.Row.ChunkKeys.Select(key => (JsonNode)JsonValue.Create(key)!).ToArray())
             }).ToArray()),
-            ["quarantined"] = new JsonArray(ChunkDistilling.LeftOut(distillates).Select(left => (JsonNode)new JsonObject { ["chunk"] = left.Fact, ["reason"] = left.Reason }).ToArray())
+            ["quarantined"] = new JsonArray(ChunkDistilling.LeftOut(distillates, subject).Select(left => (JsonNode)new JsonObject { ["chunk"] = left.Fact, ["reason"] = left.Reason }).ToArray())
         };
     }
 
