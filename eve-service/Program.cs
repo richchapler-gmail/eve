@@ -45,7 +45,7 @@ var signIn = host.Services.GetService<SignIn>();
 var tray = new Thread(() =>
 {
     System.Windows.Forms.Application.EnableVisualStyles();
-    System.Windows.Forms.Application.Run(new Tray(builder.Configuration["Eve:WebInterface"], builder.Configuration["Eve:DesktopApp"], builder.Configuration["Eve:Repository"], signIn, lifetime.StopApplication));
+    System.Windows.Forms.Application.Run(new Tray(builder.Configuration["Eve:WebInterface"], builder.Configuration["Eve:Repository"], signIn, lifetime.StopApplication));
 }) { IsBackground = true };
 tray.SetApartmentState(ApartmentState.STA);
 tray.Start();

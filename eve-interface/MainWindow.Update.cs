@@ -496,8 +496,7 @@ public sealed partial class MainWindow
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            string done = await Task.Run(() => maas.Service.EveServiceInstall.InstallAsync(root, tenant, subscription, CancellationToken.None, ServiceWebInterface(), build,
-                Windows.ApplicationModel.Package.Current.Id.FamilyName + "!App"));
+            string done = await Task.Run(() => maas.Service.EveServiceInstall.InstallAsync(root, tenant, subscription, CancellationToken.None, ServiceWebInterface(), build));
             LocalSetting.Write(ServiceInstalledBuildSetting, build);
             _log.Info($"Service: build {build}: {done}, elapsed {maas.Data.ElapsedClock.Text(clock.Elapsed)}", maas.Data.LogTypes.Update);
         }
