@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-21 · Build 1.2026.1221.2052 · The Transcripts turn shows the prompt the parse read
+### 2026-12-21 · Build 1.2026.1221.2054 · The Transcripts turn shows the prompt the parse read
 
 The owner asked for "Corrected" before "Parsed", showing the spell-checked version of the prompt (q-70b46945c6, q-8457ee752b). enrich_prompt now keeps two more bullets in the text it keeps with each turn, "corrected" and "corrected words", read from the parse step's CorrectPrompt.Detail; the Transcripts turn's Prompt has a Corrected row above Parsed, each changed word in bold and what it was typed as on its hover, "no changes" when nothing changed, "not kept" for a turn packed before this, "not applicable" when nothing was packed. One reader and writer, PromptCorrection, serves both. Grammar with Harper is still to come. Not built with NuGet here, as api.nuget.org is out of this session's reach; PromptCorrection compiled and run against the .NET reference pack; GitHub's build and test is the check. Tests: 7 cases more. Deploy All publishes the function app and the gateway's page.
 Substrate: Azure, Data Explorer unchanged; code about 105 lines more; tests 7 cases more.
