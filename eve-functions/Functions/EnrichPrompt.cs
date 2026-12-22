@@ -329,7 +329,7 @@ public static class EnrichPrompt
     // prompt; and by transcript, the whole prompt against each of the person's turns; none, and why, when the read fails, so the list is the words'
     // transcripts alone. eve-documentation/DECISIONS.md#decision-recall-is-one-list-of-transcripts-and-chunks
     private static async Task<(IReadOnlyList<maas.Data.ChunkCandidate> Chunks, IReadOnlyDictionary<string, double> PromptTurns, string? Error)> QueryChunksAsync(
-        IReadOnlyList<double> promptVector, IReadOnlyList<maas.Data.PromptWord> words, double rarityBar, double eveWeight, string userId, string currentTurnId,
+        string prompt, IReadOnlyList<double> promptVector, IReadOnlyList<maas.Data.PromptWord> words, double rarityBar, double eveWeight, string userId, string currentTurnId,
         QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
     {
         var none = (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal);
@@ -338,7 +338,7 @@ public static class EnrichPrompt
         long started = clock.Start(StepQueryChunks);
         try
         {
-            var chunkRows = kusto(maas.Data.ChunkRecall.Pile(promptVector, words, userId, currentTurnId, rarityBar), cancellationToken);
+            var chunkRows = kusto(maas.Data.ChunkRecall.Pile(promptVector, words, userId, currentTurnId, rarityBar, prompt), cancellationToken);
             var turnRows = kusto(maas.Data.RecallQueries.PromptTurns(promptVector, userId, currentTurnId, eveWeight), cancellationToken);
             var chunks = maas.Data.ChunkRecall.ReadPile(await chunkRows.ConfigureAwait(false));
             var promptTurns = (await turnRows.ConfigureAwait(false))
@@ -382,7 +382,8 @@ public static class EnrichPrompt
             }
             entries.Add(maas.Data.RecallList.Transcript(turnId, wordScore, wordsBy, promptTurns.TryGetValue(turnId, out double close) ? close : null));
         }
-        var weights = maas.Data.RecallList.ChunkWeights(chunkCandidates, read.Words.Where(word => word.Embedding is JsonArray { Count: > 0 }).Select(word => word.Noun), read.RarityBar, read.NounShares);
+        var weights = maas.Data.RecallList.ChunkWeights(chunkCandidates,
+            read.Words.Where(word => word.Embedding is JsonArray { Count: > 0 }).Select(word => word.Noun).Concat(maas.Data.ChunkRecall.SubjectWords(chunkCandidates)), read.RarityBar, read.NounShares);
         entries.AddRange(chunkCandidates.Select(chunk => maas.Data.RecallList.Chunk(chunk, weights)));
         var packed = maas.Data.RecallList.Pack(entries, chunkCandidates, read.Threshold, read.Cap);
 
@@ -978,7 +979,7 @@ public static class EnrichPrompt
                 {
                     return ((IReadOnlyList<maas.Data.ChunkCandidate>)[], (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal), (string?)ExceptionText.Of(exception));
                 }
-                return await QueryChunksAsync(vector, ranked.Words, ranked.RarityBar, ranked.EveWeight, user, turnId, kusto, clock, cancellationToken).ConfigureAwait(false);
+                return await QueryChunksAsync(original, vector, ranked.Words, ranked.RarityBar, ranked.EveWeight, user, turnId, kusto, clock, cancellationToken).ConfigureAwait(false);
             }, cancellationToken);
             var (instructions, instructionError) = await instructionsTask.ConfigureAwait(false);
 
