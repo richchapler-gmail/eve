@@ -4878,3 +4878,8 @@ API Management refuses a new API whose display name another API in the same serv
 In one API Management service an MCP tool's name is unique across every MCP server, not within its own: the test copy's evetest-mcp, in prod's gateway eveapim, was refused its send_event, "Violation of UNIQUE KEY constraint 'IX_McpTool__Id' ... The duplicate key value is (send_event)" (run 51147015364, 19:23Z). So an instance sharing a gateway cannot offer tools of the same names as the instance it shares with; either it has a gateway of its own or its tools take other names, and the standard that a tool and its function are one name rules out the second.
 - **What breaks if undone**: nothing yet; this records why the test copy's MCP server stays red while it shares prod's gateway
 
+## decision-memory-is-kept-ten-years
+
+The database keeps every row for 3650 days, softDeletePeriod in azure-data-explorer-database.bicep, and no memory table sets a shorter retention of its own. It was 365 days until build 1.2026.1222.1610, unseen because the schema's comment said nothing expired and no row was yet a year old.
+- **What it costs**: storage alone, which is cheap; what is paid for is the cluster running, whatever it holds. Rows past the hot cache's 31 days are cold and still answer a query
+- **What breaks if undone**: Data Explorer deletes memory by age with no error and no log row, the oldest first, and only the backup's export still holds it
