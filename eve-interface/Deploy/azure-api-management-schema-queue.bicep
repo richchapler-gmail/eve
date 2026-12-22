@@ -88,6 +88,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'string'
                 description: 'The day it is due, written yyyy-MM-dd, such as 2026-12-18; empty to clear it.'
               }
+              position: {
+                type: 'number'
+                description: 'Where the owner has placed it on the Queue page by dragging, lowest first; never changes priority, the order eve builds in.'
+              }
               status: {
                 type: 'string'
                 enum: [
