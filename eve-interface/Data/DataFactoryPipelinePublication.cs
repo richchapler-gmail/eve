@@ -20,11 +20,17 @@ public static class DataFactoryPipelinePublication
     public const string WaitActivityType = "Wait";
     public const string CommandActivityType = "AzureDataExplorerCommand";
     public const string ExecutePipelineActivityType = "ExecutePipeline";
+    public const string DataExplorerSourceType = "AzureDataExplorerSource";
 
     // The nightly pipeline's activities, each running one job's own pipeline: the capture and the redo side by side, then the validation after both.
     public const string CaptureCostsActivity = "Capture costs";
     public const string SummarizeOutdatedTurnsActivity = "Summarize outdated turns";
     public const string ValidateEveActivity = "Validate eve";
+
+    // The costs capture runs only while its own queue item is Open, and each run is written back to that item as a new row.
+    public const string ReadCostsCaptureItemActivity = "Read the costs capture on the queue";
+    public const string CheckCostsCaptureOpenActivity = "Check the costs capture is open on the queue";
+    public const string RecordCostsCaptureActivity = "Record the costs capture on the queue";
 
     public const string LinkedServiceReferenceType = "LinkedServiceReference";
 
@@ -253,15 +259,55 @@ public static class DataFactoryPipelinePublication
             writer.WriteStartObject("properties");
             writer.WriteString("description", nightly.Description);
             writer.WriteStartArray("activities");
-            WriteExecutePipeline(writer, CaptureCostsActivity, nightly.CostsPipeline, []);
+            WriteLookup(writer, ReadCostsCaptureItemActivity, ScheduledJobItems.StatusQuery(CaptureCostsActivity), nightly.References);
+            WriteIfCondition(writer, CheckCostsCaptureOpenActivity, ReadCostsCaptureItemActivity, CostsCaptureOpenExpression,
+                inner =>
+                {
+                    WriteExecutePipeline(inner, CaptureCostsActivity, nightly.CostsPipeline, []);
+                    WriteCommand(inner, RecordCostsCaptureActivity,
+                        ScheduledJobItems.RecordRunCommand(CaptureCostsActivity, $"@{{activity('{CaptureCostsActivity}').Status}}", "@{pipeline().RunId}"),
+                        nightly.References, CaptureCostsActivity, CompletedCondition);
+                },
+                _ => { },
+                CompletedCondition);
             if (!nightly.RedoPaused)
                 WriteExecutePipeline(writer, SummarizeOutdatedTurnsActivity, nightly.RedoPipeline, []);
             WriteExecutePipeline(writer, ValidateEveActivity, nightly.DeployPipeline,
-                nightly.RedoPaused ? new[] { CaptureCostsActivity } : new[] { CaptureCostsActivity, SummarizeOutdatedTurnsActivity });
+                nightly.RedoPaused ? new[] { CheckCostsCaptureOpenActivity } : new[] { CheckCostsCaptureOpenActivity, SummarizeOutdatedTurnsActivity });
             writer.WriteEndArray();
             writer.WriteNumber("concurrency", 1);
             writer.WriteEndObject();
         });
+    }
+
+    // True unless the item names a status other than Open; no item, or a read that failed, runs the capture as before, so a queue that cannot
+    // be read never stops the night. eve-documentation/DECISIONS.md#decision-a-data-factory-job-runs-while-its-queue-item-is-open
+    public static string CostsCaptureOpenExpression
+        => $"@equals(coalesce(activity('{ReadCostsCaptureItemActivity}').output?.firstRow?.Status, '{ScheduledJobItems.OpenStatus}'), '{ScheduledJobItems.OpenStatus}')";
+
+    // A Lookup through the factory's one Data Explorer dataset, the first row only, since each query here answers one row or none.
+    private static void WriteLookup(Utf8JsonWriter writer, string name, string query, DataFactoryReferences references)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("name", name);
+        writer.WriteString("type", LookupActivityType);
+        WriteDependsOn(writer, null, SucceededCondition);
+        WritePolicy(writer, references.ActivityTimeout, 0);
+
+        writer.WriteStartObject("typeProperties");
+        writer.WriteStartObject("source");
+        writer.WriteString("type", references.SourceType);
+        writer.WriteString("query", query);
+        writer.WriteString("queryTimeout", references.QueryTimeout);
+        writer.WriteEndObject();
+        writer.WriteStartObject("dataset");
+        writer.WriteString("referenceName", references.DatasetName);
+        writer.WriteString("type", "DatasetReference");
+        writer.WriteEndObject();
+        writer.WriteBoolean("firstRowOnly", true);
+        writer.WriteEndObject();
+
+        writer.WriteEndObject();
     }
 
     // The factory takes no timeout or retry on an ExecutePipeline activity; each job's own pipeline holds its own.
@@ -1092,6 +1138,7 @@ public sealed record DataFactoryRedoSettings(
 
 // The one nightly schedule's pipeline: the names of the job pipelines it runs, and whether the redo is left out while paused.
 public sealed record DataFactoryNightlySettings(
+    DataFactoryReferences References,
     string Description,
     string CostsPipeline,
     string RedoPipeline,
