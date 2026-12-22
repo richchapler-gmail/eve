@@ -396,18 +396,18 @@ public sealed class TranscribeFunctionTests
         Assert.Null(row["ResponseEmbedding"]);
     }
 
-    // embed_turn asks for each speaker's summary and embeds it beside the words, so recall has four texts to match, and sends each fact of it as a
-    // Chunks row with its own vector after the turn; a side whose summary fails is left empty and the turn is still recorded.
+    // embed_turn asks for each speaker's chunks and sends each as a Chunks row with its own vector after the turn, keeping no prose summary on the
+    // row; a side whose call fails makes no chunks, says why, and the turn is still recorded.
     [Fact]
-    public async Task Embed_turn_summarizes_each_speaker_and_embeds_the_summary()
+    public async Task Embed_turn_chunks_each_speaker_and_keeps_no_summary()
     {
         var host = Host(summarize: (_, text, _) => Task.FromResult(text.EndsWith("Harold.", StringComparison.Ordinal) ? (string.Empty, "the model refused") : ("Alex's father is Harold.", string.Empty)));
 
         var result = await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "who is my father", ["response"] = "Harold." }, "claude", CancellationToken.None);
 
         var row = JsonNode.Parse(host.Sent[0])!;
-        Assert.Equal("Alex's father is Harold.", row["PromptSummary"]!.GetValue<string>());
-        Assert.NotNull(row["PromptSummaryEmbedding"]);
+        Assert.Equal(string.Empty, row["PromptSummary"]!.GetValue<string>());
+        Assert.Null(row["PromptSummaryEmbedding"]);
         Assert.Equal(string.Empty, row["ResponseSummary"]!.GetValue<string>());
         Assert.Equal("the model refused", result["summaries"]!["ResponseSummaryError"]!.GetValue<string>());
         var fact = Assert.Single(host.Sent.Select(sent => JsonNode.Parse(sent)!), sent => sent["RecordKind"]?.GetValue<string>() == maas.Data.SendEvent.ChunkKind);

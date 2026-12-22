@@ -258,17 +258,13 @@ public static class TranscribeTurn
         => turn[name] is JsonObject or JsonArray ? turn[name]!.DeepClone() : null;
 
     // What embed_turn reports for the Response, which it no longer embeds, so the desktop's Deliver line says why rather than nothing.
-    public const string ResponseNotEmbeddedReason = "the response is read through its summary and chunks, so it is not embedded";
+    public const string ResponseNotEmbeddedReason = "the response is read through its chunks, so it is not embedded";
 
     public static JsonObject ResponseNotEmbedded() => new() { ["embedded"] = false, ["reason"] = ResponseNotEmbeddedReason };
 
     // A channel that ran no Enrich sends no prompt vector, and recall searches prompts by vector, so the prompt is embedded here as the response is.
     public static Task<JsonObject> EmbedPromptAsync(JsonObject row, EmbedTexts embed, CancellationToken cancellationToken)
         => EmbedAsync(row, "Prompt", "PromptEmbedding", "prompt", embed, cancellationToken);
-
-    // A speaker's summary embedded as its words are, so recall matches the summary as it matches the raw words.
-    public static Task<JsonObject> EmbedSummaryAsync(JsonObject row, string summaryColumn, EmbedTexts embed, CancellationToken cancellationToken)
-        => EmbedAsync(row, summaryColumn, summaryColumn + "Embedding", summaryColumn, embed, cancellationToken);
 
     private static async Task<JsonObject> EmbedAsync(
         JsonObject row,
