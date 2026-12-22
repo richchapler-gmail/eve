@@ -97,7 +97,9 @@ public sealed class EnrichEntryPoints
     public static JsonObject CallLine(JsonObject shown)
     {
         ArgumentNullException.ThrowIfNull(shown);
-        string? failure = JsonKinds.StringOrNull(shown["failure"]?["message"]) ?? JsonKinds.StringOrNull(shown["packedPromptError"]);
+        // A recall or chunk read that failed still answers with the instructions, so it is a WARN too, or the row reads as a clean call.
+        string? failure = JsonKinds.StringOrNull(shown["failure"]?["message"]) ?? JsonKinds.StringOrNull(shown["recallError"])
+            ?? JsonKinds.StringOrNull(shown[ChunksErrorKey]) ?? JsonKinds.StringOrNull(shown["packedPromptError"]);
         bool timed = JsonKinds.TryReadInteger(shown["totalMs"], out long ms);
         string said = timed ? $"Packed a prompt in {ms} ms" : "Packed a prompt";
         return new JsonObject
@@ -193,7 +195,7 @@ public sealed class EnrichEntryPoints
     [
         (maas.Data.PromptCorrection.CorrectedKey, maas.Data.PromptCorrection.CorrectedLabel), (maas.Data.PromptCorrection.WordsKey, maas.Data.PromptCorrection.WordsLabel),
         ("nouns", "nouns"), ("locations", "locations"), ("turns", "turns"), ("embedding", "vector"),
-        ("recallError", "recall failed"), ("instructionError", "instructions not read"), ("nounError", "nouns not read"),
+        ("recallError", "recall failed"), (ChunksErrorKey, "memories not read"), ("instructionError", "instructions not read"), ("nounError", "nouns not read"),
         ("locationError", "locations not read"), ("embeddingError", "vector not made"), ("cacheError", "cache"), ("packedPromptError", "packed prompt not kept"),
     ];
 
@@ -310,8 +312,13 @@ public sealed class EnrichEntryPoints
             shown[maas.Data.PromptCorrection.CorrectedKey] = correctedLine;
             shown[maas.Data.PromptCorrection.WordsKey] = wordsLine;
         }
+        // A chunk read that failed packs no memories, so the reason is shown rather than read as nothing matching.
+        if (steps.FirstOrDefault(step => step.Name == EnrichPrompt.StepEnrich).Detail is { } packStep && JsonKinds.StringOrNull(packStep["chunksError"]) is { Length: > 0 } chunksError)
+            shown[ChunksErrorKey] = chunksError;
         return shown;
     }
+
+    public const string ChunksErrorKey = "chunksError";
 
     // What was packed, in one line: the transcripts, their Turns Before and the chunks, which share one list and are packed side by side.
     private static string ChunksOrTurns(JsonObject result, int turns, int before)
