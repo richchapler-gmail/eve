@@ -781,7 +781,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // get_transcript_turn gives each packed memory its own why, the score line of its place, so the page shows it on the pill; a side's chunks read
-    // Chunked with their tier as a medallion badge, and nothing packed says its why does not apply.
+    // Chunked with their tier as a medallion badge, Bronze then the Silver and Gold made from them, the old prose summary never shown, and nothing
+    // packed says its why does not apply.
     [Fact]
     public void ATranscriptTurnCarriesEachPackedMemorysWhyAndItsChunksTier()
     {
@@ -790,15 +791,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             + PackedPromptReport.NotSentBanner + "\nHow memories were picked: the 5 best.\n\nMemory 1, a saved fact: score 0.6100, from its meaning\n  Its words: 0.4100\n  Its meaning: 0.6100\n";
         var exchange = new TranscriptExchange(said, "c-1", "x-1", "t-1", "Where is the dog?", packed, "In the yard.", "v1", packed.Length, "", "", "a-model")
         {
-            PromptChunks = [new ChunkShown(0, "The person asks where the dog is", "")]
+            PromptChunks = [new ChunkShown(0, "The person asks where the dog is", "")],
+            PromptTiers = [new ChunkShown(1, "The dog is a husky.", "") { Tier = ChunkTiers.Gold }, new ChunkShown(0, "The dog is a husky.", "") { Tier = ChunkTiers.Silver }],
+            PromptSummary = "An old prose summary"
         };
 
         var turn = TranscriptTurnView.Of(exchange, said.AddHours(1), null);
+        var bare = TranscriptTurnView.Of(exchange with { PromptChunks = [], PromptTiers = [] }, said.AddHours(1), null);
         var unpacked = TranscriptTurnView.Of(exchange with { PackedPrompt = "", PackerVersion = "" }, said.AddHours(1), null);
 
         Assert.Equal("Memory 1", turn["packed"]!["memories"]![0]!["why"]!["name"]!.GetValue<string>());
         Assert.Equal("How memories were picked: the 5 best.", turn["packed"]!["why"]!.GetValue<string>());
-        Assert.Equal(("└ Chunked (1)", ChunkTiers.Bronze), (turn["prompt"]!["chunksLabel"]!.GetValue<string>(), turn["prompt"]!["chunks"]![0]!["tier"]!.GetValue<string>()));
+        Assert.Equal("└ Chunked (1)", turn["prompt"]!["chunksLabel"]!.GetValue<string>());
+        Assert.Equal([ChunkTiers.Bronze, ChunkTiers.Silver, ChunkTiers.Gold], turn["prompt"]!["chunks"]!.AsArray().Select(chunk => chunk!["tier"]!.GetValue<string>()));
+        Assert.Equal(TranscriptVectors.NoFacts, bare["prompt"]!["chunksText"]!.GetValue<string>());
         Assert.Equal(TranscriptPlaceholders.NotApplicable, unpacked["packed"]!["why"]!.GetValue<string>());
     }
 
