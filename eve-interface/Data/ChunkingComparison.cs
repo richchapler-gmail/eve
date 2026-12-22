@@ -39,7 +39,7 @@ public static class ChunkingComparison
             transcriptIds.Count > 0
                 ? $"| where TranscriptId in ({string.Join(", ", transcriptIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))})"
                 : $"| where not(Prompt startswith {KustoText.Quote(QueueAsks.ScheduledPrefix)})",
-            "| extend Person = tostring(Payload.UserDisplayName)",
+            "| extend Person = tostring(Payload.UserDisplayName), Pasted = tostring(Payload.Pasted)",
             "| summarize arg_min(Timestamp, TranscriptId, Prompt, Pasted, Response, Person) by ExchangeId",
             $"| top {(transcriptIds.Count > 0 ? MostTurns : turns).ToString(CultureInfo.InvariantCulture)} by Timestamp desc",
             "| project TranscriptId, Timestamp, Person, Prompt, Pasted, Response");
