@@ -9,6 +9,9 @@ public static class ServiceState
     public static string Installed { get; private set; } = "unknown";
     public static string Available { get; private set; } = "not looked yet";
 
+    // When the service last looked at main, so the panel says how stale its Current is.
+    public static DateTimeOffset? Checked { get; private set; }
+
     public const string NothingNewer = "nothing newer";
     public const string Installing = ", installing";
 
@@ -18,6 +21,7 @@ public static class ServiceState
         {
             Installed = installed;
             Available = available;
+            Checked = DateTimeOffset.Now;
         }
     }
 

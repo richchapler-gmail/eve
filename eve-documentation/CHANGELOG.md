@@ -1,4 +1,4 @@
-﻿Build 1.2026.1222.558 ·Build 1.2026.1222.552 ·# Changelog
+﻿Build 1.2026.1222.603 ·Build 1.2026.1222.558 ·Build 1.2026.1222.552 ·# Changelog
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
@@ -6,6 +6,11 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Follows up q-a451a77cc2, the service keeping the desktop current, whose #452 (build 1.2026.1221.2217) made the look for a newer build fast and whose #453 (build 1.2026.1221.2232) has the desktop write the service's results to Logs. Found: neither had reached the device. Its clone was last pulled at 03:52Z on 2026-12-22, before #452 merged, and the look runs publish-package.ps1 from that clone, so every look since timed out on the old Find-OpenBranch and a look that times out never pulls; no Type service row exists for the same reason. The old script stops at the newest-named dated branch that is open and ahead of main, so this branch, held open until Logs show the device pulling, lets one look succeed and bring both fixes. DECISIONS gains incident-a-fix-to-the-update-script-cannot-reach-a-device-whose-look-times-out. Pruning the merged branches, housekeeping 1a, waits on the owner's word. Tests unchanged. Deploy All publishes nothing new.
 Substrate: Azure, Data Explorer and code unchanged; tests unchanged.
+
+### 2026-12-22 · Build 1.2026.1222.559 · The tray opens a panel laid out as OneDrive's
+
+q-ecaa2f8e3a, the panel the owner asked for, talked through one function at a time and then laid out from his screenshot of OneDrive's panel: "copy it in concept and apply what we need". The tray icon's right-click menu is gone; a press with either button opens TrayPanel: eve and a gear; the status, the hover's words plus when main was last looked at; one line naming what eve needs with its one button, a sign-in first, then the first failed job with Copy Error, and nothing when nothing is needed; What's New from main's builds, read from GitHub's commits when the panel opens, at most every ten minutes; Open Desktop App, Open Web App and Logs along the bottom. The gear holds Settings, Check for Updates, Copy Error and Sign In when they apply, and Quit eve. What it shows is PanelContent, apart from the window, so it is tested. DECISIONS adds decision-the-tray-opens-a-panel-laid-out-as-onedrives. Not built here: no Windows Forms on this machine; PanelContent compiled against the .NET reference pack clean; GitHub's build and test is the check. Tests 6 cases more. Deploy All publishes nothing; the device takes it when its service updates.
+Substrate: Azure, Data Explorer unchanged; code 235 lines more, eve-service; tests 6 cases more.
 
 ### 2026-12-22 · Build 1.2026.1222.552 · Surface goes dark in Dark
 

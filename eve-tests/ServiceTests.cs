@@ -261,4 +261,42 @@ public sealed class ServiceTests
     public void TheReportNamesWhatFailed(bool succeeded, string expected)
         => Assert.Equal(expected, ServiceStateFile.Summary("1.2",
             [new ServiceJobState("Start", succeeded, succeeded ? "" : "eve-deploy exited 1: not signed in."), new ServiceJobState("Update", true, "")]));
+
+    // The panel's status line is the hover's words and when main was last looked at, one colon a part.
+    [Theory]
+    [InlineData("nothing newer", "eve 1.2026.1222.448 | Current: checked 5:20")] // current: the colon is the checked time's
+    [InlineData("Build 1.2026.1222.526, installing", "eve 1.2026.1222.448 | Update: 1.2026.1222.526, installing, checked 5:20")] // an update already has its colon
+    public void ThePanelsStatusSaysWhenMainWasLastLookedAt(string available, string expected)
+        => Assert.Equal(expected, PanelContent.StatusLine("1.2026.1222.448", available, new DateTimeOffset(2026, 12, 22, 5, 20, 0, TimeSpan.FromHours(-6))));
+
+    // What eve needs from the owner: a sign-in before anything, since every job behind it fails until it is done; then the first job that failed; else nothing.
+    [Theory]
+    [InlineData("Deploy Person Rows|eve-deploy: Sign In needed", "Sign in: the service's sign-in expired|Sign In")] // a sign-in, named for what it is
+    [InlineData("Update Desktop|the package would not install", "Update Desktop failed|Copy Error")] // a failure, copied whole by its button
+    [InlineData("", "")] // every job ran
+    public void ThePanelAsksForTheOneThingNeeded(string failed, string expected)
+    {
+        var jobs = new List<JobResult> { new("Update", true, "") };
+        if (failed.Length > 0)
+            jobs.Add(new JobResult(failed.Split('|')[0], false, failed.Split('|')[1]));
+        var need = PanelContent.Need(jobs);
+        Assert.Equal(expected, need is null ? "" : $"{need.Text}|{need.Button}");
+    }
+
+    // What's New lists main's builds from GitHub's commits, newest first as GitHub gives them, each title without its build and pull request tags;
+    // a commit naming no build, such as a merge of main into a branch, is left out.
+    [Fact]
+    public void WhatsNewListsMainsBuildsByTitle()
+    {
+        const string commits = """
+            [{"commit":{"message":"The desktop takes its own Zoom (build 1.2026.1222.448) (#474)\n\nbody","committer":{"date":"2026-12-22T10:54:00Z"}}},
+             {"commit":{"message":"Merge main into 202612220248","committer":{"date":"2026-12-22T10:50:00Z"}}},
+             {"commit":{"message":"Dark or Light (build 1.2026.1222.438) (#473)","committer":{"date":"2026-12-22T10:42:00Z"}}}]
+            """;
+
+        var releases = PanelContent.Releases(commits);
+
+        Assert.Equal(new[] { "The desktop takes its own Zoom|1.2026.1222.448", "Dark or Light|1.2026.1222.438" }, releases.Select(release => $"{release.Title}|{release.Build}"));
+        Assert.Equal(new DateTimeOffset(2026, 12, 22, 10, 54, 0, TimeSpan.Zero), releases[0].When);
+    }
 }

@@ -1,12 +1,14 @@
 ﻿# eve-service
 
-eve's service on a device, the desktop app's successor: it runs the jobs that need that device, keeps itself current from main and the desktop current while it is closed, and shows itself as the eve icon in the notification area. Pressed, the icon opens the desktop app; hovered, it says the build and what main offers, a failure's reason left to Copy Error and eve's Logs; right-pressed, a menu: Open Desktop App, Open Web App, Check for Updates, which opens the desktop app and looks for the service's own update beside it, Sign In, which reads Sign In needed while a job failed for want of one, and Exit. One copy runs per sign-in, and the first ends any older one. It runs as the owner's own Windows account, started at his sign-in by the scheduled task eve, since its deploy job signs in as him: through the tray's Sign In, a browser sign-in kept in Windows' token cache, or failing that his Azure CLI.
+eve's service on a device, the desktop app's successor: it runs the jobs that need that device, keeps itself current from main and the desktop current while it is closed, and shows itself as the eve icon in the notification area. Hovered, the icon says the build and what main offers; pressed with either button, it opens a panel laid out as OneDrive's: eve and a gear, the status with when main was last looked at, one line naming what eve needs with its button (Sign In, or Copy Error for a failed job), What's New from main's builds, and Open Desktop App, Open Web App and Logs along the bottom. The gear holds Settings, Check for Updates, which opens the desktop app and looks for the service's own update beside it, Copy Error and Sign In when they apply, and Quit eve. One copy runs per sign-in, and the first ends any older one. It runs as the owner's own Windows account, started at his sign-in by the scheduled task eve, since its deploy job signs in as him: through the tray's Sign In, a browser sign-in kept in Windows' token cache, or failing that his Azure CLI.
 
 - **Program.cs**: hosts the jobs and runs the tray on a thread of its own
 - **RunJobs.cs**: the loop, a pass over every job every five minutes or at once when Check for Updates is pressed
 - **ServiceJob.cs**: a job, and RunPass, one pass over them all
 - **ServiceState.cs**: what the tray's hover shows, written by the jobs
-- **Tray.cs**: the notification-area icon: pressed, it opens the desktop app; its menu opens the desktop app or the web app, checks for updates, signs in, or exits
+- **Tray.cs**: the notification-area icon: hovered, the build; pressed, the panel, and the actions the panel runs
+- **TrayPanel.cs**: the panel the icon opens, laid out as OneDrive's
+- **PanelContent.cs**: what the panel shows, its status line, what eve needs and What's New, apart from the window so it is tested
 - **GitHubMain.cs**: main's newest commit, read with `git ls-remote`, and the build its manifest names
 - **DeployPersonRows.cs**: runs `eve-deploy person`, Deploy All's rows only a person can run, when GitHub's deploy does: on a new commit to main and nightly
 - **UpdateDesktop.cs**: while the desktop is closed, runs `eve-deploy update-desktop`, which pulls the clone beside `eve-installed` to the newest push, a branch under test included, packages it and installs it, as the desktop does for itself when open
