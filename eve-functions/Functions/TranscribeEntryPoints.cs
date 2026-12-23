@@ -663,7 +663,7 @@ public sealed class TranscribeEntryPoints
         try
         {
             string eventHubNamespace = FunctionSettings.Required(_settings.EventHubNamespace, FunctionSettings.EventHubNamespaceSetting);
-            string eventHubName = FunctionSettings.Required(_settings.EventHubName, FunctionSettings.EventHubNameSetting);
+            string eventHubName = FunctionSettings.Required(_settings.EventHubName, maas.Data.SendEvent.RecordsHubSetting);
 
             using var request = new HttpRequestMessage(HttpMethod.Get, $"https://{eventHubNamespace}/{eventHubName}?api-version=2014-01");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", eventHubToken);
