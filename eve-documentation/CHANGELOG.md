@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-23 · Build 1.2026.1223.535 · The side bar and the header stay dark blue in Light
+
+"the left hand navigation and header bar should be dark blue regardless of dark / light": Light turned the Background role and the inks on it pale along with the pages. Background now stays dark blue, and the header, the side bar and the foot hold their own inks, so Light changes the pages alone. Deploy All publishes the web page. Checked: the page drawn in Chrome in Light and in Dark; not compiled here (no .NET). Tests unchanged in count, one restated.
+Substrate: Azure, Data Explorer, tests unchanged; code about 1 line more.
+
 ### 2026-12-23 · Build 1.2026.1223.532 · Each part of a message brings back three memories at most, only ones that stand out
 
 Asked for by voice, looking at a real prompt of six Prompt Chunks where one took 14 of the 18 places. RecallList.PackSum shared Most Packed for each chunk among them all; now at most Most Packed, 3, go under any one, each chunk's own best still first, and past it a memory must stand two standard deviations over the mean of that chunk's scores (Line), used only from 30 scores up. Packer v12. The transcript's clock was drawn down the page instead of across since the queue item's history slider took the same class, timeline, with a column layout; the slider's is now history-timeline. The Transcripts, Bronze, Silver and Gold pills are Large, not Extra Large, and the Graph page's Go button loses its unreadable magnifying glass. Deploy All publishes the function app and the web page. Not compiled here (no .NET). Tests: two cases more.

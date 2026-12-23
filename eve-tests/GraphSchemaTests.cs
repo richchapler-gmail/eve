@@ -1891,7 +1891,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("corner: { variable: \"--corner-radius\", steps: { \"-1\": \"0px\", \"0\": \"6px\", \"1\": \"12px\" } },", page, StringComparison.Ordinal);
         // Outline was .5px before it was a setting, so a browser that never picked one keeps Thin rather than thickening every line.
         Assert.Contains("Object.entries({ spacing: \"0\", corner: \"0\", outline: \"-1\" })", page, StringComparison.Ordinal);
-        Assert.Contains(":root[data-colours=\"light\"] { --background: #eef2f7;", page, StringComparison.Ordinal);
+        Assert.Contains(":root[data-colours=\"light\"] { --ink-strong: #000;", page, StringComparison.Ordinal);
         Assert.Contains(":root { --background: #0f1b2d; --surface: #1a2a42;", page, StringComparison.Ordinal);
         Assert.Contains("--surface: #fff; --field: #fff; --tint: #f1f3f6;", page, StringComparison.Ordinal);
         Assert.Contains("--control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; }", page, StringComparison.Ordinal);

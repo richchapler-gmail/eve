@@ -101,9 +101,9 @@ public static class WebInterface
   /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
      so a new page or chart takes this look without styling of its own. */
   /* Colours are four roles, Background, Surface, Foreground and Selected; Colours on Manage's Interface page picks Dark or Light, which turns
-     Background, Surface and Foreground and the ink on each together, and every page draws from the roles rather than naming a colour itself. */
-  :root { --background: #0f1b2d; --surface: #1a2a42; --field: #223551; --tint: #1f3049; --chosen: #2c4468; --surface-ink: #e8eef6; --surface-quiet: #9fb3cc; --response-ink: #8fe0b0; color-scheme: dark; --link: #8fbfff; --code-ink: #e0a060; --selected: #23446e; --button: #2f6fb3; --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35);
-          --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: var(--background); --raised: #162741; --line: #23344d;
+     Surface and Foreground and the ink on each together, Background staying dark blue behind the frame, and every page draws from the roles rather than naming a colour itself. */
+  :root { --background: #0f1b2d; --surface: #1a2a42; --field: #223551; --tint: #1f3049; --chosen: #2c4468; --surface-ink: #e8eef6; --surface-quiet: #9fb3cc; --response-ink: #8fe0b0; color-scheme: dark; --link: #8fbfff; --code-ink: #e0a060; --selected: #23446e; --button: #2f6fb3;
+          --ground: var(--background);
           --panel: var(--surface); --accent: var(--selected); --control-line: #3d5578; --panel-ink: var(--surface-ink); --panel-quiet: var(--surface-quiet); --panel-line: #2c4062; --control-ink: var(--surface-ink); --header: 56px;
           /* Every font is one of five sizes, each a multiple of the Zoom slider's setting, so one slider resizes every page. */
           --magnification: 1; __FONTSIZES__
@@ -119,12 +119,13 @@ public static class WebInterface
           --foreground: #c8d6e8; --outline-weight: .5px; --outline: var(--outline-weight) solid var(--foreground);
           /* Every gap between elements is one of three, small the default, each a multiple of Spacing: Tight 0.75, Normal 1, Roomy 1.25. */
           --spacing: 1; --gap-small: calc(4px * var(--spacing)); --gap-medium: calc(8px * var(--spacing)); --gap-large: calc(16px * var(--spacing)); }
-  :root[data-colours="light"] { --background: #eef2f7; --ink-strong: #000; --ink: #1b2738; --ink-quiet: #5b6b80; --ink-soft: #3a5878; --raised: #dde5ef; --line: #c8d3e0;
+  /* The frame, the header, the side bar and the foot, is dark blue in Dark and Light alike; it holds these inks itself, so Light changes the pages alone. */
+  :root, body > header, #nav, footer.page-foot { --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35); --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --raised: #162741; --line: #23344d; }
+  body > header, #nav, footer.page-foot { color: var(--ink); color-scheme: dark; }
+  :root[data-colours="light"] { --ink-strong: #000; --ink: #1b2738; --ink-quiet: #5b6b80; --ink-soft: #3a5878; --raised: #dde5ef; --line: #c8d3e0;
           --nav-line: rgba(0, 0, 0, .2); --nav-line-open: rgba(0, 0, 0, .4); --grip: #5b6b80; --nav-line-edit: rgba(0, 0, 0, .35);
           --surface: #fff; --field: #fff; --tint: #f1f3f6; --chosen: #e7ecf3; --surface-ink: #1b2738; --surface-quiet: #5b6b80; --response-ink: #0e6b3f; color-scheme: light; --link: #0f4c93; --code-ink: #8a4b00;
           --control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; }
-  /* On a light Background, Selected keeps its white words; eve's mark is navy ink on white metal, so it reads on both. */
-  :root[data-colours="light"] #nav a.current:not(.top) { color: #fff; }
   html, body { height: 100%; }
   /* hidden always hides, whatever display a class gives, so one tab's boxes never show on another. */
   [hidden] { display: none !important; }
@@ -3395,7 +3396,7 @@ function openInterfaceTab(tab) {
   if (tab === "colour") {
     const swatch = (role, where) => `<div class="body-line"><span class="colour-swatch" style="background: var(--${role})"></span>${escapeText(role[0].toUpperCase() + role.slice(1))}: ${escapeText(where)}, ${escapeText(getComputedStyle(document.documentElement).getPropertyValue("--" + role).trim())}</div>`;
     $("interfaceView").innerHTML = `<div class="panel"><div class="panel-title">Roles: each thing on a page takes one, so Dark or Light changes them together</div>`
-      + swatch("background", "behind the side bar and every page, dark in Dark and light in Light") + swatch("surface", "a page, a panel and a pill, dark in Dark and white in Light")
+      + swatch("background", "behind the header, the side bar and every page, dark blue in Dark and Light alike") + swatch("surface", "a page, a panel and a pill, dark in Dark and white in Light")
       + swatch("foreground", "the outline of every box, control and pill, light in Dark and black in Light") + swatch("selected", "the page open in the side bar, a pressed key, a pressed queue item, a chosen location or question set") + `</div>`;
     return;
   }
