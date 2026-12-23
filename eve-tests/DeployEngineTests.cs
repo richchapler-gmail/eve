@@ -1146,6 +1146,14 @@ public sealed class DeployNamingAndCascadeTests
     public void AnInstanceSharingTheClusterNamesItsOwnDataConnection(string prefix, string? sharedParentsPrefix, string expected)
         => Assert.Equal(expected, DeployDataExplorerEventHubConnection.DataConnectionName(DeployContexts.Create() with { PermanentPrefix = prefix, SharedParentsPrefix = sharedParentsPrefix }));
 
+    // A deploy that follows one whose poll was lost meets its deployment still running, and waits it out only on ARM's DeploymentActive refusal.
+    [Theory]
+    [InlineData(409, "{\"error\":{\"code\":\"DeploymentActive\",\"message\":\"cannot be saved\"}}", true)] // the same name still running, waited out
+    [InlineData(409, "{\"error\":{\"code\":\"Conflict\",\"message\":\"another conflict\"}}", false)] // any other conflict, refused at once
+    [InlineData(400, "{\"error\":{\"code\":\"DeploymentActive\"}}", false)] // the code under another status, refused at once
+    public void OnlyAnActiveDeploymentOfTheSameNameIsWaitedOut(int status, string body, bool expected)
+        => Assert.Equal(expected, ArmTemplateDeployment.IsDeploymentActive(status, body));
+
     // ARM refuses a deployment name over 64 characters, so a long one is cut rather than refused.
     [Fact]
     public void ASharedGroupDeploymentNameFitsArmsLimit()
