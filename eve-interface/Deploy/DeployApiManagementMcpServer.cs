@@ -79,10 +79,13 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The name each person's assistant goes by, read and chosen by that person alone, so no admin list guards it.
     public static IReadOnlyList<string> AssistantNameToolNames { get; } = [maas.Data.AssistantNames.GetFunctionName, maas.Data.AssistantNames.SetFunctionName];
 
+    // Eve Remote, Hearth asked how it is, an admin's alone as the queue is.
+    public const string GetHearthStatusToolName = maas.Data.HearthWork.GetStatusFunctionName;
+
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, AddUserToolName, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, PurgeToolName];
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, AddUserToolName, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, PurgeToolName, GetHearthStatusToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
@@ -505,7 +508,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ["Tools"] = string.Join(", ", ToolNames),
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
                 ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value",
-                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(JournalToolNames).Concat(DecisionToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames))}"
+                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(JournalToolNames).Concat(DecisionToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames).Append(GetHearthStatusToolName))}"
             });
         }
         catch (OperationCanceledException)

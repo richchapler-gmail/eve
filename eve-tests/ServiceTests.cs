@@ -508,4 +508,88 @@ public sealed class ServiceTests
             File.Delete(path);
         }
     }
+
+    // Eve Remote's requests and answers held in memory, as the app's storage container holds them, so the exchange is tested without Azure.
+    private sealed class HeldHearthWork : maas.Data.IHearthWorkStore
+    {
+        public readonly Dictionary<string, (string Request, DateTimeOffset Written)> Requests = new();
+        public readonly Dictionary<string, string> Answers = new();
+        public Func<DateTimeOffset> Clock = () => DateTimeOffset.UnixEpoch;
+
+        public Task WriteRequestAsync(string id, string request, CancellationToken cancellationToken) { Requests[id] = (request, Clock()); return Task.CompletedTask; }
+        public Task<IReadOnlyList<(string Id, string Request, DateTimeOffset Written)>> ListRequestsAsync(CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<(string Id, string Request, DateTimeOffset Written)>>(Requests.OrderBy(pair => pair.Value.Written).Select(pair => (pair.Key, pair.Value.Request, pair.Value.Written)).ToList());
+        public Task DeleteRequestAsync(string id, CancellationToken cancellationToken) { Requests.Remove(id); return Task.CompletedTask; }
+        public Task WriteAnswerAsync(string id, string answer, CancellationToken cancellationToken) { Answers[id] = answer; return Task.CompletedTask; }
+        public Task<string?> TakeAnswerAsync(string id, CancellationToken cancellationToken)
+            => Task.FromResult(Answers.Remove(id, out var answer) ? answer : null);
+    }
+
+    // A status asked is taken by Hearth, answered, and the answer reaches the asker once, with the request gone: the whole round trip eve makes.
+    [Fact]
+    public async Task AStatusAskedOfHearthComesBackWithItsAnswer()
+    {
+        var store = new HeldHearthWork();
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        store.Clock = () => now;
+        maas.Data.HearthWork? hearth = null;
+        hearth = new maas.Data.HearthWork(store, () => now, async (wait, token) =>
+        {
+            // Hearth's service, calling in while the asker waits.
+            now += wait;
+            var taken = await hearth!.TakeAsync(new System.Text.Json.Nodes.JsonObject(), token);
+            if (taken?["work"]?["id"]?.GetValue<string>() is { } id)
+                await hearth.CompleteAsync(new System.Text.Json.Nodes.JsonObject { ["id"] = id, ["answer"] = new System.Text.Json.Nodes.JsonObject { ["device"] = "test-device" } }, token);
+        });
+
+        var answer = await hearth.GetStatusAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+
+        Assert.True(answer!["answered"]!.GetValue<bool>());
+        Assert.Equal("test-device", answer["answer"]!["device"]!.GetValue<string>());
+        Assert.Empty(store.Requests);
+        Assert.Empty(store.Answers);
+    }
+
+    // Hearth silent for the whole wait: the asker is told plainly, and the request goes with the wait, so Hearth is never handed one nobody waits for.
+    [Fact]
+    public async Task AStatusHearthNeverAnswersSaysSoAndLeavesNothingBehind()
+    {
+        var store = new HeldHearthWork();
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        var hearth = new maas.Data.HearthWork(store, () => now, (wait, token) => { now += wait; return Task.CompletedTask; });
+
+        var answer = await hearth.GetStatusAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+
+        Assert.False(answer!["answered"]!.GetValue<bool>());
+        Assert.Contains("did not answer in 30 seconds", answer["reason"]!.GetValue<string>());
+        Assert.Empty(store.Requests);
+    }
+
+    // Hearth is handed the oldest request still wanted; one older than a request's life is cleared rather than run.
+    [Fact]
+    public async Task HearthIsHandedTheOldestRequestStillWanted()
+    {
+        var store = new HeldHearthWork();
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        string stale = Guid.NewGuid().ToString("N"), wanted = Guid.NewGuid().ToString("N");
+        store.Requests[stale] = ($"{{\"id\":\"{stale}\"}}", now - TimeSpan.FromMinutes(5));
+        store.Requests[wanted] = ($"{{\"id\":\"{wanted}\"}}", now - TimeSpan.FromSeconds(10));
+        var hearth = new maas.Data.HearthWork(store, () => now, (wait, token) => Task.CompletedTask);
+
+        var taken = await hearth.TakeAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+
+        Assert.Equal(wanted, taken!["work"]!["id"]!.GetValue<string>());
+        Assert.False(store.Requests.ContainsKey(stale));
+    }
+
+    // Only a request's own id is taken back from Hearth, so nothing it sends can name another record or a path in the container.
+    [Theory]
+    [InlineData("0123456789abcdef0123456789abcdef", true, "a request id as eve makes one")]
+    [InlineData("0123456789ABCDEF0123456789ABCDEF", false, "upper case, which eve never makes")]
+    [InlineData("../answers/0123456789abcdef01234", false, "a path reaching out of the requests")]
+    [InlineData("", false, "nothing")]
+    [InlineData(null, false, "no id at all")]
+    public void HearthAnswersOnlyARequestsOwnId(string? id, bool accepted, string equivalenceClass)
+        => Assert.True(maas.Data.HearthWork.IsRequestId(id) == accepted, equivalenceClass);
 }
+
